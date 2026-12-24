@@ -218,9 +218,10 @@ use oxc_data_structures::assert_unchecked;
 /// [`Vec::new_in`]: crate::Vec::new_in
 /// [`HashMap::new_in`]: crate::HashMap::new_in
 #[derive(Default)]
-#[repr(transparent)]
+#[repr(C)]
 pub struct Allocator {
     arena: Arena,
+    pub(crate) rows: crate::rows::Rows,
 }
 
 impl Allocator {
@@ -247,7 +248,7 @@ impl Allocator {
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub fn new() -> Self {
-        Self { arena: Arena::new() }
+        Self { rows: crate::rows::Rows::default(), arena: Arena::new() }
     }
 
     /// Create a new [`Allocator`] with specified capacity.
@@ -258,7 +259,7 @@ impl Allocator {
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub fn with_capacity(capacity: usize) -> Self {
-        Self { arena: Arena::with_capacity(capacity) }
+        Self { rows: crate::rows::Rows::default(), arena: Arena::with_capacity(capacity) }
     }
 
     /// Create a new [`Allocator`] with no initial capacity, which allocates its chunks from a parent allocator.
@@ -303,7 +304,7 @@ impl Allocator {
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub fn new_in_parent(parent: &'static (dyn GlobalAlloc + Sync)) -> Self {
-        Self { arena: Arena::new_in_parent(parent) }
+        Self { rows: crate::rows::Rows::default(), arena: Arena::new_in_parent(parent) }
     }
 
     /// Create a new [`Allocator`] with specified capacity, which allocates its chunks from a parent allocator.
@@ -324,7 +325,10 @@ impl Allocator {
         capacity: usize,
         parent: &'static (dyn GlobalAlloc + Sync),
     ) -> Self {
-        Self { arena: Arena::with_capacity_in_parent(capacity, parent) }
+        Self {
+            rows: crate::rows::Rows::default(),
+            arena: Arena::with_capacity_in_parent(capacity, parent),
+        }
     }
 
     /// Allocate an object in this [`Allocator`] and return an exclusive reference to it.
@@ -550,6 +554,7 @@ impl Allocator {
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub fn reset(&mut self) {
+        self.rows.clear();
         self.arena.reset();
     }
 
@@ -623,16 +628,14 @@ impl Allocator {
     ///
     /// let mut vec = Vec::<u64>::with_capacity_in(2, &&allocator);
     ///
-    /// // Allocate something else, so `vec`'s allocation is not the most recent
+    /// // Small list buffers reserve a shared page on first use.
+    /// assert_eq!(allocator.used_bytes(), 256);
     /// allocator.alloc(123u64);
     ///
-    /// // `vec` has to grow beyond it's initial capacity
+    /// // The original 16-byte buffer and the new 32-byte buffer both
+    /// // fit in that page. Only the standalone u64 needs more space.
     /// vec.extend([1, 2, 3, 4]);
-    ///
-    /// // `vec` takes up 32 bytes, and `123u64` takes up 8 bytes = 40 total.
-    /// // But there's an additional 16 bytes consumed for `vec`'s original capacity of 2,
-    /// // which is still using up space
-    /// assert_eq!(allocator.used_bytes(), 56);
+    /// assert_eq!(allocator.used_bytes(), 256 + 8);
     /// ```
     ///
     /// [`capacity`]: Allocator::capacity
@@ -702,7 +705,7 @@ impl Allocator {
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub(crate) fn from_arena(arena: Arena) -> Self {
-        Self { arena }
+        Self { arena, rows: crate::rows::Rows::default() }
     }
 }
 

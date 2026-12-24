@@ -121,9 +121,9 @@ impl Rule for NoUnexpectedMultiline {
                 }
 
                 let start = if let Some(generics) = &call_expr.type_arguments {
-                    generics.span.end
+                    ctx.row_context().read(&generics.span).end
                 } else {
-                    call_expr.callee.span().end
+                    call_expr.callee.span_in(ctx.row_context()).end
                 };
 
                 let span = Span::new(start, call_expr.span.end);
@@ -143,7 +143,10 @@ impl Rule for NoUnexpectedMultiline {
                     return;
                 }
 
-                let span = Span::new(member_expr.object.span().end, member_expr.span().end);
+                let span = Span::new(
+                    member_expr.object.span_in(ctx.row_context()).end,
+                    member_expr.span().end,
+                );
                 if let Some(open_bracket_pos) = has_newline_before(ctx, span, "[") {
                     let bracket_span = Span::sized(span.start + open_bracket_pos, 1);
 

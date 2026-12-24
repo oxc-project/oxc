@@ -79,7 +79,7 @@ impl Rule for NoDangerWithChildren {
                 };
 
                 // Only accept calls like `.createElement(...)`
-                if callee.property.name != "createElement" {
+                if ctx.row_context().read(callee).property.name != "createElement" {
                     return;
                 }
 
@@ -252,15 +252,15 @@ fn has_jsx_prop(ctx: &LintContext, node: &AstNode, prop_name: &'static str) -> b
         return false;
     };
 
-    jsx.opening_element.attributes.iter().any(|attr| match attr {
+    ctx.row_context().read(&jsx.opening_element).attributes.iter().any(|attr| match attr {
         JSXAttributeItem::Attribute(attr) => {
-            let JSXAttributeName::Identifier(ident) = &attr.name else {
+            let JSXAttributeName::Identifier(ident) = &ctx.row_context().read(attr).name else {
                 return false;
             };
-            ident.name == prop_name
+            ctx.row_context().read(ident).name == prop_name
         }
         JSXAttributeItem::SpreadAttribute(attr) => {
-            let Some(ident) = attr.argument.get_identifier_reference() else {
+            let Some(ident) = attr.argument.get_identifier_reference_in(ctx.row_context()) else {
                 return false;
             };
             does_object_var_have_prop_name(ctx, node, ident.name, prop_name)
@@ -294,7 +294,8 @@ fn does_object_var_have_prop_name(
 
     obj_expr.properties.iter().any(|prop| match prop {
         ObjectPropertyKind::SpreadProperty(spread_prop) => {
-            let Some(ident) = spread_prop.argument.get_identifier_reference() else {
+            let Some(ident) = spread_prop.argument.get_identifier_reference_in(ctx.row_context())
+            else {
                 return false;
             };
             // If the next symbol is the same as the current symbol, then there is a cycle,
@@ -308,7 +309,7 @@ fn does_object_var_have_prop_name(
             does_object_var_have_prop_name(ctx, symbol, ident.name, prop_name)
         }
         ObjectPropertyKind::ObjectProperty(_) | ObjectPropertyKind::MethodProperty(_) => {
-            prop.key().is_some_and(|key| key.is_specific_static_name(prop_name))
+            prop.key_in(ctx.row_context()).is_some_and(|key| key.is_specific_static_name(prop_name))
         }
     })
 }

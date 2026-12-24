@@ -13,7 +13,7 @@ use oxc_syntax::{
 
 use crate::{
     AstNode,
-    ast_util::{could_be_asi_hazard, is_method_call},
+    ast_util::{could_be_asi_hazard, is_method_call_in},
     context::LintContext,
     globals::GLOBAL_OBJECT_NAMES,
     rule::Rule,
@@ -65,7 +65,8 @@ impl Rule for PreferExponentiationOperator {
             return;
         };
 
-        if !is_method_call(call_expr, None, Some(&["pow"]), Some(2), Some(2)) {
+        if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["pow"]), Some(2), Some(2))
+        {
             return;
         }
 
@@ -73,7 +74,7 @@ impl Rule for PreferExponentiationOperator {
             return;
         };
 
-        let member_expor_obj = member_expr.object();
+        let member_expor_obj = member_expr.object_in(ctx.row_context());
 
         match member_expor_obj {
             Expression::Identifier(ident) => {
@@ -83,14 +84,16 @@ impl Rule for PreferExponentiationOperator {
             }
             match_member_expression!(Expression) => {
                 let member_expr = member_expor_obj.to_member_expression();
-                let Some(static_prop_name) = member_expr.static_property_name() else {
+                let Some(static_prop_name) = member_expr.static_property_name_in(ctx.row_context())
+                else {
                     return;
                 };
                 if static_prop_name != "Math" {
                     return;
                 }
 
-                if let Expression::Identifier(ident) = member_expr.object().without_parentheses()
+                if let Expression::Identifier(ident) =
+                    member_expr.object_in(ctx.row_context()).without_parentheses()
                     && GLOBAL_OBJECT_NAMES.contains(&ident.name.as_str())
                     && ctx.is_reference_to_global_variable(ident)
                 {

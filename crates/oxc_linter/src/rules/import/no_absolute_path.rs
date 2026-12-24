@@ -127,7 +127,7 @@ impl Rule for NoAbsolutePath {
                 let Expression::Identifier(ident) = &call_expr.callee else {
                     return;
                 };
-                let func_name = ident.name.as_str();
+                let func_name = ctx.row_context().read(ident).name.as_str();
                 let count = call_expr.arguments.len();
                 if matches!(func_name, "require" | "define") && count > 0 {
                     match &call_expr.arguments[0] {

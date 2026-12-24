@@ -77,7 +77,7 @@
 ///
 /// ## References
 /// * TypeScript's [emitDecoratorMetadata](https://www.typescriptlang.org/tsconfig#emitDecoratorMetadata)
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::stack::SparseStack;
 use oxc_semantic::{Reference, ReferenceFlags, SymbolId};
@@ -305,7 +305,7 @@ impl<'a> LegacyDecoratorMetadata<'a> {
     }
 
     /// Infer the type of an enum based on its members
-    fn infer_enum_type(members: &[TSEnumMember<'a>]) -> EnumType {
+    fn infer_enum_type(members: &[ArenaRow<'a, TSEnumMember<'a>>]) -> EnumType {
         let mut enum_type = EnumType::Empty;
 
         for member in members {
@@ -350,7 +350,7 @@ impl<'a> LegacyDecoratorMetadata<'a> {
 
     fn serialize_type_annotation(
         &mut self,
-        type_annotation: Option<&ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<&ArenaRow<'a, TSTypeAnnotation<'a>>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         if let Some(type_annotation) = type_annotation {
@@ -813,7 +813,7 @@ impl<'a> LegacyDecoratorMetadata<'a> {
     /// `_metadata("design:type", type)`
     fn create_design_type_metadata(
         &mut self,
-        type_annotation: Option<&ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<&ArenaRow<'a, TSTypeAnnotation<'a>>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Decorator<'a> {
         let serialized_type = self.serialize_type_annotation(type_annotation, ctx);

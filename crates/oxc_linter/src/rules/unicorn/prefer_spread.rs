@@ -70,11 +70,12 @@ fn check_unicorn_prefer_spread<'a>(
         return;
     };
 
-    if member_expr.object().without_parentheses().is_super() {
+    if member_expr.object_in(ctx.row_context()).without_parentheses().is_super() {
         return;
     }
 
-    let Some(static_property_name) = member_expr.static_property_name().and_then(JSStr::as_str)
+    let Some(static_property_name) =
+        member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
     else {
         return;
     };
@@ -93,7 +94,9 @@ fn check_unicorn_prefer_spread<'a>(
                 return;
             }
 
-            let Expression::Identifier(ident) = member_expr.object().without_parentheses() else {
+            let Expression::Identifier(ident) =
+                member_expr.object_in(ctx.row_context()).without_parentheses()
+            else {
                 return;
             };
 
@@ -105,7 +108,9 @@ fn check_unicorn_prefer_spread<'a>(
         }
         // `array.concat()`
         "concat" => {
-            if is_not_array(member_expr.object().without_parentheses(), ctx) != Some(false) {
+            if is_not_array(member_expr.object_in(ctx.row_context()).without_parentheses(), ctx)
+                != Some(false)
+            {
                 return;
             }
 
@@ -117,7 +122,7 @@ fn check_unicorn_prefer_spread<'a>(
                 return;
             }
 
-            let member_expr_obj = member_expr.object().without_parentheses();
+            let member_expr_obj = member_expr.object_in(ctx.row_context()).without_parentheses();
 
             if matches!(
                 member_expr_obj,
@@ -138,7 +143,7 @@ fn check_unicorn_prefer_spread<'a>(
             }
 
             if let Expression::Identifier(ident) = member_expr_obj
-                && IGNORED_SLICE_CALLEE.contains(&ident.name.as_str())
+                && IGNORED_SLICE_CALLEE.contains(&ctx.row_context().read(ident).name.as_str())
             {
                 return;
             }
@@ -148,7 +153,7 @@ fn check_unicorn_prefer_spread<'a>(
                     return;
                 };
                 if let Expression::NumericLiteral(num_lit) = first_arg.without_parentheses() {
-                    if num_lit.value != 0.0 {
+                    if ctx.row_context().read(num_lit).value != 0.0 {
                         return;
                     }
                 } else {
@@ -174,7 +179,7 @@ fn check_unicorn_prefer_spread<'a>(
                 ctx,
                 call_expr.span,
                 "array.toSpliced()",
-                member_expr.object(),
+                member_expr.object_in(ctx.row_context()),
             );
         }
         _ => {}
@@ -224,9 +229,16 @@ fn is_not_array<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> Option<bool
         }
 
         if let Expression::CallExpression(call_expr) = expr {
-            if let Some(member_expr) = call_expr.callee.without_parentheses().as_member_expression()
+            if let Some(member_expr) = ctx
+                .row_context()
+                .read(call_expr)
+                .callee
+                .without_parentheses()
+                .as_member_expression()
             {
-                if member_expr.static_property_name().is_some_and(|name| name == "join")
+                if member_expr
+                    .static_property_name_in(ctx.row_context())
+                    .is_some_and(|name| name == "join")
                     && call_expr.arguments.len() < 2
                 {
                     return Some(true);
@@ -238,7 +250,9 @@ fn is_not_array<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> Option<bool
 
         let ident = match expr.without_parentheses() {
             Expression::Identifier(ident) => {
-                if let Some(symbol_id) = ast_util::get_symbol_id_of_variable(ident, ctx) {
+                if let Some(symbol_id) =
+                    ast_util::get_symbol_id_of_variable(ctx.row_context().read(ident), ctx)
+                {
                     let symbol_table = ctx.scoping();
                     let node = ctx.nodes().get_node(symbol_table.symbol_declaration(symbol_id));
 
@@ -257,8 +271,10 @@ fn is_not_array<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> Option<bool
                 ident.name.as_str()
             }
             expr @ match_member_expression!(Expression) => {
-                if let Some(v) =
-                    expr.to_member_expression().static_property_name().and_then(JSStr::as_str)
+                if let Some(v) = expr
+                    .to_member_expression()
+                    .static_property_name_in(ctx.row_context())
+                    .and_then(JSStr::as_str)
                 {
                     v
                 } else {

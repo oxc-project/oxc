@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use oxc_allocator::ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_ast::{
     AstKind, StaticPropertyName,
     ast::{
@@ -195,7 +195,7 @@ impl Rule for GroupedAccessorPairs {
             AstKind::ObjectExpression(obj_expr) => {
                 let mut prop_map = FxHashMap::<
                     (StaticPropertyName<'a>, bool),
-                    Vec<(usize, &ArenaBox<'_, ObjectMethodProperty<'_>>)>,
+                    Vec<(usize, &ArenaRow<'_, ObjectMethodProperty<'_>>)>,
                 >::default();
                 let properties = &obj_expr.properties;
 
@@ -203,7 +203,7 @@ impl Rule for GroupedAccessorPairs {
                     let ObjectPropertyKind::MethodProperty(obj_prop) = v else {
                         continue;
                     };
-                    if obj_prop.kind == ObjectMethodKind::Method {
+                    if ctx.row_context().read(obj_prop).kind == ObjectMethodKind::Method {
                         continue;
                     }
                     // get the Key name of the Object and verify that it is Literal
@@ -254,26 +254,36 @@ impl Rule for GroupedAccessorPairs {
                 let method_defines = &class_body.body;
                 let mut prop_map = FxHashMap::<
                     (StaticPropertyName<'a>, bool, bool, bool),
-                    Vec<(usize, &ArenaBox<'_, MethodDefinition<'_>>)>,
+                    Vec<(usize, &ArenaRow<'_, MethodDefinition<'_>>)>,
                 >::default();
 
                 for (idx, v) in method_defines.iter().enumerate() {
                     let ClassElement::MethodDefinition(method_define) = v else {
                         continue;
                     };
-                    if !method_define.kind.is_accessor() {
+                    if !ctx.row_context().read(method_define).kind.is_accessor() {
                         continue;
                     }
-                    let (key_name, is_literal) =
-                        get_key_name_and_check_literal(ctx, &method_define.key);
-                    let is_computed =
-                        if is_literal { false } else { method_define.key.is_computed() };
+                    let (key_name, is_literal) = get_key_name_and_check_literal(
+                        ctx,
+                        &ctx.row_context().read(method_define).key,
+                    );
+                    let is_computed = if is_literal {
+                        false
+                    } else {
+                        ctx.row_context().read(method_define).key.is_computed()
+                    };
                     let is_private = matches!(method_define.key, PropertyKey::PrivateIdentifier(_));
                     // for Class we need to focus on whether the key is static or private
                     // 1) class foo { static set [a+b](val){} static get [a+b](){} }
                     // 2) class foo { set #abc(val){} static get #abc(){} }
                     prop_map
-                        .entry((key_name, is_computed, method_define.r#static, is_private))
+                        .entry((
+                            key_name,
+                            is_computed,
+                            ctx.row_context().read(method_define).r#static,
+                            is_private,
+                        ))
                         .or_default()
                         .push((idx, method_define));
                 }
@@ -345,7 +355,7 @@ impl GroupedAccessorPairs {
     fn check_ts_signatures<'a>(&self, signatures: &[TSSignature<'a>], ctx: &LintContext<'a>) {
         let mut prop_map = FxHashMap::<
             (StaticPropertyName<'a>, bool),
-            Vec<(usize, &ArenaBox<'_, TSMethodSignature<'_>>)>,
+            Vec<(usize, &ArenaRow<'_, TSMethodSignature<'_>>)>,
         >::default();
 
         for (idx, signature) in signatures.iter().enumerate() {

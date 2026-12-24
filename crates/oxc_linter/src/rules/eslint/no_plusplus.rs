@@ -116,7 +116,7 @@ impl Rule for NoPlusplus {
                 UpdateOperator::Increment => "+=",
                 UpdateOperator::Decrement => "-=",
             };
-            let source = expr.argument.span().source_text(ctx.source_text());
+            let source = expr.argument.span_in(ctx.row_context()).source_text(ctx.source_text());
             let replacement = if needs_parentheses(node, ctx) {
                 format!("({source} {operator} 1)")
             } else {

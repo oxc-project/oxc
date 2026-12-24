@@ -17,15 +17,15 @@ const _: () = {
     assert!(offset_of!(RawTransferData, module) == 176);
     assert!(offset_of!(RawTransferData, errors) == 280);
 
-    // Padding: 7 bytes
-    assert!(size_of::<Error>() == 88);
+    // Padding: 3 bytes
+    assert!(size_of::<Error>() == 80);
     assert!(align_of::<Error>() == 8);
     assert!(offset_of!(Error, message) == 0);
     assert!(offset_of!(Error, labels) == 16);
     assert!(offset_of!(Error, help_message) == 40);
     assert!(offset_of!(Error, codeframe) == 56);
     assert!(offset_of!(Error, code) == 72);
-    assert!(offset_of!(Error, severity) == 80);
+    assert!(offset_of!(Error, severity) == 76);
 
     // Padding: 0 bytes
     assert!(size_of::<ErrorCode>() == 32);

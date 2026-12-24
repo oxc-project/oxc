@@ -2,6 +2,7 @@
 
 use std::fmt::{self, Display};
 
+use oxc_allocator::RowContext;
 use oxc_str::Str;
 
 use crate::ast::*;
@@ -138,7 +139,13 @@ impl JSXAttribute<'_> {
 
     /// Returns `true` if this attribute's name is the expected `name`, ignoring casing.
     pub fn is_identifier_ignore_case(&self, name: &str) -> bool {
-        matches!(&self.name, JSXAttributeName::Identifier(ident) if ident.name.eq_ignore_ascii_case(name))
+        self.is_identifier_ignore_case_in(name, RowContext::default())
+    }
+
+    /// Resolve children through the containing arena.
+    #[inline]
+    pub fn is_identifier_ignore_case_in(&self, name: &str, rows: RowContext<'_>) -> bool {
+        matches!(&self.name, JSXAttributeName::Identifier(ident) if rows.read(ident).name.eq_ignore_ascii_case(name))
     }
 
     /// Returns `true` if this is a React `key`.
@@ -193,8 +200,14 @@ impl<'a> JSXAttributeItem<'a> {
     ///
     /// This is the inverse of [`JSXAttributeItem::as_spread`].
     pub fn as_attribute(&self) -> Option<&JSXAttribute<'a>> {
+        self.as_attribute_in(RowContext::default())
+    }
+
+    /// Resolve children through the containing arena.
+    #[inline]
+    pub fn as_attribute_in(&self, rows: RowContext<'_>) -> Option<&JSXAttribute<'a>> {
         match self {
-            Self::Attribute(attr) => Some(attr),
+            Self::Attribute(attr) => Some(rows.read(attr)),
             Self::SpreadAttribute(_) => None,
         }
     }

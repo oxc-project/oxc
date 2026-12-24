@@ -92,7 +92,7 @@ impl Rule for NoHtmlLinkForPages {
         };
 
         // Only check <a> elements
-        if jsx_element_name.name != "a" {
+        if ctx.row_context().read(jsx_element_name).name != "a" {
             return;
         }
 

@@ -155,9 +155,11 @@ impl Rule for NoInvalidVoidType {
 
         if let AstKind::TSTypeParameterInstantiation(_) = parent.kind() {
             let grand_parent_node = ctx.nodes().parent_node(parent.id());
-            if let Some(fully_qualified_name) =
-                get_generic_type_argument_name(parent.kind().span(), grand_parent_node.kind(), ctx)
-            {
+            if let Some(fully_qualified_name) = get_generic_type_argument_name(
+                parent.kind().span_in(ctx.row_context()),
+                grand_parent_node.kind(),
+                ctx,
+            ) {
                 self.check_generic_type_argument(keyword.span, fully_qualified_name, ctx);
                 return;
             }
@@ -276,7 +278,7 @@ fn get_generic_type_argument_name<'a>(
 ) -> Option<&'a str> {
     match grand_parent {
         AstKind::TSTypeReference(type_reference) => {
-            Some(ctx.source_range(type_reference.type_name.span()))
+            Some(ctx.source_range(type_reference.type_name.span_in(ctx.row_context())))
         }
         AstKind::TSClassImplements(class_implements) => {
             Some(ctx.source_range(class_implements.expression.span()))
@@ -286,7 +288,7 @@ fn get_generic_type_argument_name<'a>(
         }
         AstKind::Class(class) => class
             .heritage_type_arguments()
-            .filter(|type_arguments| type_arguments.span == type_arguments_span)
+            .filter(|type_arguments| *type_arguments.span == type_arguments_span)
             .and_then(|_| {
                 class.heritage_expression().map(|super_class| ctx.source_range(super_class.span()))
             }),

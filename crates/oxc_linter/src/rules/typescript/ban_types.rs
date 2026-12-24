@@ -89,7 +89,7 @@ impl Rule for BanTypes {
         match node.kind() {
             AstKind::TSTypeReference(ty) => {
                 let name = match &ty.type_name {
-                    TSTypeName::IdentifierReference(v) => &v.name,
+                    TSTypeName::IdentifierReference(v) => &ctx.row_context().read(v).name,
                     TSTypeName::QualifiedName(_) | TSTypeName::ThisExpression(_) => return,
                 };
 

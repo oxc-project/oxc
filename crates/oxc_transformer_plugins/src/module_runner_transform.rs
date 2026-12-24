@@ -50,7 +50,7 @@ use std::iter;
 use itoa::Buffer as ItoaBuffer;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ecmascript::BoundNames;
 use oxc_semantic::{ReferenceFlags, ScopeFlags, Scoping, SymbolFlags, SymbolId};
@@ -341,7 +341,7 @@ impl<'a> ModuleRunnerTransform<'a> {
 
         // ['vue', { importedNames: ['foo'] }]`
         let mut arguments = ArenaVec::with_capacity_in(1 + usize::from(specifiers.is_some()), ctx);
-        arguments.push(Argument::from(Expression::StringLiteral(ArenaBox::new_in(source, ctx))));
+        arguments.push(Argument::from(Expression::StringLiteral(ArenaRow::new_in(source, ctx))));
         let pattern = if let Some(mut specifiers) = specifiers {
             // `import * as vue from 'vue';` -> `const __vite_ssr_import_0__ = await __vite_ssr_import__('vue');`
             if matches!(
@@ -411,7 +411,7 @@ impl<'a> ModuleRunnerTransform<'a> {
     fn transform_export_declaration(
         new_stmts: &mut ArenaVec<'a, Statement<'a>>,
         hoist_exports: &mut Vec<Statement<'a>>,
-        export: ArenaBox<'a, ExportDeclaration<'a>>,
+        export: ArenaRow<'a, ExportDeclaration<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let ExportDeclaration { span, declaration, .. } = export.unbox();
@@ -446,7 +446,7 @@ impl<'a> ModuleRunnerTransform<'a> {
     fn transform_export_named_declaration(
         &mut self,
         hoist_exports: &mut Vec<Statement<'a>>,
-        export: ArenaBox<'a, ExportNamedDeclaration<'a>>,
+        export: ArenaRow<'a, ExportNamedDeclaration<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let ExportNamedDeclaration { specifiers, .. } = export.unbox();
@@ -458,7 +458,7 @@ impl<'a> ModuleRunnerTransform<'a> {
         &mut self,
         hoist_imports: &mut Vec<Statement<'a>>,
         hoist_exports: &mut Vec<Statement<'a>>,
-        export: ArenaBox<'a, ExportFromDeclaration<'a>>,
+        export: ArenaRow<'a, ExportFromDeclaration<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let ExportFromDeclaration { source, specifiers, .. } = export.unbox();
@@ -494,7 +494,7 @@ impl<'a> ModuleRunnerTransform<'a> {
             );
             let arguments = ArenaVec::from_array_in(
                 [
-                    Argument::StringLiteral(ArenaBox::new_in(source, ctx)),
+                    Argument::StringLiteral(ArenaRow::new_in(source, ctx)),
                     Self::create_imported_names_object(imported_names, ctx),
                 ],
                 ctx,
@@ -517,7 +517,7 @@ impl<'a> ModuleRunnerTransform<'a> {
                 }
             } else {
                 let ModuleExportName::IdentifierReference(ident) = local else { unreachable!() };
-                Expression::Identifier(ArenaBox::new_in(ident, ctx))
+                Expression::Identifier(ArenaRow::new_in(ident, ctx))
             };
             Self::create_export(span, expr, exported.name().into(), ctx)
         }));
@@ -544,7 +544,7 @@ impl<'a> ModuleRunnerTransform<'a> {
         &mut self,
         hoist_imports: &mut Vec<Statement<'a>>,
         hoist_exports: &mut Vec<Statement<'a>>,
-        export: ArenaBox<'a, ExportAllDeclaration<'a>>,
+        export: ArenaRow<'a, ExportAllDeclaration<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let ExportAllDeclaration { span, source, exported, .. } = export.unbox();
@@ -552,7 +552,7 @@ impl<'a> ModuleRunnerTransform<'a> {
         let binding = self.generate_import_binding(ctx);
         let pattern = binding.create_binding_pattern(ctx);
         let arguments = ArenaVec::from_value_in(
-            Argument::from(Expression::StringLiteral(ArenaBox::new_in(source, ctx))),
+            Argument::from(Expression::StringLiteral(ArenaRow::new_in(source, ctx))),
             ctx,
         );
         let import = Self::create_import(span, pattern, arguments, ctx);
@@ -607,7 +607,7 @@ impl<'a> ModuleRunnerTransform<'a> {
     fn transform_export_default_declaration(
         new_stmts: &mut ArenaVec<'a, Statement<'a>>,
         hoist_exports: &mut Vec<Statement<'a>>,
-        export: ArenaBox<'a, ExportDefaultDeclaration<'a>>,
+        export: ArenaRow<'a, ExportDefaultDeclaration<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let ExportDefaultDeclaration { span, declaration, .. } = export.unbox();
@@ -790,7 +790,7 @@ impl<'a> ModuleRunnerTransform<'a> {
     // `key: true` or `key() {}`
     fn create_object_property(
         key: &'static str,
-        method: Option<ArenaBox<'a, Function<'a>>>,
+        method: Option<ArenaRow<'a, Function<'a>>>,
         ctx: &TraverseCtx<'a>,
     ) -> ObjectPropertyKind<'a> {
         let key = PropertyKey::new_static_identifier(SPAN, key, ctx);
@@ -816,7 +816,7 @@ impl<'a> ModuleRunnerTransform<'a> {
     fn create_function_with_return_statement(
         expr: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, Function<'a>> {
+    ) -> ArenaRow<'a, Function<'a>> {
         let kind = FormalParameterKind::FormalParameter;
         let params = FormalParameters::boxed(SPAN, kind, [], None, ctx);
         let statement = Statement::new_return_statement(SPAN, Some(expr), ctx);

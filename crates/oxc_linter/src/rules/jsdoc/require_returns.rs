@@ -254,7 +254,7 @@ fn default_exempted_by() -> Vec<String> {
 fn is_promise_resolve_with_value(expr: &Expression, ctx: &LintContext) -> Option<bool> {
     // `return new Promise(...)`
     if let Expression::NewExpression(new_expr) = expr.without_parentheses()
-        && new_expr.callee.is_specific_id("Promise")
+        && ctx.row_context().read(new_expr).callee.is_specific_id_in("Promise", ctx.row_context())
     {
         if is_void_type_arguments(new_expr.type_arguments.as_deref()) {
             return Some(false);

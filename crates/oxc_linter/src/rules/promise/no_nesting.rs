@@ -86,7 +86,7 @@ fn is_inside_promise(node: &AstNode, ctx: &LintContext) -> bool {
             .any(|arg| matches!(arg.as_expression(), Some(expr) if expr.span() == node.span()));
 
         return is_argument
-            && is_promise(call_expr)
+            && is_promise(call_expr, ctx)
                 .is_some_and(|prop_name| prop_name == "then" || prop_name == "catch");
     }
 
@@ -100,7 +100,7 @@ fn closest_promise_cb<'a, 'b>(
 ) -> Option<&'a CallExpression<'b>> {
     ctx.nodes().ancestors(node.id()).filter_map(|node| node.kind().as_call_expression()).find(
         |ancestor| {
-            is_promise(ancestor)
+            is_promise(ancestor, ctx)
                 .is_some_and(|prop_name| prop_name == "then" || prop_name == "catch")
         },
     )
@@ -199,7 +199,7 @@ impl Rule for NoNesting {
             return;
         };
 
-        if !is_promise(call_expr)
+        if !is_promise(call_expr, ctx)
             .is_some_and(|prop_name| prop_name == "then" || prop_name == "catch")
         {
             return;

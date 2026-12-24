@@ -106,11 +106,11 @@ impl<'a> PeepholeOptimizations {
     //  ^^^^^^^ `e.left.is_int32_or_uint32(ctx)` is `true`.
     pub fn minimize_binary(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::BinaryExpression(e) = expr else { return };
-        if !e.operator.is_equality() {
+        if !ctx.rows.read(e).operator.is_equality() {
             return;
         }
         // `NaN == 0` and `!NaN` differ, so require proof that the left side is a non-NaN Number.
-        if e.right.is_number_0() && e.left.is_int32_or_uint32(ctx) {
+        if ctx.rows.read(e).right.is_number_0() && ctx.rows.read(e).left.is_int32_or_uint32(ctx) {
             let inequal =
                 matches!(e.operator, BinaryOperator::Inequality | BinaryOperator::StrictInequality);
             ctx.replace_expression_with(expr, |old, ctx| {
@@ -122,16 +122,16 @@ impl<'a> PeepholeOptimizations {
             });
             return;
         }
-        let left = e.left.value_type(ctx);
+        let left = ctx.rows.read(e).left.value_type(ctx);
         if left.is_undetermined() {
             return;
         }
-        let right = e.right.value_type(ctx);
+        let right = ctx.rows.read(e).right.value_type(ctx);
         if right.is_undetermined() {
             return;
         }
         if left == right {
-            match e.operator {
+            match ctx.rows.read(e).operator {
                 BinaryOperator::StrictInequality => {
                     e.operator = BinaryOperator::Inequality;
                     ctx.notice_change();
@@ -230,7 +230,7 @@ impl<'a> PeepholeOptimizations {
         let (
             AssignmentTarget::AssignmentTargetIdentifier(write_id_ref),
             Expression::Identifier(read_id_ref),
-        ) = (&expr.left, &logical_expr.left)
+        ) = (&expr.left, &ctx.rows.read(logical_expr).left)
         else {
             return;
         };
@@ -334,7 +334,9 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::AssignmentExpression(e) = expr else { return };
-        if e.operator != AssignmentOperator::Subtraction || !e.left.is_simple_assignment_target() {
+        if ctx.rows.read(e).operator != AssignmentOperator::Subtraction
+            || !e.left.is_simple_assignment_target()
+        {
             return;
         }
         let operator = if let Expression::NumericLiteral(num) = &e.right {

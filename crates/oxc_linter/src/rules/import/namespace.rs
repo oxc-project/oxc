@@ -280,7 +280,9 @@ fn check_deep_namespace_for_node(
 ) -> Option<()> {
     let (span, name) = match node.kind() {
         AstKind::StaticMemberExpression(mem_expr) => mem_expr.static_property_info(),
-        AstKind::ComputedMemberExpression(computed_expr) => computed_expr.static_property_info()?,
+        AstKind::ComputedMemberExpression(computed_expr) => {
+            computed_expr.static_property_info_in(ctx.row_context())?
+        }
         _ => return None,
     };
 

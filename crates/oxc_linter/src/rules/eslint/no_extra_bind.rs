@@ -7,7 +7,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
     utils::function_body_contains_this,
 };
 
@@ -67,20 +67,22 @@ impl Rule for NoExtraBind {
         let AstKind::CallExpression(call_expr) = node.kind() else {
             return;
         };
-        if !is_method_call(call_expr, None, Some(&["bind"]), Some(1), Some(1)) {
+        if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["bind"]), Some(1), Some(1))
+        {
             return;
         }
         if matches!(call_expr.arguments.first(), Some(Argument::SpreadElement(_))) {
             return;
         }
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
-        let Some((span, _)) = member_expr.static_property_info() else {
+        let Some((span, _)) = member_expr.static_property_info_in(ctx.row_context()) else {
             return;
         };
-        let obj = member_expr.object().get_inner_expression();
+        let obj =
+            member_expr.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context());
         match obj {
             Expression::FunctionExpression(func_expr) => {
                 let Some(body) = &func_expr.body else {

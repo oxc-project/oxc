@@ -141,7 +141,7 @@ impl PreferToBe {
         else {
             return;
         };
-        let first_matcher_arg = arg_expr.get_inner_expression();
+        let first_matcher_arg = arg_expr.get_inner_expression_in(ctx.row_context());
 
         if first_matcher_arg.is_undefined() {
             let kind =
@@ -245,7 +245,8 @@ impl PreferToBe {
                 } else {
                     "not"
                 };
-            let operator = if matcher.parent?.as_member_expression()?.optional() {
+            let operator = if matcher.parent?.as_member_expression()?.optional_in(ctx.row_context())
+            {
                 "?."
             } else if is_cmp_mem_expr {
                 ""

@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::{Address, Allocator, ArenaBox, GetAddress, ReplaceWith, UnstableAddress};
+use oxc_allocator::{Address, Allocator, ArenaRow, GetAddress, ReplaceWith, UnstableAddress};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
@@ -627,7 +627,7 @@ impl<'a> ReplaceGlobalDefines<'a> {
 
     fn find_identifier_define_value(
         &self,
-        ident: &ArenaBox<'_, IdentifierReference<'_>>,
+        ident: &ArenaRow<'_, IdentifierReference<'_>>,
     ) -> Option<CompactStr> {
         if !Self::is_global_or_ambient_reference(self.scoping(), ident) {
             return None;

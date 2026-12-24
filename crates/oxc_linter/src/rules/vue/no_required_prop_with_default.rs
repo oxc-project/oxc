@@ -119,7 +119,7 @@ impl NoRequiredPropWithDefault {
     fn check_define_component<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
         // only check `defineComponent` method
         // e.g. `let component = defineComponent({ props: { name: { required: true, default: 'a' } } })`
-        let Some(ident) = call_expr.callee.get_identifier_reference() else {
+        let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context()) else {
             return;
         };
         if ident.name.as_str() == "defineComponent" && call_expr.arguments.len() == 1 {
@@ -132,7 +132,7 @@ impl NoRequiredPropWithDefault {
     }
 
     fn run_on_setup<'a>(node_id: NodeId, call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
-        let Some(ident) = call_expr.callee.get_identifier_reference() else {
+        let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context()) else {
             return;
         };
 
@@ -171,7 +171,7 @@ impl NoRequiredPropWithDefault {
                     (first_arg.as_expression(), second_arg.as_expression())
                 {
                     let Expression::ObjectExpression(second_obj_expr) =
-                        second_arg_expr.get_inner_expression()
+                        second_arg_expr.get_inner_expression_in(ctx.row_context())
                     else {
                         return;
                     };
@@ -227,7 +227,7 @@ fn collect_hash_from_variable_declarator<'a>(
         .iter()
         .filter_map(|prop| {
             if matches!(prop.value, BindingPattern::AssignmentPattern(_)) {
-                prop.key.static_name()
+                prop.key.static_name_in(ctx.row_context())
             } else {
                 None
             }
@@ -254,7 +254,9 @@ fn process_define_props_call<'a>(
     first_arg_expr: &Expression<'a>,
     key_hash: &FxHashSet<StaticPropertyName<'a>>,
 ) {
-    let Expression::CallExpression(first_call_expr) = first_arg_expr.get_inner_expression() else {
+    let Expression::CallExpression(first_call_expr) =
+        first_arg_expr.get_inner_expression_in(ctx.row_context())
+    else {
         return;
     };
     let Expression::Identifier(first_call_ident) = &first_call_expr.callee else {
@@ -286,13 +288,19 @@ fn handle_type_argument<'a>(
 ) {
     for_each_define_props_type_signature(ts_type, ctx, &mut |item| {
         let (key_name, optional, key) = match item {
-            TSSignature::TSPropertySignature(prop_sign) => {
-                (prop_sign.key.static_name(), prop_sign.optional, &prop_sign.key)
-            }
+            TSSignature::TSPropertySignature(prop_sign) => (
+                prop_sign.key.static_name_in(ctx.row_context()),
+                prop_sign.optional,
+                &prop_sign.key,
+            ),
             TSSignature::TSMethodSignature(method_sign)
                 if method_sign.kind == TSMethodSignatureKind::Method =>
             {
-                (method_sign.key.static_name(), method_sign.optional, &method_sign.key)
+                (
+                    method_sign.key.static_name_in(ctx.row_context()),
+                    method_sign.optional,
+                    &method_sign.key,
+                )
             }
             _ => return,
         };
@@ -317,7 +325,9 @@ fn handle_object_expression<'a>(ctx: &LintContext<'a>, obj: &ObjectExpression<'a
     let Some(ObjectPropertyKind::ObjectProperty(prop_obj)) = obj.find_property("props") else {
         return;
     };
-    let Expression::ObjectExpression(prop_obj_expr) = prop_obj.value.get_inner_expression() else {
+    let Expression::ObjectExpression(prop_obj_expr) =
+        prop_obj.value.get_inner_expression_in(ctx.row_context())
+    else {
         return;
     };
     handle_prop_object(ctx, prop_obj_expr, None);
@@ -329,12 +339,14 @@ fn handle_prop_object<'a>(
     key_hash: Option<&FxHashSet<StaticPropertyName<'a>>>,
 ) {
     obj.properties.iter().for_each(|v| {
-        let Some(inner_key) = v.key().and_then(oxc_ast::ast::PropertyKey::static_name) else {
+        let Some(inner_key) =
+            v.key_in(ctx.row_context()).and_then(oxc_ast::ast::PropertyKey::static_name)
+        else {
             return;
         };
         let ObjectPropertyKind::ObjectProperty(inner_prop) = v else { return };
         if let Expression::ObjectExpression(inner_prop_value_expr) =
-            inner_prop.value.get_inner_expression()
+            inner_prop.value.get_inner_expression_in(ctx.row_context())
         {
             let mut has_default_key = false;
             let mut required_true_span: Option<Span> = None;
@@ -346,8 +358,9 @@ fn handle_prop_object<'a>(
             }
 
             for property in &inner_prop_value_expr.properties {
-                if let Some(item_key) =
-                    property.key().and_then(oxc_ast::ast::PropertyKey::static_name)
+                if let Some(item_key) = property
+                    .key_in(ctx.row_context())
+                    .and_then(oxc_ast::ast::PropertyKey::static_name)
                 {
                     if item_key == "default" {
                         has_default_key = true;

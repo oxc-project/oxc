@@ -246,7 +246,7 @@ impl ValidTitleConfig {
                 if tagged_template.quasi.is_no_substitution_template() {
                     validate_title(
                         tagged_template.quasi.quasis[0].value.raw.into(),
-                        tagged_template.quasi.span,
+                        *tagged_template.quasi.span,
                         config,
                         &jest_fn_call.name,
                         ctx,
@@ -255,7 +255,7 @@ impl ValidTitleConfig {
             }
             Argument::TemplateLiteral(template_literal) => {
                 if let Some(quasi) = template_literal.single_quasi() {
-                    validate_title(quasi, template_literal.span, config, &jest_fn_call.name, ctx);
+                    validate_title(quasi, *template_literal.span, config, &jest_fn_call.name, ctx);
                 }
             }
             Argument::BinaryExpression(binary_expr) => {

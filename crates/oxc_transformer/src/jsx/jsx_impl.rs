@@ -88,7 +88,7 @@
 //!
 //! * Babel plugin implementation: <https://github.com/babel/babel/tree/v7.26.2/packages/babel-helper-builder-react-jsx>
 
-use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
+use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_ecmascript::PropName;
 use oxc_span::{SPAN, Span};
@@ -169,7 +169,7 @@ impl<'a> AutomaticScriptBindings<'a> {
     fn require_create_element(
         &mut self,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, IdentifierReference<'a>> {
+    ) -> ArenaRow<'a, IdentifierReference<'a>> {
         if self.require_create_element.is_none() {
             let source =
                 get_import_source(self.jsx_runtime_importer.as_str(), self.react_importer_len);
@@ -183,7 +183,7 @@ impl<'a> AutomaticScriptBindings<'a> {
         ctx.alloc(ident)
     }
 
-    fn require_jsx(&mut self, ctx: &mut TraverseCtx<'a>) -> ArenaBox<'a, IdentifierReference<'a>> {
+    fn require_jsx(&mut self, ctx: &mut TraverseCtx<'a>) -> ArenaRow<'a, IdentifierReference<'a>> {
         if self.require_jsx.is_none() {
             let var_name =
                 if self.is_development { "reactJsxDevRuntime" } else { "reactJsxRuntime" };
@@ -235,7 +235,7 @@ impl<'a> AutomaticModuleBindings<'a> {
     fn import_create_element(
         &mut self,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, IdentifierReference<'a>> {
+    ) -> ArenaRow<'a, IdentifierReference<'a>> {
         if self.import_create_element.is_none() {
             let source =
                 get_import_source(self.jsx_runtime_importer.as_str(), self.react_importer_len);
@@ -249,7 +249,7 @@ impl<'a> AutomaticModuleBindings<'a> {
     fn import_fragment(
         &mut self,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, IdentifierReference<'a>> {
+    ) -> ArenaRow<'a, IdentifierReference<'a>> {
         if self.import_fragment.is_none() {
             self.import_fragment = Some(self.add_jsx_import_statement("Fragment", ctx));
         }
@@ -257,7 +257,7 @@ impl<'a> AutomaticModuleBindings<'a> {
         ctx.alloc(ident)
     }
 
-    fn import_jsx(&mut self, ctx: &mut TraverseCtx<'a>) -> ArenaBox<'a, IdentifierReference<'a>> {
+    fn import_jsx(&mut self, ctx: &mut TraverseCtx<'a>) -> ArenaRow<'a, IdentifierReference<'a>> {
         if self.import_jsx.is_none() {
             if self.is_development {
                 self.add_import_jsx_dev(ctx);
@@ -269,7 +269,7 @@ impl<'a> AutomaticModuleBindings<'a> {
         ctx.alloc(ident)
     }
 
-    fn import_jsxs(&mut self, ctx: &mut TraverseCtx<'a>) -> ArenaBox<'a, IdentifierReference<'a>> {
+    fn import_jsxs(&mut self, ctx: &mut TraverseCtx<'a>) -> ArenaRow<'a, IdentifierReference<'a>> {
         if self.import_jsxs.is_none() {
             if self.is_development {
                 self.add_import_jsx_dev(ctx);
@@ -581,7 +581,7 @@ impl<'a> JsxImpl<'a> {
 
     fn transform_jsx_element(
         &mut self,
-        element: ArenaBox<'a, JSXElement<'a>>,
+        element: ArenaRow<'a, JSXElement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let JSXElement { span, opening_element, closing_element, children, .. } = element.unbox();
@@ -592,7 +592,7 @@ impl<'a> JsxImpl<'a> {
     fn transform_jsx(
         &mut self,
         span: Span,
-        opening_element: Option<ArenaBox<'a, JSXOpeningElement<'a>>>,
+        opening_element: Option<ArenaRow<'a, JSXOpeningElement<'a>>>,
         children: ArenaVec<'a, JSXChild<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
@@ -876,7 +876,7 @@ impl<'a> JsxImpl<'a> {
     }
 
     fn transform_jsx_member_expression(
-        expr: ArenaBox<'a, JSXMemberExpression<'a>>,
+        expr: ArenaRow<'a, JSXMemberExpression<'a>>,
         ctx: &TraverseCtx<'a>,
     ) -> Expression<'a> {
         let JSXMemberExpression { span, object, property, .. } = expr.unbox();
@@ -999,7 +999,7 @@ impl<'a> JsxImpl<'a> {
 
     fn transform_jsx_text(text: &JSXText<'a>, ctx: &TraverseCtx<'a>) -> Option<Expression<'a>> {
         Self::fixup_whitespace_and_decode_entities(text.value, ctx)
-            .map(|value| Expression::new_string_literal(text.span, value, None, ctx))
+            .map(|value| Expression::new_string_literal(*text.span, value, None, ctx))
     }
 
     /// JSX trims whitespace at the end and beginning of lines, except that the
@@ -1152,7 +1152,7 @@ fn get_read_identifier_reference<'a>(
 }
 
 fn create_static_member_expression<'a>(
-    object_ident: ArenaBox<'a, IdentifierReference<'a>>,
+    object_ident: ArenaRow<'a, IdentifierReference<'a>>,
     property_name: Str<'a>,
     ctx: &TraverseCtx<'a>,
 ) -> Expression<'a> {

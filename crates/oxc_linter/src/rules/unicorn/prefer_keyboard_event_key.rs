@@ -130,13 +130,13 @@ impl PreferKeyboardEventKey {
         let PropertyKey::StaticIdentifier(key_ident) = &prop.key else {
             return;
         };
-        let key_name = key_ident.name.as_str();
+        let key_name = ctx.row_context().read(key_ident).name.as_str();
 
         // Get the value name (the identifier being introduced)
         let BindingPattern::BindingIdentifier(value_ident) = &prop.value else {
             return;
         };
-        let value_name = value_ident.name.as_str();
+        let value_name = ctx.row_context().read(value_ident).name.as_str();
 
         // Determine which property name we're checking and if we should report
         // There are several cases:

@@ -319,7 +319,7 @@ impl Rule for ForbidComponentProps {
         let tag_name_for_check = if component_name.is_some() { Some(tag_name) } else { None };
 
         for attr_item in &jsx_elem.attributes {
-            let Some(attr) = attr_item.as_attribute() else {
+            let Some(attr) = attr_item.as_attribute_in(ctx.row_context()) else {
                 continue;
             };
 

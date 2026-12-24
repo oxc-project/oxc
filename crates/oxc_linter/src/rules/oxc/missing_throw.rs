@@ -49,7 +49,7 @@ declare_oxc_lint!(
 impl Rule for MissingThrow {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::NewExpression(new_expr) = node.kind()
-            && new_expr.callee.is_specific_id("Error")
+            && new_expr.callee.is_specific_id_in("Error", ctx.row_context())
             && Self::has_missing_throw(node, ctx)
         {
             ctx.diagnostic_with_suggestion(missing_throw_diagnostic(new_expr.span), |fixer| {

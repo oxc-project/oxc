@@ -99,7 +99,7 @@ impl Generator for AstBuilderGenerator {
             use std::cell::Cell;
 
             ///@@line_break
-            use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, IntoIn};
+            use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator, IntoIn};
             use oxc_str::{Ident, JSStr, Str};
             use oxc_syntax::{
                 label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId,
@@ -268,7 +268,7 @@ fn generate_builder_methods_for_struct_impl(
 
     // Only generate a `boxed` method if `Box<T>` exists in AST
     let boxed_fn_name =
-        struct_def.containers.box_id.is_some().then(|| format_ident!("boxed{fn_name_postfix}"));
+        struct_def.containers.row_id.is_some().then(|| format_ident!("boxed{fn_name_postfix}"));
 
     // Generate main builder method
     let struct_name = struct_def.name();
@@ -316,17 +316,17 @@ fn generate_builder_methods_for_struct_impl(
         ///@@line_break
         #[doc = #boxed_doc1]
         ///
-        /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+        /// Returns an owning [`ArenaRow`] handle for the new node.
         #[doc = #boxed_doc2]
         #params_docs
         #[inline]
         pub fn #boxed_fn_name #lifetime_param (
             #fn_params, builder: &impl GetAstBuilder<'a>
-        ) -> ArenaBox<'a, Self> {
+        ) -> ArenaRow<'a, Self> {
             let builder = builder.builder();
-            // Allocate via `&Allocator` (not `builder`), so `ArenaBox::new_in` shares a
+            // Allocate via `&Allocator` (not `builder`), so `ArenaRow::new_in` shares a
             // monomorphization with every other `&Allocator`-based allocation
-            ArenaBox::new_in(Self::#new_fn_name(#(#args),*, builder), &builder.allocator())
+            ArenaRow::new_in(Self::#new_fn_name(#(#args),*, builder), &builder.allocator())
         }
     }
 }
@@ -348,7 +348,11 @@ fn get_struct_params<'s>(
         .iter()
         .map(|field| {
             let type_def = field.type_def(schema);
-            let ty = type_def.ty(schema);
+            let ty = if field.name() == "span" && type_def.is_row() {
+                quote!(Span)
+            } else {
+                type_def.ty(schema)
+            };
 
             // A field is default if the field is marked `#[builder(default)]`,
             // or its innermost type is marked `#[builder(default)]`
@@ -472,6 +476,9 @@ fn get_struct_fn_params_and_fields(
             Some(GenericType::IntoIn) => {
                 quote!( #param_ident: #param_ident.into_in(builder.allocator()) )
             }
+            None if param.field.name() == "span" && param.field.type_def(schema).is_row() => {
+                quote!(span: ArenaRow::new_in(span, &builder.allocator()))
+            }
             None => quote!( #param_ident ),
         };
 
@@ -496,7 +503,35 @@ fn generate_builder_methods_for_enum(
     node_id_counter_type_id: TypeId,
     schema: &Schema,
 ) -> TokenStream {
-    enum_def
+    let context = if matches!(
+        enum_def.name(),
+        "Statement" | "Expression" | "AssignmentTarget" | "SimpleAssignmentTarget"
+    ) {
+        let arms = enum_def.all_variants(schema).map(|variant| {
+            let ident = variant.ident();
+            assert!(variant.field_type(schema).unwrap().is_row());
+            quote!(Self::#ident(row) => ArenaRow::context(row),)
+        });
+        let keys = enum_def.all_variants(schema).map(|variant| {
+            let ident = variant.ident();
+            quote!(Self::#ident(row) => ArenaRow::row_id(row).key(),)
+        });
+        quote! {
+            /// Identify the owned row while its arena is live, independently of semantic IDs.
+            #[inline]
+            pub fn row_key(&self) -> std::num::NonZeroU32 {
+                match self { #(#keys)* }
+            }
+
+            /// Borrow the storage context of this subtree's root.
+            pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+                match self { #(#arms)* }
+            }
+        }
+    } else {
+        quote!()
+    };
+    let methods: TokenStream = enum_def
         .all_variants(schema)
         .map(|variant| {
             generate_builder_method_for_enum_variant(
@@ -507,7 +542,8 @@ fn generate_builder_methods_for_enum(
                 schema,
             )
         })
-        .collect()
+        .collect();
+    quote!(#context #methods)
 }
 
 /// Generate builder method for an enum variant.
@@ -520,8 +556,8 @@ fn generate_builder_method_for_enum_variant(
 ) -> TokenStream {
     let mut variant_type = variant.field_type(schema).unwrap();
     let mut is_boxed = false;
-    if let TypeDef::Box(box_def) = variant_type {
-        variant_type = box_def.inner_type(schema);
+    if let TypeDef::Row(row_def) = variant_type {
+        variant_type = row_def.inner_type(schema);
         is_boxed = true;
     }
     let TypeDef::Struct(struct_def) = variant_type else { panic!("Unsupported!") };

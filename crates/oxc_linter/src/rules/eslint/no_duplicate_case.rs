@@ -103,13 +103,15 @@ impl Rule for NoDuplicateCase {
         let Some(ss) = node.kind().as_switch_statement() else { return };
         let mut previous_tests: SmallVec<[&Expression<'_>; 8]> = SmallVec::new();
         let mut seen = FxHashMap::default();
-        for test in ss.cases.iter().filter_map(|c| c.test.as_ref()) {
+        for test in ss.cases.iter().filter_map(|c| ctx.row_context().read(c).test.as_ref()) {
             let test = test.without_parentheses();
             // Keep small switches entirely on the stack.
             if ss.cases.len() > previous_tests.inline_size() {
                 let key = match test {
                     Expression::NumericLiteral(n) => Some(CaseKey::Number(n.value.to_bits())),
-                    Expression::StringLiteral(s) => Some(CaseKey::String(s.value)),
+                    Expression::StringLiteral(s) => {
+                        Some(CaseKey::String(ctx.row_context().read(s).value))
+                    }
                     Expression::BigIntLiteral(n) => Some(CaseKey::BigInt(n.value)),
                     Expression::Identifier(id) => Some(CaseKey::Identifier(id.name)),
                     _ => None,
@@ -120,7 +122,7 @@ impl Rule for NoDuplicateCase {
                             ctx.diagnostic(no_duplicate_case_diagnostic(*first.get(), test.span()));
                         }
                         Entry::Vacant(entry) => {
-                            entry.insert(test.span());
+                            entry.insert(test.span_in(ctx.row_context()));
                         }
                     }
                     continue;

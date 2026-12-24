@@ -104,7 +104,7 @@ impl Rule for NoMisusedNew {
             AstKind::TSInterfaceDeclaration(interface_decl) => {
                 let decl_name = &interface_decl.id.name;
 
-                for signature in &interface_decl.body.body {
+                for signature in &ctx.row_context().read(&interface_decl.body).body {
                     let TSSignature::TSConstructSignatureDeclaration(sig) = signature else {
                         continue;
                     };
@@ -129,11 +129,11 @@ impl Rule for NoMisusedNew {
                 };
                 let cls_name = &cls_id.name;
 
-                for element in &cls.body.body {
+                for element in &ctx.row_context().read(&cls.body).body {
                     let ClassElement::MethodDefinition(method) = element else {
                         continue;
                     };
-                    if method.key.is_specific_id("new")
+                    if ctx.row_context().read(method).key.is_specific_id("new")
                         && method.value.body.is_none()
                         && let Some(current_id) =
                             get_return_type_identifier(method.value.return_type.as_deref())

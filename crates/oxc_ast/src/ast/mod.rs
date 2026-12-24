@@ -17,17 +17,17 @@
 //! ```ignore
 //! #[ast]
 //! pub enum Expression<'a> {
-//!     BooleanLiteral(Box<'a, BooleanLiteral>),
-//!     NullLiteral(Box<'a, NullLiteral>),
+//!     BooleanLiteral(ArenaRow<'a, BooleanLiteral>),
+//!     NullLiteral(ArenaRow<'a, NullLiteral>),
 //!     // ...more variants
 //!     MemberExpression(MemberExpression<'a>),
 //! }
 //!
 //! #[ast]
 //! pub enum MemberExpression<'a> {
-//!     ComputedMemberExpression(Box<'a, ComputedMemberExpression<'a>>),
-//!     StaticMemberExpression(Box<'a, StaticMemberExpression<'a>>),
-//!     PrivateFieldExpression(Box<'a, PrivateFieldExpression<'a>>),
+//!     ComputedMemberExpression(ArenaRow<'a, ComputedMemberExpression<'a>>),
+//!     StaticMemberExpression(ArenaRow<'a, StaticMemberExpression<'a>>),
+//!     PrivateFieldExpression(ArenaRow<'a, PrivateFieldExpression<'a>>),
 //! }
 //! ```
 //!
@@ -36,8 +36,8 @@
 //! ```ignore
 //! #[ast]
 //! pub enum Expression<'a> {
-//!     BooleanLiteral(Box<'a, BooleanLiteral>) = 0,
-//!     NullLiteral(Box<'a, NullLiteral>) = 1,
+//!     BooleanLiteral(ArenaRow<'a, BooleanLiteral>) = 0,
+//!     NullLiteral(ArenaRow<'a, NullLiteral>) = 1,
 //!     // ...more variants
 //!
 //!     INHERIT(MemberExpression<'a>),
@@ -45,9 +45,9 @@
 //!
 //! #[ast]
 //! pub enum MemberExpression<'a> {
-//!     ComputedMemberExpression(Box<'a, ComputedMemberExpression<'a>>) = 48,
-//!     StaticMemberExpression(Box<'a, StaticMemberExpression<'a>>) = 49,
-//!     PrivateFieldExpression(Box<'a, PrivateFieldExpression<'a>>) = 50,
+//!     ComputedMemberExpression(ArenaRow<'a, ComputedMemberExpression<'a>>) = 48,
+//!     StaticMemberExpression(ArenaRow<'a, StaticMemberExpression<'a>>) = 49,
+//!     PrivateFieldExpression(ArenaRow<'a, PrivateFieldExpression<'a>>) = 50,
 //! }
 //! ```
 //!
@@ -57,14 +57,14 @@
 //! ```ignore
 //! #[repr(C, u8)]
 //! pub enum Expression<'a> {
-//!     BooleanLiteral(Box<'a, BooleanLiteral>) = 0,
-//!     NullLiteral(Box<'a, NullLiteral>) = 1,
+//!     BooleanLiteral(ArenaRow<'a, BooleanLiteral>) = 0,
+//!     NullLiteral(ArenaRow<'a, NullLiteral>) = 1,
 //!     // ...more variants
 //!
 //!     // Inherited from `MemberExpression`
-//!     ComputedMemberExpression(Box<'a, ComputedMemberExpression<'a>>) = 48,
-//!     StaticMemberExpression(Box<'a, StaticMemberExpression<'a>>) = 49,
-//!     PrivateFieldExpression(Box<'a, PrivateFieldExpression<'a>>) = 50,
+//!     ComputedMemberExpression(ArenaRow<'a, ComputedMemberExpression<'a>>) = 48,
+//!     StaticMemberExpression(ArenaRow<'a, StaticMemberExpression<'a>>) = 49,
+//!     PrivateFieldExpression(ArenaRow<'a, PrivateFieldExpression<'a>>) = 50,
 //! }
 //! ```
 //!

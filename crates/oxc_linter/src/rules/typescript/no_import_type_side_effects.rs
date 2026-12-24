@@ -96,7 +96,7 @@ impl Rule for NoImportTypeSideEffects {
             let ImportDeclarationSpecifier::ImportSpecifier(specifier) = specifier else {
                 return;
             };
-            if specifier.import_kind.is_value() {
+            if ctx.row_context().read(specifier).import_kind.is_value() {
                 return;
             }
             type_specifiers.push(specifier);

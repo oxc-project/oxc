@@ -11,7 +11,7 @@ use oxc_str::JSStr;
 
 use crate::{
     AstNode,
-    ast_util::{is_method_call, is_new_expression},
+    ast_util::{is_method_call, is_method_call_in, is_new_expression},
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::Rule,
@@ -236,11 +236,15 @@ fn check_new_expr(new_expr: &NewExpression, ctx: &LintContext) {
         return;
     };
 
-    let Some(to_array_fix) = to_array_call_fix(argument_expr.get_inner_expression()) else {
+    let Some(to_array_fix) =
+        to_array_call_fix(argument_expr.get_inner_expression_in(ctx.row_context()))
+    else {
         return;
     };
 
-    let Expression::Identifier(callee_ident) = new_expr.callee.get_inner_expression() else {
+    let Expression::Identifier(callee_ident) =
+        new_expr.callee.get_inner_expression_in(ctx.row_context())
+    else {
         return;
     };
     let description = format!("new {}(…)", callee_ident.name);
@@ -255,24 +259,37 @@ fn check_new_expr(new_expr: &NewExpression, ctx: &LintContext) {
 fn check_call_expr(call_expr: &CallExpression, ctx: &LintContext) {
     // Case 2a: `Array.from(iterator.toArray())`, `TypedArray.from(…)`, `Object.fromEntries(…)`
     if is_array_or_typed_array_from_call(call_expr)
-        || is_method_call(call_expr, Some(&["Object"]), Some(&["fromEntries"]), Some(1), None)
+        || is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            Some(&["Object"]),
+            Some(&["fromEntries"]),
+            Some(1),
+            None,
+        )
     {
-        let Some(callee_member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(callee_member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context())
+        else {
             return;
         };
-        if call_expr.optional || callee_member_expr.optional() || callee_member_expr.is_computed() {
+        if call_expr.optional
+            || callee_member_expr.optional_in(ctx.row_context())
+            || callee_member_expr.is_computed()
+        {
             return;
         }
 
         let Some(argument) = call_expr.arguments.first() else {
             return;
         };
-        let Expression::Identifier(object_ident) =
-            callee_member_expr.object().get_inner_expression()
+        let Expression::Identifier(object_ident) = callee_member_expr
+            .object_in(ctx.row_context())
+            .get_inner_expression_in(ctx.row_context())
         else {
             return;
         };
-        let Some(method_name) = callee_member_expr.static_property_name().and_then(JSStr::as_str)
+        let Some(method_name) =
+            callee_member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
         else {
             return;
         };
@@ -281,7 +298,7 @@ fn check_call_expr(call_expr: &CallExpression, ctx: &LintContext) {
             return;
         };
 
-        let arg_expr = arg_expr.get_inner_expression();
+        let arg_expr = arg_expr.get_inner_expression_in(ctx.row_context());
 
         if let Some(to_array_fix) = to_array_call_fix(arg_expr) {
             let description = format!("{}.{}(…)", object_ident.name, method_name);
@@ -295,29 +312,36 @@ fn check_call_expr(call_expr: &CallExpression, ctx: &LintContext) {
     }
 
     // Case 2b: `Promise.all(iterator.toArray())`, etc.
-    if is_method_call(
+    if is_method_call_in(
+        ctx.row_context(),
         call_expr,
         Some(&["Promise"]),
         Some(&["all", "allSettled", "any", "race"]),
         Some(1),
         Some(1),
     ) {
-        let Some(callee_member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(callee_member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context())
+        else {
             return;
         };
-        if call_expr.optional || callee_member_expr.optional() || callee_member_expr.is_computed() {
+        if call_expr.optional
+            || callee_member_expr.optional_in(ctx.row_context())
+            || callee_member_expr.is_computed()
+        {
             return;
         }
 
         let Some(argument) = call_expr.arguments.first() else {
             return;
         };
-        let Expression::Identifier(object_ident) =
-            callee_member_expr.object().get_inner_expression()
+        let Expression::Identifier(object_ident) = callee_member_expr
+            .object_in(ctx.row_context())
+            .get_inner_expression_in(ctx.row_context())
         else {
             return;
         };
-        let Some(method_name) = callee_member_expr.static_property_name().and_then(JSStr::as_str)
+        let Some(method_name) =
+            callee_member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
         else {
             return;
         };
@@ -326,7 +350,7 @@ fn check_call_expr(call_expr: &CallExpression, ctx: &LintContext) {
             return;
         };
 
-        let arg_expr = arg_expr.get_inner_expression();
+        let arg_expr = arg_expr.get_inner_expression_in(ctx.row_context());
 
         if let Some(to_array_fix) = to_array_call_fix(arg_expr) {
             let description = format!("{}.{}(…)", object_ident.name, method_name);
@@ -340,23 +364,42 @@ fn check_call_expr(call_expr: &CallExpression, ctx: &LintContext) {
     }
 
     // Case 2c: `iterator.toArray().every(fn)`, `.find(fn)`, `.forEach(fn)`, `.some(fn)`, `.reduce(fn, init)`
-    if is_method_call(call_expr, None, Some(&["every", "find", "forEach", "some"]), None, Some(1))
-        || is_method_call(call_expr, None, Some(&["reduce"]), Some(2), Some(2))
-    {
-        let Some(callee_member_expr) = call_expr.callee.get_member_expr() else {
+    if is_method_call_in(
+        ctx.row_context(),
+        call_expr,
+        None,
+        Some(&["every", "find", "forEach", "some"]),
+        None,
+        Some(1),
+    ) || is_method_call_in(
+        ctx.row_context(),
+        call_expr,
+        None,
+        Some(&["reduce"]),
+        Some(2),
+        Some(2),
+    ) {
+        let Some(callee_member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context())
+        else {
             return;
         };
 
-        if call_expr.optional || callee_member_expr.optional() || callee_member_expr.is_computed() {
+        if call_expr.optional
+            || callee_member_expr.optional_in(ctx.row_context())
+            || callee_member_expr.is_computed()
+        {
             return;
         }
 
-        let caller_object = callee_member_expr.object().get_inner_expression();
+        let caller_object = callee_member_expr
+            .object_in(ctx.row_context())
+            .get_inner_expression_in(ctx.row_context());
         let Some(to_array_fix) = to_array_call_fix(caller_object) else {
             return;
         };
 
-        let Some(method_name) = callee_member_expr.static_property_name().and_then(JSStr::as_str)
+        let Some(method_name) =
+            callee_member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
         else {
             return;
         };
@@ -391,7 +434,9 @@ fn check_call_expr(call_expr: &CallExpression, ctx: &LintContext) {
 
 // Case 3: `for (const x of iterator.toArray())`
 fn check_for_of_statement(for_of_stmt: &ForOfStatement, ctx: &LintContext) {
-    let Some(to_array_fix) = to_array_call_fix(for_of_stmt.right.get_inner_expression()) else {
+    let Some(to_array_fix) =
+        to_array_call_fix(for_of_stmt.right.get_inner_expression_in(ctx.row_context()))
+    else {
         return;
     };
 
@@ -410,7 +455,8 @@ fn check_yield_expression(yield_expr: &YieldExpression, ctx: &LintContext) {
         return;
     };
 
-    let Some(to_array_fix) = to_array_call_fix(argument.get_inner_expression()) else {
+    let Some(to_array_fix) = to_array_call_fix(argument.get_inner_expression_in(ctx.row_context()))
+    else {
         return;
     };
 
@@ -422,7 +468,9 @@ fn check_yield_expression(yield_expr: &YieldExpression, ctx: &LintContext) {
 // Case 5: `[...iterator.toArray()]`, `call(...iterator.toArray())`
 // Spread works on iterables — `.toArray()` is unnecessary.
 fn check_spread_element(spread_elem: &SpreadElement, ctx: &LintContext) {
-    let Some(to_array_fix) = to_array_call_fix(spread_elem.argument.get_inner_expression()) else {
+    let Some(to_array_fix) =
+        to_array_call_fix(spread_elem.argument.get_inner_expression_in(ctx.row_context()))
+    else {
         return;
     };
 

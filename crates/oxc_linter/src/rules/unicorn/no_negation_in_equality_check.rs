@@ -66,7 +66,7 @@ impl Rule for NoNegationInEqualityCheck {
                 return;
             };
 
-            if left_unary_expr.operator != UnaryOperator::LogicalNot {
+            if ctx.row_context().read(left_unary_expr).operator != UnaryOperator::LogicalNot {
                 return;
             }
 

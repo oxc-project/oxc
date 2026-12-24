@@ -82,7 +82,7 @@ impl Rule for NoCssTags {
             return;
         };
 
-        if jsx_opening_element_name.name.as_str() != "link" {
+        if ctx.row_context().read(jsx_opening_element_name).name.as_str() != "link" {
             return;
         }
 

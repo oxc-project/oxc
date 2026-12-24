@@ -62,7 +62,7 @@ impl Rule for PreferAddEventListener {
             return;
         }
 
-        let Some((span, name)) = member_expr.static_property_info() else {
+        let Some((span, name)) = member_expr.static_property_info_in(ctx.row_context()) else {
             return;
         };
         let Some(name) = name.as_str() else { return };

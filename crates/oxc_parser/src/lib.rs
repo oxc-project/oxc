@@ -100,7 +100,7 @@ mod lexer;
 #[doc(hidden)]
 pub mod lexer;
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, Dummy, GetAllocator};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::{
     ast::{Expression, Program},
     builder::GetAstBuilder,
@@ -930,6 +930,15 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         config: C,
         brand_origin: BrandOrigin<'a>,
     ) -> ParserReturn<'a> {
+        // Source length estimates the stream size. Dense input and subsequent
+        // transforms may still append rows after the initial allocation fills.
+        let len = source.source_text().len();
+        let capacity = if source.source_type().is_typescript() {
+            len.saturating_mul(7) / 2
+        } else {
+            len.saturating_mul(5)
+        };
+        source.allocator().reserve_program_rows(capacity);
         let mut parser = Self::new(source, options, config, brand_origin);
 
         let mut program = parser.parse_program();
@@ -1181,8 +1190,13 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     }
 
     #[inline]
-    fn alloc<T>(&self, value: T) -> ArenaBox<'a, T> {
-        ArenaBox::new_in(value, self)
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.allocator().row_context()
+    }
+
+    #[inline]
+    fn alloc<T>(&self, value: T) -> ArenaRow<'a, T> {
+        ArenaRow::new_in(value, self)
     }
 }
 

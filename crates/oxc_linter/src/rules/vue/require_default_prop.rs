@@ -101,7 +101,7 @@ impl Rule for RequireDefaultProp {
                     return;
                 };
                 if let Expression::ObjectExpression(props_obj) =
-                    props_prop.value.get_inner_expression()
+                    props_prop.value.get_inner_expression_in(ctx.row_context())
                 {
                     check_object_props(props_obj, ctx, &PropsContext::default());
                 }
@@ -110,7 +110,9 @@ impl Rule for RequireDefaultProp {
                 if ctx.frameworks_options() != FrameworkOptions::VueSetup {
                     return;
                 }
-                let Some(ident) = call.callee.get_identifier_reference() else { return };
+                let Some(ident) = call.callee.get_identifier_reference_in(ctx.row_context()) else {
+                    return;
+                };
                 match ident.name.as_str() {
                     // A `defineProps` wrapped by `withDefaults` is handled by the
                     // `withDefaults` branch, which also knows the default values.
@@ -136,11 +138,18 @@ fn handle_with_defaults<'a>(
 ) {
     let Some(first) = call.arguments.first().and_then(|a| a.as_expression()) else { return };
     let Some(second) = call.arguments.get(1).and_then(|a| a.as_expression()) else { return };
-    let Expression::CallExpression(define_props) = first.get_inner_expression() else { return };
-    if !define_props.callee.get_identifier_reference().is_some_and(|i| i.name == "defineProps") {
+    let Expression::CallExpression(define_props) = first.get_inner_expression_in(ctx.row_context())
+    else {
+        return;
+    };
+    if !define_props
+        .callee
+        .get_identifier_reference_in(ctx.row_context())
+        .is_some_and(|i| i.name == "defineProps")
+    {
         return;
     }
-    let with_defaults = match second.get_inner_expression() {
+    let with_defaults = match second.get_inner_expression_in(ctx.row_context()) {
         Expression::ObjectExpression(obj) => Some(obj.as_ref()),
         _ => None,
     };
@@ -154,7 +163,7 @@ fn handle_define_props<'a>(
     pc: &PropsContext<'a>,
 ) {
     if let Some(arg) = call.arguments.first().and_then(|a| a.as_expression()) {
-        if let Expression::ObjectExpression(obj) = arg.get_inner_expression() {
+        if let Expression::ObjectExpression(obj) = arg.get_inner_expression_in(ctx.row_context()) {
             check_object_props(obj, ctx, pc);
         }
         return;
@@ -211,7 +220,7 @@ fn check_object_props<'a>(
         };
         let without_default_value = match prop {
             ObjectPropertyKind::ObjectProperty(prop) => {
-                let value = prop.value.get_inner_expression();
+                let value = prop.value.get_inner_expression_in(ctx.row_context());
                 is_without_default_value(value) && !is_boolean_prop(value)
             }
             ObjectPropertyKind::MethodProperty(_) => true,
@@ -220,7 +229,7 @@ fn check_object_props<'a>(
         if !without_default_value {
             continue;
         }
-        let name = key.static_name();
+        let name = key.static_name_in(ctx.row_context());
         if let Some(destructure) = pc.destructure {
             match &name {
                 // A computed key whose name is unknown is ignored under a destructure.
@@ -265,7 +274,7 @@ fn check_type_signature<'a>(
     if !optional {
         return;
     }
-    let Some(name) = key.static_name() else { return };
+    let Some(name) = key.static_name_in(ctx.row_context()) else { return };
     if is_single_boolean_type(signature) {
         return;
     }

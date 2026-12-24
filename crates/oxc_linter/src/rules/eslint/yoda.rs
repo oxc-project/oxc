@@ -287,9 +287,9 @@ fn do_diagnostic_with_fix(expr: &BinaryExpression, node: &AstNode, ctx: &LintCon
         // swap is not behavior-preserving; skip the safe fix in that case.
         if expr.operator.is_compare() {
             let literal_expr = if never {
-                expr.left.get_inner_expression()
+                expr.left.get_inner_expression_in(ctx.row_context())
             } else {
-                expr.right.get_inner_expression()
+                expr.right.get_inner_expression_in(ctx.row_context())
             };
             if matches!(literal_expr, Expression::RegExpLiteral(_)) {
                 return fix.noop();

@@ -12,7 +12,7 @@ use oxc_str::CompactStr;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::{is_method_call, is_method_call_in},
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
     utils::{call_expr_member_expr_property_span, does_expr_match_any_path},
@@ -106,12 +106,22 @@ impl Rule for PreferObjectFromEntries {
             return;
         }
 
-        if !is_method_call(call_expr, None, Some(&["reduce"]), Some(2), Some(2)) {
+        if !is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            None,
+            Some(&["reduce"]),
+            Some(2),
+            Some(2),
+        ) {
             return;
         }
 
         if call_expr.optional
-            || call_expr.callee.get_member_expr().is_none_or(MemberExpression::optional)
+            || call_expr
+                .callee
+                .get_member_expr_in(ctx.row_context())
+                .is_none_or(MemberExpression::optional)
         {
             return;
         }
@@ -145,7 +155,7 @@ impl Rule for PreferObjectFromEntries {
         }
 
         let Some(stmt) = reducer.get_expression() else { return };
-        let stmt = stmt.get_inner_expression();
+        let stmt = stmt.get_inner_expression_in(ctx.row_context());
 
         let Some(accumulator_ident) =
             reducer.params.items.first().and_then(|arg| arg.pattern.get_binding_identifier())
@@ -159,7 +169,14 @@ impl Rule for PreferObjectFromEntries {
 
         // `() => Object.assign(object, {key})`
         if let Expression::CallExpression(call_expr) = &stmt {
-            if !is_method_call(call_expr, Some(&["Object"]), Some(&["assign"]), Some(2), Some(2)) {
+            if !is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                Some(&["Object"]),
+                Some(&["assign"]),
+                Some(2),
+                Some(2),
+            ) {
                 return;
             }
 
@@ -204,7 +221,8 @@ impl Rule for PreferObjectFromEntries {
         if let Expression::ObjectExpression(object_expr) = &stmt
             && object_expr.properties.len() == 2
             && let ObjectPropertyKind::SpreadProperty(spread) = &object_expr.properties[0]
-            && let Expression::Identifier(spread_ident) = spread.argument.get_inner_expression()
+            && let Expression::Identifier(spread_ident) =
+                spread.argument.get_inner_expression_in(ctx.row_context())
         {
             let Some(spread_symbol_id) =
                 ctx.scoping().get_reference(spread_ident.reference_id()).symbol_id()

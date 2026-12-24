@@ -134,7 +134,7 @@ fn is_invalid_style_attribute<'a>(attribute: &JSXAttribute<'a>, ctx: &LintContex
         return false;
     };
 
-    if attr_ident.name == "style"
+    if ctx.row_context().read(attr_ident).name == "style"
         && let Some(attr_value) = &attribute.value
     {
         return match attr_value {
@@ -157,7 +157,9 @@ impl Rule for StylePropObject {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::JSXElement(jsx_elem) => {
-                let Some(name) = jsx_elem.opening_element.name.get_identifier_name() else {
+                let Some(name) =
+                    ctx.row_context().read(&jsx_elem.opening_element).name.get_identifier_name()
+                else {
                     return;
                 };
 
@@ -165,20 +167,22 @@ impl Rule for StylePropObject {
                     return;
                 }
 
-                jsx_elem.opening_element.attributes.iter().for_each(|attribute| {
-                    if let JSXAttributeItem::Attribute(attribute) = attribute
-                        && is_invalid_style_attribute(attribute, ctx)
-                    {
-                        let Some(value) = &attribute.value else {
-                            return;
-                        };
+                ctx.row_context().read(&jsx_elem.opening_element).attributes.iter().for_each(
+                    |attribute| {
+                        if let JSXAttributeItem::Attribute(attribute) = attribute
+                            && is_invalid_style_attribute(ctx.row_context().read(attribute), ctx)
+                        {
+                            let Some(value) = &attribute.value else {
+                                return;
+                            };
 
-                        ctx.diagnostic(style_prop_object_diagnostic(value.span()));
-                    }
-                });
+                            ctx.diagnostic(style_prop_object_diagnostic(value.span()));
+                        }
+                    },
+                );
             }
             AstKind::CallExpression(call_expr) => {
-                if !is_create_element_call(call_expr) {
+                if !is_create_element_call(call_expr, ctx.row_context()) {
                     return;
                 }
 
@@ -209,8 +213,9 @@ impl Rule for StylePropObject {
                 };
 
                 for prop in &obj_expr.properties {
-                    if let Some(prop_name) =
-                        prop.key().and_then(oxc_ast::ast::PropertyKey::static_name)
+                    if let Some(prop_name) = prop
+                        .key_in(ctx.row_context())
+                        .and_then(oxc_ast::ast::PropertyKey::static_name)
                         && prop_name == "style"
                         && let ObjectPropertyKind::ObjectProperty(obj_prop) = prop
                         && is_invalid_expression(Some(&obj_prop.value), ctx)

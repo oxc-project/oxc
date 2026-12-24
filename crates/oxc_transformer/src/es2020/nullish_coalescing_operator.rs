@@ -30,7 +30,7 @@
 
 use std::slice;
 
-use oxc_allocator::{ArenaBox, ReplaceWith};
+use oxc_allocator::{ArenaRow, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_semantic::{ScopeFlags, SymbolFlags};
 use oxc_span::SPAN;
@@ -68,7 +68,7 @@ impl<'a> NullishCoalescingOperator {
     }
 
     fn transform_logical_expression_impl(
-        logical_expr: ArenaBox<'a, LogicalExpression<'a>>,
+        logical_expr: ArenaRow<'a, LogicalExpression<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let logical_expr = logical_expr.unbox();

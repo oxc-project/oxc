@@ -159,9 +159,12 @@ fn check_never(call_expr: &CallExpression, ctx: &LintContext, name: &str) {
 }
 
 fn timer_name<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) -> Option<&'a str> {
-    match call_expr.callee.get_inner_expression() {
-        Expression::Identifier(ident) if is_timer_function_name(ident.name.as_str()) => {
-            ctx.is_reference_to_global_variable(ident).then_some(ident.name.as_str())
+    match call_expr.callee.get_inner_expression_in(ctx.row_context()) {
+        Expression::Identifier(ident)
+            if is_timer_function_name(ctx.row_context().read(ident).name.as_str()) =>
+        {
+            ctx.is_reference_to_global_variable(ctx.row_context().read(ident))
+                .then_some(ctx.row_context().read(ident).name.as_str())
         }
         callee => {
             let member_expr = callee.as_member_expression()?;
@@ -169,13 +172,15 @@ fn timer_name<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) -> Opti
                 return None;
             }
 
-            let name = member_expr.static_property_name()?.as_str()?;
+            let name = member_expr.static_property_name_in(ctx.row_context())?.as_str()?;
 
             if !is_timer_function_name(name) {
                 return None;
             }
 
-            let Expression::Identifier(object) = member_expr.object().get_inner_expression() else {
+            let Expression::Identifier(object) =
+                member_expr.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context())
+            else {
                 return None;
             };
 

@@ -153,7 +153,7 @@ impl Rule for NoReturnWrap {
             return;
         };
 
-        if is_promise(call_expr).is_none() && !inside_promise_cb(node, ctx) {
+        if is_promise(call_expr, ctx).is_none() && !inside_promise_cb(node, ctx) {
             return;
         }
 
@@ -165,7 +165,7 @@ impl Rule for NoReturnWrap {
 
             match arg_expr {
                 Expression::ArrowFunctionExpression(arrow) => {
-                    check_arrow_cb_arg(ctx, self.allow_reject, arrow);
+                    check_arrow_cb_arg(ctx, self.allow_reject, ctx.row_context().read(arrow));
                 }
                 Expression::FunctionExpression(func_expr) => {
                     let Some(func_body) = &func_expr.body else {
@@ -175,7 +175,7 @@ impl Rule for NoReturnWrap {
                 }
                 Expression::CallExpression(call) => {
                     let Expression::StaticMemberExpression(static_memb_expr) =
-                        call.callee.get_inner_expression()
+                        call.callee.get_inner_expression_in(ctx.row_context())
                     else {
                         continue;
                     };
@@ -195,12 +195,13 @@ impl Rule for NoReturnWrap {
                         continue;
                     }
 
-                    let inner_obj = &static_memb_expr.object.get_inner_expression();
+                    let inner_obj =
+                        &static_memb_expr.object.get_inner_expression_in(ctx.row_context());
 
                     if let Expression::CallExpression(nested_call) = inner_obj {
                         // if not a chained .bind(this) then skip
                         let Expression::StaticMemberExpression(nested_expr) =
-                            nested_call.callee.get_inner_expression()
+                            nested_call.callee.get_inner_expression_in(ctx.row_context())
                         else {
                             continue;
                         };
@@ -260,6 +261,11 @@ struct ReturnWrapFinder<'a, 'b> {
 }
 
 impl<'a> VisitJs<'a> for ReturnWrapFinder<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
         if let Some(Expression::CallExpression(call_expr)) = &it.argument {
             check_for_resolve_reject(self.ctx, self.allow_reject, call_expr);
@@ -277,7 +283,8 @@ fn check_for_resolve_reject(ctx: &LintContext, allow_reject: bool, call_expr: &C
         return;
     };
 
-    let Some(obj_call_ident) = stat_expr.object.get_identifier_reference() else {
+    let Some(obj_call_ident) = stat_expr.object.get_identifier_reference_in(ctx.row_context())
+    else {
         return;
     };
 
@@ -299,7 +306,9 @@ fn check_for_resolve_reject(ctx: &LintContext, allow_reject: bool, call_expr: &C
 /// Return true if this node is inside a `then` or `catch` or `finally` promise callback.
 fn inside_promise_cb<'a, 'b>(node: &'a AstNode<'b>, ctx: &'a LintContext<'b>) -> bool {
     ctx.nodes().ancestors(node.id()).any(|node| {
-        node.kind().as_call_expression().is_some_and(|call_expr| is_promise(call_expr).is_some())
+        node.kind()
+            .as_call_expression()
+            .is_some_and(|call_expr| is_promise(call_expr, ctx).is_some())
     })
 }
 

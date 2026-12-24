@@ -72,93 +72,93 @@ const DebugProgram = class Program {};
 function constructExpression(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral(pos + 4, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral(pos + 4, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral(pos + 4, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper(pos + 4, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression(pos + 4, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression(pos + 4, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression(pos + 4, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression(pos + 4, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression(pos + 4, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression(pos + 4, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression(pos + 4, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression(pos + 4, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression(pos + 4, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression(pos + 4, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression(pos + 4, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression(pos + 4, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression(pos + 4, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression(pos + 4, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression(pos + 4, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression(pos + 4, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression(pos + 4, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression(pos + 4, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression(pos + 4, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta(pos + 4, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget(pos + 4, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression(pos + 4, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Expression`);
   }
@@ -413,12 +413,18 @@ export class ArrayExpression {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get elements() {
@@ -426,7 +432,7 @@ export class ArrayExpression {
       cached = internal.$elements;
     if (cached !== void 0) return cached;
     return (internal.$elements = constructVecArrayExpressionElement(
-      internal.pos + 16,
+      internal.pos + 8,
       internal.ast,
     ));
   }
@@ -450,97 +456,97 @@ const DebugArrayExpression = class ArrayExpression {};
 function constructArrayExpressionElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral(pos + 4, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral(pos + 4, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral(pos + 4, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper(pos + 4, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression(pos + 4, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression(pos + 4, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression(pos + 4, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression(pos + 4, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression(pos + 4, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression(pos + 4, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression(pos + 4, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression(pos + 4, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression(pos + 4, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression(pos + 4, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression(pos + 4, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression(pos + 4, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression(pos + 4, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression(pos + 4, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression(pos + 4, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression(pos + 4, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression(pos + 4, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression(pos + 4, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression(pos + 4, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta(pos + 4, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget(pos + 4, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression(pos + 4, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     case 64:
-      return constructBoxSpreadElement(pos + 8, ast);
+      return constructBoxSpreadElement(pos + 4, ast);
     case 65:
-      return constructBoxElision(pos + 8, ast);
+      return constructBoxElision(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayExpressionElement`);
   }
@@ -603,19 +609,25 @@ export class ObjectExpression {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get properties() {
     const internal = this.#internal,
       cached = internal.$properties;
     if (cached !== void 0) return cached;
-    return (internal.$properties = constructVecObjectPropertyKind(internal.pos + 16, internal.ast));
+    return (internal.$properties = constructVecObjectPropertyKind(internal.pos + 8, internal.ast));
   }
 
   toJSON() {
@@ -637,11 +649,11 @@ const DebugObjectExpression = class ObjectExpression {};
 function constructObjectPropertyKind(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxObjectProperty(pos + 8, ast);
+      return constructBoxObjectProperty(pos + 4, ast);
     case 1:
-      return constructBoxObjectMethodProperty(pos + 8, ast);
+      return constructBoxObjectMethodProperty(pos + 4, ast);
     case 2:
-      return constructBoxSpreadElement(pos + 8, ast);
+      return constructBoxSpreadElement(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectPropertyKind`);
   }
@@ -674,22 +686,22 @@ export class ObjectProperty {
 
   get key() {
     const internal = this.#internal;
-    return constructPropertyKey(internal.pos + 16, internal.ast);
+    return constructPropertyKey(internal.pos + 12, internal.ast);
   }
 
   get value() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   get shorthand() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 28, internal.ast);
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer[internal.pos + 12] < 64;
   }
 
   toJSON() {
@@ -738,27 +750,27 @@ export class ObjectMethodProperty {
 
   get kind() {
     const internal = this.#internal;
-    return constructObjectMethodKind(internal.pos + 12, internal.ast);
+    return constructObjectMethodKind(internal.pos + 24, internal.ast);
   }
 
   get key() {
     const internal = this.#internal;
-    return constructPropertyKey(internal.pos + 16, internal.ast);
+    return constructPropertyKey(internal.pos + 12, internal.ast);
   }
 
   get value() {
     const internal = this.#internal;
-    return constructBoxFunction(internal.pos + 32, internal.ast);
+    return constructBoxFunction(internal.pos + 20, internal.ast);
   }
 
   get method() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 12] === 0;
+    return internal.ast.buffer[internal.pos + 24] === 0;
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer[internal.pos + 12] < 64;
   }
 
   toJSON() {
@@ -797,103 +809,103 @@ function constructObjectMethodKind(pos, ast) {
 function constructPropertyKey(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral(pos + 4, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral(pos + 4, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral(pos + 4, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper(pos + 4, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression(pos + 4, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression(pos + 4, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression(pos + 4, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression(pos + 4, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression(pos + 4, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression(pos + 4, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression(pos + 4, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression(pos + 4, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression(pos + 4, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression(pos + 4, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression(pos + 4, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression(pos + 4, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression(pos + 4, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression(pos + 4, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression(pos + 4, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression(pos + 4, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression(pos + 4, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression(pos + 4, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression(pos + 4, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta(pos + 4, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget(pos + 4, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression(pos + 4, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     case 64:
-      return constructBoxIdentifierName(pos + 8, ast);
+      return constructBoxIdentifierName(pos + 4, ast);
     case 65:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 66:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 67:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 68:
-      return constructBoxPrivateIdentifier(pos + 8, ast);
+      return constructBoxPrivateIdentifier(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyKey`);
   }
@@ -916,26 +928,32 @@ export class TemplateLiteral {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get quasis() {
     const internal = this.#internal,
       cached = internal.$quasis;
     if (cached !== void 0) return cached;
-    return (internal.$quasis = constructVecTemplateElement(internal.pos + 16, internal.ast));
+    return (internal.$quasis = constructVecBoxTemplateElement(internal.pos + 8, internal.ast));
   }
 
   get expressions() {
     const internal = this.#internal,
       cached = internal.$expressions;
     if (cached !== void 0) return cached;
-    return (internal.$expressions = constructVecExpression(internal.pos + 40, internal.ast));
+    return (internal.$expressions = constructVecExpression(internal.pos + 32, internal.ast));
   }
 
   toJSON() {
@@ -982,17 +1000,17 @@ export class TaggedTemplateExpression {
 
   get tag() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 20, internal.ast);
   }
 
   get quasi() {
     const internal = this.#internal;
-    return new TemplateLiteral(internal.pos + 40, internal.ast);
+    return new TemplateLiteral(internal.pos + 24, internal.ast);
   }
 
   toJSON() {
@@ -1110,11 +1128,11 @@ const DebugTemplateElementValue = class TemplateElementValue {};
 function constructMemberExpression(pos, ast) {
   switch (ast.buffer[pos]) {
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for MemberExpression`);
   }
@@ -1147,17 +1165,17 @@ export class ComputedMemberExpression {
 
   get object() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get property() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 28, internal.ast);
   }
 
   toJSON() {
@@ -1205,17 +1223,17 @@ export class StaticMemberExpression {
 
   get object() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get property() {
     const internal = this.#internal;
-    return new IdentifierName(internal.pos + 32, internal.ast);
+    return new IdentifierName(internal.pos + 24, internal.ast);
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -1263,17 +1281,17 @@ export class PrivateFieldExpression {
 
   get object() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get property() {
     const internal = this.#internal;
-    return new PrivateIdentifier(internal.pos + 32, internal.ast);
+    return new PrivateIdentifier(internal.pos + 24, internal.ast);
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -1321,24 +1339,24 @@ export class CallExpression {
 
   get callee() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 20, internal.ast);
   }
 
   get arguments() {
     const internal = this.#internal,
       cached = internal.$arguments;
     if (cached !== void 0) return cached;
-    return (internal.$arguments = constructVecArgument(internal.pos + 40, internal.ast));
+    return (internal.$arguments = constructVecArgument(internal.pos + 24, internal.ast));
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 48, internal.ast);
   }
 
   toJSON() {
@@ -1387,19 +1405,19 @@ export class NewExpression {
 
   get callee() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 20, internal.ast);
   }
 
   get arguments() {
     const internal = this.#internal,
       cached = internal.$arguments;
     if (cached !== void 0) return cached;
-    return (internal.$arguments = constructVecArgument(internal.pos + 40, internal.ast));
+    return (internal.$arguments = constructVecArgument(internal.pos + 24, internal.ast));
   }
 
   toJSON() {
@@ -1527,7 +1545,7 @@ export class SpreadElement {
 
   get argument() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -1549,95 +1567,95 @@ const DebugSpreadElement = class SpreadElement {};
 function constructArgument(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral(pos + 4, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral(pos + 4, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral(pos + 4, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper(pos + 4, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression(pos + 4, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression(pos + 4, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression(pos + 4, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression(pos + 4, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression(pos + 4, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression(pos + 4, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression(pos + 4, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression(pos + 4, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression(pos + 4, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression(pos + 4, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression(pos + 4, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression(pos + 4, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression(pos + 4, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression(pos + 4, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression(pos + 4, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression(pos + 4, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression(pos + 4, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression(pos + 4, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression(pos + 4, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta(pos + 4, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget(pos + 4, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression(pos + 4, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     case 64:
-      return constructBoxSpreadElement(pos + 8, ast);
+      return constructBoxSpreadElement(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Argument`);
   }
@@ -1670,17 +1688,17 @@ export class UpdateExpression {
 
   get operator() {
     const internal = this.#internal;
-    return constructUpdateOperator(internal.pos + 12, internal.ast);
+    return constructUpdateOperator(internal.pos + 20, internal.ast);
   }
 
   get prefix() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
+    return constructBool(internal.pos + 21, internal.ast);
   }
 
   get argument() {
     const internal = this.#internal;
-    return constructSimpleAssignmentTarget(internal.pos + 16, internal.ast);
+    return constructSimpleAssignmentTarget(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -1728,12 +1746,12 @@ export class UnaryExpression {
 
   get operator() {
     const internal = this.#internal;
-    return constructUnaryOperator(internal.pos + 12, internal.ast);
+    return constructUnaryOperator(internal.pos + 20, internal.ast);
   }
 
   get argument() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -1780,17 +1798,17 @@ export class BinaryExpression {
 
   get left() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get operator() {
     const internal = this.#internal;
-    return constructBinaryOperator(internal.pos + 12, internal.ast);
+    return constructBinaryOperator(internal.pos + 28, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -1838,12 +1856,12 @@ export class PrivateInExpression {
 
   get left() {
     const internal = this.#internal;
-    return new PrivateIdentifier(internal.pos + 16, internal.ast);
+    return new PrivateIdentifier(internal.pos + 24, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 48, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -1890,17 +1908,17 @@ export class LogicalExpression {
 
   get left() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get operator() {
     const internal = this.#internal;
-    return constructLogicalOperator(internal.pos + 12, internal.ast);
+    return constructLogicalOperator(internal.pos + 28, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -1948,17 +1966,17 @@ export class ConditionalExpression {
 
   get test() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get consequent() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   get alternate() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 48, internal.ast);
+    return constructExpression(internal.pos + 28, internal.ast);
   }
 
   toJSON() {
@@ -2006,17 +2024,17 @@ export class AssignmentExpression {
 
   get operator() {
     const internal = this.#internal;
-    return constructAssignmentOperator(internal.pos + 12, internal.ast);
+    return constructAssignmentOperator(internal.pos + 28, internal.ast);
   }
 
   get left() {
     const internal = this.#internal;
-    return constructAssignmentTarget(internal.pos + 16, internal.ast);
+    return constructAssignmentTarget(internal.pos + 12, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -2040,25 +2058,25 @@ const DebugAssignmentExpression = class AssignmentExpression {};
 function constructAssignmentTarget(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget(pos + 4, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTarget`);
   }
@@ -2067,21 +2085,21 @@ function constructAssignmentTarget(pos, ast) {
 function constructSimpleAssignmentTarget(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for SimpleAssignmentTarget`);
   }
@@ -2090,9 +2108,9 @@ function constructSimpleAssignmentTarget(pos, ast) {
 function constructAssignmentTargetPattern(pos, ast) {
   switch (ast.buffer[pos]) {
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget(pos + 4, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetPattern`);
   }
@@ -2227,7 +2245,7 @@ export class AssignmentTargetRest {
 
   get argument() {
     const internal = this.#internal;
-    return constructAssignmentTarget(internal.pos + 16, internal.ast);
+    return constructAssignmentTarget(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -2249,29 +2267,29 @@ const DebugAssignmentTargetRest = class AssignmentTargetRest {};
 function constructArrayAssignmentTargetElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget(pos + 4, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget(pos + 4, ast);
     case 16:
-      return constructBoxAssignmentTargetWithDefault(pos + 8, ast);
+      return constructBoxAssignmentTargetWithDefault(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     case 65:
-      return constructBoxElision(pos + 8, ast);
+      return constructBoxElision(pos + 4, ast);
     default:
       throw new Error(
         `Unexpected discriminant ${ast.buffer[pos]} for ArrayAssignmentTargetElement`,
@@ -2282,27 +2300,27 @@ function constructArrayAssignmentTargetElement(pos, ast) {
 function constructAssignmentTargetMaybeDefault(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget(pos + 4, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget(pos + 4, ast);
     case 16:
-      return constructBoxAssignmentTargetWithDefault(pos + 8, ast);
+      return constructBoxAssignmentTargetWithDefault(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     default:
       throw new Error(
         `Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetMaybeDefault`,
@@ -2337,12 +2355,12 @@ export class AssignmentTargetWithDefault {
 
   get left() {
     const internal = this.#internal;
-    return constructAssignmentTarget(internal.pos + 16, internal.ast);
+    return constructAssignmentTarget(internal.pos + 12, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -2365,9 +2383,9 @@ const DebugAssignmentTargetWithDefault = class AssignmentTargetWithDefault {};
 function constructAssignmentTargetProperty(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxAssignmentTargetPropertyIdentifier(pos + 8, ast);
+      return constructBoxAssignmentTargetPropertyIdentifier(pos + 4, ast);
     case 1:
-      return constructBoxAssignmentTargetPropertyProperty(pos + 8, ast);
+      return constructBoxAssignmentTargetPropertyProperty(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for AssignmentTargetProperty`);
   }
@@ -2400,12 +2418,12 @@ export class AssignmentTargetPropertyIdentifier {
 
   get key() {
     const internal = this.#internal;
-    return new IdentifierReference(internal.pos + 16, internal.ast);
+    return new IdentifierReference(internal.pos + 24, internal.ast);
   }
 
   get value() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 48, internal.ast);
+    return constructOptionExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -2452,17 +2470,17 @@ export class AssignmentTargetPropertyProperty {
 
   get key() {
     const internal = this.#internal;
-    return constructPropertyKey(internal.pos + 16, internal.ast);
+    return constructPropertyKey(internal.pos + 12, internal.ast);
   }
 
   get value() {
     const internal = this.#internal;
-    return constructAssignmentTargetMaybeDefault(internal.pos + 32, internal.ast);
+    return constructAssignmentTargetMaybeDefault(internal.pos + 20, internal.ast);
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer[internal.pos + 12] < 64;
   }
 
   toJSON() {
@@ -2500,19 +2518,25 @@ export class SequenceExpression {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get expressions() {
     const internal = this.#internal,
       cached = internal.$expressions;
     if (cached !== void 0) return cached;
-    return (internal.$expressions = constructVecExpression(internal.pos + 16, internal.ast));
+    return (internal.$expressions = constructVecExpression(internal.pos + 8, internal.ast));
   }
 
   toJSON() {
@@ -2598,7 +2622,7 @@ export class AwaitExpression {
 
   get argument() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -2644,7 +2668,7 @@ export class ChainExpression {
 
   get expression() {
     const internal = this.#internal;
-    return constructChainElement(internal.pos + 16, internal.ast);
+    return constructChainElement(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -2666,15 +2690,15 @@ const DebugChainExpression = class ChainExpression {};
 function constructChainElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression(pos + 4, ast);
     case 1:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ChainElement`);
   }
@@ -2707,7 +2731,7 @@ export class ParenthesizedExpression {
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -2729,77 +2753,77 @@ const DebugParenthesizedExpression = class ParenthesizedExpression {};
 function constructStatement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBlockStatement(pos + 8, ast);
+      return constructBoxBlockStatement(pos + 4, ast);
     case 1:
-      return constructBoxBreakStatement(pos + 8, ast);
+      return constructBoxBreakStatement(pos + 4, ast);
     case 2:
-      return constructBoxContinueStatement(pos + 8, ast);
+      return constructBoxContinueStatement(pos + 4, ast);
     case 3:
-      return constructBoxDebuggerStatement(pos + 8, ast);
+      return constructBoxDebuggerStatement(pos + 4, ast);
     case 4:
-      return constructBoxDoWhileStatement(pos + 8, ast);
+      return constructBoxDoWhileStatement(pos + 4, ast);
     case 5:
-      return constructBoxEmptyStatement(pos + 8, ast);
+      return constructBoxEmptyStatement(pos + 4, ast);
     case 6:
-      return constructBoxExpressionStatement(pos + 8, ast);
+      return constructBoxExpressionStatement(pos + 4, ast);
     case 7:
-      return constructBoxForInStatement(pos + 8, ast);
+      return constructBoxForInStatement(pos + 4, ast);
     case 8:
-      return constructBoxForOfStatement(pos + 8, ast);
+      return constructBoxForOfStatement(pos + 4, ast);
     case 9:
-      return constructBoxForStatement(pos + 8, ast);
+      return constructBoxForStatement(pos + 4, ast);
     case 10:
-      return constructBoxIfStatement(pos + 8, ast);
+      return constructBoxIfStatement(pos + 4, ast);
     case 11:
-      return constructBoxLabeledStatement(pos + 8, ast);
+      return constructBoxLabeledStatement(pos + 4, ast);
     case 12:
-      return constructBoxReturnStatement(pos + 8, ast);
+      return constructBoxReturnStatement(pos + 4, ast);
     case 13:
-      return constructBoxSwitchStatement(pos + 8, ast);
+      return constructBoxSwitchStatement(pos + 4, ast);
     case 14:
-      return constructBoxThrowStatement(pos + 8, ast);
+      return constructBoxThrowStatement(pos + 4, ast);
     case 15:
-      return constructBoxTryStatement(pos + 8, ast);
+      return constructBoxTryStatement(pos + 4, ast);
     case 16:
-      return constructBoxWhileStatement(pos + 8, ast);
+      return constructBoxWhileStatement(pos + 4, ast);
     case 17:
-      return constructBoxWithStatement(pos + 8, ast);
+      return constructBoxWithStatement(pos + 4, ast);
     case 32:
-      return constructBoxVariableDeclaration(pos + 8, ast);
+      return constructBoxVariableDeclaration(pos + 4, ast);
     case 33:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 34:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 35:
-      return constructBoxTSTypeAliasDeclaration(pos + 8, ast);
+      return constructBoxTSTypeAliasDeclaration(pos + 4, ast);
     case 36:
-      return constructBoxTSInterfaceDeclaration(pos + 8, ast);
+      return constructBoxTSInterfaceDeclaration(pos + 4, ast);
     case 37:
-      return constructBoxTSEnumDeclaration(pos + 8, ast);
+      return constructBoxTSEnumDeclaration(pos + 4, ast);
     case 38:
-      return constructBoxTSExternalModuleDeclaration(pos + 8, ast);
+      return constructBoxTSExternalModuleDeclaration(pos + 4, ast);
     case 39:
-      return constructBoxTSNamespaceDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceDeclaration(pos + 4, ast);
     case 40:
-      return constructBoxTSGlobalDeclaration(pos + 8, ast);
+      return constructBoxTSGlobalDeclaration(pos + 4, ast);
     case 41:
-      return constructBoxTSImportEqualsDeclaration(pos + 8, ast);
+      return constructBoxTSImportEqualsDeclaration(pos + 4, ast);
     case 64:
-      return constructBoxImportDeclaration(pos + 8, ast);
+      return constructBoxImportDeclaration(pos + 4, ast);
     case 65:
-      return constructBoxExportAllDeclaration(pos + 8, ast);
+      return constructBoxExportAllDeclaration(pos + 4, ast);
     case 66:
-      return constructBoxExportDefaultDeclaration(pos + 8, ast);
+      return constructBoxExportDefaultDeclaration(pos + 4, ast);
     case 67:
-      return constructBoxExportDeclaration(pos + 8, ast);
+      return constructBoxExportDeclaration(pos + 4, ast);
     case 68:
-      return constructBoxExportNamedDeclaration(pos + 8, ast);
+      return constructBoxExportNamedDeclaration(pos + 4, ast);
     case 69:
-      return constructBoxExportFromDeclaration(pos + 8, ast);
+      return constructBoxExportFromDeclaration(pos + 4, ast);
     case 70:
-      return constructBoxTSExportAssignment(pos + 8, ast);
+      return constructBoxTSExportAssignment(pos + 4, ast);
     case 71:
-      return constructBoxTSNamespaceExportDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceExportDeclaration(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Statement`);
   }
@@ -2958,25 +2982,25 @@ const DebugBlockStatement = class BlockStatement {};
 function constructDeclaration(pos, ast) {
   switch (ast.buffer[pos]) {
     case 32:
-      return constructBoxVariableDeclaration(pos + 8, ast);
+      return constructBoxVariableDeclaration(pos + 4, ast);
     case 33:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 34:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 35:
-      return constructBoxTSTypeAliasDeclaration(pos + 8, ast);
+      return constructBoxTSTypeAliasDeclaration(pos + 4, ast);
     case 36:
-      return constructBoxTSInterfaceDeclaration(pos + 8, ast);
+      return constructBoxTSInterfaceDeclaration(pos + 4, ast);
     case 37:
-      return constructBoxTSEnumDeclaration(pos + 8, ast);
+      return constructBoxTSEnumDeclaration(pos + 4, ast);
     case 38:
-      return constructBoxTSExternalModuleDeclaration(pos + 8, ast);
+      return constructBoxTSExternalModuleDeclaration(pos + 4, ast);
     case 39:
-      return constructBoxTSNamespaceDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceDeclaration(pos + 4, ast);
     case 40:
-      return constructBoxTSGlobalDeclaration(pos + 8, ast);
+      return constructBoxTSGlobalDeclaration(pos + 4, ast);
     case 41:
-      return constructBoxTSImportEqualsDeclaration(pos + 8, ast);
+      return constructBoxTSImportEqualsDeclaration(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for Declaration`);
   }
@@ -3089,17 +3113,17 @@ export class VariableDeclarator {
 
   get id() {
     const internal = this.#internal;
-    return constructBindingPattern(internal.pos + 16, internal.ast);
+    return constructBindingPattern(internal.pos + 12, internal.ast);
   }
 
   get init() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 40, internal.ast);
+    return constructOptionExpression(internal.pos + 24, internal.ast);
   }
 
   get definite() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 32, internal.ast);
   }
 
   toJSON() {
@@ -3187,7 +3211,7 @@ export class ExpressionStatement {
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -3233,17 +3257,17 @@ export class IfStatement {
 
   get test() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get consequent() {
     const internal = this.#internal;
-    return constructStatement(internal.pos + 32, internal.ast);
+    return constructStatement(internal.pos + 20, internal.ast);
   }
 
   get alternate() {
     const internal = this.#internal;
-    return constructOptionStatement(internal.pos + 48, internal.ast);
+    return constructOptionStatement(internal.pos + 28, internal.ast);
   }
 
   toJSON() {
@@ -3291,12 +3315,12 @@ export class DoWhileStatement {
 
   get body() {
     const internal = this.#internal;
-    return constructStatement(internal.pos + 16, internal.ast);
+    return constructStatement(internal.pos + 12, internal.ast);
   }
 
   get test() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -3343,12 +3367,12 @@ export class WhileStatement {
 
   get test() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructStatement(internal.pos + 32, internal.ast);
+    return constructStatement(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -3395,22 +3419,22 @@ export class ForStatement {
 
   get init() {
     const internal = this.#internal;
-    return constructOptionForStatementInit(internal.pos + 16, internal.ast);
+    return constructOptionForStatementInit(internal.pos + 12, internal.ast);
   }
 
   get test() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 32, internal.ast);
+    return constructOptionExpression(internal.pos + 20, internal.ast);
   }
 
   get update() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 48, internal.ast);
+    return constructOptionExpression(internal.pos + 28, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructStatement(internal.pos + 64, internal.ast);
+    return constructStatement(internal.pos + 36, internal.ast);
   }
 
   toJSON() {
@@ -3435,95 +3459,95 @@ const DebugForStatement = class ForStatement {};
 function constructForStatementInit(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral(pos + 4, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral(pos + 4, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral(pos + 4, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper(pos + 4, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression(pos + 4, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression(pos + 4, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression(pos + 4, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression(pos + 4, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression(pos + 4, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression(pos + 4, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression(pos + 4, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression(pos + 4, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression(pos + 4, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression(pos + 4, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression(pos + 4, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression(pos + 4, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression(pos + 4, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression(pos + 4, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression(pos + 4, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression(pos + 4, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression(pos + 4, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression(pos + 4, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression(pos + 4, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta(pos + 4, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget(pos + 4, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression(pos + 4, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     case 64:
-      return constructBoxVariableDeclaration(pos + 8, ast);
+      return constructBoxVariableDeclaration(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementInit`);
   }
@@ -3556,17 +3580,17 @@ export class ForInStatement {
 
   get left() {
     const internal = this.#internal;
-    return constructForStatementLeft(internal.pos + 16, internal.ast);
+    return constructForStatementLeft(internal.pos + 12, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructStatement(internal.pos + 48, internal.ast);
+    return constructStatement(internal.pos + 28, internal.ast);
   }
 
   toJSON() {
@@ -3590,27 +3614,27 @@ const DebugForInStatement = class ForInStatement {};
 function constructForStatementLeft(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 1:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 2:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 3:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 4:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 8:
-      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+      return constructBoxArrayAssignmentTarget(pos + 4, ast);
     case 9:
-      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+      return constructBoxObjectAssignmentTarget(pos + 4, ast);
     case 16:
-      return constructBoxVariableDeclaration(pos + 8, ast);
+      return constructBoxVariableDeclaration(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ForStatementLeft`);
   }
@@ -3643,22 +3667,22 @@ export class ForOfStatement {
 
   get await() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 64, internal.ast);
+    return constructBool(internal.pos + 40, internal.ast);
   }
 
   get left() {
     const internal = this.#internal;
-    return constructForStatementLeft(internal.pos + 16, internal.ast);
+    return constructForStatementLeft(internal.pos + 12, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructStatement(internal.pos + 48, internal.ast);
+    return constructStatement(internal.pos + 28, internal.ast);
   }
 
   toJSON() {
@@ -3799,7 +3823,7 @@ export class ReturnStatement {
 
   get argument() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 16, internal.ast);
+    return constructOptionExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -3845,12 +3869,12 @@ export class WithStatement {
 
   get object() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructStatement(internal.pos + 32, internal.ast);
+    return constructStatement(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -3897,14 +3921,14 @@ export class SwitchStatement {
 
   get discriminant() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get cases() {
     const internal = this.#internal,
       cached = internal.$cases;
     if (cached !== void 0) return cached;
-    return (internal.$cases = constructVecSwitchCase(internal.pos + 32, internal.ast));
+    return (internal.$cases = constructVecBoxSwitchCase(internal.pos + 24, internal.ast));
   }
 
   toJSON() {
@@ -3951,14 +3975,14 @@ export class SwitchCase {
 
   get test() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 16, internal.ast);
+    return constructOptionExpression(internal.pos + 12, internal.ast);
   }
 
   get consequent() {
     const internal = this.#internal,
       cached = internal.$consequent;
     if (cached !== void 0) return cached;
-    return (internal.$consequent = constructVecStatement(internal.pos + 32, internal.ast));
+    return (internal.$consequent = constructVecStatement(internal.pos + 24, internal.ast));
   }
 
   toJSON() {
@@ -4005,12 +4029,12 @@ export class LabeledStatement {
 
   get label() {
     const internal = this.#internal;
-    return new LabelIdentifier(internal.pos + 16, internal.ast);
+    return new LabelIdentifier(internal.pos + 24, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructStatement(internal.pos + 48, internal.ast);
+    return constructStatement(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -4057,7 +4081,7 @@ export class ThrowStatement {
 
   get argument() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -4103,17 +4127,17 @@ export class TryStatement {
 
   get block() {
     const internal = this.#internal;
-    return constructBoxBlockStatement(internal.pos + 16, internal.ast);
+    return constructBoxBlockStatement(internal.pos + 12, internal.ast);
   }
 
   get handler() {
     const internal = this.#internal;
-    return constructOptionBoxCatchClause(internal.pos + 24, internal.ast);
+    return constructOptionBoxCatchClause(internal.pos + 16, internal.ast);
   }
 
   get finalizer() {
     const internal = this.#internal;
-    return constructOptionBoxBlockStatement(internal.pos + 32, internal.ast);
+    return constructOptionBoxBlockStatement(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -4166,7 +4190,7 @@ export class CatchClause {
 
   get body() {
     const internal = this.#internal;
-    return constructBoxBlockStatement(internal.pos + 56, internal.ast);
+    return constructBoxBlockStatement(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -4212,7 +4236,7 @@ export class CatchParameter {
 
   get pattern() {
     const internal = this.#internal;
-    return constructBindingPattern(internal.pos + 16, internal.ast);
+    return constructBindingPattern(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -4273,13 +4297,13 @@ const DebugDebuggerStatement = class DebuggerStatement {};
 function constructBindingPattern(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBindingIdentifier(pos + 8, ast);
+      return constructBoxBindingIdentifier(pos + 4, ast);
     case 1:
-      return constructBoxObjectPattern(pos + 8, ast);
+      return constructBoxObjectPattern(pos + 4, ast);
     case 2:
-      return constructBoxArrayPattern(pos + 8, ast);
+      return constructBoxArrayPattern(pos + 4, ast);
     case 3:
-      return constructBoxAssignmentPattern(pos + 8, ast);
+      return constructBoxAssignmentPattern(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for BindingPattern`);
   }
@@ -4312,12 +4336,12 @@ export class AssignmentPattern {
 
   get left() {
     const internal = this.#internal;
-    return constructBindingPattern(internal.pos + 16, internal.ast);
+    return constructBindingPattern(internal.pos + 12, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -4412,22 +4436,22 @@ export class BindingProperty {
 
   get key() {
     const internal = this.#internal;
-    return constructPropertyKey(internal.pos + 16, internal.ast);
+    return constructPropertyKey(internal.pos + 12, internal.ast);
   }
 
   get value() {
     const internal = this.#internal;
-    return constructBindingPattern(internal.pos + 32, internal.ast);
+    return constructBindingPattern(internal.pos + 20, internal.ast);
   }
 
   get shorthand() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 28, internal.ast);
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer[internal.pos + 12] < 64;
   }
 
   toJSON() {
@@ -4500,15 +4524,15 @@ const DebugArrayPattern = class ArrayPattern {};
 function constructArrayPatternElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBindingIdentifier(pos + 8, ast);
+      return constructBoxBindingIdentifier(pos + 4, ast);
     case 1:
-      return constructBoxObjectPattern(pos + 8, ast);
+      return constructBoxObjectPattern(pos + 4, ast);
     case 2:
-      return constructBoxArrayPattern(pos + 8, ast);
+      return constructBoxArrayPattern(pos + 4, ast);
     case 3:
-      return constructBoxAssignmentPattern(pos + 8, ast);
+      return constructBoxAssignmentPattern(pos + 4, ast);
     case 65:
-      return constructBoxElision(pos + 8, ast);
+      return constructBoxElision(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayPatternElement`);
   }
@@ -4541,7 +4565,7 @@ export class BindingRestElement {
 
   get argument() {
     const internal = this.#internal;
-    return constructBindingPattern(internal.pos + 16, internal.ast);
+    return constructBindingPattern(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -4586,7 +4610,7 @@ export class Function {
 
   get type() {
     const internal = this.#internal;
-    return constructFunctionType(internal.pos + 88, internal.ast);
+    return constructFunctionType(internal.pos + 68, internal.ast);
   }
 
   get id() {
@@ -4596,37 +4620,37 @@ export class Function {
 
   get generator() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 89, internal.ast);
+    return constructBool(internal.pos + 69, internal.ast);
   }
 
   get async() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 90, internal.ast);
+    return constructBool(internal.pos + 70, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 91, internal.ast);
+    return constructBool(internal.pos + 71, internal.ast);
   }
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 48, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 12, internal.ast);
   }
 
   get params() {
     const internal = this.#internal;
-    return constructBoxFormalParameters(internal.pos + 64, internal.ast);
+    return constructBoxFormalParameters(internal.pos + 52, internal.ast);
   }
 
   get returnType() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 72, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 56, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructOptionBoxFunctionBody(internal.pos + 80, internal.ast);
+    return constructOptionBoxFunctionBody(internal.pos + 60, internal.ast);
   }
 
   toJSON() {
@@ -4694,7 +4718,7 @@ export class FormalParameters {
 
   get kind() {
     const internal = this.#internal;
-    return constructFormalParameterKind(internal.pos + 12, internal.ast);
+    return constructFormalParameterKind(internal.pos + 40, internal.ast);
   }
 
   get items() {
@@ -4749,27 +4773,27 @@ export class FormalParameter {
     const internal = this.#internal,
       cached = internal.$decorators;
     if (cached !== void 0) return cached;
-    return (internal.$decorators = constructVecDecorator(internal.pos + 16, internal.ast));
+    return (internal.$decorators = constructVecDecorator(internal.pos + 24, internal.ast));
   }
 
   get pattern() {
     const internal = this.#internal;
-    return constructBindingPattern(internal.pos + 40, internal.ast);
+    return constructBindingPattern(internal.pos + 12, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 56, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 20, internal.ast);
   }
 
   get initializer() {
     const internal = this.#internal;
-    return constructOptionBoxExpression(internal.pos + 64, internal.ast);
+    return constructOptionBoxExpression(internal.pos + 48, internal.ast);
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 52, internal.ast);
   }
 
   toJSON() {
@@ -4857,95 +4881,95 @@ const DebugFunctionBody = class FunctionBody {};
 function constructArrowFunctionBody(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral(pos + 4, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral(pos + 4, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral(pos + 4, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper(pos + 4, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression(pos + 4, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression(pos + 4, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression(pos + 4, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression(pos + 4, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression(pos + 4, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression(pos + 4, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression(pos + 4, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression(pos + 4, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression(pos + 4, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression(pos + 4, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression(pos + 4, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression(pos + 4, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression(pos + 4, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression(pos + 4, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression(pos + 4, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression(pos + 4, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression(pos + 4, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression(pos + 4, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression(pos + 4, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta(pos + 4, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget(pos + 4, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression(pos + 4, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     case 64:
-      return constructBoxFunctionBody(pos + 8, ast);
+      return constructBoxFunctionBody(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrowFunctionBody`);
   }
@@ -4978,27 +5002,27 @@ export class ArrowFunctionExpression {
 
   get async() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 56, internal.ast);
+    return constructBool(internal.pos + 36, internal.ast);
   }
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 16, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 12, internal.ast);
   }
 
   get params() {
     const internal = this.#internal;
-    return constructBoxFormalParameters(internal.pos + 24, internal.ast);
+    return constructBoxFormalParameters(internal.pos + 16, internal.ast);
   }
 
   get returnType() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 20, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructArrowFunctionBody(internal.pos + 40, internal.ast);
+    return constructArrowFunctionBody(internal.pos + 24, internal.ast);
   }
 
   toJSON() {
@@ -5048,12 +5072,12 @@ export class YieldExpression {
 
   get delegate() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 20, internal.ast);
   }
 
   get argument() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 16, internal.ast);
+    return constructOptionExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -5099,7 +5123,7 @@ export class Class {
 
   get type() {
     const internal = this.#internal;
-    return constructClassType(internal.pos + 136, internal.ast);
+    return constructClassType(internal.pos + 116, internal.ast);
   }
 
   get decorators() {
@@ -5116,29 +5140,32 @@ export class Class {
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 72, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 12, internal.ast);
   }
 
   get implements() {
     const internal = this.#internal,
       cached = internal.$implements;
     if (cached !== void 0) return cached;
-    return (internal.$implements = constructVecTSClassImplements(internal.pos + 104, internal.ast));
+    return (internal.$implements = constructVecBoxTSClassImplements(
+      internal.pos + 72,
+      internal.ast,
+    ));
   }
 
   get body() {
     const internal = this.#internal;
-    return constructBoxClassBody(internal.pos + 128, internal.ast);
+    return constructBoxClassBody(internal.pos + 108, internal.ast);
   }
 
   get abstract() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 137, internal.ast);
+    return constructBool(internal.pos + 117, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 138, internal.ast);
+    return constructBool(internal.pos + 118, internal.ast);
   }
 
   toJSON() {
@@ -5225,15 +5252,15 @@ const DebugClassBody = class ClassBody {};
 function constructClassElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxStaticBlock(pos + 8, ast);
+      return constructBoxStaticBlock(pos + 4, ast);
     case 1:
-      return constructBoxMethodDefinition(pos + 8, ast);
+      return constructBoxMethodDefinition(pos + 4, ast);
     case 2:
-      return constructBoxPropertyDefinition(pos + 8, ast);
+      return constructBoxPropertyDefinition(pos + 4, ast);
     case 3:
-      return constructBoxAccessorProperty(pos + 8, ast);
+      return constructBoxAccessorProperty(pos + 4, ast);
     case 4:
-      return constructBoxTSIndexSignature(pos + 8, ast);
+      return constructBoxTSIndexSignature(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ClassElement`);
   }
@@ -5265,54 +5292,54 @@ export class MethodDefinition {
 
   get type() {
     const internal = this.#internal;
-    return constructMethodDefinitionType(internal.pos + 12, internal.ast);
+    return constructMethodDefinitionType(internal.pos + 48, internal.ast);
   }
 
   get decorators() {
     const internal = this.#internal,
       cached = internal.$decorators;
     if (cached !== void 0) return cached;
-    return (internal.$decorators = constructVecDecorator(internal.pos + 16, internal.ast));
+    return (internal.$decorators = constructVecDecorator(internal.pos + 24, internal.ast));
   }
 
   get key() {
     const internal = this.#internal;
-    return constructPropertyKey(internal.pos + 40, internal.ast);
+    return constructPropertyKey(internal.pos + 12, internal.ast);
   }
 
   get value() {
     const internal = this.#internal;
-    return constructBoxFunction(internal.pos + 56, internal.ast);
+    return constructBoxFunction(internal.pos + 20, internal.ast);
   }
 
   get kind() {
     const internal = this.#internal;
-    return constructMethodDefinitionKind(internal.pos + 13, internal.ast);
+    return constructMethodDefinitionKind(internal.pos + 49, internal.ast);
   }
 
   get static() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 14, internal.ast);
+    return constructBool(internal.pos + 50, internal.ast);
   }
 
   get override() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 15, internal.ast);
+    return constructBool(internal.pos + 51, internal.ast);
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 64, internal.ast);
+    return constructBool(internal.pos + 52, internal.ast);
   }
 
   get accessibility() {
     const internal = this.#internal;
-    return constructOptionTSAccessibility(internal.pos + 65, internal.ast);
+    return constructOptionTSAccessibility(internal.pos + 53, internal.ast);
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 40] < 64;
+    return internal.ast.buffer[internal.pos + 12] < 64;
   }
 
   toJSON() {
@@ -5376,69 +5403,69 @@ export class PropertyDefinition {
 
   get type() {
     const internal = this.#internal;
-    return constructPropertyDefinitionType(internal.pos + 12, internal.ast);
+    return constructPropertyDefinitionType(internal.pos + 56, internal.ast);
   }
 
   get decorators() {
     const internal = this.#internal,
       cached = internal.$decorators;
     if (cached !== void 0) return cached;
-    return (internal.$decorators = constructVecDecorator(internal.pos + 16, internal.ast));
+    return (internal.$decorators = constructVecDecorator(internal.pos + 24, internal.ast));
   }
 
   get key() {
     const internal = this.#internal;
-    return constructPropertyKey(internal.pos + 40, internal.ast);
+    return constructPropertyKey(internal.pos + 12, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 56, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 20, internal.ast);
   }
 
   get value() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 64, internal.ast);
+    return constructOptionExpression(internal.pos + 48, internal.ast);
   }
 
   get static() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
+    return constructBool(internal.pos + 57, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 14, internal.ast);
+    return constructBool(internal.pos + 58, internal.ast);
   }
 
   get override() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 15, internal.ast);
+    return constructBool(internal.pos + 59, internal.ast);
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 80, internal.ast);
+    return constructBool(internal.pos + 60, internal.ast);
   }
 
   get definite() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 81, internal.ast);
+    return constructBool(internal.pos + 61, internal.ast);
   }
 
   get readonly() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 82, internal.ast);
+    return constructBool(internal.pos + 62, internal.ast);
   }
 
   get accessibility() {
     const internal = this.#internal;
-    return constructOptionTSAccessibility(internal.pos + 83, internal.ast);
+    return constructOptionTSAccessibility(internal.pos + 63, internal.ast);
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 40] < 64;
+    return internal.ast.buffer[internal.pos + 12] < 64;
   }
 
   toJSON() {
@@ -5593,21 +5620,21 @@ const DebugStaticBlock = class StaticBlock {};
 function constructModuleDeclaration(pos, ast) {
   switch (ast.buffer[pos]) {
     case 64:
-      return constructBoxImportDeclaration(pos + 8, ast);
+      return constructBoxImportDeclaration(pos + 4, ast);
     case 65:
-      return constructBoxExportAllDeclaration(pos + 8, ast);
+      return constructBoxExportAllDeclaration(pos + 4, ast);
     case 66:
-      return constructBoxExportDefaultDeclaration(pos + 8, ast);
+      return constructBoxExportDefaultDeclaration(pos + 4, ast);
     case 67:
-      return constructBoxExportDeclaration(pos + 8, ast);
+      return constructBoxExportDeclaration(pos + 4, ast);
     case 68:
-      return constructBoxExportNamedDeclaration(pos + 8, ast);
+      return constructBoxExportNamedDeclaration(pos + 4, ast);
     case 69:
-      return constructBoxExportFromDeclaration(pos + 8, ast);
+      return constructBoxExportFromDeclaration(pos + 4, ast);
     case 70:
-      return constructBoxTSExportAssignment(pos + 8, ast);
+      return constructBoxTSExportAssignment(pos + 4, ast);
     case 71:
-      return constructBoxTSNamespaceExportDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceExportDeclaration(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ModuleDeclaration`);
   }
@@ -5650,54 +5677,54 @@ export class AccessorProperty {
 
   get type() {
     const internal = this.#internal;
-    return constructAccessorPropertyType(internal.pos + 12, internal.ast);
+    return constructAccessorPropertyType(internal.pos + 56, internal.ast);
   }
 
   get decorators() {
     const internal = this.#internal,
       cached = internal.$decorators;
     if (cached !== void 0) return cached;
-    return (internal.$decorators = constructVecDecorator(internal.pos + 16, internal.ast));
+    return (internal.$decorators = constructVecDecorator(internal.pos + 24, internal.ast));
   }
 
   get key() {
     const internal = this.#internal;
-    return constructPropertyKey(internal.pos + 40, internal.ast);
+    return constructPropertyKey(internal.pos + 12, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 56, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 20, internal.ast);
   }
 
   get value() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 64, internal.ast);
+    return constructOptionExpression(internal.pos + 48, internal.ast);
   }
 
   get static() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
+    return constructBool(internal.pos + 57, internal.ast);
   }
 
   get override() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 14, internal.ast);
+    return constructBool(internal.pos + 58, internal.ast);
   }
 
   get definite() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 15, internal.ast);
+    return constructBool(internal.pos + 59, internal.ast);
   }
 
   get accessibility() {
     const internal = this.#internal;
-    return constructOptionTSAccessibility(internal.pos + 80, internal.ast);
+    return constructOptionTSAccessibility(internal.pos + 60, internal.ast);
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 40] < 64;
+    return internal.ast.buffer[internal.pos + 12] < 64;
   }
 
   toJSON() {
@@ -5751,17 +5778,17 @@ export class ImportExpression {
 
   get source() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get options() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 32, internal.ast);
+    return constructOptionExpression(internal.pos + 20, internal.ast);
   }
 
   get phase() {
     const internal = this.#internal;
-    return constructOptionImportPhase(internal.pos + 12, internal.ast);
+    return constructOptionImportPhase(internal.pos + 28, internal.ast);
   }
 
   toJSON() {
@@ -5824,17 +5851,17 @@ export class ImportDeclaration {
 
   get phase() {
     const internal = this.#internal;
-    return constructOptionImportPhase(internal.pos + 12, internal.ast);
+    return constructOptionImportPhase(internal.pos + 88, internal.ast);
   }
 
   get attributes() {
     const internal = this.#internal;
-    return constructOptionBoxWithClause(internal.pos + 88, internal.ast);
+    return constructOptionBoxWithClause(internal.pos + 12, internal.ast);
   }
 
   get importKind() {
     const internal = this.#internal;
-    return constructImportOrExportKind(internal.pos + 13, internal.ast);
+    return constructImportOrExportKind(internal.pos + 89, internal.ast);
   }
 
   toJSON() {
@@ -5871,11 +5898,11 @@ function constructImportPhase(pos, ast) {
 function constructImportDeclarationSpecifier(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxImportSpecifier(pos + 8, ast);
+      return constructBoxImportSpecifier(pos + 4, ast);
     case 1:
-      return constructBoxImportDefaultSpecifier(pos + 8, ast);
+      return constructBoxImportDefaultSpecifier(pos + 4, ast);
     case 2:
-      return constructBoxImportNamespaceSpecifier(pos + 8, ast);
+      return constructBoxImportNamespaceSpecifier(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportDeclarationSpecifier`);
   }
@@ -6049,7 +6076,7 @@ export class WithClause {
     const internal = this.#internal,
       cached = internal.$attributes;
     if (cached !== void 0) return cached;
-    return (internal.$attributes = constructVecImportAttribute(internal.pos + 16, internal.ast));
+    return (internal.$attributes = constructVecBoxImportAttribute(internal.pos + 16, internal.ast));
   }
 
   toJSON() {
@@ -6155,7 +6182,7 @@ export class ExportDeclaration {
 
   get declaration() {
     const internal = this.#internal;
-    return constructDeclaration(internal.pos + 16, internal.ast);
+    return constructDeclaration(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -6267,12 +6294,12 @@ export class ExportFromDeclaration {
 
   get exportKind() {
     const internal = this.#internal;
-    return constructImportOrExportKind(internal.pos + 12, internal.ast);
+    return constructImportOrExportKind(internal.pos + 88, internal.ast);
   }
 
   get attributes() {
     const internal = this.#internal;
-    return constructOptionBoxWithClause(internal.pos + 88, internal.ast);
+    return constructOptionBoxWithClause(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -6321,7 +6348,7 @@ export class ExportDefaultDeclaration {
 
   get declaration() {
     const internal = this.#internal;
-    return constructExportDefaultDeclarationKind(internal.pos + 16, internal.ast);
+    return constructExportDefaultDeclarationKind(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -6377,12 +6404,12 @@ export class ExportAllDeclaration {
 
   get attributes() {
     const internal = this.#internal;
-    return constructOptionBoxWithClause(internal.pos + 120, internal.ast);
+    return constructOptionBoxWithClause(internal.pos + 12, internal.ast);
   }
 
   get exportKind() {
     const internal = this.#internal;
-    return constructImportOrExportKind(internal.pos + 12, internal.ast);
+    return constructImportOrExportKind(internal.pos + 120, internal.ast);
   }
 
   toJSON() {
@@ -6465,99 +6492,99 @@ const DebugExportSpecifier = class ExportSpecifier {};
 function constructExportDefaultDeclarationKind(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral(pos + 4, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral(pos + 4, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral(pos + 4, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper(pos + 4, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression(pos + 4, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression(pos + 4, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression(pos + 4, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression(pos + 4, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression(pos + 4, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression(pos + 4, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression(pos + 4, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression(pos + 4, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression(pos + 4, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression(pos + 4, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression(pos + 4, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression(pos + 4, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression(pos + 4, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression(pos + 4, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression(pos + 4, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression(pos + 4, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression(pos + 4, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression(pos + 4, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression(pos + 4, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta(pos + 4, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget(pos + 4, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression(pos + 4, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     case 64:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 65:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 66:
-      return constructBoxTSInterfaceDeclaration(pos + 8, ast);
+      return constructBoxTSInterfaceDeclaration(pos + 4, ast);
     default:
       throw new Error(
         `Unexpected discriminant ${ast.buffer[pos]} for ExportDefaultDeclarationKind`,
@@ -7063,19 +7090,19 @@ export class JSXElement {
 
   get openingElement() {
     const internal = this.#internal;
-    return constructBoxJSXOpeningElement(internal.pos + 16, internal.ast);
+    return constructBoxJSXOpeningElement(internal.pos + 12, internal.ast);
   }
 
   get children() {
     const internal = this.#internal,
       cached = internal.$children;
     if (cached !== void 0) return cached;
-    return (internal.$children = constructVecJSXChild(internal.pos + 24, internal.ast));
+    return (internal.$children = constructVecJSXChild(internal.pos + 16, internal.ast));
   }
 
   get closingElement() {
     const internal = this.#internal;
-    return constructOptionBoxJSXClosingElement(internal.pos + 48, internal.ast);
+    return constructOptionBoxJSXClosingElement(internal.pos + 40, internal.ast);
   }
 
   toJSON() {
@@ -7123,19 +7150,19 @@ export class JSXOpeningElement {
 
   get name() {
     const internal = this.#internal;
-    return constructJSXElementName(internal.pos + 16, internal.ast);
+    return constructJSXElementName(internal.pos + 12, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 20, internal.ast);
   }
 
   get attributes() {
     const internal = this.#internal,
       cached = internal.$attributes;
     if (cached !== void 0) return cached;
-    return (internal.$attributes = constructVecJSXAttributeItem(internal.pos + 40, internal.ast));
+    return (internal.$attributes = constructVecJSXAttributeItem(internal.pos + 24, internal.ast));
   }
 
   toJSON() {
@@ -7183,7 +7210,7 @@ export class JSXClosingElement {
 
   get name() {
     const internal = this.#internal;
-    return constructJSXElementName(internal.pos + 16, internal.ast);
+    return constructJSXElementName(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -7345,15 +7372,15 @@ const DebugJSXClosingFragment = class JSXClosingFragment {};
 function constructJSXElementName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxJSXIdentifier(pos + 8, ast);
+      return constructBoxJSXIdentifier(pos + 4, ast);
     case 1:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 2:
-      return constructBoxJSXNamespacedName(pos + 8, ast);
+      return constructBoxJSXNamespacedName(pos + 4, ast);
     case 3:
-      return constructBoxJSXMemberExpression(pos + 8, ast);
+      return constructBoxJSXMemberExpression(pos + 4, ast);
     case 4:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXElementName`);
   }
@@ -7438,12 +7465,12 @@ export class JSXMemberExpression {
 
   get object() {
     const internal = this.#internal;
-    return constructJSXMemberExpressionObject(internal.pos + 16, internal.ast);
+    return constructJSXMemberExpressionObject(internal.pos + 12, internal.ast);
   }
 
   get property() {
     const internal = this.#internal;
-    return new JSXIdentifier(internal.pos + 32, internal.ast);
+    return new JSXIdentifier(internal.pos + 24, internal.ast);
   }
 
   toJSON() {
@@ -7466,11 +7493,11 @@ const DebugJSXMemberExpression = class JSXMemberExpression {};
 function constructJSXMemberExpressionObject(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 1:
-      return constructBoxJSXMemberExpression(pos + 8, ast);
+      return constructBoxJSXMemberExpression(pos + 4, ast);
     case 2:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXMemberExpressionObject`);
   }
@@ -7503,7 +7530,7 @@ export class JSXExpressionContainer {
 
   get expression() {
     const internal = this.#internal;
-    return constructJSXExpression(internal.pos + 16, internal.ast);
+    return constructJSXExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -7525,95 +7552,95 @@ const DebugJSXExpressionContainer = class JSXExpressionContainer {};
 function constructJSXExpression(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral(pos + 4, ast);
     case 1:
-      return constructBoxNullLiteral(pos + 8, ast);
+      return constructBoxNullLiteral(pos + 4, ast);
     case 2:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 3:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 4:
-      return constructBoxRegExpLiteral(pos + 8, ast);
+      return constructBoxRegExpLiteral(pos + 4, ast);
     case 5:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 6:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     case 7:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 8:
-      return constructBoxSuper(pos + 8, ast);
+      return constructBoxSuper(pos + 4, ast);
     case 9:
-      return constructBoxArrayExpression(pos + 8, ast);
+      return constructBoxArrayExpression(pos + 4, ast);
     case 10:
-      return constructBoxArrowFunctionExpression(pos + 8, ast);
+      return constructBoxArrowFunctionExpression(pos + 4, ast);
     case 11:
-      return constructBoxAssignmentExpression(pos + 8, ast);
+      return constructBoxAssignmentExpression(pos + 4, ast);
     case 12:
-      return constructBoxAwaitExpression(pos + 8, ast);
+      return constructBoxAwaitExpression(pos + 4, ast);
     case 13:
-      return constructBoxBinaryExpression(pos + 8, ast);
+      return constructBoxBinaryExpression(pos + 4, ast);
     case 14:
-      return constructBoxCallExpression(pos + 8, ast);
+      return constructBoxCallExpression(pos + 4, ast);
     case 15:
-      return constructBoxChainExpression(pos + 8, ast);
+      return constructBoxChainExpression(pos + 4, ast);
     case 16:
-      return constructBoxClass(pos + 8, ast);
+      return constructBoxClass(pos + 4, ast);
     case 17:
-      return constructBoxConditionalExpression(pos + 8, ast);
+      return constructBoxConditionalExpression(pos + 4, ast);
     case 18:
-      return constructBoxFunction(pos + 8, ast);
+      return constructBoxFunction(pos + 4, ast);
     case 19:
-      return constructBoxImportExpression(pos + 8, ast);
+      return constructBoxImportExpression(pos + 4, ast);
     case 20:
-      return constructBoxLogicalExpression(pos + 8, ast);
+      return constructBoxLogicalExpression(pos + 4, ast);
     case 21:
-      return constructBoxNewExpression(pos + 8, ast);
+      return constructBoxNewExpression(pos + 4, ast);
     case 22:
-      return constructBoxObjectExpression(pos + 8, ast);
+      return constructBoxObjectExpression(pos + 4, ast);
     case 23:
-      return constructBoxParenthesizedExpression(pos + 8, ast);
+      return constructBoxParenthesizedExpression(pos + 4, ast);
     case 24:
-      return constructBoxSequenceExpression(pos + 8, ast);
+      return constructBoxSequenceExpression(pos + 4, ast);
     case 25:
-      return constructBoxTaggedTemplateExpression(pos + 8, ast);
+      return constructBoxTaggedTemplateExpression(pos + 4, ast);
     case 26:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     case 27:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression(pos + 4, ast);
     case 28:
-      return constructBoxUpdateExpression(pos + 8, ast);
+      return constructBoxUpdateExpression(pos + 4, ast);
     case 29:
-      return constructBoxYieldExpression(pos + 8, ast);
+      return constructBoxYieldExpression(pos + 4, ast);
     case 30:
-      return constructBoxPrivateInExpression(pos + 8, ast);
+      return constructBoxPrivateInExpression(pos + 4, ast);
     case 31:
-      return constructBoxImportMeta(pos + 8, ast);
+      return constructBoxImportMeta(pos + 4, ast);
     case 32:
-      return constructBoxNewTarget(pos + 8, ast);
+      return constructBoxNewTarget(pos + 4, ast);
     case 33:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 34:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     case 35:
-      return constructBoxTSAsExpression(pos + 8, ast);
+      return constructBoxTSAsExpression(pos + 4, ast);
     case 36:
-      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+      return constructBoxTSSatisfiesExpression(pos + 4, ast);
     case 37:
-      return constructBoxTSTypeAssertion(pos + 8, ast);
+      return constructBoxTSTypeAssertion(pos + 4, ast);
     case 38:
-      return constructBoxTSNonNullExpression(pos + 8, ast);
+      return constructBoxTSNonNullExpression(pos + 4, ast);
     case 39:
-      return constructBoxTSInstantiationExpression(pos + 8, ast);
+      return constructBoxTSInstantiationExpression(pos + 4, ast);
     case 40:
-      return constructBoxV8IntrinsicExpression(pos + 8, ast);
+      return constructBoxV8IntrinsicExpression(pos + 4, ast);
     case 48:
-      return constructBoxComputedMemberExpression(pos + 8, ast);
+      return constructBoxComputedMemberExpression(pos + 4, ast);
     case 49:
-      return constructBoxStaticMemberExpression(pos + 8, ast);
+      return constructBoxStaticMemberExpression(pos + 4, ast);
     case 50:
-      return constructBoxPrivateFieldExpression(pos + 8, ast);
+      return constructBoxPrivateFieldExpression(pos + 4, ast);
     case 64:
-      return constructBoxJSXEmptyExpression(pos + 8, ast);
+      return constructBoxJSXEmptyExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXExpression`);
   }
@@ -7662,9 +7689,9 @@ const DebugJSXEmptyExpression = class JSXEmptyExpression {};
 function constructJSXAttributeItem(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxJSXAttribute(pos + 8, ast);
+      return constructBoxJSXAttribute(pos + 4, ast);
     case 1:
-      return constructBoxJSXSpreadAttribute(pos + 8, ast);
+      return constructBoxJSXSpreadAttribute(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeItem`);
   }
@@ -7697,12 +7724,12 @@ export class JSXAttribute {
 
   get name() {
     const internal = this.#internal;
-    return constructJSXAttributeName(internal.pos + 16, internal.ast);
+    return constructJSXAttributeName(internal.pos + 12, internal.ast);
   }
 
   get value() {
     const internal = this.#internal;
-    return constructOptionJSXAttributeValue(internal.pos + 32, internal.ast);
+    return constructOptionJSXAttributeValue(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -7749,7 +7776,7 @@ export class JSXSpreadAttribute {
 
   get argument() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -7771,9 +7798,9 @@ const DebugJSXSpreadAttribute = class JSXSpreadAttribute {};
 function constructJSXAttributeName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxJSXIdentifier(pos + 8, ast);
+      return constructBoxJSXIdentifier(pos + 4, ast);
     case 1:
-      return constructBoxJSXNamespacedName(pos + 8, ast);
+      return constructBoxJSXNamespacedName(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeName`);
   }
@@ -7782,13 +7809,13 @@ function constructJSXAttributeName(pos, ast) {
 function constructJSXAttributeValue(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 1:
-      return constructBoxJSXExpressionContainer(pos + 8, ast);
+      return constructBoxJSXExpressionContainer(pos + 4, ast);
     case 2:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 3:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXAttributeValue`);
   }
@@ -7845,15 +7872,15 @@ const DebugJSXIdentifier = class JSXIdentifier {};
 function constructJSXChild(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxJSXText(pos + 8, ast);
+      return constructBoxJSXText(pos + 4, ast);
     case 1:
-      return constructBoxJSXElement(pos + 8, ast);
+      return constructBoxJSXElement(pos + 4, ast);
     case 2:
-      return constructBoxJSXFragment(pos + 8, ast);
+      return constructBoxJSXFragment(pos + 4, ast);
     case 3:
-      return constructBoxJSXExpressionContainer(pos + 8, ast);
+      return constructBoxJSXExpressionContainer(pos + 4, ast);
     case 4:
-      return constructBoxJSXSpreadChild(pos + 8, ast);
+      return constructBoxJSXSpreadChild(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for JSXChild`);
   }
@@ -7886,7 +7913,7 @@ export class JSXSpreadChild {
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -7922,26 +7949,32 @@ export class JSXText {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get value() {
     const internal = this.#internal,
       cached = internal.$value;
     if (cached !== void 0) return cached;
-    return (internal.$value = constructStr(internal.pos + 16, internal.ast));
+    return (internal.$value = constructStr(internal.pos + 8, internal.ast));
   }
 
   get raw() {
     const internal = this.#internal,
       cached = internal.$raw;
     if (cached !== void 0) return cached;
-    return (internal.$raw = constructOptionStr(internal.pos + 32, internal.ast));
+    return (internal.$raw = constructOptionStr(internal.pos + 24, internal.ast));
   }
 
   toJSON() {
@@ -7988,7 +8021,7 @@ export class TSThisParameter {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 24, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -8100,7 +8133,7 @@ export class TSEnumBody {
     const internal = this.#internal,
       cached = internal.$members;
     if (cached !== void 0) return cached;
-    return (internal.$members = constructVecTSEnumMember(internal.pos + 16, internal.ast));
+    return (internal.$members = constructVecBoxTSEnumMember(internal.pos + 16, internal.ast));
   }
 
   toJSON() {
@@ -8146,12 +8179,12 @@ export class TSEnumMember {
 
   get id() {
     const internal = this.#internal;
-    return constructTSEnumMemberName(internal.pos + 16, internal.ast);
+    return constructTSEnumMemberName(internal.pos + 12, internal.ast);
   }
 
   get initializer() {
     const internal = this.#internal;
-    return constructOptionExpression(internal.pos + 32, internal.ast);
+    return constructOptionExpression(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -8174,13 +8207,13 @@ const DebugTSEnumMember = class TSEnumMember {};
 function constructTSEnumMemberName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierName(pos + 8, ast);
+      return constructBoxIdentifierName(pos + 4, ast);
     case 1:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 2:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 3:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSEnumMemberName`);
   }
@@ -8213,7 +8246,7 @@ export class TSTypeAnnotation {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -8259,7 +8292,7 @@ export class TSLiteralType {
 
   get literal() {
     const internal = this.#internal;
-    return constructTSLiteral(internal.pos + 16, internal.ast);
+    return constructTSLiteral(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -8281,17 +8314,17 @@ const DebugTSLiteralType = class TSLiteralType {};
 function constructTSLiteral(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxBooleanLiteral(pos + 8, ast);
+      return constructBoxBooleanLiteral(pos + 4, ast);
     case 1:
-      return constructBoxNumericLiteral(pos + 8, ast);
+      return constructBoxNumericLiteral(pos + 4, ast);
     case 2:
-      return constructBoxBigIntLiteral(pos + 8, ast);
+      return constructBoxBigIntLiteral(pos + 4, ast);
     case 3:
-      return constructBoxStringLiteral(pos + 8, ast);
+      return constructBoxStringLiteral(pos + 4, ast);
     case 4:
-      return constructBoxTemplateLiteral(pos + 8, ast);
+      return constructBoxTemplateLiteral(pos + 4, ast);
     case 5:
-      return constructBoxUnaryExpression(pos + 8, ast);
+      return constructBoxUnaryExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSLiteral`);
   }
@@ -8300,79 +8333,79 @@ function constructTSLiteral(pos, ast) {
 function constructTSType(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSAnyKeyword(pos + 8, ast);
+      return constructBoxTSAnyKeyword(pos + 4, ast);
     case 1:
-      return constructBoxTSBigIntKeyword(pos + 8, ast);
+      return constructBoxTSBigIntKeyword(pos + 4, ast);
     case 2:
-      return constructBoxTSBooleanKeyword(pos + 8, ast);
+      return constructBoxTSBooleanKeyword(pos + 4, ast);
     case 3:
-      return constructBoxTSIntrinsicKeyword(pos + 8, ast);
+      return constructBoxTSIntrinsicKeyword(pos + 4, ast);
     case 4:
-      return constructBoxTSNeverKeyword(pos + 8, ast);
+      return constructBoxTSNeverKeyword(pos + 4, ast);
     case 5:
-      return constructBoxTSNullKeyword(pos + 8, ast);
+      return constructBoxTSNullKeyword(pos + 4, ast);
     case 6:
-      return constructBoxTSNumberKeyword(pos + 8, ast);
+      return constructBoxTSNumberKeyword(pos + 4, ast);
     case 7:
-      return constructBoxTSObjectKeyword(pos + 8, ast);
+      return constructBoxTSObjectKeyword(pos + 4, ast);
     case 8:
-      return constructBoxTSStringKeyword(pos + 8, ast);
+      return constructBoxTSStringKeyword(pos + 4, ast);
     case 9:
-      return constructBoxTSSymbolKeyword(pos + 8, ast);
+      return constructBoxTSSymbolKeyword(pos + 4, ast);
     case 10:
-      return constructBoxTSThisType(pos + 8, ast);
+      return constructBoxTSThisType(pos + 4, ast);
     case 11:
-      return constructBoxTSUndefinedKeyword(pos + 8, ast);
+      return constructBoxTSUndefinedKeyword(pos + 4, ast);
     case 12:
-      return constructBoxTSUnknownKeyword(pos + 8, ast);
+      return constructBoxTSUnknownKeyword(pos + 4, ast);
     case 13:
-      return constructBoxTSVoidKeyword(pos + 8, ast);
+      return constructBoxTSVoidKeyword(pos + 4, ast);
     case 14:
-      return constructBoxTSArrayType(pos + 8, ast);
+      return constructBoxTSArrayType(pos + 4, ast);
     case 15:
-      return constructBoxTSConditionalType(pos + 8, ast);
+      return constructBoxTSConditionalType(pos + 4, ast);
     case 16:
-      return constructBoxTSConstructorType(pos + 8, ast);
+      return constructBoxTSConstructorType(pos + 4, ast);
     case 17:
-      return constructBoxTSFunctionType(pos + 8, ast);
+      return constructBoxTSFunctionType(pos + 4, ast);
     case 18:
-      return constructBoxTSImportType(pos + 8, ast);
+      return constructBoxTSImportType(pos + 4, ast);
     case 19:
-      return constructBoxTSIndexedAccessType(pos + 8, ast);
+      return constructBoxTSIndexedAccessType(pos + 4, ast);
     case 20:
-      return constructBoxTSInferType(pos + 8, ast);
+      return constructBoxTSInferType(pos + 4, ast);
     case 21:
-      return constructBoxTSIntersectionType(pos + 8, ast);
+      return constructBoxTSIntersectionType(pos + 4, ast);
     case 22:
-      return constructBoxTSLiteralType(pos + 8, ast);
+      return constructBoxTSLiteralType(pos + 4, ast);
     case 23:
-      return constructBoxTSMappedType(pos + 8, ast);
+      return constructBoxTSMappedType(pos + 4, ast);
     case 24:
-      return constructBoxTSNamedTupleMember(pos + 8, ast);
+      return constructBoxTSNamedTupleMember(pos + 4, ast);
     case 26:
-      return constructBoxTSTemplateLiteralType(pos + 8, ast);
+      return constructBoxTSTemplateLiteralType(pos + 4, ast);
     case 27:
-      return constructBoxTSTupleType(pos + 8, ast);
+      return constructBoxTSTupleType(pos + 4, ast);
     case 28:
-      return constructBoxTSTypeLiteral(pos + 8, ast);
+      return constructBoxTSTypeLiteral(pos + 4, ast);
     case 29:
-      return constructBoxTSTypeOperator(pos + 8, ast);
+      return constructBoxTSTypeOperator(pos + 4, ast);
     case 30:
-      return constructBoxTSTypePredicate(pos + 8, ast);
+      return constructBoxTSTypePredicate(pos + 4, ast);
     case 31:
-      return constructBoxTSTypeQuery(pos + 8, ast);
+      return constructBoxTSTypeQuery(pos + 4, ast);
     case 32:
-      return constructBoxTSTypeReference(pos + 8, ast);
+      return constructBoxTSTypeReference(pos + 4, ast);
     case 33:
-      return constructBoxTSUnionType(pos + 8, ast);
+      return constructBoxTSUnionType(pos + 4, ast);
     case 34:
-      return constructBoxTSParenthesizedType(pos + 8, ast);
+      return constructBoxTSParenthesizedType(pos + 4, ast);
     case 35:
-      return constructBoxJSDocNullableType(pos + 8, ast);
+      return constructBoxJSDocNullableType(pos + 4, ast);
     case 36:
-      return constructBoxJSDocNonNullableType(pos + 8, ast);
+      return constructBoxJSDocNonNullableType(pos + 4, ast);
     case 37:
-      return constructBoxJSDocUnknownType(pos + 8, ast);
+      return constructBoxJSDocUnknownType(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSType`);
   }
@@ -8405,22 +8438,22 @@ export class TSConditionalType {
 
   get checkType() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   get extendsType() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 32, internal.ast);
+    return constructTSType(internal.pos + 20, internal.ast);
   }
 
   get trueType() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 48, internal.ast);
+    return constructTSType(internal.pos + 28, internal.ast);
   }
 
   get falseType() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 64, internal.ast);
+    return constructTSType(internal.pos + 36, internal.ast);
   }
 
   toJSON() {
@@ -8565,7 +8598,7 @@ export class TSParenthesizedType {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -8611,12 +8644,12 @@ export class TSTypeOperator {
 
   get operator() {
     const internal = this.#internal;
-    return constructTSTypeOperatorOperator(internal.pos + 12, internal.ast);
+    return constructTSTypeOperatorOperator(internal.pos + 20, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -8676,7 +8709,7 @@ export class TSArrayType {
 
   get elementType() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -8722,12 +8755,12 @@ export class TSIndexedAccessType {
 
   get objectType() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   get indexType() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 32, internal.ast);
+    return constructTSType(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -8822,17 +8855,17 @@ export class TSNamedTupleMember {
 
   get label() {
     const internal = this.#internal;
-    return new IdentifierName(internal.pos + 16, internal.ast);
+    return new IdentifierName(internal.pos + 24, internal.ast);
   }
 
   get elementType() {
     const internal = this.#internal;
-    return constructTSTupleElement(internal.pos + 48, internal.ast);
+    return constructTSTupleElement(internal.pos + 12, internal.ast);
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -8880,7 +8913,7 @@ export class TSOptionalType {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -8926,7 +8959,7 @@ export class TSRestType {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -8948,83 +8981,83 @@ const DebugTSRestType = class TSRestType {};
 function constructTSTupleElement(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSAnyKeyword(pos + 8, ast);
+      return constructBoxTSAnyKeyword(pos + 4, ast);
     case 1:
-      return constructBoxTSBigIntKeyword(pos + 8, ast);
+      return constructBoxTSBigIntKeyword(pos + 4, ast);
     case 2:
-      return constructBoxTSBooleanKeyword(pos + 8, ast);
+      return constructBoxTSBooleanKeyword(pos + 4, ast);
     case 3:
-      return constructBoxTSIntrinsicKeyword(pos + 8, ast);
+      return constructBoxTSIntrinsicKeyword(pos + 4, ast);
     case 4:
-      return constructBoxTSNeverKeyword(pos + 8, ast);
+      return constructBoxTSNeverKeyword(pos + 4, ast);
     case 5:
-      return constructBoxTSNullKeyword(pos + 8, ast);
+      return constructBoxTSNullKeyword(pos + 4, ast);
     case 6:
-      return constructBoxTSNumberKeyword(pos + 8, ast);
+      return constructBoxTSNumberKeyword(pos + 4, ast);
     case 7:
-      return constructBoxTSObjectKeyword(pos + 8, ast);
+      return constructBoxTSObjectKeyword(pos + 4, ast);
     case 8:
-      return constructBoxTSStringKeyword(pos + 8, ast);
+      return constructBoxTSStringKeyword(pos + 4, ast);
     case 9:
-      return constructBoxTSSymbolKeyword(pos + 8, ast);
+      return constructBoxTSSymbolKeyword(pos + 4, ast);
     case 10:
-      return constructBoxTSThisType(pos + 8, ast);
+      return constructBoxTSThisType(pos + 4, ast);
     case 11:
-      return constructBoxTSUndefinedKeyword(pos + 8, ast);
+      return constructBoxTSUndefinedKeyword(pos + 4, ast);
     case 12:
-      return constructBoxTSUnknownKeyword(pos + 8, ast);
+      return constructBoxTSUnknownKeyword(pos + 4, ast);
     case 13:
-      return constructBoxTSVoidKeyword(pos + 8, ast);
+      return constructBoxTSVoidKeyword(pos + 4, ast);
     case 14:
-      return constructBoxTSArrayType(pos + 8, ast);
+      return constructBoxTSArrayType(pos + 4, ast);
     case 15:
-      return constructBoxTSConditionalType(pos + 8, ast);
+      return constructBoxTSConditionalType(pos + 4, ast);
     case 16:
-      return constructBoxTSConstructorType(pos + 8, ast);
+      return constructBoxTSConstructorType(pos + 4, ast);
     case 17:
-      return constructBoxTSFunctionType(pos + 8, ast);
+      return constructBoxTSFunctionType(pos + 4, ast);
     case 18:
-      return constructBoxTSImportType(pos + 8, ast);
+      return constructBoxTSImportType(pos + 4, ast);
     case 19:
-      return constructBoxTSIndexedAccessType(pos + 8, ast);
+      return constructBoxTSIndexedAccessType(pos + 4, ast);
     case 20:
-      return constructBoxTSInferType(pos + 8, ast);
+      return constructBoxTSInferType(pos + 4, ast);
     case 21:
-      return constructBoxTSIntersectionType(pos + 8, ast);
+      return constructBoxTSIntersectionType(pos + 4, ast);
     case 22:
-      return constructBoxTSLiteralType(pos + 8, ast);
+      return constructBoxTSLiteralType(pos + 4, ast);
     case 23:
-      return constructBoxTSMappedType(pos + 8, ast);
+      return constructBoxTSMappedType(pos + 4, ast);
     case 24:
-      return constructBoxTSNamedTupleMember(pos + 8, ast);
+      return constructBoxTSNamedTupleMember(pos + 4, ast);
     case 26:
-      return constructBoxTSTemplateLiteralType(pos + 8, ast);
+      return constructBoxTSTemplateLiteralType(pos + 4, ast);
     case 27:
-      return constructBoxTSTupleType(pos + 8, ast);
+      return constructBoxTSTupleType(pos + 4, ast);
     case 28:
-      return constructBoxTSTypeLiteral(pos + 8, ast);
+      return constructBoxTSTypeLiteral(pos + 4, ast);
     case 29:
-      return constructBoxTSTypeOperator(pos + 8, ast);
+      return constructBoxTSTypeOperator(pos + 4, ast);
     case 30:
-      return constructBoxTSTypePredicate(pos + 8, ast);
+      return constructBoxTSTypePredicate(pos + 4, ast);
     case 31:
-      return constructBoxTSTypeQuery(pos + 8, ast);
+      return constructBoxTSTypeQuery(pos + 4, ast);
     case 32:
-      return constructBoxTSTypeReference(pos + 8, ast);
+      return constructBoxTSTypeReference(pos + 4, ast);
     case 33:
-      return constructBoxTSUnionType(pos + 8, ast);
+      return constructBoxTSUnionType(pos + 4, ast);
     case 34:
-      return constructBoxTSParenthesizedType(pos + 8, ast);
+      return constructBoxTSParenthesizedType(pos + 4, ast);
     case 35:
-      return constructBoxJSDocNullableType(pos + 8, ast);
+      return constructBoxJSDocNullableType(pos + 4, ast);
     case 36:
-      return constructBoxJSDocNonNullableType(pos + 8, ast);
+      return constructBoxJSDocNonNullableType(pos + 4, ast);
     case 37:
-      return constructBoxJSDocUnknownType(pos + 8, ast);
+      return constructBoxJSDocUnknownType(pos + 4, ast);
     case 64:
-      return constructBoxTSOptionalType(pos + 8, ast);
+      return constructBoxTSOptionalType(pos + 4, ast);
     case 65:
-      return constructBoxTSRestType(pos + 8, ast);
+      return constructBoxTSRestType(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTupleElement`);
   }
@@ -9617,12 +9650,12 @@ export class TSTypeReference {
 
   get typeName() {
     const internal = this.#internal;
-    return constructTSTypeName(internal.pos + 16, internal.ast);
+    return constructTSTypeName(internal.pos + 12, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -9645,11 +9678,11 @@ const DebugTSTypeReference = class TSTypeReference {};
 function constructTSTypeName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 1:
-      return constructBoxTSQualifiedName(pos + 8, ast);
+      return constructBoxTSQualifiedName(pos + 4, ast);
     case 2:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeName`);
   }
@@ -9682,12 +9715,12 @@ export class TSQualifiedName {
 
   get left() {
     const internal = this.#internal;
-    return constructTSTypeName(internal.pos + 16, internal.ast);
+    return constructTSTypeName(internal.pos + 12, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return new IdentifierName(internal.pos + 32, internal.ast);
+    return new IdentifierName(internal.pos + 24, internal.ast);
   }
 
   toJSON() {
@@ -9724,19 +9757,25 @@ export class TSTypeParameterInstantiation {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get params() {
     const internal = this.#internal,
       cached = internal.$params;
     if (cached !== void 0) return cached;
-    return (internal.$params = constructVecTSType(internal.pos + 16, internal.ast));
+    return (internal.$params = constructVecTSType(internal.pos + 8, internal.ast));
   }
 
   toJSON() {
@@ -9782,32 +9821,32 @@ export class TSTypeParameter {
 
   get name() {
     const internal = this.#internal;
-    return new BindingIdentifier(internal.pos + 16, internal.ast);
+    return new BindingIdentifier(internal.pos + 32, internal.ast);
   }
 
   get constraint() {
     const internal = this.#internal;
-    return constructOptionTSType(internal.pos + 48, internal.ast);
+    return constructOptionTSType(internal.pos + 12, internal.ast);
   }
 
   get default() {
     const internal = this.#internal;
-    return constructOptionTSType(internal.pos + 64, internal.ast);
+    return constructOptionTSType(internal.pos + 20, internal.ast);
   }
 
   get in() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 28, internal.ast);
   }
 
   get out() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
+    return constructBool(internal.pos + 29, internal.ast);
   }
 
   get const() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 14, internal.ast);
+    return constructBool(internal.pos + 30, internal.ast);
   }
 
   toJSON() {
@@ -9848,19 +9887,25 @@ export class TSTypeParameterDeclaration {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get params() {
     const internal = this.#internal,
       cached = internal.$params;
     if (cached !== void 0) return cached;
-    return (internal.$params = constructVecTSTypeParameter(internal.pos + 16, internal.ast));
+    return (internal.$params = constructVecBoxTSTypeParameter(internal.pos + 8, internal.ast));
   }
 
   toJSON() {
@@ -9911,17 +9956,17 @@ export class TSTypeAliasDeclaration {
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 48, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 12, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 56, internal.ast);
+    return constructTSType(internal.pos + 48, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 72, internal.ast);
+    return constructBool(internal.pos + 60, internal.ast);
   }
 
   toJSON() {
@@ -9983,12 +10028,12 @@ export class TSClassImplements {
 
   get expression() {
     const internal = this.#internal;
-    return constructTSTypeName(internal.pos + 16, internal.ast);
+    return constructTSTypeName(internal.pos + 12, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -10040,24 +10085,27 @@ export class TSInterfaceDeclaration {
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 48, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 12, internal.ast);
   }
 
   get extends() {
     const internal = this.#internal,
       cached = internal.$extends;
     if (cached !== void 0) return cached;
-    return (internal.$extends = constructVecTSInterfaceHeritage(internal.pos + 56, internal.ast));
+    return (internal.$extends = constructVecBoxTSInterfaceHeritage(
+      internal.pos + 48,
+      internal.ast,
+    ));
   }
 
   get body() {
     const internal = this.#internal;
-    return constructBoxTSInterfaceBody(internal.pos + 80, internal.ast);
+    return constructBoxTSInterfaceBody(internal.pos + 72, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 88, internal.ast);
+    return constructBool(internal.pos + 80, internal.ast);
   }
 
   toJSON() {
@@ -10155,27 +10203,27 @@ export class TSPropertySignature {
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 24, internal.ast);
   }
 
   get readonly() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
+    return constructBool(internal.pos + 25, internal.ast);
   }
 
   get key() {
     const internal = this.#internal;
-    return constructPropertyKey(internal.pos + 16, internal.ast);
+    return constructPropertyKey(internal.pos + 12, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 20, internal.ast);
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer[internal.pos + 12] < 64;
   }
 
   toJSON() {
@@ -10201,15 +10249,15 @@ const DebugTSPropertySignature = class TSPropertySignature {};
 function constructTSSignature(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSIndexSignature(pos + 8, ast);
+      return constructBoxTSIndexSignature(pos + 4, ast);
     case 1:
-      return constructBoxTSPropertySignature(pos + 8, ast);
+      return constructBoxTSPropertySignature(pos + 4, ast);
     case 2:
-      return constructBoxTSCallSignatureDeclaration(pos + 8, ast);
+      return constructBoxTSCallSignatureDeclaration(pos + 4, ast);
     case 3:
-      return constructBoxTSConstructSignatureDeclaration(pos + 8, ast);
+      return constructBoxTSConstructSignatureDeclaration(pos + 4, ast);
     case 4:
-      return constructBoxTSMethodSignature(pos + 8, ast);
+      return constructBoxTSMethodSignature(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSSignature`);
   }
@@ -10247,17 +10295,17 @@ export class TSIndexSignature {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructBoxTSTypeAnnotation(internal.pos + 56, internal.ast);
+    return constructBoxTSTypeAnnotation(internal.pos + 12, internal.ast);
   }
 
   get readonly() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 48, internal.ast);
   }
 
   get static() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
+    return constructBool(internal.pos + 49, internal.ast);
   }
 
   toJSON() {
@@ -10306,17 +10354,17 @@ export class TSCallSignatureDeclaration {
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 16, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 12, internal.ast);
   }
 
   get params() {
     const internal = this.#internal;
-    return constructBoxFormalParameters(internal.pos + 32, internal.ast);
+    return constructBoxFormalParameters(internal.pos + 20, internal.ast);
   }
 
   get returnType() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 40, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 24, internal.ast);
   }
 
   toJSON() {
@@ -10377,37 +10425,37 @@ export class TSMethodSignature {
 
   get key() {
     const internal = this.#internal;
-    return constructPropertyKey(internal.pos + 16, internal.ast);
+    return constructPropertyKey(internal.pos + 12, internal.ast);
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 64, internal.ast);
+    return constructBool(internal.pos + 40, internal.ast);
   }
 
   get kind() {
     const internal = this.#internal;
-    return constructTSMethodSignatureKind(internal.pos + 65, internal.ast);
+    return constructTSMethodSignatureKind(internal.pos + 41, internal.ast);
   }
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 20, internal.ast);
   }
 
   get params() {
     const internal = this.#internal;
-    return constructBoxFormalParameters(internal.pos + 48, internal.ast);
+    return constructBoxFormalParameters(internal.pos + 28, internal.ast);
   }
 
   get returnType() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 56, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 32, internal.ast);
   }
 
   get computed() {
     const internal = this.#internal;
-    return internal.ast.buffer[internal.pos + 16] < 64;
+    return internal.ast.buffer[internal.pos + 12] < 64;
   }
 
   toJSON() {
@@ -10459,17 +10507,17 @@ export class TSConstructSignatureDeclaration {
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 16, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 12, internal.ast);
   }
 
   get params() {
     const internal = this.#internal;
-    return constructBoxFormalParameters(internal.pos + 24, internal.ast);
+    return constructBoxFormalParameters(internal.pos + 16, internal.ast);
   }
 
   get returnType() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -10524,7 +10572,7 @@ export class TSIndexSignatureName {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructBoxTSTypeAnnotation(internal.pos + 32, internal.ast);
+    return constructBoxTSTypeAnnotation(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -10571,12 +10619,12 @@ export class TSInterfaceHeritage {
 
   get expression() {
     const internal = this.#internal;
-    return constructTSTypeName(internal.pos + 16, internal.ast);
+    return constructTSTypeName(internal.pos + 12, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -10623,17 +10671,17 @@ export class TSTypePredicate {
 
   get parameterName() {
     const internal = this.#internal;
-    return constructTSTypePredicateName(internal.pos + 16, internal.ast);
+    return constructTSTypePredicateName(internal.pos + 12, internal.ast);
   }
 
   get asserts() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 24, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeAnnotation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeAnnotation(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -10657,9 +10705,9 @@ const DebugTSTypePredicate = class TSTypePredicate {};
 function constructTSTypePredicateName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierName(pos + 8, ast);
+      return constructBoxIdentifierName(pos + 4, ast);
     case 1:
-      return constructBoxTSThisType(pos + 8, ast);
+      return constructBoxTSThisType(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypePredicateName`);
   }
@@ -10697,17 +10745,17 @@ export class TSExternalModuleDeclaration {
 
   get attributes() {
     const internal = this.#internal;
-    return constructOptionBoxWithClause(internal.pos + 64, internal.ast);
+    return constructOptionBoxWithClause(internal.pos + 12, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructOptionBoxTSModuleBlock(internal.pos + 72, internal.ast);
+    return constructOptionBoxTSModuleBlock(internal.pos + 64, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 80, internal.ast);
+    return constructBool(internal.pos + 72, internal.ast);
   }
 
   toJSON() {
@@ -10756,22 +10804,22 @@ export class TSNamespaceDeclaration {
 
   get id() {
     const internal = this.#internal;
-    return new BindingIdentifier(internal.pos + 16, internal.ast);
+    return new BindingIdentifier(internal.pos + 24, internal.ast);
   }
 
   get body() {
     const internal = this.#internal;
-    return constructTSNamespaceDeclarationBody(internal.pos + 48, internal.ast);
+    return constructTSNamespaceDeclarationBody(internal.pos + 12, internal.ast);
   }
 
   get kind() {
     const internal = this.#internal;
-    return constructTSNamespaceDeclarationKind(internal.pos + 64, internal.ast);
+    return constructTSNamespaceDeclarationKind(internal.pos + 56, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 65, internal.ast);
+    return constructBool(internal.pos + 57, internal.ast);
   }
 
   toJSON() {
@@ -10807,9 +10855,9 @@ function constructTSNamespaceDeclarationKind(pos, ast) {
 function constructTSNamespaceDeclarationBody(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSNamespaceDeclaration(pos + 8, ast);
+      return constructBoxTSNamespaceDeclaration(pos + 4, ast);
     case 1:
-      return constructBoxTSModuleBlock(pos + 8, ast);
+      return constructBoxTSModuleBlock(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSNamespaceDeclarationBody`);
   }
@@ -10990,7 +11038,7 @@ export class TSInferType {
 
   get typeParameter() {
     const internal = this.#internal;
-    return constructBoxTSTypeParameter(internal.pos + 16, internal.ast);
+    return constructBoxTSTypeParameter(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -11036,12 +11084,12 @@ export class TSTypeQuery {
 
   get exprName() {
     const internal = this.#internal;
-    return constructTSTypeQueryExprName(internal.pos + 16, internal.ast);
+    return constructTSTypeQueryExprName(internal.pos + 12, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 32, internal.ast);
+    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -11064,13 +11112,13 @@ const DebugTSTypeQuery = class TSTypeQuery {};
 function constructTSTypeQueryExprName(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 1:
-      return constructBoxTSQualifiedName(pos + 8, ast);
+      return constructBoxTSQualifiedName(pos + 4, ast);
     case 2:
-      return constructBoxThisExpression(pos + 8, ast);
+      return constructBoxThisExpression(pos + 4, ast);
     case 3:
-      return constructBoxTSImportType(pos + 8, ast);
+      return constructBoxTSImportType(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSTypeQueryExprName`);
   }
@@ -11108,17 +11156,17 @@ export class TSImportType {
 
   get options() {
     const internal = this.#internal;
-    return constructOptionBoxObjectExpression(internal.pos + 64, internal.ast);
+    return constructOptionBoxObjectExpression(internal.pos + 12, internal.ast);
   }
 
   get qualifier() {
     const internal = this.#internal;
-    return constructOptionTSImportTypeQualifier(internal.pos + 72, internal.ast);
+    return constructOptionTSImportTypeQualifier(internal.pos + 64, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 88, internal.ast);
+    return constructOptionBoxTSTypeParameterInstantiation(internal.pos + 72, internal.ast);
   }
 
   toJSON() {
@@ -11143,9 +11191,9 @@ const DebugTSImportType = class TSImportType {};
 function constructTSImportTypeQualifier(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxIdentifierName(pos + 8, ast);
+      return constructBoxIdentifierName(pos + 4, ast);
     case 1:
-      return constructBoxTSImportTypeQualifiedName(pos + 8, ast);
+      return constructBoxTSImportTypeQualifiedName(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSImportTypeQualifier`);
   }
@@ -11178,12 +11226,12 @@ export class TSImportTypeQualifiedName {
 
   get left() {
     const internal = this.#internal;
-    return constructTSImportTypeQualifier(internal.pos + 16, internal.ast);
+    return constructTSImportTypeQualifier(internal.pos + 12, internal.ast);
   }
 
   get right() {
     const internal = this.#internal;
-    return new IdentifierName(internal.pos + 32, internal.ast);
+    return new IdentifierName(internal.pos + 24, internal.ast);
   }
 
   toJSON() {
@@ -11230,17 +11278,17 @@ export class TSFunctionType {
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 16, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 12, internal.ast);
   }
 
   get params() {
     const internal = this.#internal;
-    return constructBoxFormalParameters(internal.pos + 32, internal.ast);
+    return constructBoxFormalParameters(internal.pos + 20, internal.ast);
   }
 
   get returnType() {
     const internal = this.#internal;
-    return constructBoxTSTypeAnnotation(internal.pos + 40, internal.ast);
+    return constructBoxTSTypeAnnotation(internal.pos + 24, internal.ast);
   }
 
   toJSON() {
@@ -11288,22 +11336,22 @@ export class TSConstructorType {
 
   get abstract() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 40, internal.ast);
+    return constructBool(internal.pos + 28, internal.ast);
   }
 
   get typeParameters() {
     const internal = this.#internal;
-    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 16, internal.ast);
+    return constructOptionBoxTSTypeParameterDeclaration(internal.pos + 12, internal.ast);
   }
 
   get params() {
     const internal = this.#internal;
-    return constructBoxFormalParameters(internal.pos + 24, internal.ast);
+    return constructBoxFormalParameters(internal.pos + 16, internal.ast);
   }
 
   get returnType() {
     const internal = this.#internal;
-    return constructBoxTSTypeAnnotation(internal.pos + 32, internal.ast);
+    return constructBoxTSTypeAnnotation(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -11352,32 +11400,32 @@ export class TSMappedType {
 
   get key() {
     const internal = this.#internal;
-    return new BindingIdentifier(internal.pos + 16, internal.ast);
+    return new BindingIdentifier(internal.pos + 40, internal.ast);
   }
 
   get constraint() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 48, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   get nameType() {
     const internal = this.#internal;
-    return constructOptionTSType(internal.pos + 64, internal.ast);
+    return constructOptionTSType(internal.pos + 20, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructOptionTSType(internal.pos + 80, internal.ast);
+    return constructOptionTSType(internal.pos + 28, internal.ast);
   }
 
   get optional() {
     const internal = this.#internal;
-    return constructOptionTSMappedTypeModifierOperator(internal.pos + 96, internal.ast);
+    return constructOptionTSMappedTypeModifierOperator(internal.pos + 72, internal.ast);
   }
 
   get readonly() {
     const internal = this.#internal;
-    return constructOptionTSMappedTypeModifierOperator(internal.pos + 97, internal.ast);
+    return constructOptionTSMappedTypeModifierOperator(internal.pos + 73, internal.ast);
   }
 
   toJSON() {
@@ -11433,26 +11481,32 @@ export class TSTemplateLiteralType {
 
   get start() {
     const internal = this.#internal;
-    return constructI32(internal.pos, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 0,
+      internal.ast,
+    );
   }
 
   get end() {
     const internal = this.#internal;
-    return constructI32(internal.pos + 4, internal.ast);
+    return constructI32(
+      internal.ast.rowPos(internal.ast.buffer.int32[(internal.pos + 4) >> 2]) + 4,
+      internal.ast,
+    );
   }
 
   get quasis() {
     const internal = this.#internal,
       cached = internal.$quasis;
     if (cached !== void 0) return cached;
-    return (internal.$quasis = constructVecTemplateElement(internal.pos + 16, internal.ast));
+    return (internal.$quasis = constructVecBoxTemplateElement(internal.pos + 8, internal.ast));
   }
 
   get types() {
     const internal = this.#internal,
       cached = internal.$types;
     if (cached !== void 0) return cached;
-    return (internal.$types = constructVecTSType(internal.pos + 40, internal.ast));
+    return (internal.$types = constructVecTSType(internal.pos + 32, internal.ast));
   }
 
   toJSON() {
@@ -11499,12 +11553,12 @@ export class TSAsExpression {
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 32, internal.ast);
+    return constructTSType(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -11551,12 +11605,12 @@ export class TSSatisfiesExpression {
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 32, internal.ast);
+    return constructTSType(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -11603,12 +11657,12 @@ export class TSTypeAssertion {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 32, internal.ast);
+    return constructExpression(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -11655,17 +11709,17 @@ export class TSImportEqualsDeclaration {
 
   get id() {
     const internal = this.#internal;
-    return new BindingIdentifier(internal.pos + 16, internal.ast);
+    return new BindingIdentifier(internal.pos + 24, internal.ast);
   }
 
   get moduleReference() {
     const internal = this.#internal;
-    return constructTSModuleReference(internal.pos + 48, internal.ast);
+    return constructTSModuleReference(internal.pos + 12, internal.ast);
   }
 
   get importKind() {
     const internal = this.#internal;
-    return constructImportOrExportKind(internal.pos + 12, internal.ast);
+    return constructImportOrExportKind(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -11689,11 +11743,11 @@ const DebugTSImportEqualsDeclaration = class TSImportEqualsDeclaration {};
 function constructTSModuleReference(pos, ast) {
   switch (ast.buffer[pos]) {
     case 0:
-      return constructBoxTSExternalModuleReference(pos + 8, ast);
+      return constructBoxTSExternalModuleReference(pos + 4, ast);
     case 1:
-      return constructBoxIdentifierReference(pos + 8, ast);
+      return constructBoxIdentifierReference(pos + 4, ast);
     case 2:
-      return constructBoxTSQualifiedName(pos + 8, ast);
+      return constructBoxTSQualifiedName(pos + 4, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for TSModuleReference`);
   }
@@ -11772,7 +11826,7 @@ export class TSNonNullExpression {
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -11818,7 +11872,7 @@ export class Decorator {
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -11864,7 +11918,7 @@ export class TSExportAssignment {
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   toJSON() {
@@ -11956,12 +12010,12 @@ export class TSInstantiationExpression {
 
   get expression() {
     const internal = this.#internal;
-    return constructExpression(internal.pos + 16, internal.ast);
+    return constructExpression(internal.pos + 12, internal.ast);
   }
 
   get typeArguments() {
     const internal = this.#internal;
-    return constructBoxTSTypeParameterInstantiation(internal.pos + 32, internal.ast);
+    return constructBoxTSTypeParameterInstantiation(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -12019,12 +12073,12 @@ export class JSDocNullableType {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   get postfix() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -12071,12 +12125,12 @@ export class JSDocNonNullableType {
 
   get typeAnnotation() {
     const internal = this.#internal;
-    return constructTSType(internal.pos + 16, internal.ast);
+    return constructTSType(internal.pos + 12, internal.ast);
   }
 
   get postfix() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return constructBool(internal.pos + 20, internal.ast);
   }
 
   toJSON() {
@@ -12753,7 +12807,7 @@ export class Error {
 
   get severity() {
     const internal = this.#internal;
-    return constructErrorSeverity(internal.pos + 80, internal.ast);
+    return constructErrorSeverity(internal.pos + 76, internal.ast);
   }
 
   get message() {
@@ -13139,199 +13193,203 @@ function constructDirective(pos, ast) {
 function constructVecStatement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructStatement, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructStatement, ast);
 }
 
 function constructBoxBooleanLiteral(pos, ast) {
-  return new BooleanLiteral(ast.buffer.int32[pos >> 2], ast);
+  return new BooleanLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxNullLiteral(pos, ast) {
-  return new NullLiteral(ast.buffer.int32[pos >> 2], ast);
+  return new NullLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxNumericLiteral(pos, ast) {
-  return new NumericLiteral(ast.buffer.int32[pos >> 2], ast);
+  return new NumericLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxBigIntLiteral(pos, ast) {
-  return new BigIntLiteral(ast.buffer.int32[pos >> 2], ast);
+  return new BigIntLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxRegExpLiteral(pos, ast) {
-  return new RegExpLiteral(ast.buffer.int32[pos >> 2], ast);
+  return new RegExpLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxStringLiteral(pos, ast) {
-  return new StringLiteral(ast.buffer.int32[pos >> 2], ast);
+  return new StringLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTemplateLiteral(pos, ast) {
-  return new TemplateLiteral(ast.buffer.int32[pos >> 2], ast);
+  return new TemplateLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxIdentifierReference(pos, ast) {
-  return new IdentifierReference(ast.buffer.int32[pos >> 2], ast);
+  return new IdentifierReference(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxSuper(pos, ast) {
-  return new Super(ast.buffer.int32[pos >> 2], ast);
+  return new Super(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxArrayExpression(pos, ast) {
-  return new ArrayExpression(ast.buffer.int32[pos >> 2], ast);
+  return new ArrayExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxArrowFunctionExpression(pos, ast) {
-  return new ArrowFunctionExpression(ast.buffer.int32[pos >> 2], ast);
+  return new ArrowFunctionExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxAssignmentExpression(pos, ast) {
-  return new AssignmentExpression(ast.buffer.int32[pos >> 2], ast);
+  return new AssignmentExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxAwaitExpression(pos, ast) {
-  return new AwaitExpression(ast.buffer.int32[pos >> 2], ast);
+  return new AwaitExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxBinaryExpression(pos, ast) {
-  return new BinaryExpression(ast.buffer.int32[pos >> 2], ast);
+  return new BinaryExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxCallExpression(pos, ast) {
-  return new CallExpression(ast.buffer.int32[pos >> 2], ast);
+  return new CallExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxChainExpression(pos, ast) {
-  return new ChainExpression(ast.buffer.int32[pos >> 2], ast);
+  return new ChainExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxClass(pos, ast) {
-  return new Class(ast.buffer.int32[pos >> 2], ast);
+  return new Class(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxConditionalExpression(pos, ast) {
-  return new ConditionalExpression(ast.buffer.int32[pos >> 2], ast);
+  return new ConditionalExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxFunction(pos, ast) {
-  return new Function(ast.buffer.int32[pos >> 2], ast);
+  return new Function(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxImportExpression(pos, ast) {
-  return new ImportExpression(ast.buffer.int32[pos >> 2], ast);
+  return new ImportExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxLogicalExpression(pos, ast) {
-  return new LogicalExpression(ast.buffer.int32[pos >> 2], ast);
+  return new LogicalExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxNewExpression(pos, ast) {
-  return new NewExpression(ast.buffer.int32[pos >> 2], ast);
+  return new NewExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxObjectExpression(pos, ast) {
-  return new ObjectExpression(ast.buffer.int32[pos >> 2], ast);
+  return new ObjectExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxParenthesizedExpression(pos, ast) {
-  return new ParenthesizedExpression(ast.buffer.int32[pos >> 2], ast);
+  return new ParenthesizedExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxSequenceExpression(pos, ast) {
-  return new SequenceExpression(ast.buffer.int32[pos >> 2], ast);
+  return new SequenceExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTaggedTemplateExpression(pos, ast) {
-  return new TaggedTemplateExpression(ast.buffer.int32[pos >> 2], ast);
+  return new TaggedTemplateExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxThisExpression(pos, ast) {
-  return new ThisExpression(ast.buffer.int32[pos >> 2], ast);
+  return new ThisExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxUnaryExpression(pos, ast) {
-  return new UnaryExpression(ast.buffer.int32[pos >> 2], ast);
+  return new UnaryExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxUpdateExpression(pos, ast) {
-  return new UpdateExpression(ast.buffer.int32[pos >> 2], ast);
+  return new UpdateExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxYieldExpression(pos, ast) {
-  return new YieldExpression(ast.buffer.int32[pos >> 2], ast);
+  return new YieldExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxPrivateInExpression(pos, ast) {
-  return new PrivateInExpression(ast.buffer.int32[pos >> 2], ast);
+  return new PrivateInExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxImportMeta(pos, ast) {
-  return new ImportMeta(ast.buffer.int32[pos >> 2], ast);
+  return new ImportMeta(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxNewTarget(pos, ast) {
-  return new NewTarget(ast.buffer.int32[pos >> 2], ast);
+  return new NewTarget(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSXElement(pos, ast) {
-  return new JSXElement(ast.buffer.int32[pos >> 2], ast);
+  return new JSXElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSXFragment(pos, ast) {
-  return new JSXFragment(ast.buffer.int32[pos >> 2], ast);
+  return new JSXFragment(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSAsExpression(pos, ast) {
-  return new TSAsExpression(ast.buffer.int32[pos >> 2], ast);
+  return new TSAsExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSSatisfiesExpression(pos, ast) {
-  return new TSSatisfiesExpression(ast.buffer.int32[pos >> 2], ast);
+  return new TSSatisfiesExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSTypeAssertion(pos, ast) {
-  return new TSTypeAssertion(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypeAssertion(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSNonNullExpression(pos, ast) {
-  return new TSNonNullExpression(ast.buffer.int32[pos >> 2], ast);
+  return new TSNonNullExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSInstantiationExpression(pos, ast) {
-  return new TSInstantiationExpression(ast.buffer.int32[pos >> 2], ast);
+  return new TSInstantiationExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxV8IntrinsicExpression(pos, ast) {
-  return new V8IntrinsicExpression(ast.buffer.int32[pos >> 2], ast);
+  return new V8IntrinsicExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
+}
+
+function constructBoxSpan(pos, ast) {
+  return new Span(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecArrayExpressionElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructArrayExpressionElement, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructArrayExpressionElement, ast);
 }
 
 function constructBoxSpreadElement(pos, ast) {
-  return new SpreadElement(ast.buffer.int32[pos >> 2], ast);
+  return new SpreadElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxElision(pos, ast) {
-  return new Elision(ast.buffer.int32[pos >> 2], ast);
+  return new Elision(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecObjectPropertyKind(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructObjectPropertyKind, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructObjectPropertyKind, ast);
 }
 
 function constructBoxObjectProperty(pos, ast) {
-  return new ObjectProperty(ast.buffer.int32[pos >> 2], ast);
+  return new ObjectProperty(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxObjectMethodProperty(pos, ast) {
-  return new ObjectMethodProperty(ast.buffer.int32[pos >> 2], ast);
+  return new ObjectMethodProperty(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBool(pos, ast) {
@@ -13339,31 +13397,31 @@ function constructBool(pos, ast) {
 }
 
 function constructBoxIdentifierName(pos, ast) {
-  return new IdentifierName(ast.buffer.int32[pos >> 2], ast);
+  return new IdentifierName(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxPrivateIdentifier(pos, ast) {
-  return new PrivateIdentifier(ast.buffer.int32[pos >> 2], ast);
+  return new PrivateIdentifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructVecTemplateElement(pos, ast) {
+function constructBoxTemplateElement(pos, ast) {
+  return new TemplateElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
+}
+
+function constructVecBoxTemplateElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 48, constructTemplateElement, ast);
-}
-
-function constructTemplateElement(pos, ast) {
-  return new TemplateElement(pos, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTemplateElement, ast);
 }
 
 function constructVecExpression(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructExpression, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructExpression, ast);
 }
 
 function constructBoxTSTypeParameterInstantiation(pos, ast) {
-  return new TSTypeParameterInstantiation(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypeParameterInstantiation(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxTSTypeParameterInstantiation(pos, ast) {
@@ -13409,29 +13467,29 @@ function constructOptionJSStr(pos, ast) {
 }
 
 function constructBoxComputedMemberExpression(pos, ast) {
-  return new ComputedMemberExpression(ast.buffer.int32[pos >> 2], ast);
+  return new ComputedMemberExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxStaticMemberExpression(pos, ast) {
-  return new StaticMemberExpression(ast.buffer.int32[pos >> 2], ast);
+  return new StaticMemberExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxPrivateFieldExpression(pos, ast) {
-  return new PrivateFieldExpression(ast.buffer.int32[pos >> 2], ast);
+  return new PrivateFieldExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecArgument(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructArgument, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructArgument, ast);
 }
 
 function constructBoxArrayAssignmentTarget(pos, ast) {
-  return new ArrayAssignmentTarget(ast.buffer.int32[pos >> 2], ast);
+  return new ArrayAssignmentTarget(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxObjectAssignmentTarget(pos, ast) {
-  return new ObjectAssignmentTarget(ast.buffer.int32[pos >> 2], ast);
+  return new ObjectAssignmentTarget(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecArrayAssignmentTargetElement(pos, ast) {
@@ -13440,14 +13498,14 @@ function constructVecArrayAssignmentTargetElement(pos, ast) {
   return new NodeArray(
     int32[pos32],
     int32[pos32 + 2],
-    16,
+    8,
     constructArrayAssignmentTargetElement,
     ast,
   );
 }
 
 function constructBoxAssignmentTargetRest(pos, ast) {
-  return new AssignmentTargetRest(ast.buffer.int32[pos >> 2], ast);
+  return new AssignmentTargetRest(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxAssignmentTargetRest(pos, ast) {
@@ -13458,19 +13516,19 @@ function constructOptionBoxAssignmentTargetRest(pos, ast) {
 function constructVecAssignmentTargetProperty(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructAssignmentTargetProperty, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructAssignmentTargetProperty, ast);
 }
 
 function constructBoxAssignmentTargetWithDefault(pos, ast) {
-  return new AssignmentTargetWithDefault(ast.buffer.int32[pos >> 2], ast);
+  return new AssignmentTargetWithDefault(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxAssignmentTargetPropertyIdentifier(pos, ast) {
-  return new AssignmentTargetPropertyIdentifier(ast.buffer.int32[pos >> 2], ast);
+  return new AssignmentTargetPropertyIdentifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxAssignmentTargetPropertyProperty(pos, ast) {
-  return new AssignmentTargetPropertyProperty(ast.buffer.int32[pos >> 2], ast);
+  return new AssignmentTargetPropertyProperty(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionExpression(pos, ast) {
@@ -13479,113 +13537,113 @@ function constructOptionExpression(pos, ast) {
 }
 
 function constructBoxBlockStatement(pos, ast) {
-  return new BlockStatement(ast.buffer.int32[pos >> 2], ast);
+  return new BlockStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxBreakStatement(pos, ast) {
-  return new BreakStatement(ast.buffer.int32[pos >> 2], ast);
+  return new BreakStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxContinueStatement(pos, ast) {
-  return new ContinueStatement(ast.buffer.int32[pos >> 2], ast);
+  return new ContinueStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxDebuggerStatement(pos, ast) {
-  return new DebuggerStatement(ast.buffer.int32[pos >> 2], ast);
+  return new DebuggerStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxDoWhileStatement(pos, ast) {
-  return new DoWhileStatement(ast.buffer.int32[pos >> 2], ast);
+  return new DoWhileStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxEmptyStatement(pos, ast) {
-  return new EmptyStatement(ast.buffer.int32[pos >> 2], ast);
+  return new EmptyStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxExpressionStatement(pos, ast) {
-  return new ExpressionStatement(ast.buffer.int32[pos >> 2], ast);
+  return new ExpressionStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxForInStatement(pos, ast) {
-  return new ForInStatement(ast.buffer.int32[pos >> 2], ast);
+  return new ForInStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxForOfStatement(pos, ast) {
-  return new ForOfStatement(ast.buffer.int32[pos >> 2], ast);
+  return new ForOfStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxForStatement(pos, ast) {
-  return new ForStatement(ast.buffer.int32[pos >> 2], ast);
+  return new ForStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxIfStatement(pos, ast) {
-  return new IfStatement(ast.buffer.int32[pos >> 2], ast);
+  return new IfStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxLabeledStatement(pos, ast) {
-  return new LabeledStatement(ast.buffer.int32[pos >> 2], ast);
+  return new LabeledStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxReturnStatement(pos, ast) {
-  return new ReturnStatement(ast.buffer.int32[pos >> 2], ast);
+  return new ReturnStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxSwitchStatement(pos, ast) {
-  return new SwitchStatement(ast.buffer.int32[pos >> 2], ast);
+  return new SwitchStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxThrowStatement(pos, ast) {
-  return new ThrowStatement(ast.buffer.int32[pos >> 2], ast);
+  return new ThrowStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTryStatement(pos, ast) {
-  return new TryStatement(ast.buffer.int32[pos >> 2], ast);
+  return new TryStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxWhileStatement(pos, ast) {
-  return new WhileStatement(ast.buffer.int32[pos >> 2], ast);
+  return new WhileStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxWithStatement(pos, ast) {
-  return new WithStatement(ast.buffer.int32[pos >> 2], ast);
+  return new WithStatement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxVariableDeclaration(pos, ast) {
-  return new VariableDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new VariableDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSTypeAliasDeclaration(pos, ast) {
-  return new TSTypeAliasDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypeAliasDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSInterfaceDeclaration(pos, ast) {
-  return new TSInterfaceDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSInterfaceDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSEnumDeclaration(pos, ast) {
-  return new TSEnumDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSEnumDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSExternalModuleDeclaration(pos, ast) {
-  return new TSExternalModuleDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSExternalModuleDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSNamespaceDeclaration(pos, ast) {
-  return new TSNamespaceDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSNamespaceDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSGlobalDeclaration(pos, ast) {
-  return new TSGlobalDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSGlobalDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSImportEqualsDeclaration(pos, ast) {
-  return new TSImportEqualsDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSImportEqualsDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecVariableDeclarator(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 56, constructVariableDeclarator, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 40, constructVariableDeclarator, ast);
 }
 
 function constructVariableDeclarator(pos, ast) {
@@ -13593,7 +13651,7 @@ function constructVariableDeclarator(pos, ast) {
 }
 
 function constructBoxTSTypeAnnotation(pos, ast) {
-  return new TSTypeAnnotation(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypeAnnotation(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxTSTypeAnnotation(pos, ast) {
@@ -13616,18 +13674,18 @@ function constructOptionLabelIdentifier(pos, ast) {
   return new LabelIdentifier(pos, ast);
 }
 
-function constructVecSwitchCase(pos, ast) {
-  const { int32 } = ast.buffer,
-    pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 56, constructSwitchCase, ast);
+function constructBoxSwitchCase(pos, ast) {
+  return new SwitchCase(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructSwitchCase(pos, ast) {
-  return new SwitchCase(pos, ast);
+function constructVecBoxSwitchCase(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxSwitchCase, ast);
 }
 
 function constructBoxCatchClause(pos, ast) {
-  return new CatchClause(ast.buffer.int32[pos >> 2], ast);
+  return new CatchClause(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxCatchClause(pos, ast) {
@@ -13641,30 +13699,30 @@ function constructOptionBoxBlockStatement(pos, ast) {
 }
 
 function constructOptionCatchParameter(pos, ast) {
-  if (ast.buffer[pos + 16] === 255) return null;
+  if (ast.buffer[pos + 12] === 255) return null;
   return new CatchParameter(pos, ast);
 }
 
 function constructBoxBindingIdentifier(pos, ast) {
-  return new BindingIdentifier(ast.buffer.int32[pos >> 2], ast);
+  return new BindingIdentifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxObjectPattern(pos, ast) {
-  return new ObjectPattern(ast.buffer.int32[pos >> 2], ast);
+  return new ObjectPattern(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxArrayPattern(pos, ast) {
-  return new ArrayPattern(ast.buffer.int32[pos >> 2], ast);
+  return new ArrayPattern(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxAssignmentPattern(pos, ast) {
-  return new AssignmentPattern(ast.buffer.int32[pos >> 2], ast);
+  return new AssignmentPattern(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecBindingProperty(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 48, constructBindingProperty, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 32, constructBindingProperty, ast);
 }
 
 function constructBindingProperty(pos, ast) {
@@ -13672,7 +13730,7 @@ function constructBindingProperty(pos, ast) {
 }
 
 function constructBoxBindingRestElement(pos, ast) {
-  return new BindingRestElement(ast.buffer.int32[pos >> 2], ast);
+  return new BindingRestElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxBindingRestElement(pos, ast) {
@@ -13683,7 +13741,7 @@ function constructOptionBoxBindingRestElement(pos, ast) {
 function constructVecArrayPatternElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructArrayPatternElement, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructArrayPatternElement, ast);
 }
 
 function constructOptionBindingIdentifier(pos, ast) {
@@ -13692,7 +13750,7 @@ function constructOptionBindingIdentifier(pos, ast) {
 }
 
 function constructBoxTSTypeParameterDeclaration(pos, ast) {
-  return new TSTypeParameterDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypeParameterDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxTSTypeParameterDeclaration(pos, ast) {
@@ -13701,7 +13759,7 @@ function constructOptionBoxTSTypeParameterDeclaration(pos, ast) {
 }
 
 function constructBoxTSThisParameter(pos, ast) {
-  return new TSThisParameter(ast.buffer.int32[pos >> 2], ast);
+  return new TSThisParameter(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxTSThisParameter(pos, ast) {
@@ -13710,11 +13768,11 @@ function constructOptionBoxTSThisParameter(pos, ast) {
 }
 
 function constructBoxFormalParameters(pos, ast) {
-  return new FormalParameters(ast.buffer.int32[pos >> 2], ast);
+  return new FormalParameters(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxFunctionBody(pos, ast) {
-  return new FunctionBody(ast.buffer.int32[pos >> 2], ast);
+  return new FunctionBody(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxFunctionBody(pos, ast) {
@@ -13725,7 +13783,7 @@ function constructOptionBoxFunctionBody(pos, ast) {
 function constructVecFormalParameter(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 72, constructFormalParameter, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 56, constructFormalParameter, ast);
 }
 
 function constructFormalParameter(pos, ast) {
@@ -13735,7 +13793,7 @@ function constructFormalParameter(pos, ast) {
 function constructVecDecorator(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 32, constructDecorator, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 24, constructDecorator, ast);
 }
 
 function constructDecorator(pos, ast) {
@@ -13743,7 +13801,7 @@ function constructDecorator(pos, ast) {
 }
 
 function constructBoxExpression(pos, ast) {
-  return constructExpression(ast.buffer.int32[pos >> 2], ast);
+  return constructExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxExpression(pos, ast) {
@@ -13756,76 +13814,76 @@ function constructOptionTSAccessibility(pos, ast) {
   return constructTSAccessibility(pos, ast);
 }
 
-function constructVecTSClassImplements(pos, ast) {
-  const { int32 } = ast.buffer,
-    pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 40, constructTSClassImplements, ast);
+function constructBoxTSClassImplements(pos, ast) {
+  return new TSClassImplements(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructTSClassImplements(pos, ast) {
-  return new TSClassImplements(pos, ast);
+function constructVecBoxTSClassImplements(pos, ast) {
+  const { int32 } = ast.buffer,
+    pos32 = pos >> 2;
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTSClassImplements, ast);
 }
 
 function constructBoxClassBody(pos, ast) {
-  return new ClassBody(ast.buffer.int32[pos >> 2], ast);
+  return new ClassBody(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecClassElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructClassElement, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructClassElement, ast);
 }
 
 function constructBoxStaticBlock(pos, ast) {
-  return new StaticBlock(ast.buffer.int32[pos >> 2], ast);
+  return new StaticBlock(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxMethodDefinition(pos, ast) {
-  return new MethodDefinition(ast.buffer.int32[pos >> 2], ast);
+  return new MethodDefinition(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxPropertyDefinition(pos, ast) {
-  return new PropertyDefinition(ast.buffer.int32[pos >> 2], ast);
+  return new PropertyDefinition(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxAccessorProperty(pos, ast) {
-  return new AccessorProperty(ast.buffer.int32[pos >> 2], ast);
+  return new AccessorProperty(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSIndexSignature(pos, ast) {
-  return new TSIndexSignature(ast.buffer.int32[pos >> 2], ast);
+  return new TSIndexSignature(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxImportDeclaration(pos, ast) {
-  return new ImportDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new ImportDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxExportAllDeclaration(pos, ast) {
-  return new ExportAllDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new ExportAllDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxExportDefaultDeclaration(pos, ast) {
-  return new ExportDefaultDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new ExportDefaultDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxExportDeclaration(pos, ast) {
-  return new ExportDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new ExportDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxExportNamedDeclaration(pos, ast) {
-  return new ExportNamedDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new ExportNamedDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxExportFromDeclaration(pos, ast) {
-  return new ExportFromDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new ExportFromDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSExportAssignment(pos, ast) {
-  return new TSExportAssignment(ast.buffer.int32[pos >> 2], ast);
+  return new TSExportAssignment(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSNamespaceExportDeclaration(pos, ast) {
-  return new TSNamespaceExportDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSNamespaceExportDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionImportPhase(pos, ast) {
@@ -13836,13 +13894,7 @@ function constructOptionImportPhase(pos, ast) {
 function constructVecImportDeclarationSpecifier(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(
-    int32[pos32],
-    int32[pos32 + 2],
-    16,
-    constructImportDeclarationSpecifier,
-    ast,
-  );
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructImportDeclarationSpecifier, ast);
 }
 
 function constructOptionVecImportDeclarationSpecifier(pos, ast) {
@@ -13851,7 +13903,7 @@ function constructOptionVecImportDeclarationSpecifier(pos, ast) {
 }
 
 function constructBoxWithClause(pos, ast) {
-  return new WithClause(ast.buffer.int32[pos >> 2], ast);
+  return new WithClause(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxWithClause(pos, ast) {
@@ -13860,25 +13912,25 @@ function constructOptionBoxWithClause(pos, ast) {
 }
 
 function constructBoxImportSpecifier(pos, ast) {
-  return new ImportSpecifier(ast.buffer.int32[pos >> 2], ast);
+  return new ImportSpecifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxImportDefaultSpecifier(pos, ast) {
-  return new ImportDefaultSpecifier(ast.buffer.int32[pos >> 2], ast);
+  return new ImportDefaultSpecifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxImportNamespaceSpecifier(pos, ast) {
-  return new ImportNamespaceSpecifier(ast.buffer.int32[pos >> 2], ast);
+  return new ImportNamespaceSpecifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructVecImportAttribute(pos, ast) {
+function constructBoxImportAttribute(pos, ast) {
+  return new ImportAttribute(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
+}
+
+function constructVecBoxImportAttribute(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 120, constructImportAttribute, ast);
-}
-
-function constructImportAttribute(pos, ast) {
-  return new ImportAttribute(pos, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxImportAttribute, ast);
 }
 
 function constructVecExportSpecifier(pos, ast) {
@@ -13910,17 +13962,17 @@ function constructU8(pos, ast) {
 }
 
 function constructBoxJSXOpeningElement(pos, ast) {
-  return new JSXOpeningElement(ast.buffer.int32[pos >> 2], ast);
+  return new JSXOpeningElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecJSXChild(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructJSXChild, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructJSXChild, ast);
 }
 
 function constructBoxJSXClosingElement(pos, ast) {
-  return new JSXClosingElement(ast.buffer.int32[pos >> 2], ast);
+  return new JSXClosingElement(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxJSXClosingElement(pos, ast) {
@@ -13931,31 +13983,31 @@ function constructOptionBoxJSXClosingElement(pos, ast) {
 function constructVecJSXAttributeItem(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructJSXAttributeItem, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructJSXAttributeItem, ast);
 }
 
 function constructBoxJSXIdentifier(pos, ast) {
-  return new JSXIdentifier(ast.buffer.int32[pos >> 2], ast);
+  return new JSXIdentifier(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSXNamespacedName(pos, ast) {
-  return new JSXNamespacedName(ast.buffer.int32[pos >> 2], ast);
+  return new JSXNamespacedName(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSXMemberExpression(pos, ast) {
-  return new JSXMemberExpression(ast.buffer.int32[pos >> 2], ast);
+  return new JSXMemberExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSXEmptyExpression(pos, ast) {
-  return new JSXEmptyExpression(ast.buffer.int32[pos >> 2], ast);
+  return new JSXEmptyExpression(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSXAttribute(pos, ast) {
-  return new JSXAttribute(ast.buffer.int32[pos >> 2], ast);
+  return new JSXAttribute(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSXSpreadAttribute(pos, ast) {
-  return new JSXSpreadAttribute(ast.buffer.int32[pos >> 2], ast);
+  return new JSXSpreadAttribute(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionJSXAttributeValue(pos, ast) {
@@ -13964,197 +14016,197 @@ function constructOptionJSXAttributeValue(pos, ast) {
 }
 
 function constructBoxJSXExpressionContainer(pos, ast) {
-  return new JSXExpressionContainer(ast.buffer.int32[pos >> 2], ast);
+  return new JSXExpressionContainer(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSXText(pos, ast) {
-  return new JSXText(ast.buffer.int32[pos >> 2], ast);
+  return new JSXText(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSXSpreadChild(pos, ast) {
-  return new JSXSpreadChild(ast.buffer.int32[pos >> 2], ast);
+  return new JSXSpreadChild(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructVecTSEnumMember(pos, ast) {
+function constructBoxTSEnumMember(pos, ast) {
+  return new TSEnumMember(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
+}
+
+function constructVecBoxTSEnumMember(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 48, constructTSEnumMember, ast);
-}
-
-function constructTSEnumMember(pos, ast) {
-  return new TSEnumMember(pos, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTSEnumMember, ast);
 }
 
 function constructBoxTSAnyKeyword(pos, ast) {
-  return new TSAnyKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSAnyKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSBigIntKeyword(pos, ast) {
-  return new TSBigIntKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSBigIntKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSBooleanKeyword(pos, ast) {
-  return new TSBooleanKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSBooleanKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSIntrinsicKeyword(pos, ast) {
-  return new TSIntrinsicKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSIntrinsicKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSNeverKeyword(pos, ast) {
-  return new TSNeverKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSNeverKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSNullKeyword(pos, ast) {
-  return new TSNullKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSNullKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSNumberKeyword(pos, ast) {
-  return new TSNumberKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSNumberKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSObjectKeyword(pos, ast) {
-  return new TSObjectKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSObjectKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSStringKeyword(pos, ast) {
-  return new TSStringKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSStringKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSSymbolKeyword(pos, ast) {
-  return new TSSymbolKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSSymbolKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSUndefinedKeyword(pos, ast) {
-  return new TSUndefinedKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSUndefinedKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSUnknownKeyword(pos, ast) {
-  return new TSUnknownKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSUnknownKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSVoidKeyword(pos, ast) {
-  return new TSVoidKeyword(ast.buffer.int32[pos >> 2], ast);
+  return new TSVoidKeyword(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSArrayType(pos, ast) {
-  return new TSArrayType(ast.buffer.int32[pos >> 2], ast);
+  return new TSArrayType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSConditionalType(pos, ast) {
-  return new TSConditionalType(ast.buffer.int32[pos >> 2], ast);
+  return new TSConditionalType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSConstructorType(pos, ast) {
-  return new TSConstructorType(ast.buffer.int32[pos >> 2], ast);
+  return new TSConstructorType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSFunctionType(pos, ast) {
-  return new TSFunctionType(ast.buffer.int32[pos >> 2], ast);
+  return new TSFunctionType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSImportType(pos, ast) {
-  return new TSImportType(ast.buffer.int32[pos >> 2], ast);
+  return new TSImportType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSIndexedAccessType(pos, ast) {
-  return new TSIndexedAccessType(ast.buffer.int32[pos >> 2], ast);
+  return new TSIndexedAccessType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSInferType(pos, ast) {
-  return new TSInferType(ast.buffer.int32[pos >> 2], ast);
+  return new TSInferType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSIntersectionType(pos, ast) {
-  return new TSIntersectionType(ast.buffer.int32[pos >> 2], ast);
+  return new TSIntersectionType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSLiteralType(pos, ast) {
-  return new TSLiteralType(ast.buffer.int32[pos >> 2], ast);
+  return new TSLiteralType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSMappedType(pos, ast) {
-  return new TSMappedType(ast.buffer.int32[pos >> 2], ast);
+  return new TSMappedType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSNamedTupleMember(pos, ast) {
-  return new TSNamedTupleMember(ast.buffer.int32[pos >> 2], ast);
+  return new TSNamedTupleMember(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSTemplateLiteralType(pos, ast) {
-  return new TSTemplateLiteralType(ast.buffer.int32[pos >> 2], ast);
+  return new TSTemplateLiteralType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSThisType(pos, ast) {
-  return new TSThisType(ast.buffer.int32[pos >> 2], ast);
+  return new TSThisType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSTupleType(pos, ast) {
-  return new TSTupleType(ast.buffer.int32[pos >> 2], ast);
+  return new TSTupleType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSTypeLiteral(pos, ast) {
-  return new TSTypeLiteral(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypeLiteral(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSTypeOperator(pos, ast) {
-  return new TSTypeOperator(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypeOperator(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSTypePredicate(pos, ast) {
-  return new TSTypePredicate(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypePredicate(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSTypeQuery(pos, ast) {
-  return new TSTypeQuery(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypeQuery(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSTypeReference(pos, ast) {
-  return new TSTypeReference(ast.buffer.int32[pos >> 2], ast);
+  return new TSTypeReference(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSUnionType(pos, ast) {
-  return new TSUnionType(ast.buffer.int32[pos >> 2], ast);
+  return new TSUnionType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSParenthesizedType(pos, ast) {
-  return new TSParenthesizedType(ast.buffer.int32[pos >> 2], ast);
+  return new TSParenthesizedType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSDocNullableType(pos, ast) {
-  return new JSDocNullableType(ast.buffer.int32[pos >> 2], ast);
+  return new JSDocNullableType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSDocNonNullableType(pos, ast) {
-  return new JSDocNonNullableType(ast.buffer.int32[pos >> 2], ast);
+  return new JSDocNonNullableType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxJSDocUnknownType(pos, ast) {
-  return new JSDocUnknownType(ast.buffer.int32[pos >> 2], ast);
+  return new JSDocUnknownType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecTSType(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructTSType, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructTSType, ast);
 }
 
 function constructVecTSTupleElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructTSTupleElement, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructTSTupleElement, ast);
 }
 
 function constructBoxTSOptionalType(pos, ast) {
-  return new TSOptionalType(ast.buffer.int32[pos >> 2], ast);
+  return new TSOptionalType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSRestType(pos, ast) {
-  return new TSRestType(ast.buffer.int32[pos >> 2], ast);
+  return new TSRestType(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSQualifiedName(pos, ast) {
-  return new TSQualifiedName(ast.buffer.int32[pos >> 2], ast);
+  return new TSQualifiedName(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionTSType(pos, ast) {
@@ -14162,63 +14214,59 @@ function constructOptionTSType(pos, ast) {
   return constructTSType(pos, ast);
 }
 
-function constructVecTSTypeParameter(pos, ast) {
+function constructBoxTSTypeParameter(pos, ast) {
+  return new TSTypeParameter(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
+}
+
+function constructVecBoxTSTypeParameter(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 80, constructTSTypeParameter, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTSTypeParameter, ast);
 }
 
-function constructTSTypeParameter(pos, ast) {
-  return new TSTypeParameter(pos, ast);
+function constructBoxTSInterfaceHeritage(pos, ast) {
+  return new TSInterfaceHeritage(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
-function constructVecTSInterfaceHeritage(pos, ast) {
+function constructVecBoxTSInterfaceHeritage(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 40, constructTSInterfaceHeritage, ast);
-}
-
-function constructTSInterfaceHeritage(pos, ast) {
-  return new TSInterfaceHeritage(pos, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 4, constructBoxTSInterfaceHeritage, ast);
 }
 
 function constructBoxTSInterfaceBody(pos, ast) {
-  return new TSInterfaceBody(ast.buffer.int32[pos >> 2], ast);
+  return new TSInterfaceBody(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructVecTSSignature(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructTSSignature, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 8, constructTSSignature, ast);
 }
 
 function constructBoxTSPropertySignature(pos, ast) {
-  return new TSPropertySignature(ast.buffer.int32[pos >> 2], ast);
+  return new TSPropertySignature(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSCallSignatureDeclaration(pos, ast) {
-  return new TSCallSignatureDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSCallSignatureDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSConstructSignatureDeclaration(pos, ast) {
-  return new TSConstructSignatureDeclaration(ast.buffer.int32[pos >> 2], ast);
+  return new TSConstructSignatureDeclaration(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSMethodSignature(pos, ast) {
-  return new TSMethodSignature(ast.buffer.int32[pos >> 2], ast);
+  return new TSMethodSignature(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructBoxTSModuleBlock(pos, ast) {
-  return new TSModuleBlock(ast.buffer.int32[pos >> 2], ast);
+  return new TSModuleBlock(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxTSModuleBlock(pos, ast) {
   if (ast.buffer.int32[pos >> 2] === 0) return null;
   return constructBoxTSModuleBlock(pos, ast);
-}
-
-function constructBoxTSTypeParameter(pos, ast) {
-  return new TSTypeParameter(ast.buffer.int32[pos >> 2], ast);
 }
 
 function constructOptionBoxObjectExpression(pos, ast) {
@@ -14232,7 +14280,7 @@ function constructOptionTSImportTypeQualifier(pos, ast) {
 }
 
 function constructBoxTSImportTypeQualifiedName(pos, ast) {
-  return new TSImportTypeQualifiedName(ast.buffer.int32[pos >> 2], ast);
+  return new TSImportTypeQualifiedName(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionTSMappedTypeModifierOperator(pos, ast) {
@@ -14241,7 +14289,7 @@ function constructOptionTSMappedTypeModifierOperator(pos, ast) {
 }
 
 function constructBoxTSExternalModuleReference(pos, ast) {
-  return new TSExternalModuleReference(ast.buffer.int32[pos >> 2], ast);
+  return new TSExternalModuleReference(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructU32(pos, ast) {
@@ -14271,7 +14319,7 @@ function constructOptionNameSpan(pos, ast) {
 function constructVecError(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 88, constructError, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 80, constructError, ast);
 }
 
 function constructError(pos, ast) {
@@ -14289,7 +14337,7 @@ function constructErrorLabel(pos, ast) {
 }
 
 function constructBoxErrorCode(pos, ast) {
-  return new ErrorCode(ast.buffer.int32[pos >> 2], ast);
+  return new ErrorCode(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
 }
 
 function constructOptionBoxErrorCode(pos, ast) {

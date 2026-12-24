@@ -100,7 +100,7 @@ impl Rule for NoLonelyIf {
             return;
         };
 
-        let [only_stmt] = alternate_block.body.as_slice() else {
+        let [only_stmt] = ctx.row_context().read(alternate_block).body.as_slice() else {
             return;
         };
 
@@ -109,7 +109,7 @@ impl Rule for NoLonelyIf {
             let AstKind::IfStatement(parent_if) = ancestor else {
                 break;
             };
-            if parent_if.consequent.span() == current_if.span {
+            if parent_if.consequent.span_in(ctx.row_context()) == current_if.span {
                 return;
             }
             current_if = parent_if;

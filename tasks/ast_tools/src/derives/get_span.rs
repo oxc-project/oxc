@@ -1,7 +1,7 @@
 //! Derive for `GetSpan` trait.
 
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{format_ident, quote};
 use syn::Ident;
 
 use crate::{
@@ -142,7 +142,7 @@ fn derive_type(
             schema,
         ),
         StructOrEnum::Enum(enum_def) => {
-            derive_enum(enum_def, trait_ident, method_ident, self_ty, result_ty, reference, schema)
+            derive_enum(enum_def, trait_ident, method_ident, self_ty, result_ty, schema)
         }
     }
 }
@@ -160,8 +160,22 @@ fn derive_struct(
 ) -> TokenStream {
     let ty = struct_def.ty_anon(schema);
 
-    let result_expr = if let Some(field_index) = struct_def.span.span_field_index {
-        let field_ident = struct_def.fields[field_index].ident();
+    let field = struct_def.span.span_field_index.map(|i| &struct_def.fields[i]).or_else(|| {
+        struct_def
+            .fields
+            .iter()
+            .find(|field| field.name() == "span" && field.type_def(schema).is_row())
+    });
+    let mut contextual = quote! {};
+    let result_expr = if let Some(field) = field {
+        let field_ident = field.ident();
+        let in_method = format_ident!("{method_ident}_in");
+        contextual = quote! {
+            #[inline]
+            fn #in_method(#self_ty, rows: oxc_allocator::RowContext<'_>) -> #result_ty {
+                #trait_ident::#in_method(#reference self.#field_ident, rows)
+            }
+        };
         &quote!( #trait_ident::#method_ident(#reference self.#field_ident) )
     } else {
         result_expr
@@ -173,6 +187,7 @@ fn derive_struct(
             fn #method_ident(#self_ty) -> #result_ty {
                 #result_expr
             }
+            #contextual
         }
     }
 }
@@ -184,26 +199,24 @@ fn derive_enum(
     method_ident: &Ident,
     self_ty: &TokenStream,
     result_ty: &TokenStream,
-    reference: &TokenStream,
     schema: &Schema,
 ) -> TokenStream {
     let ty = enum_def.ty_anon(schema);
 
-    let matches = enum_def.all_variants(schema).map(|variant| {
-        let variant_ident = variant.ident();
-        let variant_type = variant.field_type(schema).unwrap();
-        if variant_type.is_box() {
-            quote!( Self::#variant_ident(it) => #trait_ident::#method_ident(#reference **it) )
-        } else {
-            quote!( Self::#variant_ident(it) => #trait_ident::#method_ident(it) )
-        }
+    let in_method = format_ident!("{method_ident}_in");
+    let contextual = enum_def.all_variants(schema).map(|variant| {
+        let name = variant.ident();
+        quote!(Self::#name(it) => #trait_ident::#in_method(it, rows))
     });
-
     quote! {
         impl #trait_ident for #ty {
             fn #method_ident(#self_ty) -> #result_ty {
+                self.#in_method(oxc_allocator::RowContext::default())
+            }
+
+            fn #in_method(#self_ty, rows: oxc_allocator::RowContext<'_>) -> #result_ty {
                 match self {
-                    #(#matches),*
+                    #(#contextual),*
                 }
             }
         }

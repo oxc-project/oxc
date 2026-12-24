@@ -1,4 +1,4 @@
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::{StaticPropertyName, ast::*};
 use oxc_span::{ContentEq, GetSpan, SPAN};
 use oxc_syntax::{node::NodeId, number::ToJsString};
@@ -13,8 +13,8 @@ use crate::{
 };
 
 struct AccessorAnnotation<'a> {
-    setter: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-    getter: Option<(NodeId, ArenaBox<'a, TSTypeAnnotation<'a>>)>,
+    setter: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+    getter: Option<(NodeId, ArenaRow<'a, TSTypeAnnotation<'a>>)>,
 }
 
 impl<'a> AccessorAnnotation<'a> {
@@ -22,7 +22,7 @@ impl<'a> AccessorAnnotation<'a> {
         &self,
         method: &MethodDefinition<'a>,
         allocator: &'a Allocator,
-    ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         if let Some(setter) = &self.setter {
             return Some(setter.clone_in(allocator));
         }
@@ -202,8 +202,8 @@ impl<'a> IsolatedDeclarations<'a> {
     fn transform_class_method_definition(
         &self,
         definition: &MethodDefinition<'a>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     ) -> ClassElement<'a> {
         let function = &definition.value;
 
@@ -243,7 +243,7 @@ impl<'a> IsolatedDeclarations<'a> {
     fn transform_formal_parameter_to_class_property(
         &self,
         param: &FormalParameter<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     ) -> Option<ClassElement<'a>> {
         let Some(ident_name) = param.pattern.get_identifier_name() else {
             // A parameter property may not be declared using a binding pattern.(1187)
@@ -318,8 +318,8 @@ impl<'a> IsolatedDeclarations<'a> {
     /// generated property cannot report the same inference diagnostic twice.
     fn infer_constructor_parameter_property_types(
         &self,
-        params: &ArenaBox<'a, FormalParameters<'a>>,
-    ) -> Option<ArenaBox<'a, FormalParameters<'a>>> {
+        params: &ArenaRow<'a, FormalParameters<'a>>,
+    ) -> Option<ArenaRow<'a, FormalParameters<'a>>> {
         let mut inferred_params = None;
 
         for (index, param) in params.items.iter().enumerate() {
@@ -496,7 +496,7 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         decl: &Class<'a>,
         declare: Option<bool>,
-    ) -> ArenaBox<'a, Class<'a>> {
+    ) -> ArenaRow<'a, Class<'a>> {
         if let Some(super_class) = decl.heritage_expression() {
             let is_not_allowed = match super_class {
                 Expression::Identifier(_) => false,
@@ -790,7 +790,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn create_formal_parameters(
         &self,
         kind: BindingPattern<'a>,
-    ) -> ArenaBox<'a, FormalParameters<'a>> {
+    ) -> ArenaRow<'a, FormalParameters<'a>> {
         let parameter = FormalParameter::new_plain(SPAN, kind, self);
         FormalParameters::boxed(SPAN, FormalParameterKind::Signature, [parameter], None, self)
     }

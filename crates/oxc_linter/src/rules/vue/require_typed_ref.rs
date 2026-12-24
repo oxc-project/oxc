@@ -53,7 +53,7 @@ impl Rule for RequireTypedRef {
         let AstKind::CallExpression(call_expr) = node.kind() else {
             return;
         };
-        let Some(ident) = call_expr.callee.get_identifier_reference() else {
+        let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context()) else {
             return;
         };
 

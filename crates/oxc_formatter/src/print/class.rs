@@ -1,6 +1,6 @@
 use std::ops::Deref;
 
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
@@ -215,7 +215,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSIndexSignatureName<'a>> {
     }
 }
 
-impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSClassImplements<'a>>> {
+impl<'a> Format<'a, JsFormatContext<'a>>
+    for AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>
+{
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let last_index = self.len().saturating_sub(1);
         let mut joiner = f.join_with(soft_line_break_or_space());
@@ -521,7 +523,7 @@ fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>)
     }
 
     let id_span = class.id.as_ref().map(GetSpan::span);
-    let type_parameters_span = class.type_parameters.as_ref().map(|t| t.span);
+    let type_parameters_span = class.type_parameters.as_ref().map(GetSpan::span);
     let super_class_span = heritage.map(|heritage| heritage.expression.span());
     let super_type_arguments_span =
         heritage.and_then(|heritage| heritage.type_arguments.as_deref()).map(GetSpan::span);

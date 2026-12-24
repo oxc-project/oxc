@@ -64,7 +64,8 @@ impl Rule for ErasingOp {
                 check_op(binary_expression, &binary_expression.right, ctx);
             }
             BinaryOperator::Division => {
-                if binary_expression.right.get_inner_expression().is_number_0() {
+                if binary_expression.right.get_inner_expression_in(ctx.row_context()).is_number_0()
+                {
                     return;
                 }
                 check_op(binary_expression, &binary_expression.left, ctx);
@@ -79,7 +80,7 @@ fn check_op<'a, 'b>(
     op: &'b Expression<'a>,
     ctx: &LintContext<'a>,
 ) {
-    if op.get_inner_expression().is_number_0() {
+    if op.get_inner_expression_in(ctx.row_context()).is_number_0() {
         ctx.diagnostic_with_dangerous_fix(erasing_op_diagnostic(binary_expression.span), |fixer| {
             fixer.replace(binary_expression.span, "0")
         });

@@ -36,7 +36,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
         match self.inner {
             Expression::BooleanLiteral(inner) => {
                 AstNode::<BooleanLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -44,7 +45,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::NullLiteral(inner) => {
                 AstNode::<NullLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -52,7 +54,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::NumericLiteral(inner) => {
                 AstNode::<NumericLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -60,7 +63,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::BigIntLiteral(inner) => {
                 AstNode::<BigIntLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -68,7 +72,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::RegExpLiteral(inner) => {
                 AstNode::<RegExpLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -76,7 +81,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::StringLiteral(inner) => {
                 AstNode::<StringLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -84,7 +90,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::TemplateLiteral(inner) => {
                 AstNode::<TemplateLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -92,19 +99,26 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::Identifier(inner) => {
                 AstNode::<IdentifierReference> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
                 .fmt(f);
             }
             Expression::Super(inner) => {
-                AstNode::<Super> { inner, parent, following_span_start: self.following_span_start }
-                    .fmt(f);
+                AstNode::<Super> {
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
             }
             Expression::ArrayExpression(inner) => {
                 AstNode::<ArrayExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -112,7 +126,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::ArrowFunctionExpression(inner) => {
                 AstNode::<ArrowFunctionExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -120,7 +135,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::AssignmentExpression(inner) => {
                 AstNode::<AssignmentExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -128,7 +144,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::AwaitExpression(inner) => {
                 AstNode::<AwaitExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -136,7 +153,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::BinaryExpression(inner) => {
                 AstNode::<BinaryExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -144,7 +162,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::CallExpression(inner) => {
                 AstNode::<CallExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -152,19 +171,26 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::ChainExpression(inner) => {
                 AstNode::<ChainExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
                 .fmt(f);
             }
             Expression::ClassExpression(inner) => {
-                AstNode::<Class> { inner, parent, following_span_start: self.following_span_start }
-                    .fmt(f);
+                AstNode::<Class> {
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
             }
             Expression::ConditionalExpression(inner) => {
                 AstNode::<ConditionalExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -172,7 +198,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::FunctionExpression(inner) => {
                 AstNode::<Function> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -180,7 +207,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::ImportExpression(inner) => {
                 AstNode::<ImportExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -188,7 +216,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::LogicalExpression(inner) => {
                 AstNode::<LogicalExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -196,7 +225,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::NewExpression(inner) => {
                 AstNode::<NewExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -204,7 +234,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::ObjectExpression(inner) => {
                 AstNode::<ObjectExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -212,7 +243,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::ParenthesizedExpression(inner) => {
                 AstNode::<ParenthesizedExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -220,7 +252,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::SequenceExpression(inner) => {
                 AstNode::<SequenceExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -228,7 +261,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::TaggedTemplateExpression(inner) => {
                 AstNode::<TaggedTemplateExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -236,7 +270,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::ThisExpression(inner) => {
                 AstNode::<ThisExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -244,7 +279,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::UnaryExpression(inner) => {
                 AstNode::<UnaryExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -252,7 +288,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::UpdateExpression(inner) => {
                 AstNode::<UpdateExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -260,7 +297,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::YieldExpression(inner) => {
                 AstNode::<YieldExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -268,7 +306,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::PrivateInExpression(inner) => {
                 AstNode::<PrivateInExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -276,7 +315,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::ImportMeta(inner) => {
                 AstNode::<ImportMeta> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -284,7 +324,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::NewTarget(inner) => {
                 AstNode::<NewTarget> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -292,7 +333,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::JSXElement(inner) => {
                 AstNode::<JSXElement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -300,7 +342,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::JSXFragment(inner) => {
                 AstNode::<JSXFragment> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -308,7 +351,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::TSAsExpression(inner) => {
                 AstNode::<TSAsExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -316,7 +360,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::TSSatisfiesExpression(inner) => {
                 AstNode::<TSSatisfiesExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -324,7 +369,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::TSTypeAssertion(inner) => {
                 AstNode::<TSTypeAssertion> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -332,7 +378,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::TSNonNullExpression(inner) => {
                 AstNode::<TSNonNullExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -340,7 +387,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::TSInstantiationExpression(inner) => {
                 AstNode::<TSInstantiationExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -348,7 +396,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
             }
             Expression::V8IntrinsicExpression(inner) => {
                 AstNode::<V8IntrinsicExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -358,6 +407,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Expression<'a>> {
                 let inner = it.to_member_expression();
                 AstNode::<MemberExpression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -371,265 +421,309 @@ impl<'a> NeedsParentheses<'a> for AstNode<'_, 'a, Expression<'a>> {
     fn needs_parentheses(&self, f: &JsFormatter<'_, 'a>) -> bool {
         match self.inner {
             Expression::BooleanLiteral(inner) => AstNode::<BooleanLiteral> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::NullLiteral(inner) => AstNode::<NullLiteral> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::NumericLiteral(inner) => AstNode::<NumericLiteral> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::BigIntLiteral(inner) => AstNode::<BigIntLiteral> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::RegExpLiteral(inner) => AstNode::<RegExpLiteral> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::StringLiteral(inner) => AstNode::<StringLiteral> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::TemplateLiteral(inner) => AstNode::<TemplateLiteral> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::Identifier(inner) => AstNode::<IdentifierReference> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::Super(inner) => AstNode::<Super> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ArrayExpression(inner) => AstNode::<ArrayExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ArrowFunctionExpression(inner) => AstNode::<ArrowFunctionExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::AssignmentExpression(inner) => AstNode::<AssignmentExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::AwaitExpression(inner) => AstNode::<AwaitExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::BinaryExpression(inner) => AstNode::<BinaryExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::CallExpression(inner) => AstNode::<CallExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ChainExpression(inner) => AstNode::<ChainExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ClassExpression(inner) => AstNode::<Class> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ConditionalExpression(inner) => AstNode::<ConditionalExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::FunctionExpression(inner) => AstNode::<Function> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ImportExpression(inner) => AstNode::<ImportExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::LogicalExpression(inner) => AstNode::<LogicalExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::NewExpression(inner) => AstNode::<NewExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ObjectExpression(inner) => AstNode::<ObjectExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ParenthesizedExpression(inner) => AstNode::<ParenthesizedExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::SequenceExpression(inner) => AstNode::<SequenceExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::TaggedTemplateExpression(inner) => AstNode::<TaggedTemplateExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ThisExpression(inner) => AstNode::<ThisExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::UnaryExpression(inner) => AstNode::<UnaryExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::UpdateExpression(inner) => AstNode::<UpdateExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::YieldExpression(inner) => AstNode::<YieldExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::PrivateInExpression(inner) => AstNode::<PrivateInExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ImportMeta(inner) => AstNode::<ImportMeta> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::NewTarget(inner) => AstNode::<NewTarget> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::JSXElement(inner) => AstNode::<JSXElement> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::JSXFragment(inner) => AstNode::<JSXFragment> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::TSAsExpression(inner) => AstNode::<TSAsExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::TSSatisfiesExpression(inner) => AstNode::<TSSatisfiesExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::TSTypeAssertion(inner) => AstNode::<TSTypeAssertion> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::TSNonNullExpression(inner) => AstNode::<TSNonNullExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::TSInstantiationExpression(inner) => AstNode::<TSInstantiationExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::V8IntrinsicExpression(inner) => AstNode::<V8IntrinsicExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::ComputedMemberExpression(inner) => AstNode::<ComputedMemberExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::StaticMemberExpression(inner) => AstNode::<StaticMemberExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
             .needs_parentheses(f),
             Expression::PrivateFieldExpression(inner) => AstNode::<PrivateFieldExpression> {
-                inner,
+                inner: self.rows.read(inner),
+                rows: self.rows,
                 parent: self.parent,
                 following_span_start: self.following_span_start,
             }
@@ -864,7 +958,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayExpressionElem
         match self.inner {
             ArrayExpressionElement::SpreadElement(inner) => {
                 AstNode::<SpreadElement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -872,7 +967,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayExpressionElem
             }
             ArrayExpressionElement::Elision(inner) => {
                 AstNode::<Elision> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -882,6 +978,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayExpressionElem
                 let inner = it.to_expression();
                 AstNode::<Expression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -971,7 +1068,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectPropertyKind<
         match self.inner {
             ObjectPropertyKind::ObjectProperty(inner) => {
                 AstNode::<ObjectProperty> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -979,7 +1077,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectPropertyKind<
             }
             ObjectPropertyKind::MethodProperty(inner) => {
                 AstNode::<ObjectMethodProperty> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -987,7 +1086,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ObjectPropertyKind<
             }
             ObjectPropertyKind::SpreadProperty(inner) => {
                 AstNode::<SpreadElement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1048,7 +1148,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PropertyKey<'a>> {
         match self.inner {
             PropertyKey::StaticIdentifier(inner) => {
                 AstNode::<IdentifierName> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1056,7 +1157,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PropertyKey<'a>> {
             }
             PropertyKey::StaticStringLiteral(inner) => {
                 AstNode::<StringLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1064,7 +1166,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PropertyKey<'a>> {
             }
             PropertyKey::StaticNumericLiteral(inner) => {
                 AstNode::<NumericLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1072,7 +1175,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PropertyKey<'a>> {
             }
             PropertyKey::StaticBigIntLiteral(inner) => {
                 AstNode::<BigIntLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1080,7 +1184,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PropertyKey<'a>> {
             }
             PropertyKey::PrivateIdentifier(inner) => {
                 AstNode::<PrivateIdentifier> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1090,6 +1195,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, PropertyKey<'a>> {
                 let inner = it.to_expression();
                 AstNode::<Expression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1221,7 +1327,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, MemberExpression<'a
         match self.inner {
             MemberExpression::ComputedMemberExpression(inner) => {
                 AstNode::<ComputedMemberExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1229,7 +1336,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, MemberExpression<'a
             }
             MemberExpression::StaticMemberExpression(inner) => {
                 AstNode::<StaticMemberExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1237,7 +1345,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, MemberExpression<'a
             }
             MemberExpression::PrivateFieldExpression(inner) => {
                 AstNode::<PrivateFieldExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1633,7 +1742,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Argument<'a>> {
         match self.inner {
             Argument::SpreadElement(inner) => {
                 AstNode::<SpreadElement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -1643,6 +1753,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Argument<'a>> {
                 let inner = it.to_expression();
                 AstNode::<Expression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2018,6 +2129,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTarget<'a
                 let inner = it.to_simple_assignment_target();
                 AstNode::<SimpleAssignmentTarget> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2027,6 +2139,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTarget<'a
                 let inner = it.to_assignment_target_pattern();
                 AstNode::<AssignmentTargetPattern> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2043,7 +2156,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SimpleAssignmentTar
         match self.inner {
             SimpleAssignmentTarget::AssignmentTargetIdentifier(inner) => {
                 AstNode::<IdentifierReference> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2051,7 +2165,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SimpleAssignmentTar
             }
             SimpleAssignmentTarget::TSAsExpression(inner) => {
                 AstNode::<TSAsExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2059,7 +2174,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SimpleAssignmentTar
             }
             SimpleAssignmentTarget::TSSatisfiesExpression(inner) => {
                 AstNode::<TSSatisfiesExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2067,7 +2183,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SimpleAssignmentTar
             }
             SimpleAssignmentTarget::TSNonNullExpression(inner) => {
                 AstNode::<TSNonNullExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2075,7 +2192,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SimpleAssignmentTar
             }
             SimpleAssignmentTarget::TSTypeAssertion(inner) => {
                 AstNode::<TSTypeAssertion> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2085,6 +2203,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, SimpleAssignmentTar
                 let inner = it.to_member_expression();
                 AstNode::<MemberExpression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2101,7 +2220,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetPat
         match self.inner {
             AssignmentTargetPattern::ArrayAssignmentTarget(inner) => {
                 AstNode::<ArrayAssignmentTarget> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2109,7 +2229,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetPat
             }
             AssignmentTargetPattern::ObjectAssignmentTarget(inner) => {
                 AstNode::<ObjectAssignmentTarget> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2192,7 +2313,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayAssignmentTarg
         match self.inner {
             ArrayAssignmentTargetElement::Elision(inner) => {
                 AstNode::<Elision> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2202,6 +2324,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayAssignmentTarg
                 let inner = it.to_assignment_target_maybe_default();
                 AstNode::<AssignmentTargetMaybeDefault> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2218,7 +2341,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetMay
         match self.inner {
             AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(inner) => {
                 AstNode::<AssignmentTargetWithDefault> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2228,6 +2352,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetMay
                 let inner = it.to_assignment_target();
                 AstNode::<AssignmentTarget> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2266,7 +2391,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetPro
         match self.inner {
             AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(inner) => {
                 AstNode::<AssignmentTargetPropertyIdentifier> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2274,7 +2400,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetPro
             }
             AssignmentTargetProperty::AssignmentTargetPropertyProperty(inner) => {
                 AstNode::<AssignmentTargetPropertyProperty> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2541,7 +2668,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ChainElement<'a>> {
         match self.inner {
             ChainElement::CallExpression(inner) => {
                 AstNode::<CallExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2549,7 +2677,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ChainElement<'a>> {
             }
             ChainElement::TSNonNullExpression(inner) => {
                 AstNode::<TSNonNullExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2559,6 +2688,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ChainElement<'a>> {
                 let inner = it.to_member_expression();
                 AstNode::<MemberExpression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2623,19 +2753,16 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
     #[inline]
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         if write_suppressed_statement(self, f) {
-            format_trailing_comments(
-                self.parent.span(),
-                self.inner.span(),
-                self.following_span_start,
-            )
-            .fmt(f);
+            format_trailing_comments(self.parent.span(), self.span(), self.following_span_start)
+                .fmt(f);
             return;
         }
         let parent = self.parent;
         match self.inner {
             Statement::BlockStatement(inner) => {
                 AstNode::<BlockStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2643,7 +2770,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::BreakStatement(inner) => {
                 AstNode::<BreakStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2651,7 +2779,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::ContinueStatement(inner) => {
                 AstNode::<ContinueStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2659,7 +2788,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::DebuggerStatement(inner) => {
                 AstNode::<DebuggerStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2667,7 +2797,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::DoWhileStatement(inner) => {
                 AstNode::<DoWhileStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2675,7 +2806,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::EmptyStatement(inner) => {
                 AstNode::<EmptyStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2683,7 +2815,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::ExpressionStatement(inner) => {
                 AstNode::<ExpressionStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2691,7 +2824,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::ForInStatement(inner) => {
                 AstNode::<ForInStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2699,7 +2833,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::ForOfStatement(inner) => {
                 AstNode::<ForOfStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2707,7 +2842,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::ForStatement(inner) => {
                 AstNode::<ForStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2715,7 +2851,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::IfStatement(inner) => {
                 AstNode::<IfStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2723,7 +2860,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::LabeledStatement(inner) => {
                 AstNode::<LabeledStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2731,7 +2869,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::ReturnStatement(inner) => {
                 AstNode::<ReturnStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2739,7 +2878,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::SwitchStatement(inner) => {
                 AstNode::<SwitchStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2747,7 +2887,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::ThrowStatement(inner) => {
                 AstNode::<ThrowStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2755,7 +2896,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::TryStatement(inner) => {
                 AstNode::<TryStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2763,7 +2905,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::WhileStatement(inner) => {
                 AstNode::<WhileStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2771,7 +2914,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
             }
             Statement::WithStatement(inner) => {
                 AstNode::<WithStatement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2781,6 +2925,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
                 let inner = it.to_declaration();
                 AstNode::<Declaration> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2790,6 +2935,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Statement<'a>> {
                 let inner = it.to_module_declaration();
                 AstNode::<ModuleDeclaration> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2872,7 +3018,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Declaration<'a>> {
         match self.inner {
             Declaration::VariableDeclaration(inner) => {
                 AstNode::<VariableDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2880,19 +3027,26 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Declaration<'a>> {
             }
             Declaration::FunctionDeclaration(inner) => {
                 AstNode::<Function> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
                 .fmt(f);
             }
             Declaration::ClassDeclaration(inner) => {
-                AstNode::<Class> { inner, parent, following_span_start: self.following_span_start }
-                    .fmt(f);
+                AstNode::<Class> {
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
             }
             Declaration::TSTypeAliasDeclaration(inner) => {
                 AstNode::<TSTypeAliasDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2900,7 +3054,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Declaration<'a>> {
             }
             Declaration::TSInterfaceDeclaration(inner) => {
                 AstNode::<TSInterfaceDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2908,7 +3063,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Declaration<'a>> {
             }
             Declaration::TSEnumDeclaration(inner) => {
                 AstNode::<TSEnumDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2916,7 +3072,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Declaration<'a>> {
             }
             Declaration::TSExternalModuleDeclaration(inner) => {
                 AstNode::<TSExternalModuleDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2924,7 +3081,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Declaration<'a>> {
             }
             Declaration::TSNamespaceDeclaration(inner) => {
                 AstNode::<TSNamespaceDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2932,7 +3090,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Declaration<'a>> {
             }
             Declaration::TSGlobalDeclaration(inner) => {
                 AstNode::<TSGlobalDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -2940,7 +3099,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, Declaration<'a>> {
             }
             Declaration::TSImportEqualsDeclaration(inner) => {
                 AstNode::<TSImportEqualsDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3124,7 +3284,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ForStatementInit<'a
         match self.inner {
             ForStatementInit::VariableDeclaration(inner) => {
                 AstNode::<VariableDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3134,6 +3295,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ForStatementInit<'a
                 let inner = it.to_expression();
                 AstNode::<Expression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3172,7 +3334,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ForStatementLeft<'a
         match self.inner {
             ForStatementLeft::VariableDeclaration(inner) => {
                 AstNode::<VariableDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3182,6 +3345,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ForStatementLeft<'a
                 let inner = it.to_assignment_target();
                 AstNode::<AssignmentTarget> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3466,7 +3630,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BindingPattern<'a>>
         match self.inner {
             BindingPattern::BindingIdentifier(inner) => {
                 AstNode::<BindingIdentifier> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3474,7 +3639,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BindingPattern<'a>>
             }
             BindingPattern::ObjectPattern(inner) => {
                 AstNode::<ObjectPattern> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3482,7 +3648,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BindingPattern<'a>>
             }
             BindingPattern::ArrayPattern(inner) => {
                 AstNode::<ArrayPattern> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3490,7 +3657,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BindingPattern<'a>>
             }
             BindingPattern::AssignmentPattern(inner) => {
                 AstNode::<AssignmentPattern> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3595,7 +3763,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayPatternElement
         match self.inner {
             ArrayPatternElement::Elision(inner) => {
                 AstNode::<Elision> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3605,6 +3774,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayPatternElement
                 let inner = it.to_binding_pattern();
                 AstNode::<BindingPattern> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3764,7 +3934,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrowFunctionBody<'
         match self.inner {
             ArrowFunctionBody::FunctionBody(inner) => {
                 AstNode::<FunctionBody> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3774,6 +3945,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrowFunctionBody<'
                 let inner = it.to_expression();
                 AstNode::<Expression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3978,7 +4150,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ClassElement<'a>> {
         match self.inner {
             ClassElement::StaticBlock(inner) => {
                 AstNode::<StaticBlock> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3986,7 +4159,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ClassElement<'a>> {
             }
             ClassElement::MethodDefinition(inner) => {
                 AstNode::<MethodDefinition> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -3994,7 +4168,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ClassElement<'a>> {
             }
             ClassElement::PropertyDefinition(inner) => {
                 AstNode::<PropertyDefinition> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4002,7 +4177,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ClassElement<'a>> {
             }
             ClassElement::AccessorProperty(inner) => {
                 AstNode::<AccessorProperty> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4010,7 +4186,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ClassElement<'a>> {
             }
             ClassElement::TSIndexSignature(inner) => {
                 AstNode::<TSIndexSignature> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4115,7 +4292,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleDeclaration<'
         match self.inner {
             ModuleDeclaration::ImportDeclaration(inner) => {
                 AstNode::<ImportDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4123,7 +4301,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleDeclaration<'
             }
             ModuleDeclaration::ExportAllDeclaration(inner) => {
                 AstNode::<ExportAllDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4131,7 +4310,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleDeclaration<'
             }
             ModuleDeclaration::ExportDefaultDeclaration(inner) => {
                 AstNode::<ExportDefaultDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4139,7 +4319,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleDeclaration<'
             }
             ModuleDeclaration::ExportDeclaration(inner) => {
                 AstNode::<ExportDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4147,7 +4328,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleDeclaration<'
             }
             ModuleDeclaration::ExportNamedDeclaration(inner) => {
                 AstNode::<ExportNamedDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4155,7 +4337,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleDeclaration<'
             }
             ModuleDeclaration::ExportFromDeclaration(inner) => {
                 AstNode::<ExportFromDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4163,7 +4346,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleDeclaration<'
             }
             ModuleDeclaration::TSExportAssignment(inner) => {
                 AstNode::<TSExportAssignment> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4171,7 +4355,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleDeclaration<'
             }
             ModuleDeclaration::TSNamespaceExportDeclaration(inner) => {
                 AstNode::<TSNamespaceExportDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4283,7 +4468,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportDeclarationSp
         match self.inner {
             ImportDeclarationSpecifier::ImportSpecifier(inner) => {
                 AstNode::<ImportSpecifier> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4291,7 +4477,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportDeclarationSp
             }
             ImportDeclarationSpecifier::ImportDefaultSpecifier(inner) => {
                 AstNode::<ImportDefaultSpecifier> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4299,7 +4486,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportDeclarationSp
             }
             ImportDeclarationSpecifier::ImportNamespaceSpecifier(inner) => {
                 AstNode::<ImportNamespaceSpecifier> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4427,6 +4615,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportAttributeKey<
             ImportAttributeKey::Identifier(inner) => {
                 AstNode::<IdentifierName> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4435,6 +4624,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ImportAttributeKey<
             ImportAttributeKey::StringLiteral(inner) => {
                 AstNode::<StringLiteral> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4533,19 +4723,26 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ExportDefaultDeclar
         match self.inner {
             ExportDefaultDeclarationKind::FunctionDeclaration(inner) => {
                 AstNode::<Function> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
                 .fmt(f);
             }
             ExportDefaultDeclarationKind::ClassDeclaration(inner) => {
-                AstNode::<Class> { inner, parent, following_span_start: self.following_span_start }
-                    .fmt(f);
+                AstNode::<Class> {
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
             }
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(inner) => {
                 AstNode::<TSInterfaceDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4555,6 +4752,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ExportDefaultDeclar
                 let inner = it.to_expression();
                 AstNode::<Expression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4572,6 +4770,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleExportName<'a
             ModuleExportName::IdentifierName(inner) => {
                 AstNode::<IdentifierName> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4580,6 +4779,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleExportName<'a
             ModuleExportName::IdentifierReference(inner) => {
                 AstNode::<IdentifierReference> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -4588,6 +4788,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ModuleExportName<'a
             ModuleExportName::StringLiteral(inner) => {
                 AstNode::<StringLiteral> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5081,7 +5282,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXElementName<'a>>
         match self.inner {
             JSXElementName::Identifier(inner) => {
                 AstNode::<JSXIdentifier> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5089,7 +5291,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXElementName<'a>>
             }
             JSXElementName::IdentifierReference(inner) => {
                 AstNode::<IdentifierReference> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5097,7 +5300,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXElementName<'a>>
             }
             JSXElementName::NamespacedName(inner) => {
                 AstNode::<JSXNamespacedName> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5105,7 +5309,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXElementName<'a>>
             }
             JSXElementName::MemberExpression(inner) => {
                 AstNode::<JSXMemberExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5113,7 +5318,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXElementName<'a>>
             }
             JSXElementName::ThisExpression(inner) => {
                 AstNode::<ThisExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5174,7 +5380,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXMemberExpression
         match self.inner {
             JSXMemberExpressionObject::IdentifierReference(inner) => {
                 AstNode::<IdentifierReference> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5182,7 +5389,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXMemberExpression
             }
             JSXMemberExpressionObject::MemberExpression(inner) => {
                 AstNode::<JSXMemberExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5190,7 +5398,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXMemberExpression
             }
             JSXMemberExpressionObject::ThisExpression(inner) => {
                 AstNode::<ThisExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5229,7 +5438,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXExpression<'a>> 
         match self.inner {
             JSXExpression::EmptyExpression(inner) => {
                 AstNode::<JSXEmptyExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5239,6 +5449,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXExpression<'a>> 
                 let inner = it.to_expression();
                 AstNode::<Expression> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5277,7 +5488,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXAttributeItem<'a
         match self.inner {
             JSXAttributeItem::Attribute(inner) => {
                 AstNode::<JSXAttribute> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5285,7 +5497,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXAttributeItem<'a
             }
             JSXAttributeItem::SpreadAttribute(inner) => {
                 AstNode::<JSXSpreadAttribute> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5346,7 +5559,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXAttributeName<'a
         match self.inner {
             JSXAttributeName::Identifier(inner) => {
                 AstNode::<JSXIdentifier> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5354,7 +5568,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXAttributeName<'a
             }
             JSXAttributeName::NamespacedName(inner) => {
                 AstNode::<JSXNamespacedName> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5371,7 +5586,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXAttributeValue<'
         match self.inner {
             JSXAttributeValue::StringLiteral(inner) => {
                 AstNode::<StringLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5379,7 +5595,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXAttributeValue<'
             }
             JSXAttributeValue::ExpressionContainer(inner) => {
                 AstNode::<JSXExpressionContainer> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5387,7 +5604,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXAttributeValue<'
             }
             JSXAttributeValue::Element(inner) => {
                 AstNode::<JSXElement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5395,7 +5613,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXAttributeValue<'
             }
             JSXAttributeValue::Fragment(inner) => {
                 AstNode::<JSXFragment> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5434,7 +5653,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXChild<'a>> {
         match self.inner {
             JSXChild::Text(inner) => {
                 AstNode::<JSXText> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5442,7 +5662,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXChild<'a>> {
             }
             JSXChild::Element(inner) => {
                 AstNode::<JSXElement> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5450,7 +5671,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXChild<'a>> {
             }
             JSXChild::Fragment(inner) => {
                 AstNode::<JSXFragment> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5458,7 +5680,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXChild<'a>> {
             }
             JSXChild::ExpressionContainer(inner) => {
                 AstNode::<JSXExpressionContainer> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5466,7 +5689,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSXChild<'a>> {
             }
             JSXChild::Spread(inner) => {
                 AstNode::<JSXSpreadChild> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5615,7 +5839,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSEnumMemberName<'a
         match self.inner {
             TSEnumMemberName::Identifier(inner) => {
                 AstNode::<IdentifierName> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5623,7 +5848,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSEnumMemberName<'a
             }
             TSEnumMemberName::String(inner) => {
                 AstNode::<StringLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5631,7 +5857,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSEnumMemberName<'a
             }
             TSEnumMemberName::ComputedString(inner) => {
                 AstNode::<StringLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5639,7 +5866,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSEnumMemberName<'a
             }
             TSEnumMemberName::ComputedTemplateString(inner) => {
                 AstNode::<TemplateLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5700,7 +5928,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSLiteral<'a>> {
         match self.inner {
             TSLiteral::BooleanLiteral(inner) => {
                 AstNode::<BooleanLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5708,7 +5937,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSLiteral<'a>> {
             }
             TSLiteral::NumericLiteral(inner) => {
                 AstNode::<NumericLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5716,7 +5946,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSLiteral<'a>> {
             }
             TSLiteral::BigIntLiteral(inner) => {
                 AstNode::<BigIntLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5724,7 +5955,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSLiteral<'a>> {
             }
             TSLiteral::StringLiteral(inner) => {
                 AstNode::<StringLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5732,7 +5964,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSLiteral<'a>> {
             }
             TSLiteral::TemplateLiteral(inner) => {
                 AstNode::<TemplateLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5740,7 +5973,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSLiteral<'a>> {
             }
             TSLiteral::UnaryExpression(inner) => {
                 AstNode::<UnaryExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5757,7 +5991,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
         match self.inner {
             TSType::TSAnyKeyword(inner) => {
                 AstNode::<TSAnyKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5765,7 +6000,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSBigIntKeyword(inner) => {
                 AstNode::<TSBigIntKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5773,7 +6009,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSBooleanKeyword(inner) => {
                 AstNode::<TSBooleanKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5781,7 +6018,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSIntrinsicKeyword(inner) => {
                 AstNode::<TSIntrinsicKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5789,7 +6027,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSNeverKeyword(inner) => {
                 AstNode::<TSNeverKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5797,7 +6036,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSNullKeyword(inner) => {
                 AstNode::<TSNullKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5805,7 +6045,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSNumberKeyword(inner) => {
                 AstNode::<TSNumberKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5813,7 +6054,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSObjectKeyword(inner) => {
                 AstNode::<TSObjectKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5821,7 +6063,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSStringKeyword(inner) => {
                 AstNode::<TSStringKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5829,7 +6072,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSSymbolKeyword(inner) => {
                 AstNode::<TSSymbolKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5837,7 +6081,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSUndefinedKeyword(inner) => {
                 AstNode::<TSUndefinedKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5845,7 +6090,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSUnknownKeyword(inner) => {
                 AstNode::<TSUnknownKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5853,7 +6099,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSVoidKeyword(inner) => {
                 AstNode::<TSVoidKeyword> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5861,7 +6108,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSArrayType(inner) => {
                 AstNode::<TSArrayType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5869,7 +6117,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSConditionalType(inner) => {
                 AstNode::<TSConditionalType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5877,7 +6126,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSConstructorType(inner) => {
                 AstNode::<TSConstructorType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5885,7 +6135,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSFunctionType(inner) => {
                 AstNode::<TSFunctionType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5893,7 +6144,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSImportType(inner) => {
                 AstNode::<TSImportType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5901,7 +6153,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSIndexedAccessType(inner) => {
                 AstNode::<TSIndexedAccessType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5909,7 +6162,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSInferType(inner) => {
                 AstNode::<TSInferType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5917,7 +6171,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSIntersectionType(inner) => {
                 AstNode::<TSIntersectionType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5925,7 +6180,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSLiteralType(inner) => {
                 AstNode::<TSLiteralType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5933,7 +6189,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSMappedType(inner) => {
                 AstNode::<TSMappedType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5941,7 +6198,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSNamedTupleMember(inner) => {
                 AstNode::<TSNamedTupleMember> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5949,7 +6207,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSTemplateLiteralType(inner) => {
                 AstNode::<TSTemplateLiteralType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5957,7 +6216,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSThisType(inner) => {
                 AstNode::<TSThisType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5965,7 +6225,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSTupleType(inner) => {
                 AstNode::<TSTupleType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5973,7 +6234,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSTypeLiteral(inner) => {
                 AstNode::<TSTypeLiteral> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5981,7 +6243,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSTypeOperatorType(inner) => {
                 AstNode::<TSTypeOperator> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5989,7 +6252,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSTypePredicate(inner) => {
                 AstNode::<TSTypePredicate> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -5997,7 +6261,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSTypeQuery(inner) => {
                 AstNode::<TSTypeQuery> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6005,7 +6270,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSTypeReference(inner) => {
                 AstNode::<TSTypeReference> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6013,7 +6279,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSUnionType(inner) => {
                 AstNode::<TSUnionType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6021,7 +6288,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::TSParenthesizedType(inner) => {
                 AstNode::<TSParenthesizedType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6029,7 +6297,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::JSDocNullableType(inner) => {
                 AstNode::<JSDocNullableType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6037,7 +6306,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::JSDocNonNullableType(inner) => {
                 AstNode::<JSDocNonNullableType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6045,7 +6315,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSType<'a>> {
             }
             TSType::JSDocUnknownType(inner) => {
                 AstNode::<JSDocUnknownType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6395,7 +6666,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTupleElement<'a>>
         match self.inner {
             TSTupleElement::TSOptionalType(inner) => {
                 AstNode::<TSOptionalType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6403,7 +6675,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTupleElement<'a>>
             }
             TSTupleElement::TSRestType(inner) => {
                 AstNode::<TSRestType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6413,6 +6686,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTupleElement<'a>>
                 let inner = it.to_ts_type();
                 AstNode::<TSType> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6759,7 +7033,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeName<'a>> {
         match self.inner {
             TSTypeName::IdentifierReference(inner) => {
                 AstNode::<IdentifierReference> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6767,7 +7042,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeName<'a>> {
             }
             TSTypeName::QualifiedName(inner) => {
                 AstNode::<TSQualifiedName> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6775,7 +7051,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeName<'a>> {
             }
             TSTypeName::ThisExpression(inner) => {
                 AstNode::<ThisExpression> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6990,7 +7267,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSignature<'a>> {
         match self.inner {
             TSSignature::TSIndexSignature(inner) => {
                 AstNode::<TSIndexSignature> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -6998,7 +7276,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSignature<'a>> {
             }
             TSSignature::TSPropertySignature(inner) => {
                 AstNode::<TSPropertySignature> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7006,7 +7285,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSignature<'a>> {
             }
             TSSignature::TSCallSignatureDeclaration(inner) => {
                 AstNode::<TSCallSignatureDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7014,7 +7294,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSignature<'a>> {
             }
             TSSignature::TSConstructSignatureDeclaration(inner) => {
                 AstNode::<TSConstructSignatureDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7022,7 +7303,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSSignature<'a>> {
             }
             TSSignature::TSMethodSignature(inner) => {
                 AstNode::<TSMethodSignature> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7193,7 +7475,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypePredicateName
         match self.inner {
             TSTypePredicateName::Identifier(inner) => {
                 AstNode::<IdentifierName> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7201,7 +7484,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypePredicateName
             }
             TSTypePredicateName::This(inner) => {
                 AstNode::<TSThisType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7262,7 +7546,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNamespaceDeclarat
         match self.inner {
             TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner) => {
                 AstNode::<TSNamespaceDeclaration> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7270,7 +7555,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSNamespaceDeclarat
             }
             TSNamespaceDeclarationBody::TSModuleBlock(inner) => {
                 AstNode::<TSModuleBlock> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7455,7 +7741,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQueryExprName
         match self.inner {
             TSTypeQueryExprName::TSImportType(inner) => {
                 AstNode::<TSImportType> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7465,6 +7752,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSTypeQueryExprName
                 let inner = it.to_ts_type_name();
                 AstNode::<TSTypeName> {
                     inner,
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7503,7 +7791,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSImportTypeQualifi
         match self.inner {
             TSImportTypeQualifier::Identifier(inner) => {
                 AstNode::<IdentifierName> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7511,7 +7800,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSImportTypeQualifi
             }
             TSImportTypeQualifier::QualifiedName(inner) => {
                 AstNode::<TSImportTypeQualifiedName> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7871,7 +8161,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSModuleReference<'
         match self.inner {
             TSModuleReference::ExternalModuleReference(inner) => {
                 AstNode::<TSExternalModuleReference> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7879,7 +8170,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSModuleReference<'
             }
             TSModuleReference::IdentifierReference(inner) => {
                 AstNode::<IdentifierReference> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }
@@ -7887,7 +8179,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, TSModuleReference<'
             }
             TSModuleReference::QualifiedName(inner) => {
                 AstNode::<TSQualifiedName> {
-                    inner,
+                    inner: self.rows.read(inner),
+                    rows: self.rows,
                     parent,
                     following_span_start: self.following_span_start,
                 }

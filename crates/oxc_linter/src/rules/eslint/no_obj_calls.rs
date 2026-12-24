@@ -1,6 +1,6 @@
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_ast::{
     AstKind, StaticPropertyName,
     ast::{
@@ -85,16 +85,18 @@ fn is_global_obj(s: &str) -> bool {
 }
 
 fn is_global_this(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
-    let Expression::Identifier(ident) = expr.get_inner_expression() else { return false };
-    ident.name == GLOBAL_THIS && ctx.is_reference_to_global_variable(ident)
+    let Expression::Identifier(ident) = expr.get_inner_expression_in(ctx.row_context()) else {
+        return false;
+    };
+    ctx.row_context().read(ident).name == GLOBAL_THIS && ctx.is_reference_to_global_variable(ident)
 }
 
 fn global_this_member<'a>(
     expr: &'a MemberExpression<'_>,
     ctx: &LintContext<'_>,
 ) -> Option<&'a str> {
-    if is_global_this(expr.object(), ctx) {
-        expr.static_property_name().and_then(JSStr::as_str)
+    if is_global_this(expr.object_in(ctx.row_context()), ctx) {
+        expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
     } else {
         None
     }
@@ -114,7 +116,7 @@ fn global_this_destructured_property<'a>(
 }
 
 fn resolve_global_binding<'a>(
-    ident: &'a ArenaBox<'a, IdentifierReference<'a>>,
+    ident: &'a ArenaRow<'a, IdentifierReference<'a>>,
     ctx: &LintContext<'a>,
 ) -> Option<&'a str> {
     let symbols = ctx.scoping();
@@ -124,7 +126,9 @@ fn resolve_global_binding<'a>(
     loop {
         let Some(symbol_id) = symbols.get_reference(ident.reference_id()).symbol_id() else {
             // Unresolved references are globals unless disabled through config.
-            return ctx.is_reference_to_global_variable(ident).then_some(ident.name.as_str());
+            return ctx
+                .is_reference_to_global_variable(ctx.row_context().read(ident))
+                .then_some(ctx.row_context().read(ident).name.as_str());
         };
 
         let decl = ctx.nodes().get_node(symbols.symbol_declaration(symbol_id));

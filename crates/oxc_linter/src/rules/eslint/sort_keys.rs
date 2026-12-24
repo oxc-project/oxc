@@ -121,9 +121,10 @@ impl Rule for SortKeys {
             if let Some((replace_span, replacement)) =
                 build_object_fix(dec, ctx, sort_order, options)
             {
-                ctx.diagnostic_with_fix(sort_properties_diagnostic(node.span()), |fixer| {
-                    fixer.replace(replace_span, replacement)
-                });
+                ctx.diagnostic_with_fix(
+                    sort_properties_diagnostic(node.span_in(ctx.row_context())),
+                    |fixer| fixer.replace(replace_span, replacement),
+                );
 
                 return;
             }
@@ -340,15 +341,22 @@ fn collect_fixable_properties<'a>(
         .iter()
         .enumerate()
         .map(|(i, prop)| {
-            let trailing_boundary =
-                object.properties.get(i + 1).map_or(object.span.end, |next| next.span().start);
-            lift_property_span(prop.span(), trailing_boundary, ctx)
+            let trailing_boundary = object
+                .properties
+                .get(i + 1)
+                .map_or(ctx.row_context().read(&object.span).end, |next| {
+                    next.span_in(ctx.row_context()).start
+                });
+            lift_property_span(prop.span_in(ctx.row_context()), trailing_boundary, ctx)
         })
         .collect();
 
     if let (Some(&first), Some(&last)) = (lifted.first(), lifted.last())
-        && (ctx.has_comments_between(Span::new(object.span.start, first.start))
-            || ctx.has_comments_between(Span::new(last.end, object.span.end)))
+        && (ctx.has_comments_between(Span::new(
+            ctx.row_context().read(&object.span).start,
+            first.start,
+        )) || ctx
+            .has_comments_between(Span::new(last.end, ctx.row_context().read(&object.span).end)))
     {
         return None;
     }
@@ -380,13 +388,13 @@ fn collect_fixable_properties<'a>(
             SpreadPos::End => return None,
         }
 
-        let key = prop.key()?.static_name()?;
+        let key = prop.key_in(ctx.row_context())?.static_name_in(ctx.row_context())?;
 
         props.push(FixableProperty {
             key,
             span: lifted[i],
             text: build_property_text(prop, lifted[i], ctx, sort_order, options),
-            consumed_trailing_comma: lifted[i].end > prop.span().end,
+            consumed_trailing_comma: lifted[i].end > prop.span_in(ctx.row_context()).end,
         });
 
         if let Some(gap) = gap_after
@@ -456,10 +464,11 @@ fn build_property_text<'a>(
     let ObjectPropertyKind::ObjectProperty(property) = property else {
         return Cow::Borrowed(ctx.source_range(span));
     };
-    let Expression::ObjectExpression(object) = &property.value else {
+    let Expression::ObjectExpression(object) = &ctx.row_context().read(property).value else {
         return Cow::Borrowed(ctx.source_range(span));
     };
-    let Some((replace_span, replacement)) = build_object_fix(object, ctx, sort_order, options)
+    let Some((replace_span, replacement)) =
+        build_object_fix(ctx.row_context().read(object), ctx, sort_order, options)
     else {
         return Cow::Borrowed(ctx.source_range(span));
     };

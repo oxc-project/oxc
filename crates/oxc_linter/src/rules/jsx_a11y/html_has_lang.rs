@@ -71,7 +71,7 @@ impl Rule for HtmlHasLang {
             return;
         }
 
-        has_jsx_prop_ignore_case(jsx_el, "lang").map_or_else(
+        has_jsx_prop_ignore_case(jsx_el, "lang", ctx.row_context()).map_or_else(
             || ctx.diagnostic(missing_lang_prop(jsx_el.name.span())),
             |lang_prop| {
                 if !is_valid_lang_prop(lang_prop) {

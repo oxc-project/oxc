@@ -160,8 +160,8 @@ fn generate_inherited_enum(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
         let field_type =
             variant.field_type(schema).expect("Inheritable enum variants must have a field");
         // Variants are either `Box<'a, Inner>` or a named type (`Inner` / `Inner<'a>`) directly
-        let (inner_type, is_boxed) = match field_type.as_box() {
-            Some(box_def) => (box_def.inner_type(schema), true),
+        let (inner_type, is_boxed) = match field_type.as_row() {
+            Some(row_def) => (row_def.inner_type(schema), true),
             None => (field_type, false),
         };
         assert!(

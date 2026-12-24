@@ -198,7 +198,7 @@ fn check_computed_member_call<'a>(call_expr: &CallExpression<'a>, ctx: &LintCont
         return;
     }
 
-    let Some(member_expr) = call_expr.callee.get_member_expr() else {
+    let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
         return;
     };
 
@@ -210,7 +210,7 @@ fn check_computed_member_call<'a>(call_expr: &CallExpression<'a>, ctx: &LintCont
         return;
     }
 
-    if !is_classlist_access(computed.object.get_inner_expression()) {
+    if !is_classlist_access(computed.object.get_inner_expression_in(ctx.row_context())) {
         return;
     }
 
@@ -245,18 +245,20 @@ fn identify_add_remove_pair<'a>(
     let second_call_expr_arg = second.arguments[0].as_expression()?;
 
     if !is_same_expression(
-        first_call_expr_arg.get_inner_expression(),
-        second_call_expr_arg.get_inner_expression(),
+        first_call_expr_arg.get_inner_expression_in(ctx.row_context()),
+        second_call_expr_arg.get_inner_expression_in(ctx.row_context()),
         ctx,
     ) {
         return None;
     }
 
-    let Expression::StaticMemberExpression(first_member) = first.callee.get_inner_expression()
+    let Expression::StaticMemberExpression(first_member) =
+        first.callee.get_inner_expression_in(ctx.row_context())
     else {
         return None;
     };
-    let Expression::StaticMemberExpression(second_member) = second.callee.get_inner_expression()
+    let Expression::StaticMemberExpression(second_member) =
+        second.callee.get_inner_expression_in(ctx.row_context())
     else {
         return None;
     };
@@ -281,12 +283,12 @@ fn identify_add_remove_pair<'a>(
     };
 
     let Expression::StaticMemberExpression(classlist_add_member_expr) =
-        classlist_add_callee.object.get_inner_expression()
+        classlist_add_callee.object.get_inner_expression_in(ctx.row_context())
     else {
         return None;
     };
     let Expression::StaticMemberExpression(classlist_remove_member_expr) =
-        classlist_remove_callee.object.get_inner_expression()
+        classlist_remove_callee.object.get_inner_expression_in(ctx.row_context())
     else {
         return None;
     };
@@ -298,8 +300,8 @@ fn identify_add_remove_pair<'a>(
     }
 
     if !is_same_expression(
-        classlist_add_member_expr.object.get_inner_expression(),
-        classlist_remove_member_expr.object.get_inner_expression(),
+        classlist_add_member_expr.object.get_inner_expression_in(ctx.row_context()),
+        classlist_remove_member_expr.object.get_inner_expression_in(ctx.row_context()),
         ctx,
     ) {
         return None;
@@ -348,11 +350,11 @@ fn fix_if_statement<'a>(
     is_add_first: bool,
     ctx: &LintContext<'a>,
 ) -> RuleFix {
-    let Some(member_expr) = add_call.callee.get_member_expr() else {
+    let Some(member_expr) = add_call.callee.get_member_expr_in(ctx.row_context()) else {
         return fixer.noop();
     };
 
-    let classlist_expr = member_expr.object();
+    let classlist_expr = member_expr.object_in(ctx.row_context());
     let classlist_text = classlist_expr.span().source_text(ctx.source_text());
 
     let Some(class_name_arg) = add_call.arguments[0].as_expression() else {
@@ -375,11 +377,11 @@ fn fix_conditional_expression<'a>(
     is_add_first: bool,
     ctx: &LintContext<'a>,
 ) -> RuleFix {
-    let Some(member_expr) = add_call.callee.get_member_expr() else {
+    let Some(member_expr) = add_call.callee.get_member_expr_in(ctx.row_context()) else {
         return fixer.noop();
     };
 
-    let classlist_expr = member_expr.object();
+    let classlist_expr = member_expr.object_in(ctx.row_context());
     let classlist_text = classlist_expr.span().source_text(ctx.source_text());
 
     let Some(class_name_arg) = add_call.arguments[0].as_expression() else {
@@ -401,7 +403,7 @@ fn fix_computed_member_call<'a>(
     is_add_first: bool,
     ctx: &LintContext<'a>,
 ) -> RuleFix {
-    let Some(member_expr) = call_expr.callee.get_member_expr() else {
+    let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
         return fixer.noop();
     };
 

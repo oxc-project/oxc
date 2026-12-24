@@ -142,7 +142,9 @@ impl Rule for PropNameCasing {
 
 impl PropNameCasing {
     fn check_define_props<'a>(&self, call: &CallExpression<'a>, ctx: &LintContext<'a>) {
-        let Some(ident) = call.callee.get_identifier_reference() else { return };
+        let Some(ident) = call.callee.get_identifier_reference_in(ctx.row_context()) else {
+            return;
+        };
         if ident.name != "defineProps" {
             return;
         }
@@ -162,7 +164,7 @@ impl PropNameCasing {
     }
 
     fn check_props_value<'a>(&self, expr: &Expression<'a>, ctx: &LintContext<'a>) {
-        match expr.get_inner_expression() {
+        match expr.get_inner_expression_in(ctx.row_context()) {
             Expression::ArrayExpression(arr) => self.check_array_props(arr, ctx),
             Expression::ObjectExpression(obj) => self.check_object_props(obj, ctx),
             _ => {}
@@ -178,7 +180,7 @@ impl PropNameCasing {
 
     fn check_object_props<'a>(&self, obj: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
         for prop in &obj.properties {
-            let Some(key) = prop.key() else { continue };
+            let Some(key) = prop.key_in(ctx.row_context()) else { continue };
             let Some((name, span)) = property_key_static_name(key) else { continue };
             self.report_if_invalid(name, span, ctx);
         }
@@ -186,8 +188,12 @@ impl PropNameCasing {
 
     fn check_signature<'a>(&self, signature: &TSSignature<'a>, ctx: &LintContext<'a>) {
         let (key_opt, span) = match signature {
-            TSSignature::TSPropertySignature(sig) => (sig.key.static_name(), sig.key.span()),
-            TSSignature::TSMethodSignature(sig) => (sig.key.static_name(), sig.key.span()),
+            TSSignature::TSPropertySignature(sig) => {
+                (sig.key.static_name_in(ctx.row_context()), sig.key.span())
+            }
+            TSSignature::TSMethodSignature(sig) => {
+                (sig.key.static_name_in(ctx.row_context()), sig.key.span())
+            }
             _ => return,
         };
         let Some(name) = key_opt else { return };
@@ -225,7 +231,7 @@ fn property_key_static_name<'a>(key: &PropertyKey<'a>) -> Option<(JSStr<'a>, Spa
             let expr = key.as_expression()?.get_inner_expression();
             match expr {
                 Expression::StringLiteral(lit) => Some((lit.value, lit.span)),
-                Expression::TemplateLiteral(tpl) => Some((tpl.single_quasi()?, tpl.span)),
+                Expression::TemplateLiteral(tpl) => Some((tpl.single_quasi()?, *tpl.span)),
                 Expression::RegExpLiteral(regex) => Some((regex.raw?.into(), regex.span)),
                 _ => None,
             }

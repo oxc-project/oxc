@@ -32,7 +32,7 @@ use std::{iter, mem};
 use rustc_hash::FxHashMap;
 use serde::Deserialize;
 
-use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, GetAllocator, ReplaceWith, TakeIn};
+use oxc_allocator::{Address, ArenaRow, ArenaVec, GetAddress, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitMut};
 use oxc_diagnostics::OxcDiagnostic;
@@ -130,7 +130,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for ObjectRestSpread<'a> {
         arrow: &mut ArrowFunctionExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let Some(index) = Self::first_rest_parameter(&arrow.params) else { return };
+        let Some(index) = Self::first_rest_parameter(ctx.row_context().read(&arrow.params)) else {
+            return;
+        };
         let scope_id = arrow.scope_id();
         let body = arrow_function_body_as_function_body_mut(&mut arrow.body, ctx);
         Self::transform_parameters(&mut arrow.params, body, scope_id, index, ctx);
@@ -139,7 +141,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for ObjectRestSpread<'a> {
     // `function foo({...x}) {}`.
     #[inline]
     fn enter_function(&mut self, func: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Some(index) = Self::first_rest_parameter(&func.params) else { return };
+        let Some(index) = Self::first_rest_parameter(ctx.row_context().read(&func.params)) else {
+            return;
+        };
         let scope_id = func.scope_id();
         if let Some(body) = &mut func.body {
             Self::transform_parameters(&mut func.params, body, scope_id, index, ctx);
@@ -209,7 +213,7 @@ impl<'a> ObjectRestSpread<'a> {
     ) {
         let Expression::AssignmentExpression(assign_expr) = expr else { unreachable!() };
         // Allow `{...x} = {}` and `[{...x}] = []`.
-        if !Self::has_nested_target_rest(&assign_expr.left) {
+        if !Self::has_nested_target_rest(&ctx.row_context().read(assign_expr).left) {
             return;
         }
 
@@ -555,12 +559,12 @@ impl<'a> ObjectRestSpread<'a> {
     ) {
         let Expression::ObjectExpression(obj_expr) = expr else { unreachable!() };
 
-        if obj_expr.properties.iter().all(|prop| !prop.is_spread()) {
+        if ctx.row_context().read(obj_expr).properties.iter().all(|prop| !prop.is_spread()) {
             return;
         }
 
-        let span = obj_expr.span;
-        let mut call_expr: Option<ArenaBox<'a, CallExpression<'a>>> = None;
+        let span = *obj_expr.span;
+        let mut call_expr: Option<ArenaRow<'a, CallExpression<'a>>> = None;
         let mut props = ArenaVec::with_capacity_in(obj_expr.properties.len(), ctx);
 
         for prop in obj_expr.properties.drain(..) {
@@ -582,11 +586,11 @@ impl<'a> ObjectRestSpread<'a> {
     }
 
     fn make_object_spread(
-        expr: Option<ArenaBox<'a, CallExpression<'a>>>,
+        expr: Option<ArenaRow<'a, CallExpression<'a>>>,
         props: &mut ArenaVec<'a, ObjectPropertyKind<'a>>,
         spread: Option<Expression<'a>>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, CallExpression<'a>> {
+    ) -> ArenaRow<'a, CallExpression<'a>> {
         let has_proto = expr.is_some()
             && props.iter().any(|prop| {
                 matches!(prop, ObjectPropertyKind::ObjectProperty(_))
@@ -943,7 +947,7 @@ impl<'a> ObjectRestSpread<'a> {
         kind: VariableDeclarationKind,
         binding_kind: VariableDeclarationKind,
         pat: &mut BindingPattern<'a>,
-        default: Option<ArenaBox<'a, Expression<'a>>>,
+        default: Option<ArenaRow<'a, Expression<'a>>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {
@@ -1200,8 +1204,9 @@ impl<'a> ObjectRestSpread<'a> {
             }
             // `let { [`a`], ... rest }`
             PropertyKey::TemplateLiteral(lit) if lit.is_no_substitution_template() => {
-                let quasis = ArenaVec::from_value_in(lit.quasis[0].clone(), ctx);
-                let expr = Expression::new_template_literal(lit.span, quasis, [], ctx);
+                let quasis =
+                    ArenaVec::from_value_in(ArenaRow::new_in(lit.quasis[0].clone(), ctx), ctx);
+                let expr = Expression::new_template_literal(*lit.span, quasis, [], ctx);
                 Some(ArrayExpressionElement::from(expr))
             }
             // `let { 1: a, ... rest }`

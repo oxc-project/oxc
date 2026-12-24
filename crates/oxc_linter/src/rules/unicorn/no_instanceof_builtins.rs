@@ -180,16 +180,16 @@ impl Rule for NoInstanceofBuiltins {
             return;
         }
 
-        let ctor_expr = bin.right.get_inner_expression();
+        let ctor_expr = bin.right.get_inner_expression_in(ctx.row_context());
 
         let Expression::Identifier(ident) = ctor_expr else { return };
-        let ctor_name = ident.name.as_str();
+        let ctor_name = ctx.row_context().read(ident).name.as_str();
 
         if self.0.exclude.iter().any(|s| s == ctor_name) {
             return;
         }
 
-        let left_text = ctx.source_range(bin.left.span());
+        let left_text = ctx.source_range(bin.left.span_in(ctx.row_context()));
 
         // Array.isArray() or Error.isError()
         if ctor_name == "Array" || (ctor_name == "Error" && self.0.use_error_is_error) {

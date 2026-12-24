@@ -79,7 +79,7 @@ impl Rule for PreferGlobalThis {
 
         if let AstKind::StaticMemberExpression(e) = ctx.nodes().parent_kind(node.id())
             && let Expression::Identifier(ident) = &e.object
-            && ident.name == "window"
+            && ctx.row_context().read(ident).name == "window"
             && WINDOW_SPECIFIC_APIS.contains(&e.property.name.as_str())
         {
             if matches!(
@@ -91,7 +91,7 @@ impl Rule for PreferGlobalThis {
                 else {
                     return;
                 };
-                if call_expr.callee.span() != e.span() {
+                if call_expr.callee.span_in(ctx.row_context()) != e.span() {
                     return;
                 }
                 if let Some(Expression::StringLiteral(lit)) =
@@ -126,7 +126,9 @@ fn is_computed_member_expression_object(node: &AstNode<'_>, ctx: &LintContext<'_
     let AstKind::ComputedMemberExpression(member_expr) = ctx.nodes().parent_kind(node.id()) else {
         return false;
     };
-    let Expression::Identifier(obj_ident) = &member_expr.object.get_inner_expression() else {
+    let Expression::Identifier(obj_ident) =
+        &member_expr.object.get_inner_expression_in(ctx.row_context())
+    else {
         return false;
     };
     obj_ident.span == node.kind().span()

@@ -40,11 +40,13 @@ pub fn export_declaration_span(export: &ExportDeclaration<'_>) -> Span {
 
 /// A statement's span as the statement lists and the suppression check see it:
 /// extended over pre-`export` class decorators (see [`export_declaration_span`]).
-pub fn statement_span(stmt: &Statement<'_>) -> Span {
+pub fn statement_span(stmt: &Statement<'_>, rows: oxc_allocator::RowContext<'_>) -> Span {
     match stmt {
-        Statement::ExportDeclaration(export) => export_declaration_span(export),
-        Statement::ExportDefaultDeclaration(export) => export_default_declaration_span(export),
-        _ => stmt.span(),
+        Statement::ExportDeclaration(export) => export_declaration_span(rows.read(export)),
+        Statement::ExportDefaultDeclaration(export) => {
+            export_default_declaration_span(rows.read(export))
+        }
+        _ => stmt.span_in(rows),
     }
 }
 

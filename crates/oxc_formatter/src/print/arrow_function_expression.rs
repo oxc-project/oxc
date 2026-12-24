@@ -789,7 +789,7 @@ fn format_sequence_with_leading_comment<'a, 'b>(
     format_body: &'b impl Format<'a, JsFormatContext<'a>>,
     f: &JsFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, JsFormatContext<'a>> + 'b> {
-    let sequence_span = sequence.span;
+    let sequence_span = *sequence.span;
     // Comments inside the first element's dropped source parentheses lead the sequence
     // (see `sequence_leading_comments_start`), so they take this path too.
     let leading_comments_start = sequence_leading_comments_start(sequence);

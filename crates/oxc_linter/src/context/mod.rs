@@ -81,6 +81,12 @@ impl<'a> LintContext<'a> {
         self.parent.semantic()
     }
 
+    /// Shared row directory for this file's parsed children.
+    #[inline]
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.parent.rows
+    }
+
     /// Allocator that owns the parsed AST and semantic data.
     #[inline]
     pub fn allocator(&self) -> &'a Allocator {

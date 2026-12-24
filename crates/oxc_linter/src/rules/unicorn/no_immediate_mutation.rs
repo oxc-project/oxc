@@ -9,7 +9,7 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::IsGlobalReference;
-use oxc_span::{GetSpan, Span};
+use oxc_span::Span;
 use oxc_str::JSStr;
 
 use crate::{AstNode, context::LintContext, rule::Rule};
@@ -126,7 +126,8 @@ impl Rule for NoImmediateMutation {
         };
 
         // Find the index of current statement
-        let Some(current_idx) = statements.iter().position(|stmt| stmt.span() == expr_stmt.span)
+        let Some(current_idx) =
+            crate::ast_util::statement_index(statements, expr_stmt.span, ctx.row_context())
         else {
             return;
         };
@@ -145,14 +146,14 @@ impl Rule for NoImmediateMutation {
 
 /// Check if the expression is a mutation that matches the previous statement
 fn check_mutation<'a>(expr: &Expression<'a>, prev_stmt: &'a Statement<'a>, ctx: &LintContext<'a>) {
-    let expr = expr.get_inner_expression();
+    let expr = expr.get_inner_expression_in(ctx.row_context());
 
     match expr {
         Expression::CallExpression(call) => {
-            check_call_mutation(call, prev_stmt, ctx);
+            check_call_mutation(ctx.row_context().read(call), prev_stmt, ctx);
         }
         Expression::AssignmentExpression(assign) => {
-            check_property_assignment(assign, prev_stmt, ctx);
+            check_property_assignment(ctx.row_context().read(assign), prev_stmt, ctx);
         }
         _ => {}
     }
@@ -173,7 +174,7 @@ fn check_call_mutation<'a>(
     if is_object_assign_call(call, ctx) {
         if let Some(first_arg) = call.arguments.first()
             && let Some(arg_expr) = first_arg.as_expression()
-            && let Expression::Identifier(id) = arg_expr.get_inner_expression()
+            && let Expression::Identifier(id) = arg_expr.get_inner_expression_in(ctx.row_context())
             && let Some((var_name, init_type)) = get_prev_declaration(prev_stmt, ctx)
             && var_name == id.name.as_str()
             && init_type == InitType::Object
@@ -185,10 +186,12 @@ fn check_call_mutation<'a>(
     }
 
     // Check for method calls like array.push(), set.add(), map.set()
-    let Some(member) = call.callee.get_member_expr() else {
+    let rows = ctx.row_context();
+    let Some(member) = call.callee.get_member_expr_in(rows) else {
         return;
     };
 
+    let member = member.view_in(rows);
     // Skip optional chaining on member access
     if member.optional() {
         return;
@@ -198,7 +201,7 @@ fn check_call_mutation<'a>(
         return;
     };
 
-    let obj = member.object().get_inner_expression();
+    let obj = member.object().get_inner_expression_in(rows);
     let Expression::Identifier(id) = obj else {
         return;
     };
@@ -207,7 +210,7 @@ fn check_call_mutation<'a>(
         return;
     };
 
-    if var_name != id.name.as_str() {
+    if var_name != ctx.row_context().read(id).name.as_str() {
         return;
     }
 
@@ -261,12 +264,17 @@ fn check_property_assignment<'a>(
 
     // Get the member expression from the assignment target
     let member = match &assign.left {
-        AssignmentTarget::StaticMemberExpression(m) => Some(m.object.get_inner_expression()),
+        AssignmentTarget::StaticMemberExpression(m) => {
+            Some(ctx.row_context().read(m).object.get_inner_expression_in(ctx.row_context()))
+        }
         AssignmentTarget::ComputedMemberExpression(m) => {
             // Check if the computed property references the object itself
-            let obj = m.object.get_inner_expression();
+            let obj = ctx.row_context().read(m).object.get_inner_expression_in(ctx.row_context());
             if let Expression::Identifier(id) = obj
-                && expression_references_variable(&m.expression, &id.name)
+                && expression_references_variable(
+                    &ctx.row_context().read(m).expression,
+                    &ctx.row_context().read(id).name,
+                )
             {
                 return;
             }
@@ -310,11 +318,15 @@ fn get_prev_declaration<'a>(
     ctx: &LintContext<'a>,
 ) -> Option<(&'a str, InitType)> {
     match prev_stmt {
-        Statement::VariableDeclaration(decl) => get_declaration_info(decl, ctx),
+        Statement::VariableDeclaration(decl) => {
+            get_declaration_info(ctx.row_context().read(decl), ctx)
+        }
         Statement::ExpressionStatement(expr_stmt) => {
             // Check for assignment expression: foo = [1, 2]
-            if let Expression::AssignmentExpression(assign) = &expr_stmt.expression {
-                get_assignment_info(assign, ctx)
+            if let Expression::AssignmentExpression(assign) =
+                &ctx.row_context().read(expr_stmt).expression
+            {
+                get_assignment_info(ctx.row_context().read(assign), ctx)
             } else {
                 None
             }
@@ -345,7 +357,7 @@ fn get_init_type<'a>(
     ctx: &LintContext<'a>,
 ) -> Option<InitType> {
     let init = declarator.init.as_ref()?;
-    get_expression_init_type(init.get_inner_expression(), ctx)
+    get_expression_init_type(init.get_inner_expression_in(ctx.row_context()), ctx)
 }
 
 /// Get the init type from an expression
@@ -353,7 +365,9 @@ fn get_expression_init_type<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) ->
     match expr {
         Expression::ArrayExpression(_) => Some(InitType::Array),
         Expression::ObjectExpression(_) => Some(InitType::Object),
-        Expression::NewExpression(new_expr) => get_new_expression_type(new_expr, ctx),
+        Expression::NewExpression(new_expr) => {
+            get_new_expression_type(ctx.row_context().read(new_expr), ctx)
+        }
         _ => None,
     }
 }
@@ -363,7 +377,7 @@ fn get_new_expression_type<'a>(
     new_expr: &NewExpression<'a>,
     ctx: &LintContext<'a>,
 ) -> Option<InitType> {
-    let callee = new_expr.callee.get_inner_expression();
+    let callee = new_expr.callee.get_inner_expression_in(ctx.row_context());
     let Expression::Identifier(id) = callee else {
         return None;
     };
@@ -396,26 +410,29 @@ fn get_assignment_info<'a>(
     };
 
     // Check for chained assignment (a = b = [...])
-    if let Expression::AssignmentExpression(_) = assign.right.get_inner_expression() {
+    if let Expression::AssignmentExpression(_) =
+        assign.right.get_inner_expression_in(ctx.row_context())
+    {
         return None;
     }
 
-    let init_type = get_expression_init_type(assign.right.get_inner_expression(), ctx)?;
+    let init_type =
+        get_expression_init_type(assign.right.get_inner_expression_in(ctx.row_context()), ctx)?;
 
     Some((id.name.as_str(), init_type))
 }
 
 /// Check if this is an Object.assign() call with global Object
 fn is_object_assign_call(call: &CallExpression<'_>, ctx: &LintContext<'_>) -> bool {
-    let Some(member) = call.callee.get_member_expr() else {
+    let Some(member) = call.callee.get_member_expr_in(ctx.row_context()) else {
         return false;
     };
 
-    if member.optional() {
+    if member.optional_in(ctx.row_context()) {
         return false;
     }
 
-    let Some(prop_name) = member.static_property_name() else {
+    let Some(prop_name) = member.static_property_name_in(ctx.row_context()) else {
         return false;
     };
 
@@ -423,7 +440,7 @@ fn is_object_assign_call(call: &CallExpression<'_>, ctx: &LintContext<'_>) -> bo
         return false;
     }
 
-    let obj = member.object().get_inner_expression();
+    let obj = member.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context());
     if let Expression::Identifier(id) = obj {
         id.name == "Object" && id.is_global_reference(ctx.scoping())
     } else {

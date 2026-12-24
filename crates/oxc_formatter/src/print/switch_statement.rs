@@ -1,4 +1,4 @@
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 
 use crate::{
@@ -53,7 +53,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, SwitchStatement<'a>> {
     }
 }
 
-impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, SwitchCase<'a>>> {
+impl<'a> Format<'a, JsFormatContext<'a>>
+    for AstNode<'_, 'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>
+{
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         f.join_nodes_with_hardline().entries(self);
     }

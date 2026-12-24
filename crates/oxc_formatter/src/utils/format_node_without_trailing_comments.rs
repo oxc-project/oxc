@@ -60,7 +60,7 @@ pub fn write_right_edge<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     if !child.is_jsx()
-        && f.comments().has_comment_in_range(child.span().start, parent.end)
+        && f.comments().has_comment_in_range(child.span_in(f.context().rows).start, parent.end)
         && !parent_needs_parentheses(f)
         && !is_cast_target(parent, f)
     {

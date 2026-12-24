@@ -69,7 +69,8 @@ impl Rule for NoNewFunc {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::NewExpression(new_expr) => {
-                let Some(id) = new_expr.callee.get_identifier_reference() else {
+                let Some(id) = new_expr.callee.get_identifier_reference_in(ctx.row_context())
+                else {
                     return;
                 };
 

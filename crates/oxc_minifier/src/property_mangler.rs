@@ -284,7 +284,7 @@ impl<'o, 'a> PropertyCollector<'o, 'a> {
                 }
             }
             Expression::TemplateLiteral(template)
-                if template.expressions.is_empty() && self.special_literal(template.span) => {}
+                if template.expressions.is_empty() && self.special_literal(*template.span) => {}
             Expression::TemplateLiteral(template) if template.expressions.is_empty() => {
                 if let [quasi] = template.quasis.as_slice()
                     && let Some(cooked) = quasi.value.cooked.and_then(JSStr::as_str)
@@ -406,7 +406,7 @@ impl<'a> Visit<'a> for PropertyCollector<'_, 'a> {
             && let [quasi] = template.quasis.as_slice()
             && let Some(cooked) = quasi.value.cooked.and_then(JSStr::as_str)
         {
-            self.observe_literal(template.span, Ident::from(cooked));
+            self.observe_literal(*template.span, Ident::from(cooked));
         }
         walk::walk_template_literal(self, template);
     }
@@ -533,7 +533,7 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
     }
 
     fn rename_template_literal(&self, template: &mut TemplateLiteral<'a>) {
-        if !self.should_rewrite_literal(template.span) || !template.expressions.is_empty() {
+        if !self.should_rewrite_literal(*template.span) || !template.expressions.is_empty() {
             return;
         }
         if let [quasi] = template.quasis.as_mut_slice()
@@ -552,7 +552,7 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
             Expression::StringLiteral(literal) if !self.special_literal(literal.span) => {
                 self.rename_string_literal(literal);
             }
-            Expression::TemplateLiteral(template) if !self.special_literal(template.span) => {
+            Expression::TemplateLiteral(template) if !self.special_literal(*template.span) => {
                 self.rename_template_literal(template);
             }
             Expression::ConditionalExpression(expression) => {

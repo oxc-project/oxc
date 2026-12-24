@@ -84,7 +84,7 @@ impl Rule for PreferDefaultParameters {
                             check_expression(
                                 ctx,
                                 node,
-                                &left_ident.name,
+                                &ctx.row_context().read(left_ident).name,
                                 &assign_expr.right,
                                 true,
                                 assign_expr.span,
@@ -118,7 +118,7 @@ impl Rule for PreferDefaultParameters {
                     check_expression(
                         ctx,
                         node,
-                        &left_ident.name,
+                        &ctx.row_context().read(left_ident).name,
                         init,
                         false,
                         var_decl.span,
@@ -140,7 +140,7 @@ fn check_logical_assignment<'a>(
     stmt_span: Span,
     statement_span: Option<Span>,
 ) {
-    if !right.get_inner_expression().is_literal() {
+    if !right.get_inner_expression_in(ctx.row_context()).is_literal() {
         return;
     }
     check_parameter_default(
@@ -174,12 +174,14 @@ fn check_expression<'a>(
         return;
     }
 
-    let Expression::Identifier(param_ident) = logical_expr.left.without_parentheses() else {
+    let Expression::Identifier(param_ident) =
+        ctx.row_context().read(logical_expr).left.without_parentheses()
+    else {
         return;
     };
 
     let param_name = param_ident.name.as_str();
-    if !logical_expr.right.get_inner_expression().is_literal() {
+    if !logical_expr.right.get_inner_expression_in(ctx.row_context()).is_literal() {
         return;
     }
 

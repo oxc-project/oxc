@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, GetAllocator};
+use oxc_allocator::{ArenaHashMap, ArenaRow, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
@@ -146,11 +146,13 @@ impl Candidate {
         for (stmt_idx, stmt) in stmts.iter().enumerate() {
             if allow_initializers
                 && let Statement::VariableDeclaration(decl) = stmt
-                && !decl.kind.is_using()
+                && !ctx.rows.read(decl).kind.is_using()
             {
-                for (declarator_idx, declarator) in decl.declarations.iter().enumerate() {
+                for (declarator_idx, declarator) in
+                    ctx.rows.read(decl).declarations.iter().enumerate()
+                {
                     if let Some(init) = &declarator.init
-                        && (decl.kind.is_var()
+                        && (ctx.rows.read(decl).kind.is_var()
                             || matches!(init, Expression::ArrowFunctionExpression(_)))
                         && let BindingPattern::BindingIdentifier(id) = &declarator.id
                         && let Ok(declarator_idx) = u32::try_from(declarator_idx)
@@ -199,10 +201,10 @@ impl Candidate {
                 continue;
             }
             let Statement::FunctionDeclaration(f) = stmt else { continue };
-            if !f.is_function_declaration() || f.body.is_none() {
+            if !f.is_function_declaration() || ctx.rows.read(f).body.is_none() {
                 continue;
             }
-            let Some(id) = &f.id else { continue };
+            let Some(id) = &ctx.rows.read(f).id else { continue };
             let symbol_id = id.symbol_id();
 
             let Some(scope) = sole_use_scope(symbol_id) else { continue };
@@ -241,11 +243,16 @@ impl Candidate {
             // A sloppy block declaration can also initialize an enclosing var binding.
             // Converting it to an expression loses that Annex B write.
             let is_sloppy = !binding_scope_flags.is_strict_mode();
-            if is_sloppy && !f.r#async && !f.generator && !binding_scope_flags.is_var() {
+            if is_sloppy
+                && !ctx.rows.read(f).r#async
+                && !ctx.rows.read(f).generator
+                && !binding_scope_flags.is_var()
+            {
                 continue;
             }
 
-            if scope != decl_scope_id && !scopes.record_path(scope, decl_scope_id, Some(f), scoping)
+            if scope != decl_scope_id
+                && !scopes.record_path(scope, decl_scope_id, Some(ctx.rows.read(f)), scoping)
             {
                 continue;
             }
@@ -586,7 +593,7 @@ impl<'a> DeclarationInliner<'a, '_> {
         &mut self,
         index: usize,
         result: Option<CallResultBinding<'a, '_>>,
-    ) -> Option<ArenaBox<'a, Function<'a>>> {
+    ) -> Option<ArenaRow<'a, Function<'a>>> {
         let candidate = &self.candidates[index];
         let candidate_stmt_idx = candidate.stmt_idx;
         if let CandidateKind::FunctionInitializer(declarator_idx) = candidate.kind {

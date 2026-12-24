@@ -100,7 +100,7 @@ impl Rule for NoUselessRename {
                         continue;
                     }
 
-                    let Some(key) = property.key.static_name() else {
+                    let Some(key) = property.key.static_name_in(ctx.row_context()) else {
                         continue;
                     };
 
@@ -113,7 +113,9 @@ impl Rule for NoUselessRename {
                                 _ => continue,
                             }
                         }
-                        BindingPattern::BindingIdentifier(binding_ident) => binding_ident.name,
+                        BindingPattern::BindingIdentifier(binding_ident) => {
+                            ctx.row_context().read(binding_ident).name
+                        }
                         _ => continue,
                     };
 
@@ -139,7 +141,7 @@ impl Rule for NoUselessRename {
                     if property.name.is_computed() {
                         continue;
                     }
-                    let Some(key) = property.name.static_name() else {
+                    let Some(key) = property.name.static_name_in(ctx.row_context()) else {
                         continue;
                     };
                     let Some(renamed_key) = property.binding.identifier().map(|ident| ident.name)

@@ -83,7 +83,7 @@ impl Rule for NoPathConcat {
                     if is_dirname_or_filename(expr, ctx)
                         && template_element_starts_with_path_separator(temp_lit, i + 1)
                     {
-                        ctx.diagnostic(no_path_concat_diagnostic(temp_lit.span));
+                        ctx.diagnostic(no_path_concat_diagnostic(*temp_lit.span));
                     }
                 }
             }

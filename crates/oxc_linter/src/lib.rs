@@ -809,6 +809,7 @@ impl Linter {
         let is_ts = program.source_type.is_typescript();
         let is_jsx = program.source_type.is_jsx();
         let metadata = RawTransferMetadata {
+            row_table_offset: allocator.row_table_offset(),
             data_offset: program_offset,
             tokens_offset,
             tokens_len,

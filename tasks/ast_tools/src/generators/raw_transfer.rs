@@ -8,7 +8,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::{
     ast::{
         Argument, ArrowFunctionBody, ArrowFunctionExpression, AssignmentOperator, AssignmentTarget,
@@ -33,7 +33,7 @@ use crate::{
     },
     output::{Output, javascript::VariantGenerator},
     schema::{
-        BoxDef, CellDef, Def, EnumDef, FieldDef, MetaType, OptionDef, PointerDef, PrimitiveDef,
+        CellDef, Def, EnumDef, FieldDef, MetaType, OptionDef, PointerDef, PrimitiveDef, RowDef,
         Schema, StructDef, TypeDef, TypeId, VecDef,
         extensions::layout::{GetLayout, GetOffset},
     },
@@ -152,6 +152,7 @@ fn generate_deserializers(
     // Prelude to generated deserializer.
     // Defines the main `deserialize` function.
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
+    let row_table_pos_32 = consts.row_table_pos / 4;
     let first_non_ascii_offset_pos_32 = consts.first_non_ascii_offset_pos / 4;
     let last_non_ascii_char_end_offset_pos_32 = consts.last_non_ascii_char_end_offset_pos / 4;
 
@@ -163,7 +164,7 @@ fn generate_deserializers(
         import {{ computeLoc }} from '../plugins/location.js';
         /* END_IF */
 
-        let uint8, int32, float64, sourceText, sourceTextLatin,
+        let uint8, int32, float64, pages, sourceText, sourceTextLatin,
             sourceStartPos = 0, firstNonAsciiPos = 0, lastNonAsciiCharEndPos = 0;
 
         let parent = null;
@@ -237,13 +238,23 @@ fn generate_deserializers(
 
         export const resetBuffer = () => {{
             // Clear buffer and source text strings to allow them to be garbage collected
-            uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
+            uint8 = int32 = float64 = pages = sourceText = sourceTextLatin = undefined;
+        }};
+
+        const rowPos = (id) => {{
+            return pages.get(id >>> 16) + (id & 65535) * 4;
         }};
 
         const deserializeWith = (buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) => {{
             uint8 = buffer;
             int32 = buffer.int32;
             float64 = buffer.float64;
+            pages = new Map();
+            let record = int32[{row_table_pos_32}] >>> 2;
+            const pageCount = int32[record++];
+            for (let i = 0; i < pageCount; i++, record += 2) {{
+                pages.set(int32[record], int32[record + 1]);
+            }}
 
             sourceText = sourceTextInput;
             sourceStartPos = sourceStartPosInput;
@@ -351,7 +362,7 @@ fn generate_deserializers(
                     schema,
                 );
             }
-            TypeDef::Box(_) | TypeDef::Pointer(_) | TypeDef::Cell(_) => {
+            TypeDef::Row(_) | TypeDef::Pointer(_) | TypeDef::Cell(_) => {
                 // No standalone deserializers: `Box` and `Pointer` are inlined at call sites,
                 // and `Cell` uses its inner type's deserializer
             }
@@ -707,6 +718,30 @@ impl<'s> StructDeserializerGenerator<'s> {
         let field_offset = struct_offset + field.offset_64();
 
         if should_flatten_field(field, self.schema) {
+            if field_type.is_row()
+                && field_type.innermost_type(self.schema).id() == self.span_type_id
+            {
+                let word = pos_offset_shift(field_offset, 2);
+                for (name, delta) in [("start", 0), ("end", 1)] {
+                    let value = format!("int32[(rowPos(int32[{word}]) >> 2) + {delta}]");
+                    self.fields.insert(
+                        name.to_string(),
+                        StructFieldValue { value, deser_type, inline: true },
+                    );
+                    if !self.dependent_field_names.contains(name) {
+                        self.inline_assignment_field_names.insert(name.to_string());
+                    }
+                }
+                self.fields.insert(
+                    "range".to_string(),
+                    StructFieldValue {
+                        value: "...(RANGE && { range: [start, end] })".to_string(),
+                        deser_type,
+                        inline: true,
+                    },
+                );
+                return;
+            }
             let TypeDef::Struct(field_struct_def) = field_type else {
                 panic!(
                     "Cannot flatten a field which is not a struct: `{}::{}`",
@@ -833,7 +868,8 @@ impl<'s> StructDeserializerGenerator<'s> {
             // Check that struct has a `span: Span` field, and that it is flattened, so `start` and `end` are available
             assert!(
                 struct_def.fields.iter().any(|field| {
-                    field.type_id == self.span_type_id
+                    field.type_def(self.schema).innermost_type(self.schema).id()
+                        == self.span_type_id
                         && field.name() == "span"
                         && should_flatten_field(field, self.schema)
                 }),
@@ -997,14 +1033,12 @@ fn generate_enum(
             .collect::<Vec<_>>();
         variants.sort_by_key(|variant| variant.discriminant);
 
-        // Hoist the single pointer load before the switch when every variant is a `Box` / `Pointer`,
-        // avoiding repeated pointer loads across multiple switch arms.
+        // Rows store a typed page key and slot. Resolve the ID once
+        // before dispatch when every variant is an indexed child.
         let all_boxed = variants.len() >= 2
             && variants.iter().all(|variant| {
                 variant.estree.via.is_none()
-                    && variant
-                        .field_type(schema)
-                        .is_some_and(|ty| boxed_inner_type(ty, schema).is_some())
+                    && variant.field_type(schema).is_some_and(|ty| matches!(ty, TypeDef::Row(_)))
             });
 
         let mut switch_cases = String::new();
@@ -1034,7 +1068,7 @@ fn generate_enum(
         let prelude = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            format!("const payloadPos = int32[{ptr_pos32}];")
+            format!("const payloadPos = rowPos(int32[{ptr_pos32}]);")
         } else {
             String::new()
         };
@@ -1482,7 +1516,7 @@ impl InlinedPrimitive {
 /// Return the inner type if `type_def` is a `Box` or `Pointer`.
 fn boxed_inner_type<'s>(type_def: &'s TypeDef, schema: &'s Schema) -> Option<&'s TypeDef> {
     match type_def {
-        TypeDef::Box(box_def) => Some(box_def.inner_type(schema)),
+        TypeDef::Row(row_def) => Some(row_def.inner_type(schema)),
         TypeDef::Pointer(ptr_def) => Some(ptr_def.inner_type(schema)),
         _ => None,
     }
@@ -1494,7 +1528,7 @@ fn is_inlined_type(type_def: &TypeDef, schema: &Schema) -> bool {
         TypeDef::Primitive(primitive_def) => {
             InlinedPrimitive::from_def(primitive_def, schema).is_some()
         }
-        TypeDef::Box(_) | TypeDef::Pointer(_) => true,
+        TypeDef::Row(_) | TypeDef::Pointer(_) => true,
         TypeDef::Cell(cell_def) => is_inlined_type(cell_def.inner_type(schema), schema),
         _ => false,
     }
@@ -1511,7 +1545,12 @@ fn generate_inline_deser_expr(
     schema: &Schema,
 ) -> Option<String> {
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
-        let ptr = format!("int32[{}]", pos.pos_shifted(2));
+        let word = pos.pos_shifted(2);
+        let ptr = if matches!(type_def, TypeDef::Row(_)) {
+            format!("rowPos(int32[{word}])")
+        } else {
+            format!("int32[{word}]")
+        };
         return Some(generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema));
     }
     match type_def {
@@ -1782,7 +1821,7 @@ impl DeserializeFunctionName for TypeDef {
             TypeDef::Enum(def) => def.plain_name(schema),
             TypeDef::Primitive(def) => def.plain_name(schema),
             TypeDef::Option(def) => def.plain_name(schema),
-            TypeDef::Box(def) => def.plain_name(schema),
+            TypeDef::Row(def) => def.plain_name(schema),
             TypeDef::Vec(def) => def.plain_name(schema),
             TypeDef::Cell(def) => def.plain_name(schema),
             TypeDef::Pointer(def) => def.plain_name(schema),
@@ -1815,7 +1854,7 @@ macro_rules! impl_deser_name_concat {
 
 impl_deser_name_concat!(OptionDef, "Option");
 // Used in composite wrapper names such as `deserializeOptionBox*` and `deserializeVecBox*`
-impl_deser_name_concat!(BoxDef, "Box");
+impl_deser_name_concat!(RowDef, "Box");
 impl_deser_name_concat!(VecDef, "Vec");
 
 impl DeserializeFunctionName for PrimitiveDef {
@@ -1859,6 +1898,7 @@ struct Constants {
     active_size: u32,
     /// Offset within buffer of `u32` containing position of `RawTransferData`
     data_pointer_pos: u32,
+    row_table_pos: u32,
     /// Offset within buffer of `bool` indicating if AST is TS or JS
     is_ts_pos: u32,
     /// Offset within buffer of `bool` indicating if AST is JSX
@@ -1904,6 +1944,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         buffer_size,
         active_size,
         data_pointer_pos,
+        row_table_pos,
         is_ts_pos,
         is_jsx_pos,
         has_bom_pos,
@@ -1924,6 +1965,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
     } = consts;
 
     let data_pointer_pos_32 = data_pointer_pos / 4;
+    let row_table_pos_32 = row_table_pos / 4;
     let tokens_offset_pos_32 = tokens_offset_pos / 4;
     let tokens_len_pos_32 = tokens_len_pos / 4;
 
@@ -1978,6 +2020,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
          * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).
          */
         export const DATA_POINTER_POS_32 = {data_pointer_pos_32};
+        export const ROW_TABLE_POS_32 = {row_table_pos_32};
 
         /**
          * Byte offset of the `is_ts` flag within the buffer.
@@ -2146,6 +2189,8 @@ fn get_constants(schema: &Schema) -> Constants {
     let raw_metadata_pos = active_size;
     let data_pointer_pos =
         raw_metadata_pos + raw_metadata_struct.field_by_name("data_offset").offset_64();
+    let row_table_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("row_table_offset").offset_64();
     let is_ts_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_ts").offset_64();
     let is_jsx_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_jsx").offset_64();
     let has_bom_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("has_bom").offset_64();
@@ -2187,6 +2232,7 @@ fn get_constants(schema: &Schema) -> Constants {
         buffer_size,
         active_size,
         data_pointer_pos,
+        row_table_pos,
         is_ts_pos,
         is_jsx_pos,
         has_bom_pos,
@@ -2504,7 +2550,7 @@ impl<'a> LocFieldAdder<'a> {
         }
     }
 
-    fn define_key(key: PropertyKey<'a>) -> ArenaBox<'a, IdentifierName<'a>> {
+    fn define_key(key: PropertyKey<'a>) -> ArenaRow<'a, IdentifierName<'a>> {
         let PropertyKey::StaticIdentifier(key) = key else {
             panic!("Unsupported property in object literal");
         };

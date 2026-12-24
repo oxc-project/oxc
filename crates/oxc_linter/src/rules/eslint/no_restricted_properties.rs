@@ -270,8 +270,10 @@ impl Rule for NoRestrictedProperties {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::StaticMemberExpression(expression) => {
-                let object_name =
-                    expression.object.get_identifier_reference().map(|ident| ident.name.as_str());
+                let object_name = expression
+                    .object
+                    .get_identifier_reference_in(ctx.row_context())
+                    .map(|ident| ident.name.as_str());
                 self.check_property_access(
                     object_name,
                     Some(expression.property.name.as_str()),
@@ -284,8 +286,10 @@ impl Rule for NoRestrictedProperties {
                 );
             }
             AstKind::ComputedMemberExpression(expression) => {
-                let object_name =
-                    expression.object.get_identifier_reference().map(|ident| ident.name.as_str());
+                let object_name = expression
+                    .object
+                    .get_identifier_reference_in(ctx.row_context())
+                    .map(|ident| ident.name.as_str());
                 let property_name = expression_property_name(&expression.expression);
                 self.check_property_access(
                     object_name,
@@ -302,9 +306,10 @@ impl Rule for NoRestrictedProperties {
                 let parent_node = ctx.nodes().parent_node(target.node_id());
 
                 let object_name = match parent_node.kind() {
-                    AstKind::AssignmentExpression(expression) => {
-                        expression.right.get_identifier_reference().map(|ident| ident.name.as_str())
-                    }
+                    AstKind::AssignmentExpression(expression) => expression
+                        .right
+                        .get_identifier_reference_in(ctx.row_context())
+                        .map(|ident| ident.name.as_str()),
                     _ => None,
                 };
                 let properties = target.properties.iter().filter_map(|p| {
@@ -336,18 +341,21 @@ impl Rule for NoRestrictedProperties {
                     AstKind::VariableDeclarator(declarator) => declarator
                         .init
                         .as_ref()
-                        .and_then(|init| init.get_identifier_reference())
+                        .and_then(|init| init.get_identifier_reference_in(ctx.row_context()))
                         .map(|ident| ident.name.as_str()),
-                    AstKind::AssignmentExpression(expression) => {
-                        expression.right.get_identifier_reference().map(|ident| ident.name.as_str())
-                    }
+                    AstKind::AssignmentExpression(expression) => expression
+                        .right
+                        .get_identifier_reference_in(ctx.row_context())
+                        .map(|ident| ident.name.as_str()),
                     AstKind::AssignmentPattern(assignment_pattern) => assignment_pattern
                         .right
-                        .get_identifier_reference()
+                        .get_identifier_reference_in(ctx.row_context())
                         .map(|ident| ident.name.as_str()),
                     AstKind::FormalParameter(parameter) => {
                         parameter.initializer.as_deref().and_then(|initializer| {
-                            initializer.get_identifier_reference().map(|ident| ident.name.as_str())
+                            initializer
+                                .get_identifier_reference_in(ctx.row_context())
+                                .map(|ident| ident.name.as_str())
                         })
                     }
                     _ => None,

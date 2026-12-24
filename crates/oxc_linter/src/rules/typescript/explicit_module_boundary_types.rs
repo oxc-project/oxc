@@ -601,6 +601,11 @@ impl<'a, 'c> ExplicitTypesChecker<'a, 'c> {
 }
 
 impl<'a> VisitJs<'a> for ExplicitTypesChecker<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn enter_node(&mut self, kind: AstKind<'a>) {
         match kind {
             AstKind::Function(f) => self.fns.push(Fn::Fn(f)),

@@ -50,14 +50,14 @@ impl Rule for NoScriptUrl {
                 ctx.diagnostic(no_script_url_diagnostic(literal.span));
             }
             AstKind::TemplateLiteral(literal)
-                if !is_tagged_template_expression(ctx, node, literal.span)
+                if !is_tagged_template_expression(ctx, node, *literal.span)
                     && literal.is_no_substitution_template()
                     && starts_with_ignore_case(
                         literal.quasis.first().unwrap().value.raw.as_bytes(),
                         "javascript:",
                     ) =>
             {
-                ctx.diagnostic(no_script_url_diagnostic(literal.span));
+                ctx.diagnostic(no_script_url_diagnostic(*literal.span));
             }
             _ => {}
         }
@@ -67,7 +67,7 @@ impl Rule for NoScriptUrl {
 fn is_tagged_template_expression(ctx: &LintContext, node: &AstNode, literal_span: Span) -> bool {
     matches!(
         ctx.nodes().parent_kind(node.id()),
-        AstKind::TaggedTemplateExpression(expr) if expr.quasi.span == literal_span
+        AstKind::TaggedTemplateExpression(expr) if *expr.quasi.span == literal_span
     )
 }
 

@@ -61,11 +61,13 @@ impl Rule for GoogleFontPreconnect {
             return;
         };
 
-        if jsx_opening_element_name.name.as_str() != "link" {
+        if ctx.row_context().read(jsx_opening_element_name).name.as_str() != "link" {
             return;
         }
 
-        let Some(href_prop) = has_jsx_prop_ignore_case(jsx_opening_element, "href") else {
+        let Some(href_prop) =
+            has_jsx_prop_ignore_case(jsx_opening_element, "href", ctx.row_context())
+        else {
             return;
         };
         let Some(href_prop_value) = get_string_literal_prop_value(href_prop) else {
@@ -73,10 +75,12 @@ impl Rule for GoogleFontPreconnect {
         };
 
         let preconnect_missing =
-            has_jsx_prop_ignore_case(jsx_opening_element, "rel").is_none_or(|rel_prop| {
-                let rel_prop_value = get_string_literal_prop_value(rel_prop);
-                rel_prop_value != Some("preconnect")
-            });
+            has_jsx_prop_ignore_case(jsx_opening_element, "rel", ctx.row_context()).is_none_or(
+                |rel_prop| {
+                    let rel_prop_value = get_string_literal_prop_value(rel_prop);
+                    rel_prop_value != Some("preconnect")
+                },
+            );
 
         if href_prop_value.starts_with("https://fonts.gstatic.com") && preconnect_missing {
             ctx.diagnostic(google_font_preconnect_diagnostic(jsx_opening_element_name.span));

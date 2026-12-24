@@ -67,21 +67,32 @@ static ROLE_TO_REQUIRED_ARIA_PROPS: &[(&str, &[&str])] = &[
 impl Rule for RoleHasRequiredAriaProps {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::JSXOpeningElement(jsx_el) = node.kind() {
-            let Some(role_prop) = has_jsx_prop_ignore_case(jsx_el, "role") else {
+            let Some(role_prop) = has_jsx_prop_ignore_case(jsx_el, "role", ctx.row_context())
+            else {
                 return;
             };
             let JSXAttributeItem::Attribute(attr) = role_prop else {
                 return;
             };
-            let Some(JSXAttributeValue::StringLiteral(role_values)) = &attr.value else {
+            let Some(JSXAttributeValue::StringLiteral(role_values)) =
+                &ctx.row_context().read(attr).value
+            else {
                 return;
             };
-            let roles = role_values.value.as_str().into_iter().flat_map(str::split_whitespace);
+            let roles = ctx
+                .row_context()
+                .read(role_values)
+                .value
+                .as_str()
+                .into_iter()
+                .flat_map(str::split_whitespace);
             for role in roles {
                 if let Some((_, props)) = ROLE_TO_REQUIRED_ARIA_PROPS.iter().find(|r| r.0 == role) {
                     let formatted_missing = props
                         .iter()
-                        .filter(|prop| has_jsx_prop_ignore_case(jsx_el, prop).is_none())
+                        .filter(|prop| {
+                            has_jsx_prop_ignore_case(jsx_el, prop, ctx.row_context()).is_none()
+                        })
                         .map(|prop| format!("`{prop}`"))
                         .join(", ");
                     if !formatted_missing.is_empty() {

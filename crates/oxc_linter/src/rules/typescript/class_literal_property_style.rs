@@ -156,9 +156,9 @@ impl Rule for ClassLiteralPropertyStyle {
 fn check_fields_mode<'a>(class_body: &ClassBody<'a>, ctx: &LintContext<'a>) {
     for element in &class_body.body {
         if let ClassElement::MethodDefinition(method) = element
-            && method.kind.is_get()
-            && !method.r#override
-            && let Some(body) = &method.value.body
+            && ctx.row_context().read(method).kind.is_get()
+            && !ctx.row_context().read(method).r#override
+            && let Some(body) = &ctx.row_context().read(&method.value).body
             && let Some(Statement::ReturnStatement(return_statement)) = body.statements.first()
             && let Some(argument) = &return_statement.argument
             && is_supported_literal(argument)

@@ -196,7 +196,9 @@ fn calculate_jsx_children_depth(
                 calculate_jsx_children_depth(&frag.children, ctx, visited_symbols) + 1
             }
             JSXChild::ExpressionContainer(container) => {
-                if let Some(Expression::Identifier(ident)) = container.expression.as_expression() {
+                if let Some(Expression::Identifier(ident)) =
+                    ctx.row_context().read(container).expression.as_expression()
+                {
                     let depth = ctx
                         .scoping()
                         .get_reference(ident.reference_id())

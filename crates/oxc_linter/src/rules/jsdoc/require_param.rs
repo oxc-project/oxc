@@ -135,7 +135,10 @@ impl Rule for RequireParam {
                     return;
                 }
 
-                collect_params(&func.params, self.0.use_default_object_properties)
+                collect_params(
+                    ctx.row_context().read(&func.params),
+                    self.0.use_default_object_properties,
+                )
             }
             AstKind::ArrowFunctionExpression(arrow_func) => {
                 if self.0.interface_exempts_params_check
@@ -145,7 +148,10 @@ impl Rule for RequireParam {
                     return;
                 }
 
-                collect_params(&arrow_func.params, self.0.use_default_object_properties)
+                collect_params(
+                    ctx.row_context().read(&arrow_func.params),
+                    self.0.use_default_object_properties,
+                )
             }
             // If not a function, skip
             _ => return,

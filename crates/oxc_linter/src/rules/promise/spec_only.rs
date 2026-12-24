@@ -80,7 +80,7 @@ impl Rule for SpecOnly {
             return;
         };
 
-        if !member_expr.object().is_specific_id("Promise") {
+        if !member_expr.object().is_specific_id_in("Promise", ctx.row_context()) {
             return;
         }
 

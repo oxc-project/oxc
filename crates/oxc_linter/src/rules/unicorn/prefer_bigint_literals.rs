@@ -69,7 +69,7 @@ declare_oxc_lint!(
 impl Rule for PreferBigintLiterals {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::CallExpression(call) = node.kind() else { return };
-        let Some(reference) = call.callee.get_identifier_reference() else {
+        let Some(reference) = call.callee.get_identifier_reference_in(ctx.row_context()) else {
             return;
         };
 
@@ -96,7 +96,7 @@ impl Rule for PreferBigintLiterals {
             return;
         }
 
-        match argument_expression.get_inner_expression() {
+        match argument_expression.get_inner_expression_in(ctx.row_context()) {
             Expression::StringLiteral(string_literal) => {
                 if let Some(mut replacement) =
                     string_literal.value.as_str().and_then(bigint_literal_from_string)

@@ -57,6 +57,7 @@ impl Generator for VisitGenerator {
             let Some(vec_def) = schema.types[type_id].as_vec() else { continue };
 
             let inner_type = vec_def.inner_type(schema);
+            let inner_type = inner_type.as_row().map_or(inner_type, |row| row.inner_type(schema));
             let plural_snake_name = match inner_type {
                 TypeDef::Struct(struct_def) => {
                     if !struct_def.visit.has_visitor() {
@@ -254,7 +255,7 @@ fn generate_output(
         use std::cell::Cell;
 
         ///@@line_break
-        use oxc_allocator::ArenaVec;
+        use oxc_allocator::{ArenaRow, ArenaVec};
         use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
         ///@@line_break
@@ -267,6 +268,12 @@ fn generate_output(
         ///@@line_break
         /// Syntax tree traversal
         pub trait #trait_ident<'a>: Sized {
+            /// Resolve children with the program's borrowed storage context.
+            #[inline]
+            fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+                oxc_allocator::RowContext::default()
+            }
+
             #[inline]
             fn enter_node(&mut self, kind: #ast_kind_or_type_ty) {}
             #[inline]
@@ -667,6 +674,7 @@ impl VisitBuilder<'_> {
 
         // Generate walk functions
         let inner_type = vec_def.inner_type(self.schema);
+        let inner_type = inner_type.as_row().map_or(inner_type, |row| row.inner_type(self.schema));
         let inner_visit_fn_ident = match inner_type {
             TypeDef::Struct(struct_def) => struct_def.visit.visitor_ident().unwrap(),
             TypeDef::Enum(enum_def) => enum_def.visit.visitor_ident().unwrap(),
@@ -687,7 +695,15 @@ impl VisitBuilder<'_> {
             let visit_trait_ident = create_safe_ident(visit_trait_name);
             let is_mut = visit_trait_name == "VisitMut";
 
-            let loop_body = if is_arguments_vec {
+            let loop_body = if vec_def.inner_type(self.schema).is_row() {
+                let access = if is_mut { quote!(write) } else { quote!(read) };
+                quote! {
+                    let rows = visitor.row_context();
+                    for el in it {
+                        visitor.#inner_visit_fn_ident(rows.#access(el));
+                    }
+                }
+            } else if is_arguments_vec {
                 // Optimize for Vec<Argument> by directly dispatching to expression visitor
                 if is_mut {
                     quote! {
@@ -695,7 +711,7 @@ impl VisitBuilder<'_> {
                             // For Argument types, directly dispatch to avoid intermediate stack frame
                             match el {
                                 oxc_ast::ast::Argument::SpreadElement(spread) => {
-                                    visitor.visit_spread_element(spread);
+                                    visitor.visit_spread_element(visitor.row_context().write(spread));
                                 }
                                 _ => {
                                     // All other Argument variants are expressions
@@ -710,7 +726,7 @@ impl VisitBuilder<'_> {
                             // For Argument types, directly dispatch to avoid intermediate stack frame
                             match el {
                                 oxc_ast::ast::Argument::SpreadElement(spread) => {
-                                    visitor.visit_spread_element(spread);
+                                    visitor.visit_spread_element(visitor.row_context().read(spread));
                                 }
                                 _ => {
                                     // All other Argument variants are expressions
@@ -824,11 +840,16 @@ pub fn generate_visit_type<V: VisitorOutputs>(
         TypeDef::Option(option_def) => {
             generate_visit_option(option_def, target, visit_args, field_ident, visitor, schema)
         }
-        TypeDef::Box(box_def) => {
-            // `Box`es can be treated as transparent, as auto-deref handles it
+        TypeDef::Row(row_def) => {
+            let shared = target.generate_ref(false);
+            let exclusive = target.generate_ref(true);
+            let resolved = Target::Resolved(
+                quote!(#visitor.row_context().read(#shared)),
+                quote!(#visitor.row_context().write(#exclusive)),
+            );
             generate_visit_type(
-                box_def.inner_type(schema),
-                target,
+                row_def.inner_type(schema),
+                &resolved,
                 visit_args,
                 field_ident,
                 visitor,
@@ -1028,8 +1049,8 @@ fn generate_visit_vec<V: VisitorOutputs>(
                 inner_type = option_def.inner_type(schema);
                 maybe_flatten.extend(quote!( .flatten() ));
             }
-            TypeDef::Box(box_def) => {
-                inner_type = box_def.inner_type(schema);
+            TypeDef::Row(row_def) => {
+                inner_type = row_def.inner_type(schema);
             }
             _ => break,
         }
@@ -1069,6 +1090,7 @@ fn generate_visit_vec<V: VisitorOutputs>(
 ///
 /// Also used by generator for `ChildScopeCollector` visitor.
 pub enum Target {
+    Resolved(TokenStream, TokenStream),
     Reference(TokenStream),
     Property(TokenStream),
 }
@@ -1080,6 +1102,13 @@ impl Target {
     /// * Otherwise, return a refs - `&target` or `&mut target`.
     fn generate_ref(&self, is_mut: bool) -> TokenStream {
         match self {
+            Self::Resolved(read, write) => {
+                if is_mut {
+                    write.clone()
+                } else {
+                    read.clone()
+                }
+            }
             Self::Reference(ident) => ident.clone(),
             Self::Property(prop) => {
                 if is_mut {
@@ -1094,6 +1123,7 @@ impl Target {
     /// Get this [`Target`] without prepending `&` / `&mut`.
     fn as_tokens(&self) -> &TokenStream {
         match self {
+            Self::Resolved(read, _) => read,
             Self::Reference(ident) => ident,
             Self::Property(prop) => prop,
         }

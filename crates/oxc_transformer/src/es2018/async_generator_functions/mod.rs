@@ -98,7 +98,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for AsyncGeneratorFunctions<'a> {
                 self.transform_yield_expression(yield_expr, ctx)
             }
             Expression::FunctionExpression(func) => {
-                if func.r#async && func.generator {
+                if ctx.row_context().read(func).r#async && func.generator {
                     Some(self.executor.transform_function_expression(func, ctx))
                 } else {
                     None
@@ -139,7 +139,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for AsyncGeneratorFunctions<'a> {
         };
 
         if let Some(function) = function
-            && function.r#async
+            && ctx.row_context().read(function).r#async
             && function.generator
             && !function.is_typescript_syntax()
         {

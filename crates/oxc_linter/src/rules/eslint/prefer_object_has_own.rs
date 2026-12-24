@@ -7,7 +7,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_str::static_ident;
 
-use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule};
+use crate::{AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule};
 
 fn prefer_object_has_own_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn(
@@ -68,20 +68,28 @@ impl Rule for PreferObjectHasOwn {
             return;
         };
 
-        let Some(callee) = call_expr.callee.get_inner_expression().get_member_expr() else {
+        let Some(callee) = call_expr
+            .callee
+            .get_inner_expression_in(ctx.row_context())
+            .get_member_expr_in(ctx.row_context())
+        else {
             return;
         };
 
-        let Some(object) = callee.object().get_inner_expression().get_member_expr() else {
+        let Some(object) = callee
+            .object_in(ctx.row_context())
+            .get_inner_expression_in(ctx.row_context())
+            .get_member_expr_in(ctx.row_context())
+        else {
             return;
         };
 
-        let object_property_name = object.static_property_name();
+        let object_property_name = object.static_property_name_in(ctx.row_context());
         let is_object = has_left_hand_object(object);
         let is_global_scope =
             ctx.scoping().find_binding(node.scope_id(), static_ident!("Object")).is_none();
 
-        if is_method_call(call_expr, None, Some(&["call"]), Some(2), Some(2))
+        if is_method_call_in(ctx.row_context(), call_expr, None, Some(&["call"]), Some(2), Some(2))
             && object_property_name.is_some_and(|name| name == "hasOwnProperty")
             && is_object
             && is_global_scope

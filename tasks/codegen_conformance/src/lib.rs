@@ -194,7 +194,7 @@ impl<'a> VisitMut<'a> for Normalize {
 
 /// Drop an empty `with` clause, and forget which keyword introduced a non-empty one.
 fn normalize_with_clause(
-    with_clause: &mut Option<oxc_allocator::Box<'_, oxc_ast::ast::WithClause<'_>>>,
+    with_clause: &mut Option<oxc_allocator::ArenaRow<'_, oxc_ast::ast::WithClause<'_>>>,
 ) {
     if let Some(inner) = with_clause {
         inner.keyword = WithClauseKeyword::With;

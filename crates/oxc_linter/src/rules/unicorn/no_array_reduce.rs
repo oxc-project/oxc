@@ -11,7 +11,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::is_method_call_in,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
     utils::is_prototype_property,
@@ -75,16 +75,22 @@ impl Rule for NoArrayReduce {
             return;
         };
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
-        let Some((span, _)) = member_expr.static_property_info() else {
+        let Some((span, _)) = member_expr.static_property_info_in(ctx.row_context()) else {
             return;
         };
 
-        if is_method_call(call_expr, None, Some(&["reduce", "reduceRight"]), Some(1), Some(2))
-            && !matches!(call_expr.arguments.first(), Some(Argument::SpreadElement(_)))
+        if is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            None,
+            Some(&["reduce", "reduceRight"]),
+            Some(1),
+            Some(2),
+        ) && !matches!(call_expr.arguments.first(), Some(Argument::SpreadElement(_)))
             && !call_expr.optional
             && !member_expr.is_computed()
         {
@@ -94,9 +100,17 @@ impl Rule for NoArrayReduce {
             ctx.diagnostic(no_array_reduce_diagnostic(span));
         }
 
-        if let Some(member_expr_obj) = member_expr.object().as_member_expression()
-            && is_method_call(call_expr, None, Some(&["call", "apply"]), None, None)
-            && !member_expr.optional()
+        if let Some(member_expr_obj) =
+            member_expr.object_in(ctx.row_context()).as_member_expression()
+            && is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["call", "apply"]),
+                None,
+                None,
+            )
+            && !member_expr.optional_in(ctx.row_context())
             && !member_expr.is_computed()
             && !call_expr.optional
             && !member_expr_obj.is_computed()

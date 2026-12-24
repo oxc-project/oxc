@@ -101,6 +101,7 @@ impl CheckPointers for ThisExpression {
 
 impl CheckPointers for ArrayExpression<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.elements.check_pointers(checker);
     }
 }
@@ -164,6 +165,7 @@ impl CheckPointers for Elision {
 
 impl CheckPointers for ObjectExpression<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.properties.check_pointers(checker);
     }
 }
@@ -250,6 +252,7 @@ impl CheckPointers for PropertyKey<'_> {
 
 impl CheckPointers for TemplateLiteral<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.quasis.check_pointers(checker);
         self.expressions.check_pointers(checker);
     }
@@ -548,6 +551,7 @@ impl CheckPointers for AssignmentTargetPropertyProperty<'_> {
 
 impl CheckPointers for SequenceExpression<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.expressions.check_pointers(checker);
     }
 }
@@ -1545,6 +1549,7 @@ impl CheckPointers for JSXSpreadChild<'_> {
 
 impl CheckPointers for JSXText<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.value.check_pointers(checker);
         self.raw.check_pointers(checker);
     }
@@ -1855,6 +1860,7 @@ impl CheckPointers for TSQualifiedName<'_> {
 
 impl CheckPointers for TSTypeParameterInstantiation<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.params.check_pointers(checker);
     }
 }
@@ -1869,6 +1875,7 @@ impl CheckPointers for TSTypeParameter<'_> {
 
 impl CheckPointers for TSTypeParameterDeclaration<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.params.check_pointers(checker);
     }
 }
@@ -2106,6 +2113,7 @@ impl CheckPointers for TSMappedType<'_> {
 
 impl CheckPointers for TSTemplateLiteralType<'_> {
     fn check_pointers(&self, checker: &PointerChecker) {
+        self.span.check_pointers(checker);
         self.quasis.check_pointers(checker);
         self.types.check_pointers(checker);
     }
@@ -2235,6 +2243,7 @@ impl CheckPointers for Term<'_> {
             Self::LookAroundAssertion(it) => it.check_pointers(checker),
             Self::Quantifier(it) => it.check_pointers(checker),
             Self::Character(it) => it.check_pointers(checker),
+            Self::Dot(it) => it.check_pointers(checker),
             Self::CharacterClassEscape(it) => it.check_pointers(checker),
             Self::UnicodePropertyEscape(it) => it.check_pointers(checker),
             Self::CharacterClass(it) => it.check_pointers(checker),
@@ -2242,7 +2251,6 @@ impl CheckPointers for Term<'_> {
             Self::IgnoreGroup(it) => it.check_pointers(checker),
             Self::IndexedReference(it) => it.check_pointers(checker),
             Self::NamedReference(it) => it.check_pointers(checker),
-            Self::Dot(_) => {}
         }
     }
 }
@@ -2282,6 +2290,11 @@ impl CheckPointers for UnicodePropertyEscape<'_> {
         self.name.check_pointers(checker);
         self.value.check_pointers(checker);
     }
+}
+
+#[cfg(feature = "regular_expression")]
+impl CheckPointers for Dot {
+    fn check_pointers(&self, _checker: &PointerChecker) {}
 }
 
 #[cfg(feature = "regular_expression")]

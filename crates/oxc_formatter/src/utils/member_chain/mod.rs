@@ -99,10 +99,10 @@ impl<'a, 'b> MemberChain<'a, 'b> {
             match node.as_ref() {
                 Expression::Identifier(identifier) => {
                     has_computed_property ||
-                    is_factory(&identifier.name) ||
+                    is_factory(&f.context().rows.read(identifier).name) ||
                     // If an identifier has a name that is shorter than the tab width, then we join it with the "head"
                     (matches!(parent.without_chain_expression(), AstNodes::ExpressionStatement(_))
-                        && has_short_name(&identifier.name, f.options().indent_width.value()))
+                        && has_short_name(&f.context().rows.read(identifier).name, f.options().indent_width.value()))
                 }
                 Expression::ThisExpression(_) => true,
                 _ => false,

@@ -79,7 +79,7 @@ impl Rule for NoDocumentCookie {
             return;
         };
 
-        let Some(static_prop_name) = ident.static_property_name() else {
+        let Some(static_prop_name) = ident.static_property_name_in(ctx.row_context()) else {
             return;
         };
 
@@ -87,7 +87,7 @@ impl Rule for NoDocumentCookie {
             return;
         }
 
-        if !is_document_cookie_reference(ident.object(), ctx) {
+        if !is_document_cookie_reference(ident.object_in(ctx.row_context()), ctx) {
             return;
         }
 
@@ -126,14 +126,16 @@ fn is_document_cookie_reference<'a, 'b>(
     match expr {
         match_member_expression!(Expression) => {
             let member_expr = expr.to_member_expression();
-            let Some(static_prop_name) = member_expr.static_property_name() else {
+            let Some(static_prop_name) = member_expr.static_property_name_in(ctx.row_context())
+            else {
                 return false;
             };
             if static_prop_name != "document" {
                 return false;
             }
 
-            if let Expression::Identifier(ident) = member_expr.object().without_parentheses()
+            if let Expression::Identifier(ident) =
+                member_expr.object_in(ctx.row_context()).without_parentheses()
                 && !GLOBAL_OBJECT_NAMES.contains(&ident.name.as_str())
             {
                 return false;

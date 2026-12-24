@@ -192,7 +192,7 @@ impl Rule for NoConstantBinaryExpression {
 
 impl NoConstantBinaryExpression {
     fn is_static_literal<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> bool {
-        match expr.get_inner_expression() {
+        match expr.get_inner_expression_in(ctx.row_context()) {
             Expression::UnaryExpression(unary_expr)
                 if matches!(
                     unary_expr.operator,
@@ -201,7 +201,7 @@ impl NoConstantBinaryExpression {
                         | UnaryOperator::BitwiseNot
                 ) =>
             {
-                unary_expr.argument.get_inner_expression().is_literal()
+                unary_expr.argument.get_inner_expression_in(ctx.row_context()).is_literal()
             }
             Expression::Identifier(ident) => {
                 ident.is_undefined() && ctx.is_reference_to_global_variable(ident)
@@ -222,7 +222,7 @@ impl NoConstantBinaryExpression {
         if non_nullish && (expr.is_null() || expr.evaluate_to_undefined()) {
             return false;
         }
-        match expr.get_inner_expression() {
+        match expr.get_inner_expression_in(ctx.row_context()) {
             Expression::ObjectExpression(_)
             | Expression::ArrayExpression(_)
             | Expression::ArrowFunctionExpression(_)
@@ -235,7 +235,7 @@ impl NoConstantBinaryExpression {
             | Expression::UnaryExpression(_) => true,
             expr if expr.is_literal() => true,
             Expression::CallExpression(call_expr) => {
-                if let Expression::Identifier(ident) = &call_expr.callee {
+                if let Expression::Identifier(ident) = &ctx.row_context().read(call_expr).callee {
                     return ["Boolean", "String", "Number", "Symbol", "BigInt"]
                         .contains(&ident.name.as_str())
                         && ctx.is_reference_to_global_variable(ident);

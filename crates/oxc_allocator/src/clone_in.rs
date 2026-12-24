@@ -411,6 +411,37 @@ where
     }
 }
 
+impl<'new_alloc, T, C> CloneIn<'new_alloc> for crate::ArenaRow<'_, T>
+where
+    T: CloneIn<'new_alloc, Cloned = C>,
+{
+    type Cloned = crate::ArenaRow<'new_alloc, C>;
+
+    #[inline]
+    fn clone_in_impl(
+        &self,
+        options: &CloneInOptions<'new_alloc, '_>,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        crate::ArenaRow::new_in(self.as_ref().clone_in_impl(options, allocator), &allocator)
+    }
+
+    #[inline]
+    fn clone_in_size(&self, options: &CloneInOptions<'_, '_>) -> usize {
+        // Each new slab charges at most twice the strides since the last growth.
+        // For each alignment class the total reserved capacity is bounded
+        // by twice the sum of strides, including the last partial page.
+        // On 32-bit platforms pages can need padding beyond pointer alignment.
+        let layout = Layout::new::<C>();
+        let reserved = if crate::rows::Rows::uses_page(layout) {
+            2 * clone_in_alloc_size(layout.align_to(8).unwrap())
+        } else {
+            clone_in_alloc_size(layout)
+        };
+        reserved + self.as_ref().clone_in_size(options)
+    }
+}
+
 impl<'new_alloc, T, C> CloneIn<'new_alloc> for Box<'_, [T]>
 where
     T: CloneIn<'new_alloc, Cloned = C>,

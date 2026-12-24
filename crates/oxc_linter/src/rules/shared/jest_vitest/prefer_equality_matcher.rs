@@ -66,7 +66,7 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
     let Some(expect_parent) = jest_fn_call.head.parent else {
         return;
     };
-    let expr = expect_parent.get_inner_expression();
+    let expr = expect_parent.get_inner_expression_in(ctx.row_context());
     let Expression::CallExpression(expect_call_expr) = expr else {
         return;
     };
@@ -95,7 +95,8 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
     else {
         return;
     };
-    let Expression::BooleanLiteral(matcher_arg_value) = first_matcher_arg.get_inner_expression()
+    let Expression::BooleanLiteral(matcher_arg_value) =
+        first_matcher_arg.get_inner_expression_in(ctx.row_context())
     else {
         return;
     };

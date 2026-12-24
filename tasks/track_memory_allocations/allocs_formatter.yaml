@@ -5,9 +5,9 @@ checker.ts:
   sys deallocs: 18959
   sys alloc bytes: 4023825 # 4.02 MB
   sys peak growth: 2965554 # 2.97 MB
-  arena allocs: 20762
-  arena reallocs: 889
-  arena size: 36817752 # 36.82 MB
+  arena allocs: 7801
+  arena reallocs: 0
+  arena size: 35145840 # 35.15 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
@@ -16,9 +16,9 @@ App.tsx:
   sys deallocs: 5162
   sys alloc bytes: 847490 # 847.49 kB
   sys peak growth: 431222 # 431.22 kB
-  arena allocs: 10056
-  arena reallocs: 358
-  arena size: 7098624 # 7.10 MB
+  arena allocs: 5441
+  arena reallocs: 2
+  arena size: 6858984 # 6.86 MB
 
 RadixUIAdoptionSection.jsx:
   file size: 2520 # 2.52 kB
@@ -27,9 +27,9 @@ RadixUIAdoptionSection.jsx:
   sys deallocs: 61
   sys alloc bytes: 28092 # 28.09 kB
   sys peak growth: 9336 # 9.34 kB
-  arena allocs: 57
+  arena allocs: 38
   arena reallocs: 0
-  arena size: 55544 # 55.54 kB
+  arena size: 55752 # 55.75 kB
 
 pdf.mjs:
   file size: 567296 # 567.30 kB
@@ -38,9 +38,9 @@ pdf.mjs:
   sys deallocs: 9725
   sys alloc bytes: 1827396 # 1.83 MB
   sys peak growth: 1152328 # 1.15 MB
-  arena allocs: 18515
-  arena reallocs: 371
-  arena size: 11024632 # 11.02 MB
+  arena allocs: 10864
+  arena reallocs: 0
+  arena size: 10512648 # 10.51 MB
 
 antd.js:
   file size: 6686316 # 6.69 MB
@@ -49,9 +49,9 @@ antd.js:
   sys deallocs: 74765
   sys alloc bytes: 18681502 # 18.68 MB
   sys peak growth: 13644512 # 13.64 MB
-  arena allocs: 92993
-  arena reallocs: 1889
-  arena size: 117854424 # 117.85 MB
+  arena allocs: 51323
+  arena reallocs: 0
+  arena size: 114942816 # 114.94 MB
 
 binder.ts:
   file size: 193077 # 193.08 kB
@@ -60,17 +60,17 @@ binder.ts:
   sys deallocs: 956
   sys alloc bytes: 254209 # 254.21 kB
   sys peak growth: 194845 # 194.84 kB
-  arena allocs: 1110
-  arena reallocs: 35
-  arena size: 2403768 # 2.40 MB
+  arena allocs: 388
+  arena reallocs: 0
+  arena size: 2383120 # 2.38 MB
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
   sys allocs: 12562
   sys reallocs: 396
   sys deallocs: 12561
-  sys alloc bytes: 2621246 # 2.62 MB
+  sys alloc bytes: 2648238 # 2.65 MB
   sys peak growth: 1487500 # 1.49 MB
-  arena allocs: 27303
-  arena reallocs: 848
-  arena size: 23921600 # 23.92 MB
+  arena allocs: 14584
+  arena reallocs: 7
+  arena size: 23148032 # 23.15 MB

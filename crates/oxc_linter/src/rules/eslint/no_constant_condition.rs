@@ -215,7 +215,7 @@ impl NoConstantCondition {
 
 fn check<'a>(ctx: &LintContext<'a>, test: &'a Expression<'_>) {
     if test.is_constant(true, ctx) {
-        ctx.diagnostic(no_constant_condition_diagnostic(test.span()));
+        ctx.diagnostic(no_constant_condition_diagnostic(test.span_in(ctx.row_context())));
     }
 }
 

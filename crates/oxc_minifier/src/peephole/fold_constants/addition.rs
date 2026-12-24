@@ -149,11 +149,11 @@ impl<'a> PeepholeOptimizations {
         // string operand is numerically coerced (`x - 'b'` is `x - NaN`), so the literals must
         // not be pulled out and merged.
         if let Expression::BinaryExpression(left_binary_expr) = &mut e.left
-            && left_binary_expr.operator == BinaryOperator::Addition
-            && left_binary_expr.right.value_type(ctx).is_string()
+            && ctx.rows.read(left_binary_expr).operator == BinaryOperator::Addition
+            && ctx.rows.read(left_binary_expr).right.value_type(ctx).is_string()
         {
             if let (Some(left_str), Some(right_str)) = (
-                left_binary_expr.right.get_side_free_string_value(ctx),
+                ctx.rows.read(left_binary_expr).right.get_side_free_string_value(ctx),
                 e.right.get_side_free_string_value(ctx),
             ) {
                 let span = left_binary_expr
@@ -189,15 +189,22 @@ impl<'a> PeepholeOptimizations {
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         if let Expression::TemplateLiteral(left) = left_expr {
+            let left = ctx.rows.write(left);
             // "`${a}b` + `x${y}`" => "`${a}bx${y}`"
             if let Expression::TemplateLiteral(right) = right_expr {
-                left.span = left.span.merge_within(right.span, parent_span).unwrap_or(SPAN);
+                let right = ctx.rows.write(right);
+                let span = ctx.rows.write(&mut left.span);
+                *span = span.merge_within(*ctx.rows.read(&right.span), parent_span).unwrap_or(SPAN);
                 let left_last_quasi =
                     left.quasis.last_mut().expect("template literal must have at least one quasi");
                 let mut right_quasis = right.quasis.drain(..);
                 let right_first_quasi =
                     right_quasis.next().expect("template literal must have at least one quasi");
-                Self::append_template_element(left_last_quasi, &right_first_quasi, ctx);
+                Self::append_template_element(
+                    ctx.rows.write(left_last_quasi),
+                    ctx.rows.read(&right_first_quasi),
+                    ctx,
+                );
                 left.quasis.extend(right_quasis);
                 left.expressions.extend(right.expressions.drain(..));
                 return Some(left_expr.take_in(ctx));
@@ -205,9 +212,12 @@ impl<'a> PeepholeOptimizations {
 
             // "`${x}y` + 'z'" => "`${x}yz`"
             if let Some(right_str) = right_expr.get_side_free_string_value(ctx) {
-                left.span = left.span.merge_within(right_expr.span(), parent_span).unwrap_or(SPAN);
+                let span = ctx.rows.write(&mut left.span);
+                *span =
+                    span.merge_within(right_expr.span_in(ctx.rows), parent_span).unwrap_or(SPAN);
                 let last_quasi =
                     left.quasis.last_mut().expect("template literal must have at least one quasi");
+                let last_quasi = ctx.rows.write(last_quasi);
                 last_quasi.value.raw = Self::concat_template_literal_raw(
                     [
                         last_quasi.value.raw.as_str(),
@@ -223,13 +233,16 @@ impl<'a> PeepholeOptimizations {
                 return Some(left_expr.take_in(ctx));
             }
         } else if let Expression::TemplateLiteral(right) = right_expr {
+            let right = ctx.rows.write(right);
             // "'x' + `y${z}`" => "`xy${z}`"
             if let Some(left_str) = left_expr.get_side_free_string_value(ctx) {
-                right.span = right.span.merge_within(left_expr.span(), parent_span).unwrap_or(SPAN);
+                let span = ctx.rows.write(&mut right.span);
+                *span = span.merge_within(left_expr.span_in(ctx.rows), parent_span).unwrap_or(SPAN);
                 let first_quasi = right
                     .quasis
                     .first_mut()
                     .expect("template literal must have at least one quasi");
+                let first_quasi = ctx.rows.write(first_quasi);
                 first_quasi.value.raw = Self::concat_template_literal_raw(
                     [
                         Self::escape_string_for_template_literal(left_str).as_ref(),

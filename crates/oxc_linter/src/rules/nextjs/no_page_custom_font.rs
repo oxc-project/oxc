@@ -87,7 +87,7 @@ impl Rule for NoPageCustomFont {
         };
         let JSXElementName::Identifier(ident) = &element.name else { return };
 
-        if ident.name != "link" {
+        if ctx.row_context().read(ident).name != "link" {
             return;
         }
 

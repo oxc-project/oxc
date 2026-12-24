@@ -12,8 +12,9 @@ impl<'a> PeepholeOptimizations {
         let Expression::LogicalExpression(e) = expr else { return };
         // `x && x`, `x || x` and `x ?? x` all return the first value when
         // reading the binding again cannot run user code.
-        if let (Expression::Identifier(left), Expression::Identifier(right)) = (&e.left, &e.right)
-            && left.name == right.name
+        if let (Expression::Identifier(left), Expression::Identifier(right)) =
+            (&ctx.rows.read(e).left, &ctx.rows.read(e).right)
+            && ctx.rows.read(left).name == ctx.rows.read(right).name
             && let Some(binding) = Self::collapsible_local(left, ctx)
             && ctx.scoping().get_reference(right.reference_id()).symbol_id() == Some(binding)
         {
@@ -61,10 +62,16 @@ impl<'a> PeepholeOptimizations {
         let Expression::LogicalExpression(left) = &mut expr.left else {
             return None;
         };
-        if left.operator != op {
+        if ctx.rows.read(left).operator != op {
             return None;
         }
-        let new_span = left.right.span().merge_within(expr.right.span(), expr.span).unwrap_or(SPAN);
+        let new_span = ctx
+            .rows
+            .read(left)
+            .right
+            .span_in(ctx.rows)
+            .merge_within(expr.right.span_in(ctx.rows), expr.span)
+            .unwrap_or(SPAN);
         Self::try_compress_is_null_or_undefined_for_left_and_right(
             &mut left.right,
             &mut expr.right,
@@ -100,7 +107,7 @@ impl<'a> PeepholeOptimizations {
         else {
             return None;
         };
-        if left.operator != find_op || right.operator != find_op {
+        if ctx.rows.read(left).operator != find_op || ctx.rows.read(right).operator != find_op {
             return None;
         }
 
@@ -111,10 +118,10 @@ impl<'a> PeepholeOptimizations {
                 ctx.is_expression_undefined(expr).then_some(Nullish::Undefined)
             }
         };
-        let (value, operand) = if let Some(value) = nullish(&left.left) {
+        let (value, operand) = if let Some(value) = nullish(&ctx.rows.read(left).left) {
             (value, &mut left.right)
         } else {
-            (nullish(&left.right)?, &mut left.left)
+            (nullish(&ctx.rows.read(left).right)?, &mut left.left)
         };
         let name = Self::extract_id_or_assign_to_id(operand)?.name;
         let (null_span, ()) = Self::commutative_pair(
@@ -156,7 +163,7 @@ impl<'a> PeepholeOptimizations {
             Expression::Identifier(read_id_ref),
         ) = (assignment_target, expr)
         {
-            return write_id_ref.name == read_id_ref.name;
+            return ctx.rows.read(write_id_ref).name == ctx.rows.read(read_id_ref).name;
         }
         if let Some(write_expr) = assignment_target.as_member_expression() {
             if let MemberExpression::ComputedMemberExpression(e) = write_expr
@@ -170,7 +177,7 @@ impl<'a> PeepholeOptimizations {
             let has_same_object = match &write_expr.object() {
                 // It should also return false when the reference might refer to a reference value created by a with statement
                 // when the minifier supports with statements
-                Expression::Identifier(ident) => !ctx.is_global_reference(ident),
+                Expression::Identifier(ident) => !ctx.is_global_reference(ctx.rows.read(ident)),
                 Expression::ThisExpression(_) => {
                     expr.as_member_expression().is_some_and(|read_expr| {
                         matches!(read_expr.object(), Expression::ThisExpression(_))
@@ -223,12 +230,16 @@ impl<'a> PeepholeOptimizations {
         match right {
             Expression::SequenceExpression(sequence_expr) => {
                 let Some(Expression::AssignmentExpression(assignment_expr)) =
-                    Self::last_expression_in_sequence(sequence_expr)
+                    Self::last_expression_in_sequence(ctx.rows.read(sequence_expr))
                 else {
                     return;
                 };
-                if assignment_expr.operator != AssignmentOperator::Assign
-                    || !Self::can_compress_to_logical_assignment(&assignment_expr.left, left, ctx)
+                if ctx.rows.read(assignment_expr).operator != AssignmentOperator::Assign
+                    || !Self::can_compress_to_logical_assignment(
+                        &ctx.rows.read(assignment_expr).left,
+                        left,
+                        ctx,
+                    )
                 {
                     return;
                 }
@@ -253,8 +264,12 @@ impl<'a> PeepholeOptimizations {
                 ctx.replace_expression(expr, new_expr);
             }
             Expression::AssignmentExpression(assignment_expr) => {
-                if assignment_expr.operator != AssignmentOperator::Assign
-                    || !Self::can_compress_to_logical_assignment(&assignment_expr.left, left, ctx)
+                if ctx.rows.read(assignment_expr).operator != AssignmentOperator::Assign
+                    || !Self::can_compress_to_logical_assignment(
+                        &ctx.rows.read(assignment_expr).left,
+                        left,
+                        ctx,
+                    )
                 {
                     return;
                 }

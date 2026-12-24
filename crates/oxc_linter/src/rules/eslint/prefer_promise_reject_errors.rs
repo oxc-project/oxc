@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
-use oxc_allocator::ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_ast::{
     AstKind,
     ast::{Argument, CallExpression, Expression, FormalParameters},
@@ -13,7 +13,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    ast_util::{could_be_error, is_method_call, outermost_paren_parent},
+    ast_util::{could_be_error, is_method_call_in, outermost_paren_parent},
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
 };
@@ -99,11 +99,23 @@ impl Rule for PreferPromiseRejectErrors {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::CallExpression(call_expr) => {
-                if !is_method_call(call_expr, Some(&["Promise"]), Some(&["reject"]), None, None) {
+                if !is_method_call_in(
+                    ctx.row_context(),
+                    call_expr,
+                    Some(&["Promise"]),
+                    Some(&["reject"]),
+                    None,
+                    None,
+                ) {
                     return;
                 }
-                if !call_expr.callee.get_member_expr().is_some_and(|member| {
-                    is_global_promise(member.object().get_inner_expression(), ctx)
+                if !call_expr.callee.get_member_expr_in(ctx.row_context()).is_some_and(|member| {
+                    is_global_promise(
+                        member
+                            .object_in(ctx.row_context())
+                            .get_inner_expression_in(ctx.row_context()),
+                        ctx,
+                    )
                 }) {
                     return;
                 }
@@ -115,7 +127,7 @@ impl Rule for PreferPromiseRejectErrors {
                     return;
                 };
 
-                if ident.name != "Promise"
+                if ctx.row_context().read(ident).name != "Promise"
                     || !ctx.is_reference_to_global_variable(ident)
                     || new_expr.arguments.is_empty()
                 {
@@ -159,7 +171,7 @@ fn check_reject_call(call_expr: &CallExpression, ctx: &LintContext, allow_empty_
 
 #[expect(clippy::float_cmp, clippy::cast_precision_loss)]
 fn check_reject_in_function(
-    params: &ArenaBox<'_, FormalParameters<'_>>,
+    params: &ArenaRow<'_, FormalParameters<'_>>,
     ctx: &LintContext,
     allow_empty_reject: bool,
 ) {

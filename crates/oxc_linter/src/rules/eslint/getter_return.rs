@@ -249,10 +249,10 @@ fn is_property_descriptor<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool
     let parent = parent_skipping_parens(node, ctx);
     match parent.kind() {
         AstKind::CallExpression(call) => {
-            is_argument_of_global_method_call(call, descriptor.span, 2, &DESCRIPTOR_METHODS, ctx)
+            is_argument_of_global_method_call(call, *descriptor.span, 2, &DESCRIPTOR_METHODS, ctx)
         }
         AstKind::ObjectProperty(prop)
-            if prop.value.without_parentheses().span() == descriptor.span =>
+            if prop.value.without_parentheses().span() == *descriptor.span =>
         {
             let map = ctx.nodes().parent_node(parent.id());
             let AstKind::ObjectExpression(map_expr) = map.kind() else {
@@ -261,7 +261,7 @@ fn is_property_descriptor<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool
             let AstKind::CallExpression(call) = parent_skipping_parens(map, ctx).kind() else {
                 return false;
             };
-            is_argument_of_global_method_call(call, map_expr.span, 1, &DESCRIPTOR_MAP_METHODS, ctx)
+            is_argument_of_global_method_call(call, *map_expr.span, 1, &DESCRIPTOR_MAP_METHODS, ctx)
         }
         _ => false,
     }
@@ -287,7 +287,7 @@ fn is_argument_of_global_method_call(
         .arguments
         .get(index)
         .and_then(Argument::as_expression)
-        .is_none_or(|arg| arg.without_parentheses().span() != span)
+        .is_none_or(|arg| arg.without_parentheses().span_in(ctx.row_context()) != span)
     {
         return false;
     }
@@ -298,14 +298,16 @@ fn is_argument_of_global_method_call(
     let Some(member) = member else {
         return false;
     };
-    let Expression::Identifier(object) = member.object().without_parentheses() else {
+    let Expression::Identifier(object) = member.object_in(ctx.row_context()).without_parentheses()
+    else {
         return false;
     };
-    let Some(property) = member.static_property_name() else {
+    let Some(property) = member.static_property_name_in(ctx.row_context()) else {
         return false;
     };
-    methods.iter().any(|&(object_name, method)| object.name == object_name && property == method)
-        && ctx.is_reference_to_global_variable(object)
+    methods.iter().any(|&(object_name, method)| {
+        ctx.row_context().read(object).name == object_name && property == method
+    }) && ctx.is_reference_to_global_variable(object)
 }
 
 #[test]

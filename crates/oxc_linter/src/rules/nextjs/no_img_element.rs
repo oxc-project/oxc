@@ -80,7 +80,7 @@ impl Rule for NoImgElement {
             return;
         };
 
-        if jsx_opening_element_name.name != "img" {
+        if ctx.row_context().read(jsx_opening_element_name).name != "img" {
             return;
         }
 

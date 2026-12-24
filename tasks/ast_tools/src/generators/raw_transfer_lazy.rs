@@ -15,7 +15,7 @@ use crate::{
     },
     output::Output,
     schema::{
-        BoxDef, CellDef, Def, EnumDef, FieldDef, MetaType, OptionDef, PointerDef, PrimitiveDef,
+        CellDef, Def, EnumDef, FieldDef, MetaType, OptionDef, PointerDef, PrimitiveDef, RowDef,
         Schema, StructDef, TypeDef, TypeId, VecDef,
         extensions::layout::{GetLayout, GetOffset},
     },
@@ -141,8 +141,8 @@ fn generate(
             TypeDef::Option(option_def) => {
                 generate_option(option_def, &mut state, is_walked, estree_derive_id, schema);
             }
-            TypeDef::Box(box_def) => {
-                generate_box(box_def, &mut state, is_walked, estree_derive_id, schema);
+            TypeDef::Row(row_def) => {
+                generate_box(row_def, &mut state, is_walked, estree_derive_id, schema);
             }
             TypeDef::Vec(vec_def) => {
                 generate_vec(vec_def, &mut state, is_walked, estree_derive_id, schema);
@@ -150,9 +150,28 @@ fn generate(
             TypeDef::Cell(_cell_def) => {
                 // No constructor for `Cell`s - use inner type's constructor
             }
-            TypeDef::Pointer(_pointer_def) => {
-                // No constructor for pointers - use `Box`'s constructor.
-                // TODO: Need to make sure constructor for `Box<T>` is generated.
+            TypeDef::Pointer(pointer_def) => {
+                let inner = pointer_def.inner_type(schema);
+                if !should_skip_innermost_type(inner, estree_derive_id, schema) {
+                    let name = pointer_def.constructor_name(schema);
+                    let target = inner.constructor_name(schema);
+                    write_it!(
+                        state.constructors,
+                        "function {name}(pos, ast) {{
+                        return {target}(ast.buffer.int32[pos >> 2], ast);
+                    }}"
+                    );
+                }
+                if is_walked {
+                    let name = pointer_def.walk_name(schema);
+                    let target = inner.walk_name(schema);
+                    write_it!(
+                        state.walkers,
+                        "function {name}(pos, ast, visitors) {{
+                        return {target}(ast.buffer.int32[pos >> 2], ast, visitors);
+                    }}"
+                    );
+                }
             }
         }
     }
@@ -266,7 +285,7 @@ impl<'s> WalkStatuses<'s> {
             TypeDef::Enum(enum_def) => self.enum_is_walked(enum_def),
             TypeDef::Primitive(_) => false,
             TypeDef::Option(option_def) => self.is_walked(option_def.inner_type(self.schema)),
-            TypeDef::Box(box_def) => self.is_walked(box_def.inner_type(self.schema)),
+            TypeDef::Row(row_def) => self.is_walked(row_def.inner_type(self.schema)),
             TypeDef::Vec(vec_def) => self.is_walked(vec_def.inner_type(self.schema)),
             TypeDef::Cell(cell_def) => self.is_walked(cell_def.inner_type(self.schema)),
             TypeDef::Pointer(pointer_def) => self.is_walked(pointer_def.inner_type(self.schema)),
@@ -514,7 +533,7 @@ impl<'s> CacheKeyOffsets<'s> {
             // Primitives don't contain structs, so all offsets are available
             TypeDef::Primitive(_) => true,
             // `Box`, `Vec`, and pointers store payload in a separate allocation, so all offsets are available
-            TypeDef::Box(_) | TypeDef::Vec(_) | TypeDef::Pointer(_) => true,
+            TypeDef::Row(_) | TypeDef::Vec(_) | TypeDef::Pointer(_) => true,
         }
     }
 }
@@ -594,7 +613,7 @@ impl<'s> LocalCacheTypes<'s> {
             TypeDef::Option(option_def) => {
                 self.needs_cached_prop(option_def.inner_type(self.schema))
             }
-            TypeDef::Box(box_def) => self.needs_cached_prop(box_def.inner_type(self.schema)),
+            TypeDef::Row(row_def) => self.needs_cached_prop(row_def.inner_type(self.schema)),
             TypeDef::Cell(cell_def) => self.needs_cached_prop(cell_def.inner_type(self.schema)),
             TypeDef::Pointer(pointer_def) => {
                 self.needs_cached_prop(pointer_def.inner_type(self.schema))
@@ -675,7 +694,9 @@ fn generate_struct(
         let field_name = get_struct_field_name(field);
 
         // TODO: Don't hard-code this
-        if field.type_id == span_struct_def.id && field_name == "span" {
+        if field.type_def(schema).innermost_type(schema).id() == span_struct_def.id
+            && field_name == "span"
+        {
             for span_field in &span_struct_def.fields {
                 if span_field.name() == "_align" {
                     continue;
@@ -684,7 +705,15 @@ fn generate_struct(
                 let span_field_name = get_struct_field_name(span_field);
                 // `Span`'s `start` and `end` can be loaded as `i32`s
                 let value_construct_fn_name = i32_primitive_def.constructor_name(schema);
-                let pos = internal_pos_offset(field.offset_64() + span_field.offset_64());
+                let pos = if field.type_def(schema).is_row() {
+                    let index = internal_pos_offset(field.offset_64());
+                    format!(
+                        "internal.ast.rowPos(internal.ast.buffer.int32[({index}) >> 2]) + {}",
+                        span_field.offset_64()
+                    )
+                } else {
+                    internal_pos_offset(field.offset_64() + span_field.offset_64()).to_string()
+                };
 
                 #[rustfmt::skip]
                 write_it!(getters, "
@@ -1176,13 +1205,13 @@ fn generate_option(
 
 /// Generate construct and walk functions for a `Box`.
 fn generate_box(
-    box_def: &BoxDef,
+    row_def: &RowDef,
     state: &mut State,
     is_walked: bool,
     estree_derive_id: DeriveId,
     schema: &Schema,
 ) {
-    let inner_type = box_def.inner_type(schema);
+    let inner_type = row_def.inner_type(schema);
     let is_constructed = !should_skip_innermost_type(inner_type, estree_derive_id, schema);
     if !is_constructed && !is_walked {
         return;
@@ -1190,26 +1219,26 @@ fn generate_box(
 
     // Generate construct function
     if is_constructed {
-        let construct_fn_name = box_def.constructor_name(schema);
+        let construct_fn_name = row_def.constructor_name(schema);
         let inner_construct_fn_name = inner_type.constructor_name(schema);
 
         #[rustfmt::skip]
         write_it!(state.constructors, "
             function {construct_fn_name}(pos, ast) {{
-                return {inner_construct_fn_name}(ast.buffer.int32[pos >> 2], ast);
+                return {inner_construct_fn_name}(ast.rowPos(ast.buffer.int32[pos >> 2]), ast);
             }}
         ");
     }
 
     // Generate walk function
     if is_walked {
-        let walk_fn_name = box_def.walk_name(schema);
+        let walk_fn_name = row_def.walk_name(schema);
         let inner_walk_fn_name = inner_type.walk_name(schema);
 
         #[rustfmt::skip]
         write_it!(state.walkers, "
             function {walk_fn_name}(pos, ast, visitors) {{
-                return {inner_walk_fn_name}(ast.buffer.int32[pos >> 2], ast, visitors);
+                return {inner_walk_fn_name}(ast.rowPos(ast.buffer.int32[pos >> 2]), ast, visitors);
             }}
         ");
     }
@@ -1352,7 +1381,7 @@ impl FunctionNames for TypeDef {
             TypeDef::Enum(def) => def.constructor_name(schema),
             TypeDef::Primitive(def) => def.constructor_name(schema),
             TypeDef::Option(def) => def.constructor_name(schema),
-            TypeDef::Box(def) => def.constructor_name(schema),
+            TypeDef::Row(def) => def.constructor_name(schema),
             TypeDef::Vec(def) => def.constructor_name(schema),
             TypeDef::Cell(def) => def.constructor_name(schema),
             TypeDef::Pointer(def) => def.constructor_name(schema),
@@ -1365,7 +1394,7 @@ impl FunctionNames for TypeDef {
             TypeDef::Enum(def) => def.plain_name(schema),
             TypeDef::Primitive(def) => def.plain_name(schema),
             TypeDef::Option(def) => def.plain_name(schema),
-            TypeDef::Box(def) => def.plain_name(schema),
+            TypeDef::Row(def) => def.plain_name(schema),
             TypeDef::Vec(def) => def.plain_name(schema),
             TypeDef::Cell(def) => def.plain_name(schema),
             TypeDef::Pointer(def) => def.plain_name(schema),
@@ -1400,7 +1429,7 @@ macro_rules! impl_deser_name_concat {
 }
 
 impl_deser_name_concat!(OptionDef, "Option");
-impl_deser_name_concat!(BoxDef, "Box");
+impl_deser_name_concat!(RowDef, "Box");
 impl_deser_name_concat!(VecDef, "Vec");
 
 impl FunctionNames for PrimitiveDef {
@@ -1432,9 +1461,9 @@ impl FunctionNames for CellDef {
     }
 }
 
-// Pointers use same construct and walk functions as `Box`, as layout is identical
+// Plain pointers have no row offset. Give them distinct helpers.
 impl FunctionNames for PointerDef {
     fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str> {
-        format_cow!("Box{}", self.inner_type(schema).plain_name(schema))
+        format_cow!("Pointer{}", self.inner_type(schema).plain_name(schema))
     }
 }

@@ -80,7 +80,7 @@ impl Rule for NoCaller {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::StaticMemberExpression(expr) = node.kind()
             && (expr.property.name == "callee" || expr.property.name == "caller")
-            && expr.object.is_specific_id("arguments")
+            && expr.object.is_specific_id_in("arguments", ctx.row_context())
         {
             ctx.diagnostic(no_caller_diagnostic(expr.property.span, &expr.property.name));
         }

@@ -65,12 +65,12 @@ impl Rule for NoUnsafeFunctionType {
         match node.kind() {
             AstKind::TSTypeReference(reference) => {
                 if let TSTypeName::IdentifierReference(ident_ref) = &reference.type_name {
-                    handle_function_type(ident_ref, ctx);
+                    handle_function_type(ctx.row_context().read(ident_ref), ctx);
                 }
             }
             AstKind::TSClassImplements(implements) => {
                 if let TSTypeName::IdentifierReference(ident_ref) = &implements.expression {
-                    handle_function_type(ident_ref, ctx);
+                    handle_function_type(ctx.row_context().read(ident_ref), ctx);
                 }
             }
             AstKind::TSInterfaceHeritage(heritage) => {

@@ -282,7 +282,9 @@ impl FuncNameMatching {
         let Some(function_name) = function_name(function) else { return };
 
         if property_key_is_identifier(&property.key) {
-            let Some(property_name) = property.key.static_name() else { return };
+            let Some(property_name) = property.key.static_name_in(ctx.row_context()) else {
+                return;
+            };
 
             if self.0.1.consider_property_descriptor && property_name == "value" {
                 match property_descriptor_name(node, ctx) {
@@ -327,7 +329,9 @@ impl FuncNameMatching {
         let Some(function_name) = function_expression_name(value) else { return };
 
         if property_key_is_identifier(&property.key) {
-            let Some(property_name) = property.key.static_name() else { return };
+            let Some(property_name) = property.key.static_name_in(ctx.row_context()) else {
+                return;
+            };
 
             self.report_if_should_warn(&property_name, &function_name, true, ctx);
             return;
@@ -395,7 +399,7 @@ fn property_descriptor_name<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> De
             {
                 descriptor_property
                     .key
-                    .static_name()
+                    .static_name_in(ctx.row_context())
                     .map_or(DescriptorName::Unresolved, DescriptorName::Name)
             } else {
                 DescriptorName::NotDescriptor

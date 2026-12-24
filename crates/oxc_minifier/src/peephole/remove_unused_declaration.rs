@@ -203,7 +203,7 @@ impl<'a> PeepholeOptimizations {
         if ctx.options().unused == CompressOptionsUnused::Keep {
             return;
         }
-        let Some(id) = &f.id else { return };
+        let Some(id) = &ctx.rows.read(f).id else { return };
         let symbol_id = id.symbol_id();
         if Self::is_script_root_scope(ctx)
             || (ctx.current_scope_flags().contains_direct_eval()

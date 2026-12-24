@@ -52,11 +52,18 @@ declare_oxc_lint!(
 impl PreferTagOverRole {
     fn check_roles<'a>(role_prop: &JSXAttributeItem<'a>, jsx_name: &str, ctx: &LintContext<'a>) {
         if let JSXAttributeItem::Attribute(attr) = role_prop
-            && let Some(JSXAttributeValue::StringLiteral(role_values)) = &attr.value
+            && let Some(JSXAttributeValue::StringLiteral(role_values)) =
+                &ctx.row_context().read(attr).value
         {
-            let roles = role_values.value.as_str().into_iter().flat_map(str::split_whitespace);
+            let roles = ctx
+                .row_context()
+                .read(role_values)
+                .value
+                .as_str()
+                .into_iter()
+                .flat_map(str::split_whitespace);
             for role in roles {
-                Self::check_role(role, jsx_name, attr.span, ctx);
+                Self::check_role(role, jsx_name, ctx.row_context().read(attr).span, ctx);
             }
         }
     }
@@ -78,7 +85,7 @@ impl Rule for PreferTagOverRole {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::JSXOpeningElement(jsx_el) = node.kind() {
             let name = get_element_type(ctx, jsx_el);
-            if let Some(role_prop) = has_jsx_prop_ignore_case(jsx_el, "role") {
+            if let Some(role_prop) = has_jsx_prop_ignore_case(jsx_el, "role", ctx.row_context()) {
                 Self::check_roles(role_prop, &name, ctx);
             }
         }

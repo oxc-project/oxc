@@ -186,12 +186,14 @@ fn is_nan_identifier<'a>(expr: &'a Expression<'a>, ctx: &LintContext<'a>) -> boo
         return true;
     }
     let member = match expr {
-        Expression::ChainExpression(chain) => chain.expression.as_member_expression(),
+        Expression::ChainExpression(chain) => {
+            ctx.row_context().read(chain).expression.as_member_expression()
+        }
         expr => expr.as_member_expression(),
     };
     member.is_some_and(|member| {
-        member.static_property_name().is_some_and(|name| name == "NaN")
-            && is_global("Number", member.object())
+        member.static_property_name_in(ctx.row_context()).is_some_and(|name| name == "NaN")
+            && is_global("Number", member.object_in(ctx.row_context()))
     })
 }
 

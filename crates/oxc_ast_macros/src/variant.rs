@@ -20,7 +20,7 @@ use crate::ast::EnumVariant;
 /// #[doc = <doc>]
 /// <name>(<inner>) = <discriminant>          // if `!is_boxed`
 /// #[doc = <doc>]
-/// <name>(Box<'a, <inner>>) = <discriminant> // if `is_boxed`
+/// <name>(ArenaRow<'a, <inner>>) = <discriminant> // if `is_boxed`
 /// ```
 ///
 /// where `<inner>` is `<inner_name>` or `<inner_name><'a>` (depending on `inner_has_lifetime`).
@@ -81,12 +81,12 @@ fn named_type(name: &str, has_lifetime: bool, span: Span) -> Type {
     path_type(Ident::new(name, span), arguments)
 }
 
-/// `Box<'a, <inner>>`.
+/// `ArenaRow<'a, <inner>>`.
 fn boxed(inner: Type, span: Span) -> Type {
     let mut args = Punctuated::new();
     args.push(lifetime(span));
     args.push(GenericArgument::Type(inner));
-    path_type(Ident::new("Box", span), angle_bracketed(args))
+    path_type(Ident::new("ArenaRow", span), angle_bracketed(args))
 }
 
 /// `'a` lifetime generic argument.

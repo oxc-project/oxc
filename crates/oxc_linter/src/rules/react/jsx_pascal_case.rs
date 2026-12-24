@@ -127,7 +127,7 @@ impl Rule for JsxPascalCase {
         let mut is_member_expression = false;
 
         let name = match &jsx_elem.name {
-            JSXElementName::IdentifierReference(id) => id.name.as_str(),
+            JSXElementName::IdentifierReference(id) => ctx.row_context().read(id).name.as_str(),
             JSXElementName::NamespacedName(namespaced) => {
                 is_namespaced_name = true;
                 &namespaced.to_string()
@@ -136,7 +136,9 @@ impl Rule for JsxPascalCase {
                 is_member_expression = true;
                 &member_expr.to_string()
             }
-            JSXElementName::Identifier(id) if !id.name.chars().next().unwrap().is_lowercase() => {
+            JSXElementName::Identifier(id)
+                if !ctx.row_context().read(id).name.chars().next().unwrap().is_lowercase() =>
+            {
                 id.name.as_str()
             }
             _ => return,

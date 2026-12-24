@@ -1,6 +1,6 @@
 use std::cell::Cell;
 
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_data_structures::stack::NonEmptyStack;
@@ -138,7 +138,7 @@ impl<'a> TypeScriptEnum {
                 }
             }
             Statement::ExportDeclaration(export_decl) => {
-                let span = export_decl.span;
+                let span = ctx.row_context().read(export_decl).span;
                 if let Declaration::TSEnumDeclaration(decl) = &mut export_decl.declaration
                     && let Some(new_stmt) = Self::transform_ts_enum(decl, Some(span), None, ctx)
                 {
@@ -331,7 +331,7 @@ impl<'a> TypeScriptEnum {
 
     fn transform_ts_enum_members(
         enum_scope_id: ScopeId,
-        members: &mut ArenaVec<'a, TSEnumMember<'a>>,
+        members: &mut ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>,
         param_binding: &BoundIdentifier<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> ArenaVec<'a, Statement<'a>> {
@@ -347,6 +347,7 @@ impl<'a> TypeScriptEnum {
         let mut prev_member_name = None;
 
         for member in members.take_in(ctx) {
+            let member = member.unbox();
             let member_span = member.span;
             let member_name = member.id.static_name();
             let member_symbol_id = member_name

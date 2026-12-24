@@ -146,7 +146,7 @@ impl Rule for DefineEmitsDeclaration {
         // only check call Expression which is `defineEmits`
         if call_expr
             .callee
-            .get_identifier_reference()
+            .get_identifier_reference_in(ctx.row_context())
             .is_none_or(|reference| reference.name != "defineEmits")
         {
             return;

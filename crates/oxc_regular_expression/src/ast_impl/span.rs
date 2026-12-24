@@ -8,19 +8,23 @@ use crate::ast::{CharacterClassContents, Term};
 impl GetSpan for Term<'_> {
     #[inline]
     fn span(&self) -> Span {
+        self.span_in(oxc_allocator::RowContext::default())
+    }
+
+    fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
-            Term::BoundaryAssertion(it) => it.span,
-            Term::LookAroundAssertion(it) => it.span,
-            Term::Quantifier(it) => it.span,
-            Term::Character(it) => it.span,
-            Term::Dot(it) => it.span,
-            Term::CharacterClassEscape(it) => it.span,
-            Term::UnicodePropertyEscape(it) => it.span,
-            Term::CharacterClass(it) => it.span,
-            Term::CapturingGroup(it) => it.span,
-            Term::IgnoreGroup(it) => it.span,
-            Term::IndexedReference(it) => it.span,
-            Term::NamedReference(it) => it.span,
+            Term::BoundaryAssertion(it) => rows.read(it).span,
+            Term::LookAroundAssertion(it) => rows.read(it).span,
+            Term::Quantifier(it) => rows.read(it).span,
+            Term::Character(it) => rows.read(it).span,
+            Term::Dot(it) => rows.read(it).span,
+            Term::CharacterClassEscape(it) => rows.read(it).span,
+            Term::UnicodePropertyEscape(it) => rows.read(it).span,
+            Term::CharacterClass(it) => rows.read(it).span,
+            Term::CapturingGroup(it) => rows.read(it).span,
+            Term::IgnoreGroup(it) => rows.read(it).span,
+            Term::IndexedReference(it) => rows.read(it).span,
+            Term::NamedReference(it) => rows.read(it).span,
         }
     }
 }
@@ -28,13 +32,17 @@ impl GetSpan for Term<'_> {
 impl GetSpan for CharacterClassContents<'_> {
     #[inline]
     fn span(&self) -> Span {
+        self.span_in(oxc_allocator::RowContext::default())
+    }
+
+    fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
-            CharacterClassContents::CharacterClassRange(it) => it.span,
-            CharacterClassContents::CharacterClassEscape(it) => it.span,
-            CharacterClassContents::UnicodePropertyEscape(it) => it.span,
-            CharacterClassContents::Character(it) => it.span,
-            CharacterClassContents::NestedCharacterClass(it) => it.span,
-            CharacterClassContents::ClassStringDisjunction(it) => it.span,
+            CharacterClassContents::CharacterClassRange(it) => rows.read(it).span,
+            CharacterClassContents::CharacterClassEscape(it) => rows.read(it).span,
+            CharacterClassContents::UnicodePropertyEscape(it) => rows.read(it).span,
+            CharacterClassContents::Character(it) => rows.read(it).span,
+            CharacterClassContents::NestedCharacterClass(it) => rows.read(it).span,
+            CharacterClassContents::ClassStringDisjunction(it) => rows.read(it).span,
         }
     }
 }

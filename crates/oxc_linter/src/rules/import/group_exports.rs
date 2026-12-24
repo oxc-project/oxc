@@ -105,14 +105,17 @@ impl Rule for GroupExports {
                         continue;
                     };
                     // e.g "exports.xxx = xxx;" or "module.exports = xxx;"
-                    if member_expr.object().is_specific_id("exports")
+                    if member_expr
+                        .object_in(ctx.row_context())
+                        .is_specific_id_in("exports", ctx.row_context())
                         || check_module_export(member_expr)
                     {
                         commonjs_nodes.push(assignment_expr.span);
                         continue;
                     }
                     // e.g "module.exports.xxx = xxx";
-                    if let Some(obj_expr) = member_expr.object().as_member_expression()
+                    if let Some(obj_expr) =
+                        member_expr.object_in(ctx.row_context()).as_member_expression()
                         && check_module_export(obj_expr)
                     {
                         commonjs_nodes.push(assignment_expr.span);

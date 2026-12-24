@@ -3,7 +3,7 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
-use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule};
+use crate::{AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule};
 
 fn no_magic_array_flat_map_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Magic number for `Array.prototype.flat` depth is not allowed.")
@@ -56,8 +56,14 @@ impl Rule for NoMagicArrayFlatDepth {
             return;
         };
 
-        if !is_method_call(call_expression, None, Some(&["flat"]), Some(1), Some(1))
-            || call_expression.optional
+        if !is_method_call_in(
+            ctx.row_context(),
+            call_expression,
+            None,
+            Some(&["flat"]),
+            Some(1),
+            Some(1),
+        ) || call_expression.optional
         {
             return;
         }

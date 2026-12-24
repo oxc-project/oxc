@@ -185,20 +185,20 @@ impl Schema {
         self.types[type_id].as_option_mut().unwrap()
     }
 
-    /// Get reference to [`BoxDef`] for a [`TypeId`].
+    /// Get reference to [`RowDef`] for a [`TypeId`].
     ///
     /// # Panics
-    /// Panics if type [`TypeId`] refers to is not a `Box`.
-    pub fn box_def(&self, type_id: TypeId) -> &BoxDef {
-        self.types[type_id].as_box().unwrap()
+    /// Panics if type [`TypeId`] refers to is not an `ArenaRow`.
+    pub fn row_def(&self, type_id: TypeId) -> &RowDef {
+        self.types[type_id].as_row().unwrap()
     }
 
-    /// Get mutable reference to [`BoxDef`] for a [`TypeId`].
+    /// Get mutable reference to [`RowDef`] for a [`TypeId`].
     ///
     /// # Panics
-    /// Panics if type [`TypeId`] refers to is not a `Box`.
-    pub fn box_def_mut(&mut self, type_id: TypeId) -> &mut BoxDef {
-        self.types[type_id].as_box_mut().unwrap()
+    /// Panics if type [`TypeId`] refers to is not an `ArenaRow`.
+    pub fn row_def_mut(&mut self, type_id: TypeId) -> &mut RowDef {
+        self.types[type_id].as_row_mut().unwrap()
     }
 
     /// Get reference to [`VecDef`] for a [`TypeId`].

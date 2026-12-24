@@ -82,7 +82,9 @@ impl Rule for NoLoneBlocks {
         if is_lone_blocks {
             for child in &stmt.body {
                 match child.as_declaration() {
-                    Some(Declaration::VariableDeclaration(decl)) if !decl.kind.is_var() => {
+                    Some(Declaration::VariableDeclaration(decl))
+                        if !ctx.row_context().read(decl).kind.is_var() =>
+                    {
                         is_lone_blocks = false;
                     }
                     Some(

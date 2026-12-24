@@ -38,7 +38,7 @@ pub fn prefer_to_be_simply_bool<'a>(
         return;
     };
 
-    if let Expression::BooleanLiteral(arg) = arg_expr.get_inner_expression()
+    if let Expression::BooleanLiteral(arg) = arg_expr.get_inner_expression_in(ctx.row_context())
         && arg.value == value
     {
         let span = Span::new(matcher.span.start, call_expr.span.end);

@@ -261,7 +261,7 @@ fn diagnostic_invalid_function(
     ctx: &LintContext,
 ) {
     let func_name_complete = get_function_name_with_kind(node, parent_node);
-    let report_span = Span::new(func.span.start, func.params.span.start);
+    let report_span = Span::new(func.span.start, ctx.row_context().read(&func.params).span.start);
 
     if let Some(id) = func.id.as_ref() {
         ctx.diagnostic_with_suggestion(
@@ -273,7 +273,9 @@ fn diagnostic_invalid_function(
 
     let replace_span = Span::new(
         func.span.start,
-        func.type_parameters.as_ref().map_or_else(|| func.params.span.start, |tp| tp.span.start),
+        func.type_parameters
+            .as_ref()
+            .map_or_else(|| ctx.row_context().read(&func.params).span.start, |tp| tp.span.start),
     );
 
     let function_name = guess_function_name(ctx, node.id()).map(Cow::into_owned);
@@ -447,7 +449,7 @@ fn guess_function_name<'a>(ctx: &LintContext<'a>, node_id: NodeId) -> Option<Cow
             | AstKind::ObjectMethodProperty(ObjectMethodProperty { key, .. }) => {
                 // Stop here - we found the direct property context
                 return key
-                    .static_name()
+                    .static_name_in(ctx.row_context())
                     .and_then(StaticPropertyName::into_cow_str)
                     .filter(|name| is_valid_identifier_name(name));
             }
@@ -455,7 +457,7 @@ fn guess_function_name<'a>(ctx: &LintContext<'a>, node_id: NodeId) -> Option<Cow
                 // Stop here - we found the direct class property context
                 return prop_def
                     .key
-                    .static_name()
+                    .static_name_in(ctx.row_context())
                     .and_then(StaticPropertyName::into_cow_str)
                     .filter(|name| is_valid_identifier_name(name));
             }

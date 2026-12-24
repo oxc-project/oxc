@@ -65,7 +65,7 @@ impl Rule for PreferRegexpTest {
             return;
         };
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
@@ -79,7 +79,7 @@ impl Rule for PreferRegexpTest {
 
         let (span, is_match) = match member_expr {
             MemberExpression::StaticMemberExpression(v) => {
-                let is_match = match v.property.name.as_str() {
+                let is_match = match ctx.row_context().read(v).property.name.as_str() {
                     "match" => true,
                     "exec" => false,
                     _ => return,
@@ -104,12 +104,15 @@ impl Rule for PreferRegexpTest {
             AstKind::ForStatement(for_stmt) => {
                 let Some(test) = &for_stmt.test else { return };
 
-                if test.get_inner_expression().span() != boolean_node.kind().span() {
+                if test.get_inner_expression_in(ctx.row_context()).span()
+                    != boolean_node.kind().span()
+                {
                     return;
                 }
             }
             AstKind::ConditionalExpression(conditional_expr) => {
-                if conditional_expr.test.get_inner_expression().span() != boolean_node.kind().span()
+                if conditional_expr.test.get_inner_expression_in(ctx.row_context()).span()
+                    != boolean_node.kind().span()
                 {
                     return;
                 }
@@ -134,7 +137,7 @@ impl Rule for PreferRegexpTest {
             _ => return,
         }
 
-        if member_expr.object().is_literal()
+        if member_expr.object_in(ctx.row_context()).is_literal()
             && !matches!(member_expr.object(), Expression::RegExpLiteral(_))
         {
             return;
@@ -160,8 +163,18 @@ impl Rule for PreferRegexpTest {
             let mut fix = fixer.new_fix_with_capacity(3);
 
             fix.push(fixer.replace(span, "test"));
-            fix.push(fixer.replace_with(&call_expr.arguments[0], member_expr.object()));
-            fix.push(fixer.replace_with(member_expr.object(), &call_expr.arguments[0]));
+            fix.push(
+                fixer.replace_with(
+                    &call_expr.arguments[0],
+                    member_expr.object_in(ctx.row_context()),
+                ),
+            );
+            fix.push(
+                fixer.replace_with(
+                    member_expr.object_in(ctx.row_context()),
+                    &call_expr.arguments[0],
+                ),
+            );
 
             fix.with_message("Replace with `RegExp.test()`")
         });
@@ -195,7 +208,7 @@ fn is_known_stateless_regexp<'a>(
             return false;
         }
         let Some(init) = &declaration.init else { return false };
-        expr = init.get_inner_expression();
+        expr = init.get_inner_expression_in(ctx.row_context());
     }
     match expr {
         Expression::RegExpLiteral(literal) => {

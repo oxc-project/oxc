@@ -53,7 +53,7 @@
 
 use std::mem;
 
-use oxc_allocator::{ArenaBox, ArenaStringBuilder, ArenaVec, GetAllocator, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaStringBuilder, ArenaVec, GetAllocator, TakeIn};
 use oxc_ast::{StaticPropertyName, ast::*};
 use oxc_ast_visit::VisitJs;
 use oxc_semantic::{ReferenceFlags, ScopeFlags, ScopeId, SymbolFlags};
@@ -89,14 +89,17 @@ impl<'a> Traverse<'a, TransformState<'a>> for AsyncToGenerator<'a> {
                 Self::transform_await_expression(await_expr, ctx)
             }
             Expression::FunctionExpression(func) => {
-                if func.r#async && !func.generator && !func.is_typescript_syntax() {
+                if ctx.row_context().read(func).r#async
+                    && !func.generator
+                    && !func.is_typescript_syntax()
+                {
                     Some(self.executor.transform_function_expression(func, ctx))
                 } else {
                     None
                 }
             }
             Expression::ArrowFunctionExpression(arrow) => {
-                if arrow.r#async {
+                if ctx.row_context().read(arrow).r#async {
                     Some(self.executor.transform_arrow_function(arrow, ctx))
                 } else {
                     None
@@ -133,7 +136,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for AsyncToGenerator<'a> {
         };
 
         if let Some(function) = function
-            && function.r#async
+            && ctx.row_context().read(function).r#async
             && !function.generator
             && !function.is_typescript_syntax()
         {
@@ -313,7 +316,7 @@ impl<'a> AsyncGeneratorExecutor<'a> {
     ) -> Expression<'a> {
         let span = wrapper_function.span;
         let body = wrapper_function.body.take().unwrap();
-        let params = wrapper_function.params.take_in_box(ctx);
+        let params = wrapper_function.params.take_in_row(ctx);
         let id = wrapper_function.id.take();
         let has_function_id = id.is_some();
 
@@ -416,7 +419,7 @@ impl<'a> AsyncGeneratorExecutor<'a> {
         }
 
         // Construct the IIFE
-        let callee = Expression::FunctionExpression(wrapper_function.take_in_box(ctx));
+        let callee = Expression::FunctionExpression(wrapper_function.take_in_row(ctx));
         Expression::new_call_expression_with_pure(span, callee, None, [], false, true, ctx)
     }
 
@@ -534,9 +537,9 @@ impl<'a> AsyncGeneratorExecutor<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let arrow_span = arrow.span;
-        let body = arrow_function_body_as_function_body_mut(&mut arrow.body, ctx).take_in_box(ctx);
+        let body = arrow_function_body_as_function_body_mut(&mut arrow.body, ctx).take_in_row(ctx);
 
-        let params = arrow.params.take_in_box(ctx);
+        let params = arrow.params.take_in_row(ctx);
         let generator_function_id = arrow.scope_id();
         ctx.scoping_mut().scope_flags_mut(generator_function_id).remove(ScopeFlags::Arrow);
         let function_name = Self::infer_function_name_from_parent_node(ctx);
@@ -701,11 +704,11 @@ impl<'a> AsyncGeneratorExecutor<'a> {
     fn create_function(
         r#type: FunctionType,
         id: Option<BindingIdentifier<'a>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        body: ArenaBox<'a, FunctionBody<'a>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        body: ArenaRow<'a, FunctionBody<'a>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, Function<'a>> {
+    ) -> ArenaRow<'a, Function<'a>> {
         let function = Function::boxed_with_scope_id(
             SPAN,
             r#type,
@@ -769,8 +772,8 @@ impl<'a> AsyncGeneratorExecutor<'a> {
     /// ```
     fn create_async_to_generator_call(
         &self,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        body: ArenaBox<'a, FunctionBody<'a>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        body: ArenaRow<'a, FunctionBody<'a>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
@@ -798,8 +801,8 @@ impl<'a> AsyncGeneratorExecutor<'a> {
     fn create_async_to_generator_declaration(
         &self,
         bound_ident: &BoundIdentifier<'a>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        body: ArenaBox<'a, FunctionBody<'a>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        body: ArenaRow<'a, FunctionBody<'a>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {
@@ -835,8 +838,8 @@ impl<'a> AsyncGeneratorExecutor<'a> {
     fn create_async_to_generator_assignment(
         &self,
         bound: &BoundIdentifier<'a>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        body: ArenaBox<'a, FunctionBody<'a>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        body: ArenaRow<'a, FunctionBody<'a>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {
@@ -860,7 +863,7 @@ impl<'a> AsyncGeneratorExecutor<'a> {
         scope_id: ScopeId,
         caller_name: Option<Ident<'a>>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, FormalParameters<'a>> {
+    ) -> ArenaRow<'a, FormalParameters<'a>> {
         let mut parameters = ArenaVec::with_capacity_in(params.items.len(), ctx);
         for param in &params.items {
             if param.initializer.is_some() {
@@ -885,7 +888,7 @@ impl<'a> AsyncGeneratorExecutor<'a> {
 
     /// Creates an empty [FormalParameters] with [FormalParameterKind::FormalParameter].
     #[inline]
-    fn create_empty_params(ctx: &TraverseCtx<'a>) -> ArenaBox<'a, FormalParameters<'a>> {
+    fn create_empty_params(ctx: &TraverseCtx<'a>) -> ArenaRow<'a, FormalParameters<'a>> {
         FormalParameters::boxed(SPAN, FormalParameterKind::FormalParameter, [], None, ctx)
     }
 

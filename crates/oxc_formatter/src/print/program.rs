@@ -93,7 +93,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatStatementsWithImports<'a, '_>
                 }
             }
 
-            join.entry(statement_span(stmt.as_ref()), &stmt);
+            join.entry(statement_span(stmt.as_ref(), stmt.rows), &stmt);
         }
     }
 }

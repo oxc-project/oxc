@@ -8,7 +8,7 @@ use oxc_semantic::{IsGlobalReference, SymbolId};
 use oxc_span::Span;
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule, utils::BUILT_IN_ERRORS,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule, utils::BUILT_IN_ERRORS,
 };
 
 fn no_useless_error_capture_stack_trace_diagnostic(span: Span) -> OxcDiagnostic {
@@ -71,12 +71,19 @@ impl Rule for NoUselessErrorCaptureStackTrace {
             return;
         };
 
-        if !is_method_call(call_expr, Some(&["Error"]), Some(&["captureStackTrace"]), None, None) {
+        if !is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            Some(&["Error"]),
+            Some(&["captureStackTrace"]),
+            None,
+            None,
+        ) {
             return;
         }
 
         if let Some(member) = call_expr.callee.as_member_expression()
-            && let Expression::Identifier(error_ident) = member.object()
+            && let Expression::Identifier(error_ident) = member.object_in(ctx.row_context())
             && !error_ident.is_global_reference(ctx.scoping())
         {
             return;
@@ -160,7 +167,7 @@ fn is_error_class(class: &Class, ctx: &LintContext) -> bool {
     };
 
     // Check if super_class is one of the built-in error types
-    if let Expression::Identifier(ident) = super_class.get_inner_expression() {
+    if let Expression::Identifier(ident) = super_class.get_inner_expression_in(ctx.row_context()) {
         // Check that the name is a built-in error type
         if !BUILT_IN_ERRORS.contains(&ident.name.as_str()) {
             return false;
@@ -204,8 +211,9 @@ fn is_referencing_class(
         Expression::NewTarget(_) => true,
         _ => {
             if let Some(member) = expr.as_member_expression()
-                && let Expression::ThisExpression(_) = member.object().get_inner_expression()
-                && let Some(prop_name) = member.static_property_name()
+                && let Expression::ThisExpression(_) =
+                    member.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context())
+                && let Some(prop_name) = member.static_property_name_in(ctx.row_context())
                 && prop_name == "constructor"
             {
                 return true;

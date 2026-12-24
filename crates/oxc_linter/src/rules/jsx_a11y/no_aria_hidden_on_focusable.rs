@@ -55,7 +55,8 @@ impl Rule for NoAriaHiddenOnFocusable {
         let AstKind::JSXOpeningElement(jsx_el) = node.kind() else {
             return;
         };
-        if let Some(aria_hidden_prop) = has_jsx_prop_ignore_case(jsx_el, "aria-hidden")
+        if let Some(aria_hidden_prop) =
+            has_jsx_prop_ignore_case(jsx_el, "aria-hidden", ctx.row_context())
             && is_aria_hidden_true(aria_hidden_prop)
             && is_focusable(ctx, jsx_el)
             && let JSXAttributeItem::Attribute(boxed_attr) = aria_hidden_prop
@@ -99,16 +100,17 @@ fn is_aria_hidden_true(attr: &JSXAttributeItem) -> bool {
 fn is_focusable<'a>(ctx: &LintContext<'a>, element: &JSXOpeningElement<'a>) -> bool {
     let tag_name = get_element_type(ctx, element);
 
-    if let Some(JSXAttributeItem::Attribute(attr)) = has_jsx_prop_ignore_case(element, "tabIndex")
+    if let Some(JSXAttributeItem::Attribute(attr)) =
+        has_jsx_prop_ignore_case(element, "tabIndex", ctx.row_context())
         && let Some(attr_value) = &attr.value
     {
         return parse_jsx_value(attr_value).is_ok_and(|num| num >= 0.0);
     }
 
     match tag_name.as_ref() {
-        "a" | "area" => has_jsx_prop_ignore_case(element, "href").is_some(),
+        "a" | "area" => has_jsx_prop_ignore_case(element, "href", ctx.row_context()).is_some(),
         "button" | "input" | "select" | "textarea" => {
-            has_jsx_prop_ignore_case(element, "disabled").is_none()
+            has_jsx_prop_ignore_case(element, "disabled", ctx.row_context()).is_none()
         }
         _ => false,
     }

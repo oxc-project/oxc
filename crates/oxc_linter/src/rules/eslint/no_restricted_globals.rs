@@ -317,7 +317,9 @@ impl NoRestrictedGlobals {
         };
         match parent {
             AstKind::StaticMemberExpression(expression) => {
-                let Some(obj_ident) = expression.object.get_identifier_reference() else {
+                let Some(obj_ident) =
+                    expression.object.get_identifier_reference_in(ctx.row_context())
+                else {
                     return;
                 };
                 // Only when this identifier is the object, not the property.
@@ -334,7 +336,9 @@ impl NoRestrictedGlobals {
                 ));
             }
             AstKind::ComputedMemberExpression(expression) => {
-                let Some(obj_ident) = expression.object.get_identifier_reference() else {
+                let Some(obj_ident) =
+                    expression.object.get_identifier_reference_in(ctx.row_context())
+                else {
                     return;
                 };
                 // Only when this identifier is the object, not the property.

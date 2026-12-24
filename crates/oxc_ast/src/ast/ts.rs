@@ -21,7 +21,9 @@
 
 use std::cell::Cell;
 
-use oxc_allocator::{Box, CloneIn, Dummy, GetAddress, ReplaceWith, TakeIn, UnstableAddress, Vec};
+use oxc_allocator::{
+    ArenaRow, CloneIn, Dummy, GetAddress, ReplaceWith, TakeIn, UnstableAddress, Vec,
+};
 use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, Span};
@@ -56,7 +58,7 @@ pub struct TSThisParameter<'a> {
     #[estree(skip)]
     pub this_span: Span,
     /// Type type the `this` keyword will have in the function
-    pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
 }
 
 /// Enum Declaration
@@ -115,7 +117,7 @@ pub struct TSEnumDeclaration<'a> {
 pub struct TSEnumBody<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub members: Vec<'a, TSEnumMember<'a>>,
+    pub members: Vec<'a, ArenaRow<'a, TSEnumMember<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
 
@@ -169,10 +171,10 @@ pub struct TSEnumMember<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 #[ts]
 pub enum TSEnumMemberName<'a> {
-    Identifier(Box<'a, IdentifierName<'a>>) = 0,
-    String(Box<'a, StringLiteral<'a>>) = 1,
-    ComputedString(Box<'a, StringLiteral<'a>>) = 2,
-    ComputedTemplateString(Box<'a, TemplateLiteral<'a>>) = 3,
+    Identifier(ArenaRow<'a, IdentifierName<'a>>) = 0,
+    String(ArenaRow<'a, StringLiteral<'a>>) = 1,
+    ComputedString(ArenaRow<'a, StringLiteral<'a>>) = 2,
+    ComputedTemplateString(ArenaRow<'a, TemplateLiteral<'a>>) = 3,
 }
 
 /// TypeScript Type Annotation
@@ -232,12 +234,12 @@ pub struct TSLiteralType<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 #[ts]
 pub enum TSLiteral<'a> {
-    BooleanLiteral(Box<'a, BooleanLiteral>) = 0,
-    NumericLiteral(Box<'a, NumericLiteral<'a>>) = 1,
-    BigIntLiteral(Box<'a, BigIntLiteral<'a>>) = 2,
-    StringLiteral(Box<'a, StringLiteral<'a>>) = 3,
-    TemplateLiteral(Box<'a, TemplateLiteral<'a>>) = 4,
-    UnaryExpression(Box<'a, UnaryExpression<'a>>) = 5,
+    BooleanLiteral(ArenaRow<'a, BooleanLiteral>) = 0,
+    NumericLiteral(ArenaRow<'a, NumericLiteral<'a>>) = 1,
+    BigIntLiteral(ArenaRow<'a, BigIntLiteral<'a>>) = 2,
+    StringLiteral(ArenaRow<'a, StringLiteral<'a>>) = 3,
+    TemplateLiteral(ArenaRow<'a, TemplateLiteral<'a>>) = 4,
+    UnaryExpression(ArenaRow<'a, UnaryExpression<'a>>) = 5,
 }
 
 /// TypeScript Type
@@ -258,45 +260,45 @@ pub enum TSLiteral<'a> {
 #[ts]
 pub enum TSType<'a> {
     // Keyword
-    TSAnyKeyword(Box<'a, TSAnyKeyword>) = 0,
-    TSBigIntKeyword(Box<'a, TSBigIntKeyword>) = 1,
-    TSBooleanKeyword(Box<'a, TSBooleanKeyword>) = 2,
-    TSIntrinsicKeyword(Box<'a, TSIntrinsicKeyword>) = 3,
-    TSNeverKeyword(Box<'a, TSNeverKeyword>) = 4,
-    TSNullKeyword(Box<'a, TSNullKeyword>) = 5,
-    TSNumberKeyword(Box<'a, TSNumberKeyword>) = 6,
-    TSObjectKeyword(Box<'a, TSObjectKeyword>) = 7,
-    TSStringKeyword(Box<'a, TSStringKeyword>) = 8,
-    TSSymbolKeyword(Box<'a, TSSymbolKeyword>) = 9,
-    TSUndefinedKeyword(Box<'a, TSUndefinedKeyword>) = 11,
-    TSUnknownKeyword(Box<'a, TSUnknownKeyword>) = 12,
-    TSVoidKeyword(Box<'a, TSVoidKeyword>) = 13,
+    TSAnyKeyword(ArenaRow<'a, TSAnyKeyword>) = 0,
+    TSBigIntKeyword(ArenaRow<'a, TSBigIntKeyword>) = 1,
+    TSBooleanKeyword(ArenaRow<'a, TSBooleanKeyword>) = 2,
+    TSIntrinsicKeyword(ArenaRow<'a, TSIntrinsicKeyword>) = 3,
+    TSNeverKeyword(ArenaRow<'a, TSNeverKeyword>) = 4,
+    TSNullKeyword(ArenaRow<'a, TSNullKeyword>) = 5,
+    TSNumberKeyword(ArenaRow<'a, TSNumberKeyword>) = 6,
+    TSObjectKeyword(ArenaRow<'a, TSObjectKeyword>) = 7,
+    TSStringKeyword(ArenaRow<'a, TSStringKeyword>) = 8,
+    TSSymbolKeyword(ArenaRow<'a, TSSymbolKeyword>) = 9,
+    TSUndefinedKeyword(ArenaRow<'a, TSUndefinedKeyword>) = 11,
+    TSUnknownKeyword(ArenaRow<'a, TSUnknownKeyword>) = 12,
+    TSVoidKeyword(ArenaRow<'a, TSVoidKeyword>) = 13,
     // Compound
-    TSArrayType(Box<'a, TSArrayType<'a>>) = 14,
-    TSConditionalType(Box<'a, TSConditionalType<'a>>) = 15,
-    TSConstructorType(Box<'a, TSConstructorType<'a>>) = 16,
-    TSFunctionType(Box<'a, TSFunctionType<'a>>) = 17,
-    TSImportType(Box<'a, TSImportType<'a>>) = 18,
-    TSIndexedAccessType(Box<'a, TSIndexedAccessType<'a>>) = 19,
-    TSInferType(Box<'a, TSInferType<'a>>) = 20,
-    TSIntersectionType(Box<'a, TSIntersectionType<'a>>) = 21,
-    TSLiteralType(Box<'a, TSLiteralType<'a>>) = 22,
-    TSMappedType(Box<'a, TSMappedType<'a>>) = 23,
-    TSNamedTupleMember(Box<'a, TSNamedTupleMember<'a>>) = 24,
-    TSTemplateLiteralType(Box<'a, TSTemplateLiteralType<'a>>) = 26,
-    TSThisType(Box<'a, TSThisType>) = 10,
-    TSTupleType(Box<'a, TSTupleType<'a>>) = 27,
-    TSTypeLiteral(Box<'a, TSTypeLiteral<'a>>) = 28,
-    TSTypeOperatorType(Box<'a, TSTypeOperator<'a>>) = 29,
-    TSTypePredicate(Box<'a, TSTypePredicate<'a>>) = 30,
-    TSTypeQuery(Box<'a, TSTypeQuery<'a>>) = 31,
-    TSTypeReference(Box<'a, TSTypeReference<'a>>) = 32,
-    TSUnionType(Box<'a, TSUnionType<'a>>) = 33,
-    TSParenthesizedType(Box<'a, TSParenthesizedType<'a>>) = 34,
+    TSArrayType(ArenaRow<'a, TSArrayType<'a>>) = 14,
+    TSConditionalType(ArenaRow<'a, TSConditionalType<'a>>) = 15,
+    TSConstructorType(ArenaRow<'a, TSConstructorType<'a>>) = 16,
+    TSFunctionType(ArenaRow<'a, TSFunctionType<'a>>) = 17,
+    TSImportType(ArenaRow<'a, TSImportType<'a>>) = 18,
+    TSIndexedAccessType(ArenaRow<'a, TSIndexedAccessType<'a>>) = 19,
+    TSInferType(ArenaRow<'a, TSInferType<'a>>) = 20,
+    TSIntersectionType(ArenaRow<'a, TSIntersectionType<'a>>) = 21,
+    TSLiteralType(ArenaRow<'a, TSLiteralType<'a>>) = 22,
+    TSMappedType(ArenaRow<'a, TSMappedType<'a>>) = 23,
+    TSNamedTupleMember(ArenaRow<'a, TSNamedTupleMember<'a>>) = 24,
+    TSTemplateLiteralType(ArenaRow<'a, TSTemplateLiteralType<'a>>) = 26,
+    TSThisType(ArenaRow<'a, TSThisType>) = 10,
+    TSTupleType(ArenaRow<'a, TSTupleType<'a>>) = 27,
+    TSTypeLiteral(ArenaRow<'a, TSTypeLiteral<'a>>) = 28,
+    TSTypeOperatorType(ArenaRow<'a, TSTypeOperator<'a>>) = 29,
+    TSTypePredicate(ArenaRow<'a, TSTypePredicate<'a>>) = 30,
+    TSTypeQuery(ArenaRow<'a, TSTypeQuery<'a>>) = 31,
+    TSTypeReference(ArenaRow<'a, TSTypeReference<'a>>) = 32,
+    TSUnionType(ArenaRow<'a, TSUnionType<'a>>) = 33,
+    TSParenthesizedType(ArenaRow<'a, TSParenthesizedType<'a>>) = 34,
     // JSDoc
-    JSDocNullableType(Box<'a, JSDocNullableType<'a>>) = 35,
-    JSDocNonNullableType(Box<'a, JSDocNonNullableType<'a>>) = 36,
-    JSDocUnknownType(Box<'a, JSDocUnknownType>) = 37,
+    JSDocNullableType(ArenaRow<'a, JSDocNullableType<'a>>) = 35,
+    JSDocNonNullableType(ArenaRow<'a, JSDocNonNullableType<'a>>) = 36,
+    JSDocUnknownType(ArenaRow<'a, JSDocUnknownType>) = 37,
 }
 
 /// TypeScript Conditional Type
@@ -576,8 +578,8 @@ pub struct TSRestType<'a> {
 pub enum TSTupleElement<'a> {
     // Discriminants start at 64, so that `TSTupleElement::is_ts_type` is a single
     // bitwise AND operation on the discriminant (`discriminant & 63 != 0`).
-    TSOptionalType(Box<'a, TSOptionalType<'a>>) = 64,
-    TSRestType(Box<'a, TSRestType<'a>>) = 65,
+    TSOptionalType(ArenaRow<'a, TSOptionalType<'a>>) = 64,
+    TSRestType(ArenaRow<'a, TSRestType<'a>>) = 65,
 
     // `TSType` variants added here by `#[ast]` macro
     INHERIT(TSType<'a>),
@@ -835,7 +837,7 @@ pub struct TSTypeReference<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub type_name: TSTypeName<'a>,
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
 /// TSTypeName:
@@ -848,9 +850,9 @@ pub struct TSTypeReference<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 #[ts]
 pub enum TSTypeName<'a> {
-    IdentifierReference(Box<'a, IdentifierReference<'a>>) = 0,
-    QualifiedName(Box<'a, TSQualifiedName<'a>>) = 1,
-    ThisExpression(Box<'a, ThisExpression>) = 2,
+    IdentifierReference(ArenaRow<'a, IdentifierReference<'a>>) = 0,
+    QualifiedName(ArenaRow<'a, TSQualifiedName<'a>>) = 1,
+    ThisExpression(ArenaRow<'a, ThisExpression>) = 2,
 }
 
 /// TypeScript Qualified Name
@@ -881,7 +883,9 @@ pub struct TSQualifiedName<'a> {
 #[ts]
 pub struct TSTypeParameterInstantiation<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     pub params: Vec<'a, TSType<'a>>,
 }
 
@@ -933,8 +937,10 @@ pub struct TSTypeParameter<'a> {
 #[ts]
 pub struct TSTypeParameterDeclaration<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
-    pub params: Vec<'a, TSTypeParameter<'a>>,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
+    pub params: Vec<'a, ArenaRow<'a, TSTypeParameter<'a>>>,
 }
 
 /// TypeScript Type Alias Declaration Statement
@@ -957,7 +963,7 @@ pub struct TSTypeAliasDeclaration<'a> {
     /// Type alias's identifier, e.g. `Foo` in `type Foo = number`.
     pub id: BindingIdentifier<'a>,
     #[scope(enter_before)]
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
     pub type_annotation: TSType<'a>,
     pub declare: bool,
     pub scope_id: Cell<Option<ScopeId>>,
@@ -994,7 +1000,7 @@ pub struct TSClassImplements<'a> {
     pub span: Span,
     #[estree(via = TSClassImplementsExpression)]
     pub expression: TSTypeName<'a>,
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
 /// TypeScriptInterface Declaration
@@ -1025,10 +1031,10 @@ pub struct TSInterfaceDeclaration<'a> {
     pub id: BindingIdentifier<'a>,
     /// Type parameters that get bound to the interface.
     #[scope(enter_before)]
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
     /// Other interfaces/types this interface extends.
-    pub extends: Vec<'a, TSInterfaceHeritage<'a>>,
-    pub body: Box<'a, TSInterfaceBody<'a>>,
+    pub extends: Vec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>,
+    pub body: ArenaRow<'a, TSInterfaceBody<'a>>,
     /// `true` for `declare interface Foo {}`
     pub declare: bool,
     pub scope_id: Cell<Option<ScopeId>>,
@@ -1076,7 +1082,7 @@ pub struct TSPropertySignature<'a> {
     pub optional: bool,
     pub readonly: bool,
     pub key: PropertyKey<'a>,
-    pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
 }
 
 #[ast(visit)]
@@ -1085,11 +1091,11 @@ pub struct TSPropertySignature<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 #[ts]
 pub enum TSSignature<'a> {
-    TSIndexSignature(Box<'a, TSIndexSignature<'a>>) = 0,
-    TSPropertySignature(Box<'a, TSPropertySignature<'a>>) = 1,
-    TSCallSignatureDeclaration(Box<'a, TSCallSignatureDeclaration<'a>>) = 2,
-    TSConstructSignatureDeclaration(Box<'a, TSConstructSignatureDeclaration<'a>>) = 3,
-    TSMethodSignature(Box<'a, TSMethodSignature<'a>>) = 4,
+    TSIndexSignature(ArenaRow<'a, TSIndexSignature<'a>>) = 0,
+    TSPropertySignature(ArenaRow<'a, TSPropertySignature<'a>>) = 1,
+    TSCallSignatureDeclaration(ArenaRow<'a, TSCallSignatureDeclaration<'a>>) = 2,
+    TSConstructSignatureDeclaration(ArenaRow<'a, TSConstructSignatureDeclaration<'a>>) = 3,
+    TSMethodSignature(ArenaRow<'a, TSMethodSignature<'a>>) = 4,
 }
 
 /// An index signature within a class, type alias, etc.
@@ -1114,7 +1120,7 @@ pub struct TSIndexSignature<'a> {
     pub span: Span,
     #[estree(rename = "parameters", via = TSIndexSignatureParameters)]
     pub parameter: TSIndexSignatureName<'a>,
-    pub type_annotation: Box<'a, TSTypeAnnotation<'a>>,
+    pub type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
     pub readonly: bool,
     pub r#static: bool,
 }
@@ -1128,12 +1134,12 @@ pub struct TSIndexSignature<'a> {
 pub struct TSCallSignatureDeclaration<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
     #[estree(skip)]
-    pub this_param: Option<Box<'a, TSThisParameter<'a>>>,
+    pub this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
     #[estree(via = TSCallSignatureDeclarationParams)]
-    pub params: Box<'a, FormalParameters<'a>>,
-    pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub params: ArenaRow<'a, FormalParameters<'a>>,
+    pub return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
 
@@ -1183,12 +1189,12 @@ pub struct TSMethodSignature<'a> {
     pub optional: bool,
     pub kind: TSMethodSignatureKind,
     #[scope(enter_before)]
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
     #[estree(skip)]
-    pub this_param: Option<Box<'a, TSThisParameter<'a>>>,
+    pub this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
     #[estree(via = TSMethodSignatureParams)]
-    pub params: Box<'a, FormalParameters<'a>>,
-    pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub params: ArenaRow<'a, FormalParameters<'a>>,
+    pub return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
 
@@ -1202,9 +1208,9 @@ pub struct TSMethodSignature<'a> {
 pub struct TSConstructSignatureDeclaration<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
-    pub params: Box<'a, FormalParameters<'a>>,
-    pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+    pub params: ArenaRow<'a, FormalParameters<'a>>,
+    pub return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
 
@@ -1222,7 +1228,7 @@ pub struct TSIndexSignatureName<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub name: Ident<'a>,
-    pub type_annotation: Box<'a, TSTypeAnnotation<'a>>,
+    pub type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
 }
 
 #[ast(visit)]
@@ -1235,7 +1241,7 @@ pub struct TSInterfaceHeritage<'a> {
     pub span: Span,
     #[estree(rename = "expression", via = TSInterfaceHeritageExpression)]
     pub type_name: TSTypeName<'a>,
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
 /// TypeScript Type Predicate
@@ -1275,7 +1281,7 @@ pub struct TSTypePredicate<'a> {
     /// declare function isString(x: any): asserts x is string; // true
     /// ```
     pub asserts: bool,
-    pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
+    pub type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
 }
 
 #[ast(visit)]
@@ -1284,8 +1290,8 @@ pub struct TSTypePredicate<'a> {
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut)]
 #[ts]
 pub enum TSTypePredicateName<'a> {
-    Identifier(Box<'a, IdentifierName<'a>>) = 0,
-    This(Box<'a, TSThisType>) = 1,
+    Identifier(ArenaRow<'a, IdentifierName<'a>>) = 0,
+    This(ArenaRow<'a, TSThisType>) = 1,
 }
 
 /// TypeScript external module declaration.
@@ -1298,7 +1304,7 @@ pub enum TSTypePredicateName<'a> {
 #[ast(visit)]
 #[scope(
     flags = ScopeFlags::TsModuleBlock,
-    strict_if = self.body.as_ref().is_some_and(|body| body.has_use_strict_directive()),
+    strict_if = self.body.as_ref().is_some_and(|body| visitor.row_context().read(body).has_use_strict_directive()),
 )]
 #[derive(Debug)]
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
@@ -1327,9 +1333,9 @@ pub struct TSExternalModuleDeclaration<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub id: StringLiteral<'a>,
-    pub attributes: Option<Box<'a, WithClause<'a>>>,
+    pub attributes: Option<ArenaRow<'a, WithClause<'a>>>,
     #[scope(enter_before)]
-    pub body: Option<Box<'a, TSModuleBlock<'a>>>,
+    pub body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
     pub declare: bool,
     pub scope_id: Cell<Option<ScopeId>>,
 }
@@ -1386,8 +1392,8 @@ pub enum TSNamespaceDeclarationKind {
 #[estree(no_ts_def)]
 #[ts]
 pub enum TSNamespaceDeclarationBody<'a> {
-    TSNamespaceDeclaration(Box<'a, TSNamespaceDeclaration<'a>>) = 0,
-    TSModuleBlock(Box<'a, TSModuleBlock<'a>>) = 1,
+    TSNamespaceDeclaration(ArenaRow<'a, TSNamespaceDeclaration<'a>>) = 0,
+    TSModuleBlock(ArenaRow<'a, TSModuleBlock<'a>>) = 1,
 }
 
 /// TypeScript Global Declaration
@@ -1474,7 +1480,7 @@ pub struct TSInferType<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     /// The type bound when the
-    pub type_parameter: Box<'a, TSTypeParameter<'a>>,
+    pub type_parameter: ArenaRow<'a, TSTypeParameter<'a>>,
 }
 
 /// Type Query
@@ -1495,7 +1501,7 @@ pub struct TSTypeQuery<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub expr_name: TSTypeQueryExprName<'a>,
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
 /// TS Type Query Expr Name
@@ -1510,7 +1516,7 @@ pub struct TSTypeQuery<'a> {
 #[ts]
 pub enum TSTypeQueryExprName<'a> {
     /// `type foo = typeof import('foo')`
-    TSImportType(Box<'a, TSImportType<'a>>) = 3,
+    TSImportType(ArenaRow<'a, TSImportType<'a>>) = 3,
 
     // `TSTypeName` variants added here by `#[ast]` macro
     INHERIT(TSTypeName<'a>),
@@ -1535,9 +1541,9 @@ pub struct TSImportType<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub source: StringLiteral<'a>,
-    pub options: Option<Box<'a, ObjectExpression<'a>>>,
+    pub options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
     pub qualifier: Option<TSImportTypeQualifier<'a>>,
-    pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
+    pub type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
 /// TypeScript Import Type Qualifier
@@ -1554,8 +1560,8 @@ pub struct TSImportType<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 #[ts]
 pub enum TSImportTypeQualifier<'a> {
-    Identifier(Box<'a, IdentifierName<'a>>) = 0,
-    QualifiedName(Box<'a, TSImportTypeQualifiedName<'a>>) = 1,
+    Identifier(ArenaRow<'a, IdentifierName<'a>>) = 0,
+    QualifiedName(ArenaRow<'a, TSImportTypeQualifiedName<'a>>) = 1,
 }
 
 /// TypeScript Import Type Qualified Name
@@ -1597,7 +1603,7 @@ pub struct TSFunctionType<'a> {
     /// type T = <U>(x: U) => U;
     /// //        ^
     /// ```
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
     /// `this` parameter
     ///
     /// ```ts
@@ -1605,16 +1611,16 @@ pub struct TSFunctionType<'a> {
     /// //        ^^^^^^^^^^^^
     /// ```
     #[estree(skip)]
-    pub this_param: Option<Box<'a, TSThisParameter<'a>>>,
+    pub this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
     /// Function parameters. Akin to [`Function::params`].
     #[estree(via = TSFunctionTypeParams)]
-    pub params: Box<'a, FormalParameters<'a>>,
+    pub params: ArenaRow<'a, FormalParameters<'a>>,
     /// Return type of the function.
     /// ```ts
     /// type T = () => void;
     /// //             ^^^^
     /// ```
-    pub return_type: Box<'a, TSTypeAnnotation<'a>>,
+    pub return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
 
     pub scope_id: Cell<Option<ScopeId>>,
 }
@@ -1629,9 +1635,9 @@ pub struct TSConstructorType<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub r#abstract: bool,
-    pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
-    pub params: Box<'a, FormalParameters<'a>>,
-    pub return_type: Box<'a, TSTypeAnnotation<'a>>,
+    pub type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+    pub params: ArenaRow<'a, FormalParameters<'a>>,
+    pub return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
 
@@ -1734,9 +1740,11 @@ pub enum TSMappedTypeModifierOperator {
 #[ts]
 pub struct TSTemplateLiteralType<'a> {
     pub node_id: Cell<NodeId>,
-    pub span: Span,
+    #[content_eq(skip)]
+    #[estree(flatten)]
+    pub span: ArenaRow<'a, Span>,
     /// The string parts of the template literal.
-    pub quasis: Vec<'a, TemplateElement<'a>>,
+    pub quasis: Vec<'a, ArenaRow<'a, TemplateElement<'a>>>,
     /// The interpolated expressions in the template literal.
     pub types: Vec<'a, TSType<'a>>,
 }
@@ -1829,9 +1837,9 @@ pub struct TSImportEqualsDeclaration<'a> {
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 #[ts]
 pub enum TSModuleReference<'a> {
-    ExternalModuleReference(Box<'a, TSExternalModuleReference<'a>>) = 0,
-    IdentifierReference(Box<'a, IdentifierReference<'a>>) = 1,
-    QualifiedName(Box<'a, TSQualifiedName<'a>>) = 2,
+    ExternalModuleReference(ArenaRow<'a, TSExternalModuleReference<'a>>) = 0,
+    IdentifierReference(ArenaRow<'a, IdentifierReference<'a>>) = 1,
+    QualifiedName(ArenaRow<'a, TSQualifiedName<'a>>) = 2,
 }
 
 #[ast(visit)]
@@ -1963,7 +1971,7 @@ pub struct TSInstantiationExpression<'a> {
     /// The type arguments used to instantiate the expression.
     ///
     /// Example: `X` and `Y` in `(foo<X, Y>)()`
-    pub type_arguments: Box<'a, TSTypeParameterInstantiation<'a>>,
+    pub type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
 }
 
 /// See [TypeScript - Type-Only Imports and Exports](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-8.html)

@@ -38,6 +38,54 @@ it("parses", () => {
   expect(declarator.type).toBe("VariableDeclarator");
 });
 
+it("resolves child IDs and detached ranges after a second parse", () => {
+  const source = "enum E { A, B = 2 } switch (x) { case E.B: f('👋'); break; default: [x]; }";
+  const { program } = parseSyncLazy("first.ts", source);
+  // Defer the first access until another buffer has used the arena directory.
+  const other = parseSyncLazy("second.ts", "enum F { C } switch (y) { default: [y]; }");
+  expect(other.program.body[0].body.members[0].id.name).toBe("C");
+  const { members } = program.body[0].body;
+  expect(members[1].id.name).toBe("B");
+  const { cases } = program.body[1];
+  expect(cases[0].test.property.name).toBe("B");
+  const array = cases[1].consequent[0].expression;
+  expect(source.slice(array.start, array.end)).toBe("[x]");
+  expect(cases[1].consequent[0].expression).toBe(array);
+});
+
+it("resolves both TypeScript heritage lists after buffer reuse", () => {
+  const source = "interface I extends A<B>, C {} class D implements I, E<F> {}";
+  const { program } = parseSyncLazy("first.ts", source);
+  parseSyncLazy("second.ts", "interface J extends K {}");
+  const [declaration, klass] = program.body;
+  const [first, second] = declaration.extends;
+  expect(first.expression.name).toBe("A");
+  expect(second.expression.name).toBe("C");
+  const entry = klass.implements[1];
+  expect(entry.expression.name).toBe("E");
+  expect(source.slice(entry.start, entry.end)).toBe("E<F>");
+  expect(klass.implements[1]).toBe(entry);
+});
+
+it("keeps template, attribute and type parameter rows with their original buffer", () => {
+  const source =
+    'import x from "x" with { type: "json" }; type Pair<A, B> = `a${A}b${B}`; f<T>(`👋${x}!`);';
+  const { program } = parseSyncLazy("first.ts", source);
+  parseSyncLazy("other.js", "const x = `other`;");
+  const [decl, alias, stmt] = program.body;
+  expect(decl.attributes.attributes[0].value.value).toBe("json");
+  const params = alias.typeParameters;
+  expect(params.params[1].name.name).toBe("B");
+  expect(source.slice(params.start, params.end)).toBe("<A, B>");
+  expect(alias.typeAnnotation.quasis[1].value.raw).toBe("b");
+  const call = stmt.expression;
+  expect(source.slice(call.typeArguments.start, call.typeArguments.end)).toBe("<T>");
+  const template = call.arguments[0];
+  expect(template.quasis[0].value.cooked).toBe("👋");
+  expect(template.quasis[1].value.raw).toBe("!");
+  expect(source.slice(template.start, template.end)).toBe("`👋${x}!`");
+});
+
 it("returns same node objects and node arrays on each access", () => {
   const data = parseSyncLazy("test.js", "let x = y + z;");
   const { program } = data;

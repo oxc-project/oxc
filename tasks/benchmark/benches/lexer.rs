@@ -169,7 +169,7 @@ impl<'a> Visit<'a> for SourceCleaner<'a> {
     }
 
     fn visit_template_literal(&mut self, lit: &TemplateLiteral<'a>) {
-        let span = lit.span;
+        let span = *lit.span;
         let text = span.shrink(1).source_text(self.source_text);
         let text = convert_to_string(&text.cow_replace('\n', " "));
         self.replace(span, text);
@@ -181,14 +181,14 @@ impl<'a> Visit<'a> for SourceCleaner<'a> {
         // bench-mode lexer can swallow large spans as a single `TemplateHead` when adjacent
         // type templates are separated by other type syntax. Replace with a string just like
         // `visit_template_literal` does.
-        let span = lit.span;
+        let span = *lit.span;
         let text = span.shrink(1).source_text(self.source_text);
         let text = convert_to_string(&text.cow_replace('\n', " "));
         self.replace(span, text);
     }
 
     fn visit_jsx_text(&mut self, jsx_text: &JSXText<'a>) {
-        let span = jsx_text.span;
+        let span = *jsx_text.span;
         let text = span.source_text(self.source_text);
         let text = convert_to_string(&text.cow_replace('\n', " "));
         self.replace(span, text);

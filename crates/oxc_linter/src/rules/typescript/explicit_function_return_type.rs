@@ -190,7 +190,7 @@ impl Rule for ExplicitFunctionReturnType {
                         AstKind::MethodDefinition(def) => {
                             ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
                                 def.span.start,
-                                def.value.params.span.start,
+                                ctx.row_context().read(&def.value.params).span.start,
                             )));
                             return;
                         }
@@ -213,7 +213,7 @@ impl Rule for ExplicitFunctionReturnType {
                         AstKind::ObjectMethodProperty(prop) => {
                             ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
                                 prop.span.start,
-                                func.params.span.start,
+                                ctx.row_context().read(&func.params).span.start,
                             )));
                             return;
                         }
@@ -273,7 +273,7 @@ impl Rule for ExplicitFunctionReturnType {
                         AstKind::PropertyDefinition(def) => {
                             ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
                                 def.span.start,
-                                func.params.span.start,
+                                ctx.row_context().read(&func.params).span.start,
                             )));
 
                             return;
@@ -281,7 +281,7 @@ impl Rule for ExplicitFunctionReturnType {
                         AstKind::ObjectProperty(prop) => {
                             ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
                                 prop.span.start,
-                                func.params.span.start,
+                                ctx.row_context().read(&func.params).span.start,
                             )));
 
                             return;
@@ -297,8 +297,8 @@ impl Rule for ExplicitFunctionReturnType {
                     }
                 }
                 ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
-                    func.params.span.end + 1,
-                    func.params.span.end + 3,
+                    ctx.row_context().read(&func.params).span.end + 1,
+                    ctx.row_context().read(&func.params).span.end + 3,
                 )));
             }
             _ => {}
@@ -633,19 +633,29 @@ fn all_return_statements_are_functions(node: &AstNode) -> bool {
         _ => return false,
     };
 
-    let mut checker = ReturnStatementChecker { has_return: false, all_returns_are_functions: true };
+    let mut checker = ReturnStatementChecker {
+        rows: function_body.row_context(),
+        has_return: false,
+        all_returns_are_functions: true,
+    };
 
     checker.visit_function_body(function_body);
 
     checker.has_return && checker.all_returns_are_functions
 }
 
-struct ReturnStatementChecker {
+struct ReturnStatementChecker<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     has_return: bool,
     all_returns_are_functions: bool,
 }
 
-impl<'a> VisitJs<'a> for ReturnStatementChecker {
+impl<'a> VisitJs<'a> for ReturnStatementChecker<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     fn visit_return_statement(&mut self, return_statement: &ReturnStatement<'a>) {
         self.has_return = true;
         self.all_returns_are_functions &= return_statement

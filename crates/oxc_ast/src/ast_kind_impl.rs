@@ -689,7 +689,7 @@ impl<'a> MemberExpressionKind<'a> {
     /// Returns the object of the member expression, otherwise `None`.
     ///
     /// Example: returns the `obj` in `obj.prop` or `obj["prop"]`.
-    pub fn object(&self) -> &Expression<'a> {
+    pub fn object(&self) -> &'a Expression<'a> {
         match self {
             Self::Computed(member_expr) => &member_expr.object,
             Self::Static(member_expr) => &member_expr.object,
@@ -956,7 +956,7 @@ mod tests {
             let string = Expression::new_string_literal(property_span, value, None, &builder);
             let template = Expression::new_template_literal(
                 property_span,
-                [TemplateElement::new(
+                [TemplateElement::boxed(
                     property_span,
                     TemplateElementValue { raw: "".into(), cooked: Some(value) },
                     true,

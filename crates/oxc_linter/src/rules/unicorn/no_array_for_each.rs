@@ -8,7 +8,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::{is_method_call, leftmost_identifier_reference},
+    ast_util::{is_method_call_in, leftmost_identifier_reference},
     context::LintContext,
     rule::Rule,
     utils::is_import_symbol,
@@ -81,31 +81,32 @@ impl Rule for NoArrayForEach {
             return;
         };
 
-        let Some(member_expr) = (call_expr).callee.get_member_expr() else {
+        let Some(member_expr) = (call_expr).callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
-        let Some((_span, _)) = member_expr.static_property_info() else {
+        let Some((_span, _)) = member_expr.static_property_info_in(ctx.row_context()) else {
             return;
         };
 
-        if is_method_call(call_expr, None, Some(&["forEach"]), None, None)
+        if is_method_call_in(ctx.row_context(), call_expr, None, Some(&["forEach"]), None, None)
             && !member_expr.is_computed()
         {
-            if leftmost_identifier_reference(member_expr.object())
+            if leftmost_identifier_reference(member_expr.object_in(ctx.row_context()))
                 .is_ok_and(|ident| is_import_symbol(ident, "effect", "Effect", ctx))
             {
                 return;
             }
 
-            let object = member_expr.object();
+            let object = member_expr.object_in(ctx.row_context());
 
             match object {
                 Expression::Identifier(ident) if IGNORED_OBJECTS.contains(&ident.name.as_str()) => {
                     return;
                 }
                 match_member_expression!(Expression) => {
-                    if let Some(name) = object.to_member_expression().static_property_name()
+                    if let Some(name) =
+                        object.to_member_expression().static_property_name_in(ctx.row_context())
                         && IGNORED_OBJECTS.iter().any(|object| *object == name)
                     {
                         return;
@@ -114,7 +115,7 @@ impl Rule for NoArrayForEach {
                 _ => {}
             }
 
-            let Some((span, _)) = member_expr.static_property_info() else {
+            let Some((span, _)) = member_expr.static_property_info_in(ctx.row_context()) else {
                 return;
             };
 

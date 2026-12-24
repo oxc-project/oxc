@@ -2,7 +2,7 @@ use lazy_regex::{Regex, RegexBuilder};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use oxc_ast::{AstKind, ast::SwitchCase};
+use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
@@ -138,7 +138,9 @@ impl Rule for DefaultCase {
 
         let cases = &switch.cases;
 
-        if cases.is_empty() || cases.iter().any(SwitchCase::is_default_case) {
+        if cases.is_empty()
+            || cases.iter().any(|case| ctx.row_context().read(case).is_default_case())
+        {
             return;
         }
 
@@ -146,7 +148,12 @@ impl Rule for DefaultCase {
             return;
         };
 
-        if !has_default_comment(ctx, switch.span, last_case.span, self.comment_pattern.as_ref()) {
+        if !has_default_comment(
+            ctx,
+            switch.span,
+            ctx.row_context().read(last_case).span,
+            self.comment_pattern.as_ref(),
+        ) {
             ctx.diagnostic(default_case_diagnostic(switch.span));
         }
     }

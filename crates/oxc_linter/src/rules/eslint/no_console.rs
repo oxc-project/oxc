@@ -110,14 +110,16 @@ impl Rule for NoConsole {
         };
 
         // Not `ctx.is_reference_to_global_variable`: `globals: { console: "off" }` still reports.
-        if ident.name != "console" || !ident.is_global_reference(ctx.scoping()) {
+        if ctx.row_context().read(ident).name != "console"
+            || !ident.is_global_reference(ctx.scoping())
+        {
             return;
         }
 
         let (mem_span, prop_name) = match member_expr {
             MemberExpressionKind::Static(member_expr) => member_expr.static_property_info(),
             MemberExpressionKind::Computed(member_expr) => {
-                match member_expr.static_property_info() {
+                match member_expr.static_property_info_in(ctx.row_context()) {
                     Some(info) => info,
                     None => return,
                 }
@@ -129,7 +131,7 @@ impl Rule for NoConsole {
             return;
         }
 
-        let diagnostic_span = ident.span().merge(mem_span);
+        let diagnostic_span = ident.span_in(ctx.row_context()).merge(mem_span);
 
         ctx.diagnostic_with_suggestion(
             no_console_diagnostic(diagnostic_span, &self.allow),

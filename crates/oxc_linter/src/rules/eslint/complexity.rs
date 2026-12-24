@@ -174,7 +174,7 @@ impl Rule for Complexity {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::Function(func) => {
-                let mut visitor = ComplexityVisitor::new(self.variant);
+                let mut visitor = ComplexityVisitor::new(ctx.row_context(), self.variant);
                 visitor.visit_function(func, ScopeFlags::Function);
                 if visitor.complexity > self.max {
                     let name = {
@@ -190,7 +190,7 @@ impl Rule for Complexity {
                 }
             }
             AstKind::ArrowFunctionExpression(func) => {
-                let mut visitor = ComplexityVisitor::new(self.variant);
+                let mut visitor = ComplexityVisitor::new(ctx.row_context(), self.variant);
                 visitor.visit_arrow_function_expression(func);
                 if visitor.complexity > self.max {
                     let name = {
@@ -206,7 +206,7 @@ impl Rule for Complexity {
                 }
             }
             AstKind::StaticBlock(block) => {
-                let mut visitor = ComplexityVisitor::new(self.variant);
+                let mut visitor = ComplexityVisitor::new(ctx.row_context(), self.variant);
                 visitor.visit_static_block(block);
                 if visitor.complexity > self.max {
                     let name = "class static block";
@@ -219,7 +219,7 @@ impl Rule for Complexity {
                 }
             }
             AstKind::PropertyDefinition(prop_def) => {
-                let mut visitor = ComplexityVisitor::new(self.variant);
+                let mut visitor = ComplexityVisitor::new(ctx.row_context(), self.variant);
                 let Some(expr) = &prop_def.value else {
                     return;
                 };
@@ -239,91 +239,97 @@ impl Rule for Complexity {
     }
 }
 
-struct ComplexityVisitor {
+struct ComplexityVisitor<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     variant: Variant,
     complexity: u32,
     has_entered_complexity_evaluation: bool,
 }
 
-impl ComplexityVisitor {
-    fn new(variant: Variant) -> Self {
-        Self { variant, complexity: 1, has_entered_complexity_evaluation: false }
+impl<'a> ComplexityVisitor<'a> {
+    fn new(rows: oxc_allocator::RowContext<'a>, variant: Variant) -> Self {
+        Self { rows, variant, complexity: 1, has_entered_complexity_evaluation: false }
     }
 }
 
-impl VisitJs<'_> for ComplexityVisitor {
-    fn visit_catch_clause(&mut self, it: &CatchClause<'_>) {
+impl<'a> VisitJs<'a> for ComplexityVisitor<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
+    fn visit_catch_clause(&mut self, it: &CatchClause<'a>) {
         self.complexity += 1;
         walk_js::walk_catch_clause(self, it);
     }
 
-    fn visit_conditional_expression(&mut self, it: &ConditionalExpression<'_>) {
+    fn visit_conditional_expression(&mut self, it: &ConditionalExpression<'a>) {
         self.complexity += 1;
         walk_js::walk_conditional_expression(self, it);
     }
 
-    fn visit_logical_expression(&mut self, it: &LogicalExpression<'_>) {
+    fn visit_logical_expression(&mut self, it: &LogicalExpression<'a>) {
         self.complexity += 1;
         walk_js::walk_logical_expression(self, it);
     }
 
-    fn visit_for_statement(&mut self, it: &ForStatement<'_>) {
+    fn visit_for_statement(&mut self, it: &ForStatement<'a>) {
         self.complexity += 1;
         walk_js::walk_for_statement(self, it);
     }
 
-    fn visit_for_in_statement(&mut self, it: &ForInStatement<'_>) {
+    fn visit_for_in_statement(&mut self, it: &ForInStatement<'a>) {
         self.complexity += 1;
         walk_js::walk_for_in_statement(self, it);
     }
 
-    fn visit_for_of_statement(&mut self, it: &ForOfStatement<'_>) {
+    fn visit_for_of_statement(&mut self, it: &ForOfStatement<'a>) {
         self.complexity += 1;
         walk_js::walk_for_of_statement(self, it);
     }
 
-    fn visit_if_statement(&mut self, it: &IfStatement<'_>) {
+    fn visit_if_statement(&mut self, it: &IfStatement<'a>) {
         self.complexity += 1;
         walk_js::walk_if_statement(self, it);
     }
 
-    fn visit_while_statement(&mut self, it: &WhileStatement<'_>) {
+    fn visit_while_statement(&mut self, it: &WhileStatement<'a>) {
         self.complexity += 1;
         walk_js::walk_while_statement(self, it);
     }
 
-    fn visit_do_while_statement(&mut self, it: &DoWhileStatement<'_>) {
+    fn visit_do_while_statement(&mut self, it: &DoWhileStatement<'a>) {
         self.complexity += 1;
         walk_js::walk_do_while_statement(self, it);
     }
 
-    fn visit_assignment_pattern(&mut self, it: &AssignmentPattern<'_>) {
+    fn visit_assignment_pattern(&mut self, it: &AssignmentPattern<'a>) {
         self.complexity += 1;
         walk_js::walk_assignment_pattern(self, it);
     }
 
-    fn visit_formal_parameter(&mut self, it: &FormalParameter<'_>) {
+    fn visit_formal_parameter(&mut self, it: &FormalParameter<'a>) {
         if it.initializer.is_some() {
             self.complexity += 1;
         }
         walk_js::walk_formal_parameter(self, it);
     }
 
-    fn visit_switch_case(&mut self, it: &SwitchCase<'_>) {
+    fn visit_switch_case(&mut self, it: &SwitchCase<'a>) {
         if self.variant == Variant::Classic && !it.is_default_case() {
             self.complexity += 1;
         }
         walk_js::walk_switch_case(self, it);
     }
 
-    fn visit_switch_statement(&mut self, it: &SwitchStatement<'_>) {
+    fn visit_switch_statement(&mut self, it: &SwitchStatement<'a>) {
         if self.variant == Variant::Modified {
             self.complexity += 1;
         }
         walk_js::walk_switch_statement(self, it);
     }
 
-    fn visit_assignment_expression(&mut self, it: &AssignmentExpression<'_>) {
+    fn visit_assignment_expression(&mut self, it: &AssignmentExpression<'a>) {
         if matches!(
             it.operator,
             AssignmentOperator::LogicalAnd
@@ -335,21 +341,21 @@ impl VisitJs<'_> for ComplexityVisitor {
         walk_js::walk_assignment_expression(self, it);
     }
 
-    fn visit_member_expression(&mut self, it: &MemberExpression<'_>) {
-        if it.optional() {
+    fn visit_member_expression(&mut self, it: &MemberExpression<'a>) {
+        if it.optional_in(self.row_context()) {
             self.complexity += 1;
         }
         walk_js::walk_member_expression(self, it);
     }
 
-    fn visit_call_expression(&mut self, it: &CallExpression<'_>) {
+    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
         if it.optional {
             self.complexity += 1;
         }
         walk_js::walk_call_expression(self, it);
     }
 
-    fn visit_function(&mut self, it: &Function<'_>, flags: oxc_semantic::ScopeFlags) {
+    fn visit_function(&mut self, it: &Function<'a>, flags: oxc_semantic::ScopeFlags) {
         if !self.has_entered_complexity_evaluation {
             self.has_entered_complexity_evaluation = true;
             walk_js::walk_function(self, it, flags);
@@ -357,7 +363,7 @@ impl VisitJs<'_> for ComplexityVisitor {
         // Do not enter function if we already started evaluating complexity
     }
 
-    fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'_>) {
+    fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
         if !self.has_entered_complexity_evaluation {
             self.has_entered_complexity_evaluation = true;
             walk_js::walk_arrow_function_expression(self, it);
@@ -365,7 +371,7 @@ impl VisitJs<'_> for ComplexityVisitor {
         // Do not enter function if we already started evaluating complexity
     }
 
-    fn visit_static_block(&mut self, it: &StaticBlock<'_>) {
+    fn visit_static_block(&mut self, it: &StaticBlock<'a>) {
         if !self.has_entered_complexity_evaluation {
             self.has_entered_complexity_evaluation = true;
             walk_js::walk_static_block(self, it);
@@ -373,7 +379,7 @@ impl VisitJs<'_> for ComplexityVisitor {
         // Do not enter static block if we already started evaluating complexity
     }
 
-    fn visit_property_definition(&mut self, it: &PropertyDefinition<'_>) {
+    fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
         if self.has_entered_complexity_evaluation {
             // Visit all other nodes except for value expression if part of another
             // function / static block's complexity evaluation

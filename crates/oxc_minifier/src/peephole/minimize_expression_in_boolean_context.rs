@@ -15,7 +15,7 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         match expr {
-            Expression::UnaryExpression(u1) if u1.operator.is_not() => {
+            Expression::UnaryExpression(u1) if ctx.rows.read(u1).operator.is_not() => {
                 if Self::try_negate_expression(&mut u1.argument, ctx, true) {
                     Self::minimize_expression_in_boolean_context(&mut u1.argument, ctx);
                     ctx.replace_expression_with(expr, Self::unwrap_unary);
@@ -24,9 +24,9 @@ impl<'a> PeepholeOptimizations {
                 }
             }
             Expression::BinaryExpression(e)
-                if e.operator.is_equality()
-                    && e.right.is_number_0()
-                    && e.left.is_int32_or_uint32(ctx) =>
+                if ctx.rows.read(e).operator.is_equality()
+                    && ctx.rows.read(e).right.is_number_0()
+                    && ctx.rows.read(e).left.is_int32_or_uint32(ctx) =>
             {
                 ctx.replace_expression_with(expr, |e, ctx| {
                     let Expression::BinaryExpression(e) = e else { unreachable!() };
@@ -49,7 +49,9 @@ impl<'a> PeepholeOptimizations {
                 Self::minimize_expression_in_boolean_context(&mut e.right, ctx);
                 // "if (anything && truthyNoSideEffects)" => "if (anything)"
                 // "if (anything || falsyNoSideEffects)" => "if (anything)"
-                if e.right.get_side_free_boolean_value(ctx) == Some(e.operator.is_and()) {
+                if ctx.rows.read(e).right.get_side_free_boolean_value(ctx)
+                    == Some(ctx.rows.read(e).operator.is_and())
+                {
                     ctx.drop_expression(&e.right);
                     ctx.replace_expression_with(expr, |e, _ctx| {
                         let Expression::LogicalExpression(e) = e else { unreachable!() };
@@ -105,7 +107,7 @@ impl<'a> PeepholeOptimizations {
             // init. The existing `if (false)` dead-code pass removes the branch.
             Expression::Identifier(ident) => {
                 let reference_id = ident.reference_id();
-                let span = ident.span;
+                let span = ctx.rows.read(ident).span;
                 if let Some(symbol_id) = ctx.scoping().get_reference(reference_id).symbol_id()
                     && ctx.state.symbols.value(symbol_id).is_some_and(|sv| sv.boolean_falsy)
                 {

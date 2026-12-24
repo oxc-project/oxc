@@ -58,10 +58,12 @@ impl Rule for NoPrototypeBuiltins {
         let AstKind::CallExpression(expr) = node.kind() else {
             return;
         };
-        let Some(member_expr) = expr.callee.get_member_expr() else {
+        let Some(member_expr) = expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
-        let Some(prop_name) = member_expr.static_property_name().and_then(JSStr::as_str) else {
+        let Some(prop_name) =
+            member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
+        else {
             return;
         };
         if DISALLOWED_PROPS.contains(&prop_name) {

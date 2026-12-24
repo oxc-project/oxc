@@ -7,7 +7,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
     utils::is_import_from_module,
 };
 
@@ -64,7 +64,8 @@ impl Rule for NoArrayCallbackReference {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::CallExpression(call_expr) = node.kind() else { return };
 
-        let is_relevant_method = is_method_call(
+        let is_relevant_method = is_method_call_in(
+            ctx.row_context(),
             call_expr,
             None,
             Some(&[
@@ -81,7 +82,8 @@ impl Rule for NoArrayCallbackReference {
             ]),
             Some(1),
             Some(2),
-        ) || is_method_call(
+        ) || is_method_call_in(
+            ctx.row_context(),
             call_expr,
             None,
             Some(&["reduce", "reduceRight"]),
@@ -93,12 +95,12 @@ impl Rule for NoArrayCallbackReference {
             return;
         }
 
-        if let Some(member_expr) = call_expr.callee.get_member_expr() {
+        if let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) {
             if member_expr.is_computed() {
                 return;
             }
 
-            let object = member_expr.object();
+            let object = member_expr.object_in(ctx.row_context());
             if is_ignored_object(object, ctx) {
                 return;
             }
@@ -193,7 +195,7 @@ fn is_allowed_builtin(name: &str) -> bool {
 fn is_ignored_object(expr: &Expression, ctx: &LintContext<'_>) -> bool {
     match expr {
         Expression::Identifier(ident) => {
-            if is_import_from_module(ident, "effect", ctx) {
+            if is_import_from_module(ctx.row_context().read(ident), "effect", ctx) {
                 return true;
             }
             matches!(
@@ -214,7 +216,9 @@ fn is_ignored_object(expr: &Expression, ctx: &LintContext<'_>) -> bool {
         }
         // Check for call expressions like $(this) or jQuery(...)
         Expression::CallExpression(call_expr) => {
-            if let Expression::Identifier(ident) = call_expr.callee.without_parentheses() {
+            if let Expression::Identifier(ident) =
+                ctx.row_context().read(call_expr).callee.without_parentheses()
+            {
                 matches!(ident.name.as_str(), "$" | "jQuery")
             } else {
                 false
@@ -222,9 +226,9 @@ fn is_ignored_object(expr: &Expression, ctx: &LintContext<'_>) -> bool {
         }
         match_member_expression!(Expression) => {
             let member_expr = expr.to_member_expression();
-            if let Expression::Identifier(obj_ident) = member_expr.object()
-                && obj_ident.name == "React"
-                && let Some(prop_name) = member_expr.static_property_name()
+            if let Expression::Identifier(obj_ident) = member_expr.object_in(ctx.row_context())
+                && ctx.row_context().read(obj_ident).name == "React"
+                && let Some(prop_name) = member_expr.static_property_name_in(ctx.row_context())
                 && prop_name == "Children"
             {
                 return true;

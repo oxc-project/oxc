@@ -602,12 +602,48 @@ impl Debug for Span {
 pub trait GetSpan {
     /// Get the [`Span`] for an AST node.
     fn span(&self) -> Span;
+
+    /// Access the range using a borrowed directory for indexed children.
+    #[inline]
+    fn span_in(&self, _rows: oxc_allocator::RowContext<'_>) -> Span {
+        self.span()
+    }
+}
+
+impl<T: GetSpan> GetSpan for oxc_allocator::ArenaRow<'_, T> {
+    #[inline]
+    fn span(&self) -> Span {
+        (**self).span()
+    }
+
+    #[inline]
+    fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
+        rows.read(self).span_in(rows)
+    }
 }
 
 /// Get mutable ref to span for an AST node.
 pub trait GetSpanMut {
     /// Get a mutable reference to an AST node's [`Span`].
     fn span_mut(&mut self) -> &mut Span;
+
+    /// Access the range using a borrowed directory for indexed children.
+    #[inline]
+    fn span_mut_in(&mut self, _rows: oxc_allocator::RowContext<'_>) -> &mut Span {
+        self.span_mut()
+    }
+}
+
+impl<T: GetSpanMut> GetSpanMut for oxc_allocator::ArenaRow<'_, T> {
+    #[inline]
+    fn span_mut(&mut self) -> &mut Span {
+        (**self).span_mut()
+    }
+
+    #[inline]
+    fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
+        rows.write(self).span_mut_in(rows)
+    }
 }
 
 impl GetSpan for Span {

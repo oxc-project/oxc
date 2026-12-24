@@ -174,6 +174,7 @@ pub fn format_to_ir<'a>(
     }
     let mut js_context =
         JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    js_context.rows = program.row_context();
     js_context.set_embedded_in(embedded_in);
     if let Some(preformatted) = preformatted {
         // Its offsets are the code's: the program's less the wrapper's start
@@ -181,7 +182,7 @@ pub fn format_to_ir<'a>(
         js_context.set_host_text(formatter::HostText::new(preformatted, shift));
     }
 
-    let node = AstNode::new(program, AstNodes::Dummy());
+    let node = AstNode::new(program.row_context(), program, AstNodes::Dummy());
     let content =
         print::FormatRoot { program: &node, root, ends_in_line_comment, suffix: host_suffix };
     let (ir, js_context) = formatter::build_ir(
@@ -227,10 +228,11 @@ fn format_program_with_session<'a>(
     program: &'a Program<'a>,
     options: JsFormatOptions,
 ) -> Formatted<'a, JsFormatContext<'a>> {
-    let node = AstNode::new(program, AstNodes::Dummy());
+    let node = AstNode::new(program.row_context(), program, AstNodes::Dummy());
     // The only site that invokes the IR `formatter::format`
-    let context =
+    let mut context =
         JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    context.rows = program.row_context();
     formatter::format(
         context,
         session,

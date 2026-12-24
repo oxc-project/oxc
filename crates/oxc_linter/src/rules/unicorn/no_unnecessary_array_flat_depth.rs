@@ -4,7 +4,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, fixer::RuleFixer, rule::Rule,
+    AstNode, ast_util::is_method_call_in, context::LintContext, fixer::RuleFixer, rule::Rule,
 };
 
 fn no_unnecessary_array_flat_depth_diagnostic(span: Span) -> OxcDiagnostic {
@@ -48,13 +48,21 @@ declare_oxc_lint!(
 impl Rule for NoUnnecessaryArrayFlatDepth {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::CallExpression(call_expr) = node.kind() else { return };
-        if call_expr.optional || !is_method_call(call_expr, None, Some(&["flat"]), Some(1), Some(1))
+        if call_expr.optional
+            || !is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["flat"]),
+                Some(1),
+                Some(1),
+            )
         {
             return;
         }
 
         let Some(arg) = call_expr.arguments[0].as_expression() else { return };
-        let arg = arg.get_inner_expression();
+        let arg = arg.get_inner_expression_in(ctx.row_context());
         if arg.is_number_value(1.0) {
             let diagnostic_span = call_expr
                 .callee

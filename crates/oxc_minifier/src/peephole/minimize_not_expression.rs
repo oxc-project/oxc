@@ -32,8 +32,9 @@ impl<'a> PeepholeOptimizations {
             // `!!true` -> `true`
             // `!!false` -> `false`
             Expression::UnaryExpression(e)
-                if e.operator.is_not()
-                    && (boolean_context || e.argument.value_type(ctx).is_boolean()) =>
+                if ctx.rows.read(e).operator.is_not()
+                    && (boolean_context
+                        || ctx.rows.read(e).argument.value_type(ctx).is_boolean()) =>
             {
                 ctx.replace_expression_with(expr, Self::unwrap_unary);
                 true
@@ -102,7 +103,9 @@ impl<'a> PeepholeOptimizations {
     /// `MaybeSimplifyNot`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L73>
     pub fn minimize_unary(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::UnaryExpression(e) = expr else { return };
-        if e.operator.is_not() && Self::try_negate_expression(&mut e.argument, ctx, false) {
+        if ctx.rows.read(e).operator.is_not()
+            && Self::try_negate_expression(&mut e.argument, ctx, false)
+        {
             ctx.replace_expression_with(expr, Self::unwrap_unary);
         }
     }

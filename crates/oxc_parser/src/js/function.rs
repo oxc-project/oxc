@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 
@@ -28,7 +28,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
     }
 
-    pub(crate) fn parse_function_body(&mut self) -> ArenaBox<'a, FunctionBody<'a>> {
+    pub(crate) fn parse_function_body(&mut self) -> ArenaRow<'a, FunctionBody<'a>> {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
         self.expect(Kind::LCurly);
@@ -59,7 +59,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         func_kind: FunctionKind,
         params_kind: FormalParameterKind,
-    ) -> (Option<ArenaBox<'a, TSThisParameter<'a>>>, ArenaBox<'a, FormalParameters<'a>>) {
+    ) -> (Option<ArenaRow<'a, TSThisParameter<'a>>>, ArenaRow<'a, FormalParameters<'a>>) {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
         self.expect(Kind::LParen);
@@ -109,7 +109,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         func_kind: FunctionKind,
         opening_span: Span,
-    ) -> (ArenaVec<'a, FormalParameter<'a>>, Option<ArenaBox<'a, FormalParameterRest<'a>>>) {
+    ) -> (ArenaVec<'a, FormalParameter<'a>>, Option<ArenaRow<'a, FormalParameterRest<'a>>>) {
         self.parse_formal_parameters_list_after::<false>(
             func_kind,
             opening_span,
@@ -131,9 +131,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         func_kind: FunctionKind,
         opening_span: Span,
         at_parameter_start: bool,
-        rest: Option<ArenaBox<'a, FormalParameterRest<'a>>>,
+        rest: Option<ArenaRow<'a, FormalParameterRest<'a>>>,
         mut parsed: impl FnMut(&mut Self) -> Option<FormalParameter<'a>>,
-    ) -> (ArenaVec<'a, FormalParameter<'a>>, Option<ArenaBox<'a, FormalParameterRest<'a>>>) {
+    ) -> (ArenaVec<'a, FormalParameter<'a>>, Option<ArenaRow<'a, FormalParameterRest<'a>>>) {
         let mut rest = rest;
         let mut first = at_parameter_start;
         let mut has_optional = false;
@@ -253,7 +253,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     pattern.span(),
                 ));
             }
-            Some(ArenaBox::new_in(init, self))
+            Some(ArenaRow::new_in(init, self))
         } else {
             None
         };
@@ -318,7 +318,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     pattern.span(),
                 ));
             }
-            Some(ArenaBox::new_in(init, self))
+            Some(ArenaRow::new_in(init, self))
         } else {
             None
         };
@@ -372,7 +372,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         func_kind: FunctionKind,
         param_kind: FormalParameterKind,
         modifiers: &Modifiers,
-    ) -> ArenaBox<'a, Function<'a>> {
+    ) -> ArenaRow<'a, Function<'a>> {
         let ctx = self.ctx;
         // `new.target` is allowed in a function's parameters and body (but not arrow
         // functions, which are parsed via `parse_function_body` directly). Neither is at
@@ -397,7 +397,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return self.fatal_error(diagnostics::expect_function_body(self.end_span(start)));
         }
         if body.is_none() {
-            self.check_signature_parameters(&params.items);
+            self.check_signature_parameters(&self.row_context().read(&params).items);
         }
         let function_type = match func_kind {
             FunctionKind::Declaration | FunctionKind::DefaultExport => {
@@ -507,7 +507,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         r#async: bool,
         func_kind: FunctionKind,
-    ) -> ArenaBox<'a, Function<'a>> {
+    ) -> ArenaRow<'a, Function<'a>> {
         self.expect(Kind::Function);
         let generator = self.eat(Kind::Star).then_some(self.prev_token_end - 1);
         let id = self.parse_function_id(func_kind, r#async, generator.is_some());
@@ -529,7 +529,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         func_kind: FunctionKind,
         modifiers: &Modifiers,
-    ) -> ArenaBox<'a, Function<'a>> {
+    ) -> ArenaRow<'a, Function<'a>> {
         let r#async = modifiers.contains(ModifierKind::Async);
         self.expect(Kind::Function);
         let generator = self.eat(Kind::Star).then_some(self.prev_token_end - 1);
@@ -568,7 +568,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         r#async: bool,
         generator: Option<u32>,
         func_kind: FunctionKind,
-    ) -> ArenaBox<'a, Function<'a>> {
+    ) -> ArenaRow<'a, Function<'a>> {
         let start = self.cur_start();
         self.parse_function(
             start,

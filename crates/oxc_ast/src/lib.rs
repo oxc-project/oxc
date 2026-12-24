@@ -110,18 +110,18 @@ pub use trivia::{
 fn size_asserts() {
     use crate::ast;
 
-    assert_eq!(size_of::<ast::Statement>(), 16);
-    assert_eq!(size_of::<ast::Expression>(), 16);
-    assert_eq!(size_of::<ast::Declaration>(), 16);
-    assert_eq!(size_of::<ast::BindingPattern>(), 16);
-    assert_eq!(size_of::<ast::ModuleDeclaration>(), 16);
-    assert_eq!(size_of::<ast::ClassElement>(), 16);
-    assert_eq!(size_of::<ast::ExportDefaultDeclarationKind>(), 16);
-    assert_eq!(size_of::<ast::AssignmentTargetPattern>(), 16);
-    assert_eq!(size_of::<ast::AssignmentTargetMaybeDefault>(), 16);
-    assert_eq!(size_of::<ast::AssignmentTargetProperty>(), 16);
-    assert_eq!(size_of::<ast::TSLiteral>(), 16);
-    assert_eq!(size_of::<ast::TSType>(), 16);
+    assert_eq!(size_of::<ast::Statement>(), 8);
+    assert_eq!(size_of::<ast::Expression>(), 8);
+    assert_eq!(size_of::<ast::Declaration>(), 8);
+    assert_eq!(size_of::<ast::BindingPattern>(), 8);
+    assert_eq!(size_of::<ast::ModuleDeclaration>(), 8);
+    assert_eq!(size_of::<ast::ClassElement>(), 8);
+    assert_eq!(size_of::<ast::ExportDefaultDeclarationKind>(), 8);
+    assert_eq!(size_of::<ast::AssignmentTargetPattern>(), 8);
+    assert_eq!(size_of::<ast::AssignmentTargetMaybeDefault>(), 8);
+    assert_eq!(size_of::<ast::AssignmentTargetProperty>(), 8);
+    assert_eq!(size_of::<ast::TSLiteral>(), 8);
+    assert_eq!(size_of::<ast::TSType>(), 8);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 use rustc_hash::FxHashMap;
@@ -352,7 +352,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     /// [Import Attributes](https://tc39.es/proposal-import-attributes)
-    fn parse_import_attributes(&mut self) -> Option<ArenaBox<'a, WithClause<'a>>> {
+    fn parse_import_attributes(&mut self) -> Option<ArenaRow<'a, WithClause<'a>>> {
         let keyword_kind = self.cur_kind();
         let keyword = match keyword_kind {
             Kind::With => WithClauseKeyword::With,
@@ -389,7 +389,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Some(WithClause::boxed(self.end_span(start), keyword, with_entries, self))
     }
 
-    fn parse_import_attribute(&mut self) -> ImportAttribute<'a> {
+    fn parse_import_attribute(&mut self) -> ArenaRow<'a, ImportAttribute<'a>> {
         let start = self.cur_start();
         let key = match self.cur_kind() {
             Kind::Str => ImportAttributeKey::StringLiteral(self.parse_known_literal_string()),
@@ -402,13 +402,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             ));
         }
         let value = self.parse_known_literal_string();
-        ImportAttribute::new(self.end_span(start), key, value, self)
+        ImportAttribute::boxed(self.end_span(start), key, value, self)
     }
 
     pub(crate) fn parse_ts_export_assignment_declaration(
         &mut self,
         start: u32,
-    ) -> ArenaBox<'a, TSExportAssignment<'a>> {
+    ) -> ArenaRow<'a, TSExportAssignment<'a>> {
         debug_assert!(self.at(Kind::Eq));
         self.advance(Kind::Eq);
         let expression = self.parse_assignment_expression_or_higher();
@@ -422,7 +422,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_export_namespace(
         &mut self,
         start: u32,
-    ) -> ArenaBox<'a, TSNamespaceExportDeclaration<'a>> {
+    ) -> ArenaRow<'a, TSNamespaceExportDeclaration<'a>> {
         self.expect(Kind::Namespace);
         let binding = self.parse_binding_identifier();
         let id = IdentifierName::new(binding.span, binding.name, self);
@@ -690,7 +690,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         decorators: ArenaVec<'a, Decorator<'a>>,
-    ) -> ArenaBox<'a, ExportDeclaration<'a>> {
+    ) -> ArenaRow<'a, ExportDeclaration<'a>> {
         let decl_start = self.cur_start();
         let reserved_ctx = self.ctx;
         let modifiers =
@@ -701,7 +701,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.ctx = reserved_ctx;
         let export_decl = ExportDeclaration::boxed(self.end_span(start), declaration, self);
         if self.ctx.has_top_level() {
-            self.module_record_builder.visit_export_declaration(&export_decl);
+            self.module_record_builder
+                .visit_export_declaration(self.row_context().read(&export_decl));
         }
         export_decl
     }
@@ -713,7 +714,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         decorators: ArenaVec<'a, Decorator<'a>>,
-    ) -> ArenaBox<'a, ExportDefaultDeclaration<'a>> {
+    ) -> ArenaRow<'a, ExportDefaultDeclaration<'a>> {
         let default_keyword_span = self.cur_token().span();
         self.advance(Kind::Default);
         let declaration = self.parse_export_default_declaration_kind(decorators);
@@ -839,7 +840,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         export_kind: ImportOrExportKind,
-    ) -> ArenaBox<'a, ExportAllDeclaration<'a>> {
+    ) -> ArenaRow<'a, ExportAllDeclaration<'a>> {
         self.bump_any(); // bump `star`
         let exported = self.eat(Kind::As).then(|| self.parse_module_export_name());
         self.expect(Kind::From);
@@ -1061,7 +1062,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
 #[cfg(test)]
 mod test {
-    use oxc_allocator::{Allocator, ArenaBox};
+    use oxc_allocator::{Allocator, ArenaRow};
     use oxc_ast::ast::{ImportDeclarationSpecifier, ImportOrExportKind, ImportPhase, Statement};
     use oxc_span::{GetSpan, SourceType, Span};
 
@@ -1429,7 +1430,7 @@ mod test {
     fn parse_and_assert_import_declarations(
         src: &str,
         // takes a function which accepts the list of statements
-        f: fn(Vec<&ArenaBox<'_, oxc_ast::ast::ImportDeclaration<'_>>>) -> (),
+        f: fn(Vec<&ArenaRow<'_, oxc_ast::ast::ImportDeclaration<'_>>>) -> (),
     ) {
         let source_type = SourceType::default().with_typescript(true);
         let allocator = Allocator::default();

@@ -12,7 +12,7 @@ use oxc_str::JSStr;
 
 use crate::{
     AstNode,
-    ast_util::{is_method_call, variable_declaration_kind},
+    ast_util::{is_method_call_in, variable_declaration_kind},
     context::LintContext,
     rule::Rule,
 };
@@ -219,7 +219,8 @@ impl Rule for PreferSetHas {
             if member_expr.optional {
                 return true;
             }
-            let is_method = is_method_call(
+            let is_method = is_method_call_in(
+                ctx.row_context(),
                 call_expression,
                 Some(&[ident.name.as_str()]),
                 Some(&["includes"]),

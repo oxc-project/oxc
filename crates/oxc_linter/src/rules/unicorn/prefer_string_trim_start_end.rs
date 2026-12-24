@@ -59,14 +59,14 @@ impl Rule for PreferStringTrimStartEnd {
             return;
         }
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
         let MemberExpression::StaticMemberExpression(member_expr) = member_expr else {
             return;
         };
-        let name = member_expr.property.name.as_str();
+        let name = ctx.row_context().read(member_expr).property.name.as_str();
         let replacement = match name {
             "trimLeft" => "trimStart",
             "trimRight" => "trimEnd",

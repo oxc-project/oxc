@@ -20,6 +20,10 @@ impl GetNodeId for Expression<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for IdentifierName<'_> {
@@ -69,6 +73,10 @@ impl GetNodeId for ArrayExpressionElement<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for Elision {
@@ -90,6 +98,10 @@ impl GetNodeId for ObjectPropertyKind<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for ObjectProperty<'_> {
@@ -110,6 +122,10 @@ impl GetNodeId for PropertyKey<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -138,6 +154,10 @@ impl GetNodeId for MemberExpression<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -202,6 +222,10 @@ impl GetNodeId for Argument<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for UpdateExpression<'_> {
@@ -258,6 +282,10 @@ impl GetNodeId for AssignmentTarget<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for SimpleAssignmentTarget<'_> {
@@ -265,12 +293,20 @@ impl GetNodeId for SimpleAssignmentTarget<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for AssignmentTargetPattern<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -300,12 +336,20 @@ impl GetNodeId for ArrayAssignmentTargetElement<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for AssignmentTargetMaybeDefault<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -320,6 +364,10 @@ impl GetNodeId for AssignmentTargetProperty<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -370,6 +418,10 @@ impl GetNodeId for ChainElement<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for ParenthesizedExpression<'_> {
@@ -383,6 +435,10 @@ impl GetNodeId for Statement<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -411,6 +467,10 @@ impl GetNodeId for Declaration<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -475,6 +535,10 @@ impl GetNodeId for ForStatementInit<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for ForInStatement<'_> {
@@ -488,6 +552,10 @@ impl GetNodeId for ForStatementLeft<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -587,6 +655,10 @@ impl GetNodeId for BindingPattern<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for AssignmentPattern<'_> {
@@ -621,6 +693,10 @@ impl GetNodeId for ArrayPatternElement<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -671,6 +747,10 @@ impl GetNodeId for ArrowFunctionBody<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for ArrowFunctionExpression<'_> {
@@ -705,6 +785,10 @@ impl GetNodeId for ClassElement<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -741,6 +825,10 @@ impl GetNodeId for ModuleDeclaration<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for AccessorProperty<'_> {
@@ -768,6 +856,10 @@ impl GetNodeId for ImportDeclarationSpecifier<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -859,6 +951,10 @@ impl GetNodeId for ExportDefaultDeclarationKind<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -965,6 +1061,10 @@ impl GetNodeId for JSXElementName<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for JSXNamespacedName<'_> {
@@ -986,6 +1086,10 @@ impl GetNodeId for JSXMemberExpressionObject<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for JSXExpressionContainer<'_> {
@@ -1000,6 +1104,10 @@ impl GetNodeId for JSXExpression<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for JSXEmptyExpression {
@@ -1013,6 +1121,10 @@ impl GetNodeId for JSXAttributeItem<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1035,12 +1147,20 @@ impl GetNodeId for JSXAttributeName<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for JSXAttributeValue<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1055,6 +1175,10 @@ impl GetNodeId for JSXChild<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1105,6 +1229,10 @@ impl GetNodeId for TSEnumMemberName<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for TSTypeAnnotation<'_> {
@@ -1126,12 +1254,20 @@ impl GetNodeId for TSLiteral<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for TSType<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1216,6 +1352,10 @@ impl GetNodeId for TSTupleElement<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1329,6 +1469,10 @@ impl GetNodeId for TSTypeName<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for TSQualifiedName<'_> {
@@ -1399,6 +1543,10 @@ impl GetNodeId for TSSignature<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for TSIndexSignature<'_> {
@@ -1455,6 +1603,10 @@ impl GetNodeId for TSTypePredicateName<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for TSExternalModuleDeclaration<'_> {
@@ -1475,6 +1627,10 @@ impl GetNodeId for TSNamespaceDeclarationBody<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1518,6 +1674,10 @@ impl GetNodeId for TSTypeQueryExprName<'_> {
     fn node_id(&self) -> NodeId {
         self.node_id()
     }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
+    }
 }
 
 impl GetNodeId for TSImportType<'_> {
@@ -1531,6 +1691,10 @@ impl GetNodeId for TSImportTypeQualifier<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1601,6 +1765,10 @@ impl GetNodeId for TSModuleReference<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {
         self.node_id()
+    }
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id_cell_in(rows).get()
     }
 }
 

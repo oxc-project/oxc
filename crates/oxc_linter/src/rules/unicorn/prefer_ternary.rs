@@ -152,13 +152,15 @@ fn get_node_body_statement<'a>(statement: &'a Statement<'a>) -> BodyNode<'a> {
 }
 
 fn is_single_line_expression(expression: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
-    let span = expression.get_inner_expression().span();
+    let span = expression.get_inner_expression_in(ctx.row_context()).span();
     !ctx.source_range(span).contains('\n')
 }
 
 fn is_single_line_body(body: &BodyNode<'_>, ctx: &LintContext<'_>) -> bool {
     let span = match body {
-        BodyNode::Expression(expression) => expression.get_inner_expression().span(),
+        BodyNode::Expression(expression) => {
+            expression.get_inner_expression_in(ctx.row_context()).span()
+        }
         BodyNode::Statement(statement) => statement.span(),
     };
     !ctx.source_range(span).contains('\n')
@@ -176,7 +178,7 @@ fn is_else_if_branch(
     parent_if_statement
         .alternate
         .as_ref()
-        .is_some_and(|alternate| alternate.span() == if_statement.span)
+        .is_some_and(|alternate| alternate.span_in(ctx.row_context()) == if_statement.span)
 }
 
 fn is_mergeable<'a>(
@@ -307,8 +309,12 @@ fn is_same_assignment_target<'a>(
         ) {
             return left_name == right_name
                 && is_same_expression(
-                    left_member.object().get_inner_expression(),
-                    right_member.object().get_inner_expression(),
+                    left_member
+                        .object_in(ctx.row_context())
+                        .get_inner_expression_in(ctx.row_context()),
+                    right_member
+                        .object_in(ctx.row_context())
+                        .get_inner_expression_in(ctx.row_context()),
                     ctx,
                 );
         }
@@ -326,7 +332,7 @@ fn member_static_property_name<'a>(
     member: &MemberExpression<'a>,
     ctx: &LintContext<'a>,
 ) -> Option<JSStr<'a>> {
-    if let Some(name) = member.static_property_name() {
+    if let Some(name) = member.static_property_name_in(ctx.row_context()) {
         return Some(name);
     }
 
@@ -334,7 +340,10 @@ fn member_static_property_name<'a>(
         return None;
     };
 
-    static_string_value(computed.expression.get_inner_expression(), ctx.allocator())
+    static_string_value(
+        computed.expression.get_inner_expression_in(ctx.row_context()),
+        ctx.allocator(),
+    )
 }
 
 #[test]

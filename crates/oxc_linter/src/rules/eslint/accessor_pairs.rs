@@ -179,12 +179,12 @@ impl AccessorPairs {
                 continue;
             };
 
-            let kind = prop.kind;
+            let kind = ctx.row_context().read(prop).kind;
             if !kind.is_accessor() {
                 continue;
             }
 
-            if let Some(name) = prop.key.static_name() {
+            if let Some(name) = prop.key.static_name_in(ctx.row_context()) {
                 let info = accessors.entry(name).or_default();
                 if kind == ObjectMethodKind::Get {
                     info.getter = Some(prop.key.span());
@@ -215,21 +215,29 @@ impl AccessorPairs {
                 continue;
             };
 
-            let kind = method.kind;
+            let kind = ctx.row_context().read(method).kind;
             if !kind.is_accessor() {
                 continue;
             }
 
-            let accessors =
-                if method.r#static { &mut static_accessors } else { &mut instance_accessors };
+            let accessors = if ctx.row_context().read(method).r#static {
+                &mut static_accessors
+            } else {
+                &mut instance_accessors
+            };
 
-            let computed =
-                if method.r#static { &mut computed_static } else { &mut computed_instance };
+            let computed = if ctx.row_context().read(method).r#static {
+                &mut computed_static
+            } else {
+                &mut computed_instance
+            };
 
-            if let Some(name) = method.key.static_name() {
+            if let Some(name) = ctx.row_context().read(method).key.static_name_in(ctx.row_context())
+            {
                 let info = accessors.entry(name).or_default();
                 if kind.is_get() {
-                    info.getter = Some(method.key.span());
+                    info.getter =
+                        Some(ctx.row_context().read(method).key.span_in(ctx.row_context()));
                 } else {
                     info.setter = Some(method.key.span());
                 }
@@ -329,7 +337,8 @@ impl AccessorPairs {
                 if let Some(Argument::ObjectExpression(props)) = call.arguments.get(1) {
                     for prop in &props.properties {
                         if let ObjectPropertyKind::ObjectProperty(prop) = prop
-                            && let Expression::ObjectExpression(descriptor) = &prop.value
+                            && let Expression::ObjectExpression(descriptor) =
+                                &ctx.row_context().read(prop).value
                         {
                             self.check_property_descriptor(descriptor, ctx);
                         }
@@ -356,8 +365,8 @@ impl AccessorPairs {
             _ => return None,
         };
 
-        let object_name = match member.object.without_parentheses() {
-            Expression::Identifier(id) => id.name,
+        let object_name = match ctx.row_context().read(member).object.without_parentheses() {
+            Expression::Identifier(id) => ctx.row_context().read(id).name,
             _ => return None,
         };
 
@@ -367,7 +376,7 @@ impl AccessorPairs {
             return None;
         }
 
-        let property_name = &member.property.name;
+        let property_name = &ctx.row_context().read(member).property.name;
 
         match (object_name.as_str(), property_name.as_str()) {
             ("Object" | "Reflect", "defineProperty") => Some(DefinePropertyCallee::DefineProperty),
@@ -383,11 +392,13 @@ impl AccessorPairs {
         let mut set_span = None;
 
         for prop in &descriptor.properties {
-            let Some(key) = prop.key() else {
+            let Some(key) = prop.key_in(ctx.row_context()) else {
                 continue;
             };
 
-            let Some(name) = key.static_name().and_then(StaticPropertyName::into_cow_str) else {
+            let Some(name) =
+                key.static_name_in(ctx.row_context()).and_then(StaticPropertyName::into_cow_str)
+            else {
                 continue;
             };
 
@@ -426,7 +437,7 @@ impl AccessorPairs {
                 continue;
             }
 
-            if let Some(name) = method.key.static_name() {
+            if let Some(name) = method.key.static_name_in(ctx.row_context()) {
                 let info = accessors.entry(name).or_default();
                 if kind == TSMethodSignatureKind::Get {
                     info.getter = Some(method.key.span());
@@ -456,7 +467,7 @@ impl AccessorPairs {
                 continue;
             }
 
-            if let Some(name) = method.key.static_name() {
+            if let Some(name) = method.key.static_name_in(ctx.row_context()) {
                 let info = accessors.entry(name).or_default();
                 if kind == TSMethodSignatureKind::Get {
                     info.getter = Some(method.key.span());

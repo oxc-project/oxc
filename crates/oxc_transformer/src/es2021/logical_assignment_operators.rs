@@ -84,7 +84,10 @@ impl<'a> Traverse<'a, TransformState<'a>> for LogicalAssignmentOperators {
         let Expression::AssignmentExpression(assignment_expr) = expr else { return };
 
         // `&&=` `||=` `??=`
-        let Some(operator) = assignment_expr.operator.to_logical_operator() else { return };
+        let Some(operator) = ctx.row_context().read(assignment_expr).operator.to_logical_operator()
+        else {
+            return;
+        };
 
         if Self::needs_parameter_scope(assignment_expr, ctx) {
             // Parameter initializers run before entering the function body. Give temporaries

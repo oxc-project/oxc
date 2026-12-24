@@ -172,7 +172,7 @@ fn is_var_on_top(node: &AstNode, statements: &[Statement], ctx: &LintContext) ->
         if !is_variable_declaration(&statements[i]) {
             return false;
         }
-        let stmt_span = statements[i].span();
+        let stmt_span = statements[i].span_in(ctx.row_context());
 
         if stmt_span == node_span {
             return true;

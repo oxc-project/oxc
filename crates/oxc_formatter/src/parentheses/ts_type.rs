@@ -81,7 +81,11 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, TSFunctionType<'_>> {
             return true;
         }
 
-        function_like_type_needs_parentheses(self.span(), parent, Some(&self.return_type))
+        function_like_type_needs_parentheses(
+            self.span(),
+            parent,
+            Some(self.rows.read(&self.return_type)),
+        )
     }
 }
 

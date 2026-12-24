@@ -82,7 +82,7 @@ impl Rule for PreferReflectApply {
                 member_expr.object(),
                 Expression::ArrayExpression(_) | Expression::ObjectExpression(_)
             )
-            || member_expr.object().is_literal()
+            || member_expr.object_in(ctx.row_context()).is_literal()
         {
             return;
         }
@@ -97,7 +97,7 @@ impl Rule for PreferReflectApply {
                         ctx,
                         fixer,
                         call_expr.span,
-                        member_expr.object().span(),
+                        member_expr.object_in(ctx.row_context()).span(),
                         call_expr.arguments[0].span(),
                         call_expr.arguments[1].span(),
                     )
@@ -107,17 +107,22 @@ impl Rule for PreferReflectApply {
         }
 
         if is_static_property_name_equal(member_expr, "call") {
-            let Some(member_expr_obj) = member_expr.object().as_member_expression() else {
+            let Some(member_expr_obj) =
+                member_expr.object_in(ctx.row_context()).as_member_expression()
+            else {
                 return;
             };
             if is_static_property_name_equal(member_expr_obj, "apply") {
-                let Some(member_expr_obj_obj) = member_expr_obj.object().as_member_expression()
+                let Some(member_expr_obj_obj) =
+                    member_expr_obj.object_in(ctx.row_context()).as_member_expression()
                 else {
                     return;
                 };
 
                 if is_static_property_name_equal(member_expr_obj_obj, "prototype") {
-                    let Expression::Identifier(iden) = member_expr_obj_obj.object() else {
+                    let Expression::Identifier(iden) =
+                        member_expr_obj_obj.object_in(ctx.row_context())
+                    else {
                         return;
                     };
                     if iden.name == "Function"

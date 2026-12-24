@@ -120,8 +120,12 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
     fn can_flatten(&self, f: &JsFormatter<'_, '_>) -> bool {
         let left = self.left();
         let left_operator = match left.as_ref() {
-            Expression::BinaryExpression(expr) => BinaryLikeOperator::from(expr.operator),
-            Expression::LogicalExpression(expr) => BinaryLikeOperator::from(expr.operator),
+            Expression::BinaryExpression(expr) => {
+                BinaryLikeOperator::from(f.context().rows.read(expr).operator)
+            }
+            Expression::LogicalExpression(expr) => {
+                BinaryLikeOperator::from(f.context().rows.read(expr).operator)
+            }
             _ => return false,
         };
 

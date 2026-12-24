@@ -92,7 +92,7 @@ impl Rule for NoUnnecessaryTypeConstraint {
         };
 
         for param in &decl.params {
-            let Some(ty) = &param.constraint else {
+            let Some(ty) = &ctx.row_context().read(param).constraint else {
                 continue;
             };
 

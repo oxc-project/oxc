@@ -14,7 +14,7 @@ use oxc_syntax::precedence::Precedence;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::is_method_call_in,
     context::LintContext,
     rule::Rule,
     utils::{get_precedence, is_same_expression},
@@ -169,9 +169,10 @@ impl PreferModernDomApis {
         let Expression::StaticMemberExpression(member_expr) = &call_expr.callee else {
             return;
         };
-        let method = member_expr.property.name.as_str();
+        let method = ctx.row_context().read(member_expr).property.name.as_str();
 
-        if is_method_call(
+        if is_method_call_in(
+            ctx.row_context(),
             call_expr,
             None,
             Some(&["replaceChild", "insertBefore"]),
@@ -208,7 +209,8 @@ impl PreferModernDomApis {
             return;
         }
 
-        if is_method_call(
+        if is_method_call_in(
+            ctx.row_context(),
             call_expr,
             None,
             Some(&["insertAdjacentText", "insertAdjacentElement"]),
@@ -685,7 +687,8 @@ fn needs_leading_semicolon_before_while(
         _ => return false,
     };
 
-    let Some(idx) = statements.iter().position(|stmt| stmt.span() == while_span) else {
+    let Some(idx) = crate::ast_util::statement_index(statements, while_span, ctx.row_context())
+    else {
         return false;
     };
 

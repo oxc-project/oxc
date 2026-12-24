@@ -101,12 +101,12 @@ impl Rule for NoStaticElementInteractions {
         // Note: We skip the handler if it exists with a `null` value, e.g. `<div onClick={null} />`.
         let has_handler = match &self.handlers {
             Some(handlers) => handlers.iter().any(|handler| {
-                has_jsx_prop_ignore_case(jsx_el, handler.as_str())
+                has_jsx_prop_ignore_case(jsx_el, handler.as_str(), ctx.row_context())
                     .and_then(get_prop_value)
                     .is_some_and(|value| !is_null_value(value))
             }),
             None => DEFAULT_HANDLERS.iter().any(|handler| {
-                has_jsx_prop_ignore_case(jsx_el, handler)
+                has_jsx_prop_ignore_case(jsx_el, handler, ctx.row_context())
                     .and_then(get_prop_value)
                     .is_some_and(|value| !is_null_value(value))
             }),
@@ -131,7 +131,7 @@ impl Rule for NoStaticElementInteractions {
             return;
         }
 
-        if is_non_interactive_element(&element_type, jsx_el) {
+        if is_non_interactive_element(ctx.row_context(), &element_type, jsx_el) {
             return;
         }
 
@@ -140,7 +140,8 @@ impl Rule for NoStaticElementInteractions {
             return;
         }
 
-        let Some(JSXAttributeItem::Attribute(role_attr)) = has_jsx_prop_ignore_case(jsx_el, "role")
+        let Some(JSXAttributeItem::Attribute(role_attr)) =
+            has_jsx_prop_ignore_case(jsx_el, "role", ctx.row_context())
         else {
             ctx.diagnostic(no_static_element_interactions_diagnostic(jsx_el.name.span()));
             return;

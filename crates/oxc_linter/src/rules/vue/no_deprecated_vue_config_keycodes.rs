@@ -50,7 +50,7 @@ impl Rule for NoDeprecatedVueConfigKeycodes {
             return;
         }
 
-        let middle_expr = outer.object.get_inner_expression();
+        let middle_expr = outer.object.get_inner_expression_in(ctx.row_context());
         let middle = if let Expression::ChainExpression(chain) = middle_expr {
             chain.expression.as_member_expression()
         } else {
@@ -58,11 +58,13 @@ impl Rule for NoDeprecatedVueConfigKeycodes {
         };
         let Some(middle) = middle else { return };
 
-        if middle.static_property_name().is_none_or(|name| name != "config") {
+        if middle.static_property_name_in(ctx.row_context()).is_none_or(|name| name != "config") {
             return;
         }
 
-        let Expression::Identifier(ident) = middle.object().get_inner_expression() else {
+        let Expression::Identifier(ident) =
+            middle.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context())
+        else {
             return;
         };
         if ident.name != "Vue" {

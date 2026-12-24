@@ -63,7 +63,7 @@ impl Rule for ExportsLast {
             let end = body.len() - index;
             for statement in &body[0..end] {
                 if is_exports_declaration(statement) {
-                    ctx.diagnostic(exports_last_diagnostic(statement.span()));
+                    ctx.diagnostic(exports_last_diagnostic(statement.span_in(ctx.row_context())));
                 }
             }
         }

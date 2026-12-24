@@ -11,7 +11,7 @@
 
 use std::{alloc::Layout, mem::MaybeUninit, slice, str};
 
-use oxc_allocator::{Allocator, ArenaBox, GetAllocator};
+use oxc_allocator::{Allocator, ArenaRow, GetAllocator};
 use oxc_span::{SPAN, Span};
 use oxc_str::Str;
 use oxc_syntax::{operator::UnaryOperator, scope::ScopeId};
@@ -99,11 +99,11 @@ impl<'a> Function<'a> {
         r#type: FunctionType,
         span: Span,
         id: Option<BindingIdentifier<'a>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        body: ArenaBox<'a, FunctionBody<'a>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        body: ArenaRow<'a, FunctionBody<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
         Function::boxed_with_scope_id_and_pure_and_pife(
             span,
@@ -148,14 +148,14 @@ impl<'a> Function<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
         Function::boxed_with_scope_id_and_pure_and_pife(
             span,

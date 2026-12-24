@@ -109,7 +109,7 @@ impl Generator for FormatterAstNodesGenerator {
         let output = quote! {
             #![expect(clippy::match_same_arms, clippy::elidable_lifetime_names)]
             ///@@line_break
-            use oxc_allocator::ArenaVec;
+            use oxc_allocator::{ArenaRow, ArenaVec};
             use oxc_ast::ast::*;
             use oxc_formatter_core::Format;
             use oxc_span::GetSpan;
@@ -250,10 +250,10 @@ fn generate_struct_impls(
 
         let field_type_def = field.type_def(schema);
         let is_option = field_type_def.is_option();
-        let (original_field_type, is_box) = if let TypeDef::Box(box_def) =
+        let (original_field_type, is_box) = if let TypeDef::Row(row_def) =
             field_type_def.as_option().map_or(field_type_def, |opt| opt.inner_type(schema))
         {
-            (box_def.inner_type(schema), true)
+            (row_def.inner_type(schema), true)
         } else {
             (field_type_def.as_option().map_or(field_type_def, |opt| opt.inner_type(schema)), false)
         };
@@ -283,7 +283,7 @@ fn generate_struct_impls(
                 }
                 return None;
             }
-            TypeDef::Option(_) | TypeDef::Box(_) | TypeDef::Pointer(_) => {
+            TypeDef::Option(_) | TypeDef::Row(_) | TypeDef::Pointer(_) => {
                 unreachable!("Option/Box/pointer should have been unwrapped");
             }
         };
@@ -315,12 +315,12 @@ fn generate_struct_impls(
             }
         } else {
             let inner_access = if is_box {
-                quote! { inner.as_ref() }
+                quote! { self.rows.read(inner) }
             } else {
                 quote! { inner }
             };
             let field_access = if is_box {
-                quote! { self.inner.#field_name.as_ref() }
+                quote! { self.rows.read(&self.inner.#field_name) }
             } else {
                 quote! { &self.inner.#field_name }
             };
@@ -351,7 +351,6 @@ fn generate_struct_impls(
                                 generate_simple_following_node_start(
                                     next_field,
                                     next_field_type_def,
-                                    schema,
                                 )
                                 .unwrap(),
                             );
@@ -397,6 +396,7 @@ fn generate_struct_impls(
                     self.inner.#field_name.as_ref().map(|inner| AstNode {
                         inner: #inner_access,
                         parent: #parent_expr,
+                        rows: self.rows,
                         following_span_start
                     })
                 }
@@ -406,6 +406,7 @@ fn generate_struct_impls(
                     AstNode {
                         inner: #field_access,
                         parent: #parent_expr,
+                        rows: self.rows,
                         following_span_start
                     }
                 }
@@ -482,23 +483,16 @@ fn generate_next_following_node_start(
     // For non-optional fields, return plain u32 expression
     // For optional/vec fields, return Option<u32> expression
     let following_span_start = match next_field_type_def {
-        TypeDef::Box(_) | TypeDef::Struct(_) | TypeDef::Enum(_) => {
+        TypeDef::Row(_) | TypeDef::Struct(_) | TypeDef::Enum(_) => {
             // Non-optional: returns plain u32
-            quote! { #next_field_accessor.span().start }
+            quote! { #next_field_accessor.span_in(self.rows).start }
         }
-        TypeDef::Option(option_def) => {
-            let inner_type = option_def.inner_type(schema);
-            let inner_type_call = if inner_type.is_box() {
-                quote! { as_deref() }
-            } else {
-                quote! { as_ref() }
-            };
-            // Optional: returns Option<u32>
-            quote! { #next_field_accessor.#inner_type_call.map(|n| n.span().start) }
+        TypeDef::Option(_) => {
+            quote! { #next_field_accessor.as_ref().map(|n| n.span_in(self.rows).start) }
         }
         TypeDef::Vec(_) => {
             // Vec: returns Option<u32>
-            quote! { #next_field_accessor.first().map(|n| n.span().start) }
+            quote! { #next_field_accessor.first().map(|n| n.span_in(self.rows).start) }
         }
         _ => return None,
     };
@@ -511,26 +505,18 @@ fn generate_next_following_node_start(
 fn generate_simple_following_node_start(
     next_field: &FieldDef,
     next_field_type_def: &TypeDef,
-    schema: &Schema,
 ) -> Option<TokenStream> {
     let next_field_ident = next_field.ident();
     let next_field_accessor = quote! { self.inner.#next_field_ident };
 
     // Generate map_or pattern for Optional/Vec fields (returns u32 directly)
     let following_span_start = match next_field_type_def {
-        TypeDef::Option(option_def) => {
-            let inner_type = option_def.inner_type(schema);
-            let inner_type_call = if inner_type.is_box() {
-                quote! { as_deref() }
-            } else {
-                quote! { as_ref() }
-            };
-            // Using map_or: returns u32 directly
-            quote! { #next_field_accessor.#inner_type_call.map_or(0, |n| n.span().start) }
+        TypeDef::Option(_) => {
+            quote! { #next_field_accessor.as_ref().map_or(0, |n| n.span_in(self.rows).start) }
         }
         TypeDef::Vec(_) => {
             // Using map_or: returns u32 directly
-            quote! { #next_field_accessor.first().map_or(0, |n| n.span().start) }
+            quote! { #next_field_accessor.first().map_or(0, |n| n.span_in(self.rows).start) }
         }
         _ => return None,
     };
@@ -580,18 +566,19 @@ fn generate_enum_impls(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
     let variant_match_arms = enum_def.variants.iter().map(|variant| {
         let variant_name = &variant.ident();
         let field_type = variant.field_type(schema).unwrap();
-        let is_box = field_type.is_box();
+        let is_box = field_type.is_row();
         let node_type_ident = field_type
             .maybe_inner_type(schema)
             .map_or_else(|| field_type.ident(), TypeDef::ident);
 
-        let inner_expr = if is_box { quote! { s.as_ref() } } else { quote! { s } };
+        let inner_expr = if is_box { quote! { self.rows.read(s) } } else { quote! { s } };
 
         let implementation = if has_kind(field_type, schema) {
             quote! {
                 AstNodeKind::#node_type_ident(AstNode {
                     inner: #inner_expr,
                     parent,
+                    rows: self.rows,
                     following_span_start,
                 })
             }
@@ -613,6 +600,7 @@ fn generate_enum_impls(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
             it @ #match_ident!(#enum_ident) => AstNode {
                 inner: it.#to_fn_ident(),
                 parent,
+                rows: self.rows,
                 following_span_start,
             }.as_kind(),
         }
@@ -639,7 +627,7 @@ fn generate_enum_impls(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
 fn has_kind(type_def: &TypeDef, schema: &Schema) -> bool {
     match type_def {
         TypeDef::Struct(struct_def) => struct_def.kind.has_kind,
-        TypeDef::Box(box_def) => has_kind(box_def.inner_type(schema), schema),
+        TypeDef::Row(row_def) => has_kind(row_def.inner_type(schema), schema),
         _ => false,
     }
 }

@@ -191,3 +191,152 @@ fn each_parse_starts_a_new_id_sequence() {
     assert_eq!(collect(&first), collect(&second));
     assert_eq!(first.next_node_id.get(), second.next_node_id.get());
 }
+
+#[test]
+fn compact_children_keep_identity_when_reordered_and_cloned() {
+    use oxc_allocator::{ArenaRow, CloneIn, GetAddress};
+    use oxc_ast::ast::{Expression, Statement};
+    use oxc_span::GetSpanMut;
+
+    let arena = Allocator::default();
+    let source = Source::from_str("[a, b], [c, d];", SourceType::mjs(), &arena);
+    let mut parsed = source.parse();
+    assert!(parsed.diagnostics.is_empty());
+    let Statement::ExpressionStatement(stmt) = &mut parsed.program.body[0] else { panic!() };
+    let Expression::SequenceExpression(seq) = &mut stmt.expression else { panic!() };
+    let Expression::ArrayExpression(first) = &seq.expressions[0] else { panic!() };
+    let address = first.address();
+    let id = first.node_id.get();
+    let original_range = *first.span;
+    assert_ne!(ArenaRow::row_id(first).page(), ArenaRow::row_id(&first.span).page());
+
+    seq.expressions.reserve(512);
+    seq.expressions.swap(0, 1);
+    let Expression::ArrayExpression(moved) = &mut seq.expressions[1] else { panic!() };
+    assert_eq!(moved.address(), address);
+    assert_eq!(moved.node_id.get(), id);
+    assert_eq!(moved.span(), original_range);
+
+    let other = Allocator::default();
+    let mut cloned = moved.clone_in(&other);
+    *cloned.span_mut() = Span::new(1, 2);
+    assert_eq!(cloned.span(), Span::new(1, 2));
+    assert_eq!(moved.span(), original_range);
+    assert_ne!(cloned.address(), address);
+    collect(&parsed.program);
+}
+
+#[test]
+fn homogeneous_child_lists_move_only_ids() {
+    use oxc_allocator::GetAddress;
+    use oxc_ast::ast::Statement;
+
+    let arena = Allocator::default();
+    let mut parsed = Source::from_str(
+        "enum E { A, B = 2 } switch (x) { case E.A: break; default: x++; }",
+        SourceType::ts(),
+        &arena,
+    )
+    .parse();
+    assert!(parsed.diagnostics.is_empty());
+    let Statement::TSEnumDeclaration(decl) = &mut parsed.program.body[0] else { panic!() };
+    let members = &mut decl.body.members;
+    assert_eq!(size_of_val(&members[0]), 4);
+    let address = members[0].address();
+    members.reserve(512);
+    members.swap(0, 1);
+    assert_eq!(members[1].address(), address);
+
+    let Statement::SwitchStatement(stmt) = &mut parsed.program.body[1] else { panic!() };
+    assert_eq!(size_of_val(&stmt.cases[0]), 4);
+    let default = stmt.cases.pop().unwrap();
+    let address = default.address();
+    stmt.cases.insert(0, default);
+    assert!(stmt.cases[0].is_default_case());
+    assert_eq!(stmt.cases[0].address(), address);
+    collect(&parsed.program);
+}
+
+#[test]
+fn generated_walkers_resolve_moved_children_with_their_original_owner() {
+    use oxc_allocator::{CloneIn, RowContext};
+    use oxc_ast::ast::{IdentifierReference, Statement};
+    use oxc_ast_visit::VisitMut;
+
+    struct Rename<'a>(RowContext<'a>);
+    impl<'a> VisitMut<'a> for Rename<'a> {
+        fn row_context(&self) -> RowContext<'a> {
+            self.0
+        }
+
+        fn visit_identifier_reference(&mut self, it: &mut IdentifierReference<'a>) {
+            it.name = "updated".into();
+        }
+    }
+
+    let first = Allocator::default();
+    let second = Allocator::default();
+    let destination = Allocator::default();
+    let mut program = Source::from_str("one;", SourceType::mjs(), &first).parse().program;
+    let mut foreign = Source::from_str("two;", SourceType::mjs(), &second).parse().program;
+    program.body.push(foreign.body.pop().unwrap());
+    let cloned = program.clone_in(&destination);
+    Rename(program.row_context()).visit_program(&mut program);
+    let name = |stmt: &Statement<'_>| {
+        let Statement::ExpressionStatement(expr) = stmt else { panic!() };
+        let oxc_ast::ast::Expression::Identifier(id) = &expr.expression else { panic!() };
+        id.name.to_string()
+    };
+    assert_eq!(name(&program.body[0]), "updated");
+    assert_eq!(name(&program.body[1]), "updated");
+    assert_eq!(name(&cloned.body[1]), "two");
+}
+
+#[test]
+fn contextual_spans_follow_moved_and_cloned_nodes() {
+    use oxc_allocator::CloneIn;
+    use oxc_ast::ast::Statement;
+    use oxc_span::{GetSpan, GetSpanMut, Span};
+
+    let origin = Allocator::default();
+    let destination = Allocator::default();
+    let mut program = Source::from_str("[x];", SourceType::mjs(), &origin).parse().program;
+    let cloned = program.clone_in(&destination);
+    let rows = cloned.row_context();
+    let Statement::ExpressionStatement(stmt) = &mut program.body[0] else { panic!() };
+    let expression = &mut rows.write(stmt).expression;
+    assert_eq!(expression.span_in(rows), Span::new(0, 3));
+    *expression.span_mut_in(rows) = Span::new(1, 2);
+    assert_eq!(expression.span(), Span::new(1, 2));
+    let Statement::ExpressionStatement(stmt) = &cloned.body[0] else { panic!() };
+    assert_eq!(rows.read(stmt).expression.span_in(rows), Span::new(0, 3));
+}
+
+#[test]
+fn heritage_lists_keep_row_identity_during_reorder_and_clone_independently() {
+    use oxc_allocator::{CloneIn, GetAddress};
+    use oxc_ast::ast::Statement;
+
+    let arena = Allocator::default();
+    let destination = Allocator::default();
+    let source = "interface I extends A<B>, C {} class D implements I, E<F> {}";
+    let mut parsed = Source::from_str(source, SourceType::ts(), &arena).parse();
+    assert!(parsed.diagnostics.is_empty());
+    let cloned = parsed.program.clone_in(&destination);
+    let [Statement::TSInterfaceDeclaration(interface), Statement::ClassDeclaration(class)] =
+        &mut parsed.program.body[..]
+    else {
+        panic!()
+    };
+    assert_eq!(size_of_val(&interface.extends[0]), 4);
+    assert_eq!(size_of_val(&class.implements[0]), 4);
+    let original = interface.extends[0].address();
+    interface.extends.swap(0, 1);
+    class.implements.swap(0, 1);
+    assert_eq!(interface.extends[1].address(), original);
+    assert_eq!(class.implements[0].span.source_text(source), "E<F>");
+    let Statement::TSInterfaceDeclaration(copy) = &cloned.body[0] else { panic!() };
+    assert_ne!(copy.extends[0].address(), original);
+    assert_eq!(copy.extends[0].span.source_text(source), "A<B>");
+    collect(&parsed.program);
+}

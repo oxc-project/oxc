@@ -112,12 +112,14 @@ impl Rule for SwitchCaseBraces {
         }
 
         for case in &switch.cases {
-            if case.consequent.is_empty() {
+            if ctx.row_context().read(case).consequent.is_empty() {
                 continue;
             }
-            let missing_braces = match &case.consequent[0] {
-                Statement::BlockStatement(block_stmt) if case.consequent.len() == 1 => {
-                    if block_stmt.body.is_empty() {
+            let missing_braces = match &ctx.row_context().read(case).consequent[0] {
+                Statement::BlockStatement(block_stmt)
+                    if ctx.row_context().read(case).consequent.len() == 1 =>
+                {
+                    if ctx.row_context().read(block_stmt).body.is_empty() {
                         ctx.diagnostic_with_fix(
                             switch_case_braces_diagnostic_empty_clause(block_stmt.span),
                             |fixer| fixer.delete_range(block_stmt.span),
@@ -150,11 +152,19 @@ impl Rule for SwitchCaseBraces {
             };
 
             if *self.0 == SwitchCaseBracesConfig::Always && missing_braces {
-                let test_end = case.test.as_ref().map_or(case.span.start, |t| t.span().end);
-                let colon_offset =
-                    ctx.find_next_token_within(test_end, case.span.end, ":").unwrap();
+                let test_end = ctx
+                    .row_context()
+                    .read(case)
+                    .test
+                    .as_ref()
+                    .map_or(ctx.row_context().read(case).span.start, |t| {
+                        t.span_in(ctx.row_context()).end
+                    });
+                let colon_offset = ctx
+                    .find_next_token_within(test_end, ctx.row_context().read(case).span.end, ":")
+                    .unwrap();
                 let colon_pos = test_end + colon_offset;
-                let span = Span::new(case.span.start, colon_pos + 1);
+                let span = Span::new(ctx.row_context().read(case).span.start, colon_pos + 1);
 
                 ctx.diagnostic_with_fix(
                     switch_case_braces_diagnostic_missing_braces(span),
@@ -165,7 +175,10 @@ impl Rule for SwitchCaseBraces {
                         fix.push(fixer.insert_text_after_range(span, " {"));
 
                         // Indent the closing case bracket, if needed
-                        let code = match get_preceding_indent_str(fixer.source_text(), case.span) {
+                        let code = match get_preceding_indent_str(
+                            fixer.source_text(),
+                            ctx.row_context().read(case).span,
+                        ) {
                             Some(indent) => {
                                 let mut code = String::with_capacity(2 + indent.len());
                                 code.push('\n');
@@ -176,7 +189,9 @@ impl Rule for SwitchCaseBraces {
                             None => String::from('}'),
                         };
 
-                        fix.push(fixer.insert_text_after_range(case.span, code));
+                        fix.push(
+                            fixer.insert_text_after_range(ctx.row_context().read(case).span, code),
+                        );
                         fix.with_message("Add Braces for case clause.")
                     },
                 );

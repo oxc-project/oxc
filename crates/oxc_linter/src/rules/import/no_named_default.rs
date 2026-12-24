@@ -54,7 +54,9 @@ impl Rule for NoNamedDefault {
                 let ImportDeclarationSpecifier::ImportSpecifier(specifier) = specifier else {
                     continue;
                 };
-                if specifier.import_kind.is_value() && specifier.imported.name() == "default" {
+                if ctx.row_context().read(specifier).import_kind.is_value()
+                    && ctx.row_context().read(specifier).imported.name() == "default"
+                {
                     ctx.diagnostic(no_named_default_diagnostic(specifier.imported.span()));
                 }
             }

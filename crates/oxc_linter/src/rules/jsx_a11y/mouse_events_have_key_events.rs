@@ -100,12 +100,14 @@ impl Rule for MouseEventsHaveKeyEvents {
         }
 
         for handler in &self.0.hover_in_handlers {
-            if let Some(jsx_attr) = has_jsx_prop_ignore_case(jsx_opening_el, handler) {
+            if let Some(jsx_attr) =
+                has_jsx_prop_ignore_case(jsx_opening_el, handler, ctx.row_context())
+            {
                 if !has_handler_value(jsx_attr) {
                     continue;
                 }
 
-                if !has_jsx_prop_ignore_case(jsx_opening_el, "onFocus")
+                if !has_jsx_prop_ignore_case(jsx_opening_el, "onFocus", ctx.row_context())
                     .is_some_and(has_handler_value)
                 {
                     ctx.diagnostic(miss_on_focus(jsx_attr.span(), handler));
@@ -116,12 +118,14 @@ impl Rule for MouseEventsHaveKeyEvents {
         }
 
         for handler in &self.0.hover_out_handlers {
-            if let Some(jsx_attr) = has_jsx_prop_ignore_case(jsx_opening_el, handler) {
+            if let Some(jsx_attr) =
+                has_jsx_prop_ignore_case(jsx_opening_el, handler, ctx.row_context())
+            {
                 if !has_handler_value(jsx_attr) {
                     continue;
                 }
 
-                if !has_jsx_prop_ignore_case(jsx_opening_el, "onBlur")
+                if !has_jsx_prop_ignore_case(jsx_opening_el, "onBlur", ctx.row_context())
                     .is_some_and(has_handler_value)
                 {
                     ctx.diagnostic(miss_on_blur(jsx_attr.span(), handler));

@@ -118,7 +118,10 @@ impl NoDupeKeys {
         let mut seen: FxHashSet<StaticPropertyName<'a>> = FxHashSet::default();
         // Walk all properties in source order so duplicate group names are both visited
         for prop_kind in &obj.properties {
-            let Some(group_name) = prop_kind.key().and_then(static_key_name) else { continue };
+            let Some(group_name) = prop_kind.key_in(ctx.row_context()).and_then(static_key_name)
+            else {
+                continue;
+            };
             if !group_name.as_str().is_some_and(|name| groups.contains(name)) {
                 continue;
             }
@@ -190,7 +193,7 @@ fn check_define_props<'a>(node: &AstNode<'a>, call: &'a CallExpression<'a>, ctx:
 const GROUP_NAMES: &[&str] = &["props", "computed", "data", "methods", "setup"];
 
 fn has_vue_component_annotation(node: &AstNode, ctx: &LintContext) -> bool {
-    let mut target_start = node.kind().span().start;
+    let mut target_start = node.kind().span_in(ctx.row_context()).start;
     for ancestor in ctx.nodes().ancestors(node.id()) {
         if matches!(
             ancestor.kind(),
@@ -294,7 +297,7 @@ fn collect_object_keys<'a>(
     let mut used_getters: FxHashSet<StaticPropertyName<'a>> = FxHashSet::default();
 
     for prop_kind in &obj.properties {
-        let Some(key) = prop_kind.key() else { continue };
+        let Some(key) = prop_kind.key_in(ctx.row_context()) else { continue };
         let Some(name) = static_key_name(key) else { continue };
         // upstream skips empty names (`if (name)`)
         if name == "" {
@@ -449,7 +452,9 @@ fn collect_prop_names_from_call<'a>(
         match arg.without_parentheses() {
             Expression::ObjectExpression(obj) => {
                 for prop_kind in &obj.properties {
-                    if let Some(name) = prop_kind.key().and_then(static_key_name) {
+                    if let Some(name) =
+                        prop_kind.key_in(ctx.row_context()).and_then(static_key_name)
+                    {
                         props.push(name);
                     }
                 }

@@ -80,7 +80,6 @@ pub(super) fn generate_walk(schema: &Schema, config: &WalkConfig) -> TokenStream
             clippy::ptr_as_ptr,
             clippy::ref_as_ptr,
             clippy::cast_ptr_alignment,
-            clippy::borrow_as_ptr,
             clippy::match_same_arms,
             unsafe_op_in_unsafe_fn,
         )]
@@ -89,7 +88,7 @@ pub(super) fn generate_walk(schema: &Schema, config: &WalkConfig) -> TokenStream
         use std::{cell::Cell, marker::PhantomData};
 
         ///@@line_break
-        use oxc_allocator::{ArenaBox, ArenaVec};
+        use oxc_allocator::{ArenaRow, ArenaVec};
         use oxc_ast::ast::*;
         use oxc_syntax::scope::ScopeId;
 
@@ -372,14 +371,14 @@ fn generate_field_walk_inner(
                         }
                     }
                 }
-                TypeDef::Box(box_def) => {
-                    let unboxed = box_def.inner_type(schema);
+                TypeDef::Row(row_def) => {
+                    let unboxed = row_def.inner_type(schema);
                     let innermost = unboxed.innermost_type(schema);
                     let inner_snake = innermost.snake_name();
                     let walk_fn = format_ident!("walk_{inner_snake}");
                     quote! {
                         if let Some(field) = &mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name) {
-                            #walk_fn(traverser, (&mut **field) as *mut _, ctx);
+                            #walk_fn(traverser, ctx.rows.write(field) as *mut _, ctx);
                         }
                     }
                 }
@@ -415,6 +414,12 @@ fn generate_field_walk_inner(
                         #walk_fn(traverser, item as *mut _, ctx);
                     }
                 }
+            } else if matches!(inner_type, TypeDef::Row(_)) {
+                quote! {
+                    for item in &mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name) {
+                        #walk_fn(traverser, ctx.rows.write(item) as *mut _, ctx);
+                    }
+                }
             } else {
                 quote! {
                     for item in &mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name) {
@@ -423,13 +428,13 @@ fn generate_field_walk_inner(
                 }
             }
         }
-        TypeDef::Box(box_def) => {
-            let inner_type = box_def.inner_type(schema);
+        TypeDef::Row(row_def) => {
+            let inner_type = row_def.inner_type(schema);
             let innermost = inner_type.innermost_type(schema);
             let inner_snake = innermost.snake_name();
             let walk_fn = format_ident!("walk_{inner_snake}");
             quote! {
-                #walk_fn(traverser, (&mut **((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name)) as *mut _, ctx);
+                #walk_fn(traverser, ctx.rows.write(&mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name)) as *mut _, ctx);
             }
         }
         TypeDef::Struct(_) | TypeDef::Enum(_) => {
@@ -496,15 +501,15 @@ fn generate_field_walk_option_with_retag(
                 }
             }
         }
-        TypeDef::Box(box_def) => {
-            let unboxed = box_def.inner_type(schema);
+        TypeDef::Row(row_def) => {
+            let unboxed = row_def.inner_type(schema);
             let innermost = unboxed.innermost_type(schema);
             let inner_snake = innermost.snake_name();
             let walk_fn = format_ident!("walk_{inner_snake}");
             quote! {
                 if let Some(field) = &mut *((node as *mut u8).add(ancestor::#field_offset) as *mut #field_type_name) {
                     #retag
-                    #walk_fn(traverser, (&mut **field) as *mut _, ctx);
+                    #walk_fn(traverser, ctx.rows.write(field) as *mut _, ctx);
                 }
             }
         }
@@ -555,8 +560,8 @@ fn generate_walk_for_enum(enum_def: &EnumDef, schema: &Schema, config: &WalkConf
         let walk_fn = format_ident!("walk_{inner_snake}");
         let variant_ident = variant.ident();
 
-        let node_expr = if field_type.is_box() {
-            quote!((&mut **node) as *mut _)
+        let node_expr = if field_type.is_row() {
+            quote!(ctx.rows.write(node) as *mut _)
         } else {
             quote!(node as *mut _)
         };
@@ -626,9 +631,9 @@ fn collect_inherited_patterns(
 /// Generate a type signature without lifetimes.
 ///
 /// Matches the JS behavior: `rawTypeName.replace(/<'a>/g, "").replace(/<'a, ?/g, "<")`
-/// e.g. `ArenaBox<'a, TSTypeAnnotation<'a>>` -> `ArenaBox<TSTypeAnnotation>`
+/// e.g. `ArenaRow<'a, TSTypeAnnotation<'a>>` -> `ArenaRow<TSTypeAnnotation>`
 /// e.g. `ArenaVec<'a, Statement<'a>>` -> `ArenaVec<Statement>`
-/// e.g. `Option<ArenaBox<'a, FunctionBody<'a>>>` -> `Option<ArenaBox<FunctionBody>>`
+/// e.g. `Option<ArenaRow<'a, FunctionBody<'a>>>` -> `Option<ArenaRow<FunctionBody>>`
 fn ty_no_lifetime(type_def: &TypeDef, schema: &Schema) -> TokenStream {
     match type_def {
         TypeDef::Struct(s) => {
@@ -643,9 +648,9 @@ fn ty_no_lifetime(type_def: &TypeDef, schema: &Schema) -> TokenStream {
             let inner = ty_no_lifetime(opt.inner_type(schema), schema);
             quote!(Option<#inner>)
         }
-        TypeDef::Box(b) => {
+        TypeDef::Row(b) => {
             let inner = ty_no_lifetime(b.inner_type(schema), schema);
-            quote!(ArenaBox<#inner>)
+            quote!(ArenaRow<#inner>)
         }
         TypeDef::Vec(v) => {
             let inner = ty_no_lifetime(v.inner_type(schema), schema);

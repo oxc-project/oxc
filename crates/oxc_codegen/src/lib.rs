@@ -17,7 +17,7 @@ use oxc_str::CompactStr;
 use oxc_syntax::{
     class::ClassId,
     identifier::is_identifier_part_ascii,
-    node::NodeId,
+    node::{GetNodeId, NodeId},
     operator::{BinaryOperator, UnaryOperator, UpdateOperator},
     precedence::{GetPrecedence, Precedence},
 };
@@ -119,6 +119,7 @@ pub struct CodegenReturn<'a> {
 /// assert_eq!(js.code, "const a = 1 + 2;\n");
 /// ```
 pub struct Codegen<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     pub(crate) options: CodegenOptions,
 
     /// Original source code of the AST
@@ -243,6 +244,7 @@ impl<'a> Codegen<'a> {
     pub fn new() -> Self {
         let options = CodegenOptions::default();
         Self {
+            rows: oxc_allocator::RowContext::default(),
             options,
             source_text: None,
             scoping: None,
@@ -326,6 +328,7 @@ impl<'a> Codegen<'a> {
     /// A source map will be generated if [`CodegenOptions::source_map_path`] is set.
     #[must_use]
     pub fn build(mut self, program: &Program<'a>) -> CodegenReturn<'a> {
+        self.rows = program.row_context();
         self.quote = if self.options.single_quote { Quote::Single } else { Quote::Double };
         self.source_text = Some(program.source_text);
         self.indent = self.options.initial_indent;
@@ -840,14 +843,14 @@ impl<'a> Codegen<'a> {
         self.restricted_argument = RestrictedArgument::Unwrapped(self.code_len());
         match expr {
             Expression::ParenthesizedExpression(_) => {
-                self.print_inline_leading_comments(expr.node_id());
+                self.print_inline_leading_comments(expr.node_id_in(self.rows));
             }
             // A multiline PURE annotation already wraps the call. Keep the leading
             // comments inside that pair so they stay attached when reparsed.
             Expression::CallExpression(call)
-                if call.pure && self.annotation_breaks_line(call.node_id()) => {}
+                if self.rows.read(call).pure && self.annotation_breaks_line(call.node_id()) => {}
             Expression::NewExpression(new)
-                if new.pure && self.annotation_breaks_line(new.node_id()) => {}
+                if self.rows.read(new).pure && self.annotation_breaks_line(new.node_id()) => {}
             _ => self.print_leading_comments_before_expression(expr),
         }
         if self.restricted_argument.is_wrapped() {
@@ -855,7 +858,7 @@ impl<'a> Codegen<'a> {
         } else {
             expr.print_expr(self, precedence, ctx);
         }
-        self.print_inline_trailing_comments(expr.node_id());
+        self.print_inline_trailing_comments(expr.node_id_in(self.rows));
         if self.restricted_argument.is_wrapped() {
             self.print_ascii_byte(b')');
         }
@@ -994,10 +997,10 @@ impl<'a> Codegen<'a> {
         match stmt {
             Statement::BlockStatement(stmt) => {
                 self.print_soft_space();
-                self.print_block_statement(stmt, ctx);
+                self.print_block_statement(self.rows.read(stmt), ctx);
                 self.print_soft_newline();
             }
-            Statement::EmptyStatement(empty) => self.print_empty_body(empty, false),
+            Statement::EmptyStatement(empty) => self.print_empty_body(self.rows.read(empty), false),
             stmt => {
                 // The statement's first token inserts a hard space itself (via
                 // `print_space_before_identifier`) when it would merge with a preceding
@@ -1010,8 +1013,8 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_block_statement(&mut self, stmt: &BlockStatement<'_>, ctx: Context) {
-        self.print_inline_leading_comments(stmt.node_id());
-        self.print_braced_body(stmt.node_id(), stmt.span, stmt.body.is_empty(), |p| {
+        self.print_inline_leading_comments(stmt.node_id_in(self.rows));
+        self.print_braced_body(stmt.node_id_in(self.rows), stmt.span, stmt.body.is_empty(), |p| {
             p.print_stmts(&stmt.body, ctx);
         });
         self.needs_semicolon = false;
@@ -1055,21 +1058,21 @@ impl<'a> Codegen<'a> {
         // So in minify mode, force a template literal unless comments need the parentheses.
         // In almost all cases, this is shorter than wrapping in parentheses.
         if let Statement::ExpressionStatement(stmt) = first
-            && let expr = stmt.expression.without_parentheses()
+            && let expr = self.rows.read(stmt).expression.without_parentheses()
             && let Expression::StringLiteral(string) = expr
         {
             // Mirror `ExpressionStatement`'s printer, which this path stands in for
-            self.print_leading_comments(stmt.node_id());
+            self.print_leading_comments(stmt.node_id_in(self.rows));
             if self.indent > 0 || self.print_next_indent_as_space {
                 self.print_indent();
-                self.add_source_mapping(stmt.span);
+                self.add_source_mapping(self.rows.read(stmt).span);
             }
-            self.print_non_directive_string(stmt, string);
-            if let Some(comments) = self.take_comments(stmt.node_id(), Slot::Dangling) {
+            self.print_non_directive_string(self.rows.read(stmt), self.rows.read(string));
+            if let Some(comments) = self.take_comments(stmt.node_id_in(self.rows), Slot::Dangling) {
                 self.print_after_token(&comments);
             }
             self.print_semicolon_after_statement();
-            self.print_trailing_comments(stmt.node_id());
+            self.print_trailing_comments(stmt.node_id_in(self.rows));
         } else {
             first.print(self, ctx);
         }
@@ -1087,17 +1090,19 @@ impl<'a> Codegen<'a> {
         let mut expr = &stmt.expression;
         while let Expression::ParenthesizedExpression(paren) = expr {
             if !self.comments.is_empty()
-                && (self.has_leading_or_trailing_comments(expr.node_id())
-                    || self.has_trailing_comments(paren.expression.node_id()))
+                && (self.has_leading_or_trailing_comments(expr.node_id_in(self.rows))
+                    || self.has_trailing_comments(
+                        self.rows.read(paren).expression.node_id_in(self.rows),
+                    ))
             {
                 self.print_commented_string(expr, string);
                 return;
             }
-            expr = &paren.expression;
+            expr = &self.rows.read(paren).expression;
         }
         if self.options.minify
             && !self.has_trailing_comments(string.node_id())
-            && !self.has_dangling_comments(stmt.node_id())
+            && !self.has_dangling_comments(stmt.node_id_in(self.rows))
         {
             self.print_inline_leading_comments(string.node_id());
             self.print_string_literal_as_template(string);
@@ -1109,15 +1114,15 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_commented_string(&mut self, expr: &Expression<'_>, string: &StringLiteral<'_>) {
-        self.print_inline_leading_comments(expr.node_id());
+        self.print_inline_leading_comments(expr.node_id_in(self.rows));
         if let Expression::ParenthesizedExpression(paren) = expr {
             self.print_ascii_byte(b'(');
-            self.print_commented_string(&paren.expression, string);
+            self.print_commented_string(&self.rows.read(paren).expression, string);
             self.print_ascii_byte(b')');
         } else {
             self.print_string_literal(string, /* allow_backtick */ false);
         }
-        self.print_inline_trailing_comments(expr.node_id());
+        self.print_inline_trailing_comments(expr.node_id_in(self.rows));
     }
 
     #[inline]
@@ -1154,14 +1159,14 @@ impl<'a> Codegen<'a> {
     fn print_chain_operand(&mut self, expr: &Expression<'_>, ctx: Context) {
         if self.operand_has_comments(expr) {
             self.print_commented_call_operand(expr, Precedence::Postfix, ctx);
-            self.print_inline_trailing_comments(expr.node_id());
+            self.print_inline_trailing_comments(expr.node_id_in(self.rows));
         } else {
             // These operands end in a name, so they never need a postfix mapping.
             match expr {
-                Expression::Identifier(ident) => ident.print(self, ctx),
-                Expression::ThisExpression(this) => this.print(self, ctx),
+                Expression::Identifier(ident) => self.rows.read(ident).print(self, ctx),
+                Expression::ThisExpression(this) => self.rows.read(this).print(self, ctx),
                 Expression::StaticMemberExpression(member) => {
-                    member.gen_expr(self, Precedence::Postfix, ctx);
+                    self.rows.read(member).gen_expr(self, Precedence::Postfix, ctx);
                 }
                 _ => expr.print_expr(self, Precedence::Postfix, ctx),
             }
@@ -1172,7 +1177,7 @@ impl<'a> Codegen<'a> {
     fn operand_has_comments(&self, expr: &Expression<'_>) -> bool {
         !self.comments.is_empty()
             && (matches!(expr, Expression::ParenthesizedExpression(_))
-                || self.has_leading_or_trailing_comments(expr.node_id()))
+                || self.has_leading_or_trailing_comments(expr.node_id_in(self.rows)))
     }
 
     #[inline]
@@ -1204,17 +1209,17 @@ impl<'a> Codegen<'a> {
             _ => false,
         };
         if self.has_expression_leading_comment(expr)
-            || (needs_parens && self.has_trailing_comments(expr.node_id()))
+            || (needs_parens && self.has_trailing_comments(expr.node_id_in(self.rows)))
         {
             self.print_ascii_byte(b'(');
             self.print_leading_comments_before_expression(expr);
             let inner = if let Expression::ParenthesizedExpression(paren) = expr {
-                &paren.expression
+                &self.rows.read(paren).expression
             } else {
                 expr
             };
             inner.print_expr(self, Precedence::Lowest, Context::empty());
-            self.print_inline_trailing_comments(inner.node_id());
+            self.print_inline_trailing_comments(inner.node_id_in(self.rows));
             self.print_ascii_byte(b')');
             return;
         }
@@ -1235,7 +1240,7 @@ impl<'a> Codegen<'a> {
             && (self.has_dangling_comments(id)
                 || arguments
                     .iter()
-                    .any(|item| self.has_leading_or_trailing_comments(item.node_id())));
+                    .any(|item| self.has_leading_or_trailing_comments(item.node_id_in(self.rows))));
         if !multiline && quoted_argument.is_none() {
             // The scan above ruled out comments on each argument. Spread and parentheses
             // can have comments on the inner expression. JSX and assignments (including
@@ -1247,16 +1252,19 @@ impl<'a> Codegen<'a> {
                 match argument {
                     // An opening parenthesis or comma already separates the name.
                     Argument::Identifier(ident) => {
+                        let ident = self.rows.read(ident);
                         let name = self.get_identifier_reference_name(ident);
                         self.add_source_mapping_for_name(ident.span, name);
                         self.print_name(name);
                     }
                     Argument::NumericLiteral(num) => {
-                        num.gen_expr(self, Precedence::Comma, Context::empty());
+                        self.rows.read(num).gen_expr(self, Precedence::Comma, Context::empty());
                     }
-                    Argument::StringLiteral(lit) => lit.print(self, Context::empty()),
+                    Argument::StringLiteral(lit) => {
+                        self.rows.read(lit).print(self, Context::empty());
+                    }
                     Argument::ObjectExpression(obj) => {
-                        obj.gen_expr(self, Precedence::Comma, Context::empty());
+                        self.rows.read(obj).gen_expr(self, Precedence::Comma, Context::empty());
                     }
                     Argument::SpreadElement(_)
                     | Argument::JSXElement(_)
@@ -1307,13 +1315,13 @@ impl<'a> Codegen<'a> {
                 {
                     self.print_argument_indent();
                 } else {
-                    self.print_argument_start(item.node_id());
+                    self.print_argument_start(item.node_id_in(self.rows));
                 }
             }
             if quoted_argument == Some(index)
                 && let Argument::StringLiteral(lit) = item
             {
-                self.print_string_literal(lit, false);
+                self.print_string_literal(self.rows.read(lit), false);
             } else {
                 // Without parentheses the trailing comment would attach to the type on reparse.
                 let wrap = dangling.is_some()
@@ -1325,9 +1333,9 @@ impl<'a> Codegen<'a> {
                 self.wrap(wrap, |p| item.print(p, ctx));
             }
             if index + 1 < arguments.len() {
-                self.print_argument_separator(item.node_id());
+                self.print_argument_separator(item.node_id_in(self.rows));
             } else if multiline {
-                self.print_trailing_comments(item.node_id());
+                self.print_trailing_comments(item.node_id_in(self.rows));
             }
         }
         if multiline {
@@ -1530,7 +1538,11 @@ impl<'a> Codegen<'a> {
     /// has no source byte are skipped.
     #[cfg(feature = "sourcemap")]
     #[inline]
-    fn add_source_mapping_after_postfix(&mut self, span: Span, precedence: Precedence) {
+    fn add_source_mapping_after_postfix(
+        &mut self,
+        node: &(impl oxc_span::GetSpan + ?Sized),
+        precedence: Precedence,
+    ) {
         #[inline(never)]
         fn add_mapping(
             sourcemap_builder: &mut SourcemapBuilder<'_>,
@@ -1549,14 +1561,24 @@ impl<'a> Codegen<'a> {
         if precedence == Precedence::Postfix
             && let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
         {
-            add_mapping(sourcemap_builder, self.code.as_bytes(), self.source_text, span);
+            add_mapping(
+                sourcemap_builder,
+                self.code.as_bytes(),
+                self.source_text,
+                node.span_in(self.rows),
+            );
         }
     }
 
     #[cfg(not(feature = "sourcemap"))]
     #[inline]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
-    fn add_source_mapping_after_postfix(&mut self, _span: Span, _precedence: Precedence) {}
+    fn add_source_mapping_after_postfix(
+        &mut self,
+        _node: &(impl oxc_span::GetSpan + ?Sized),
+        _precedence: Precedence,
+    ) {
+    }
 
     #[cfg(feature = "sourcemap")]
     fn add_source_mapping_for_name(&mut self, span: Span, name: &str) {

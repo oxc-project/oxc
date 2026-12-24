@@ -127,7 +127,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatSeparatedStatements<'a, '_> {
                     write!(f, ";");
                 }
             });
-            join.entry(statement_span(statement.as_ref()), &entry);
+            join.entry(statement_span(statement.as_ref(), statement.rows), &entry);
         }
         drop(join);
         write!(f, FormatTrailingComments::Comments(f.context().comments().unprinted_comments()));

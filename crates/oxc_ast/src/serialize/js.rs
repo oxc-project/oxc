@@ -32,7 +32,7 @@ impl ESTree for ClassSuperClass<'_, '_> {
 #[ast_meta]
 #[estree(
     ts_type = "TSTypeParameterInstantiation | null",
-    raw_deser = "THIS.superClass === null ? null : DESER[Option<Box<TSTypeParameterInstantiation>>](POS_OFFSET.heritage + (POS_OFFSET<ClassHeritage>.type_arguments - pos))"
+    raw_deser = "THIS.superClass === null ? null : DESER[Option<ArenaRow<TSTypeParameterInstantiation>>](POS_OFFSET.heritage + (POS_OFFSET<ClassHeritage>.type_arguments - pos))"
 )]
 #[ts]
 pub struct ClassSuperTypeArguments<'a, 'b>(pub &'b Class<'a>);
@@ -284,7 +284,7 @@ impl ESTree for BindingPatternKindAndTsFields<'_, '_> {
             let start, end;
             const previousParent = parent;
             if (PARENT) parent = pattern;
-            const typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+            const typeAnnotation = DESER[Option<ArenaRow<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
             if (typeAnnotation !== null) {
                 pattern.typeAnnotation = typeAnnotation;
                 if (RANGE) {
@@ -324,7 +324,7 @@ impl ESTree for VariableDeclaratorId<'_, '_> {
         const pattern = DESER[BindingPattern](POS_OFFSET.pattern);
         if (IS_TS) {
             if (PARENT) parent = pattern;
-            const typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+            const typeAnnotation = DESER[Option<ArenaRow<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
             pattern.typeAnnotation = typeAnnotation;
             if (typeAnnotation !== null) {
                 pattern.end = typeAnnotation.end;
@@ -358,8 +358,10 @@ impl ESTree for CatchParameterConverter<'_, '_> {
     ts_type = "ParamPattern[]",
     raw_deser = "
         const params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
-        pos = int32[POS_OFFSET.rest >> 2];
+        const restWord = POS_OFFSET.rest >> 2;
+        pos = int32[restWord];
         if (pos !== 0) {
+            pos = rowPos(pos);
             let start, end,
                 previousParent = parent,
                 rest = parent = {
@@ -382,7 +384,7 @@ impl ESTree for CatchParameterConverter<'_, '_> {
                 if (rest.decorators.length !== 0) {
                     start = rest.decorators[0].start;
                 }
-                rest.typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](
+                rest.typeAnnotation = DESER[Option<ArenaRow<TSTypeAnnotation>>](
                     POS_OFFSET<FormalParameterRest>.type_annotation
                 );
                 if (rest.typeAnnotation !== null) {
@@ -470,14 +472,14 @@ impl ESTree for FormalParameterRest<'_> {
                     param.left.decorators = [];
                     param.left.optional = false;
                     if (PARENT) parent = param.left;
-                    const leftTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+                    const leftTypeAnnotation = DESER[Option<ArenaRow<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     param.left.typeAnnotation = leftTypeAnnotation;
                     if (leftTypeAnnotation !== null) {
                         param.left.end = leftTypeAnnotation.end;
                         if (RANGE) param.left.range[1] = leftTypeAnnotation.end;
                     }
                     if (PARENT) parent = param;
-                    param.right = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
+                    param.right = DESER[Option<ArenaRow<Expression>>](POS_OFFSET.initializer);
                 } else {
                     param = DESER[BindingPattern](POS_OFFSET.pattern);
                     if (PARENT) {
@@ -486,7 +488,7 @@ impl ESTree for FormalParameterRest<'_> {
                     }
                     param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
                     param.optional = optional;
-                    const typeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+                    const typeAnnotation = DESER[Option<ArenaRow<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     param.typeAnnotation = typeAnnotation;
                     if (typeAnnotation !== null) {
                         param.end = typeAnnotation.end;
@@ -515,7 +517,7 @@ impl ESTree for FormalParameterRest<'_> {
                 param.decorators = DESER[Vec<Decorator>](POS_OFFSET.decorators);
                 if (hasInitializer) {
                     const pattern = DESER[BindingPattern](POS_OFFSET.pattern);
-                    const initializer = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
+                    const initializer = DESER[Option<ArenaRow<Expression>>](POS_OFFSET.initializer);
                     let assignStart, assignEnd;
                     const assignParam = parent = {
                         type: 'AssignmentPattern',
@@ -534,7 +536,7 @@ impl ESTree for FormalParameterRest<'_> {
                     pattern.decorators = [];
                     pattern.optional = false;
                     if (PARENT) parent = pattern;
-                    const patternTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+                    const patternTypeAnnotation = DESER[Option<ArenaRow<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     pattern.typeAnnotation = patternTypeAnnotation;
                     if (patternTypeAnnotation !== null) {
                         pattern.end = patternTypeAnnotation.end;
@@ -550,7 +552,7 @@ impl ESTree for FormalParameterRest<'_> {
                     const paramOptional = DESER[bool](POS_OFFSET.optional);
                     param.parameter.optional = paramOptional;
                     if (PARENT) parent = param.parameter;
-                    const paramTypeAnnotation = DESER[Option<Box<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
+                    const paramTypeAnnotation = DESER[Option<ArenaRow<TSTypeAnnotation>>](POS_OFFSET.type_annotation);
                     param.parameter.typeAnnotation = paramTypeAnnotation;
                     if (paramTypeAnnotation !== null) {
                         param.parameter.end = paramTypeAnnotation.end;
@@ -577,7 +579,7 @@ impl ESTree for FormalParameterRest<'_> {
                     ...(PARENT && { parent: previousParent }),
                 };
                 param.left = DESER[BindingPattern](POS_OFFSET.pattern);
-                param.right = DESER[Option<Box<Expression>>](POS_OFFSET.initializer);
+                param.right = DESER[Option<ArenaRow<Expression>>](POS_OFFSET.initializer);
             } else {
                 param = DESER[BindingPattern](POS_OFFSET.pattern);
             }
@@ -719,9 +721,9 @@ impl ESTree for TSParameterPropertyAssignmentPattern<'_, '_> {
 #[estree(
     ts_type = "ParamPattern[]",
     raw_deser = "
-        const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
+        const params = DESER[ArenaRow<FormalParameters>](POS_OFFSET.params);
         if (IS_TS) {
-            const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
+            const thisParam = DESER[Option<ArenaRow<TSThisParameter>>](POS_OFFSET.this_param);
             if (thisParam !== null) params.unshift(thisParam);
         }
         params
@@ -780,7 +782,7 @@ impl ESTree for ImportDeclarationSpecifiers<'_, '_> {
 #[estree(
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
-        const withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
+        const withClause = DESER[Option<ArenaRow<WithClause>>](POS_OFFSET.with_clause);
         withClause === null ? [] : withClause.attributes
     "
 )]
@@ -800,7 +802,7 @@ impl ESTree for ImportDeclarationWithClause<'_, '_> {
 #[estree(
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
-        const withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
+        const withClause = DESER[Option<ArenaRow<WithClause>>](POS_OFFSET.with_clause);
         withClause === null ? [] : withClause.attributes
     "
 )]
@@ -835,7 +837,7 @@ impl ESTree for ExportDeclarationExportKind<'_, '_> {
 #[estree(
     ts_type = "Array<ImportAttribute>",
     raw_deser = "
-        const withClause = DESER[Option<Box<WithClause>>](POS_OFFSET.with_clause);
+        const withClause = DESER[Option<ArenaRow<WithClause>>](POS_OFFSET.with_clause);
         withClause === null ? [] : withClause.attributes
     "
 )]

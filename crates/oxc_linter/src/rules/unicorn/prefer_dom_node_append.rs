@@ -53,7 +53,7 @@ impl Rule for PreferDomNodeAppend {
             return;
         }
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 

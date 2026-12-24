@@ -88,9 +88,9 @@ impl Rule for NoCompareNegZero {
             let is_right_neg_zero = is_neg_zero(&expr.right);
             if is_left_neg_zero || is_right_neg_zero {
                 let neg_zero = if is_left_neg_zero {
-                    expr.left.get_inner_expression()
+                    expr.left.get_inner_expression_in(ctx.row_context())
                 } else {
-                    expr.right.get_inner_expression()
+                    expr.right.get_inner_expression_in(ctx.row_context())
                 };
                 // When both operands are negative zero, report only from the left operand.
                 if neg_zero.span() != unary.span {

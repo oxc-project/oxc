@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 
@@ -67,7 +67,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         kind: VariableDeclarationKind,
         decl_parent: VariableDeclarationParent,
         declare: bool,
-    ) -> ArenaBox<'a, VariableDeclaration<'a>> {
+    ) -> ArenaRow<'a, VariableDeclaration<'a>> {
         let declarations = self.parse_variable_declarators(decl_parent, kind);
 
         if matches!(decl_parent, VariableDeclarationParent::Statement) {
@@ -183,7 +183,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_using_declaration(
         &mut self,
         statement_ctx: StatementContext,
-    ) -> ArenaBox<'a, VariableDeclaration<'a>> {
+    ) -> ArenaRow<'a, VariableDeclaration<'a>> {
         let start = self.cur_start();
 
         let is_await = self.eat(Kind::Await);

@@ -288,7 +288,7 @@ impl Rule for JsxHandlerNames {
         let JSXAttributeValue::ExpressionContainer(expression_container) = value else {
             return;
         };
-        let value_expr = &expression_container.expression;
+        let value_expr = &ctx.row_context().read(expression_container).expression;
 
         let (handler_name, handler_span, is_props_handler) = match value_expr {
             JSXExpression::ArrowFunctionExpression(arrow_function) => {
@@ -314,7 +314,9 @@ impl Rule for JsxHandlerNames {
             }
             JSXExpression::StaticMemberExpression(member_expr) => {
                 let (name, span, is_props_handler) =
-                    get_event_handler_name_from_static_member_expression(member_expr);
+                    get_event_handler_name_from_static_member_expression(
+                        ctx.row_context().read(member_expr),
+                    );
                 (Some(Cow::Borrowed(name.as_str())), span, is_props_handler)
             }
             _ => {
@@ -329,7 +331,9 @@ impl Rule for JsxHandlerNames {
         };
 
         let (prop_key, prop_span) = match &jsx_attribute.name {
-            JSXAttributeName::Identifier(ident) => (ident.name.as_str(), ident.span),
+            JSXAttributeName::Identifier(ident) => {
+                (ctx.row_context().read(ident).name.as_str(), ctx.row_context().read(ident).span)
+            }
             JSXAttributeName::NamespacedName(namespaced_name) => {
                 (namespaced_name.name.name.as_str(), namespaced_name.span)
             }

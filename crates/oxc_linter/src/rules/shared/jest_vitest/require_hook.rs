@@ -206,23 +206,23 @@ impl RequireHookConfig {
 
     fn check<'a>(&self, stmt: &'a Statement<'_>, ctx: &LintContext<'a>) {
         if let Statement::ExpressionStatement(expr_stmt) = stmt {
-            self.check_should_report_in_hook(&expr_stmt.expression, ctx);
+            self.check_should_report_in_hook(&ctx.row_context().read(expr_stmt).expression, ctx);
         } else if let Statement::VariableDeclaration(var_decl) = stmt
-            && !var_decl.kind.is_const()
-            && var_decl.declarations.iter().any(|decl| {
+            && !ctx.row_context().read(var_decl).kind.is_const()
+            && ctx.row_context().read(var_decl).declarations.iter().any(|decl| {
                 let Some(init_call) = &decl.init else {
                     return false;
                 };
                 !init_call.is_null_or_undefined()
             })
         {
-            ctx.diagnostic(use_hook(var_decl.span));
+            ctx.diagnostic(use_hook(ctx.row_context().read(var_decl).span));
         }
     }
 
     fn check_should_report_in_hook<'a>(&self, expr: &'a Expression<'a>, ctx: &LintContext<'a>) {
         if let Expression::CallExpression(call_expr) = expr {
-            let name = get_node_name(&call_expr.callee);
+            let name = get_node_name(&ctx.row_context().read(call_expr).callee);
 
             let node_name_split: Vec<&str> = name.split('.').collect();
 
@@ -238,9 +238,9 @@ impl RequireHookConfig {
                 return;
             }
 
-            let node = ctx.nodes().get_node(call_expr.node_id.get());
+            let node = ctx.nodes().get_node(ctx.row_context().read(call_expr).node_id.get());
             if let Some(possible_jest_node) =
-                PossibleJestNode::from_call_expression(node, call_expr, ctx)
+                PossibleJestNode::from_call_expression(node, ctx.row_context().read(call_expr), ctx)
                 && is_type_of_jest_fn_call(
                     call_expr,
                     &possible_jest_node,
@@ -258,7 +258,7 @@ impl RequireHookConfig {
                 return;
             }
 
-            ctx.diagnostic(use_hook(call_expr.span));
+            ctx.diagnostic(use_hook(ctx.row_context().read(call_expr).span));
         }
     }
 }

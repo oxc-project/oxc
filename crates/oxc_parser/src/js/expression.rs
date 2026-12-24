@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use cow_utils::CowUtils;
-use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
 #[cfg(feature = "regular_expression")]
@@ -54,7 +54,7 @@ fn is_unparenthesized_instantiation(expr: &Expression<'_>, start: u32) -> bool {
 pub(super) fn split_unparenthesized_instantiation(
     expr: Expression<'_>,
     start: u32,
-) -> (Expression<'_>, Option<ArenaBox<'_, TSTypeParameterInstantiation<'_>>>) {
+) -> (Expression<'_>, Option<ArenaRow<'_, TSTypeParameterInstantiation<'_>>>) {
     if is_unparenthesized_instantiation(&expr, start)
         && let Expression::TSInstantiationExpression(instantiation) = expr
     {
@@ -480,7 +480,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    pub(crate) fn parse_literal_boolean(&mut self) -> ArenaBox<'a, BooleanLiteral> {
+    pub(crate) fn parse_literal_boolean(&mut self) -> ArenaRow<'a, BooleanLiteral> {
         let start = self.cur_start();
         let kind = self.cur_kind();
         debug_assert!(matches!(kind, Kind::True | Kind::False));
@@ -489,13 +489,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         BooleanLiteral::boxed(self.end_span(start), value, self)
     }
 
-    pub(crate) fn parse_literal_null(&mut self) -> ArenaBox<'a, NullLiteral> {
+    pub(crate) fn parse_literal_null(&mut self) -> ArenaRow<'a, NullLiteral> {
         let span = self.cur_token().span();
         self.bump_any(); // bump `null`
         NullLiteral::boxed(span, self)
     }
 
-    pub(crate) fn parse_literal_number(&mut self) -> ArenaBox<'a, NumericLiteral<'a>> {
+    pub(crate) fn parse_literal_number(&mut self) -> ArenaRow<'a, NumericLiteral<'a>> {
         let token = self.cur_token();
         let span = token.span();
         let kind = token.kind();
@@ -518,7 +518,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         NumericLiteral::boxed(span, value, Some(Str::from(src)), self)
     }
 
-    pub(crate) fn parse_literal_bigint(&mut self) -> ArenaBox<'a, BigIntLiteral<'a>> {
+    pub(crate) fn parse_literal_bigint(&mut self) -> ArenaRow<'a, BigIntLiteral<'a>> {
         let token = self.cur_token();
         let kind = token.kind();
         let has_separator = token.has_separator();
@@ -531,7 +531,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         BigIntLiteral::boxed(span, value, Some(Str::from(raw)), self)
     }
 
-    pub(crate) fn parse_literal_regexp(&mut self) -> ArenaBox<'a, RegExpLiteral<'a>> {
+    pub(crate) fn parse_literal_regexp(&mut self) -> ArenaRow<'a, RegExpLiteral<'a>> {
         let (pattern_end, flags) = self.read_regex();
         if !self.lexer.errors.is_empty() {
             return self.unexpected();
@@ -573,7 +573,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         pattern: &'a str,
         flags_span_offset: u32,
         flags: &'a str,
-    ) -> Option<ArenaBox<'a, Pattern<'a>>> {
+    ) -> Option<ArenaRow<'a, Pattern<'a>>> {
         use oxc_regular_expression::{LiteralParser, Options};
         match LiteralParser::new(
             self.allocator(),
@@ -723,7 +723,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         lhs: Expression<'a>,
         in_optional_chain: bool,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
     ) -> Expression<'a> {
         let quasi = self.parse_template_literal(true);
         let span = self.end_span(start);
@@ -733,12 +733,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // It is a Syntax Error if any source text is matched by this production.
         // <https://tc39.es/ecma262/#sec-left-hand-side-expressions-static-semantics-early-errors>
         if in_optional_chain {
-            self.error(diagnostics::optional_chain_tagged_template(quasi.span));
+            self.error(diagnostics::optional_chain_tagged_template(*quasi.span));
         }
         Expression::new_tagged_template_expression(span, lhs, type_arguments, quasi, self)
     }
 
-    pub(crate) fn parse_template_element(&mut self, tagged: bool) -> TemplateElement<'a> {
+    pub(crate) fn parse_template_element(
+        &mut self,
+        tagged: bool,
+    ) -> ArenaRow<'a, TemplateElement<'a>> {
         let start = self.cur_start();
         let cur_kind = self.cur_kind();
         let end_offset: u32 = match cur_kind {
@@ -786,7 +789,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
         let tail = matches!(cur_kind, Kind::TemplateTail | Kind::NoSubstitutionTemplate);
         // Parser provides already-escaped values from source, so no escaping needed here
-        TemplateElement::new(span, TemplateElementValue { raw, cooked }, tail, self)
+        TemplateElement::boxed(span, TemplateElementValue { raw, cooked }, tail, self)
     }
 
     /// Section 13.3 ImportCall or ImportMeta
@@ -874,10 +877,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         // `MemberExpression`
         let primary = self.parse_primary_expression();
-        let primary_address = primary.address();
+        let primary_key = pure_comments.map(|_| primary.row_key());
         let mut expr = self.parse_lhs_expression_rest(start, primary);
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut expr, primary_address);
+            self.apply_pure_comments_to_call(comments, &mut expr, primary_key);
         }
         expr
     }
@@ -912,7 +915,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
         let mut expr = self.parse_ts_type_assertion();
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut expr, Address::DUMMY);
+            self.apply_pure_comments_to_call(comments, &mut expr, None);
         }
         expr
     }
@@ -988,7 +991,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         lhs: Expression<'a>,
         in_optional_chain: &mut bool,
         allow_calls: bool,
-    ) -> (Expression<'a>, Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>) {
+    ) -> (Expression<'a>, Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>) {
         let mut lhs = lhs;
         loop {
             if self.fatal_error.is_some() {
@@ -1244,7 +1247,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         lhs_start: u32,
         lhs: Expression<'a>,
         optional: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
     ) -> Expression<'a> {
         // ArgumentList[Yield, Await] :
         //   AssignmentExpression[+In, ?Yield, ?Await]
@@ -1435,7 +1438,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         primary: Expression<'a>,
         pure_comments: Option<(u32, NonZeroU32)>,
     ) -> Expression<'a> {
-        let primary_address = primary.address();
+        let primary_key = pure_comments.map(|_| primary.row_key());
         let has_lhs_rest = match self.cur_kind() {
             Kind::Dot
             | Kind::LBrack
@@ -1449,7 +1452,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut lhs =
             if has_lhs_rest { self.parse_lhs_expression_rest(start, primary) } else { primary };
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut lhs, primary_address);
+            self.apply_pure_comments_to_call(comments, &mut lhs, primary_key);
         }
         self.parse_postfix_update_expression(start, lhs)
     }
@@ -1898,7 +1901,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         comments: (u32, NonZeroU32),
         expr: &mut Expression<'a>,
-        primary: Address,
+        primary: Option<NonZeroU32>,
     ) {
         if let Some(node_id) = Self::set_pure_on_call_or_new_expr(expr, primary) {
             self.lexer.trivia_builder.mark_pure_comments_applied(comments);
@@ -1934,13 +1937,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ///
     /// Inside the primary expression, unwrap parentheses and TS wrappers but not member
     /// accesses: `/* #__PURE__ */ (a().b)` must not mark `a()`. Identify the primary by
-    /// address so the same boundary works with `preserve_parens: false`.
+    /// row identity so the same boundary works with `preserve_parens: false`.
     /// <https://github.com/javascript-compiler-hints/compiler-notations-spec/blob/main/pure-notation/pure-notation-spec.md>
-    fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>, primary: Address) -> Option<NodeId> {
+    fn set_pure_on_call_or_new_expr(
+        expr: &mut Expression<'a>,
+        primary: Option<NonZeroU32>,
+    ) -> Option<NodeId> {
         let mut expr = expr;
         let mut in_primary = false;
         loop {
-            in_primary |= expr.address() == primary;
+            in_primary |= Some(expr.row_key()) == primary;
             expr = match expr {
                 Expression::CallExpression(call_expr) => {
                     call_expr.pure = true;

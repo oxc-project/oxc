@@ -91,7 +91,7 @@ use compact_str::CompactString;
 use indexmap::IndexMap;
 use rustc_hash::{FxBuildHasher, FxHashSet};
 
-use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut::walk_expression};
 use oxc_data_structures::stack::{NonEmptyStack, SparseStack};
@@ -416,7 +416,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
 
         let new_expr = match expr {
             Expression::ThisExpression(this) => {
-                self.get_this_identifier(this.span, ctx).map(Expression::Identifier)
+                self.get_this_identifier(ctx.row_context().read(this).span, ctx).map(Expression::Identifier)
             }
             Expression::Super(_) => {
                 *self.constructor_super_stack.last_mut() = true;
@@ -432,7 +432,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
             Expression::ArrowFunctionExpression(arrow)
                 // TODO: If the async arrow function without `this` or `super` usage, we can skip this step.
                 if self.is_async_only()
-                    && self.will_transform_async_function(arrow.r#async, false)
+                    && self.will_transform_async_function(ctx.row_context().read(arrow).r#async, false)
                     && Self::in_class_property_definition_value(ctx)
                 => {
                     // Inside class property definition value, since async arrow function will be
@@ -546,7 +546,7 @@ impl<'a> ArrowFunctionConverter<'a> {
         &mut self,
         span: Span,
         ctx: &mut TraverseCtx<'a>,
-    ) -> Option<ArenaBox<'a, IdentifierReference<'a>>> {
+    ) -> Option<ArenaRow<'a, IdentifierReference<'a>>> {
         // Find arrow function we are currently in (if we are)
         let arrow_scope_id = self.get_scope_id_from_this_affected_block(ctx)?;
 
@@ -572,7 +572,7 @@ impl<'a> ArrowFunctionConverter<'a> {
         // TODO: Add `BoundIdentifier::create_spanned_read_reference_boxed` method (and friends)
         // for this use case, so we can avoid `alloc()` call here.
         // I (@overlookmotel) doubt it'd make a perf difference, but it'd be cleaner code.
-        Some(ArenaBox::new_in(this_var.create_spanned_read_reference(span, ctx), ctx))
+        Some(ArenaRow::new_in(this_var.create_spanned_read_reference(span, ctx), ctx))
     }
 
     /// Traverses upward through ancestor nodes to find the `ScopeId` of the block
@@ -676,7 +676,7 @@ impl<'a> ArrowFunctionConverter<'a> {
     }
 
     fn transform_arrow_function_expression(
-        arrow_function_expr: ArenaBox<'a, ArrowFunctionExpression<'a>>,
+        arrow_function_expr: ArenaRow<'a, ArrowFunctionExpression<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let arrow_function_expr = arrow_function_expr.unbox();

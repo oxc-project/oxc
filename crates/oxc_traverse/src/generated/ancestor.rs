@@ -12,7 +12,7 @@
 
 use std::{cell::Cell, marker::PhantomData, mem::offset_of};
 
-use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress};
+use oxc_allocator::{Address, ArenaRow, ArenaVec, GetAddress};
 use oxc_ast::ast::*;
 use oxc_syntax::{node::NodeId, scope::ScopeId};
 
@@ -2856,8 +2856,10 @@ impl<'a, 't> ArrayExpressionWithoutElements<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_ARRAY_EXPRESSION_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_ARRAY_EXPRESSION_SPAN) as *const ArenaRow<'a, Span>)
+        }
     }
 }
 
@@ -2889,8 +2891,11 @@ impl<'a, 't> ObjectExpressionWithoutProperties<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_OBJECT_EXPRESSION_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_OBJECT_EXPRESSION_SPAN)
+                as *const ArenaRow<'a, Span>)
+        }
     }
 }
 
@@ -3025,10 +3030,10 @@ impl<'a, 't> ObjectMethodPropertyWithoutKey<'a, 't> {
     }
 
     #[inline]
-    pub fn value(self) -> &'t ArenaBox<'a, Function<'a>> {
+    pub fn value(self) -> &'t ArenaRow<'a, Function<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_OBJECT_METHOD_PROPERTY_VALUE)
-                as *const ArenaBox<'a, Function<'a>>)
+                as *const ArenaRow<'a, Function<'a>>)
         }
     }
 }
@@ -3107,8 +3112,10 @@ impl<'a, 't> TemplateLiteralWithoutQuasis<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_SPAN) as *const ArenaRow<'a, Span>)
+        }
     }
 
     #[inline]
@@ -3143,15 +3150,17 @@ impl<'a, 't> TemplateLiteralWithoutExpressions<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_SPAN) as *const ArenaRow<'a, Span>)
+        }
     }
 
     #[inline]
-    pub fn quasis(self) -> &'t ArenaVec<'a, TemplateElement<'a>> {
+    pub fn quasis(self) -> &'t ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TEMPLATE_LITERAL_QUASIS)
-                as *const ArenaVec<'a, TemplateElement<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>)
         }
     }
 }
@@ -3198,10 +3207,10 @@ impl<'a, 't> TaggedTemplateExpressionWithoutTag<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TAGGED_TEMPLATE_EXPRESSION_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 
@@ -3300,10 +3309,10 @@ impl<'a, 't> TaggedTemplateExpressionWithoutQuasi<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TAGGED_TEMPLATE_EXPRESSION_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -3654,10 +3663,10 @@ impl<'a, 't> CallExpressionWithoutCallee<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 
@@ -3768,10 +3777,10 @@ impl<'a, 't> CallExpressionWithoutArguments<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 
@@ -3822,10 +3831,10 @@ impl<'a, 't> NewExpressionWithoutCallee<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_NEW_EXPRESSION_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 
@@ -3926,10 +3935,10 @@ impl<'a, 't> NewExpressionWithoutArguments<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_NEW_EXPRESSION_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 
@@ -4606,10 +4615,10 @@ impl<'a, 't> ArrayAssignmentTargetWithoutElements<'a, 't> {
     }
 
     #[inline]
-    pub fn rest(self) -> &'t Option<ArenaBox<'a, AssignmentTargetRest<'a>>> {
+    pub fn rest(self) -> &'t Option<ArenaRow<'a, AssignmentTargetRest<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARRAY_ASSIGNMENT_TARGET_REST)
-                as *const Option<ArenaBox<'a, AssignmentTargetRest<'a>>>)
+                as *const Option<ArenaRow<'a, AssignmentTargetRest<'a>>>)
         }
     }
 }
@@ -4691,10 +4700,10 @@ impl<'a, 't> ObjectAssignmentTargetWithoutProperties<'a, 't> {
     }
 
     #[inline]
-    pub fn rest(self) -> &'t Option<ArenaBox<'a, AssignmentTargetRest<'a>>> {
+    pub fn rest(self) -> &'t Option<ArenaRow<'a, AssignmentTargetRest<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_OBJECT_ASSIGNMENT_TARGET_REST)
-                as *const Option<ArenaBox<'a, AssignmentTargetRest<'a>>>)
+                as *const Option<ArenaRow<'a, AssignmentTargetRest<'a>>>)
         }
     }
 }
@@ -5067,8 +5076,11 @@ impl<'a, 't> SequenceExpressionWithoutExpressions<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_SEQUENCE_EXPRESSION_SPAN) as *const Span) }
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_SEQUENCE_EXPRESSION_SPAN)
+                as *const ArenaRow<'a, Span>)
+        }
     }
 }
 
@@ -5341,10 +5353,10 @@ impl<'a, 't> VariableDeclaratorWithoutId<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_VARIABLE_DECLARATOR_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -5447,10 +5459,10 @@ impl<'a, 't> VariableDeclaratorWithoutInit<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_VARIABLE_DECLARATOR_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -6563,10 +6575,10 @@ impl<'a, 't> SwitchStatementWithoutDiscriminant<'a, 't> {
     }
 
     #[inline]
-    pub fn cases(self) -> &'t ArenaVec<'a, SwitchCase<'a>> {
+    pub fn cases(self) -> &'t ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_SWITCH_STATEMENT_CASES)
-                as *const ArenaVec<'a, SwitchCase<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>)
         }
     }
 
@@ -6837,18 +6849,18 @@ impl<'a, 't> TryStatementWithoutBlock<'a, 't> {
     }
 
     #[inline]
-    pub fn handler(self) -> &'t Option<ArenaBox<'a, CatchClause<'a>>> {
+    pub fn handler(self) -> &'t Option<ArenaRow<'a, CatchClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TRY_STATEMENT_HANDLER)
-                as *const Option<ArenaBox<'a, CatchClause<'a>>>)
+                as *const Option<ArenaRow<'a, CatchClause<'a>>>)
         }
     }
 
     #[inline]
-    pub fn finalizer(self) -> &'t Option<ArenaBox<'a, BlockStatement<'a>>> {
+    pub fn finalizer(self) -> &'t Option<ArenaRow<'a, BlockStatement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TRY_STATEMENT_FINALIZER)
-                as *const Option<ArenaBox<'a, BlockStatement<'a>>>)
+                as *const Option<ArenaRow<'a, BlockStatement<'a>>>)
         }
     }
 }
@@ -6881,18 +6893,18 @@ impl<'a, 't> TryStatementWithoutHandler<'a, 't> {
     }
 
     #[inline]
-    pub fn block(self) -> &'t ArenaBox<'a, BlockStatement<'a>> {
+    pub fn block(self) -> &'t ArenaRow<'a, BlockStatement<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TRY_STATEMENT_BLOCK)
-                as *const ArenaBox<'a, BlockStatement<'a>>)
+                as *const ArenaRow<'a, BlockStatement<'a>>)
         }
     }
 
     #[inline]
-    pub fn finalizer(self) -> &'t Option<ArenaBox<'a, BlockStatement<'a>>> {
+    pub fn finalizer(self) -> &'t Option<ArenaRow<'a, BlockStatement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TRY_STATEMENT_FINALIZER)
-                as *const Option<ArenaBox<'a, BlockStatement<'a>>>)
+                as *const Option<ArenaRow<'a, BlockStatement<'a>>>)
         }
     }
 }
@@ -6925,18 +6937,18 @@ impl<'a, 't> TryStatementWithoutFinalizer<'a, 't> {
     }
 
     #[inline]
-    pub fn block(self) -> &'t ArenaBox<'a, BlockStatement<'a>> {
+    pub fn block(self) -> &'t ArenaRow<'a, BlockStatement<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TRY_STATEMENT_BLOCK)
-                as *const ArenaBox<'a, BlockStatement<'a>>)
+                as *const ArenaRow<'a, BlockStatement<'a>>)
         }
     }
 
     #[inline]
-    pub fn handler(self) -> &'t Option<ArenaBox<'a, CatchClause<'a>>> {
+    pub fn handler(self) -> &'t Option<ArenaRow<'a, CatchClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TRY_STATEMENT_HANDLER)
-                as *const Option<ArenaBox<'a, CatchClause<'a>>>)
+                as *const Option<ArenaRow<'a, CatchClause<'a>>>)
         }
     }
 }
@@ -6973,10 +6985,10 @@ impl<'a, 't> CatchClauseWithoutParam<'a, 't> {
     }
 
     #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, BlockStatement<'a>> {
+    pub fn body(self) -> &'t ArenaRow<'a, BlockStatement<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CATCH_CLAUSE_BODY)
-                as *const ArenaBox<'a, BlockStatement<'a>>)
+                as *const ArenaRow<'a, BlockStatement<'a>>)
         }
     }
 
@@ -7065,10 +7077,10 @@ impl<'a, 't> CatchParameterWithoutPattern<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CATCH_PARAMETER_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 }
@@ -7218,10 +7230,10 @@ impl<'a, 't> ObjectPatternWithoutProperties<'a, 't> {
     }
 
     #[inline]
-    pub fn rest(self) -> &'t Option<ArenaBox<'a, BindingRestElement<'a>>> {
+    pub fn rest(self) -> &'t Option<ArenaRow<'a, BindingRestElement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_OBJECT_PATTERN_REST)
-                as *const Option<ArenaBox<'a, BindingRestElement<'a>>>)
+                as *const Option<ArenaRow<'a, BindingRestElement<'a>>>)
         }
     }
 }
@@ -7382,10 +7394,10 @@ impl<'a, 't> ArrayPatternWithoutElements<'a, 't> {
     }
 
     #[inline]
-    pub fn rest(self) -> &'t Option<ArenaBox<'a, BindingRestElement<'a>>> {
+    pub fn rest(self) -> &'t Option<ArenaRow<'a, BindingRestElement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARRAY_PATTERN_REST)
-                as *const Option<ArenaBox<'a, BindingRestElement<'a>>>)
+                as *const Option<ArenaRow<'a, BindingRestElement<'a>>>)
         }
     }
 }
@@ -7523,42 +7535,42 @@ impl<'a, 't> FunctionWithoutId<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, FunctionBody<'a>>> {
+    pub fn body(self) -> &'t Option<ArenaRow<'a, FunctionBody<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_BODY)
-                as *const Option<ArenaBox<'a, FunctionBody<'a>>>)
+                as *const Option<ArenaRow<'a, FunctionBody<'a>>>)
         }
     }
 
@@ -7634,34 +7646,34 @@ impl<'a, 't> FunctionWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, FunctionBody<'a>>> {
+    pub fn body(self) -> &'t Option<ArenaRow<'a, FunctionBody<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_BODY)
-                as *const Option<ArenaBox<'a, FunctionBody<'a>>>)
+                as *const Option<ArenaRow<'a, FunctionBody<'a>>>)
         }
     }
 
@@ -7737,34 +7749,34 @@ impl<'a, 't> FunctionWithoutThisParam<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, FunctionBody<'a>>> {
+    pub fn body(self) -> &'t Option<ArenaRow<'a, FunctionBody<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_BODY)
-                as *const Option<ArenaBox<'a, FunctionBody<'a>>>)
+                as *const Option<ArenaRow<'a, FunctionBody<'a>>>)
         }
     }
 
@@ -7840,34 +7852,34 @@ impl<'a, 't> FunctionWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, FunctionBody<'a>>> {
+    pub fn body(self) -> &'t Option<ArenaRow<'a, FunctionBody<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_BODY)
-                as *const Option<ArenaBox<'a, FunctionBody<'a>>>)
+                as *const Option<ArenaRow<'a, FunctionBody<'a>>>)
         }
     }
 
@@ -7943,34 +7955,34 @@ impl<'a, 't> FunctionWithoutReturnType<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, FunctionBody<'a>>> {
+    pub fn body(self) -> &'t Option<ArenaRow<'a, FunctionBody<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_BODY)
-                as *const Option<ArenaBox<'a, FunctionBody<'a>>>)
+                as *const Option<ArenaRow<'a, FunctionBody<'a>>>)
         }
     }
 
@@ -8046,34 +8058,34 @@ impl<'a, 't> FunctionWithoutBody<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FUNCTION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -8137,10 +8149,10 @@ impl<'a, 't> FormalParametersWithoutItems<'a, 't> {
     }
 
     #[inline]
-    pub fn rest(self) -> &'t Option<ArenaBox<'a, FormalParameterRest<'a>>> {
+    pub fn rest(self) -> &'t Option<ArenaRow<'a, FormalParameterRest<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETERS_REST)
-                as *const Option<ArenaBox<'a, FormalParameterRest<'a>>>)
+                as *const Option<ArenaRow<'a, FormalParameterRest<'a>>>)
         }
     }
 }
@@ -8240,18 +8252,18 @@ impl<'a, 't> FormalParameterWithoutDecorators<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
     #[inline]
-    pub fn initializer(self) -> &'t Option<ArenaBox<'a, Expression<'a>>> {
+    pub fn initializer(self) -> &'t Option<ArenaRow<'a, Expression<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_INITIALIZER)
-                as *const Option<ArenaBox<'a, Expression<'a>>>)
+                as *const Option<ArenaRow<'a, Expression<'a>>>)
         }
     }
 
@@ -8315,18 +8327,18 @@ impl<'a, 't> FormalParameterWithoutPattern<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
     #[inline]
-    pub fn initializer(self) -> &'t Option<ArenaBox<'a, Expression<'a>>> {
+    pub fn initializer(self) -> &'t Option<ArenaRow<'a, Expression<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_INITIALIZER)
-                as *const Option<ArenaBox<'a, Expression<'a>>>)
+                as *const Option<ArenaRow<'a, Expression<'a>>>)
         }
     }
 
@@ -8398,10 +8410,10 @@ impl<'a, 't> FormalParameterWithoutTypeAnnotation<'a, 't> {
     }
 
     #[inline]
-    pub fn initializer(self) -> &'t Option<ArenaBox<'a, Expression<'a>>> {
+    pub fn initializer(self) -> &'t Option<ArenaRow<'a, Expression<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_INITIALIZER)
-                as *const Option<ArenaBox<'a, Expression<'a>>>)
+                as *const Option<ArenaRow<'a, Expression<'a>>>)
         }
     }
 
@@ -8473,10 +8485,10 @@ impl<'a, 't> FormalParameterWithoutInitializer<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -8550,10 +8562,10 @@ impl<'a, 't> FormalParameterRestWithoutDecorators<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_REST_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 }
@@ -8595,10 +8607,10 @@ impl<'a, 't> FormalParameterRestWithoutRest<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_REST_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 }
@@ -8784,18 +8796,18 @@ impl<'a, 't> ArrowFunctionExpressionWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -8868,18 +8880,18 @@ impl<'a, 't> ArrowFunctionExpressionWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -8952,18 +8964,18 @@ impl<'a, 't> ArrowFunctionExpressionWithoutReturnType<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
@@ -9036,26 +9048,26 @@ impl<'a, 't> ArrowFunctionExpressionWithoutBody<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -9171,10 +9183,10 @@ impl<'a, 't> ClassWithoutDecorators<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
@@ -9186,17 +9198,17 @@ impl<'a, 't> ClassWithoutDecorators<'a, 't> {
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, ClassBody<'a>> {
+    pub fn body(self) -> &'t ArenaRow<'a, ClassBody<'a>> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaBox<'a, ClassBody<'a>>)
+            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaRow<'a, ClassBody<'a>>)
         }
     }
 
@@ -9254,10 +9266,10 @@ impl<'a, 't> ClassWithoutId<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
@@ -9269,17 +9281,17 @@ impl<'a, 't> ClassWithoutId<'a, 't> {
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, ClassBody<'a>> {
+    pub fn body(self) -> &'t ArenaRow<'a, ClassBody<'a>> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaBox<'a, ClassBody<'a>>)
+            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaRow<'a, ClassBody<'a>>)
         }
     }
 
@@ -9354,17 +9366,17 @@ impl<'a, 't> ClassWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, ClassBody<'a>> {
+    pub fn body(self) -> &'t ArenaRow<'a, ClassBody<'a>> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaBox<'a, ClassBody<'a>>)
+            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaRow<'a, ClassBody<'a>>)
         }
     }
 
@@ -9432,25 +9444,25 @@ impl<'a, 't> ClassWithoutHeritage<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, ClassBody<'a>> {
+    pub fn body(self) -> &'t ArenaRow<'a, ClassBody<'a>> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaBox<'a, ClassBody<'a>>)
+            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaRow<'a, ClassBody<'a>>)
         }
     }
 
@@ -9518,10 +9530,10 @@ impl<'a, 't> ClassWithoutImplements<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
@@ -9533,9 +9545,9 @@ impl<'a, 't> ClassWithoutImplements<'a, 't> {
     }
 
     #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, ClassBody<'a>> {
+    pub fn body(self) -> &'t ArenaRow<'a, ClassBody<'a>> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaBox<'a, ClassBody<'a>>)
+            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaRow<'a, ClassBody<'a>>)
         }
     }
 
@@ -9600,10 +9612,10 @@ impl<'a, 't> ClassWithoutBody<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
@@ -9615,10 +9627,10 @@ impl<'a, 't> ClassWithoutBody<'a, 't> {
     }
 
     #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
+    pub fn implements(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>)
         }
     }
 
@@ -9660,10 +9672,10 @@ pub struct ClassHeritageWithoutExpression<'a, 't>(
 
 impl<'a, 't> ClassHeritageWithoutExpression<'a, 't> {
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_CLASS_HERITAGE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -9779,10 +9791,10 @@ impl<'a, 't> MethodDefinitionWithoutDecorators<'a, 't> {
     }
 
     #[inline]
-    pub fn value(self) -> &'t ArenaBox<'a, Function<'a>> {
+    pub fn value(self) -> &'t ArenaRow<'a, Function<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_METHOD_DEFINITION_VALUE)
-                as *const ArenaBox<'a, Function<'a>>)
+                as *const ArenaRow<'a, Function<'a>>)
         }
     }
 
@@ -9862,10 +9874,10 @@ impl<'a, 't> MethodDefinitionWithoutKey<'a, 't> {
     }
 
     #[inline]
-    pub fn value(self) -> &'t ArenaBox<'a, Function<'a>> {
+    pub fn value(self) -> &'t ArenaRow<'a, Function<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_METHOD_DEFINITION_VALUE)
-                as *const ArenaBox<'a, Function<'a>>)
+                as *const ArenaRow<'a, Function<'a>>)
         }
     }
 
@@ -10051,10 +10063,10 @@ impl<'a, 't> PropertyDefinitionWithoutDecorators<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -10149,10 +10161,10 @@ impl<'a, 't> PropertyDefinitionWithoutKey<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -10351,10 +10363,10 @@ impl<'a, 't> PropertyDefinitionWithoutValue<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -10495,10 +10507,10 @@ impl<'a, 't> AccessorPropertyWithoutDecorators<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -10578,10 +10590,10 @@ impl<'a, 't> AccessorPropertyWithoutKey<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -10750,10 +10762,10 @@ impl<'a, 't> AccessorPropertyWithoutValue<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -10929,10 +10941,10 @@ impl<'a, 't> ImportDeclarationWithoutSpecifiers<'a, 't> {
     }
 
     #[inline]
-    pub fn with_clause(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+    pub fn with_clause(self) -> &'t Option<ArenaRow<'a, WithClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_IMPORT_DECLARATION_WITH_CLAUSE)
-                as *const Option<ArenaBox<'a, WithClause<'a>>>)
+                as *const Option<ArenaRow<'a, WithClause<'a>>>)
         }
     }
 
@@ -10989,10 +11001,10 @@ impl<'a, 't> ImportDeclarationWithoutSource<'a, 't> {
     }
 
     #[inline]
-    pub fn with_clause(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+    pub fn with_clause(self) -> &'t Option<ArenaRow<'a, WithClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_IMPORT_DECLARATION_WITH_CLAUSE)
-                as *const Option<ArenaBox<'a, WithClause<'a>>>)
+                as *const Option<ArenaRow<'a, WithClause<'a>>>)
         }
     }
 
@@ -11489,10 +11501,10 @@ impl<'a, 't> ExportFromDeclarationWithoutSpecifiers<'a, 't> {
     }
 
     #[inline]
-    pub fn with_clause(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+    pub fn with_clause(self) -> &'t Option<ArenaRow<'a, WithClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_EXPORT_FROM_DECLARATION_WITH_CLAUSE)
-                as *const Option<ArenaBox<'a, WithClause<'a>>>)
+                as *const Option<ArenaRow<'a, WithClause<'a>>>)
         }
     }
 }
@@ -11542,10 +11554,10 @@ impl<'a, 't> ExportFromDeclarationWithoutSource<'a, 't> {
     }
 
     #[inline]
-    pub fn with_clause(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+    pub fn with_clause(self) -> &'t Option<ArenaRow<'a, WithClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_EXPORT_FROM_DECLARATION_WITH_CLAUSE)
-                as *const Option<ArenaBox<'a, WithClause<'a>>>)
+                as *const Option<ArenaRow<'a, WithClause<'a>>>)
         }
     }
 }
@@ -11690,10 +11702,10 @@ impl<'a, 't> ExportAllDeclarationWithoutExported<'a, 't> {
     }
 
     #[inline]
-    pub fn with_clause(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+    pub fn with_clause(self) -> &'t Option<ArenaRow<'a, WithClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_EXPORT_ALL_DECLARATION_WITH_CLAUSE)
-                as *const Option<ArenaBox<'a, WithClause<'a>>>)
+                as *const Option<ArenaRow<'a, WithClause<'a>>>)
         }
     }
 
@@ -11743,10 +11755,10 @@ impl<'a, 't> ExportAllDeclarationWithoutSource<'a, 't> {
     }
 
     #[inline]
-    pub fn with_clause(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+    pub fn with_clause(self) -> &'t Option<ArenaRow<'a, WithClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_EXPORT_ALL_DECLARATION_WITH_CLAUSE)
-                as *const Option<ArenaBox<'a, WithClause<'a>>>)
+                as *const Option<ArenaRow<'a, WithClause<'a>>>)
         }
     }
 
@@ -12032,10 +12044,10 @@ impl<'a, 't> JSXElementWithoutOpeningElement<'a, 't> {
     }
 
     #[inline]
-    pub fn closing_element(self) -> &'t Option<ArenaBox<'a, JSXClosingElement<'a>>> {
+    pub fn closing_element(self) -> &'t Option<ArenaRow<'a, JSXClosingElement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_JSX_ELEMENT_CLOSING_ELEMENT)
-                as *const Option<ArenaBox<'a, JSXClosingElement<'a>>>)
+                as *const Option<ArenaRow<'a, JSXClosingElement<'a>>>)
         }
     }
 }
@@ -12066,18 +12078,18 @@ impl<'a, 't> JSXElementWithoutChildren<'a, 't> {
     }
 
     #[inline]
-    pub fn opening_element(self) -> &'t ArenaBox<'a, JSXOpeningElement<'a>> {
+    pub fn opening_element(self) -> &'t ArenaRow<'a, JSXOpeningElement<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_JSX_ELEMENT_OPENING_ELEMENT)
-                as *const ArenaBox<'a, JSXOpeningElement<'a>>)
+                as *const ArenaRow<'a, JSXOpeningElement<'a>>)
         }
     }
 
     #[inline]
-    pub fn closing_element(self) -> &'t Option<ArenaBox<'a, JSXClosingElement<'a>>> {
+    pub fn closing_element(self) -> &'t Option<ArenaRow<'a, JSXClosingElement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_JSX_ELEMENT_CLOSING_ELEMENT)
-                as *const Option<ArenaBox<'a, JSXClosingElement<'a>>>)
+                as *const Option<ArenaRow<'a, JSXClosingElement<'a>>>)
         }
     }
 }
@@ -12108,10 +12120,10 @@ impl<'a, 't> JSXElementWithoutClosingElement<'a, 't> {
     }
 
     #[inline]
-    pub fn opening_element(self) -> &'t ArenaBox<'a, JSXOpeningElement<'a>> {
+    pub fn opening_element(self) -> &'t ArenaRow<'a, JSXOpeningElement<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_JSX_ELEMENT_OPENING_ELEMENT)
-                as *const ArenaBox<'a, JSXOpeningElement<'a>>)
+                as *const ArenaRow<'a, JSXOpeningElement<'a>>)
         }
     }
 
@@ -12160,10 +12172,10 @@ impl<'a, 't> JSXOpeningElementWithoutName<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_JSX_OPENING_ELEMENT_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 
@@ -12256,10 +12268,10 @@ impl<'a, 't> JSXOpeningElementWithoutAttributes<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_JSX_OPENING_ELEMENT_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -13822,10 +13834,10 @@ impl<'a, 't> TSTypeReferenceWithoutTypeName<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_TYPE_REFERENCE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -13973,10 +13985,10 @@ impl<'a, 't> TSTypeParameterInstantiationWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_INSTANTIATION_SPAN)
-                as *const Span)
+                as *const ArenaRow<'a, Span>)
         }
     }
 }
@@ -14199,9 +14211,10 @@ impl<'a, 't> TSTypeParameterDeclarationWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_DECLARATION_SPAN) as *const Span)
+            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_DECLARATION_SPAN)
+                as *const ArenaRow<'a, Span>)
         }
     }
 }
@@ -14252,10 +14265,10 @@ impl<'a, 't> TSTypeAliasDeclarationWithoutId<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
@@ -14384,10 +14397,10 @@ impl<'a, 't> TSTypeAliasDeclarationWithoutTypeAnnotation<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
@@ -14442,10 +14455,10 @@ impl<'a, 't> TSClassImplementsWithoutExpression<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CLASS_IMPLEMENTS_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -14533,26 +14546,26 @@ impl<'a, 't> TSInterfaceDeclarationWithoutId<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn extends(self) -> &'t ArenaVec<'a, TSInterfaceHeritage<'a>> {
+    pub fn extends(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-                as *const ArenaVec<'a, TSInterfaceHeritage<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, TSInterfaceBody<'a>> {
+    pub fn body(self) -> &'t ArenaRow<'a, TSInterfaceBody<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_BODY)
-                as *const ArenaBox<'a, TSInterfaceBody<'a>>)
+                as *const ArenaRow<'a, TSInterfaceBody<'a>>)
         }
     }
 
@@ -14611,18 +14624,18 @@ impl<'a, 't> TSInterfaceDeclarationWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn extends(self) -> &'t ArenaVec<'a, TSInterfaceHeritage<'a>> {
+    pub fn extends(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-                as *const ArenaVec<'a, TSInterfaceHeritage<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, TSInterfaceBody<'a>> {
+    pub fn body(self) -> &'t ArenaRow<'a, TSInterfaceBody<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_BODY)
-                as *const ArenaBox<'a, TSInterfaceBody<'a>>)
+                as *const ArenaRow<'a, TSInterfaceBody<'a>>)
         }
     }
 
@@ -14681,18 +14694,18 @@ impl<'a, 't> TSInterfaceDeclarationWithoutExtends<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, TSInterfaceBody<'a>> {
+    pub fn body(self) -> &'t ArenaRow<'a, TSInterfaceBody<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_BODY)
-                as *const ArenaBox<'a, TSInterfaceBody<'a>>)
+                as *const ArenaRow<'a, TSInterfaceBody<'a>>)
         }
     }
 
@@ -14751,18 +14764,18 @@ impl<'a, 't> TSInterfaceDeclarationWithoutBody<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn extends(self) -> &'t ArenaVec<'a, TSInterfaceHeritage<'a>> {
+    pub fn extends(self) -> &'t ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-                as *const ArenaVec<'a, TSInterfaceHeritage<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>)
         }
     }
 
@@ -14868,10 +14881,10 @@ impl<'a, 't> TSPropertySignatureWithoutKey<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 }
@@ -14964,10 +14977,10 @@ impl<'a, 't> TSIndexSignatureWithoutParameter<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
+    pub fn type_annotation(self) -> &'t ArenaRow<'a, TSTypeAnnotation<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_TYPE_ANNOTATION)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
+                as *const ArenaRow<'a, TSTypeAnnotation<'a>>)
         }
     }
 
@@ -15074,26 +15087,26 @@ impl<'a, 't> TSCallSignatureDeclarationWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -15137,26 +15150,26 @@ impl<'a, 't> TSCallSignatureDeclarationWithoutThisParam<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -15200,26 +15213,26 @@ impl<'a, 't> TSCallSignatureDeclarationWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -15263,26 +15276,26 @@ impl<'a, 't> TSCallSignatureDeclarationWithoutReturnType<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
@@ -15352,34 +15365,34 @@ impl<'a, 't> TSMethodSignatureWithoutKey<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -15440,26 +15453,26 @@ impl<'a, 't> TSMethodSignatureWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -15520,26 +15533,26 @@ impl<'a, 't> TSMethodSignatureWithoutThisParam<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -15600,26 +15613,26 @@ impl<'a, 't> TSMethodSignatureWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -15680,26 +15693,26 @@ impl<'a, 't> TSMethodSignatureWithoutReturnType<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
@@ -15757,18 +15770,18 @@ impl<'a, 't> TSConstructSignatureDeclarationWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -15813,18 +15826,18 @@ impl<'a, 't> TSConstructSignatureDeclarationWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn return_type(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 
@@ -15869,18 +15882,18 @@ impl<'a, 't> TSConstructSignatureDeclarationWithoutReturnType<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
@@ -15975,10 +15988,10 @@ impl<'a, 't> TSInterfaceHeritageWithoutTypeName<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_HERITAGE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -16061,10 +16074,10 @@ impl<'a, 't> TSTypePredicateWithoutParameterName<'a, 't> {
     }
 
     #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    pub fn type_annotation(self) -> &'t Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PREDICATE_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeAnnotation<'a>>>)
         }
     }
 }
@@ -16156,18 +16169,18 @@ impl<'a, 't> TSExternalModuleDeclarationWithoutId<'a, 't> {
     }
 
     #[inline]
-    pub fn attributes(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+    pub fn attributes(self) -> &'t Option<ArenaRow<'a, WithClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_ATTRIBUTES)
-                as *const Option<ArenaBox<'a, WithClause<'a>>>)
+                as *const Option<ArenaRow<'a, WithClause<'a>>>)
         }
     }
 
     #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, TSModuleBlock<'a>>> {
+    pub fn body(self) -> &'t Option<ArenaRow<'a, TSModuleBlock<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_BODY)
-                as *const Option<ArenaBox<'a, TSModuleBlock<'a>>>)
+                as *const Option<ArenaRow<'a, TSModuleBlock<'a>>>)
         }
     }
 
@@ -16227,10 +16240,10 @@ impl<'a, 't> TSExternalModuleDeclarationWithoutAttributes<'a, 't> {
     }
 
     #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, TSModuleBlock<'a>>> {
+    pub fn body(self) -> &'t Option<ArenaRow<'a, TSModuleBlock<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_BODY)
-                as *const Option<ArenaBox<'a, TSModuleBlock<'a>>>)
+                as *const Option<ArenaRow<'a, TSModuleBlock<'a>>>)
         }
     }
 
@@ -16290,10 +16303,10 @@ impl<'a, 't> TSExternalModuleDeclarationWithoutBody<'a, 't> {
     }
 
     #[inline]
-    pub fn attributes(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+    pub fn attributes(self) -> &'t Option<ArenaRow<'a, WithClause<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_ATTRIBUTES)
-                as *const Option<ArenaBox<'a, WithClause<'a>>>)
+                as *const Option<ArenaRow<'a, WithClause<'a>>>)
         }
     }
 
@@ -16690,10 +16703,10 @@ impl<'a, 't> TSTypeQueryWithoutExprName<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -16770,10 +16783,10 @@ impl<'a, 't> TSImportTypeWithoutSource<'a, 't> {
     }
 
     #[inline]
-    pub fn options(self) -> &'t Option<ArenaBox<'a, ObjectExpression<'a>>> {
+    pub fn options(self) -> &'t Option<ArenaRow<'a, ObjectExpression<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_OPTIONS)
-                as *const Option<ArenaBox<'a, ObjectExpression<'a>>>)
+                as *const Option<ArenaRow<'a, ObjectExpression<'a>>>)
         }
     }
 
@@ -16786,10 +16799,10 @@ impl<'a, 't> TSImportTypeWithoutSource<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -16837,10 +16850,10 @@ impl<'a, 't> TSImportTypeWithoutOptions<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -16880,18 +16893,18 @@ impl<'a, 't> TSImportTypeWithoutQualifier<'a, 't> {
     }
 
     #[inline]
-    pub fn options(self) -> &'t Option<ArenaBox<'a, ObjectExpression<'a>>> {
+    pub fn options(self) -> &'t Option<ArenaRow<'a, ObjectExpression<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_OPTIONS)
-                as *const Option<ArenaBox<'a, ObjectExpression<'a>>>)
+                as *const Option<ArenaRow<'a, ObjectExpression<'a>>>)
         }
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    pub fn type_arguments(self) -> &'t Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)
         }
     }
 }
@@ -16931,10 +16944,10 @@ impl<'a, 't> TSImportTypeWithoutTypeArguments<'a, 't> {
     }
 
     #[inline]
-    pub fn options(self) -> &'t Option<ArenaBox<'a, ObjectExpression<'a>>> {
+    pub fn options(self) -> &'t Option<ArenaRow<'a, ObjectExpression<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_OPTIONS)
-                as *const Option<ArenaBox<'a, ObjectExpression<'a>>>)
+                as *const Option<ArenaRow<'a, ObjectExpression<'a>>>)
         }
     }
 
@@ -17072,26 +17085,26 @@ impl<'a, 't> TSFunctionTypeWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
+    pub fn return_type(self) -> &'t ArenaRow<'a, TSTypeAnnotation<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
+                as *const ArenaRow<'a, TSTypeAnnotation<'a>>)
         }
     }
 
@@ -17132,26 +17145,26 @@ impl<'a, 't> TSFunctionTypeWithoutThisParam<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
+    pub fn return_type(self) -> &'t ArenaRow<'a, TSTypeAnnotation<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
+                as *const ArenaRow<'a, TSTypeAnnotation<'a>>)
         }
     }
 
@@ -17192,26 +17205,26 @@ impl<'a, 't> TSFunctionTypeWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
+    pub fn return_type(self) -> &'t ArenaRow<'a, TSTypeAnnotation<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
+                as *const ArenaRow<'a, TSTypeAnnotation<'a>>)
         }
     }
 
@@ -17252,26 +17265,26 @@ impl<'a, 't> TSFunctionTypeWithoutReturnType<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
+    pub fn this_param(self) -> &'t Option<ArenaRow<'a, TSThisParameter<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
+                as *const Option<ArenaRow<'a, TSThisParameter<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
@@ -17329,18 +17342,18 @@ impl<'a, 't> TSConstructorTypeWithoutTypeParameters<'a, 't> {
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
+    pub fn return_type(self) -> &'t ArenaRow<'a, TSTypeAnnotation<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
+                as *const ArenaRow<'a, TSTypeAnnotation<'a>>)
         }
     }
 
@@ -17386,18 +17399,18 @@ impl<'a, 't> TSConstructorTypeWithoutParams<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
+    pub fn return_type(self) -> &'t ArenaRow<'a, TSTypeAnnotation<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
+                as *const ArenaRow<'a, TSTypeAnnotation<'a>>)
         }
     }
 
@@ -17443,18 +17456,18 @@ impl<'a, 't> TSConstructorTypeWithoutReturnType<'a, 't> {
     }
 
     #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    pub fn type_parameters(self) -> &'t Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
+                as *const Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>)
         }
     }
 
     #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
+    pub fn params(self) -> &'t ArenaRow<'a, FormalParameters<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
+                as *const ArenaRow<'a, FormalParameters<'a>>)
         }
     }
 
@@ -17809,9 +17822,10 @@ impl<'a, 't> TSTemplateLiteralTypeWithoutQuasis<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN) as *const Span)
+            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN)
+                as *const ArenaRow<'a, Span>)
         }
     }
 
@@ -17848,17 +17862,18 @@ impl<'a, 't> TSTemplateLiteralTypeWithoutTypes<'a, 't> {
     }
 
     #[inline]
-    pub fn span(self) -> &'t Span {
+    pub fn span(self) -> &'t ArenaRow<'a, Span> {
         unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN) as *const Span)
+            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN)
+                as *const ArenaRow<'a, Span>)
         }
     }
 
     #[inline]
-    pub fn quasis(self) -> &'t ArenaVec<'a, TemplateElement<'a>> {
+    pub fn quasis(self) -> &'t ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_QUASIS)
-                as *const ArenaVec<'a, TemplateElement<'a>>)
+                as *const ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>)
         }
     }
 }
@@ -18425,10 +18440,10 @@ impl<'a, 't> TSInstantiationExpressionWithoutExpression<'a, 't> {
     }
 
     #[inline]
-    pub fn type_arguments(self) -> &'t ArenaBox<'a, TSTypeParameterInstantiation<'a>> {
+    pub fn type_arguments(self) -> &'t ArenaRow<'a, TSTypeParameterInstantiation<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_INSTANTIATION_EXPRESSION_TYPE_ARGUMENTS)
-                as *const ArenaBox<'a, TSTypeParameterInstantiation<'a>>)
+                as *const ArenaRow<'a, TSTypeParameterInstantiation<'a>>)
         }
     }
 }

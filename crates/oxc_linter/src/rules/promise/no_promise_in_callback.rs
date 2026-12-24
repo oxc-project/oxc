@@ -77,7 +77,7 @@ impl Rule for NoPromiseInCallback {
             return;
         };
 
-        if is_promise(call_expr).is_none() {
+        if is_promise(call_expr, ctx).is_none() {
             return;
         }
 
@@ -114,7 +114,7 @@ fn is_callback_function<'a>(
                 return false;
             }
 
-            is_error_first_callback(&function.params)
+            is_error_first_callback(ctx.row_context().read(&function.params))
         }
         AstKind::ArrowFunctionExpression(arrow_function) => {
             is_error_first_callback(&arrow_function.params)

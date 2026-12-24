@@ -121,7 +121,7 @@ impl<'a> DefineOptionsChecker<'a, '_> {
         self.call_spans.push(call.span);
 
         if let Some(type_args) = &call.type_arguments {
-            self.ctx.diagnostic(type_args_diagnostic(type_args.span));
+            self.ctx.diagnostic(type_args_diagnostic(*type_args.span));
         }
 
         let Some(first_arg_expr) = call.arguments.first().and_then(|arg| arg.as_expression())
@@ -155,6 +155,11 @@ impl<'a> DefineOptionsChecker<'a, '_> {
 }
 
 impl<'a> VisitJs<'a> for DefineOptionsChecker<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
         if let Some(ident) = call.callee.get_identifier_reference()
             && ident.name == "defineOptions"
@@ -178,6 +183,11 @@ impl<'a> LocalReferenceChecker<'a, '_> {
 }
 
 impl<'a> VisitJs<'a> for LocalReferenceChecker<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
         if !is_non_local_reference(ident, self.ctx, self.options_span) {
             self.errors.push(ident.span);

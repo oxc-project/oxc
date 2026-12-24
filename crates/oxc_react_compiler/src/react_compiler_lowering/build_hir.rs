@@ -3839,7 +3839,7 @@ fn lower_expression<'a>(
             Ok(InstructionValue::LoadLocal { place, span: place.span })
         }
         oxc::Expression::SequenceExpression(seq) => {
-            let span = Some(seq.span);
+            let span = Some(*seq.span);
 
             if seq.expressions.is_empty() {
                 builder.record_error(
@@ -3895,7 +3895,7 @@ fn lower_expression<'a>(
             Ok(InstructionValue::NewExpression { callee, args, span })
         }
         oxc::Expression::TemplateLiteral(tmpl) => {
-            let span = Some(tmpl.span);
+            let span = Some(*tmpl.span);
             let alloc = builder.environment().allocator;
             let subexprs: Vec<Place> = tmpl
                 .expressions
@@ -3903,13 +3903,16 @@ fn lower_expression<'a>(
                 .map(|e| lower_expression_to_temporary(builder, e))
                 .collect::<Result<Vec<_>, _>>()?;
             let subexprs = ArenaVec::from_iter_in(subexprs, &alloc);
-            let quasis =
-                ArenaVec::from_iter_in(tmpl.quasis.iter().map(template_quasi_from_oxc), &alloc);
+            let rows = alloc.row_context();
+            let quasis = ArenaVec::from_iter_in(
+                tmpl.quasis.iter().map(|row| template_quasi_from_oxc(rows.read(row))),
+                &alloc,
+            );
             Ok(InstructionValue::TemplateLiteral { subexprs, quasis, span })
         }
         oxc::Expression::TaggedTemplateExpression(tagged) => {
             let span = Some(tagged.span);
-            let quasi_span = Some(tagged.quasi.span);
+            let quasi_span = Some(*tagged.quasi.span);
             // Upstream React Compiler bails on any interpolation here; the oxc port
             // instead lowers the tag plus every quasi and every `${...}`
             // subexpression (mirroring `TemplateLiteral`). This is a deliberate
@@ -3942,8 +3945,9 @@ fn lower_expression<'a>(
                 .map(|e| lower_expression_to_temporary(builder, e))
                 .collect::<Result<Vec<_>, _>>()?;
             let subexprs = ArenaVec::from_iter_in(subexprs, &alloc);
+            let rows = alloc.row_context();
             let quasis = ArenaVec::from_iter_in(
-                tagged.quasi.quasis.iter().map(template_quasi_from_oxc),
+                tagged.quasi.quasis.iter().map(|row| template_quasi_from_oxc(rows.read(row))),
                 &alloc,
             );
             Ok(InstructionValue::TaggedTemplateExpression {
@@ -4231,7 +4235,7 @@ fn lower_expression<'a>(
             )
         }
         oxc::Expression::ObjectExpression(obj) => {
-            let span = Some(obj.span);
+            let span = Some(*obj.span);
             let alloc = builder.environment().allocator;
             let mut properties = ArenaVec::new_in(&alloc);
             for prop in &obj.properties {
@@ -4266,7 +4270,7 @@ fn lower_expression<'a>(
             Ok(InstructionValue::ObjectExpression { properties, span })
         }
         oxc::Expression::ArrayExpression(arr) => {
-            let span = Some(arr.span);
+            let span = Some(*arr.span);
             let alloc = builder.environment().allocator;
             let mut elements = ArenaVec::new_in(&alloc);
             for element in &arr.elements {
@@ -5190,7 +5194,7 @@ fn lower_jsx_element<'a>(
             match value {
                 None => Ok(None),
                 Some((value, start)) => {
-                    let mut span = text.span;
+                    let mut span = *text.span;
                     span.start +=
                         source_offset_for_decoded_jsx_text(text.value.as_str(), start) as u32;
                     let place = lower_value_to_temporary(

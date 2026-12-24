@@ -167,7 +167,9 @@ impl Rule for ForbidElements {
                         self.add_diagnostic_if_invalid_element(ctx, value, str.span);
                     }
                     Argument::StaticMemberExpression(member_expression) => {
-                        let Some(it) = member_expression.object.get_identifier_reference() else {
+                        let Some(it) =
+                            member_expression.object.get_identifier_reference_in(ctx.row_context())
+                        else {
                             return;
                         };
                         let name = format!("{}.{}", it.name, member_expression.property.name);

@@ -189,12 +189,13 @@ fn is_same_node(left: &Expression, right: &Expression, ctx: &LintContext) -> boo
             return is_same_node(&left_paren_expr.expression, right, ctx);
         }
         (_, Expression::ParenthesizedExpression(right_paren_expr)) => {
-            return is_same_node(left, &right_paren_expr.expression, ctx);
+            return is_same_node(left, &ctx.row_context().read(right_paren_expr).expression, ctx);
         }
         _ => {}
     }
 
-    left.span().source_text(ctx.source_text()) == right.span().source_text(ctx.source_text())
+    left.span_in(ctx.row_context()).source_text(ctx.source_text())
+        == right.span_in(ctx.row_context()).source_text(ctx.source_text())
 }
 
 #[test]

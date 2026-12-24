@@ -284,7 +284,9 @@ impl NoLargeSnapshotsConfig {
         ctx: &LintContext,
     ) -> bool {
         // A snapshot name with a lone surrogate matches no allowed pattern.
-        let Some(snapshot_name) = member_expr.static_property_name().and_then(JSStr::as_str) else {
+        let Some(snapshot_name) =
+            member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
+        else {
             return false;
         };
         let Some(file_name) = ctx.file_path().to_str() else {

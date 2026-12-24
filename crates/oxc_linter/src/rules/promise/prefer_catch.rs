@@ -67,12 +67,14 @@ impl Rule for PreferCatch {
         };
 
         let Some(MemberExpression::StaticMemberExpression(member_expr)) =
-            call_expr.callee.get_member_expr()
+            call_expr.callee.get_member_expr_in(ctx.row_context())
         else {
             return;
         };
 
-        if member_expr.property.name != "then" || call_expr.arguments.len() < 2 {
+        if ctx.row_context().read(member_expr).property.name != "then"
+            || call_expr.arguments.len() < 2
+        {
             return;
         }
 

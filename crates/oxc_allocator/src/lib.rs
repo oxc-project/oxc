@@ -51,6 +51,7 @@ pub mod hash_set;
 #[cfg(feature = "pool")]
 mod pool;
 mod replace_with;
+mod rows;
 mod string_builder;
 mod take_in;
 #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
@@ -77,6 +78,7 @@ pub use hash_set::{HashSet, HashSet as ArenaHashSet};
 #[cfg(feature = "pool")]
 pub use pool::*;
 pub use replace_with::ReplaceWith;
+pub use rows::{ArenaRow, RowContext, RowId, RowView};
 pub use string_builder::{StringBuilder, StringBuilder as ArenaStringBuilder};
 pub use take_in::{Dummy, TakeIn};
 pub use vec::{Vec, Vec as ArenaVec};

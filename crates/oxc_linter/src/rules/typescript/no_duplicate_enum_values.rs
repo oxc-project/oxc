@@ -102,14 +102,16 @@ impl Rule for NoDuplicateEnumValues {
         let mut seen_number_values: Vec<(f64, Span)> = vec![];
         let mut seen_string_values: FxHashMap<JSStr, Span> = FxHashMap::default();
         for enum_member in &enum_body.members {
+            let enum_member = ctx.row_context().read(enum_member);
             let Some(initializer) = &enum_member.initializer else {
                 continue;
             };
             let initializer = initializer.without_parentheses();
             let value = match initializer {
                 Expression::NumericLiteral(num) => {
-                    if let Some((_, old_span)) =
-                        seen_number_values.iter().find(|(v, _)| *v == num.value)
+                    if let Some((_, old_span)) = seen_number_values
+                        .iter()
+                        .find(|(v, _)| *v == ctx.row_context().read(num).value)
                     {
                         ctx.diagnostic(no_duplicate_enum_values_diagnostic(
                             *old_span,

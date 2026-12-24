@@ -2,7 +2,7 @@
 
 use std::array;
 
-use oxc_allocator::{ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::ast::{AssignmentOperator, Expression};
 use oxc_span::SPAN;
 use oxc_syntax::reference::ReferenceFlags;
@@ -121,8 +121,11 @@ pub fn duplicate_expression_multiple<'a, const N: usize>(
             }
             Expression::TemplateLiteral(lit) => array::from_fn(|_| {
                 Expression::new_template_literal(
-                    lit.span,
-                    ArenaVec::from_iter_in(lit.quasis.iter().cloned(), ctx),
+                    *lit.span,
+                    ArenaVec::from_iter_in(
+                        lit.quasis.iter().map(|q| ArenaRow::new_in(q.as_ref().clone(), ctx)),
+                        ctx,
+                    ),
                     [],
                     ctx,
                 )

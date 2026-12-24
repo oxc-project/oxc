@@ -64,7 +64,7 @@
 //! Additional "defs" are created for other known types which are encountered in the AST:
 //!
 //! * `Option`: [`OptionDef`]
-//! * `Box`: [`BoxDef`]
+//! * `ArenaRow`: [`RowDef`]
 //! * `Vec`: [`VecDef`]
 //! * `Cell`: [`CellDef`]
 //! * Primitive types: [`PrimitiveDef`] - e.g. `u32`, `&str`
@@ -172,7 +172,7 @@
 //! [`StructDef`]: schema::StructDef
 //! [`EnumDef`]: schema::EnumDef
 //! [`OptionDef`]: schema::OptionDef
-//! [`BoxDef`]: schema::BoxDef
+//! [`RowDef`]: schema::RowDef
 //! [`VecDef`]: schema::VecDef
 //! [`CellDef`]: schema::CellDef
 //! [`PrimitiveDef`]: schema::PrimitiveDef

@@ -319,9 +319,13 @@ impl Rule for NoFallthrough {
                 continue;
             }
             let is_illegal_fallthrough = {
-                let is_fallthrough = !case.consequent.is_empty()
+                let is_fallthrough = !ctx.row_context().read(case).consequent.is_empty()
                     || (!self.0.allow_empty_case
-                        && Self::has_blanks_between(ctx, case.span.end..next_case.span.start));
+                        && Self::has_blanks_between(
+                            ctx,
+                            ctx.row_context().read(case).span.end
+                                ..ctx.row_context().read(next_case).span.start,
+                        ));
                 is_fallthrough
                     && self.maybe_allow_fallthrough_trivia(ctx, case, next_case).is_none()
             };
@@ -479,7 +483,7 @@ fn get_switch_semantic_cases(
 ) {
     let cfg = ctx.cfg();
     let graph = cfg.graph();
-    let has_default = switch.cases.iter().any(SwitchCase::is_default_case);
+    let has_default = switch.cases.iter().any(|case| case.is_default_case());
     let (mut cfg_ids, tests, exit) = graph
         .edges_directed(ctx.nodes().cfg_id(node.id()), Direction::Outgoing)
         .fold((Vec::new(), Vec::new(), None), |(mut cfg_ids, mut conds, exit), it| {

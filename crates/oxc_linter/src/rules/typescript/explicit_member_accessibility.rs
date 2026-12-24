@@ -255,7 +255,7 @@ impl ExplicitMemberAccessibility {
             method_definition_kind_to_str(method.kind),
             method_name.display(),
             method.span,
-            method.key.span(),
+            method.key.span_in(ctx.row_context()),
             &method.decorators,
             ctx,
         );
@@ -278,7 +278,7 @@ impl ExplicitMemberAccessibility {
             "class property",
             name.display(),
             prop.span,
-            prop.key.span(),
+            prop.key.span_in(ctx.row_context()),
             &prop.decorators,
             ctx,
         );

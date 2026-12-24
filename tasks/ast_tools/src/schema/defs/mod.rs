@@ -10,21 +10,21 @@ use crate::{
 
 use super::{Derives, FileId, TypeId, extensions};
 
-mod r#box;
 mod cell;
 mod r#enum;
 mod option;
 mod pointer;
 mod primitive;
+mod row;
 mod r#struct;
 mod r#type;
 mod vec;
-pub use r#box::BoxDef;
 pub use cell::CellDef;
 pub use r#enum::{Discriminant, EnumDef, VariantDef};
 pub use option::OptionDef;
 pub use pointer::{PointerDef, PointerKind};
 pub use primitive::PrimitiveDef;
+pub use row::RowDef;
 pub use r#struct::{FieldDef, StructDef};
 pub use r#type::TypeDef;
 pub use vec::VecDef;
@@ -125,8 +125,8 @@ pub trait Def {
 pub struct Containers {
     /// [`TypeId`] of `Option` containing this type, if it exists in AST
     pub option_id: Option<TypeId>,
-    /// [`TypeId`] of `Box` containing this type, if it exists in AST
-    pub box_id: Option<TypeId>,
+    /// [`TypeId`] of `ArenaRow` containing this type, if it exists in AST
+    pub row_id: Option<TypeId>,
     /// [`TypeId`] of `Vec` containing this type, if it exists in AST
     pub vec_id: Option<TypeId>,
     /// [`TypeId`] of `Cell` containing this type, if it exists in AST

@@ -194,7 +194,7 @@ impl PreferLowercaseTitleConfig {
             let Some(template_string) = template_expr.single_quasi() else {
                 return;
             };
-            self.lint_string(ctx, template_string, template_expr.span);
+            self.lint_string(ctx, template_string, *template_expr.span);
         }
     }
 

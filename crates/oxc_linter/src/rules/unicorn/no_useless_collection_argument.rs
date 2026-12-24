@@ -85,13 +85,13 @@ impl Rule for NoUselessCollectionArgument {
 
         let Some(first_arg_expr) = first_arg.as_expression() else { return };
 
-        let first_arg_expr_inner = first_arg_expr.get_inner_expression();
+        let first_arg_expr_inner = first_arg_expr.get_inner_expression_in(ctx.row_context());
 
         let (useless_expr, logical_expr) = if let Expression::LogicalExpression(logical_expr) =
             first_arg_expr_inner
             && logical_expr.operator.is_coalesce()
         {
-            (logical_expr.right.get_inner_expression(), Some(logical_expr))
+            (logical_expr.right.get_inner_expression_in(ctx.row_context()), Some(logical_expr))
         } else {
             (first_arg_expr_inner, None)
         };

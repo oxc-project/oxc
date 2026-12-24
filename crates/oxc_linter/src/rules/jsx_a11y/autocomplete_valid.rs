@@ -171,7 +171,9 @@ impl Rule for AutocompleteValid {
                 return;
             }
 
-            let Some(autocomplete_prop) = has_jsx_prop_ignore_case(jsx_el, "autocomplete") else {
+            let Some(autocomplete_prop) =
+                has_jsx_prop_ignore_case(jsx_el, "autocomplete", ctx.row_context())
+            else {
                 return;
             };
             let attr = match autocomplete_prop {

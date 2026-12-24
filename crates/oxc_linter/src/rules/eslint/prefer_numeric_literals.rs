@@ -69,7 +69,8 @@ impl Rule for PreferNumericLiterals {
 
         let is_parse_int = match call_expr.callee.without_parentheses() {
             Expression::Identifier(ident) => {
-                ident.name == "parseInt" && get_symbol_id_of_variable(ident, ctx).is_none()
+                ctx.row_context().read(ident).name == "parseInt"
+                    && get_symbol_id_of_variable(ident, ctx).is_none()
             }
             Expression::ChainExpression(chain_expr) => chain_expr
                 .expression
@@ -86,7 +87,7 @@ impl Rule for PreferNumericLiterals {
 }
 
 fn is_number_parse_int(member_expr: &MemberExpression, ctx: &LintContext) -> bool {
-    member_expr.static_property_name().is_some_and(|name| name == "parseInt")
+    member_expr.static_property_name_in(ctx.row_context()).is_some_and(|name| name == "parseInt")
         && matches!(
             member_expr.object().without_parentheses(),
             Expression::Identifier(ident)

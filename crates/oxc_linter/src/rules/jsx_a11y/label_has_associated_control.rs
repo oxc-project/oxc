@@ -203,7 +203,7 @@ impl Rule for LabelHasAssociatedControl {
             return;
         };
 
-        let element_type = get_element_type(ctx, &element.opening_element);
+        let element_type = get_element_type(ctx, ctx.row_context().read(&element.opening_element));
 
         if self.label_components.binary_search(&element_type.into()).is_err() {
             return;

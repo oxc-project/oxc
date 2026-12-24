@@ -73,7 +73,7 @@ impl Rule for IframeHasTitle {
         if name != "iframe" {
             return;
         }
-        let Some(alt_prop) = has_jsx_prop_ignore_case(jsx_el, "title") else {
+        let Some(alt_prop) = has_jsx_prop_ignore_case(jsx_el, "title", ctx.row_context()) else {
             ctx.diagnostic(iframe_has_title_diagnostic(jsx_el.name.span()));
             return;
         };

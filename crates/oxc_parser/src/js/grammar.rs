@@ -1,7 +1,7 @@
 //! Cover grammars for destructuring: an expression that covers an assignment target or a
 //! binding pattern.
 
-use oxc_allocator::{ArenaBox, ArenaVec, Dummy, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 
@@ -101,7 +101,7 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
     fn cover(expr: ArrayExpression<'a>, p: &mut ParserImpl<'a, C>) -> Self {
         // Comments may be assigned to elements discarded by the conversion. Calls and functions
         // are moved to the target, so annotation comments keep their owners.
-        p.unassign_comments_keeping_annotations(expr.span);
+        p.unassign_comments_keeping_annotations(*expr.span);
         let len = expr.elements.len();
         // A final spread becomes `rest`, so it needs no slot in `elements`.
         let capacity = len
@@ -153,7 +153,7 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
             }
         }
 
-        ArrayAssignmentTarget::new(expr.span, elements, rest, p)
+        ArrayAssignmentTarget::new(*expr.span, elements, rest, p)
     }
 }
 
@@ -195,7 +195,7 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectExpression<'a>, C> for ObjectAssignme
     fn cover(expr: ObjectExpression<'a>, p: &mut ParserImpl<'a, C>) -> Self {
         // Comments may be assigned to elements discarded by the conversion. Calls and functions
         // are moved to the target, so annotation comments keep their owners.
-        p.unassign_comments_keeping_annotations(expr.span);
+        p.unassign_comments_keeping_annotations(*expr.span);
         let len = expr.properties.len();
         // A final spread becomes `rest`, so it needs no slot in `properties`.
         let capacity = len
@@ -245,7 +245,7 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectExpression<'a>, C> for ObjectAssignme
             }
         }
 
-        ObjectAssignmentTarget::new(expr.span, properties, rest, p)
+        ObjectAssignmentTarget::new(*expr.span, properties, rest, p)
     }
 }
 
@@ -502,7 +502,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 BindingPattern::new_binding_identifier(span, name, self)
             }
             Expression::ObjectExpression(object) => {
-                self.unassign_comments_keeping_annotations(object.span);
+                self.unassign_comments_keeping_annotations(*object.span);
                 let ObjectExpression { span, properties, .. } = object.unbox();
                 let has_rest =
                     matches!(properties.last(), Some(ObjectPropertyKind::SpreadProperty(_)));
@@ -544,10 +544,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         }
                     }
                 }
-                BindingPattern::new_object_pattern(span, list, rest, self)
+                BindingPattern::new_object_pattern(*span, list, rest, self)
             }
             Expression::ArrayExpression(array) => {
-                self.unassign_comments_keeping_annotations(array.span);
+                self.unassign_comments_keeping_annotations(*array.span);
                 let ArrayExpression { span, elements, .. } = array.unbox();
                 let has_rest =
                     matches!(elements.last(), Some(ArrayExpressionElement::SpreadElement(_)));
@@ -569,7 +569,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         }
                     }
                 }
-                BindingPattern::new_array_pattern(span, list, rest, self)
+                BindingPattern::new_array_pattern(*span, list, rest, self)
             }
             // The check rejects every other expression.
             _ => Dummy::dummy(self.allocator()),
@@ -580,9 +580,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `literal_start` to the rest element of a pattern.
     fn cover_spread_to_binding_rest(
         &mut self,
-        spread: ArenaBox<'a, SpreadElement<'a>>,
+        spread: ArenaRow<'a, SpreadElement<'a>>,
         literal_start: u32,
-    ) -> ArenaBox<'a, BindingRestElement<'a>> {
+    ) -> ArenaRow<'a, BindingRestElement<'a>> {
         let SpreadElement { span, argument, .. } = spread.unbox();
         let argument = self.cover_expression_to_binding_element(argument);
         if let BindingPattern::AssignmentPattern(pattern) = &argument {
@@ -685,8 +685,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn cover_assignment_target_rest_to_binding_rest(
         &mut self,
-        rest: ArenaBox<'a, AssignmentTargetRest<'a>>,
-    ) -> ArenaBox<'a, BindingRestElement<'a>> {
+        rest: ArenaRow<'a, AssignmentTargetRest<'a>>,
+    ) -> ArenaRow<'a, BindingRestElement<'a>> {
         let AssignmentTargetRest { span, target, .. } = rest.unbox();
         let argument = self.cover_assignment_target_to_binding_pattern(target);
         BindingRestElement::boxed(span, argument, self)

@@ -76,7 +76,7 @@ impl Rule for PreferDomNodeDataset {
             return;
         };
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
@@ -84,7 +84,8 @@ impl Rule for PreferDomNodeDataset {
             return;
         }
 
-        let Some((span, method_name)) = member_expr.static_property_info() else {
+        let Some((span, method_name)) = member_expr.static_property_info_in(ctx.row_context())
+        else {
             return;
         };
         let Some(method_name) = method_name.as_str() else { return };
@@ -150,7 +151,7 @@ impl Rule for PreferDomNodeDataset {
                         return fixer.noop();
                     };
                     let dataset_property_name_camel = dash_to_camel_case(dataset_property_name);
-                    let object_span = member_expr.object().span();
+                    let object_span = member_expr.object_in(ctx.row_context()).span();
 
                     let value_text = ctx.source_range(call_expr.arguments[1].span());
                     fix_to_dataset_assignment(
@@ -173,13 +174,13 @@ impl Rule for PreferDomNodeDataset {
                         return fixer.noop();
                     };
                     let dataset_property_name_camel = dash_to_camel_case(dataset_property_name);
-                    let object_span = member_expr.object().span();
+                    let object_span = member_expr.object_in(ctx.row_context()).span();
 
                     fix_to_dataset_access(
                         fixer,
                         call_expr.span,
                         object_span,
-                        member_expr.optional(),
+                        member_expr.optional_in(ctx.row_context()),
                         &dataset_property_name_camel,
                         ctx,
                     )
@@ -198,13 +199,13 @@ impl Rule for PreferDomNodeDataset {
                         return fixer.noop();
                     };
                     let dataset_property_name_camel = dash_to_camel_case(dataset_property_name);
-                    let object_span = member_expr.object().span();
+                    let object_span = member_expr.object_in(ctx.row_context()).span();
 
                     fix_to_dataset_delete(
                         fixer,
                         call_expr.span,
                         object_span,
-                        member_expr.optional(),
+                        member_expr.optional_in(ctx.row_context()),
                         &dataset_property_name_camel,
                         ctx,
                     )
@@ -220,7 +221,7 @@ impl Rule for PreferDomNodeDataset {
                         return fixer.noop();
                     };
                     let dataset_property_name_camel = dash_to_camel_case(dataset_property_name);
-                    let object_span = member_expr.object().span();
+                    let object_span = member_expr.object_in(ctx.row_context()).span();
 
                     fix_to_has_own(
                         fixer,

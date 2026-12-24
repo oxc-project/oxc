@@ -3,7 +3,7 @@
 
 use std::mem;
 
-use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_span::SPAN;
 use oxc_str::static_ident;
@@ -2023,7 +2023,7 @@ impl<'a> ClassProperties<'a> {
 
     fn transform_private_in_expression_impl(
         &mut self,
-        private_field: ArenaBox<'a, PrivateInExpression<'a>>,
+        private_field: ArenaRow<'a, PrivateInExpression<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let PrivateInExpression { left, right, span, .. } = private_field.unbox();

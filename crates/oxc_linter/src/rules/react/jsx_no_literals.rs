@@ -258,14 +258,14 @@ impl JsxNoLiterals {
         for child in children {
             match child {
                 JSXChild::Text(text) => {
-                    let value = text.value.as_str();
+                    let value = ctx.row_context().read(text).value.as_str();
 
                     if Self::is_allowed_string(value, options) {
                         continue;
                     }
 
                     if !value.trim().is_empty() {
-                        ctx.diagnostic(literal_text_diagnostic(text.span));
+                        ctx.diagnostic(literal_text_diagnostic(*ctx.row_context().read(text).span));
                     }
                 }
                 JSXChild::ExpressionContainer(container) if options.no_strings => {
@@ -280,7 +280,7 @@ impl JsxNoLiterals {
                             }
                         }
                         JSXExpression::TemplateLiteral(literal) => {
-                            ctx.diagnostic(literal_text_diagnostic(literal.span));
+                            ctx.diagnostic(literal_text_diagnostic(*literal.span));
                         }
                         _ => {}
                     }
@@ -322,18 +322,20 @@ impl JsxNoLiterals {
         options: &JsxNoLiteralsOptions,
         ctx: &LintContext,
     ) {
-        for attr in &jsx_el.opening_element.attributes {
+        for attr in &ctx.row_context().read(&jsx_el.opening_element).attributes {
             let JSXAttributeItem::Attribute(attr) = attr else {
                 continue;
             };
 
-            let Some(value) = &attr.value else {
+            let Some(value) = &ctx.row_context().read(attr).value else {
                 continue;
             };
 
             match value {
                 JSXAttributeValue::StringLiteral(str_literal) => {
-                    if str_literal
+                    if ctx
+                        .row_context()
+                        .read(str_literal)
                         .value
                         .as_str()
                         .is_some_and(|value| Self::is_allowed_string(value, options))
@@ -385,12 +387,16 @@ impl JsxNoLiterals {
         jsx_el: &JSXElement,
         ctx: &LintContext,
     ) -> Option<&ElementOverrideOptions> {
-        let resolved = match &jsx_el.opening_element.name {
-            JSXElementName::IdentifierReference(id_ref) => Self::resolve_element_name(id_ref, ctx),
+        let resolved = match &ctx.row_context().read(&jsx_el.opening_element).name {
+            JSXElementName::IdentifierReference(id_ref) => {
+                Self::resolve_element_name(ctx.row_context().read(id_ref), ctx)
+            }
             JSXElementName::MemberExpression(member_expr) => {
                 Self::resolve_member_expression_name(member_expr, ctx)
             }
-            JSXElementName::Identifier(ident) => ident.name.to_compact_str(),
+            JSXElementName::Identifier(ident) => {
+                ctx.row_context().read(ident).name.to_compact_str()
+            }
             JSXElementName::NamespacedName(namespaced) => CompactStr::from(
                 format!("{}:{}", namespaced.namespace.name, namespaced.name.name).as_str(),
             ),
@@ -409,7 +415,9 @@ impl JsxNoLiterals {
 
         // For member expressions (e.g. `React.Fragment`), the full dotted name is
         // tried first, then the bare last-property name (`Fragment`) as a fallback.
-        if let JSXElementName::MemberExpression(member_expr) = &jsx_el.opening_element.name {
+        if let JSXElementName::MemberExpression(member_expr) =
+            &ctx.row_context().read(&jsx_el.opening_element).name
+        {
             return self.0.element_overrides.get(&member_expr.property.name.to_compact_str());
         }
 
@@ -466,6 +474,11 @@ impl<'rule, 'ctx, 'a> JsxNoLiteralsVisitor<'rule, 'ctx, 'a> {
 }
 
 impl<'a> Visit<'a> for JsxNoLiteralsVisitor<'_, '_, 'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_jsx_element(&mut self, jsx_el: &JSXElement<'a>) {
         let own_opts = self.rule.get_element_override_opts(jsx_el, self.ctx);
         let element_opts = own_opts.or(self.inherited_opts);

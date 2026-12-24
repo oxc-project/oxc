@@ -179,7 +179,7 @@ pub(super) fn write_expression<'a>(
 ) {
     f.context_mut().set_expression_root(root);
     // Under the `Program`, not the `ExpressionStatement`: no statement rule applies to it
-    let expression = AstNode::new(expression, AstNodes::Program(program));
+    let expression = AstNode::new(program.rows, expression, AstNodes::Program(program));
     let tailwind = f
         .options()
         .sort_tailwindcss

@@ -129,7 +129,7 @@ impl Rule for NoExtraneousClass {
             return;
         }
         let span = class.id.as_ref().map_or(class.span, |id| id.span);
-        let body = &class.body.body;
+        let body = &ctx.row_context().read(&class.body).body;
         match body.as_slice() {
             [] => {
                 if !self.allow_empty {

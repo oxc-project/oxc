@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
 use oxc_ecmascript::PropName;
@@ -12,7 +12,7 @@ use crate::{
 
 use super::{FunctionKind, expression::split_unparenthesized_instantiation};
 
-type ImplementsWithKeywordSpan<'a> = (Span, ArenaVec<'a, TSClassImplements<'a>>);
+type ImplementsWithKeywordSpan<'a> = (Span, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>);
 
 /// Section 15.7 Class Definitions
 impl<'a, C: Config> ParserImpl<'a, C> {
@@ -43,7 +43,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         modifiers: &Modifiers,
         decorators: ArenaVec<'a, Decorator<'a>>,
-    ) -> ArenaBox<'a, Class<'a>> {
+    ) -> ArenaRow<'a, Class<'a>> {
         self.parse_class(start, ClassType::ClassDeclaration, modifiers, decorators)
     }
 
@@ -66,7 +66,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         r#type: ClassType,
         modifiers: &Modifiers,
         decorators: ArenaVec<'a, Decorator<'a>>,
-    ) -> ArenaBox<'a, Class<'a>> {
+    ) -> ArenaRow<'a, Class<'a>> {
         self.expect(Kind::Class);
 
         // Move span start to decorator position if this is a class expression.
@@ -105,7 +105,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         for (expression, type_arguments) in extends {
             let expression_span = expression.span();
             let span = type_arguments.map_or(expression_span, |type_arguments| {
-                expression_span.merge(type_arguments.span)
+                expression_span.merge(*type_arguments.span)
             });
             self.error(diagnostics::classes_can_only_extend_single_class(span));
         }
@@ -199,7 +199,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_class_extends_clause(
         &mut self,
     ) -> BufferedVec<
-        ArenaVec<'a, (Expression<'a>, Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)>,
+        ArenaVec<'a, (Expression<'a>, Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>)>,
         1,
     > {
         self.bump_any(); // bump `extends`
@@ -230,7 +230,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         extends
     }
 
-    fn parse_class_body(&mut self) -> ArenaBox<'a, ClassBody<'a>> {
+    fn parse_class_body(&mut self) -> ArenaRow<'a, ClassBody<'a>> {
         let start = self.cur_start();
         let class_elements = self.context_remove(Context::Decorator, |p| {
             p.parse_braced_list::<true, _>(Self::parse_class_element)
@@ -883,7 +883,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[cold]
     pub(crate) fn check_getter(&mut self, function: &Function<'a>) {
         if let Some(type_parameters) = &function.type_parameters {
-            self.error(diagnostics::accessor_cannot_have_type_parameters(type_parameters.span));
+            self.error(diagnostics::accessor_cannot_have_type_parameters(*type_parameters.span));
         } else if function.params.parameters_count() != 0 {
             self.error(diagnostics::getter_parameters(function.params.span));
         }
@@ -892,7 +892,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[cold]
     pub(crate) fn check_setter(&mut self, function: &Function<'a>) {
         if let Some(type_parameters) = &function.type_parameters {
-            self.error(diagnostics::accessor_cannot_have_type_parameters(type_parameters.span));
+            self.error(diagnostics::accessor_cannot_have_type_parameters(*type_parameters.span));
         } else if function.params.parameters_count() != 1 {
             self.error(diagnostics::setter_with_parameters(
                 function.params.span,
@@ -956,7 +956,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     self.error(diagnostics::illegal_abstract_modifier(span));
                 }
                 if !is_accessor && let Some(type_parameters) = &method.value.type_parameters {
-                    self.error(diagnostics::ts_constructor_type_parameter(type_parameters.span));
+                    self.error(diagnostics::ts_constructor_type_parameter(*type_parameters.span));
                 }
             }
         }

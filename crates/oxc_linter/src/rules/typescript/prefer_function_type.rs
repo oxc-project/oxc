@@ -134,7 +134,9 @@ fn check_interface<'a>(
     node: &AstNode<'a>,
     ctx: &LintContext<'a>,
 ) {
-    let Some((span, suggestion)) = function_type_text(&decl.body.body[0], ctx) else {
+    let Some((span, suggestion)) =
+        function_type_text(&ctx.row_context().read(&decl.body).body[0], ctx)
+    else {
         return;
     };
 
@@ -243,7 +245,8 @@ impl Rule for PreferFunctionType {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::TSInterfaceDeclaration(decl)
-                if !has_one_super_type(decl) && decl.body.body.len() == 1 =>
+                if !has_one_super_type(decl)
+                    && ctx.row_context().read(&decl.body).body.len() == 1 =>
             {
                 check_interface(decl, node, ctx);
             }

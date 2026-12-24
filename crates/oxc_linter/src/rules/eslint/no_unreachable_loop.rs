@@ -1,3 +1,4 @@
+use oxc_syntax::node::GetNodeId;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -127,7 +128,12 @@ impl Rule for NoUnreachableLoop {
             return;
         }
 
-        if has_next_iteration_path(node.id(), ctx.nodes().cfg_id(body.node_id()), ctx, None) {
+        if has_next_iteration_path(
+            node.id(),
+            ctx.nodes().cfg_id(body.node_id_in(ctx.row_context())),
+            ctx,
+            None,
+        ) {
             return;
         }
 
@@ -159,7 +165,7 @@ fn body_is_unreachable(
     ctx: &LintContext<'_>,
     unreachable: Option<&[bool]>,
 ) -> bool {
-    is_unreachable_node(body.node_id(), ctx, unreachable)
+    is_unreachable_node(body.node_id_in(ctx.row_context()), ctx, unreachable)
 }
 
 fn is_unreachable_node(

@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
 use oxc_span::{GetSpan, SPAN, Span};
@@ -178,13 +178,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     pub(crate) fn parse_ts_type_parameters(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         self.parse_ts_type_parameters_impl(false).0
     }
 
     pub(crate) fn parse_ts_type_parameters_with_variance(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>> {
         self.parse_ts_type_parameters_impl(true).0
     }
 
@@ -192,7 +192,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Used for arrow functions to check for TS7060 (JSX-like type parameters in .mts/.cts).
     pub(crate) fn parse_ts_type_parameters_with_trailing_comma(
         &mut self,
-    ) -> (Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>, bool) {
+    ) -> (Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>, bool) {
         self.parse_ts_type_parameters_impl(false)
     }
 
@@ -200,7 +200,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_ts_type_parameters_impl(
         &mut self,
         allow_variance: bool,
-    ) -> (Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>, bool) {
+    ) -> (Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>, bool) {
         if !self.is_ts || !self.at(Kind::LAngle) {
             return (None, false);
         }
@@ -210,7 +210,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_ts_type_parameters_worker(
         &mut self,
         allow_variance: bool,
-    ) -> (Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>, bool) {
+    ) -> (Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>, bool) {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
         self.advance(Kind::LAngle);
@@ -226,7 +226,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         (Some(TSTypeParameterDeclaration::boxed(span, params, self)), trailing_comma.is_some())
     }
 
-    pub(crate) fn parse_ts_implements_clause(&mut self) -> ArenaVec<'a, TSClassImplements<'a>> {
+    pub(crate) fn parse_ts_implements_clause(
+        &mut self,
+    ) -> ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>> {
         self.expect(Kind::Implements);
         let mut first = Some(self.parse_ts_implement_name());
         self.collect_list(|p| {
@@ -234,7 +236,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         })
     }
 
-    fn parse_ts_type_parameter(&mut self, allow_variance: bool) -> TSTypeParameter<'a> {
+    fn parse_ts_type_parameter(
+        &mut self,
+        allow_variance: bool,
+    ) -> ArenaRow<'a, TSTypeParameter<'a>> {
         let start = self.cur_start();
 
         let modifiers = self.parse_modifiers(true, false);
@@ -262,7 +267,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let constraint = self.parse_ts_type_constraint();
         let default = self.parse_ts_default_type();
 
-        TSTypeParameter::new(
+        TSTypeParameter::boxed(
             self.end_span(start),
             name,
             constraint,
@@ -376,7 +381,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSType::new_ts_infer_type(self.end_span(start), type_parameter, self)
     }
 
-    fn parse_type_parameter_of_infer_type(&mut self) -> ArenaBox<'a, TSTypeParameter<'a>> {
+    fn parse_type_parameter_of_infer_type(&mut self) -> ArenaRow<'a, TSTypeParameter<'a>> {
         let start = self.cur_start();
         let name = self.parse_ts_type_binding_identifier("Type parameter");
         let constraint = self.parse_constraint_of_infer_type();
@@ -777,7 +782,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_this_type_predicate(
         &mut self,
         start: u32,
-        this_ty: ArenaBox<'a, TSThisType>,
+        this_ty: ArenaRow<'a, TSThisType>,
     ) -> TSType<'a> {
         self.bump_any(); // bump `is`
         let ty = self.parse_ts_type();
@@ -791,7 +796,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         )
     }
 
-    fn parse_this_type_node(&mut self) -> ArenaBox<'a, TSThisType> {
+    fn parse_this_type_node(&mut self) -> ArenaRow<'a, TSThisType> {
         let start = self.cur_start();
         self.bump_any(); // bump `this`
         TSThisType::boxed(self.end_span(start), self)
@@ -902,7 +907,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSType::new_ts_type_reference(self.end_span(start), type_name, type_parameters, self)
     }
 
-    fn parse_ts_implement_name(&mut self) -> TSClassImplements<'a> {
+    fn parse_ts_implement_name(&mut self) -> ArenaRow<'a, TSClassImplements<'a>> {
         let start = self.cur_start();
         let kind = self.cur_kind();
         if !kind.is_identifier_reference(false, false) {
@@ -914,7 +919,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let type_name = self.parse_ts_type_name();
         let type_parameters = self.try_parse_type_arguments();
-        TSClassImplements::new(self.end_span(start), type_name, type_parameters, self)
+        TSClassImplements::boxed(self.end_span(start), type_name, type_parameters, self)
     }
 
     pub(crate) fn parse_ts_type_name(&mut self) -> TSTypeName<'a> {
@@ -948,7 +953,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline] // Most callers are not at `<`. Decide that without a call.
     pub(crate) fn try_parse_type_arguments(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         // The tokens which `re_lex_ts_l_angle` accepts.
         if matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft | Kind::ShiftLeftEq) {
             self.try_parse_type_arguments_at_l_angle()
@@ -959,10 +964,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn try_parse_type_arguments_at_l_angle(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         let arguments = self.parse_type_arguments_of_type_reference_worker()?;
         if !self.is_ts {
-            self.error(diagnostics::type_arguments_in_ts(arguments.span));
+            self.error(diagnostics::type_arguments_in_ts(*arguments.span));
         }
         Some(arguments)
     }
@@ -970,7 +975,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline]
     fn parse_type_arguments_of_type_reference(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         // Type references attach `<...>` only when `<` is on the same line as the name.
         // The contents of the list may span lines. The expression rule below is separate.
         if self.cur_token().is_on_new_line()
@@ -983,7 +988,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_type_arguments_of_type_reference_impl(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         let depth = self.state.type_argument_depth;
         if depth == 0 || self.fatal_error.is_some() {
             // Committed type syntax must keep its normal diagnostics. Also do not cache
@@ -1017,7 +1022,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline(always)] // Avoid an extra call on the ordinary generic-type path.
     fn parse_type_arguments_of_type_reference_worker(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         if self.re_lex_ts_l_angle() {
             let start = self.cur_start();
             let opening_span = self.cur_token().span();
@@ -1062,7 +1067,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// rules it out, or rewinds to the checkpoint when a fresh attempt fails.
     pub(crate) fn parse_type_arguments_in_expression(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         // A type-argument list can only open with `<`, or `<<` for nested generics like
         // `f<<T>() => U>()`. This mirrors TypeScript's `reScanLessThanToken`, which re-scans only
         // `<`/`<<`.
@@ -1107,7 +1112,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline(always)] // Keep the existing grammar body inside the speculation wrapper.
     fn parse_type_arguments_in_expression_worker(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>> {
         let checkpoint = self.checkpoint();
         let start = self.cur_start();
         if !self.re_lex_ts_l_angle() {
@@ -1144,7 +1149,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         params: ArenaVec<'a, TSType<'a>>,
         trailing_comma: Option<u32>,
-    ) -> ArenaBox<'a, TSTypeParameterInstantiation<'a>> {
+    ) -> ArenaRow<'a, TSTypeParameterInstantiation<'a>> {
         let span = self.end_span(start);
         if params.is_empty() {
             self.error(diagnostics::ts_empty_type_argument_list(span));
@@ -1499,7 +1504,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSType::new_ts_literal_type(span, literal, self)
     }
 
-    fn parse_ts_import_type(&mut self) -> ArenaBox<'a, TSImportType<'a>> {
+    fn parse_ts_import_type(&mut self) -> ArenaRow<'a, TSImportType<'a>> {
         let start = self.cur_start();
         self.expect(Kind::Import);
         self.expect(Kind::LParen);
@@ -1548,7 +1553,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// The options must have a property with key `with` or `assert` (as identifier, not string).
     /// If the value is an object literal, it must have only static key-value pairs
     /// (no computed keys, no spread elements).
-    fn parse_ts_import_type_options(&mut self) -> ArenaBox<'a, ObjectExpression<'a>> {
+    fn parse_ts_import_type_options(&mut self) -> ArenaRow<'a, ObjectExpression<'a>> {
         let start = self.cur_start();
         self.expect(Kind::LCurly);
 
@@ -1598,7 +1603,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Parse TypeScript import type attributes object: `{ type: "json" }`
     /// Only allows static key-value pairs (no computed keys, no spread elements).
-    fn parse_ts_import_type_attributes(&mut self) -> ArenaBox<'a, ObjectExpression<'a>> {
+    fn parse_ts_import_type_attributes(&mut self) -> ArenaRow<'a, ObjectExpression<'a>> {
         debug_assert!(self.at(Kind::LCurly));
         let start = self.cur_start();
         self.advance(Kind::LCurly);
@@ -1671,7 +1676,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     pub(crate) fn parse_ts_return_type_annotation(
         &mut self,
-    ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         if !self.at(Kind::Colon) {
             return None;
         }
@@ -1788,7 +1793,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_signature_parameters(
         &mut self,
-    ) -> (Option<ArenaBox<'a, TSThisParameter<'a>>>, ArenaBox<'a, FormalParameters<'a>>) {
+    ) -> (Option<ArenaRow<'a, TSThisParameter<'a>>>, ArenaRow<'a, FormalParameters<'a>>) {
         self.context_remove(Context::Await, |parser| {
             parser
                 .parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature)
@@ -1944,7 +1949,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         modifiers: &Modifiers,
-    ) -> ArenaBox<'a, TSIndexSignature<'a>> {
+    ) -> ArenaRow<'a, TSIndexSignature<'a>> {
         let opening_span = self.cur_token().span();
         self.expect(Kind::LBrack);
         let mut parameter_count = 0;

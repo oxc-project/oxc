@@ -211,7 +211,7 @@ impl Rule for MaxParams {
                             "Function has too many parameters ({}). Maximum allowed is {}.",
                             real_len, self.max
                         );
-                        let span = function.params.span;
+                        let span = ctx.row_context().read(&function.params).span;
                         ctx.diagnostic(max_params_diagnostic(&error_msg, span));
                     }
                 }

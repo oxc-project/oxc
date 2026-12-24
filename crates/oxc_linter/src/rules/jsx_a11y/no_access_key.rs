@@ -53,7 +53,7 @@ impl Rule for NoAccessKey {
             return;
         };
         if let Some(JSXAttributeItem::Attribute(attr)) =
-            has_jsx_prop_ignore_case(jsx_el, "accessKey")
+            has_jsx_prop_ignore_case(jsx_el, "accessKey", ctx.row_context())
         {
             match attr.value.as_ref() {
                 Some(JSXAttributeValue::StringLiteral(_)) => {

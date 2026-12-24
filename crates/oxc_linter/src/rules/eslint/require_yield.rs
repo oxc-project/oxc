@@ -50,11 +50,11 @@ impl Rule for RequireYield {
         if let AstKind::Function(func) = node.kind()
             && func.generator
             && let Some(body) = func.body.as_ref()
-            && !body.statements.is_empty()
+            && !ctx.row_context().read(body).statements.is_empty()
         {
             let mut finder = YieldFinder::default();
-            if ctx.source_range(body.span).contains("yield") {
-                finder.visit_function_body(body);
+            if ctx.source_range(ctx.row_context().read(body).span).contains("yield") {
+                finder.visit_function_body(ctx.row_context().read(body));
             }
 
             if !finder.found {

@@ -10,7 +10,8 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule, utils::is_same_expression,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
+    utils::is_same_expression,
 };
 
 fn no_unnecessary_slice_end_diagnostic(span: Span, arg_str: &str) -> OxcDiagnostic {
@@ -63,7 +64,14 @@ impl Rule for NoUnnecessarySliceEnd {
         };
         // ignore optional chaining, e.g. "foo.slice?.()"
         if call_expr.optional
-            || !is_method_call(call_expr, None, Some(&["slice"]), Some(2), Some(2))
+            || !is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["slice"]),
+                Some(2),
+                Some(2),
+            )
         {
             return;
         }

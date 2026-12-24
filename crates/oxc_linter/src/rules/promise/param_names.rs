@@ -98,7 +98,9 @@ impl Rule for ParamNames {
             return;
         };
 
-        if !new_expr.callee.is_specific_id("Promise") || new_expr.arguments.len() != 1 {
+        if !new_expr.callee.is_specific_id_in("Promise", ctx.row_context())
+            || new_expr.arguments.len() != 1
+        {
             return;
         }
 

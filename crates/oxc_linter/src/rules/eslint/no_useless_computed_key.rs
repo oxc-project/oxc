@@ -135,7 +135,7 @@ impl Rule for NoUselessComputedKey {
                 {
                     check_computed_class_member(
                         ctx,
-                        property.key.span(),
+                        property.key.span_in(ctx.row_context()),
                         property.span,
                         expr,
                         false,

@@ -24,7 +24,7 @@
 
 use std::cell::Cell;
 
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_syntax::scope::{ScopeFlags, ScopeId};
 
 use oxc_ast::ast::*;
@@ -49,6 +49,11 @@ use walk_js_mut::*;
 ///
 /// [`VisitMut`]: crate::VisitMut
 pub trait VisitJsMut<'a>: Sized {
+    /// Resolve children with the program's borrowed storage context.
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        oxc_allocator::RowContext::default()
+    }
     #[inline]
     fn enter_node(&mut self, kind: AstType) {}
     #[inline]
@@ -964,7 +969,10 @@ pub trait VisitJsMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_template_elements(&mut self, it: &mut ArenaVec<'a, TemplateElement<'a>>) {
+    fn visit_template_elements(
+        &mut self,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>,
+    ) {
         walk_template_elements(self, it);
     }
 
@@ -1000,7 +1008,7 @@ pub trait VisitJsMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_switch_cases(&mut self, it: &mut ArenaVec<'a, SwitchCase<'a>>) {
+    fn visit_switch_cases(&mut self, it: &mut ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>) {
         walk_switch_cases(self, it);
     }
 
@@ -1038,7 +1046,10 @@ pub trait VisitJsMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_import_attributes(&mut self, it: &mut ArenaVec<'a, ImportAttribute<'a>>) {
+    fn visit_import_attributes(
+        &mut self,
+        it: &mut ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>,
+    ) {
         walk_import_attributes(self, it);
     }
 
@@ -1058,7 +1069,7 @@ pub trait VisitJsMut<'a>: Sized {
     }
 
     #[inline]
-    fn visit_ts_enum_members(&mut self, it: &mut ArenaVec<'a, TSEnumMember<'a>>) {
+    fn visit_ts_enum_members(&mut self, it: &mut ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>) {
         walk_ts_enum_members(self, it);
     }
 
@@ -1098,54 +1109,124 @@ pub mod walk_js_mut {
     pub fn walk_expression<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut Expression<'a>) {
         // No `AstType` for this type
         match it {
-            Expression::BooleanLiteral(it) => visitor.visit_boolean_literal(it),
-            Expression::NullLiteral(it) => visitor.visit_null_literal(it),
-            Expression::NumericLiteral(it) => visitor.visit_numeric_literal(it),
-            Expression::BigIntLiteral(it) => visitor.visit_big_int_literal(it),
-            Expression::RegExpLiteral(it) => visitor.visit_reg_exp_literal(it),
-            Expression::StringLiteral(it) => visitor.visit_string_literal(it),
-            Expression::TemplateLiteral(it) => visitor.visit_template_literal(it),
-            Expression::Identifier(it) => visitor.visit_identifier_reference(it),
-            Expression::Super(it) => visitor.visit_super(it),
-            Expression::ArrayExpression(it) => visitor.visit_array_expression(it),
-            Expression::ArrowFunctionExpression(it) => visitor.visit_arrow_function_expression(it),
-            Expression::AssignmentExpression(it) => visitor.visit_assignment_expression(it),
-            Expression::AwaitExpression(it) => visitor.visit_await_expression(it),
-            Expression::BinaryExpression(it) => visitor.visit_binary_expression(it),
-            Expression::CallExpression(it) => visitor.visit_call_expression(it),
-            Expression::ChainExpression(it) => visitor.visit_chain_expression(it),
-            Expression::ClassExpression(it) => visitor.visit_class(it),
-            Expression::ConditionalExpression(it) => visitor.visit_conditional_expression(it),
+            Expression::BooleanLiteral(it) => {
+                visitor.visit_boolean_literal(visitor.row_context().write(it))
+            }
+            Expression::NullLiteral(it) => {
+                visitor.visit_null_literal(visitor.row_context().write(it))
+            }
+            Expression::NumericLiteral(it) => {
+                visitor.visit_numeric_literal(visitor.row_context().write(it))
+            }
+            Expression::BigIntLiteral(it) => {
+                visitor.visit_big_int_literal(visitor.row_context().write(it))
+            }
+            Expression::RegExpLiteral(it) => {
+                visitor.visit_reg_exp_literal(visitor.row_context().write(it))
+            }
+            Expression::StringLiteral(it) => {
+                visitor.visit_string_literal(visitor.row_context().write(it))
+            }
+            Expression::TemplateLiteral(it) => {
+                visitor.visit_template_literal(visitor.row_context().write(it))
+            }
+            Expression::Identifier(it) => {
+                visitor.visit_identifier_reference(visitor.row_context().write(it))
+            }
+            Expression::Super(it) => visitor.visit_super(visitor.row_context().write(it)),
+            Expression::ArrayExpression(it) => {
+                visitor.visit_array_expression(visitor.row_context().write(it))
+            }
+            Expression::ArrowFunctionExpression(it) => {
+                visitor.visit_arrow_function_expression(visitor.row_context().write(it))
+            }
+            Expression::AssignmentExpression(it) => {
+                visitor.visit_assignment_expression(visitor.row_context().write(it))
+            }
+            Expression::AwaitExpression(it) => {
+                visitor.visit_await_expression(visitor.row_context().write(it))
+            }
+            Expression::BinaryExpression(it) => {
+                visitor.visit_binary_expression(visitor.row_context().write(it))
+            }
+            Expression::CallExpression(it) => {
+                visitor.visit_call_expression(visitor.row_context().write(it))
+            }
+            Expression::ChainExpression(it) => {
+                visitor.visit_chain_expression(visitor.row_context().write(it))
+            }
+            Expression::ClassExpression(it) => visitor.visit_class(visitor.row_context().write(it)),
+            Expression::ConditionalExpression(it) => {
+                visitor.visit_conditional_expression(visitor.row_context().write(it))
+            }
             Expression::FunctionExpression(it) => {
                 let flags = ScopeFlags::Function;
-                visitor.visit_function(it, flags)
+                visitor.visit_function(visitor.row_context().write(it), flags)
             }
-            Expression::ImportExpression(it) => visitor.visit_import_expression(it),
-            Expression::LogicalExpression(it) => visitor.visit_logical_expression(it),
-            Expression::NewExpression(it) => visitor.visit_new_expression(it),
-            Expression::ObjectExpression(it) => visitor.visit_object_expression(it),
-            Expression::ParenthesizedExpression(it) => visitor.visit_parenthesized_expression(it),
-            Expression::SequenceExpression(it) => visitor.visit_sequence_expression(it),
+            Expression::ImportExpression(it) => {
+                visitor.visit_import_expression(visitor.row_context().write(it))
+            }
+            Expression::LogicalExpression(it) => {
+                visitor.visit_logical_expression(visitor.row_context().write(it))
+            }
+            Expression::NewExpression(it) => {
+                visitor.visit_new_expression(visitor.row_context().write(it))
+            }
+            Expression::ObjectExpression(it) => {
+                visitor.visit_object_expression(visitor.row_context().write(it))
+            }
+            Expression::ParenthesizedExpression(it) => {
+                visitor.visit_parenthesized_expression(visitor.row_context().write(it))
+            }
+            Expression::SequenceExpression(it) => {
+                visitor.visit_sequence_expression(visitor.row_context().write(it))
+            }
             Expression::TaggedTemplateExpression(it) => {
-                visitor.visit_tagged_template_expression(it)
+                visitor.visit_tagged_template_expression(visitor.row_context().write(it))
             }
-            Expression::ThisExpression(it) => visitor.visit_this_expression(it),
-            Expression::UnaryExpression(it) => visitor.visit_unary_expression(it),
-            Expression::UpdateExpression(it) => visitor.visit_update_expression(it),
-            Expression::YieldExpression(it) => visitor.visit_yield_expression(it),
-            Expression::PrivateInExpression(it) => visitor.visit_private_in_expression(it),
-            Expression::ImportMeta(it) => visitor.visit_import_meta(it),
-            Expression::NewTarget(it) => visitor.visit_new_target(it),
-            Expression::JSXElement(it) => visitor.visit_jsx_element(it),
-            Expression::JSXFragment(it) => visitor.visit_jsx_fragment(it),
-            Expression::TSAsExpression(it) => visitor.visit_ts_as_expression(it),
-            Expression::TSSatisfiesExpression(it) => visitor.visit_ts_satisfies_expression(it),
-            Expression::TSTypeAssertion(it) => visitor.visit_ts_type_assertion(it),
-            Expression::TSNonNullExpression(it) => visitor.visit_ts_non_null_expression(it),
+            Expression::ThisExpression(it) => {
+                visitor.visit_this_expression(visitor.row_context().write(it))
+            }
+            Expression::UnaryExpression(it) => {
+                visitor.visit_unary_expression(visitor.row_context().write(it))
+            }
+            Expression::UpdateExpression(it) => {
+                visitor.visit_update_expression(visitor.row_context().write(it))
+            }
+            Expression::YieldExpression(it) => {
+                visitor.visit_yield_expression(visitor.row_context().write(it))
+            }
+            Expression::PrivateInExpression(it) => {
+                visitor.visit_private_in_expression(visitor.row_context().write(it))
+            }
+            Expression::ImportMeta(it) => {
+                visitor.visit_import_meta(visitor.row_context().write(it))
+            }
+            Expression::NewTarget(it) => visitor.visit_new_target(visitor.row_context().write(it)),
+            Expression::JSXElement(it) => {
+                visitor.visit_jsx_element(visitor.row_context().write(it))
+            }
+            Expression::JSXFragment(it) => {
+                visitor.visit_jsx_fragment(visitor.row_context().write(it))
+            }
+            Expression::TSAsExpression(it) => {
+                visitor.visit_ts_as_expression(visitor.row_context().write(it))
+            }
+            Expression::TSSatisfiesExpression(it) => {
+                visitor.visit_ts_satisfies_expression(visitor.row_context().write(it))
+            }
+            Expression::TSTypeAssertion(it) => {
+                visitor.visit_ts_type_assertion(visitor.row_context().write(it))
+            }
+            Expression::TSNonNullExpression(it) => {
+                visitor.visit_ts_non_null_expression(visitor.row_context().write(it))
+            }
             Expression::TSInstantiationExpression(it) => {
-                visitor.visit_ts_instantiation_expression(it)
+                visitor.visit_ts_instantiation_expression(visitor.row_context().write(it))
             }
-            Expression::V8IntrinsicExpression(it) => visitor.visit_v8_intrinsic_expression(it),
+            Expression::V8IntrinsicExpression(it) => {
+                visitor.visit_v8_intrinsic_expression(visitor.row_context().write(it))
+            }
             match_member_expression!(Expression) => {
                 visitor.visit_member_expression(it.to_member_expression_mut())
             }
@@ -1211,7 +1292,7 @@ pub mod walk_js_mut {
     ) {
         let kind = AstType::ArrayExpression;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.visit_array_expression_elements(&mut it.elements);
         visitor.leave_node(kind);
     }
@@ -1223,8 +1304,12 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            ArrayExpressionElement::SpreadElement(it) => visitor.visit_spread_element(it),
-            ArrayExpressionElement::Elision(it) => visitor.visit_elision(it),
+            ArrayExpressionElement::SpreadElement(it) => {
+                visitor.visit_spread_element(visitor.row_context().write(it))
+            }
+            ArrayExpressionElement::Elision(it) => {
+                visitor.visit_elision(visitor.row_context().write(it))
+            }
             match_expression!(ArrayExpressionElement) => {
                 visitor.visit_expression(it.to_expression_mut())
             }
@@ -1246,7 +1331,7 @@ pub mod walk_js_mut {
     ) {
         let kind = AstType::ObjectExpression;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.visit_object_property_kinds(&mut it.properties);
         visitor.leave_node(kind);
     }
@@ -1258,9 +1343,15 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            ObjectPropertyKind::ObjectProperty(it) => visitor.visit_object_property(it),
-            ObjectPropertyKind::MethodProperty(it) => visitor.visit_object_method_property(it),
-            ObjectPropertyKind::SpreadProperty(it) => visitor.visit_spread_element(it),
+            ObjectPropertyKind::ObjectProperty(it) => {
+                visitor.visit_object_property(visitor.row_context().write(it))
+            }
+            ObjectPropertyKind::MethodProperty(it) => {
+                visitor.visit_object_method_property(visitor.row_context().write(it))
+            }
+            ObjectPropertyKind::SpreadProperty(it) => {
+                visitor.visit_spread_element(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -1288,7 +1379,7 @@ pub mod walk_js_mut {
         visitor.visit_property_key(&mut it.key);
         {
             let flags = ScopeFlags::Function;
-            visitor.visit_function(&mut it.value, flags);
+            visitor.visit_function(visitor.row_context().write(&mut it.value), flags);
         }
         visitor.leave_node(kind);
     }
@@ -1296,11 +1387,21 @@ pub mod walk_js_mut {
     pub fn walk_property_key<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut PropertyKey<'a>) {
         // No `AstType` for this type
         match it {
-            PropertyKey::StaticIdentifier(it) => visitor.visit_identifier_name(it),
-            PropertyKey::StaticStringLiteral(it) => visitor.visit_string_literal(it),
-            PropertyKey::StaticNumericLiteral(it) => visitor.visit_numeric_literal(it),
-            PropertyKey::StaticBigIntLiteral(it) => visitor.visit_big_int_literal(it),
-            PropertyKey::PrivateIdentifier(it) => visitor.visit_private_identifier(it),
+            PropertyKey::StaticIdentifier(it) => {
+                visitor.visit_identifier_name(visitor.row_context().write(it))
+            }
+            PropertyKey::StaticStringLiteral(it) => {
+                visitor.visit_string_literal(visitor.row_context().write(it))
+            }
+            PropertyKey::StaticNumericLiteral(it) => {
+                visitor.visit_numeric_literal(visitor.row_context().write(it))
+            }
+            PropertyKey::StaticBigIntLiteral(it) => {
+                visitor.visit_big_int_literal(visitor.row_context().write(it))
+            }
+            PropertyKey::PrivateIdentifier(it) => {
+                visitor.visit_private_identifier(visitor.row_context().write(it))
+            }
             match_expression!(PropertyKey) => visitor.visit_expression(it.to_expression_mut()),
         }
     }
@@ -1312,7 +1413,7 @@ pub mod walk_js_mut {
     ) {
         let kind = AstType::TemplateLiteral;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.visit_template_elements(&mut it.quasis);
         visitor.visit_expressions(&mut it.expressions);
         visitor.leave_node(kind);
@@ -1350,13 +1451,13 @@ pub mod walk_js_mut {
         // No `AstType` for this type
         match it {
             MemberExpression::ComputedMemberExpression(it) => {
-                visitor.visit_computed_member_expression(it)
+                visitor.visit_computed_member_expression(visitor.row_context().write(it))
             }
             MemberExpression::StaticMemberExpression(it) => {
-                visitor.visit_static_member_expression(it)
+                visitor.visit_static_member_expression(visitor.row_context().write(it))
             }
             MemberExpression::PrivateFieldExpression(it) => {
-                visitor.visit_private_field_expression(it)
+                visitor.visit_private_field_expression(visitor.row_context().write(it))
             }
         }
     }
@@ -1452,7 +1553,9 @@ pub mod walk_js_mut {
     pub fn walk_argument<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut Argument<'a>) {
         // No `AstType` for this type
         match it {
-            Argument::SpreadElement(it) => visitor.visit_spread_element(it),
+            Argument::SpreadElement(it) => {
+                visitor.visit_spread_element(visitor.row_context().write(it))
+            }
             match_expression!(Argument) => visitor.visit_expression(it.to_expression_mut()),
         }
     }
@@ -1570,16 +1673,20 @@ pub mod walk_js_mut {
         // No `AstType` for this type
         match it {
             SimpleAssignmentTarget::AssignmentTargetIdentifier(it) => {
-                visitor.visit_identifier_reference(it)
+                visitor.visit_identifier_reference(visitor.row_context().write(it))
             }
-            SimpleAssignmentTarget::TSAsExpression(it) => visitor.visit_ts_as_expression(it),
+            SimpleAssignmentTarget::TSAsExpression(it) => {
+                visitor.visit_ts_as_expression(visitor.row_context().write(it))
+            }
             SimpleAssignmentTarget::TSSatisfiesExpression(it) => {
-                visitor.visit_ts_satisfies_expression(it)
+                visitor.visit_ts_satisfies_expression(visitor.row_context().write(it))
             }
             SimpleAssignmentTarget::TSNonNullExpression(it) => {
-                visitor.visit_ts_non_null_expression(it)
+                visitor.visit_ts_non_null_expression(visitor.row_context().write(it))
             }
-            SimpleAssignmentTarget::TSTypeAssertion(it) => visitor.visit_ts_type_assertion(it),
+            SimpleAssignmentTarget::TSTypeAssertion(it) => {
+                visitor.visit_ts_type_assertion(visitor.row_context().write(it))
+            }
             match_member_expression!(SimpleAssignmentTarget) => {
                 visitor.visit_member_expression(it.to_member_expression_mut())
             }
@@ -1594,10 +1701,10 @@ pub mod walk_js_mut {
         // No `AstType` for this type
         match it {
             AssignmentTargetPattern::ArrayAssignmentTarget(it) => {
-                visitor.visit_array_assignment_target(it)
+                visitor.visit_array_assignment_target(visitor.row_context().write(it))
             }
             AssignmentTargetPattern::ObjectAssignmentTarget(it) => {
-                visitor.visit_object_assignment_target(it)
+                visitor.visit_object_assignment_target(visitor.row_context().write(it))
             }
         }
     }
@@ -1612,7 +1719,7 @@ pub mod walk_js_mut {
         visitor.visit_span(&mut it.span);
         visitor.visit_array_assignment_target_elements(&mut it.elements);
         if let Some(rest) = &mut it.rest {
-            visitor.visit_assignment_target_rest(rest);
+            visitor.visit_assignment_target_rest(visitor.row_context().write(rest));
         }
         visitor.leave_node(kind);
     }
@@ -1627,7 +1734,7 @@ pub mod walk_js_mut {
         visitor.visit_span(&mut it.span);
         visitor.visit_assignment_target_properties(&mut it.properties);
         if let Some(rest) = &mut it.rest {
-            visitor.visit_assignment_target_rest(rest);
+            visitor.visit_assignment_target_rest(visitor.row_context().write(rest));
         }
         visitor.leave_node(kind);
     }
@@ -1651,7 +1758,9 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            ArrayAssignmentTargetElement::Elision(it) => visitor.visit_elision(it),
+            ArrayAssignmentTargetElement::Elision(it) => {
+                visitor.visit_elision(visitor.row_context().write(it))
+            }
             match_assignment_target_maybe_default!(ArrayAssignmentTargetElement) => visitor
                 .visit_assignment_target_maybe_default(it.to_assignment_target_maybe_default_mut()),
         }
@@ -1665,7 +1774,7 @@ pub mod walk_js_mut {
         // No `AstType` for this type
         match it {
             AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(it) => {
-                visitor.visit_assignment_target_with_default(it)
+                visitor.visit_assignment_target_with_default(visitor.row_context().write(it))
             }
             match_assignment_target!(AssignmentTargetMaybeDefault) => {
                 visitor.visit_assignment_target(it.to_assignment_target_mut())
@@ -1694,10 +1803,10 @@ pub mod walk_js_mut {
         // No `AstType` for this type
         match it {
             AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(it) => {
-                visitor.visit_assignment_target_property_identifier(it)
+                visitor.visit_assignment_target_property_identifier(visitor.row_context().write(it))
             }
             AssignmentTargetProperty::AssignmentTargetPropertyProperty(it) => {
-                visitor.visit_assignment_target_property_property(it)
+                visitor.visit_assignment_target_property_property(visitor.row_context().write(it))
             }
         }
     }
@@ -1737,7 +1846,7 @@ pub mod walk_js_mut {
     ) {
         let kind = AstType::SequenceExpression;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.visit_expressions(&mut it.expressions);
         visitor.leave_node(kind);
     }
@@ -1778,8 +1887,12 @@ pub mod walk_js_mut {
     pub fn walk_chain_element<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut ChainElement<'a>) {
         // No `AstType` for this type
         match it {
-            ChainElement::CallExpression(it) => visitor.visit_call_expression(it),
-            ChainElement::TSNonNullExpression(it) => visitor.visit_ts_non_null_expression(it),
+            ChainElement::CallExpression(it) => {
+                visitor.visit_call_expression(visitor.row_context().write(it))
+            }
+            ChainElement::TSNonNullExpression(it) => {
+                visitor.visit_ts_non_null_expression(visitor.row_context().write(it))
+            }
             match_member_expression!(ChainElement) => {
                 visitor.visit_member_expression(it.to_member_expression_mut())
             }
@@ -1801,24 +1914,60 @@ pub mod walk_js_mut {
     pub fn walk_statement<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut Statement<'a>) {
         // No `AstType` for this type
         match it {
-            Statement::BlockStatement(it) => visitor.visit_block_statement(it),
-            Statement::BreakStatement(it) => visitor.visit_break_statement(it),
-            Statement::ContinueStatement(it) => visitor.visit_continue_statement(it),
-            Statement::DebuggerStatement(it) => visitor.visit_debugger_statement(it),
-            Statement::DoWhileStatement(it) => visitor.visit_do_while_statement(it),
-            Statement::EmptyStatement(it) => visitor.visit_empty_statement(it),
-            Statement::ExpressionStatement(it) => visitor.visit_expression_statement(it),
-            Statement::ForInStatement(it) => visitor.visit_for_in_statement(it),
-            Statement::ForOfStatement(it) => visitor.visit_for_of_statement(it),
-            Statement::ForStatement(it) => visitor.visit_for_statement(it),
-            Statement::IfStatement(it) => visitor.visit_if_statement(it),
-            Statement::LabeledStatement(it) => visitor.visit_labeled_statement(it),
-            Statement::ReturnStatement(it) => visitor.visit_return_statement(it),
-            Statement::SwitchStatement(it) => visitor.visit_switch_statement(it),
-            Statement::ThrowStatement(it) => visitor.visit_throw_statement(it),
-            Statement::TryStatement(it) => visitor.visit_try_statement(it),
-            Statement::WhileStatement(it) => visitor.visit_while_statement(it),
-            Statement::WithStatement(it) => visitor.visit_with_statement(it),
+            Statement::BlockStatement(it) => {
+                visitor.visit_block_statement(visitor.row_context().write(it))
+            }
+            Statement::BreakStatement(it) => {
+                visitor.visit_break_statement(visitor.row_context().write(it))
+            }
+            Statement::ContinueStatement(it) => {
+                visitor.visit_continue_statement(visitor.row_context().write(it))
+            }
+            Statement::DebuggerStatement(it) => {
+                visitor.visit_debugger_statement(visitor.row_context().write(it))
+            }
+            Statement::DoWhileStatement(it) => {
+                visitor.visit_do_while_statement(visitor.row_context().write(it))
+            }
+            Statement::EmptyStatement(it) => {
+                visitor.visit_empty_statement(visitor.row_context().write(it))
+            }
+            Statement::ExpressionStatement(it) => {
+                visitor.visit_expression_statement(visitor.row_context().write(it))
+            }
+            Statement::ForInStatement(it) => {
+                visitor.visit_for_in_statement(visitor.row_context().write(it))
+            }
+            Statement::ForOfStatement(it) => {
+                visitor.visit_for_of_statement(visitor.row_context().write(it))
+            }
+            Statement::ForStatement(it) => {
+                visitor.visit_for_statement(visitor.row_context().write(it))
+            }
+            Statement::IfStatement(it) => {
+                visitor.visit_if_statement(visitor.row_context().write(it))
+            }
+            Statement::LabeledStatement(it) => {
+                visitor.visit_labeled_statement(visitor.row_context().write(it))
+            }
+            Statement::ReturnStatement(it) => {
+                visitor.visit_return_statement(visitor.row_context().write(it))
+            }
+            Statement::SwitchStatement(it) => {
+                visitor.visit_switch_statement(visitor.row_context().write(it))
+            }
+            Statement::ThrowStatement(it) => {
+                visitor.visit_throw_statement(visitor.row_context().write(it))
+            }
+            Statement::TryStatement(it) => {
+                visitor.visit_try_statement(visitor.row_context().write(it))
+            }
+            Statement::WhileStatement(it) => {
+                visitor.visit_while_statement(visitor.row_context().write(it))
+            }
+            Statement::WithStatement(it) => {
+                visitor.visit_with_statement(visitor.row_context().write(it))
+            }
             match_declaration!(Statement) => visitor.visit_declaration(it.to_declaration_mut()),
             match_module_declaration!(Statement) => {
                 visitor.visit_module_declaration(it.to_module_declaration_mut())
@@ -1860,20 +2009,30 @@ pub mod walk_js_mut {
     pub fn walk_declaration<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut Declaration<'a>) {
         // No `AstType` for this type
         match it {
-            Declaration::VariableDeclaration(it) => visitor.visit_variable_declaration(it),
+            Declaration::VariableDeclaration(it) => {
+                visitor.visit_variable_declaration(visitor.row_context().write(it))
+            }
             Declaration::FunctionDeclaration(it) => {
                 let flags = ScopeFlags::Function;
-                visitor.visit_function(it, flags)
+                visitor.visit_function(visitor.row_context().write(it), flags)
             }
-            Declaration::ClassDeclaration(it) => visitor.visit_class(it),
-            Declaration::TSEnumDeclaration(it) => visitor.visit_ts_enum_declaration(it),
+            Declaration::ClassDeclaration(it) => {
+                visitor.visit_class(visitor.row_context().write(it))
+            }
+            Declaration::TSEnumDeclaration(it) => {
+                visitor.visit_ts_enum_declaration(visitor.row_context().write(it))
+            }
             Declaration::TSExternalModuleDeclaration(it) => {
-                visitor.visit_ts_external_module_declaration(it)
+                visitor.visit_ts_external_module_declaration(visitor.row_context().write(it))
             }
-            Declaration::TSNamespaceDeclaration(it) => visitor.visit_ts_namespace_declaration(it),
-            Declaration::TSGlobalDeclaration(it) => visitor.visit_ts_global_declaration(it),
+            Declaration::TSNamespaceDeclaration(it) => {
+                visitor.visit_ts_namespace_declaration(visitor.row_context().write(it))
+            }
+            Declaration::TSGlobalDeclaration(it) => {
+                visitor.visit_ts_global_declaration(visitor.row_context().write(it))
+            }
             Declaration::TSImportEqualsDeclaration(it) => {
-                visitor.visit_ts_import_equals_declaration(it)
+                visitor.visit_ts_import_equals_declaration(visitor.row_context().write(it))
             }
             _ => {}
         }
@@ -1992,7 +2151,9 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            ForStatementInit::VariableDeclaration(it) => visitor.visit_variable_declaration(it),
+            ForStatementInit::VariableDeclaration(it) => {
+                visitor.visit_variable_declaration(visitor.row_context().write(it))
+            }
             match_expression!(ForStatementInit) => visitor.visit_expression(it.to_expression_mut()),
         }
     }
@@ -2020,7 +2181,9 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            ForStatementLeft::VariableDeclaration(it) => visitor.visit_variable_declaration(it),
+            ForStatementLeft::VariableDeclaration(it) => {
+                visitor.visit_variable_declaration(visitor.row_context().write(it))
+            }
             match_assignment_target!(ForStatementLeft) => {
                 visitor.visit_assignment_target(it.to_assignment_target_mut())
             }
@@ -2154,12 +2317,12 @@ pub mod walk_js_mut {
         let kind = AstType::TryStatement;
         visitor.enter_node(kind);
         visitor.visit_span(&mut it.span);
-        visitor.visit_block_statement(&mut it.block);
+        visitor.visit_block_statement(visitor.row_context().write(&mut it.block));
         if let Some(handler) = &mut it.handler {
-            visitor.visit_catch_clause(handler);
+            visitor.visit_catch_clause(visitor.row_context().write(handler));
         }
         if let Some(finalizer) = &mut it.finalizer {
-            visitor.visit_block_statement(finalizer);
+            visitor.visit_block_statement(visitor.row_context().write(finalizer));
         }
         visitor.leave_node(kind);
     }
@@ -2173,7 +2336,7 @@ pub mod walk_js_mut {
         if let Some(param) = &mut it.param {
             visitor.visit_catch_parameter(param);
         }
-        visitor.visit_block_statement(&mut it.body);
+        visitor.visit_block_statement(visitor.row_context().write(&mut it.body));
         visitor.leave_scope();
         visitor.leave_node(kind);
     }
@@ -2208,10 +2371,18 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            BindingPattern::BindingIdentifier(it) => visitor.visit_binding_identifier(it),
-            BindingPattern::ObjectPattern(it) => visitor.visit_object_pattern(it),
-            BindingPattern::ArrayPattern(it) => visitor.visit_array_pattern(it),
-            BindingPattern::AssignmentPattern(it) => visitor.visit_assignment_pattern(it),
+            BindingPattern::BindingIdentifier(it) => {
+                visitor.visit_binding_identifier(visitor.row_context().write(it))
+            }
+            BindingPattern::ObjectPattern(it) => {
+                visitor.visit_object_pattern(visitor.row_context().write(it))
+            }
+            BindingPattern::ArrayPattern(it) => {
+                visitor.visit_array_pattern(visitor.row_context().write(it))
+            }
+            BindingPattern::AssignmentPattern(it) => {
+                visitor.visit_assignment_pattern(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -2235,7 +2406,7 @@ pub mod walk_js_mut {
         visitor.visit_span(&mut it.span);
         visitor.visit_binding_properties(&mut it.properties);
         if let Some(rest) = &mut it.rest {
-            visitor.visit_binding_rest_element(rest);
+            visitor.visit_binding_rest_element(visitor.row_context().write(rest));
         }
         visitor.leave_node(kind);
     }
@@ -2260,7 +2431,7 @@ pub mod walk_js_mut {
         visitor.visit_span(&mut it.span);
         visitor.visit_array_pattern_elements(&mut it.elements);
         if let Some(rest) = &mut it.rest {
-            visitor.visit_binding_rest_element(rest);
+            visitor.visit_binding_rest_element(visitor.row_context().write(rest));
         }
         visitor.leave_node(kind);
     }
@@ -2272,7 +2443,9 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            ArrayPatternElement::Elision(it) => visitor.visit_elision(it),
+            ArrayPatternElement::Elision(it) => {
+                visitor.visit_elision(visitor.row_context().write(it))
+            }
             match_binding_pattern!(ArrayPatternElement) => {
                 visitor.visit_binding_pattern(it.to_binding_pattern_mut())
             }
@@ -2313,9 +2486,9 @@ pub mod walk_js_mut {
         if let Some(id) = &mut it.id {
             visitor.visit_binding_identifier(id);
         }
-        visitor.visit_formal_parameters(&mut it.params);
+        visitor.visit_formal_parameters(visitor.row_context().write(&mut it.params));
         if let Some(body) = &mut it.body {
-            visitor.visit_function_body(body);
+            visitor.visit_function_body(visitor.row_context().write(body));
         }
         visitor.leave_scope();
         visitor.leave_node(kind);
@@ -2331,7 +2504,7 @@ pub mod walk_js_mut {
         visitor.visit_span(&mut it.span);
         visitor.visit_formal_parameter_list(&mut it.items);
         if let Some(rest) = &mut it.rest {
-            visitor.visit_formal_parameter_rest(rest);
+            visitor.visit_formal_parameter_rest(visitor.row_context().write(rest));
         }
         visitor.leave_node(kind);
     }
@@ -2347,7 +2520,7 @@ pub mod walk_js_mut {
         visitor.visit_decorators(&mut it.decorators);
         visitor.visit_binding_pattern(&mut it.pattern);
         if let Some(initializer) = &mut it.initializer {
-            visitor.visit_expression(initializer);
+            visitor.visit_expression(visitor.row_context().write(initializer));
         }
         visitor.leave_node(kind);
     }
@@ -2382,7 +2555,9 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            ArrowFunctionBody::FunctionBody(it) => visitor.visit_function_body(it),
+            ArrowFunctionBody::FunctionBody(it) => {
+                visitor.visit_function_body(visitor.row_context().write(it))
+            }
             match_expression!(ArrowFunctionBody) => {
                 visitor.visit_expression(it.to_expression_mut())
             }
@@ -2407,7 +2582,7 @@ pub mod walk_js_mut {
             &it.scope_id,
         );
         visitor.visit_span(&mut it.span);
-        visitor.visit_formal_parameters(&mut it.params);
+        visitor.visit_formal_parameters(visitor.row_context().write(&mut it.params));
         visitor.visit_arrow_function_body(&mut it.body);
         visitor.leave_scope();
         visitor.leave_node(kind);
@@ -2440,7 +2615,7 @@ pub mod walk_js_mut {
         if let Some(heritage) = &mut it.heritage {
             visitor.visit_class_heritage(heritage);
         }
-        visitor.visit_class_body(&mut it.body);
+        visitor.visit_class_body(visitor.row_context().write(&mut it.body));
         visitor.leave_scope();
         visitor.leave_node(kind);
     }
@@ -2464,10 +2639,18 @@ pub mod walk_js_mut {
     pub fn walk_class_element<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut ClassElement<'a>) {
         // No `AstType` for this type
         match it {
-            ClassElement::StaticBlock(it) => visitor.visit_static_block(it),
-            ClassElement::MethodDefinition(it) => visitor.visit_method_definition(it),
-            ClassElement::PropertyDefinition(it) => visitor.visit_property_definition(it),
-            ClassElement::AccessorProperty(it) => visitor.visit_accessor_property(it),
+            ClassElement::StaticBlock(it) => {
+                visitor.visit_static_block(visitor.row_context().write(it))
+            }
+            ClassElement::MethodDefinition(it) => {
+                visitor.visit_method_definition(visitor.row_context().write(it))
+            }
+            ClassElement::PropertyDefinition(it) => {
+                visitor.visit_property_definition(visitor.row_context().write(it))
+            }
+            ClassElement::AccessorProperty(it) => {
+                visitor.visit_accessor_property(visitor.row_context().write(it))
+            }
             _ => {}
         }
     }
@@ -2484,7 +2667,7 @@ pub mod walk_js_mut {
         visitor.visit_property_key(&mut it.key);
         {
             let flags = it.kind.scope_flags();
-            visitor.visit_function(&mut it.value, flags);
+            visitor.visit_function(visitor.row_context().write(&mut it.value), flags);
         }
         visitor.leave_node(kind);
     }
@@ -2533,19 +2716,27 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            ModuleDeclaration::ImportDeclaration(it) => visitor.visit_import_declaration(it),
-            ModuleDeclaration::ExportAllDeclaration(it) => visitor.visit_export_all_declaration(it),
-            ModuleDeclaration::ExportDefaultDeclaration(it) => {
-                visitor.visit_export_default_declaration(it)
+            ModuleDeclaration::ImportDeclaration(it) => {
+                visitor.visit_import_declaration(visitor.row_context().write(it))
             }
-            ModuleDeclaration::ExportDeclaration(it) => visitor.visit_export_declaration(it),
+            ModuleDeclaration::ExportAllDeclaration(it) => {
+                visitor.visit_export_all_declaration(visitor.row_context().write(it))
+            }
+            ModuleDeclaration::ExportDefaultDeclaration(it) => {
+                visitor.visit_export_default_declaration(visitor.row_context().write(it))
+            }
+            ModuleDeclaration::ExportDeclaration(it) => {
+                visitor.visit_export_declaration(visitor.row_context().write(it))
+            }
             ModuleDeclaration::ExportNamedDeclaration(it) => {
-                visitor.visit_export_named_declaration(it)
+                visitor.visit_export_named_declaration(visitor.row_context().write(it))
             }
             ModuleDeclaration::ExportFromDeclaration(it) => {
-                visitor.visit_export_from_declaration(it)
+                visitor.visit_export_from_declaration(visitor.row_context().write(it))
             }
-            ModuleDeclaration::TSExportAssignment(it) => visitor.visit_ts_export_assignment(it),
+            ModuleDeclaration::TSExportAssignment(it) => {
+                visitor.visit_ts_export_assignment(visitor.row_context().write(it))
+            }
             _ => {}
         }
     }
@@ -2594,7 +2785,7 @@ pub mod walk_js_mut {
         }
         visitor.visit_string_literal(&mut it.source);
         if let Some(with_clause) = &mut it.with_clause {
-            visitor.visit_with_clause(with_clause);
+            visitor.visit_with_clause(visitor.row_context().write(with_clause));
         }
         visitor.leave_node(kind);
     }
@@ -2606,12 +2797,14 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            ImportDeclarationSpecifier::ImportSpecifier(it) => visitor.visit_import_specifier(it),
+            ImportDeclarationSpecifier::ImportSpecifier(it) => {
+                visitor.visit_import_specifier(visitor.row_context().write(it))
+            }
             ImportDeclarationSpecifier::ImportDefaultSpecifier(it) => {
-                visitor.visit_import_default_specifier(it)
+                visitor.visit_import_default_specifier(visitor.row_context().write(it))
             }
             ImportDeclarationSpecifier::ImportNamespaceSpecifier(it) => {
-                visitor.visit_import_namespace_specifier(it)
+                visitor.visit_import_namespace_specifier(visitor.row_context().write(it))
             }
         }
     }
@@ -2722,7 +2915,7 @@ pub mod walk_js_mut {
         visitor.visit_export_specifiers(&mut it.specifiers);
         visitor.visit_string_literal(&mut it.source);
         if let Some(with_clause) = &mut it.with_clause {
-            visitor.visit_with_clause(with_clause);
+            visitor.visit_with_clause(visitor.row_context().write(with_clause));
         }
         visitor.leave_node(kind);
     }
@@ -2752,7 +2945,7 @@ pub mod walk_js_mut {
         }
         visitor.visit_string_literal(&mut it.source);
         if let Some(with_clause) = &mut it.with_clause {
-            visitor.visit_with_clause(with_clause);
+            visitor.visit_with_clause(visitor.row_context().write(with_clause));
         }
         visitor.leave_node(kind);
     }
@@ -2779,9 +2972,11 @@ pub mod walk_js_mut {
         match it {
             ExportDefaultDeclarationKind::FunctionDeclaration(it) => {
                 let flags = ScopeFlags::Function;
-                visitor.visit_function(it, flags)
+                visitor.visit_function(visitor.row_context().write(it), flags)
             }
-            ExportDefaultDeclarationKind::ClassDeclaration(it) => visitor.visit_class(it),
+            ExportDefaultDeclarationKind::ClassDeclaration(it) => {
+                visitor.visit_class(visitor.row_context().write(it))
+            }
             match_expression!(ExportDefaultDeclarationKind) => {
                 visitor.visit_expression(it.to_expression_mut())
             }
@@ -2877,10 +3072,10 @@ pub mod walk_js_mut {
         let kind = AstType::JSXElement;
         visitor.enter_node(kind);
         visitor.visit_span(&mut it.span);
-        visitor.visit_jsx_opening_element(&mut it.opening_element);
+        visitor.visit_jsx_opening_element(visitor.row_context().write(&mut it.opening_element));
         visitor.visit_jsx_children(&mut it.children);
         if let Some(closing_element) = &mut it.closing_element {
-            visitor.visit_jsx_closing_element(closing_element);
+            visitor.visit_jsx_closing_element(visitor.row_context().write(closing_element));
         }
         visitor.leave_node(kind);
     }
@@ -2950,11 +3145,21 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            JSXElementName::Identifier(it) => visitor.visit_jsx_identifier(it),
-            JSXElementName::IdentifierReference(it) => visitor.visit_identifier_reference(it),
-            JSXElementName::NamespacedName(it) => visitor.visit_jsx_namespaced_name(it),
-            JSXElementName::MemberExpression(it) => visitor.visit_jsx_member_expression(it),
-            JSXElementName::ThisExpression(it) => visitor.visit_this_expression(it),
+            JSXElementName::Identifier(it) => {
+                visitor.visit_jsx_identifier(visitor.row_context().write(it))
+            }
+            JSXElementName::IdentifierReference(it) => {
+                visitor.visit_identifier_reference(visitor.row_context().write(it))
+            }
+            JSXElementName::NamespacedName(it) => {
+                visitor.visit_jsx_namespaced_name(visitor.row_context().write(it))
+            }
+            JSXElementName::MemberExpression(it) => {
+                visitor.visit_jsx_member_expression(visitor.row_context().write(it))
+            }
+            JSXElementName::ThisExpression(it) => {
+                visitor.visit_this_expression(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -2992,12 +3197,14 @@ pub mod walk_js_mut {
         // No `AstType` for this type
         match it {
             JSXMemberExpressionObject::IdentifierReference(it) => {
-                visitor.visit_identifier_reference(it)
+                visitor.visit_identifier_reference(visitor.row_context().write(it))
             }
             JSXMemberExpressionObject::MemberExpression(it) => {
-                visitor.visit_jsx_member_expression(it)
+                visitor.visit_jsx_member_expression(visitor.row_context().write(it))
             }
-            JSXMemberExpressionObject::ThisExpression(it) => visitor.visit_this_expression(it),
+            JSXMemberExpressionObject::ThisExpression(it) => {
+                visitor.visit_this_expression(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -3017,7 +3224,9 @@ pub mod walk_js_mut {
     pub fn walk_jsx_expression<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut JSXExpression<'a>) {
         // No `AstType` for this type
         match it {
-            JSXExpression::EmptyExpression(it) => visitor.visit_jsx_empty_expression(it),
+            JSXExpression::EmptyExpression(it) => {
+                visitor.visit_jsx_empty_expression(visitor.row_context().write(it))
+            }
             match_expression!(JSXExpression) => visitor.visit_expression(it.to_expression_mut()),
         }
     }
@@ -3040,8 +3249,12 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            JSXAttributeItem::Attribute(it) => visitor.visit_jsx_attribute(it),
-            JSXAttributeItem::SpreadAttribute(it) => visitor.visit_jsx_spread_attribute(it),
+            JSXAttributeItem::Attribute(it) => {
+                visitor.visit_jsx_attribute(visitor.row_context().write(it))
+            }
+            JSXAttributeItem::SpreadAttribute(it) => {
+                visitor.visit_jsx_spread_attribute(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -3076,8 +3289,12 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            JSXAttributeName::Identifier(it) => visitor.visit_jsx_identifier(it),
-            JSXAttributeName::NamespacedName(it) => visitor.visit_jsx_namespaced_name(it),
+            JSXAttributeName::Identifier(it) => {
+                visitor.visit_jsx_identifier(visitor.row_context().write(it))
+            }
+            JSXAttributeName::NamespacedName(it) => {
+                visitor.visit_jsx_namespaced_name(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -3088,12 +3305,18 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            JSXAttributeValue::StringLiteral(it) => visitor.visit_string_literal(it),
-            JSXAttributeValue::ExpressionContainer(it) => {
-                visitor.visit_jsx_expression_container(it)
+            JSXAttributeValue::StringLiteral(it) => {
+                visitor.visit_string_literal(visitor.row_context().write(it))
             }
-            JSXAttributeValue::Element(it) => visitor.visit_jsx_element(it),
-            JSXAttributeValue::Fragment(it) => visitor.visit_jsx_fragment(it),
+            JSXAttributeValue::ExpressionContainer(it) => {
+                visitor.visit_jsx_expression_container(visitor.row_context().write(it))
+            }
+            JSXAttributeValue::Element(it) => {
+                visitor.visit_jsx_element(visitor.row_context().write(it))
+            }
+            JSXAttributeValue::Fragment(it) => {
+                visitor.visit_jsx_fragment(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -3109,11 +3332,13 @@ pub mod walk_js_mut {
     pub fn walk_jsx_child<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut JSXChild<'a>) {
         // No `AstType` for this type
         match it {
-            JSXChild::Text(it) => visitor.visit_jsx_text(it),
-            JSXChild::Element(it) => visitor.visit_jsx_element(it),
-            JSXChild::Fragment(it) => visitor.visit_jsx_fragment(it),
-            JSXChild::ExpressionContainer(it) => visitor.visit_jsx_expression_container(it),
-            JSXChild::Spread(it) => visitor.visit_jsx_spread_child(it),
+            JSXChild::Text(it) => visitor.visit_jsx_text(visitor.row_context().write(it)),
+            JSXChild::Element(it) => visitor.visit_jsx_element(visitor.row_context().write(it)),
+            JSXChild::Fragment(it) => visitor.visit_jsx_fragment(visitor.row_context().write(it)),
+            JSXChild::ExpressionContainer(it) => {
+                visitor.visit_jsx_expression_container(visitor.row_context().write(it))
+            }
+            JSXChild::Spread(it) => visitor.visit_jsx_spread_child(visitor.row_context().write(it)),
         }
     }
 
@@ -3133,7 +3358,7 @@ pub mod walk_js_mut {
     pub fn walk_jsx_text<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut JSXText<'a>) {
         let kind = AstType::JSXText;
         visitor.enter_node(kind);
-        visitor.visit_span(&mut it.span);
+        visitor.visit_span(visitor.row_context().write(&mut it.span));
         visitor.leave_node(kind);
     }
 
@@ -3180,10 +3405,18 @@ pub mod walk_js_mut {
     ) {
         // No `AstType` for this type
         match it {
-            TSEnumMemberName::Identifier(it) => visitor.visit_identifier_name(it),
-            TSEnumMemberName::String(it) => visitor.visit_string_literal(it),
-            TSEnumMemberName::ComputedString(it) => visitor.visit_string_literal(it),
-            TSEnumMemberName::ComputedTemplateString(it) => visitor.visit_template_literal(it),
+            TSEnumMemberName::Identifier(it) => {
+                visitor.visit_identifier_name(visitor.row_context().write(it))
+            }
+            TSEnumMemberName::String(it) => {
+                visitor.visit_string_literal(visitor.row_context().write(it))
+            }
+            TSEnumMemberName::ComputedString(it) => {
+                visitor.visit_string_literal(visitor.row_context().write(it))
+            }
+            TSEnumMemberName::ComputedTemplateString(it) => {
+                visitor.visit_template_literal(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -3191,9 +3424,15 @@ pub mod walk_js_mut {
     pub fn walk_ts_type_name<'a, V: VisitJsMut<'a>>(visitor: &mut V, it: &mut TSTypeName<'a>) {
         // No `AstType` for this type
         match it {
-            TSTypeName::IdentifierReference(it) => visitor.visit_identifier_reference(it),
-            TSTypeName::QualifiedName(it) => visitor.visit_ts_qualified_name(it),
-            TSTypeName::ThisExpression(it) => visitor.visit_this_expression(it),
+            TSTypeName::IdentifierReference(it) => {
+                visitor.visit_identifier_reference(visitor.row_context().write(it))
+            }
+            TSTypeName::QualifiedName(it) => {
+                visitor.visit_ts_qualified_name(visitor.row_context().write(it))
+            }
+            TSTypeName::ThisExpression(it) => {
+                visitor.visit_this_expression(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -3220,12 +3459,16 @@ pub mod walk_js_mut {
         visitor.visit_span(&mut it.span);
         visitor.visit_string_literal(&mut it.id);
         if let Some(attributes) = &mut it.attributes {
-            visitor.visit_with_clause(attributes);
+            visitor.visit_with_clause(visitor.row_context().write(attributes));
         }
         visitor.enter_scope(
             {
                 let mut flags = ScopeFlags::TsModuleBlock;
-                if it.body.as_ref().is_some_and(|body| body.has_use_strict_directive()) {
+                if it
+                    .body
+                    .as_ref()
+                    .is_some_and(|body| visitor.row_context().read(body).has_use_strict_directive())
+                {
                     flags |= ScopeFlags::StrictMode;
                 }
                 flags
@@ -3233,7 +3476,7 @@ pub mod walk_js_mut {
             &it.scope_id,
         );
         if let Some(body) = &mut it.body {
-            visitor.visit_ts_module_block(body);
+            visitor.visit_ts_module_block(visitor.row_context().write(body));
         }
         visitor.leave_scope();
         visitor.leave_node(kind);
@@ -3271,9 +3514,11 @@ pub mod walk_js_mut {
         // No `AstType` for this type
         match it {
             TSNamespaceDeclarationBody::TSNamespaceDeclaration(it) => {
-                visitor.visit_ts_namespace_declaration(it)
+                visitor.visit_ts_namespace_declaration(visitor.row_context().write(it))
             }
-            TSNamespaceDeclarationBody::TSModuleBlock(it) => visitor.visit_ts_module_block(it),
+            TSNamespaceDeclarationBody::TSModuleBlock(it) => {
+                visitor.visit_ts_module_block(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -3362,10 +3607,14 @@ pub mod walk_js_mut {
         // No `AstType` for this type
         match it {
             TSModuleReference::ExternalModuleReference(it) => {
-                visitor.visit_ts_external_module_reference(it)
+                visitor.visit_ts_external_module_reference(visitor.row_context().write(it))
             }
-            TSModuleReference::IdentifierReference(it) => visitor.visit_identifier_reference(it),
-            TSModuleReference::QualifiedName(it) => visitor.visit_ts_qualified_name(it),
+            TSModuleReference::IdentifierReference(it) => {
+                visitor.visit_identifier_reference(visitor.row_context().write(it))
+            }
+            TSModuleReference::QualifiedName(it) => {
+                visitor.visit_ts_qualified_name(visitor.row_context().write(it))
+            }
         }
     }
 
@@ -3474,10 +3723,11 @@ pub mod walk_js_mut {
     #[inline]
     pub fn walk_template_elements<'a, V: VisitJsMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, TemplateElement<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_template_element(el);
+            visitor.visit_template_element(rows.write(el));
         }
     }
 
@@ -3499,7 +3749,7 @@ pub mod walk_js_mut {
         for el in it {
             match el {
                 oxc_ast::ast::Argument::SpreadElement(spread) => {
-                    visitor.visit_spread_element(spread);
+                    visitor.visit_spread_element(visitor.row_context().write(spread));
                 }
                 _ => {
                     visitor.visit_expression(el.to_expression_mut());
@@ -3541,10 +3791,11 @@ pub mod walk_js_mut {
     #[inline]
     pub fn walk_switch_cases<'a, V: VisitJsMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, SwitchCase<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_switch_case(el);
+            visitor.visit_switch_case(rows.write(el));
         }
     }
 
@@ -3611,10 +3862,11 @@ pub mod walk_js_mut {
     #[inline]
     pub fn walk_import_attributes<'a, V: VisitJsMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, ImportAttribute<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_import_attribute(el);
+            visitor.visit_import_attribute(rows.write(el));
         }
     }
 
@@ -3651,10 +3903,11 @@ pub mod walk_js_mut {
     #[inline]
     pub fn walk_ts_enum_members<'a, V: VisitJsMut<'a>>(
         visitor: &mut V,
-        it: &mut ArenaVec<'a, TSEnumMember<'a>>,
+        it: &mut ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>,
     ) {
+        let rows = visitor.row_context();
         for el in it {
-            visitor.visit_ts_enum_member(el);
+            visitor.visit_ts_enum_member(rows.write(el));
         }
     }
 

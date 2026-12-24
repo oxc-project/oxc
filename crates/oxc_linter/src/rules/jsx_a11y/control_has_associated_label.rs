@@ -155,7 +155,7 @@ impl Rule for ControlHasAssociatedLabel {
             return;
         };
 
-        let element_type = get_element_type(ctx, &element.opening_element);
+        let element_type = get_element_type(ctx, ctx.row_context().read(&element.opening_element));
 
         if ALWAYS_IGNORE_ELEMENTS.contains(&element_type.as_ref())
             || self.ignore_elements.iter().any(|e| e.as_str() == element_type.as_ref())
@@ -163,20 +163,21 @@ impl Rule for ControlHasAssociatedLabel {
             return;
         }
 
-        let role =
-            has_jsx_prop(&element.opening_element, "role").and_then(get_string_literal_prop_value);
+        let role = has_jsx_prop(ctx.row_context().read(&element.opening_element), "role")
+            .and_then(get_string_literal_prop_value);
         if let Some(role) = role
             && self.ignore_roles.iter().any(|r| r.as_str() == role)
         {
             return;
         }
 
-        if is_hidden_from_screen_reader(ctx, &element.opening_element) {
+        if is_hidden_from_screen_reader(ctx, ctx.row_context().read(&element.opening_element)) {
             return;
         }
 
         let is_dom_element = HTML_TAG.contains(element_type.as_ref());
-        let is_interactive_el = is_interactive_element(&element_type, &element.opening_element);
+        let is_interactive_el =
+            is_interactive_element(&element_type, ctx.row_context().read(&element.opening_element));
         let is_interactive_role_el = role.is_some_and(is_interactive_role);
         let is_control_component =
             self.control_components.iter().any(|c| c.as_str() == element_type.as_ref());
@@ -198,7 +199,7 @@ impl ControlHasAssociatedLabel {
         element: &JSXElement<'a>,
         ctx: &LintContext<'a>,
     ) -> bool {
-        if self.has_labelling_prop(&element.opening_element.attributes) {
+        if self.has_labelling_prop(&ctx.row_context().read(&element.opening_element).attributes) {
             return true;
         }
 
@@ -247,7 +248,7 @@ impl ControlHasAssociatedLabel {
 
         match node {
             JSXChild::ExpressionContainer(_) => true,
-            JSXChild::Text(text) => !text.value.as_str().trim().is_empty(),
+            JSXChild::Text(text) => !ctx.row_context().read(text).value.as_str().trim().is_empty(),
             JSXChild::Element(element) => {
                 if self.has_labelling_prop(&element.opening_element.attributes) {
                     return true;

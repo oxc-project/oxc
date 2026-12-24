@@ -7,7 +7,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_syntax::operator::BinaryOperator;
 
-use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule};
+use crate::{AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule};
 
 fn prefer_array_index_of_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Prefer `indexOf` over `findIndex` for simple equality checks")
@@ -58,8 +58,14 @@ impl Rule for PreferArrayIndexOf {
             return;
         };
 
-        if !is_method_call(call_expr, None, Some(&["findIndex", "findLastIndex"]), Some(1), Some(1))
-        {
+        if !is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            None,
+            Some(&["findIndex", "findLastIndex"]),
+            Some(1),
+            Some(1),
+        ) {
             return;
         }
 
@@ -87,10 +93,10 @@ fn is_simple_compare_callback_function(expr: &Expression, ctx: &LintContext) -> 
             && expr.operator == BinaryOperator::StrictEquality
             && (expr
                 .left
-                .get_identifier_reference()
+                .get_identifier_reference_in(ctx.row_context())
                 .and_then(|ident| ctx.scoping().get_reference(ident.reference_id()).symbol_id())
                 == Some(ident.symbol_id())
-                || expr.right.get_identifier_reference().and_then(|ident| {
+                || expr.right.get_identifier_reference_in(ctx.row_context()).and_then(|ident| {
                     ctx.scoping().get_reference(ident.reference_id()).symbol_id()
                 }) == Some(ident.symbol_id()))
         {
@@ -99,7 +105,7 @@ fn is_simple_compare_callback_function(expr: &Expression, ctx: &LintContext) -> 
         false
     }
 
-    match expr.get_inner_expression() {
+    match expr.get_inner_expression_in(ctx.row_context()) {
         Expression::ArrowFunctionExpression(arrow_function)
             if !arrow_function.r#async && arrow_function.params.items.len() == 1 =>
         {

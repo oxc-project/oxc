@@ -179,7 +179,9 @@ impl Rule for NoEmptyObjectType {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::TSInterfaceDeclaration(interface) if interface.body.body.is_empty() => {
+            AstKind::TSInterfaceDeclaration(interface)
+                if ctx.row_context().read(&interface.body).body.is_empty() =>
+            {
                 check_interface_declaration(
                     ctx,
                     interface,
@@ -250,7 +252,7 @@ fn check_interface_declaration(
 
         let id = ctx.source_range(interface.id.span);
         let type_parameters =
-            interface.type_parameters.as_ref().map_or("", |params| ctx.source_range(params.span));
+            interface.type_parameters.as_ref().map_or("", |params| ctx.source_range(*params.span));
 
         if let Some(extended) = interface.extends.first() {
             ctx.diagnostic_with_suggestion(diagnostic, |fixer| {

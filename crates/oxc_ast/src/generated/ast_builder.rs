@@ -15,7 +15,7 @@
 
 use std::cell::Cell;
 
-use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, IntoIn};
+use oxc_allocator::{ArenaRow, ArenaVec, GetAllocator, IntoIn};
 use oxc_str::{Ident, JSStr, Str};
 use oxc_syntax::{
     label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId,
@@ -103,6 +103,106 @@ impl<'a> Program<'a> {
 }
 
 impl<'a> Expression<'a> {
+    /// Identify the owned row while its arena is live, independently of semantic IDs.
+    #[inline]
+    pub fn row_key(&self) -> std::num::NonZeroU32 {
+        match self {
+            Self::BooleanLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::NullLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::NumericLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::BigIntLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::RegExpLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::StringLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::TemplateLiteral(row) => ArenaRow::row_id(row).key(),
+            Self::Identifier(row) => ArenaRow::row_id(row).key(),
+            Self::Super(row) => ArenaRow::row_id(row).key(),
+            Self::ArrayExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ArrowFunctionExpression(row) => ArenaRow::row_id(row).key(),
+            Self::AssignmentExpression(row) => ArenaRow::row_id(row).key(),
+            Self::AwaitExpression(row) => ArenaRow::row_id(row).key(),
+            Self::BinaryExpression(row) => ArenaRow::row_id(row).key(),
+            Self::CallExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ChainExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ClassExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ConditionalExpression(row) => ArenaRow::row_id(row).key(),
+            Self::FunctionExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ImportExpression(row) => ArenaRow::row_id(row).key(),
+            Self::LogicalExpression(row) => ArenaRow::row_id(row).key(),
+            Self::NewExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ObjectExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ParenthesizedExpression(row) => ArenaRow::row_id(row).key(),
+            Self::SequenceExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TaggedTemplateExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ThisExpression(row) => ArenaRow::row_id(row).key(),
+            Self::UnaryExpression(row) => ArenaRow::row_id(row).key(),
+            Self::UpdateExpression(row) => ArenaRow::row_id(row).key(),
+            Self::YieldExpression(row) => ArenaRow::row_id(row).key(),
+            Self::PrivateInExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ImportMeta(row) => ArenaRow::row_id(row).key(),
+            Self::NewTarget(row) => ArenaRow::row_id(row).key(),
+            Self::JSXElement(row) => ArenaRow::row_id(row).key(),
+            Self::JSXFragment(row) => ArenaRow::row_id(row).key(),
+            Self::TSAsExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSSatisfiesExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSTypeAssertion(row) => ArenaRow::row_id(row).key(),
+            Self::TSNonNullExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSInstantiationExpression(row) => ArenaRow::row_id(row).key(),
+            Self::V8IntrinsicExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ComputedMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::StaticMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::PrivateFieldExpression(row) => ArenaRow::row_id(row).key(),
+        }
+    }
+    /// Borrow the storage context of this subtree's root.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        match self {
+            Self::BooleanLiteral(row) => ArenaRow::context(row),
+            Self::NullLiteral(row) => ArenaRow::context(row),
+            Self::NumericLiteral(row) => ArenaRow::context(row),
+            Self::BigIntLiteral(row) => ArenaRow::context(row),
+            Self::RegExpLiteral(row) => ArenaRow::context(row),
+            Self::StringLiteral(row) => ArenaRow::context(row),
+            Self::TemplateLiteral(row) => ArenaRow::context(row),
+            Self::Identifier(row) => ArenaRow::context(row),
+            Self::Super(row) => ArenaRow::context(row),
+            Self::ArrayExpression(row) => ArenaRow::context(row),
+            Self::ArrowFunctionExpression(row) => ArenaRow::context(row),
+            Self::AssignmentExpression(row) => ArenaRow::context(row),
+            Self::AwaitExpression(row) => ArenaRow::context(row),
+            Self::BinaryExpression(row) => ArenaRow::context(row),
+            Self::CallExpression(row) => ArenaRow::context(row),
+            Self::ChainExpression(row) => ArenaRow::context(row),
+            Self::ClassExpression(row) => ArenaRow::context(row),
+            Self::ConditionalExpression(row) => ArenaRow::context(row),
+            Self::FunctionExpression(row) => ArenaRow::context(row),
+            Self::ImportExpression(row) => ArenaRow::context(row),
+            Self::LogicalExpression(row) => ArenaRow::context(row),
+            Self::NewExpression(row) => ArenaRow::context(row),
+            Self::ObjectExpression(row) => ArenaRow::context(row),
+            Self::ParenthesizedExpression(row) => ArenaRow::context(row),
+            Self::SequenceExpression(row) => ArenaRow::context(row),
+            Self::TaggedTemplateExpression(row) => ArenaRow::context(row),
+            Self::ThisExpression(row) => ArenaRow::context(row),
+            Self::UnaryExpression(row) => ArenaRow::context(row),
+            Self::UpdateExpression(row) => ArenaRow::context(row),
+            Self::YieldExpression(row) => ArenaRow::context(row),
+            Self::PrivateInExpression(row) => ArenaRow::context(row),
+            Self::ImportMeta(row) => ArenaRow::context(row),
+            Self::NewTarget(row) => ArenaRow::context(row),
+            Self::JSXElement(row) => ArenaRow::context(row),
+            Self::JSXFragment(row) => ArenaRow::context(row),
+            Self::TSAsExpression(row) => ArenaRow::context(row),
+            Self::TSSatisfiesExpression(row) => ArenaRow::context(row),
+            Self::TSTypeAssertion(row) => ArenaRow::context(row),
+            Self::TSNonNullExpression(row) => ArenaRow::context(row),
+            Self::TSInstantiationExpression(row) => ArenaRow::context(row),
+            Self::V8IntrinsicExpression(row) => ArenaRow::context(row),
+            Self::ComputedMemberExpression(row) => ArenaRow::context(row),
+            Self::StaticMemberExpression(row) => ArenaRow::context(row),
+            Self::PrivateFieldExpression(row) => ArenaRow::context(row),
+        }
+    }
+
     /// Build an [`Expression::BooleanLiteral`].
     ///
     /// This node contains a [`BooleanLiteral`] that will be stored in the memory arena.
@@ -209,7 +309,7 @@ impl<'a> Expression<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -297,9 +397,9 @@ impl<'a> Expression<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -332,9 +432,9 @@ impl<'a> Expression<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -439,7 +539,7 @@ impl<'a> Expression<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -469,7 +569,7 @@ impl<'a> Expression<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -523,10 +623,10 @@ impl<'a> Expression<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -568,10 +668,10 @@ impl<'a> Expression<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -643,11 +743,11 @@ impl<'a> Expression<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -693,11 +793,11 @@ impl<'a> Expression<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -787,7 +887,7 @@ impl<'a> Expression<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -814,7 +914,7 @@ impl<'a> Expression<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -894,7 +994,7 @@ impl<'a> Expression<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -1032,9 +1132,9 @@ impl<'a> Expression<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -1169,7 +1269,7 @@ impl<'a> Expression<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -1299,7 +1399,7 @@ impl<'a> IdentifierName<'a> {
 
     /// Build an [`IdentifierName`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`IdentifierName::new`] instead.
     ///
     /// ## Parameters
@@ -1310,9 +1410,9 @@ impl<'a> IdentifierName<'a> {
         span: Span,
         name: impl Into<Ident<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, name, builder), &builder.allocator())
     }
 }
 
@@ -1338,7 +1438,7 @@ impl<'a> IdentifierReference<'a> {
 
     /// Build an [`IdentifierReference`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`IdentifierReference::new`] instead.
     ///
     /// ## Parameters
@@ -1349,9 +1449,9 @@ impl<'a> IdentifierReference<'a> {
         span: Span,
         name: impl Into<Ident<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, name, builder), &builder.allocator())
     }
 
     /// Build an [`IdentifierReference`] with `reference_id`.
@@ -1381,7 +1481,7 @@ impl<'a> IdentifierReference<'a> {
 
     /// Build an [`IdentifierReference`] with `reference_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`IdentifierReference::new_with_reference_id`] instead.
     ///
     /// ## Parameters
@@ -1394,9 +1494,9 @@ impl<'a> IdentifierReference<'a> {
         name: impl Into<Ident<'a>>,
         reference_id: ReferenceId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_reference_id(span, name, reference_id, builder),
             &builder.allocator(),
         )
@@ -1425,7 +1525,7 @@ impl<'a> BindingIdentifier<'a> {
 
     /// Build a [`BindingIdentifier`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`BindingIdentifier::new`] instead.
     ///
     /// ## Parameters
@@ -1436,9 +1536,9 @@ impl<'a> BindingIdentifier<'a> {
         span: Span,
         name: impl Into<Ident<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, name, builder), &builder.allocator())
     }
 
     /// Build a [`BindingIdentifier`] with `symbol_id`.
@@ -1468,7 +1568,7 @@ impl<'a> BindingIdentifier<'a> {
 
     /// Build a [`BindingIdentifier`] with `symbol_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`BindingIdentifier::new_with_symbol_id`] instead.
     ///
     /// ## Parameters
@@ -1481,9 +1581,9 @@ impl<'a> BindingIdentifier<'a> {
         name: impl Into<Ident<'a>>,
         symbol_id: SymbolId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_symbol_id(span, name, symbol_id, builder),
             &builder.allocator(),
         )
@@ -1546,15 +1646,15 @@ impl ThisExpression {
 
     /// Build a [`ThisExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ThisExpression::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -1576,14 +1676,14 @@ impl<'a> ArrayExpression<'a> {
         let builder = builder.builder();
         ArrayExpression {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             elements: elements.into_in(builder.allocator()),
         }
     }
 
     /// Build an [`ArrayExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ArrayExpression::new`] instead.
     ///
     /// ## Parameters
@@ -1594,9 +1694,9 @@ impl<'a> ArrayExpression<'a> {
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayExpressionElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, elements, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, elements, builder), &builder.allocator())
     }
 }
 
@@ -1734,7 +1834,7 @@ impl<'a> ArrayExpressionElement<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -1822,9 +1922,9 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -1857,9 +1957,9 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -1964,7 +2064,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -1994,7 +2094,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -2048,10 +2148,10 @@ impl<'a> ArrayExpressionElement<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -2093,10 +2193,10 @@ impl<'a> ArrayExpressionElement<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -2168,11 +2268,11 @@ impl<'a> ArrayExpressionElement<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -2218,11 +2318,11 @@ impl<'a> ArrayExpressionElement<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -2312,7 +2412,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -2339,7 +2439,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -2419,7 +2519,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -2557,9 +2657,9 @@ impl<'a> ArrayExpressionElement<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -2694,7 +2794,7 @@ impl<'a> ArrayExpressionElement<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -2823,15 +2923,15 @@ impl Elision {
 
     /// Build an [`Elision`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`Elision::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -2853,14 +2953,14 @@ impl<'a> ObjectExpression<'a> {
         let builder = builder.builder();
         ObjectExpression {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             properties: properties.into_in(builder.allocator()),
         }
     }
 
     /// Build an [`ObjectExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ObjectExpression::new`] instead.
     ///
     /// ## Parameters
@@ -2871,9 +2971,9 @@ impl<'a> ObjectExpression<'a> {
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, ObjectPropertyKind<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, properties, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, properties, builder), &builder.allocator())
     }
 }
 
@@ -2912,7 +3012,7 @@ impl<'a> ObjectPropertyKind<'a> {
         span: Span,
         kind: ObjectMethodKind,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::MethodProperty(ObjectMethodProperty::boxed(span, kind, key, value, builder.builder()))
@@ -2960,7 +3060,7 @@ impl<'a> ObjectProperty<'a> {
 
     /// Build an [`ObjectProperty`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ObjectProperty::new`] instead.
     ///
     /// ## Parameters
@@ -2975,9 +3075,9 @@ impl<'a> ObjectProperty<'a> {
         value: Expression<'a>,
         shorthand: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, key, value, shorthand, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, key, value, shorthand, builder), &builder.allocator())
     }
 }
 
@@ -2997,7 +3097,7 @@ impl<'a> ObjectMethodProperty<'a> {
         span: Span,
         kind: ObjectMethodKind,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -3006,7 +3106,7 @@ impl<'a> ObjectMethodProperty<'a> {
 
     /// Build an [`ObjectMethodProperty`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ObjectMethodProperty::new`] instead.
     ///
     /// ## Parameters
@@ -3019,11 +3119,11 @@ impl<'a> ObjectMethodProperty<'a> {
         span: Span,
         kind: ObjectMethodKind,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, kind, key, value, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, kind, key, value, builder), &builder.allocator())
     }
 }
 
@@ -3220,7 +3320,7 @@ impl<'a> PropertyKey<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -3308,9 +3408,9 @@ impl<'a> PropertyKey<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -3343,9 +3443,9 @@ impl<'a> PropertyKey<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -3450,7 +3550,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -3480,7 +3580,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -3534,10 +3634,10 @@ impl<'a> PropertyKey<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -3579,10 +3679,10 @@ impl<'a> PropertyKey<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -3654,11 +3754,11 @@ impl<'a> PropertyKey<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -3704,11 +3804,11 @@ impl<'a> PropertyKey<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -3798,7 +3898,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -3825,7 +3925,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -3905,7 +4005,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -4043,9 +4143,9 @@ impl<'a> PropertyKey<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -4180,7 +4280,7 @@ impl<'a> PropertyKey<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -4306,14 +4406,14 @@ impl<'a> TemplateLiteral<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
         TemplateLiteral {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             quasis: quasis.into_in(builder.allocator()),
             expressions: expressions.into_in(builder.allocator()),
         }
@@ -4321,7 +4421,7 @@ impl<'a> TemplateLiteral<'a> {
 
     /// Build a [`TemplateLiteral`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TemplateLiteral::new`] instead.
     ///
     /// ## Parameters
@@ -4331,12 +4431,12 @@ impl<'a> TemplateLiteral<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, quasis, expressions, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, quasis, expressions, builder), &builder.allocator())
     }
 }
 
@@ -4355,7 +4455,7 @@ impl<'a> TaggedTemplateExpression<'a> {
     pub fn new(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -4371,7 +4471,7 @@ impl<'a> TaggedTemplateExpression<'a> {
 
     /// Build a [`TaggedTemplateExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TaggedTemplateExpression::new`] instead.
     ///
     /// ## Parameters
@@ -4383,17 +4483,20 @@ impl<'a> TaggedTemplateExpression<'a> {
     pub fn boxed(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, tag, type_arguments, quasi, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, tag, type_arguments, quasi, builder), &builder.allocator())
     }
 }
 
 impl<'a> TemplateElement<'a> {
     /// Build a [`TemplateElement`].
+    ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`TemplateElement::boxed`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
@@ -4408,6 +4511,26 @@ impl<'a> TemplateElement<'a> {
     ) -> Self {
         let builder = builder.builder();
         TemplateElement { node_id: Cell::new(builder.node_id()), span, value, tail }
+    }
+
+    /// Build a [`TemplateElement`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`TemplateElement::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `value`
+    /// * `tail`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        value: TemplateElementValue<'a>,
+        tail: bool,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, value, tail, builder), &builder.allocator())
     }
 }
 
@@ -4522,7 +4645,7 @@ impl<'a> ComputedMemberExpression<'a> {
 
     /// Build a [`ComputedMemberExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ComputedMemberExpression::new`] instead.
     ///
     /// ## Parameters
@@ -4537,9 +4660,9 @@ impl<'a> ComputedMemberExpression<'a> {
         expression: Expression<'a>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, object, expression, optional, builder),
             &builder.allocator(),
         )
@@ -4577,7 +4700,7 @@ impl<'a> StaticMemberExpression<'a> {
 
     /// Build a [`StaticMemberExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`StaticMemberExpression::new`] instead.
     ///
     /// ## Parameters
@@ -4592,9 +4715,9 @@ impl<'a> StaticMemberExpression<'a> {
         property: IdentifierName<'a>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, object, property, optional, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, object, property, optional, builder), &builder.allocator())
     }
 }
 
@@ -4629,7 +4752,7 @@ impl<'a> PrivateFieldExpression<'a> {
 
     /// Build a [`PrivateFieldExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`PrivateFieldExpression::new`] instead.
     ///
     /// ## Parameters
@@ -4644,9 +4767,9 @@ impl<'a> PrivateFieldExpression<'a> {
         field: PrivateIdentifier<'a>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, object, field, optional, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, object, field, optional, builder), &builder.allocator())
     }
 }
 
@@ -4666,7 +4789,7 @@ impl<'a> CallExpression<'a> {
     pub fn new(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -4685,7 +4808,7 @@ impl<'a> CallExpression<'a> {
 
     /// Build a [`CallExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`CallExpression::new`] instead.
     ///
     /// ## Parameters
@@ -4698,13 +4821,13 @@ impl<'a> CallExpression<'a> {
     pub fn boxed(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, callee, type_arguments, arguments, optional, builder),
             &builder.allocator(),
         )
@@ -4726,7 +4849,7 @@ impl<'a> CallExpression<'a> {
     pub fn new_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -4746,7 +4869,7 @@ impl<'a> CallExpression<'a> {
 
     /// Build a [`CallExpression`] with `pure`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`CallExpression::new_with_pure`] instead.
     ///
     /// ## Parameters
@@ -4760,14 +4883,14 @@ impl<'a> CallExpression<'a> {
     pub fn boxed_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_pure(span, callee, type_arguments, arguments, optional, pure, builder),
             &builder.allocator(),
         )
@@ -4789,7 +4912,7 @@ impl<'a> NewExpression<'a> {
     pub fn new(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -4806,7 +4929,7 @@ impl<'a> NewExpression<'a> {
 
     /// Build a [`NewExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`NewExpression::new`] instead.
     ///
     /// ## Parameters
@@ -4818,12 +4941,12 @@ impl<'a> NewExpression<'a> {
     pub fn boxed(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, callee, type_arguments, arguments, builder),
             &builder.allocator(),
         )
@@ -4844,7 +4967,7 @@ impl<'a> NewExpression<'a> {
     pub fn new_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -4862,7 +4985,7 @@ impl<'a> NewExpression<'a> {
 
     /// Build a [`NewExpression`] with `pure`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`NewExpression::new_with_pure`] instead.
     ///
     /// ## Parameters
@@ -4875,13 +4998,13 @@ impl<'a> NewExpression<'a> {
     pub fn boxed_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_pure(span, callee, type_arguments, arguments, pure, builder),
             &builder.allocator(),
         )
@@ -4904,15 +5027,15 @@ impl ImportMeta {
 
     /// Build an [`ImportMeta`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ImportMeta::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -4932,15 +5055,15 @@ impl NewTarget {
 
     /// Build a [`NewTarget`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`NewTarget::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -4961,7 +5084,7 @@ impl<'a> SpreadElement<'a> {
 
     /// Build a [`SpreadElement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`SpreadElement::new`] instead.
     ///
     /// ## Parameters
@@ -4972,9 +5095,9 @@ impl<'a> SpreadElement<'a> {
         span: Span,
         argument: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, argument, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, argument, builder), &builder.allocator())
     }
 }
 
@@ -5101,7 +5224,7 @@ impl<'a> Argument<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -5189,9 +5312,9 @@ impl<'a> Argument<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -5224,9 +5347,9 @@ impl<'a> Argument<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -5331,7 +5454,7 @@ impl<'a> Argument<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -5361,7 +5484,7 @@ impl<'a> Argument<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -5415,10 +5538,10 @@ impl<'a> Argument<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -5460,10 +5583,10 @@ impl<'a> Argument<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -5535,11 +5658,11 @@ impl<'a> Argument<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -5585,11 +5708,11 @@ impl<'a> Argument<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -5679,7 +5802,7 @@ impl<'a> Argument<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -5706,7 +5829,7 @@ impl<'a> Argument<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -5786,7 +5909,7 @@ impl<'a> Argument<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -5924,9 +6047,9 @@ impl<'a> Argument<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -6061,7 +6184,7 @@ impl<'a> Argument<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -6199,7 +6322,7 @@ impl<'a> UpdateExpression<'a> {
 
     /// Build an [`UpdateExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`UpdateExpression::new`] instead.
     ///
     /// ## Parameters
@@ -6214,9 +6337,9 @@ impl<'a> UpdateExpression<'a> {
         prefix: bool,
         argument: SimpleAssignmentTarget<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, operator, prefix, argument, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, operator, prefix, argument, builder), &builder.allocator())
     }
 }
 
@@ -6243,7 +6366,7 @@ impl<'a> UnaryExpression<'a> {
 
     /// Build a [`UnaryExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`UnaryExpression::new`] instead.
     ///
     /// ## Parameters
@@ -6256,9 +6379,9 @@ impl<'a> UnaryExpression<'a> {
         operator: UnaryOperator,
         argument: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, operator, argument, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, operator, argument, builder), &builder.allocator())
     }
 }
 
@@ -6287,7 +6410,7 @@ impl<'a> BinaryExpression<'a> {
 
     /// Build a [`BinaryExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`BinaryExpression::new`] instead.
     ///
     /// ## Parameters
@@ -6302,9 +6425,9 @@ impl<'a> BinaryExpression<'a> {
         operator: BinaryOperator,
         right: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, left, operator, right, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, left, operator, right, builder), &builder.allocator())
     }
 }
 
@@ -6331,7 +6454,7 @@ impl<'a> PrivateInExpression<'a> {
 
     /// Build a [`PrivateInExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`PrivateInExpression::new`] instead.
     ///
     /// ## Parameters
@@ -6344,9 +6467,9 @@ impl<'a> PrivateInExpression<'a> {
         left: PrivateIdentifier<'a>,
         right: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, left, right, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, left, right, builder), &builder.allocator())
     }
 }
 
@@ -6375,7 +6498,7 @@ impl<'a> LogicalExpression<'a> {
 
     /// Build a [`LogicalExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`LogicalExpression::new`] instead.
     ///
     /// ## Parameters
@@ -6390,9 +6513,9 @@ impl<'a> LogicalExpression<'a> {
         operator: LogicalOperator,
         right: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, left, operator, right, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, left, operator, right, builder), &builder.allocator())
     }
 }
 
@@ -6427,7 +6550,7 @@ impl<'a> ConditionalExpression<'a> {
 
     /// Build a [`ConditionalExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ConditionalExpression::new`] instead.
     ///
     /// ## Parameters
@@ -6442,9 +6565,9 @@ impl<'a> ConditionalExpression<'a> {
         consequent: Expression<'a>,
         alternate: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, test, consequent, alternate, builder),
             &builder.allocator(),
         )
@@ -6476,7 +6599,7 @@ impl<'a> AssignmentExpression<'a> {
 
     /// Build an [`AssignmentExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`AssignmentExpression::new`] instead.
     ///
     /// ## Parameters
@@ -6491,13 +6614,45 @@ impl<'a> AssignmentExpression<'a> {
         left: AssignmentTarget<'a>,
         right: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, operator, left, right, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, operator, left, right, builder), &builder.allocator())
     }
 }
 
 impl<'a> AssignmentTarget<'a> {
+    /// Identify the owned row while its arena is live, independently of semantic IDs.
+    #[inline]
+    pub fn row_key(&self) -> std::num::NonZeroU32 {
+        match self {
+            Self::AssignmentTargetIdentifier(row) => ArenaRow::row_id(row).key(),
+            Self::TSAsExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSSatisfiesExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSNonNullExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSTypeAssertion(row) => ArenaRow::row_id(row).key(),
+            Self::ComputedMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::StaticMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::PrivateFieldExpression(row) => ArenaRow::row_id(row).key(),
+            Self::ArrayAssignmentTarget(row) => ArenaRow::row_id(row).key(),
+            Self::ObjectAssignmentTarget(row) => ArenaRow::row_id(row).key(),
+        }
+    }
+    /// Borrow the storage context of this subtree's root.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        match self {
+            Self::AssignmentTargetIdentifier(row) => ArenaRow::context(row),
+            Self::TSAsExpression(row) => ArenaRow::context(row),
+            Self::TSSatisfiesExpression(row) => ArenaRow::context(row),
+            Self::TSNonNullExpression(row) => ArenaRow::context(row),
+            Self::TSTypeAssertion(row) => ArenaRow::context(row),
+            Self::ComputedMemberExpression(row) => ArenaRow::context(row),
+            Self::StaticMemberExpression(row) => ArenaRow::context(row),
+            Self::PrivateFieldExpression(row) => ArenaRow::context(row),
+            Self::ArrayAssignmentTarget(row) => ArenaRow::context(row),
+            Self::ObjectAssignmentTarget(row) => ArenaRow::context(row),
+        }
+    }
+
     /// Build an [`AssignmentTarget::AssignmentTargetIdentifier`].
     ///
     /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
@@ -6712,7 +6867,7 @@ impl<'a> AssignmentTarget<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -6735,7 +6890,7 @@ impl<'a> AssignmentTarget<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -6748,6 +6903,34 @@ impl<'a> AssignmentTarget<'a> {
 }
 
 impl<'a> SimpleAssignmentTarget<'a> {
+    /// Identify the owned row while its arena is live, independently of semantic IDs.
+    #[inline]
+    pub fn row_key(&self) -> std::num::NonZeroU32 {
+        match self {
+            Self::AssignmentTargetIdentifier(row) => ArenaRow::row_id(row).key(),
+            Self::TSAsExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSSatisfiesExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSNonNullExpression(row) => ArenaRow::row_id(row).key(),
+            Self::TSTypeAssertion(row) => ArenaRow::row_id(row).key(),
+            Self::ComputedMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::StaticMemberExpression(row) => ArenaRow::row_id(row).key(),
+            Self::PrivateFieldExpression(row) => ArenaRow::row_id(row).key(),
+        }
+    }
+    /// Borrow the storage context of this subtree's root.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        match self {
+            Self::AssignmentTargetIdentifier(row) => ArenaRow::context(row),
+            Self::TSAsExpression(row) => ArenaRow::context(row),
+            Self::TSSatisfiesExpression(row) => ArenaRow::context(row),
+            Self::TSNonNullExpression(row) => ArenaRow::context(row),
+            Self::TSTypeAssertion(row) => ArenaRow::context(row),
+            Self::ComputedMemberExpression(row) => ArenaRow::context(row),
+            Self::StaticMemberExpression(row) => ArenaRow::context(row),
+            Self::PrivateFieldExpression(row) => ArenaRow::context(row),
+        }
+    }
+
     /// Build a [`SimpleAssignmentTarget::AssignmentTargetIdentifier`].
     ///
     /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
@@ -6964,7 +7147,7 @@ impl<'a> AssignmentTargetPattern<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -6987,7 +7170,7 @@ impl<'a> AssignmentTargetPattern<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -7013,7 +7196,7 @@ impl<'a> ArrayAssignmentTarget<'a> {
     pub fn new(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -7027,7 +7210,7 @@ impl<'a> ArrayAssignmentTarget<'a> {
 
     /// Build an [`ArrayAssignmentTarget`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ArrayAssignmentTarget::new`] instead.
     ///
     /// ## Parameters
@@ -7038,11 +7221,11 @@ impl<'a> ArrayAssignmentTarget<'a> {
     pub fn boxed(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, elements, rest, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, elements, rest, builder), &builder.allocator())
     }
 }
 
@@ -7060,7 +7243,7 @@ impl<'a> ObjectAssignmentTarget<'a> {
     pub fn new(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -7074,7 +7257,7 @@ impl<'a> ObjectAssignmentTarget<'a> {
 
     /// Build an [`ObjectAssignmentTarget`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ObjectAssignmentTarget::new`] instead.
     ///
     /// ## Parameters
@@ -7085,11 +7268,11 @@ impl<'a> ObjectAssignmentTarget<'a> {
     pub fn boxed(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, properties, rest, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, properties, rest, builder), &builder.allocator())
     }
 }
 
@@ -7110,7 +7293,7 @@ impl<'a> AssignmentTargetRest<'a> {
 
     /// Build an [`AssignmentTargetRest`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`AssignmentTargetRest::new`] instead.
     ///
     /// ## Parameters
@@ -7121,9 +7304,9 @@ impl<'a> AssignmentTargetRest<'a> {
         span: Span,
         target: AssignmentTarget<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, target, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, target, builder), &builder.allocator())
     }
 }
 
@@ -7376,7 +7559,7 @@ impl<'a> ArrayAssignmentTargetElement<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -7399,7 +7582,7 @@ impl<'a> ArrayAssignmentTargetElement<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -7649,7 +7832,7 @@ impl<'a> AssignmentTargetMaybeDefault<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -7672,7 +7855,7 @@ impl<'a> AssignmentTargetMaybeDefault<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -7707,7 +7890,7 @@ impl<'a> AssignmentTargetWithDefault<'a> {
 
     /// Build an [`AssignmentTargetWithDefault`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`AssignmentTargetWithDefault::new`] instead.
     ///
     /// ## Parameters
@@ -7720,9 +7903,9 @@ impl<'a> AssignmentTargetWithDefault<'a> {
         binding: AssignmentTarget<'a>,
         init: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, binding, init, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, binding, init, builder), &builder.allocator())
     }
 }
 
@@ -7802,7 +7985,7 @@ impl<'a> AssignmentTargetPropertyIdentifier<'a> {
 
     /// Build an [`AssignmentTargetPropertyIdentifier`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`AssignmentTargetPropertyIdentifier::new`] instead.
     ///
     /// ## Parameters
@@ -7815,9 +7998,9 @@ impl<'a> AssignmentTargetPropertyIdentifier<'a> {
         binding: IdentifierReference<'a>,
         init: Option<Expression<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, binding, init, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, binding, init, builder), &builder.allocator())
     }
 }
 
@@ -7849,7 +8032,7 @@ impl<'a> AssignmentTargetPropertyProperty<'a> {
 
     /// Build an [`AssignmentTargetPropertyProperty`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`AssignmentTargetPropertyProperty::new`] instead.
     ///
     /// ## Parameters
@@ -7862,9 +8045,9 @@ impl<'a> AssignmentTargetPropertyProperty<'a> {
         name: PropertyKey<'a>,
         binding: AssignmentTargetMaybeDefault<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, binding, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, name, binding, builder), &builder.allocator())
     }
 }
 
@@ -7886,14 +8069,14 @@ impl<'a> SequenceExpression<'a> {
         let builder = builder.builder();
         SequenceExpression {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             expressions: expressions.into_in(builder.allocator()),
         }
     }
 
     /// Build a [`SequenceExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`SequenceExpression::new`] instead.
     ///
     /// ## Parameters
@@ -7904,9 +8087,9 @@ impl<'a> SequenceExpression<'a> {
         span: Span,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expressions, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expressions, builder), &builder.allocator())
     }
 }
 
@@ -7926,15 +8109,15 @@ impl Super {
 
     /// Build a [`Super`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`Super::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -7955,7 +8138,7 @@ impl<'a> AwaitExpression<'a> {
 
     /// Build an [`AwaitExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`AwaitExpression::new`] instead.
     ///
     /// ## Parameters
@@ -7966,9 +8149,9 @@ impl<'a> AwaitExpression<'a> {
         span: Span,
         argument: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, argument, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, argument, builder), &builder.allocator())
     }
 }
 
@@ -7989,7 +8172,7 @@ impl<'a> ChainExpression<'a> {
 
     /// Build a [`ChainExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ChainExpression::new`] instead.
     ///
     /// ## Parameters
@@ -8000,9 +8183,9 @@ impl<'a> ChainExpression<'a> {
         span: Span,
         expression: ChainElement<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expression, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expression, builder), &builder.allocator())
     }
 }
 
@@ -8021,7 +8204,7 @@ impl<'a> ChainElement<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -8051,7 +8234,7 @@ impl<'a> ChainElement<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -8180,7 +8363,7 @@ impl<'a> ParenthesizedExpression<'a> {
 
     /// Build a [`ParenthesizedExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ParenthesizedExpression::new`] instead.
     ///
     /// ## Parameters
@@ -8191,13 +8374,97 @@ impl<'a> ParenthesizedExpression<'a> {
         span: Span,
         expression: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expression, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expression, builder), &builder.allocator())
     }
 }
 
 impl<'a> Statement<'a> {
+    /// Identify the owned row while its arena is live, independently of semantic IDs.
+    #[inline]
+    pub fn row_key(&self) -> std::num::NonZeroU32 {
+        match self {
+            Self::BlockStatement(row) => ArenaRow::row_id(row).key(),
+            Self::BreakStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ContinueStatement(row) => ArenaRow::row_id(row).key(),
+            Self::DebuggerStatement(row) => ArenaRow::row_id(row).key(),
+            Self::DoWhileStatement(row) => ArenaRow::row_id(row).key(),
+            Self::EmptyStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ExpressionStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ForInStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ForOfStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ForStatement(row) => ArenaRow::row_id(row).key(),
+            Self::IfStatement(row) => ArenaRow::row_id(row).key(),
+            Self::LabeledStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ReturnStatement(row) => ArenaRow::row_id(row).key(),
+            Self::SwitchStatement(row) => ArenaRow::row_id(row).key(),
+            Self::ThrowStatement(row) => ArenaRow::row_id(row).key(),
+            Self::TryStatement(row) => ArenaRow::row_id(row).key(),
+            Self::WhileStatement(row) => ArenaRow::row_id(row).key(),
+            Self::WithStatement(row) => ArenaRow::row_id(row).key(),
+            Self::VariableDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::FunctionDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ClassDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSTypeAliasDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSInterfaceDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSEnumDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSExternalModuleDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSNamespaceDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSGlobalDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSImportEqualsDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ImportDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportAllDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportDefaultDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportNamedDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::ExportFromDeclaration(row) => ArenaRow::row_id(row).key(),
+            Self::TSExportAssignment(row) => ArenaRow::row_id(row).key(),
+            Self::TSNamespaceExportDeclaration(row) => ArenaRow::row_id(row).key(),
+        }
+    }
+    /// Borrow the storage context of this subtree's root.
+    pub fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        match self {
+            Self::BlockStatement(row) => ArenaRow::context(row),
+            Self::BreakStatement(row) => ArenaRow::context(row),
+            Self::ContinueStatement(row) => ArenaRow::context(row),
+            Self::DebuggerStatement(row) => ArenaRow::context(row),
+            Self::DoWhileStatement(row) => ArenaRow::context(row),
+            Self::EmptyStatement(row) => ArenaRow::context(row),
+            Self::ExpressionStatement(row) => ArenaRow::context(row),
+            Self::ForInStatement(row) => ArenaRow::context(row),
+            Self::ForOfStatement(row) => ArenaRow::context(row),
+            Self::ForStatement(row) => ArenaRow::context(row),
+            Self::IfStatement(row) => ArenaRow::context(row),
+            Self::LabeledStatement(row) => ArenaRow::context(row),
+            Self::ReturnStatement(row) => ArenaRow::context(row),
+            Self::SwitchStatement(row) => ArenaRow::context(row),
+            Self::ThrowStatement(row) => ArenaRow::context(row),
+            Self::TryStatement(row) => ArenaRow::context(row),
+            Self::WhileStatement(row) => ArenaRow::context(row),
+            Self::WithStatement(row) => ArenaRow::context(row),
+            Self::VariableDeclaration(row) => ArenaRow::context(row),
+            Self::FunctionDeclaration(row) => ArenaRow::context(row),
+            Self::ClassDeclaration(row) => ArenaRow::context(row),
+            Self::TSTypeAliasDeclaration(row) => ArenaRow::context(row),
+            Self::TSInterfaceDeclaration(row) => ArenaRow::context(row),
+            Self::TSEnumDeclaration(row) => ArenaRow::context(row),
+            Self::TSExternalModuleDeclaration(row) => ArenaRow::context(row),
+            Self::TSNamespaceDeclaration(row) => ArenaRow::context(row),
+            Self::TSGlobalDeclaration(row) => ArenaRow::context(row),
+            Self::TSImportEqualsDeclaration(row) => ArenaRow::context(row),
+            Self::ImportDeclaration(row) => ArenaRow::context(row),
+            Self::ExportAllDeclaration(row) => ArenaRow::context(row),
+            Self::ExportDefaultDeclaration(row) => ArenaRow::context(row),
+            Self::ExportDeclaration(row) => ArenaRow::context(row),
+            Self::ExportNamedDeclaration(row) => ArenaRow::context(row),
+            Self::ExportFromDeclaration(row) => ArenaRow::context(row),
+            Self::TSExportAssignment(row) => ArenaRow::context(row),
+            Self::TSNamespaceExportDeclaration(row) => ArenaRow::context(row),
+        }
+    }
+
     /// Build a [`Statement::BlockStatement`].
     ///
     /// This node contains a [`BlockStatement`] that will be stored in the memory arena.
@@ -8555,7 +8822,7 @@ impl<'a> Statement<'a> {
     pub fn new_switch_statement(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::SwitchStatement(SwitchStatement::boxed(span, discriminant, cases, builder.builder()))
@@ -8574,7 +8841,7 @@ impl<'a> Statement<'a> {
     pub fn new_switch_statement_with_scope_id(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -8615,9 +8882,9 @@ impl<'a> Statement<'a> {
     #[inline]
     pub fn new_try_statement(
         span: Span,
-        block: ArenaBox<'a, BlockStatement<'a>>,
-        handler: Option<ArenaBox<'a, CatchClause<'a>>>,
-        finalizer: Option<ArenaBox<'a, BlockStatement<'a>>>,
+        block: ArenaRow<'a, BlockStatement<'a>>,
+        handler: Option<ArenaRow<'a, CatchClause<'a>>>,
+        finalizer: Option<ArenaRow<'a, BlockStatement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TryStatement(TryStatement::boxed(span, block, handler, finalizer, builder.builder()))
@@ -8735,11 +9002,11 @@ impl<'a> Statement<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionDeclaration(Function::boxed(
@@ -8785,11 +9052,11 @@ impl<'a> Statement<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -8835,10 +9102,10 @@ impl<'a> Statement<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -8880,10 +9147,10 @@ impl<'a> Statement<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -8919,7 +9186,7 @@ impl<'a> Statement<'a> {
     pub fn new_ts_type_alias_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -8949,7 +9216,7 @@ impl<'a> Statement<'a> {
     pub fn new_ts_type_alias_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         scope_id: ScopeId,
@@ -8981,9 +9248,9 @@ impl<'a> Statement<'a> {
     pub fn new_ts_interface_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9014,9 +9281,9 @@ impl<'a> Statement<'a> {
     pub fn new_ts_interface_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -9076,8 +9343,8 @@ impl<'a> Statement<'a> {
     pub fn new_ts_external_module_declaration(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9106,8 +9373,8 @@ impl<'a> Statement<'a> {
     pub fn new_ts_external_module_declaration_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -9282,7 +9549,7 @@ impl<'a> Statement<'a> {
         specifiers: Option<ArenaVec<'a, ImportDeclarationSpecifier<'a>>>,
         source: StringLiteral<'a>,
         phase: Option<ImportPhase>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9312,7 +9579,7 @@ impl<'a> Statement<'a> {
         span: Span,
         exported: Option<ModuleExportName<'a>>,
         source: StringLiteral<'a>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         export_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9401,7 +9668,7 @@ impl<'a> Statement<'a> {
         specifiers: impl IntoIn<'a, ArenaVec<'a, ExportSpecifier<'a>>>,
         source: StringLiteral<'a>,
         export_kind: ImportOrExportKind,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ExportFromDeclaration(ExportFromDeclaration::boxed(
@@ -9514,7 +9781,7 @@ impl<'a> BlockStatement<'a> {
 
     /// Build a [`BlockStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`BlockStatement::new`] instead.
     ///
     /// ## Parameters
@@ -9525,9 +9792,9 @@ impl<'a> BlockStatement<'a> {
         span: Span,
         body: impl IntoIn<'a, ArenaVec<'a, Statement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, body, builder), &builder.allocator())
     }
 
     /// Build a [`BlockStatement`] with `scope_id`.
@@ -9557,7 +9824,7 @@ impl<'a> BlockStatement<'a> {
 
     /// Build a [`BlockStatement`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`BlockStatement::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -9570,9 +9837,9 @@ impl<'a> BlockStatement<'a> {
         body: impl IntoIn<'a, ArenaVec<'a, Statement<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, body, scope_id, builder),
             &builder.allocator(),
         )
@@ -9630,11 +9897,11 @@ impl<'a> Declaration<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionDeclaration(Function::boxed(
@@ -9680,11 +9947,11 @@ impl<'a> Declaration<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -9730,10 +9997,10 @@ impl<'a> Declaration<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -9775,10 +10042,10 @@ impl<'a> Declaration<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -9814,7 +10081,7 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_type_alias_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -9844,7 +10111,7 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_type_alias_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         scope_id: ScopeId,
@@ -9876,9 +10143,9 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_interface_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -9909,9 +10176,9 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_interface_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -9971,8 +10238,8 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_external_module_declaration(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -10001,8 +10268,8 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_external_module_declaration_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -10192,7 +10459,7 @@ impl<'a> VariableDeclaration<'a> {
 
     /// Build a [`VariableDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`VariableDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -10207,9 +10474,9 @@ impl<'a> VariableDeclaration<'a> {
         declarations: impl IntoIn<'a, ArenaVec<'a, VariableDeclarator<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, kind, declarations, declare, builder),
             &builder.allocator(),
         )
@@ -10229,7 +10496,7 @@ impl<'a> VariableDeclarator<'a> {
     pub fn new(
         span: Span,
         id: BindingPattern<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         init: Option<Expression<'a>>,
         definite: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -10262,15 +10529,15 @@ impl EmptyStatement {
 
     /// Build an [`EmptyStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`EmptyStatement::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -10291,7 +10558,7 @@ impl<'a> ExpressionStatement<'a> {
 
     /// Build an [`ExpressionStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ExpressionStatement::new`] instead.
     ///
     /// ## Parameters
@@ -10302,9 +10569,9 @@ impl<'a> ExpressionStatement<'a> {
         span: Span,
         expression: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expression, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expression, builder), &builder.allocator())
     }
 }
 
@@ -10333,7 +10600,7 @@ impl<'a> IfStatement<'a> {
 
     /// Build an [`IfStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`IfStatement::new`] instead.
     ///
     /// ## Parameters
@@ -10348,9 +10615,9 @@ impl<'a> IfStatement<'a> {
         consequent: Statement<'a>,
         alternate: Option<Statement<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, test, consequent, alternate, builder),
             &builder.allocator(),
         )
@@ -10380,7 +10647,7 @@ impl<'a> DoWhileStatement<'a> {
 
     /// Build a [`DoWhileStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`DoWhileStatement::new`] instead.
     ///
     /// ## Parameters
@@ -10393,9 +10660,9 @@ impl<'a> DoWhileStatement<'a> {
         body: Statement<'a>,
         test: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, body, test, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, body, test, builder), &builder.allocator())
     }
 }
 
@@ -10422,7 +10689,7 @@ impl<'a> WhileStatement<'a> {
 
     /// Build a [`WhileStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`WhileStatement::new`] instead.
     ///
     /// ## Parameters
@@ -10435,9 +10702,9 @@ impl<'a> WhileStatement<'a> {
         test: Expression<'a>,
         body: Statement<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, test, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, test, body, builder), &builder.allocator())
     }
 }
 
@@ -10476,7 +10743,7 @@ impl<'a> ForStatement<'a> {
 
     /// Build a [`ForStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ForStatement::new`] instead.
     ///
     /// ## Parameters
@@ -10493,9 +10760,9 @@ impl<'a> ForStatement<'a> {
         update: Option<Expression<'a>>,
         body: Statement<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, init, test, update, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, init, test, update, body, builder), &builder.allocator())
     }
 
     /// Build a [`ForStatement`] with `scope_id`.
@@ -10534,7 +10801,7 @@ impl<'a> ForStatement<'a> {
 
     /// Build a [`ForStatement`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ForStatement::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -10553,9 +10820,9 @@ impl<'a> ForStatement<'a> {
         body: Statement<'a>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, init, test, update, body, scope_id, builder),
             &builder.allocator(),
         )
@@ -10695,7 +10962,7 @@ impl<'a> ForStatementInit<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -10783,9 +11050,9 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -10818,9 +11085,9 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -10925,7 +11192,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -10955,7 +11222,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -11009,10 +11276,10 @@ impl<'a> ForStatementInit<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -11054,10 +11321,10 @@ impl<'a> ForStatementInit<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -11129,11 +11396,11 @@ impl<'a> ForStatementInit<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -11179,11 +11446,11 @@ impl<'a> ForStatementInit<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -11273,7 +11540,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -11300,7 +11567,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -11380,7 +11647,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -11518,9 +11785,9 @@ impl<'a> ForStatementInit<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -11655,7 +11922,7 @@ impl<'a> ForStatementInit<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -11800,7 +12067,7 @@ impl<'a> ForInStatement<'a> {
 
     /// Build a [`ForInStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ForInStatement::new`] instead.
     ///
     /// ## Parameters
@@ -11815,9 +12082,9 @@ impl<'a> ForInStatement<'a> {
         right: Expression<'a>,
         body: Statement<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, left, right, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, left, right, body, builder), &builder.allocator())
     }
 
     /// Build a [`ForInStatement`] with `scope_id`.
@@ -11853,7 +12120,7 @@ impl<'a> ForInStatement<'a> {
 
     /// Build a [`ForInStatement`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ForInStatement::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -11870,9 +12137,9 @@ impl<'a> ForInStatement<'a> {
         body: Statement<'a>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, left, right, body, scope_id, builder),
             &builder.allocator(),
         )
@@ -12120,7 +12387,7 @@ impl<'a> ForStatementLeft<'a> {
     pub fn new_array_assignment_target(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
@@ -12143,7 +12410,7 @@ impl<'a> ForStatementLeft<'a> {
     pub fn new_object_assignment_target(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
-        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        rest: Option<ArenaRow<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
@@ -12190,7 +12457,7 @@ impl<'a> ForOfStatement<'a> {
 
     /// Build a [`ForOfStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ForOfStatement::new`] instead.
     ///
     /// ## Parameters
@@ -12207,9 +12474,9 @@ impl<'a> ForOfStatement<'a> {
         right: Expression<'a>,
         body: Statement<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, r#await, left, right, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, r#await, left, right, body, builder), &builder.allocator())
     }
 
     /// Build a [`ForOfStatement`] with `scope_id`.
@@ -12248,7 +12515,7 @@ impl<'a> ForOfStatement<'a> {
 
     /// Build a [`ForOfStatement`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ForOfStatement::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -12267,9 +12534,9 @@ impl<'a> ForOfStatement<'a> {
         body: Statement<'a>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, r#await, left, right, body, scope_id, builder),
             &builder.allocator(),
         )
@@ -12297,7 +12564,7 @@ impl<'a> ContinueStatement<'a> {
 
     /// Build a [`ContinueStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ContinueStatement::new`] instead.
     ///
     /// ## Parameters
@@ -12308,9 +12575,9 @@ impl<'a> ContinueStatement<'a> {
         span: Span,
         label: Option<LabelIdentifier<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, label, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, label, builder), &builder.allocator())
     }
 }
 
@@ -12335,7 +12602,7 @@ impl<'a> BreakStatement<'a> {
 
     /// Build a [`BreakStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`BreakStatement::new`] instead.
     ///
     /// ## Parameters
@@ -12346,9 +12613,9 @@ impl<'a> BreakStatement<'a> {
         span: Span,
         label: Option<LabelIdentifier<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, label, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, label, builder), &builder.allocator())
     }
 }
 
@@ -12373,7 +12640,7 @@ impl<'a> ReturnStatement<'a> {
 
     /// Build a [`ReturnStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ReturnStatement::new`] instead.
     ///
     /// ## Parameters
@@ -12384,9 +12651,9 @@ impl<'a> ReturnStatement<'a> {
         span: Span,
         argument: Option<Expression<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, argument, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, argument, builder), &builder.allocator())
     }
 }
 
@@ -12419,7 +12686,7 @@ impl<'a> WithStatement<'a> {
 
     /// Build a [`WithStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`WithStatement::new`] instead.
     ///
     /// ## Parameters
@@ -12432,9 +12699,9 @@ impl<'a> WithStatement<'a> {
         object: Expression<'a>,
         body: Statement<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, object, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, object, body, builder), &builder.allocator())
     }
 
     /// Build a [`WithStatement`] with `scope_id`.
@@ -12467,7 +12734,7 @@ impl<'a> WithStatement<'a> {
 
     /// Build a [`WithStatement`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`WithStatement::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -12482,9 +12749,9 @@ impl<'a> WithStatement<'a> {
         body: Statement<'a>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, object, body, scope_id, builder),
             &builder.allocator(),
         )
@@ -12505,7 +12772,7 @@ impl<'a> SwitchStatement<'a> {
     pub fn new(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -12520,7 +12787,7 @@ impl<'a> SwitchStatement<'a> {
 
     /// Build a [`SwitchStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`SwitchStatement::new`] instead.
     ///
     /// ## Parameters
@@ -12531,11 +12798,11 @@ impl<'a> SwitchStatement<'a> {
     pub fn boxed(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, discriminant, cases, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, discriminant, cases, builder), &builder.allocator())
     }
 
     /// Build a [`SwitchStatement`] with `scope_id`.
@@ -12552,7 +12819,7 @@ impl<'a> SwitchStatement<'a> {
     pub fn new_with_scope_id(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -12568,7 +12835,7 @@ impl<'a> SwitchStatement<'a> {
 
     /// Build a [`SwitchStatement`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`SwitchStatement::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -12580,12 +12847,12 @@ impl<'a> SwitchStatement<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         discriminant: Expression<'a>,
-        cases: impl IntoIn<'a, ArenaVec<'a, SwitchCase<'a>>>,
+        cases: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, SwitchCase<'a>>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, discriminant, cases, scope_id, builder),
             &builder.allocator(),
         )
@@ -12594,6 +12861,9 @@ impl<'a> SwitchStatement<'a> {
 
 impl<'a> SwitchCase<'a> {
     /// Build a [`SwitchCase`].
+    ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`SwitchCase::boxed`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
@@ -12613,6 +12883,26 @@ impl<'a> SwitchCase<'a> {
             test,
             consequent: consequent.into_in(builder.allocator()),
         }
+    }
+
+    /// Build a [`SwitchCase`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`SwitchCase::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `test`
+    /// * `consequent`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        test: Option<Expression<'a>>,
+        consequent: impl IntoIn<'a, ArenaVec<'a, Statement<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, test, consequent, builder), &builder.allocator())
     }
 }
 
@@ -12639,7 +12929,7 @@ impl<'a> LabeledStatement<'a> {
 
     /// Build a [`LabeledStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`LabeledStatement::new`] instead.
     ///
     /// ## Parameters
@@ -12652,9 +12942,9 @@ impl<'a> LabeledStatement<'a> {
         label: LabelIdentifier<'a>,
         body: Statement<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, label, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, label, body, builder), &builder.allocator())
     }
 }
 
@@ -12675,7 +12965,7 @@ impl<'a> ThrowStatement<'a> {
 
     /// Build a [`ThrowStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ThrowStatement::new`] instead.
     ///
     /// ## Parameters
@@ -12686,9 +12976,9 @@ impl<'a> ThrowStatement<'a> {
         span: Span,
         argument: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, argument, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, argument, builder), &builder.allocator())
     }
 }
 
@@ -12706,9 +12996,9 @@ impl<'a> TryStatement<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        block: ArenaBox<'a, BlockStatement<'a>>,
-        handler: Option<ArenaBox<'a, CatchClause<'a>>>,
-        finalizer: Option<ArenaBox<'a, BlockStatement<'a>>>,
+        block: ArenaRow<'a, BlockStatement<'a>>,
+        handler: Option<ArenaRow<'a, CatchClause<'a>>>,
+        finalizer: Option<ArenaRow<'a, BlockStatement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -12717,7 +13007,7 @@ impl<'a> TryStatement<'a> {
 
     /// Build a [`TryStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TryStatement::new`] instead.
     ///
     /// ## Parameters
@@ -12728,13 +13018,13 @@ impl<'a> TryStatement<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        block: ArenaBox<'a, BlockStatement<'a>>,
-        handler: Option<ArenaBox<'a, CatchClause<'a>>>,
-        finalizer: Option<ArenaBox<'a, BlockStatement<'a>>>,
+        block: ArenaRow<'a, BlockStatement<'a>>,
+        handler: Option<ArenaRow<'a, CatchClause<'a>>>,
+        finalizer: Option<ArenaRow<'a, BlockStatement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, block, handler, finalizer, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, block, handler, finalizer, builder), &builder.allocator())
     }
 }
 
@@ -12752,7 +13042,7 @@ impl<'a> CatchClause<'a> {
     pub fn new(
         span: Span,
         param: Option<CatchParameter<'a>>,
-        body: ArenaBox<'a, BlockStatement<'a>>,
+        body: ArenaRow<'a, BlockStatement<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -12767,7 +13057,7 @@ impl<'a> CatchClause<'a> {
 
     /// Build a [`CatchClause`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`CatchClause::new`] instead.
     ///
     /// ## Parameters
@@ -12778,11 +13068,11 @@ impl<'a> CatchClause<'a> {
     pub fn boxed(
         span: Span,
         param: Option<CatchParameter<'a>>,
-        body: ArenaBox<'a, BlockStatement<'a>>,
+        body: ArenaRow<'a, BlockStatement<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, param, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, param, body, builder), &builder.allocator())
     }
 
     /// Build a [`CatchClause`] with `scope_id`.
@@ -12799,7 +13089,7 @@ impl<'a> CatchClause<'a> {
     pub fn new_with_scope_id(
         span: Span,
         param: Option<CatchParameter<'a>>,
-        body: ArenaBox<'a, BlockStatement<'a>>,
+        body: ArenaRow<'a, BlockStatement<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -12815,7 +13105,7 @@ impl<'a> CatchClause<'a> {
 
     /// Build a [`CatchClause`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`CatchClause::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -12827,12 +13117,12 @@ impl<'a> CatchClause<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         param: Option<CatchParameter<'a>>,
-        body: ArenaBox<'a, BlockStatement<'a>>,
+        body: ArenaRow<'a, BlockStatement<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, param, body, scope_id, builder),
             &builder.allocator(),
         )
@@ -12850,7 +13140,7 @@ impl<'a> CatchParameter<'a> {
     pub fn new(
         span: Span,
         pattern: BindingPattern<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -12874,15 +13164,15 @@ impl DebuggerStatement {
 
     /// Build a [`DebuggerStatement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`DebuggerStatement::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -12938,7 +13228,7 @@ impl<'a> BindingPattern<'a> {
     pub fn new_object_pattern(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectPattern(ObjectPattern::boxed(span, properties, rest, builder.builder()))
@@ -12956,7 +13246,7 @@ impl<'a> BindingPattern<'a> {
     pub fn new_array_pattern(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayPattern(ArrayPattern::boxed(span, elements, rest, builder.builder()))
@@ -13004,7 +13294,7 @@ impl<'a> AssignmentPattern<'a> {
 
     /// Build an [`AssignmentPattern`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`AssignmentPattern::new`] instead.
     ///
     /// ## Parameters
@@ -13017,9 +13307,9 @@ impl<'a> AssignmentPattern<'a> {
         left: BindingPattern<'a>,
         right: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, left, right, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, left, right, builder), &builder.allocator())
     }
 }
 
@@ -13037,7 +13327,7 @@ impl<'a> ObjectPattern<'a> {
     pub fn new(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13051,7 +13341,7 @@ impl<'a> ObjectPattern<'a> {
 
     /// Build an [`ObjectPattern`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ObjectPattern::new`] instead.
     ///
     /// ## Parameters
@@ -13062,11 +13352,11 @@ impl<'a> ObjectPattern<'a> {
     pub fn boxed(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, properties, rest, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, properties, rest, builder), &builder.allocator())
     }
 }
 
@@ -13105,7 +13395,7 @@ impl<'a> ArrayPattern<'a> {
     pub fn new(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13119,7 +13409,7 @@ impl<'a> ArrayPattern<'a> {
 
     /// Build an [`ArrayPattern`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ArrayPattern::new`] instead.
     ///
     /// ## Parameters
@@ -13130,11 +13420,11 @@ impl<'a> ArrayPattern<'a> {
     pub fn boxed(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, elements, rest, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, elements, rest, builder), &builder.allocator())
     }
 }
 
@@ -13201,7 +13491,7 @@ impl<'a> ArrayPatternElement<'a> {
     pub fn new_object_pattern(
         span: Span,
         properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ObjectPattern(ObjectPattern::boxed(span, properties, rest, builder.builder()))
@@ -13219,7 +13509,7 @@ impl<'a> ArrayPatternElement<'a> {
     pub fn new_array_pattern(
         span: Span,
         elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
-        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        rest: Option<ArenaRow<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ArrayPattern(ArrayPattern::boxed(span, elements, rest, builder.builder()))
@@ -13261,7 +13551,7 @@ impl<'a> BindingRestElement<'a> {
 
     /// Build a [`BindingRestElement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`BindingRestElement::new`] instead.
     ///
     /// ## Parameters
@@ -13272,9 +13562,9 @@ impl<'a> BindingRestElement<'a> {
         span: Span,
         argument: BindingPattern<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, argument, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, argument, builder), &builder.allocator())
     }
 }
 
@@ -13304,11 +13594,11 @@ impl<'a> Function<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13333,7 +13623,7 @@ impl<'a> Function<'a> {
 
     /// Build a [`Function`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`Function::new`] instead.
     ///
     /// ## Parameters
@@ -13356,15 +13646,15 @@ impl<'a> Function<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(
                 span,
                 r#type,
@@ -13411,11 +13701,11 @@ impl<'a> Function<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -13443,7 +13733,7 @@ impl<'a> Function<'a> {
 
     /// Build a [`Function`] with `scope_id` and `pure` and `pife`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`Function::new_with_scope_id_and_pure_and_pife`] instead.
     ///
     /// ## Parameters
@@ -13469,18 +13759,18 @@ impl<'a> Function<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id_and_pure_and_pife(
                 span,
                 r#type,
@@ -13519,7 +13809,7 @@ impl<'a> FormalParameters<'a> {
         span: Span,
         kind: FormalParameterKind,
         items: impl IntoIn<'a, ArenaVec<'a, FormalParameter<'a>>>,
-        rest: Option<ArenaBox<'a, FormalParameterRest<'a>>>,
+        rest: Option<ArenaRow<'a, FormalParameterRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13534,7 +13824,7 @@ impl<'a> FormalParameters<'a> {
 
     /// Build a [`FormalParameters`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`FormalParameters::new`] instead.
     ///
     /// ## Parameters
@@ -13547,11 +13837,11 @@ impl<'a> FormalParameters<'a> {
         span: Span,
         kind: FormalParameterKind,
         items: impl IntoIn<'a, ArenaVec<'a, FormalParameter<'a>>>,
-        rest: Option<ArenaBox<'a, FormalParameterRest<'a>>>,
+        rest: Option<ArenaRow<'a, FormalParameterRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, kind, items, rest, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, kind, items, rest, builder), &builder.allocator())
     }
 }
 
@@ -13573,8 +13863,8 @@ impl<'a> FormalParameter<'a> {
         span: Span,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         pattern: BindingPattern<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        initializer: Option<ArenaBox<'a, Expression<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        initializer: Option<ArenaRow<'a, Expression<'a>>>,
         optional: bool,
         accessibility: Option<TSAccessibility>,
         readonly: bool,
@@ -13613,7 +13903,7 @@ impl<'a> FormalParameterRest<'a> {
         span: Span,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         rest: BindingRestElement<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -13628,7 +13918,7 @@ impl<'a> FormalParameterRest<'a> {
 
     /// Build a [`FormalParameterRest`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`FormalParameterRest::new`] instead.
     ///
     /// ## Parameters
@@ -13641,11 +13931,11 @@ impl<'a> FormalParameterRest<'a> {
         span: Span,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         rest: BindingRestElement<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, decorators, rest, type_annotation, builder),
             &builder.allocator(),
         )
@@ -13680,7 +13970,7 @@ impl<'a> FunctionBody<'a> {
 
     /// Build a [`FunctionBody`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`FunctionBody::new`] instead.
     ///
     /// ## Parameters
@@ -13693,9 +13983,9 @@ impl<'a> FunctionBody<'a> {
         directives: impl IntoIn<'a, ArenaVec<'a, Directive<'a>>>,
         statements: impl IntoIn<'a, ArenaVec<'a, Statement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, directives, statements, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, directives, statements, builder), &builder.allocator())
     }
 }
 
@@ -13824,7 +14114,7 @@ impl<'a> ArrowFunctionBody<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -13912,9 +14202,9 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -13947,9 +14237,9 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -14054,7 +14344,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -14084,7 +14374,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -14138,10 +14428,10 @@ impl<'a> ArrowFunctionBody<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -14183,10 +14473,10 @@ impl<'a> ArrowFunctionBody<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -14258,11 +14548,11 @@ impl<'a> ArrowFunctionBody<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -14308,11 +14598,11 @@ impl<'a> ArrowFunctionBody<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -14402,7 +14692,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -14429,7 +14719,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -14509,7 +14799,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -14647,9 +14937,9 @@ impl<'a> ArrowFunctionBody<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -14784,7 +15074,7 @@ impl<'a> ArrowFunctionBody<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -14914,9 +15204,9 @@ impl<'a> ArrowFunctionExpression<'a> {
     pub fn new(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -14937,7 +15227,7 @@ impl<'a> ArrowFunctionExpression<'a> {
 
     /// Build an [`ArrowFunctionExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ArrowFunctionExpression::new`] instead.
     ///
     /// ## Parameters
@@ -14951,14 +15241,14 @@ impl<'a> ArrowFunctionExpression<'a> {
     pub fn boxed(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, r#async, type_parameters, params, return_type, body, builder),
             &builder.allocator(),
         )
@@ -14983,9 +15273,9 @@ impl<'a> ArrowFunctionExpression<'a> {
     pub fn new_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -15009,7 +15299,7 @@ impl<'a> ArrowFunctionExpression<'a> {
 
     /// Build an [`ArrowFunctionExpression`] with `scope_id` and `pure` and `pife`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ArrowFunctionExpression::new_with_scope_id_and_pure_and_pife`] instead.
     ///
     /// ## Parameters
@@ -15026,17 +15316,17 @@ impl<'a> ArrowFunctionExpression<'a> {
     pub fn boxed_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id_and_pure_and_pife(
                 span,
                 r#async,
@@ -15077,7 +15367,7 @@ impl<'a> YieldExpression<'a> {
 
     /// Build a [`YieldExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`YieldExpression::new`] instead.
     ///
     /// ## Parameters
@@ -15090,9 +15380,9 @@ impl<'a> YieldExpression<'a> {
         delegate: bool,
         argument: Option<Expression<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, delegate, argument, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, delegate, argument, builder), &builder.allocator())
     }
 }
 
@@ -15119,10 +15409,10 @@ impl<'a> Class<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -15146,7 +15436,7 @@ impl<'a> Class<'a> {
 
     /// Build a [`Class`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`Class::new`] instead.
     ///
     /// ## Parameters
@@ -15166,16 +15456,16 @@ impl<'a> Class<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(
                 span,
                 r#type,
@@ -15216,10 +15506,10 @@ impl<'a> Class<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -15244,7 +15534,7 @@ impl<'a> Class<'a> {
 
     /// Build a [`Class`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`Class::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -15265,17 +15555,17 @@ impl<'a> Class<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(
                 span,
                 r#type,
@@ -15305,7 +15595,7 @@ impl<'a> ClassHeritage<'a> {
     #[inline]
     pub fn new(
         expression: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -15338,7 +15628,7 @@ impl<'a> ClassBody<'a> {
 
     /// Build a [`ClassBody`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ClassBody::new`] instead.
     ///
     /// ## Parameters
@@ -15349,9 +15639,9 @@ impl<'a> ClassBody<'a> {
         span: Span,
         body: impl IntoIn<'a, ArenaVec<'a, ClassElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, body, builder), &builder.allocator())
     }
 }
 
@@ -15411,7 +15701,7 @@ impl<'a> ClassElement<'a> {
         r#type: MethodDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         kind: MethodDefinitionKind,
         r#static: bool,
         r#override: bool,
@@ -15458,7 +15748,7 @@ impl<'a> ClassElement<'a> {
         r#type: PropertyDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         declare: bool,
@@ -15508,7 +15798,7 @@ impl<'a> ClassElement<'a> {
         r#type: AccessorPropertyType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         r#override: bool,
@@ -15545,7 +15835,7 @@ impl<'a> ClassElement<'a> {
     pub fn new_ts_index_signature(
         span: Span,
         parameter: TSIndexSignatureName<'a>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         readonly: bool,
         r#static: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -15584,7 +15874,7 @@ impl<'a> MethodDefinition<'a> {
         r#type: MethodDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         kind: MethodDefinitionKind,
         r#static: bool,
         r#override: bool,
@@ -15610,7 +15900,7 @@ impl<'a> MethodDefinition<'a> {
 
     /// Build a [`MethodDefinition`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`MethodDefinition::new`] instead.
     ///
     /// ## Parameters
@@ -15630,16 +15920,16 @@ impl<'a> MethodDefinition<'a> {
         r#type: MethodDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        value: ArenaBox<'a, Function<'a>>,
+        value: ArenaRow<'a, Function<'a>>,
         kind: MethodDefinitionKind,
         r#static: bool,
         r#override: bool,
         optional: bool,
         accessibility: Option<TSAccessibility>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(
                 span,
                 r#type,
@@ -15684,7 +15974,7 @@ impl<'a> PropertyDefinition<'a> {
         r#type: PropertyDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         declare: bool,
@@ -15716,7 +16006,7 @@ impl<'a> PropertyDefinition<'a> {
 
     /// Build a [`PropertyDefinition`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`PropertyDefinition::new`] instead.
     ///
     /// ## Parameters
@@ -15739,7 +16029,7 @@ impl<'a> PropertyDefinition<'a> {
         r#type: PropertyDefinitionType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         declare: bool,
@@ -15749,9 +16039,9 @@ impl<'a> PropertyDefinition<'a> {
         readonly: bool,
         accessibility: Option<TSAccessibility>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(
                 span,
                 r#type,
@@ -15790,7 +16080,7 @@ impl<'a> PrivateIdentifier<'a> {
 
     /// Build a [`PrivateIdentifier`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`PrivateIdentifier::new`] instead.
     ///
     /// ## Parameters
@@ -15801,9 +16091,9 @@ impl<'a> PrivateIdentifier<'a> {
         span: Span,
         name: impl Into<Ident<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, name, builder), &builder.allocator())
     }
 }
 
@@ -15833,7 +16123,7 @@ impl<'a> StaticBlock<'a> {
 
     /// Build a [`StaticBlock`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`StaticBlock::new`] instead.
     ///
     /// ## Parameters
@@ -15844,9 +16134,9 @@ impl<'a> StaticBlock<'a> {
         span: Span,
         body: impl IntoIn<'a, ArenaVec<'a, Statement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, body, builder), &builder.allocator())
     }
 
     /// Build a [`StaticBlock`] with `scope_id`.
@@ -15876,7 +16166,7 @@ impl<'a> StaticBlock<'a> {
 
     /// Build a [`StaticBlock`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`StaticBlock::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -15889,9 +16179,9 @@ impl<'a> StaticBlock<'a> {
         body: impl IntoIn<'a, ArenaVec<'a, Statement<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, body, scope_id, builder),
             &builder.allocator(),
         )
@@ -15916,7 +16206,7 @@ impl<'a> ModuleDeclaration<'a> {
         specifiers: Option<ArenaVec<'a, ImportDeclarationSpecifier<'a>>>,
         source: StringLiteral<'a>,
         phase: Option<ImportPhase>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -15946,7 +16236,7 @@ impl<'a> ModuleDeclaration<'a> {
         span: Span,
         exported: Option<ModuleExportName<'a>>,
         source: StringLiteral<'a>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         export_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -16035,7 +16325,7 @@ impl<'a> ModuleDeclaration<'a> {
         specifiers: impl IntoIn<'a, ArenaVec<'a, ExportSpecifier<'a>>>,
         source: StringLiteral<'a>,
         export_kind: ImportOrExportKind,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ExportFromDeclaration(ExportFromDeclaration::boxed(
@@ -16108,7 +16398,7 @@ impl<'a> AccessorProperty<'a> {
         r#type: AccessorPropertyType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         r#override: bool,
@@ -16134,7 +16424,7 @@ impl<'a> AccessorProperty<'a> {
 
     /// Build an [`AccessorProperty`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`AccessorProperty::new`] instead.
     ///
     /// ## Parameters
@@ -16154,16 +16444,16 @@ impl<'a> AccessorProperty<'a> {
         r#type: AccessorPropertyType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
         r#static: bool,
         r#override: bool,
         definite: bool,
         accessibility: Option<TSAccessibility>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(
                 span,
                 r#type,
@@ -16207,7 +16497,7 @@ impl<'a> ImportExpression<'a> {
 
     /// Build an [`ImportExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ImportExpression::new`] instead.
     ///
     /// ## Parameters
@@ -16222,9 +16512,9 @@ impl<'a> ImportExpression<'a> {
         options: Option<Expression<'a>>,
         phase: Option<ImportPhase>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, source, options, phase, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, source, options, phase, builder), &builder.allocator())
     }
 }
 
@@ -16247,7 +16537,7 @@ impl<'a> ImportDeclaration<'a> {
         specifiers: Option<ArenaVec<'a, ImportDeclarationSpecifier<'a>>>,
         source: StringLiteral<'a>,
         phase: Option<ImportPhase>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -16265,7 +16555,7 @@ impl<'a> ImportDeclaration<'a> {
 
     /// Build an [`ImportDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ImportDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -16281,12 +16571,12 @@ impl<'a> ImportDeclaration<'a> {
         specifiers: Option<ArenaVec<'a, ImportDeclarationSpecifier<'a>>>,
         source: StringLiteral<'a>,
         phase: Option<ImportPhase>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, specifiers, source, phase, with_clause, import_kind, builder),
             &builder.allocator(),
         )
@@ -16388,7 +16678,7 @@ impl<'a> ImportSpecifier<'a> {
 
     /// Build an [`ImportSpecifier`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ImportSpecifier::new`] instead.
     ///
     /// ## Parameters
@@ -16403,9 +16693,9 @@ impl<'a> ImportSpecifier<'a> {
         local: BindingIdentifier<'a>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, imported, local, import_kind, builder),
             &builder.allocator(),
         )
@@ -16429,7 +16719,7 @@ impl<'a> ImportDefaultSpecifier<'a> {
 
     /// Build an [`ImportDefaultSpecifier`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ImportDefaultSpecifier::new`] instead.
     ///
     /// ## Parameters
@@ -16440,9 +16730,9 @@ impl<'a> ImportDefaultSpecifier<'a> {
         span: Span,
         local: BindingIdentifier<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, local, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, local, builder), &builder.allocator())
     }
 }
 
@@ -16463,7 +16753,7 @@ impl<'a> ImportNamespaceSpecifier<'a> {
 
     /// Build an [`ImportNamespaceSpecifier`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ImportNamespaceSpecifier::new`] instead.
     ///
     /// ## Parameters
@@ -16474,9 +16764,9 @@ impl<'a> ImportNamespaceSpecifier<'a> {
         span: Span,
         local: BindingIdentifier<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, local, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, local, builder), &builder.allocator())
     }
 }
 
@@ -16494,7 +16784,7 @@ impl<'a> WithClause<'a> {
     pub fn new(
         span: Span,
         keyword: WithClauseKeyword,
-        with_entries: impl IntoIn<'a, ArenaVec<'a, ImportAttribute<'a>>>,
+        with_entries: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -16508,7 +16798,7 @@ impl<'a> WithClause<'a> {
 
     /// Build a [`WithClause`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`WithClause::new`] instead.
     ///
     /// ## Parameters
@@ -16519,16 +16809,19 @@ impl<'a> WithClause<'a> {
     pub fn boxed(
         span: Span,
         keyword: WithClauseKeyword,
-        with_entries: impl IntoIn<'a, ArenaVec<'a, ImportAttribute<'a>>>,
+        with_entries: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, ImportAttribute<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, keyword, with_entries, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, keyword, with_entries, builder), &builder.allocator())
     }
 }
 
 impl<'a> ImportAttribute<'a> {
     /// Build an [`ImportAttribute`].
+    ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`ImportAttribute::boxed`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
@@ -16543,6 +16836,26 @@ impl<'a> ImportAttribute<'a> {
     ) -> Self {
         let builder = builder.builder();
         ImportAttribute { node_id: Cell::new(builder.node_id()), span, key, value }
+    }
+
+    /// Build an [`ImportAttribute`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`ImportAttribute::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `key`
+    /// * `value`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        key: ImportAttributeKey<'a>,
+        value: StringLiteral<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, key, value, builder), &builder.allocator())
     }
 }
 
@@ -16595,7 +16908,7 @@ impl<'a> ExportDeclaration<'a> {
 
     /// Build an [`ExportDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ExportDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -16606,9 +16919,9 @@ impl<'a> ExportDeclaration<'a> {
         span: Span,
         declaration: Declaration<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, declaration, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, declaration, builder), &builder.allocator())
     }
 }
 
@@ -16640,7 +16953,7 @@ impl<'a> ExportNamedDeclaration<'a> {
 
     /// Build an [`ExportNamedDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ExportNamedDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -16653,9 +16966,9 @@ impl<'a> ExportNamedDeclaration<'a> {
         specifiers: impl IntoIn<'a, ArenaVec<'a, ExportSpecifier<'a>>>,
         export_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, specifiers, export_kind, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, specifiers, export_kind, builder), &builder.allocator())
     }
 }
 
@@ -16677,7 +16990,7 @@ impl<'a> ExportFromDeclaration<'a> {
         specifiers: impl IntoIn<'a, ArenaVec<'a, ExportSpecifier<'a>>>,
         source: StringLiteral<'a>,
         export_kind: ImportOrExportKind,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -16693,7 +17006,7 @@ impl<'a> ExportFromDeclaration<'a> {
 
     /// Build an [`ExportFromDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ExportFromDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -16708,11 +17021,11 @@ impl<'a> ExportFromDeclaration<'a> {
         specifiers: impl IntoIn<'a, ArenaVec<'a, ExportSpecifier<'a>>>,
         source: StringLiteral<'a>,
         export_kind: ImportOrExportKind,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, specifiers, source, export_kind, with_clause, builder),
             &builder.allocator(),
         )
@@ -16740,7 +17053,7 @@ impl<'a> ExportDefaultDeclaration<'a> {
 
     /// Build an [`ExportDefaultDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ExportDefaultDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -16751,9 +17064,9 @@ impl<'a> ExportDefaultDeclaration<'a> {
         span: Span,
         declaration: ExportDefaultDeclarationKind<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, declaration, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, declaration, builder), &builder.allocator())
     }
 }
 
@@ -16774,7 +17087,7 @@ impl<'a> ExportAllDeclaration<'a> {
         span: Span,
         exported: Option<ModuleExportName<'a>>,
         source: StringLiteral<'a>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         export_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -16791,7 +17104,7 @@ impl<'a> ExportAllDeclaration<'a> {
 
     /// Build an [`ExportAllDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`ExportAllDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -16805,12 +17118,12 @@ impl<'a> ExportAllDeclaration<'a> {
         span: Span,
         exported: Option<ModuleExportName<'a>>,
         source: StringLiteral<'a>,
-        with_clause: Option<ArenaBox<'a, WithClause<'a>>>,
+        with_clause: Option<ArenaRow<'a, WithClause<'a>>>,
         export_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, exported, source, with_clause, export_kind, builder),
             &builder.allocator(),
         )
@@ -16869,11 +17182,11 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionDeclaration(Function::boxed(
@@ -16919,11 +17232,11 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -16969,10 +17282,10 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -17014,10 +17327,10 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -17054,9 +17367,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_ts_interface_declaration(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -17087,9 +17400,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_ts_interface_declaration_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -17212,7 +17525,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -17300,9 +17613,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -17335,9 +17648,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -17442,7 +17755,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -17472,7 +17785,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -17526,10 +17839,10 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -17571,10 +17884,10 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -17646,11 +17959,11 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -17696,11 +18009,11 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -17790,7 +18103,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -17817,7 +18130,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -17897,7 +18210,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -18035,9 +18348,9 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -18172,7 +18485,7 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -18380,7 +18693,7 @@ impl<'a> V8IntrinsicExpression<'a> {
 
     /// Build a [`V8IntrinsicExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`V8IntrinsicExpression::new`] instead.
     ///
     /// ## Parameters
@@ -18393,9 +18706,9 @@ impl<'a> V8IntrinsicExpression<'a> {
         name: IdentifierName<'a>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, arguments, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, name, arguments, builder), &builder.allocator())
     }
 }
 
@@ -18416,7 +18729,7 @@ impl BooleanLiteral {
 
     /// Build a [`BooleanLiteral`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`BooleanLiteral::new`] instead.
     ///
     /// ## Parameters
@@ -18427,9 +18740,9 @@ impl BooleanLiteral {
         span: Span,
         value: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, value, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, value, builder), &builder.allocator())
     }
 }
 
@@ -18449,15 +18762,15 @@ impl NullLiteral {
 
     /// Build a [`NullLiteral`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`NullLiteral::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: Node location in source code.
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -18484,7 +18797,7 @@ impl<'a> NumericLiteral<'a> {
 
     /// Build a [`NumericLiteral`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`NumericLiteral::new`] instead.
     ///
     /// ## Parameters
@@ -18497,9 +18810,9 @@ impl<'a> NumericLiteral<'a> {
         value: f64,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, value, raw, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, value, raw, builder), &builder.allocator())
     }
 }
 
@@ -18526,7 +18839,7 @@ impl<'a> StringLiteral<'a> {
 
     /// Build a [`StringLiteral`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`StringLiteral::new`] instead.
     ///
     /// ## Parameters
@@ -18539,9 +18852,9 @@ impl<'a> StringLiteral<'a> {
         value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, value, raw, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, value, raw, builder), &builder.allocator())
     }
 }
 
@@ -18568,7 +18881,7 @@ impl<'a> BigIntLiteral<'a> {
 
     /// Build a [`BigIntLiteral`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`BigIntLiteral::new`] instead.
     ///
     /// ## Parameters
@@ -18581,9 +18894,9 @@ impl<'a> BigIntLiteral<'a> {
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, value, raw, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, value, raw, builder), &builder.allocator())
     }
 }
 
@@ -18610,7 +18923,7 @@ impl<'a> RegExpLiteral<'a> {
 
     /// Build a [`RegExpLiteral`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`RegExpLiteral::new`] instead.
     ///
     /// ## Parameters
@@ -18623,9 +18936,9 @@ impl<'a> RegExpLiteral<'a> {
         regex: RegExp<'a>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, regex, raw, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, regex, raw, builder), &builder.allocator())
     }
 }
 
@@ -18643,9 +18956,9 @@ impl<'a> JSXElement<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -18660,7 +18973,7 @@ impl<'a> JSXElement<'a> {
 
     /// Build a [`JSXElement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXElement::new`] instead.
     ///
     /// ## Parameters
@@ -18671,13 +18984,13 @@ impl<'a> JSXElement<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, opening_element, children, closing_element, builder),
             &builder.allocator(),
         )
@@ -18699,7 +19012,7 @@ impl<'a> JSXOpeningElement<'a> {
     pub fn new(
         span: Span,
         name: JSXElementName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         attributes: impl IntoIn<'a, ArenaVec<'a, JSXAttributeItem<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -18715,7 +19028,7 @@ impl<'a> JSXOpeningElement<'a> {
 
     /// Build a [`JSXOpeningElement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXOpeningElement::new`] instead.
     ///
     /// ## Parameters
@@ -18727,12 +19040,12 @@ impl<'a> JSXOpeningElement<'a> {
     pub fn boxed(
         span: Span,
         name: JSXElementName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         attributes: impl IntoIn<'a, ArenaVec<'a, JSXAttributeItem<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, name, type_arguments, attributes, builder),
             &builder.allocator(),
         )
@@ -18756,7 +19069,7 @@ impl<'a> JSXClosingElement<'a> {
 
     /// Build a [`JSXClosingElement`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXClosingElement::new`] instead.
     ///
     /// ## Parameters
@@ -18767,9 +19080,9 @@ impl<'a> JSXClosingElement<'a> {
         span: Span,
         name: JSXElementName<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, name, builder), &builder.allocator())
     }
 }
 
@@ -18804,7 +19117,7 @@ impl<'a> JSXFragment<'a> {
 
     /// Build a [`JSXFragment`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXFragment::new`] instead.
     ///
     /// ## Parameters
@@ -18819,9 +19132,9 @@ impl<'a> JSXFragment<'a> {
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
         closing_fragment: JSXClosingFragment,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, opening_fragment, children, closing_fragment, builder),
             &builder.allocator(),
         )
@@ -18984,7 +19297,7 @@ impl<'a> JSXNamespacedName<'a> {
 
     /// Build a [`JSXNamespacedName`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXNamespacedName::new`] instead.
     ///
     /// ## Parameters
@@ -18997,9 +19310,9 @@ impl<'a> JSXNamespacedName<'a> {
         namespace: JSXIdentifier<'a>,
         name: JSXIdentifier<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, namespace, name, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, namespace, name, builder), &builder.allocator())
     }
 }
 
@@ -19026,7 +19339,7 @@ impl<'a> JSXMemberExpression<'a> {
 
     /// Build a [`JSXMemberExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXMemberExpression::new`] instead.
     ///
     /// ## Parameters
@@ -19039,9 +19352,9 @@ impl<'a> JSXMemberExpression<'a> {
         object: JSXMemberExpressionObject<'a>,
         property: JSXIdentifier<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, object, property, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, object, property, builder), &builder.allocator())
     }
 }
 
@@ -19141,7 +19454,7 @@ impl<'a> JSXExpressionContainer<'a> {
 
     /// Build a [`JSXExpressionContainer`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXExpressionContainer::new`] instead.
     ///
     /// ## Parameters
@@ -19152,9 +19465,9 @@ impl<'a> JSXExpressionContainer<'a> {
         span: Span,
         expression: JSXExpression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expression, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expression, builder), &builder.allocator())
     }
 }
 
@@ -19276,7 +19589,7 @@ impl<'a> JSXExpression<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -19364,9 +19677,9 @@ impl<'a> JSXExpression<'a> {
     pub fn new_arrow_function_expression(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -19399,9 +19712,9 @@ impl<'a> JSXExpression<'a> {
     pub fn new_arrow_function_expression_with_scope_id_and_pure_and_pife(
         span: Span,
         r#async: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         body: ArrowFunctionBody<'a>,
         scope_id: ScopeId,
         pure: bool,
@@ -19506,7 +19819,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_call_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -19536,7 +19849,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_call_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         optional: bool,
         pure: bool,
@@ -19590,10 +19903,10 @@ impl<'a> JSXExpression<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -19635,10 +19948,10 @@ impl<'a> JSXExpression<'a> {
         r#type: ClassType,
         decorators: impl IntoIn<'a, ArenaVec<'a, Decorator<'a>>>,
         id: Option<BindingIdentifier<'a>>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         heritage: Option<ClassHeritage<'a>>,
-        implements: impl IntoIn<'a, ArenaVec<'a, TSClassImplements<'a>>>,
-        body: ArenaBox<'a, ClassBody<'a>>,
+        implements: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSClassImplements<'a>>>>,
+        body: ArenaRow<'a, ClassBody<'a>>,
         r#abstract: bool,
         declare: bool,
         scope_id: ScopeId,
@@ -19710,11 +20023,11 @@ impl<'a> JSXExpression<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::FunctionExpression(Function::boxed(
@@ -19760,11 +20073,11 @@ impl<'a> JSXExpression<'a> {
         generator: bool,
         r#async: bool,
         declare: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        body: Option<ArenaBox<'a, FunctionBody<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
+        body: Option<ArenaRow<'a, FunctionBody<'a>>>,
         scope_id: ScopeId,
         pure: bool,
         pife: bool,
@@ -19854,7 +20167,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_new_expression(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -19881,7 +20194,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_new_expression_with_pure(
         span: Span,
         callee: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         arguments: impl IntoIn<'a, ArenaVec<'a, Argument<'a>>>,
         pure: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -19961,7 +20274,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_tagged_template_expression(
         span: Span,
         tag: Expression<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         quasi: TemplateLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -20099,9 +20412,9 @@ impl<'a> JSXExpression<'a> {
     #[inline]
     pub fn new_jsx_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::JSXElement(JSXElement::boxed(
@@ -20236,7 +20549,7 @@ impl<'a> JSXExpression<'a> {
     pub fn new_ts_instantiation_expression(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInstantiationExpression(TSInstantiationExpression::boxed(
@@ -20365,15 +20678,15 @@ impl JSXEmptyExpression {
 
     /// Build a [`JSXEmptyExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXEmptyExpression::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: Node location in source code.
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -20436,7 +20749,7 @@ impl<'a> JSXAttribute<'a> {
 
     /// Build a [`JSXAttribute`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXAttribute::new`] instead.
     ///
     /// ## Parameters
@@ -20449,9 +20762,9 @@ impl<'a> JSXAttribute<'a> {
         name: JSXAttributeName<'a>,
         value: Option<JSXAttributeValue<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, value, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, name, value, builder), &builder.allocator())
     }
 }
 
@@ -20472,7 +20785,7 @@ impl<'a> JSXSpreadAttribute<'a> {
 
     /// Build a [`JSXSpreadAttribute`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXSpreadAttribute::new`] instead.
     ///
     /// ## Parameters
@@ -20483,9 +20796,9 @@ impl<'a> JSXSpreadAttribute<'a> {
         span: Span,
         argument: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, argument, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, argument, builder), &builder.allocator())
     }
 }
 
@@ -20576,9 +20889,9 @@ impl<'a> JSXAttributeValue<'a> {
     #[inline]
     pub fn new_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::Element(JSXElement::boxed(
@@ -20634,7 +20947,7 @@ impl<'a> JSXIdentifier<'a> {
 
     /// Build a [`JSXIdentifier`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXIdentifier::new`] instead.
     ///
     /// ## Parameters
@@ -20645,9 +20958,9 @@ impl<'a> JSXIdentifier<'a> {
         span: Span,
         name: impl Into<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, name, builder), &builder.allocator())
     }
 }
 
@@ -20682,9 +20995,9 @@ impl<'a> JSXChild<'a> {
     #[inline]
     pub fn new_element(
         span: Span,
-        opening_element: ArenaBox<'a, JSXOpeningElement<'a>>,
+        opening_element: ArenaRow<'a, JSXOpeningElement<'a>>,
         children: impl IntoIn<'a, ArenaVec<'a, JSXChild<'a>>>,
-        closing_element: Option<ArenaBox<'a, JSXClosingElement<'a>>>,
+        closing_element: Option<ArenaRow<'a, JSXClosingElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::Element(JSXElement::boxed(
@@ -20776,7 +21089,7 @@ impl<'a> JSXSpreadChild<'a> {
 
     /// Build a [`JSXSpreadChild`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXSpreadChild::new`] instead.
     ///
     /// ## Parameters
@@ -20787,9 +21100,9 @@ impl<'a> JSXSpreadChild<'a> {
         span: Span,
         expression: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expression, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expression, builder), &builder.allocator())
     }
 }
 
@@ -20811,12 +21124,17 @@ impl<'a> JSXText<'a> {
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
-        JSXText { node_id: Cell::new(builder.node_id()), span, value: value.into(), raw }
+        JSXText {
+            node_id: Cell::new(builder.node_id()),
+            span: ArenaRow::new_in(span, &builder.allocator()),
+            value: value.into(),
+            raw,
+        }
     }
 
     /// Build a [`JSXText`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSXText::new`] instead.
     ///
     /// ## Parameters
@@ -20829,9 +21147,9 @@ impl<'a> JSXText<'a> {
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, value, raw, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, value, raw, builder), &builder.allocator())
     }
 }
 
@@ -20849,7 +21167,7 @@ impl<'a> TSThisParameter<'a> {
     pub fn new(
         span: Span,
         this_span: Span,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -20858,7 +21176,7 @@ impl<'a> TSThisParameter<'a> {
 
     /// Build a [`TSThisParameter`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSThisParameter::new`] instead.
     ///
     /// ## Parameters
@@ -20869,11 +21187,11 @@ impl<'a> TSThisParameter<'a> {
     pub fn boxed(
         span: Span,
         this_span: Span,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, this_span, type_annotation, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, this_span, type_annotation, builder), &builder.allocator())
     }
 }
 
@@ -20911,7 +21229,7 @@ impl<'a> TSEnumDeclaration<'a> {
 
     /// Build a [`TSEnumDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSEnumDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -20928,9 +21246,9 @@ impl<'a> TSEnumDeclaration<'a> {
         r#const: bool,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, id, body, r#const, declare, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, id, body, r#const, declare, builder), &builder.allocator())
     }
 }
 
@@ -20943,7 +21261,7 @@ impl<'a> TSEnumBody<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        members: impl IntoIn<'a, ArenaVec<'a, TSEnumMember<'a>>>,
+        members: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -20964,7 +21282,7 @@ impl<'a> TSEnumBody<'a> {
     #[inline]
     pub fn new_with_scope_id(
         span: Span,
-        members: impl IntoIn<'a, ArenaVec<'a, TSEnumMember<'a>>>,
+        members: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSEnumMember<'a>>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -20981,6 +21299,9 @@ impl<'a> TSEnumBody<'a> {
 impl<'a> TSEnumMember<'a> {
     /// Build a [`TSEnumMember`].
     ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`TSEnumMember::boxed`] instead.
+    ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
@@ -20994,6 +21315,26 @@ impl<'a> TSEnumMember<'a> {
     ) -> Self {
         let builder = builder.builder();
         TSEnumMember { node_id: Cell::new(builder.node_id()), span, id, initializer }
+    }
+
+    /// Build a [`TSEnumMember`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`TSEnumMember::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `id`
+    /// * `initializer`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        id: TSEnumMemberName<'a>,
+        initializer: Option<Expression<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, id, initializer, builder), &builder.allocator())
     }
 }
 
@@ -21061,7 +21402,7 @@ impl<'a> TSEnumMemberName<'a> {
     #[inline]
     pub fn new_computed_template_string(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -21091,7 +21432,7 @@ impl<'a> TSTypeAnnotation<'a> {
 
     /// Build a [`TSTypeAnnotation`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeAnnotation::new`] instead.
     ///
     /// ## Parameters
@@ -21102,9 +21443,9 @@ impl<'a> TSTypeAnnotation<'a> {
         span: Span,
         type_annotation: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, type_annotation, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, type_annotation, builder), &builder.allocator())
     }
 }
 
@@ -21125,7 +21466,7 @@ impl<'a> TSLiteralType<'a> {
 
     /// Build a [`TSLiteralType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSLiteralType::new`] instead.
     ///
     /// ## Parameters
@@ -21136,9 +21477,9 @@ impl<'a> TSLiteralType<'a> {
         span: Span,
         literal: TSLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, literal, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, literal, builder), &builder.allocator())
     }
 }
 
@@ -21220,7 +21561,7 @@ impl<'a> TSLiteral<'a> {
     #[inline]
     pub fn new_template_literal(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         expressions: impl IntoIn<'a, ArenaVec<'a, Expression<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -21481,9 +21822,9 @@ impl<'a> TSType<'a> {
     pub fn new_ts_constructor_type(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSConstructorType(TSConstructorType::boxed(
@@ -21511,9 +21852,9 @@ impl<'a> TSType<'a> {
     pub fn new_ts_constructor_type_with_scope_id(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -21541,10 +21882,10 @@ impl<'a> TSType<'a> {
     #[inline]
     pub fn new_ts_function_type(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSFunctionType(TSFunctionType::boxed(
@@ -21571,10 +21912,10 @@ impl<'a> TSType<'a> {
     #[inline]
     pub fn new_ts_function_type_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -21603,9 +21944,9 @@ impl<'a> TSType<'a> {
     pub fn new_ts_import_type(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSImportType(TSImportType::boxed(
@@ -21651,7 +21992,7 @@ impl<'a> TSType<'a> {
     #[inline]
     pub fn new_ts_infer_type(
         span: Span,
-        type_parameter: ArenaBox<'a, TSTypeParameter<'a>>,
+        type_parameter: ArenaRow<'a, TSTypeParameter<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInferType(TSInferType::boxed(span, type_parameter, builder.builder()))
@@ -21799,7 +22140,7 @@ impl<'a> TSType<'a> {
     #[inline]
     pub fn new_ts_template_literal_type(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -21891,7 +22232,7 @@ impl<'a> TSType<'a> {
         span: Span,
         parameter_name: TSTypePredicateName<'a>,
         asserts: bool,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypePredicate(TSTypePredicate::boxed(
@@ -21915,7 +22256,7 @@ impl<'a> TSType<'a> {
     pub fn new_ts_type_query(
         span: Span,
         expr_name: TSTypeQueryExprName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypeQuery(TSTypeQuery::boxed(span, expr_name, type_arguments, builder.builder()))
@@ -21933,7 +22274,7 @@ impl<'a> TSType<'a> {
     pub fn new_ts_type_reference(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypeReference(TSTypeReference::boxed(
@@ -22073,7 +22414,7 @@ impl<'a> TSConditionalType<'a> {
 
     /// Build a [`TSConditionalType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSConditionalType::new`] instead.
     ///
     /// ## Parameters
@@ -22090,9 +22431,9 @@ impl<'a> TSConditionalType<'a> {
         true_type: TSType<'a>,
         false_type: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, check_type, extends_type, true_type, false_type, builder),
             &builder.allocator(),
         )
@@ -22134,7 +22475,7 @@ impl<'a> TSConditionalType<'a> {
 
     /// Build a [`TSConditionalType`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSConditionalType::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -22153,9 +22494,9 @@ impl<'a> TSConditionalType<'a> {
         false_type: TSType<'a>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(
                 span,
                 check_type,
@@ -22195,7 +22536,7 @@ impl<'a> TSUnionType<'a> {
 
     /// Build a [`TSUnionType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSUnionType::new`] instead.
     ///
     /// ## Parameters
@@ -22206,9 +22547,9 @@ impl<'a> TSUnionType<'a> {
         span: Span,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, types, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, types, builder), &builder.allocator())
     }
 }
 
@@ -22237,7 +22578,7 @@ impl<'a> TSIntersectionType<'a> {
 
     /// Build a [`TSIntersectionType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSIntersectionType::new`] instead.
     ///
     /// ## Parameters
@@ -22248,9 +22589,9 @@ impl<'a> TSIntersectionType<'a> {
         span: Span,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, types, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, types, builder), &builder.allocator())
     }
 }
 
@@ -22271,7 +22612,7 @@ impl<'a> TSParenthesizedType<'a> {
 
     /// Build a [`TSParenthesizedType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSParenthesizedType::new`] instead.
     ///
     /// ## Parameters
@@ -22282,9 +22623,9 @@ impl<'a> TSParenthesizedType<'a> {
         span: Span,
         type_annotation: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, type_annotation, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, type_annotation, builder), &builder.allocator())
     }
 }
 
@@ -22311,7 +22652,7 @@ impl<'a> TSTypeOperator<'a> {
 
     /// Build a [`TSTypeOperator`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeOperator::new`] instead.
     ///
     /// ## Parameters
@@ -22324,9 +22665,9 @@ impl<'a> TSTypeOperator<'a> {
         operator: TSTypeOperatorOperator,
         type_annotation: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, operator, type_annotation, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, operator, type_annotation, builder), &builder.allocator())
     }
 }
 
@@ -22347,7 +22688,7 @@ impl<'a> TSArrayType<'a> {
 
     /// Build a [`TSArrayType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSArrayType::new`] instead.
     ///
     /// ## Parameters
@@ -22358,9 +22699,9 @@ impl<'a> TSArrayType<'a> {
         span: Span,
         element_type: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, element_type, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, element_type, builder), &builder.allocator())
     }
 }
 
@@ -22387,7 +22728,7 @@ impl<'a> TSIndexedAccessType<'a> {
 
     /// Build a [`TSIndexedAccessType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSIndexedAccessType::new`] instead.
     ///
     /// ## Parameters
@@ -22400,9 +22741,9 @@ impl<'a> TSIndexedAccessType<'a> {
         object_type: TSType<'a>,
         index_type: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, object_type, index_type, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, object_type, index_type, builder), &builder.allocator())
     }
 }
 
@@ -22431,7 +22772,7 @@ impl<'a> TSTupleType<'a> {
 
     /// Build a [`TSTupleType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTupleType::new`] instead.
     ///
     /// ## Parameters
@@ -22442,9 +22783,9 @@ impl<'a> TSTupleType<'a> {
         span: Span,
         element_types: impl IntoIn<'a, ArenaVec<'a, TSTupleElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, element_types, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, element_types, builder), &builder.allocator())
     }
 }
 
@@ -22479,7 +22820,7 @@ impl<'a> TSNamedTupleMember<'a> {
 
     /// Build a [`TSNamedTupleMember`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSNamedTupleMember::new`] instead.
     ///
     /// ## Parameters
@@ -22494,9 +22835,9 @@ impl<'a> TSNamedTupleMember<'a> {
         element_type: TSTupleElement<'a>,
         optional: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, label, element_type, optional, builder),
             &builder.allocator(),
         )
@@ -22520,7 +22861,7 @@ impl<'a> TSOptionalType<'a> {
 
     /// Build a [`TSOptionalType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSOptionalType::new`] instead.
     ///
     /// ## Parameters
@@ -22531,9 +22872,9 @@ impl<'a> TSOptionalType<'a> {
         span: Span,
         type_annotation: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, type_annotation, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, type_annotation, builder), &builder.allocator())
     }
 }
 
@@ -22554,7 +22895,7 @@ impl<'a> TSRestType<'a> {
 
     /// Build a [`TSRestType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSRestType::new`] instead.
     ///
     /// ## Parameters
@@ -22565,9 +22906,9 @@ impl<'a> TSRestType<'a> {
         span: Span,
         type_annotation: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, type_annotation, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, type_annotation, builder), &builder.allocator())
     }
 }
 
@@ -22838,9 +23179,9 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_constructor_type(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSConstructorType(TSConstructorType::boxed(
@@ -22868,9 +23209,9 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_constructor_type_with_scope_id(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -22898,10 +23239,10 @@ impl<'a> TSTupleElement<'a> {
     #[inline]
     pub fn new_ts_function_type(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSFunctionType(TSFunctionType::boxed(
@@ -22928,10 +23269,10 @@ impl<'a> TSTupleElement<'a> {
     #[inline]
     pub fn new_ts_function_type_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -22960,9 +23301,9 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_import_type(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSImportType(TSImportType::boxed(
@@ -23008,7 +23349,7 @@ impl<'a> TSTupleElement<'a> {
     #[inline]
     pub fn new_ts_infer_type(
         span: Span,
-        type_parameter: ArenaBox<'a, TSTypeParameter<'a>>,
+        type_parameter: ArenaRow<'a, TSTypeParameter<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSInferType(TSInferType::boxed(span, type_parameter, builder.builder()))
@@ -23156,7 +23497,7 @@ impl<'a> TSTupleElement<'a> {
     #[inline]
     pub fn new_ts_template_literal_type(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -23248,7 +23589,7 @@ impl<'a> TSTupleElement<'a> {
         span: Span,
         parameter_name: TSTypePredicateName<'a>,
         asserts: bool,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypePredicate(TSTypePredicate::boxed(
@@ -23272,7 +23613,7 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_type_query(
         span: Span,
         expr_name: TSTypeQueryExprName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypeQuery(TSTypeQuery::boxed(span, expr_name, type_arguments, builder.builder()))
@@ -23290,7 +23631,7 @@ impl<'a> TSTupleElement<'a> {
     pub fn new_ts_type_reference(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSTypeReference(TSTypeReference::boxed(
@@ -23411,15 +23752,15 @@ impl TSAnyKeyword {
 
     /// Build a [`TSAnyKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSAnyKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23439,15 +23780,15 @@ impl TSStringKeyword {
 
     /// Build a [`TSStringKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSStringKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23467,15 +23808,15 @@ impl TSBooleanKeyword {
 
     /// Build a [`TSBooleanKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSBooleanKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23495,15 +23836,15 @@ impl TSNumberKeyword {
 
     /// Build a [`TSNumberKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSNumberKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23523,15 +23864,15 @@ impl TSNeverKeyword {
 
     /// Build a [`TSNeverKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSNeverKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23551,15 +23892,15 @@ impl TSIntrinsicKeyword {
 
     /// Build a [`TSIntrinsicKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSIntrinsicKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23579,15 +23920,15 @@ impl TSUnknownKeyword {
 
     /// Build a [`TSUnknownKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSUnknownKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23607,15 +23948,15 @@ impl TSNullKeyword {
 
     /// Build a [`TSNullKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSNullKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23635,15 +23976,15 @@ impl TSUndefinedKeyword {
 
     /// Build a [`TSUndefinedKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSUndefinedKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23663,15 +24004,15 @@ impl TSVoidKeyword {
 
     /// Build a [`TSVoidKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSVoidKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23691,15 +24032,15 @@ impl TSSymbolKeyword {
 
     /// Build a [`TSSymbolKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSSymbolKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23719,15 +24060,15 @@ impl TSThisType {
 
     /// Build a [`TSThisType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSThisType::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23747,15 +24088,15 @@ impl TSObjectKeyword {
 
     /// Build a [`TSObjectKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSObjectKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23775,15 +24116,15 @@ impl TSBigIntKeyword {
 
     /// Build a [`TSBigIntKeyword`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSBigIntKeyword::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }
 
@@ -23801,7 +24142,7 @@ impl<'a> TSTypeReference<'a> {
     pub fn new(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -23810,7 +24151,7 @@ impl<'a> TSTypeReference<'a> {
 
     /// Build a [`TSTypeReference`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeReference::new`] instead.
     ///
     /// ## Parameters
@@ -23821,11 +24162,11 @@ impl<'a> TSTypeReference<'a> {
     pub fn boxed(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, type_name, type_arguments, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, type_name, type_arguments, builder), &builder.allocator())
     }
 }
 
@@ -23922,7 +24263,7 @@ impl<'a> TSQualifiedName<'a> {
 
     /// Build a [`TSQualifiedName`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSQualifiedName::new`] instead.
     ///
     /// ## Parameters
@@ -23935,9 +24276,9 @@ impl<'a> TSQualifiedName<'a> {
         left: TSTypeName<'a>,
         right: IdentifierName<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, left, right, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, left, right, builder), &builder.allocator())
     }
 }
 
@@ -23959,14 +24300,14 @@ impl<'a> TSTypeParameterInstantiation<'a> {
         let builder = builder.builder();
         TSTypeParameterInstantiation {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             params: params.into_in(builder.allocator()),
         }
     }
 
     /// Build a [`TSTypeParameterInstantiation`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeParameterInstantiation::new`] instead.
     ///
     /// ## Parameters
@@ -23977,9 +24318,9 @@ impl<'a> TSTypeParameterInstantiation<'a> {
         span: Span,
         params: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, params, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, params, builder), &builder.allocator())
     }
 }
 
@@ -24023,7 +24364,7 @@ impl<'a> TSTypeParameter<'a> {
 
     /// Build a [`TSTypeParameter`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeParameter::new`] instead.
     ///
     /// ## Parameters
@@ -24044,9 +24385,9 @@ impl<'a> TSTypeParameter<'a> {
         out: bool,
         r#const: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, name, constraint, default, r#in, out, r#const, builder),
             &builder.allocator(),
         )
@@ -24065,20 +24406,20 @@ impl<'a> TSTypeParameterDeclaration<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        params: impl IntoIn<'a, ArenaVec<'a, TSTypeParameter<'a>>>,
+        params: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSTypeParameter<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
         TSTypeParameterDeclaration {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             params: params.into_in(builder.allocator()),
         }
     }
 
     /// Build a [`TSTypeParameterDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeParameterDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -24087,11 +24428,11 @@ impl<'a> TSTypeParameterDeclaration<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        params: impl IntoIn<'a, ArenaVec<'a, TSTypeParameter<'a>>>,
+        params: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSTypeParameter<'a>>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, params, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, params, builder), &builder.allocator())
     }
 }
 
@@ -24111,7 +24452,7 @@ impl<'a> TSTypeAliasDeclaration<'a> {
     pub fn new(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24130,7 +24471,7 @@ impl<'a> TSTypeAliasDeclaration<'a> {
 
     /// Build a [`TSTypeAliasDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeAliasDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -24143,13 +24484,13 @@ impl<'a> TSTypeAliasDeclaration<'a> {
     pub fn boxed(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, id, type_parameters, type_annotation, declare, builder),
             &builder.allocator(),
         )
@@ -24171,7 +24512,7 @@ impl<'a> TSTypeAliasDeclaration<'a> {
     pub fn new_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         scope_id: ScopeId,
@@ -24191,7 +24532,7 @@ impl<'a> TSTypeAliasDeclaration<'a> {
 
     /// Build a [`TSTypeAliasDeclaration`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeAliasDeclaration::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -24205,14 +24546,14 @@ impl<'a> TSTypeAliasDeclaration<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
         type_annotation: TSType<'a>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(
                 span,
                 id,
@@ -24230,6 +24571,9 @@ impl<'a> TSTypeAliasDeclaration<'a> {
 impl<'a> TSClassImplements<'a> {
     /// Build a [`TSClassImplements`].
     ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`TSClassImplements::boxed`] instead.
+    ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `expression`
@@ -24238,7 +24582,7 @@ impl<'a> TSClassImplements<'a> {
     pub fn new(
         span: Span,
         expression: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -24248,6 +24592,26 @@ impl<'a> TSClassImplements<'a> {
             expression,
             type_arguments,
         }
+    }
+
+    /// Build a [`TSClassImplements`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`TSClassImplements::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `expression`
+    /// * `type_arguments`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        expression: TSTypeName<'a>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, expression, type_arguments, builder), &builder.allocator())
     }
 }
 
@@ -24268,9 +24632,9 @@ impl<'a> TSInterfaceDeclaration<'a> {
     pub fn new(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24289,7 +24653,7 @@ impl<'a> TSInterfaceDeclaration<'a> {
 
     /// Build a [`TSInterfaceDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSInterfaceDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -24303,14 +24667,14 @@ impl<'a> TSInterfaceDeclaration<'a> {
     pub fn boxed(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, id, type_parameters, extends, body, declare, builder),
             &builder.allocator(),
         )
@@ -24333,9 +24697,9 @@ impl<'a> TSInterfaceDeclaration<'a> {
     pub fn new_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -24355,7 +24719,7 @@ impl<'a> TSInterfaceDeclaration<'a> {
 
     /// Build a [`TSInterfaceDeclaration`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSInterfaceDeclaration::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -24370,15 +24734,15 @@ impl<'a> TSInterfaceDeclaration<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         id: BindingIdentifier<'a>,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        extends: impl IntoIn<'a, ArenaVec<'a, TSInterfaceHeritage<'a>>>,
-        body: ArenaBox<'a, TSInterfaceBody<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        extends: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TSInterfaceHeritage<'a>>>>,
+        body: ArenaRow<'a, TSInterfaceBody<'a>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(
                 span,
                 id,
@@ -24419,7 +24783,7 @@ impl<'a> TSInterfaceBody<'a> {
 
     /// Build a [`TSInterfaceBody`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSInterfaceBody::new`] instead.
     ///
     /// ## Parameters
@@ -24430,9 +24794,9 @@ impl<'a> TSInterfaceBody<'a> {
         span: Span,
         body: impl IntoIn<'a, ArenaVec<'a, TSSignature<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, body, builder), &builder.allocator())
     }
 }
 
@@ -24454,7 +24818,7 @@ impl<'a> TSPropertySignature<'a> {
         optional: bool,
         readonly: bool,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -24470,7 +24834,7 @@ impl<'a> TSPropertySignature<'a> {
 
     /// Build a [`TSPropertySignature`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSPropertySignature::new`] instead.
     ///
     /// ## Parameters
@@ -24485,11 +24849,11 @@ impl<'a> TSPropertySignature<'a> {
         optional: bool,
         readonly: bool,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, optional, readonly, key, type_annotation, builder),
             &builder.allocator(),
         )
@@ -24511,7 +24875,7 @@ impl<'a> TSSignature<'a> {
     pub fn new_ts_index_signature(
         span: Span,
         parameter: TSIndexSignatureName<'a>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         readonly: bool,
         r#static: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24542,7 +24906,7 @@ impl<'a> TSSignature<'a> {
         optional: bool,
         readonly: bool,
         key: PropertyKey<'a>,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSPropertySignature(TSPropertySignature::boxed(
@@ -24568,10 +24932,10 @@ impl<'a> TSSignature<'a> {
     #[inline]
     pub fn new_ts_call_signature_declaration(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSCallSignatureDeclaration(TSCallSignatureDeclaration::boxed(
@@ -24598,10 +24962,10 @@ impl<'a> TSSignature<'a> {
     #[inline]
     pub fn new_ts_call_signature_declaration_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24628,9 +24992,9 @@ impl<'a> TSSignature<'a> {
     #[inline]
     pub fn new_ts_construct_signature_declaration(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSConstructSignatureDeclaration(TSConstructSignatureDeclaration::boxed(
@@ -24655,9 +25019,9 @@ impl<'a> TSSignature<'a> {
     #[inline]
     pub fn new_ts_construct_signature_declaration_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24690,10 +25054,10 @@ impl<'a> TSSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSMethodSignature(TSMethodSignature::boxed(
@@ -24729,10 +25093,10 @@ impl<'a> TSSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24767,7 +25131,7 @@ impl<'a> TSIndexSignature<'a> {
     pub fn new(
         span: Span,
         parameter: TSIndexSignatureName<'a>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         readonly: bool,
         r#static: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -24785,7 +25149,7 @@ impl<'a> TSIndexSignature<'a> {
 
     /// Build a [`TSIndexSignature`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSIndexSignature::new`] instead.
     ///
     /// ## Parameters
@@ -24798,13 +25162,13 @@ impl<'a> TSIndexSignature<'a> {
     pub fn boxed(
         span: Span,
         parameter: TSIndexSignatureName<'a>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         readonly: bool,
         r#static: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, parameter, type_annotation, readonly, r#static, builder),
             &builder.allocator(),
         )
@@ -24826,10 +25190,10 @@ impl<'a> TSCallSignatureDeclaration<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -24846,7 +25210,7 @@ impl<'a> TSCallSignatureDeclaration<'a> {
 
     /// Build a [`TSCallSignatureDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSCallSignatureDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -24858,14 +25222,14 @@ impl<'a> TSCallSignatureDeclaration<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, type_parameters, this_param, params, return_type, builder),
             &builder.allocator(),
         )
@@ -24886,10 +25250,10 @@ impl<'a> TSCallSignatureDeclaration<'a> {
     #[inline]
     pub fn new_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -24907,7 +25271,7 @@ impl<'a> TSCallSignatureDeclaration<'a> {
 
     /// Build a [`TSCallSignatureDeclaration`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSCallSignatureDeclaration::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -24920,15 +25284,15 @@ impl<'a> TSCallSignatureDeclaration<'a> {
     #[inline]
     pub fn boxed_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(
                 span,
                 type_parameters,
@@ -24964,10 +25328,10 @@ impl<'a> TSMethodSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -24987,7 +25351,7 @@ impl<'a> TSMethodSignature<'a> {
 
     /// Build a [`TSMethodSignature`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSMethodSignature::new`] instead.
     ///
     /// ## Parameters
@@ -25005,14 +25369,14 @@ impl<'a> TSMethodSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(
                 span,
                 key,
@@ -25049,10 +25413,10 @@ impl<'a> TSMethodSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -25073,7 +25437,7 @@ impl<'a> TSMethodSignature<'a> {
 
     /// Build a [`TSMethodSignature`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSMethodSignature::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -25092,15 +25456,15 @@ impl<'a> TSMethodSignature<'a> {
         key: PropertyKey<'a>,
         optional: bool,
         kind: TSMethodSignatureKind,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(
                 span,
                 key,
@@ -25132,9 +25496,9 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25150,7 +25514,7 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
 
     /// Build a [`TSConstructSignatureDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSConstructSignatureDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -25161,13 +25525,13 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, type_parameters, params, return_type, builder),
             &builder.allocator(),
         )
@@ -25187,9 +25551,9 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
     #[inline]
     pub fn new_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -25206,7 +25570,7 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
 
     /// Build a [`TSConstructSignatureDeclaration`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSConstructSignatureDeclaration::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -25218,14 +25582,14 @@ impl<'a> TSConstructSignatureDeclaration<'a> {
     #[inline]
     pub fn boxed_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, type_parameters, params, return_type, scope_id, builder),
             &builder.allocator(),
         )
@@ -25243,7 +25607,7 @@ impl<'a> TSIndexSignatureName<'a> {
     pub fn new(
         span: Span,
         name: impl Into<Ident<'a>>,
-        type_annotation: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_annotation: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25259,6 +25623,9 @@ impl<'a> TSIndexSignatureName<'a> {
 impl<'a> TSInterfaceHeritage<'a> {
     /// Build a [`TSInterfaceHeritage`].
     ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`TSInterfaceHeritage::boxed`] instead.
+    ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `type_name`
@@ -25267,7 +25634,7 @@ impl<'a> TSInterfaceHeritage<'a> {
     pub fn new(
         span: Span,
         type_name: TSTypeName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25277,6 +25644,26 @@ impl<'a> TSInterfaceHeritage<'a> {
             type_name,
             type_arguments,
         }
+    }
+
+    /// Build a [`TSInterfaceHeritage`], and store it in the memory arena.
+    ///
+    /// Returns an owning [`ArenaRow`] handle for the new node.
+    /// If you want a stack-allocated node, use [`TSInterfaceHeritage::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `type_name`
+    /// * `type_arguments`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        type_name: TSTypeName<'a>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaRow<'a, Self> {
+        let builder = builder.builder();
+        ArenaRow::new_in(Self::new(span, type_name, type_arguments, builder), &builder.allocator())
     }
 }
 
@@ -25296,7 +25683,7 @@ impl<'a> TSTypePredicate<'a> {
         span: Span,
         parameter_name: TSTypePredicateName<'a>,
         asserts: bool,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25311,7 +25698,7 @@ impl<'a> TSTypePredicate<'a> {
 
     /// Build a [`TSTypePredicate`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypePredicate::new`] instead.
     ///
     /// ## Parameters
@@ -25324,11 +25711,11 @@ impl<'a> TSTypePredicate<'a> {
         span: Span,
         parameter_name: TSTypePredicateName<'a>,
         asserts: bool,
-        type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+        type_annotation: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, parameter_name, asserts, type_annotation, builder),
             &builder.allocator(),
         )
@@ -25380,8 +25767,8 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn new(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -25399,7 +25786,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
 
     /// Build a [`TSExternalModuleDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSExternalModuleDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -25412,13 +25799,13 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn boxed(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, id, attributes, body, declare, builder),
             &builder.allocator(),
         )
@@ -25440,8 +25827,8 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn new_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
@@ -25460,7 +25847,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
 
     /// Build a [`TSExternalModuleDeclaration`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSExternalModuleDeclaration::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -25474,14 +25861,14 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
-        body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
+        attributes: Option<ArenaRow<'a, WithClause<'a>>>,
+        body: Option<ArenaRow<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, id, attributes, body, declare, scope_id, builder),
             &builder.allocator(),
         )
@@ -25523,7 +25910,7 @@ impl<'a> TSNamespaceDeclaration<'a> {
 
     /// Build a [`TSNamespaceDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSNamespaceDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -25540,9 +25927,9 @@ impl<'a> TSNamespaceDeclaration<'a> {
         kind: TSNamespaceDeclarationKind,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, id, body, kind, declare, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, id, body, kind, declare, builder), &builder.allocator())
     }
 
     /// Build a [`TSNamespaceDeclaration`] with `scope_id`.
@@ -25581,7 +25968,7 @@ impl<'a> TSNamespaceDeclaration<'a> {
 
     /// Build a [`TSNamespaceDeclaration`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSNamespaceDeclaration::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -25600,9 +25987,9 @@ impl<'a> TSNamespaceDeclaration<'a> {
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, id, body, kind, declare, scope_id, builder),
             &builder.allocator(),
         )
@@ -25722,7 +26109,7 @@ impl<'a> TSGlobalDeclaration<'a> {
 
     /// Build a [`TSGlobalDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSGlobalDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -25737,9 +26124,9 @@ impl<'a> TSGlobalDeclaration<'a> {
         body: TSModuleBlock<'a>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, global_span, body, declare, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, global_span, body, declare, builder), &builder.allocator())
     }
 
     /// Build a [`TSGlobalDeclaration`] with `scope_id`.
@@ -25775,7 +26162,7 @@ impl<'a> TSGlobalDeclaration<'a> {
 
     /// Build a [`TSGlobalDeclaration`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSGlobalDeclaration::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -25792,9 +26179,9 @@ impl<'a> TSGlobalDeclaration<'a> {
         declare: bool,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(span, global_span, body, declare, scope_id, builder),
             &builder.allocator(),
         )
@@ -25829,7 +26216,7 @@ impl<'a> TSModuleBlock<'a> {
 
     /// Build a [`TSModuleBlock`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSModuleBlock::new`] instead.
     ///
     /// ## Parameters
@@ -25842,9 +26229,9 @@ impl<'a> TSModuleBlock<'a> {
         directives: impl IntoIn<'a, ArenaVec<'a, Directive<'a>>>,
         body: impl IntoIn<'a, ArenaVec<'a, Statement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, directives, body, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, directives, body, builder), &builder.allocator())
     }
 }
 
@@ -25873,7 +26260,7 @@ impl<'a> TSTypeLiteral<'a> {
 
     /// Build a [`TSTypeLiteral`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeLiteral::new`] instead.
     ///
     /// ## Parameters
@@ -25884,9 +26271,9 @@ impl<'a> TSTypeLiteral<'a> {
         span: Span,
         members: impl IntoIn<'a, ArenaVec<'a, TSSignature<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, members, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, members, builder), &builder.allocator())
     }
 }
 
@@ -25902,7 +26289,7 @@ impl<'a> TSInferType<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        type_parameter: ArenaBox<'a, TSTypeParameter<'a>>,
+        type_parameter: ArenaRow<'a, TSTypeParameter<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25911,7 +26298,7 @@ impl<'a> TSInferType<'a> {
 
     /// Build a [`TSInferType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSInferType::new`] instead.
     ///
     /// ## Parameters
@@ -25920,11 +26307,11 @@ impl<'a> TSInferType<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        type_parameter: ArenaBox<'a, TSTypeParameter<'a>>,
+        type_parameter: ArenaRow<'a, TSTypeParameter<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, type_parameter, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, type_parameter, builder), &builder.allocator())
     }
 }
 
@@ -25942,7 +26329,7 @@ impl<'a> TSTypeQuery<'a> {
     pub fn new(
         span: Span,
         expr_name: TSTypeQueryExprName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -25951,7 +26338,7 @@ impl<'a> TSTypeQuery<'a> {
 
     /// Build a [`TSTypeQuery`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeQuery::new`] instead.
     ///
     /// ## Parameters
@@ -25962,11 +26349,11 @@ impl<'a> TSTypeQuery<'a> {
     pub fn boxed(
         span: Span,
         expr_name: TSTypeQueryExprName<'a>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expr_name, type_arguments, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expr_name, type_arguments, builder), &builder.allocator())
     }
 }
 
@@ -25985,9 +26372,9 @@ impl<'a> TSTypeQueryExprName<'a> {
     pub fn new_ts_import_type(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::TSImportType(TSImportType::boxed(
@@ -26085,9 +26472,9 @@ impl<'a> TSImportType<'a> {
     pub fn new(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -26103,7 +26490,7 @@ impl<'a> TSImportType<'a> {
 
     /// Build a [`TSImportType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSImportType::new`] instead.
     ///
     /// ## Parameters
@@ -26116,13 +26503,13 @@ impl<'a> TSImportType<'a> {
     pub fn boxed(
         span: Span,
         source: StringLiteral<'a>,
-        options: Option<ArenaBox<'a, ObjectExpression<'a>>>,
+        options: Option<ArenaRow<'a, ObjectExpression<'a>>>,
         qualifier: Option<TSImportTypeQualifier<'a>>,
-        type_arguments: Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+        type_arguments: Option<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, source, options, qualifier, type_arguments, builder),
             &builder.allocator(),
         )
@@ -26188,7 +26575,7 @@ impl<'a> TSImportTypeQualifiedName<'a> {
 
     /// Build a [`TSImportTypeQualifiedName`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSImportTypeQualifiedName::new`] instead.
     ///
     /// ## Parameters
@@ -26201,9 +26588,9 @@ impl<'a> TSImportTypeQualifiedName<'a> {
         left: TSImportTypeQualifier<'a>,
         right: IdentifierName<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, left, right, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, left, right, builder), &builder.allocator())
     }
 }
 
@@ -26222,10 +26609,10 @@ impl<'a> TSFunctionType<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -26242,7 +26629,7 @@ impl<'a> TSFunctionType<'a> {
 
     /// Build a [`TSFunctionType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSFunctionType::new`] instead.
     ///
     /// ## Parameters
@@ -26254,14 +26641,14 @@ impl<'a> TSFunctionType<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, type_parameters, this_param, params, return_type, builder),
             &builder.allocator(),
         )
@@ -26282,10 +26669,10 @@ impl<'a> TSFunctionType<'a> {
     #[inline]
     pub fn new_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -26303,7 +26690,7 @@ impl<'a> TSFunctionType<'a> {
 
     /// Build a [`TSFunctionType`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSFunctionType::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -26316,15 +26703,15 @@ impl<'a> TSFunctionType<'a> {
     #[inline]
     pub fn boxed_with_scope_id(
         span: Span,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        this_param: Option<ArenaBox<'a, TSThisParameter<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        this_param: Option<ArenaRow<'a, TSThisParameter<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(
                 span,
                 type_parameters,
@@ -26355,9 +26742,9 @@ impl<'a> TSConstructorType<'a> {
     pub fn new(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -26374,7 +26761,7 @@ impl<'a> TSConstructorType<'a> {
 
     /// Build a [`TSConstructorType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSConstructorType::new`] instead.
     ///
     /// ## Parameters
@@ -26387,13 +26774,13 @@ impl<'a> TSConstructorType<'a> {
     pub fn boxed(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, r#abstract, type_parameters, params, return_type, builder),
             &builder.allocator(),
         )
@@ -26415,9 +26802,9 @@ impl<'a> TSConstructorType<'a> {
     pub fn new_with_scope_id(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -26435,7 +26822,7 @@ impl<'a> TSConstructorType<'a> {
 
     /// Build a [`TSConstructorType`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSConstructorType::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -26449,14 +26836,14 @@ impl<'a> TSConstructorType<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         r#abstract: bool,
-        type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
-        params: ArenaBox<'a, FormalParameters<'a>>,
-        return_type: ArenaBox<'a, TSTypeAnnotation<'a>>,
+        type_parameters: Option<ArenaRow<'a, TSTypeParameterDeclaration<'a>>>,
+        params: ArenaRow<'a, FormalParameters<'a>>,
+        return_type: ArenaRow<'a, TSTypeAnnotation<'a>>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(
                 span,
                 r#abstract,
@@ -26512,7 +26899,7 @@ impl<'a> TSMappedType<'a> {
 
     /// Build a [`TSMappedType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSMappedType::new`] instead.
     ///
     /// ## Parameters
@@ -26533,9 +26920,9 @@ impl<'a> TSMappedType<'a> {
         optional: Option<TSMappedTypeModifierOperator>,
         readonly: Option<TSMappedTypeModifierOperator>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(
                 span,
                 key,
@@ -26592,7 +26979,7 @@ impl<'a> TSMappedType<'a> {
 
     /// Build a [`TSMappedType`] with `scope_id`, and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSMappedType::new_with_scope_id`] instead.
     ///
     /// ## Parameters
@@ -26615,9 +27002,9 @@ impl<'a> TSMappedType<'a> {
         readonly: Option<TSMappedTypeModifierOperator>,
         scope_id: ScopeId,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new_with_scope_id(
                 span,
                 key,
@@ -26647,14 +27034,14 @@ impl<'a> TSTemplateLiteralType<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
         TSTemplateLiteralType {
             node_id: Cell::new(builder.node_id()),
-            span,
+            span: ArenaRow::new_in(span, &builder.allocator()),
             quasis: quasis.into_in(builder.allocator()),
             types: types.into_in(builder.allocator()),
         }
@@ -26662,7 +27049,7 @@ impl<'a> TSTemplateLiteralType<'a> {
 
     /// Build a [`TSTemplateLiteralType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTemplateLiteralType::new`] instead.
     ///
     /// ## Parameters
@@ -26672,12 +27059,12 @@ impl<'a> TSTemplateLiteralType<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        quasis: impl IntoIn<'a, ArenaVec<'a, TemplateElement<'a>>>,
+        quasis: impl IntoIn<'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>>,
         types: impl IntoIn<'a, ArenaVec<'a, TSType<'a>>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, quasis, types, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, quasis, types, builder), &builder.allocator())
     }
 }
 
@@ -26704,7 +27091,7 @@ impl<'a> TSAsExpression<'a> {
 
     /// Build a [`TSAsExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSAsExpression::new`] instead.
     ///
     /// ## Parameters
@@ -26717,9 +27104,9 @@ impl<'a> TSAsExpression<'a> {
         expression: Expression<'a>,
         type_annotation: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, expression, type_annotation, builder),
             &builder.allocator(),
         )
@@ -26754,7 +27141,7 @@ impl<'a> TSSatisfiesExpression<'a> {
 
     /// Build a [`TSSatisfiesExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSSatisfiesExpression::new`] instead.
     ///
     /// ## Parameters
@@ -26767,9 +27154,9 @@ impl<'a> TSSatisfiesExpression<'a> {
         expression: Expression<'a>,
         type_annotation: TSType<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, expression, type_annotation, builder),
             &builder.allocator(),
         )
@@ -26799,7 +27186,7 @@ impl<'a> TSTypeAssertion<'a> {
 
     /// Build a [`TSTypeAssertion`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSTypeAssertion::new`] instead.
     ///
     /// ## Parameters
@@ -26812,9 +27199,9 @@ impl<'a> TSTypeAssertion<'a> {
         type_annotation: TSType<'a>,
         expression: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, type_annotation, expression, builder),
             &builder.allocator(),
         )
@@ -26852,7 +27239,7 @@ impl<'a> TSImportEqualsDeclaration<'a> {
 
     /// Build a [`TSImportEqualsDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSImportEqualsDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -26867,9 +27254,9 @@ impl<'a> TSImportEqualsDeclaration<'a> {
         module_reference: TSModuleReference<'a>,
         import_kind: ImportOrExportKind,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
+        ArenaRow::new_in(
             Self::new(span, id, module_reference, import_kind, builder),
             &builder.allocator(),
         )
@@ -26976,7 +27363,7 @@ impl<'a> TSExternalModuleReference<'a> {
 
     /// Build a [`TSExternalModuleReference`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSExternalModuleReference::new`] instead.
     ///
     /// ## Parameters
@@ -26987,9 +27374,9 @@ impl<'a> TSExternalModuleReference<'a> {
         span: Span,
         expression: StringLiteral<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expression, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expression, builder), &builder.allocator())
     }
 }
 
@@ -27010,7 +27397,7 @@ impl<'a> TSNonNullExpression<'a> {
 
     /// Build a [`TSNonNullExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSNonNullExpression::new`] instead.
     ///
     /// ## Parameters
@@ -27021,9 +27408,9 @@ impl<'a> TSNonNullExpression<'a> {
         span: Span,
         expression: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expression, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expression, builder), &builder.allocator())
     }
 }
 
@@ -27057,7 +27444,7 @@ impl<'a> TSExportAssignment<'a> {
 
     /// Build a [`TSExportAssignment`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSExportAssignment::new`] instead.
     ///
     /// ## Parameters
@@ -27068,9 +27455,9 @@ impl<'a> TSExportAssignment<'a> {
         span: Span,
         expression: Expression<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expression, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expression, builder), &builder.allocator())
     }
 }
 
@@ -27091,7 +27478,7 @@ impl<'a> TSNamespaceExportDeclaration<'a> {
 
     /// Build a [`TSNamespaceExportDeclaration`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSNamespaceExportDeclaration::new`] instead.
     ///
     /// ## Parameters
@@ -27102,9 +27489,9 @@ impl<'a> TSNamespaceExportDeclaration<'a> {
         span: Span,
         id: IdentifierName<'a>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, id, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, id, builder), &builder.allocator())
     }
 }
 
@@ -27122,7 +27509,7 @@ impl<'a> TSInstantiationExpression<'a> {
     pub fn new(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -27136,7 +27523,7 @@ impl<'a> TSInstantiationExpression<'a> {
 
     /// Build a [`TSInstantiationExpression`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`TSInstantiationExpression::new`] instead.
     ///
     /// ## Parameters
@@ -27147,11 +27534,11 @@ impl<'a> TSInstantiationExpression<'a> {
     pub fn boxed(
         span: Span,
         expression: Expression<'a>,
-        type_arguments: ArenaBox<'a, TSTypeParameterInstantiation<'a>>,
+        type_arguments: ArenaRow<'a, TSTypeParameterInstantiation<'a>>,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, expression, type_arguments, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, expression, type_arguments, builder), &builder.allocator())
     }
 }
 
@@ -27178,7 +27565,7 @@ impl<'a> JSDocNullableType<'a> {
 
     /// Build a [`JSDocNullableType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSDocNullableType::new`] instead.
     ///
     /// ## Parameters
@@ -27191,9 +27578,9 @@ impl<'a> JSDocNullableType<'a> {
         type_annotation: TSType<'a>,
         postfix: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, type_annotation, postfix, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, type_annotation, postfix, builder), &builder.allocator())
     }
 }
 
@@ -27225,7 +27612,7 @@ impl<'a> JSDocNonNullableType<'a> {
 
     /// Build a [`JSDocNonNullableType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSDocNonNullableType::new`] instead.
     ///
     /// ## Parameters
@@ -27238,9 +27625,9 @@ impl<'a> JSDocNonNullableType<'a> {
         type_annotation: TSType<'a>,
         postfix: bool,
         builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
+    ) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, type_annotation, postfix, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, type_annotation, postfix, builder), &builder.allocator())
     }
 }
 
@@ -27260,14 +27647,14 @@ impl JSDocUnknownType {
 
     /// Build a [`JSDocUnknownType`], and store it in the memory arena.
     ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// Returns an owning [`ArenaRow`] handle for the new node.
     /// If you want a stack-allocated node, use [`JSDocUnknownType::new`] instead.
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     #[inline]
-    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaBox<'a, Self> {
+    pub fn boxed<'a>(span: Span, builder: &impl GetAstBuilder<'a>) -> ArenaRow<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, builder), &builder.allocator())
+        ArenaRow::new_in(Self::new(span, builder), &builder.allocator())
     }
 }

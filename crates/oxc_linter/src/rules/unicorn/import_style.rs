@@ -331,7 +331,10 @@ impl Rule for ImportStyle {
             }
             AstKind::ExpressionStatement(statement) if self.check_require => {
                 let Expression::CallExpression(call_expr) = &statement.expression else { return };
-                let Some(source) = get_require_module_name(call_expr) else { return };
+                let Some(source) = get_require_module_name(ctx.row_context().read(call_expr))
+                else {
+                    return;
+                };
                 self.report_if_needed(
                     call_expr.span,
                     source.as_ref(),
@@ -405,7 +408,8 @@ impl ImportStyle {
     ) {
         if self.check_dynamic_import
             && let Some(Expression::AwaitExpression(await_expr)) = &declarator.init
-            && let Expression::ImportExpression(import_expr) = &await_expr.argument
+            && let Expression::ImportExpression(import_expr) =
+                &ctx.row_context().read(await_expr).argument
             && let Some(source) = get_module_name(&import_expr.source)
         {
             self.report_if_needed(
@@ -420,7 +424,7 @@ impl ImportStyle {
 
         if self.check_require
             && let Some(Expression::CallExpression(call_expr)) = &declarator.init
-            && let Some(source) = get_require_module_name(call_expr)
+            && let Some(source) = get_require_module_name(ctx.row_context().read(call_expr))
         {
             self.report_if_needed(
                 declarator.span,

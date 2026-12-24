@@ -22,6 +22,22 @@ it.each([{}, { rawTransfer: true }, { experimentalLazy: true }])(
   },
 );
 
+it("resolves optional row offsets in typed parameters and JSX", async () => {
+  const source = "export const F = (x: number, ...args: string[]) => <p>{x + args.length}</p>";
+  const expected = parseSync("test.tsx", source).program;
+  const options = { rawTransfer: true };
+  expect(parseSync("test.tsx", source, options).program).toEqual(expected);
+  expect((await parse("test.tsx", source, options)).program).toEqual(expected);
+});
+
+it("reads separate UTF-16 ranges for lists and JSX text", () => {
+  const source = "const π = <div>👋 こんにちは{([1, 2], { key: 3 })}</div>";
+  const standard = parseSync("test.tsx", source, { range: true });
+  const raw = parseSync("test.tsx", source, { rawTransfer: true, range: true });
+  expect(raw.program).toEqual(standard.program);
+  expect(raw.errors).toEqual([]);
+});
+
 describe("parse", () => {
   const code = "/* comment */ foo";
 

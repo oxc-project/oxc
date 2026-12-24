@@ -7,7 +7,8 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule, utils::is_same_expression,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
+    utils::is_same_expression,
 };
 
 fn negative_index_diagnostic(span: Span) -> OxcDiagnostic {
@@ -71,15 +72,24 @@ impl Rule for NoConfusingArrayWith {
             return;
         };
 
-        if call_expr.optional || !is_method_call(call_expr, None, Some(&["with"]), Some(1), None) {
+        if call_expr.optional
+            || !is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["with"]),
+                Some(1),
+                None,
+            )
+        {
             return;
         }
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
-        if member_expr.is_computed() || member_expr.optional() {
+        if member_expr.is_computed() || member_expr.optional_in(ctx.row_context()) {
             return;
         }
 
@@ -88,12 +98,13 @@ impl Rule for NoConfusingArrayWith {
             return;
         };
 
-        let object = member_expr.object();
+        let object = member_expr.object_in(ctx.row_context());
         let Some(confusing_index) = get_confusing_with_index(index_argument, object, ctx) else {
             return;
         };
 
-        let Some((property_span, _)) = member_expr.static_property_info() else {
+        let Some((property_span, _)) = member_expr.static_property_info_in(ctx.row_context())
+        else {
             return;
         };
 
@@ -149,22 +160,26 @@ fn is_length_member_for<'a>(
     object: &Expression<'a>,
     ctx: &LintContext<'a>,
 ) -> bool {
-    let index = index.get_inner_expression();
-    let object = object.get_inner_expression();
+    let index = index.get_inner_expression_in(ctx.row_context());
+    let object = object.get_inner_expression_in(ctx.row_context());
 
-    let Some(member) = index.get_member_expr() else {
+    let Some(member) = index.get_member_expr_in(ctx.row_context()) else {
         return false;
     };
 
-    if member.is_computed() || member.optional() {
+    if member.is_computed() || member.optional_in(ctx.row_context()) {
         return false;
     }
 
-    if member.static_property_name().is_none_or(|name| name != "length") {
+    if member.static_property_name_in(ctx.row_context()).is_none_or(|name| name != "length") {
         return false;
     }
 
-    is_same_expression(member.object().get_inner_expression(), object.get_inner_expression(), ctx)
+    is_same_expression(
+        member.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context()),
+        object.get_inner_expression_in(ctx.row_context()),
+        ctx,
+    )
 }
 
 #[test]

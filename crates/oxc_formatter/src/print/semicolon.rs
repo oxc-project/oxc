@@ -153,30 +153,44 @@ pub fn right_edge_leaf_end(expr: &Expression<'_>, f: &JsFormatter<'_, '_>) -> u3
     let mut in_conditional_chain = false;
     loop {
         let next = match leaf {
-            Expression::AssignmentExpression(assignment) => &assignment.right,
+            Expression::AssignmentExpression(assignment) => {
+                &f.context().rows.read(assignment).right
+            }
             Expression::ArrowFunctionExpression(arrow) => match arrow_right_edge_body(arrow) {
                 Some(body) => body,
                 None => break,
             },
             Expression::ConditionalExpression(conditional)
                 if in_conditional_chain
-                    || !(f.context().source_type().is_jsx() && is_jsx_chain(conditional)) =>
+                    || !(f.context().source_type().is_jsx()
+                        && is_jsx_chain(f.context().rows.read(conditional))) =>
             {
-                &conditional.alternate
+                &f.context().rows.read(conditional).alternate
             }
-            Expression::BinaryExpression(binary) if !binary.right.is_jsx() => &binary.right,
-            Expression::LogicalExpression(logical) if !logical.right.is_jsx() => &logical.right,
+            Expression::BinaryExpression(binary)
+                if !f.context().rows.read(binary).right.is_jsx() =>
+            {
+                &f.context().rows.read(binary).right
+            }
+            Expression::LogicalExpression(logical)
+                if !f.context().rows.read(logical).right.is_jsx() =>
+            {
+                &f.context().rows.read(logical).right
+            }
             _ => break,
         };
         // Asked only of a node stepped through, the AST check above being the cheaper one
-        if is_cast_target(leaf.span(), f) || f.comments().is_suppressed(leaf.span().start) {
+        if is_cast_target(leaf.span_in(f.context().rows), f)
+            || f.comments().is_suppressed(leaf.span_in(f.context().rows).start)
+        {
             break;
         }
         in_conditional_chain = matches!(leaf, Expression::ConditionalExpression(_))
             && matches!(next, Expression::ConditionalExpression(_));
         leaf = next;
     }
-    cast_target_end(leaf.span(), f).unwrap_or(leaf.span().end)
+    let span = leaf.span_in(f.context().rows);
+    cast_target_end(span, f).unwrap_or(span.end)
 }
 
 /// An arrow's expression body the [`right_edge_leaf_end`] walk goes down to.
@@ -341,7 +355,7 @@ pub fn write_suppressed_statement<'a>(
     stmt: &AstNode<'_, 'a, Statement<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) -> bool {
-    let span = statement_span(stmt.as_ref());
+    let span = statement_span(stmt.as_ref(), stmt.rows);
     if !f.comments().is_node_suppressed(span, || suppressed_statement_content_end(stmt.as_ref(), f))
     {
         return false;

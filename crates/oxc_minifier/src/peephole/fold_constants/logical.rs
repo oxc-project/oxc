@@ -12,7 +12,7 @@ use crate::TraverseCtx;
 impl<'a> PeepholeOptimizations {
     pub fn fold_logical_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::LogicalExpression(e) = expr else { return };
-        match e.operator {
+        match ctx.rows.read(e).operator {
             LogicalOperator::And | LogicalOperator::Or => Self::try_fold_and_or(expr, ctx),
             LogicalOperator::Coalesce => Self::try_fold_coalesce(expr, ctx),
         }
@@ -26,12 +26,12 @@ impl<'a> PeepholeOptimizations {
             return;
         };
 
-        let op = logical_expr.operator;
+        let op = ctx.rows.read(logical_expr).operator;
         debug_assert!(matches!(op, LogicalOperator::And | LogicalOperator::Or));
 
         // A boolean left operand always produces itself when combined with the
         // identity Boolean literal on the right: `x && true` or `x || false`.
-        if logical_expr.left.value_type(ctx).is_boolean()
+        if ctx.rows.read(logical_expr).left.value_type(ctx).is_boolean()
             && matches!(
                 logical_expr.right.evaluate_value(ctx),
                 Some(ConstantValue::Boolean(value)) if value == op.is_and()
@@ -48,7 +48,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        if let Some(lval) = logical_expr.left.evaluate_value_to_boolean(ctx) {
+        if let Some(lval) = ctx.rows.read(logical_expr).left.evaluate_value_to_boolean(ctx) {
             // (TRUE || x) => TRUE (also, (3 || x) => 3)
             // (FALSE && x) => FALSE
             if lval == op.is_or() {
@@ -67,9 +67,10 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
             ctx.replace_expression_with(expr, Self::unfold_right_from_logical_expression);
-        } else if let Expression::LogicalExpression(left_child) = &logical_expr.left
-            && left_child.operator == logical_expr.operator
-            && let Some(right_boolean) = left_child.right.evaluate_value_to_boolean(ctx)
+        } else if let Expression::LogicalExpression(left_child) = &ctx.rows.read(logical_expr).left
+            && ctx.rows.read(left_child).operator == ctx.rows.read(logical_expr).operator
+            && let Some(right_boolean) =
+                ctx.rows.read(left_child).right.evaluate_value_to_boolean(ctx)
             && right_boolean == logical_expr.operator.is_and()
             && !left_child.right.may_have_side_effects(ctx)
         {

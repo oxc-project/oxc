@@ -77,7 +77,7 @@ fn report_coercion<'a>(
         return;
     }
     let operand = operand.without_parentheses();
-    let operand_text = ctx.source_range(operand.span());
+    let operand_text = ctx.source_range(operand.span_in(ctx.row_context()));
     let prefix = if ctx
         .source_range(Span::new(0, span.start))
         .chars()
@@ -245,9 +245,9 @@ impl Rule for NoImplicitCoercion {
                     && !self.is_allowed(AllowedOperators::DOUBLE_NOT)
                     && let Expression::UnaryExpression(inner) =
                         unary_expr.argument.without_parentheses()
-                    && inner.operator == UnaryOperator::LogicalNot
+                    && ctx.row_context().read(inner).operator == UnaryOperator::LogicalNot
                 {
-                    report_coercion(ctx, node.scope_id(), unary_expr.span, CoercionKind::Boolean, &inner.argument);
+                    report_coercion(ctx, node.scope_id(), unary_expr.span, CoercionKind::Boolean, &ctx.row_context().read(inner).argument);
                     return;
                 }
 

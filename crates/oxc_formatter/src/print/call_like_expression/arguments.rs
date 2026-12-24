@@ -124,9 +124,12 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
             let (cur_arg, next_arg) = (&window[0], &window[1]);
 
             // Check if there are at least two line breaks between arguments
-            line_breaks(f.source_text().slice_range(cur_arg.span().end, next_arg.span().start))
-                .nth(1)
-                .is_some()
+            line_breaks(f.source_text().slice_range(
+                cur_arg.span_in(f.context().rows).end,
+                next_arg.span_in(f.context().rows).start,
+            ))
+            .nth(1)
+            .is_some()
         });
 
         if has_empty_line
@@ -408,19 +411,20 @@ fn should_group_last_argument_impl(
         return false;
     }
 
-    let last_span = last.span();
+    let last_span = last.span_in(f.context().rows);
 
     // Don't group if there are comments around the last argument
     let has_comment_before_last = if let Some(penultimate) = penultimate {
         // Check for comments between the penultimate and last argument
-        f.comments().comments_in_range(penultimate.span().end, last_span.start).last().is_some_and(
-            |c| {
+        f.comments()
+            .comments_in_range(penultimate.span_in(f.context().rows).end, last_span.start)
+            .last()
+            .is_some_and(|c| {
                 // Exclude end-of-line comments (treated as previous node's comment)
                 // and comments before the comma (the penultimate argument's, possibly inside its dropped parens)
                 !c.followed_by_newline()
                     && !f.source_text().bytes_contain(c.span.end, last_span.start, b',')
-            },
-        )
+            })
     } else {
         f.comments().has_comment_before(last_span.start)
     };
@@ -441,7 +445,7 @@ fn should_group_last_argument_impl(
                 return false;
             }
 
-            !can_concisely_print_array_list(array.span, &array.elements, f)
+            !can_concisely_print_array_list(*array.span, &array.elements, f)
         }
         _ => true,
     }
@@ -570,12 +574,12 @@ fn is_relatively_short_argument(argument: &Expression<'_>) -> bool {
 fn can_group_expression_argument(argument: &Expression<'_>, f: &JsFormatter<'_, '_>) -> bool {
     match argument {
         Expression::ObjectExpression(object_expression) => {
-            !object_expression.properties.is_empty()
-                || f.comments().has_comment_in_span(object_expression.span)
+            !f.context().rows.read(object_expression).properties.is_empty()
+                || f.comments().has_comment_in_span(*object_expression.span)
         }
         Expression::ArrayExpression(array_expression) => {
             !array_expression.elements.is_empty()
-                || f.comments().has_comment_in_span(array_expression.span)
+                || f.comments().has_comment_in_span(*array_expression.span)
         }
         Expression::TSTypeAssertion(assertion_expression) => {
             can_group_expression_argument(&assertion_expression.expression, f)
@@ -587,7 +591,11 @@ fn can_group_expression_argument(argument: &Expression<'_>, f: &JsFormatter<'_, 
             can_group_expression_argument(&satisfies_expression.expression, f)
         }
         Expression::ArrowFunctionExpression(arrow_function) => {
-            can_group_arrow_function_expression_argument(arrow_function, false, f)
+            can_group_arrow_function_expression_argument(
+                f.context().rows.read(arrow_function),
+                false,
+                f,
+            )
         }
         Expression::FunctionExpression(_) => true,
         _ => false,
@@ -626,7 +634,7 @@ fn can_group_arrow_function_expression_argument(
             _ => false,
         };
         // A cast-wrapped body has no shape (see `is_cast_target`)
-        shape_can_group && !is_cast_target(expr.span(), f)
+        shape_can_group && !is_cast_target(expr.span_in(f.context().rows), f)
     })
 }
 
@@ -727,8 +735,8 @@ fn write_grouped_arguments<'a>(
         };
 
         let function_params = match argument.as_ref() {
-            Argument::ArrowFunctionExpression(arrow) => Some(&arrow.params),
-            Argument::FunctionExpression(function) => Some(&function.params),
+            Argument::ArrowFunctionExpression(arrow) => Some(&f.context().rows.read(arrow).params),
+            Argument::FunctionExpression(function) => Some(&f.context().rows.read(function).params),
             _ => None,
         };
 
@@ -987,7 +995,7 @@ fn is_commonjs_or_amd_call(
         return false;
     };
 
-    match ident.name.as_str() {
+    match f.context().rows.read(ident).name.as_str() {
         "require" => {
             let first_argument = &arguments[0];
             if f.comments().has_comment_before(first_argument.span().start) {

@@ -143,8 +143,10 @@ impl<'a> PeepholeOptimizations {
             | Declaration::TSTypeAliasDeclaration(_)
             | Declaration::TSInterfaceDeclaration(_) => true,
             Declaration::VariableDeclaration(decl) => {
-                !decl.kind.is_using()
-                    && decl
+                !ctx.rows.read(decl).kind.is_using()
+                    && ctx
+                        .rows
+                        .read(decl)
                         .declarations
                         .iter()
                         .all(|decl| Self::is_declarative_variable_declarator(decl, ctx))
@@ -310,7 +312,9 @@ impl<'a> PeepholeOptimizations {
     /// `obj[v] = await f()`).
     fn member_part_blocks_reorder(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
         match expr {
-            Expression::Identifier(id) => Self::identifier_read_blocks_reorder(id, ctx),
+            Expression::Identifier(id) => {
+                Self::identifier_read_blocks_reorder(ctx.rows.read(id), ctx)
+            }
             Expression::ThisExpression(this_expr) => {
                 let Some(this_scope) = Self::derived_constructor_this_scope(ctx) else {
                     return false;
@@ -562,7 +566,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::fold_switch_with_default_to_if(stmt, ctx);
                 }
                 Statement::FunctionDeclaration(f) => {
-                    Self::init_function_declaration_symbol_value(f.id.as_ref(), ctx);
+                    Self::init_function_declaration_symbol_value(ctx.rows.read(f).id.as_ref(), ctx);
                     Self::remove_unused_function_declaration(stmt, ctx);
                 }
                 Statement::ClassDeclaration(c) => {
@@ -714,7 +718,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::substitute_rotate_binary_expression(expr, ctx);
                 }
                 Expression::UnaryExpression(e) => {
-                    if e.operator.is_not() {
+                    if ctx.rows.read(e).operator.is_not() {
                         Self::minimize_expression_in_boolean_context(&mut e.argument, ctx);
                     }
                     Self::fold_unary_expr(expr, ctx);

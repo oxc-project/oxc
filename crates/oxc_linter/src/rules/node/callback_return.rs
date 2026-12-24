@@ -140,7 +140,7 @@ impl Rule for CallbackReturn {
             return;
         };
 
-        if !self.is_callback(call_expr, ctx.source_text()) {
+        if !self.is_callback(call_expr, ctx) {
             return;
         }
 
@@ -184,11 +184,12 @@ impl Rule for CallbackReturn {
 }
 
 impl CallbackReturn {
-    fn is_callback(&self, call_expr: &CallExpression, source_text: &str) -> bool {
+    fn is_callback(&self, call_expr: &CallExpression, ctx: &LintContext<'_>) -> bool {
         contains_only_identifiers(&call_expr.callee)
             && self.0.0.iter().any(|callback| {
                 // compare by source text instead of `callee_name()` to handle cases like `obj.method(err)` with config `["obj.method"]`
-                callback.as_str() == call_expr.callee.span().source_text(source_text)
+                callback.as_str()
+                    == call_expr.callee.span_in(ctx.row_context()).source_text(ctx.source_text())
             })
     }
 }

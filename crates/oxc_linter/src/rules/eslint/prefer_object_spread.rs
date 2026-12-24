@@ -1,6 +1,6 @@
 use std::cmp::max;
 
-use oxc_allocator::ArenaBox;
+use oxc_allocator::ArenaRow;
 use oxc_ast::{
     AstKind,
     ast::{CallExpression, Expression, ObjectExpression, ObjectPropertyKind},
@@ -12,7 +12,7 @@ use oxc_syntax::{identifier::is_white_space, line_terminator::is_line_terminator
 
 use crate::{
     AstNode,
-    ast_util::{could_be_asi_hazard, is_method_call},
+    ast_util::{could_be_asi_hazard, is_method_call_in},
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::Rule,
@@ -90,7 +90,8 @@ impl Rule for PreferObjectSpread {
             return;
         };
 
-        if !is_method_call(call_expr, None, Some(&["assign"]), Some(1), None) {
+        if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["assign"]), Some(1), None)
+        {
             return;
         }
 
@@ -98,14 +99,16 @@ impl Rule for PreferObjectSpread {
             return;
         };
 
-        match callee.object().get_inner_expression() {
+        match callee.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context()) {
             Expression::Identifier(ident) => {
                 if ident.name != "Object" || !ctx.is_reference_to_global_variable(ident) {
                     return;
                 }
             }
             Expression::StaticMemberExpression(member_expr) => {
-                if let Expression::Identifier(ident) = member_expr.object.get_inner_expression() {
+                if let Expression::Identifier(ident) =
+                    member_expr.object.get_inner_expression_in(ctx.row_context())
+                {
                     if ident.name != "globalThis" || !ctx.is_reference_to_global_variable(ident) {
                         return;
                     }
@@ -367,11 +370,11 @@ fn get_char_span_after(expr: &Expression, ctx: &LintContext) -> Option<Span> {
 }
 
 fn get_delete_span_of_left(
-    obj_expr: &ArenaBox<'_, ObjectExpression<'_>>,
+    obj_expr: &ArenaRow<'_, ObjectExpression<'_>>,
     ctx: &LintContext,
 ) -> Span {
     let mut span_end = obj_expr.span.start;
-    for (i, c) in ctx.source_range(obj_expr.span).char_indices() {
+    for (i, c) in ctx.source_range(*obj_expr.span).char_indices() {
         if i != 0 && !is_js_whitespace(c) {
             break;
         }
@@ -384,7 +387,7 @@ fn get_delete_span_of_left(
 }
 
 fn get_delete_span_start_of_right(
-    obj_expr: &ArenaBox<'_, ObjectExpression<'_>>,
+    obj_expr: &ArenaRow<'_, ObjectExpression<'_>>,
     ctx: &LintContext,
 ) -> u32 {
     let obj_expr_last_char_span = Span::new(obj_expr.span.end - 1, obj_expr.span.end);
@@ -405,7 +408,7 @@ fn get_delete_span_start_of_right(
     }
 
     let mut span_start: u32 = obj_expr.span.end;
-    for (i, c) in ctx.source_range(obj_expr.span).chars().rev().enumerate() {
+    for (i, c) in ctx.source_range(*obj_expr.span).chars().rev().enumerate() {
         if i != 0 && !is_js_whitespace(c) {
             break;
         }

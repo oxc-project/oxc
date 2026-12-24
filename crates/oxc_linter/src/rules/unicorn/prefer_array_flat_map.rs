@@ -9,7 +9,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, fixer::Fix, rule::Rule,
+    AstNode, ast_util::is_method_call_in, context::LintContext, fixer::Fix, rule::Rule,
     utils::is_known_non_indexed_receiver,
 };
 
@@ -73,18 +73,20 @@ impl Rule for PreferArrayFlatMap {
             return;
         }
 
-        if !is_method_call(flat_call_expr, None, Some(&["flat"]), None, None) {
+        if !is_method_call_in(ctx.row_context(), flat_call_expr, None, Some(&["flat"]), None, None)
+        {
             return;
         }
         let Some(member_expr) = flat_call_expr.callee.as_member_expression() else {
             return;
         };
 
-        if member_expr.optional() {
+        if member_expr.optional_in(ctx.row_context()) {
             return;
         }
 
-        let Expression::CallExpression(call_expr) = &member_expr.object().without_parentheses()
+        let Expression::CallExpression(call_expr) =
+            &member_expr.object_in(ctx.row_context()).without_parentheses()
         else {
             return;
         };
@@ -93,7 +95,7 @@ impl Rule for PreferArrayFlatMap {
             return;
         }
 
-        if !is_method_call(call_expr, None, Some(&["map"]), None, None) {
+        if !is_method_call_in(ctx.row_context(), call_expr, None, Some(&["map"]), None, None) {
             return;
         }
 
@@ -117,7 +119,7 @@ impl Rule for PreferArrayFlatMap {
         ctx.diagnostic_with_fix(prefer_array_flat_map_diagnostic(flat_call_expr.span), |fixer| {
             let mut fix = fixer.new_fix_with_capacity(2);
             // delete flat
-            let delete_start = member_expr.object().span().end;
+            let delete_start = member_expr.object_in(ctx.row_context()).span().end;
             let delete_end = flat_call_expr.span().end;
             let delete_span = Span::new(delete_start, delete_end);
             fix.push(Fix::delete(delete_span));
@@ -138,15 +140,17 @@ fn check_filter_flat_map<'a>(call: &CallExpression<'a>, ctx: &LintContext<'a>) {
     if !call.optional
         && call.type_arguments.is_none()
         && call.arguments.len() == 1
-        && let Expression::StaticMemberExpression(member) = call.callee.get_inner_expression()
-        && !member.optional
-        && member.property.name == "flatMap"
-        && let Expression::CallExpression(filter) = member.object.get_inner_expression()
+        && let Expression::StaticMemberExpression(member) =
+            call.callee.get_inner_expression_in(ctx.row_context())
+        && !ctx.row_context().read(member).optional
+        && ctx.row_context().read(member).property.name == "flatMap"
+        && let Expression::CallExpression(filter) =
+            member.object.get_inner_expression_in(ctx.row_context())
         && !filter.optional
         && filter.type_arguments.is_none()
         && filter.arguments.len() == 1
         && let Expression::StaticMemberExpression(filter_member) =
-            filter.callee.get_inner_expression()
+            filter.callee.get_inner_expression_in(ctx.row_context())
         && !filter_member.optional
         && filter_member.property.name == "filter"
         && !has_optional_chain(&filter_member.object)

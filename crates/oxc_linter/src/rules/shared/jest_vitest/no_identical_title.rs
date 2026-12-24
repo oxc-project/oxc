@@ -129,7 +129,7 @@ fn filter_and_process_jest_result<'a>(
             Some((string_lit.span, string_lit.value, kind, parent_id))
         }
         Some(Argument::TemplateLiteral(template_lit)) => {
-            template_lit.single_quasi().map(|quasi| (template_lit.span, quasi, kind, parent_id))
+            template_lit.single_quasi().map(|quasi| (*template_lit.span, quasi, kind, parent_id))
         }
         _ => None,
     }

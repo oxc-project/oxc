@@ -82,8 +82,9 @@ impl Rule for NoCloneElement {
 
         // import { cloneElement } from 'react';
         // cloneElement(...) / (cloneElement)(...)
-        if let Expression::Identifier(ident) = call_expr.callee.get_inner_expression()
-            && ident.name == "cloneElement"
+        if let Expression::Identifier(ident) =
+            call_expr.callee.get_inner_expression_in(ctx.row_context())
+            && ctx.row_context().read(ident).name == "cloneElement"
             && is_import_from_module(ident, "react", ctx)
         {
             ctx.diagnostic(no_clone_element_diagnostic(ident.span));
@@ -92,10 +93,13 @@ impl Rule for NoCloneElement {
 
         // import React from 'react';
         // React.cloneElement(...) / React?.cloneElement(...) / React["cloneElement"](...)
-        if let Some(member_expr) = call_expr.callee.get_inner_expression().get_member_expr()
-            && let Some(name) = member_expr.static_property_name()
+        if let Some(member_expr) = call_expr
+            .callee
+            .get_inner_expression_in(ctx.row_context())
+            .get_member_expr_in(ctx.row_context())
+            && let Some(name) = member_expr.static_property_name_in(ctx.row_context())
             && name == "cloneElement"
-            && let Expression::Identifier(ident) = member_expr.object()
+            && let Expression::Identifier(ident) = member_expr.object_in(ctx.row_context())
             && is_import_from_module(ident, "react", ctx)
         {
             ctx.diagnostic(no_clone_element_diagnostic(call_expr.callee.span()));

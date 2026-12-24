@@ -148,7 +148,7 @@ fn find_enclosing_promise_method<'a>(
             | AstKind::AwaitExpression(_) => return None,
             AstKind::ParenthesizedExpression(_) => {}
             AstKind::ArrayExpression(array_expr) => {
-                if let Some(method_name) = promise_method_name(parent, array_expr.span, ctx) {
+                if let Some(method_name) = promise_method_name(parent, *array_expr.span, ctx) {
                     return Some((method_name, is_direct_element));
                 }
                 is_direct_element = false;

@@ -113,13 +113,13 @@ impl Rule for InteractiveSupportsFocus {
         let has_interactive_handler = EVENT_HANDLERS
             .iter()
             .flat_map(|handlers| handlers.iter())
-            .any(|handler| has_jsx_prop_ignore_case(jsx_el, handler).is_some());
+            .any(|handler| has_jsx_prop_ignore_case(jsx_el, handler, ctx.row_context()).is_some());
         if !has_interactive_handler {
             return;
         }
 
-        let Some(role) =
-            has_jsx_prop_ignore_case(jsx_el, "role").and_then(get_string_literal_prop_value)
+        let Some(role) = has_jsx_prop_ignore_case(jsx_el, "role", ctx.row_context())
+            .and_then(get_string_literal_prop_value)
         else {
             return;
         };
@@ -127,7 +127,7 @@ impl Rule for InteractiveSupportsFocus {
         if is_disabled_element(jsx_el)
             || is_hidden_from_screen_reader(ctx, jsx_el)
             || is_presentation_role(jsx_el)
-            || has_jsx_prop_ignore_case(jsx_el, "tabIndex").is_some()
+            || has_jsx_prop_ignore_case(jsx_el, "tabIndex", ctx.row_context()).is_some()
         {
             return;
         }
@@ -144,7 +144,7 @@ impl Rule for InteractiveSupportsFocus {
         }
 
         if is_interactive_element(&element_type, jsx_el)
-            || is_non_interactive_element(&element_type, jsx_el)
+            || is_non_interactive_element(ctx.row_context(), &element_type, jsx_el)
         {
             return;
         }

@@ -1,6 +1,6 @@
 use std::num::NonZeroU32;
 
-use oxc_allocator::{ArenaBox, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 use oxc_str::Str;
@@ -617,12 +617,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         parenthesis_opening_span: Span,
-        init_declaration: ArenaBox<'a, VariableDeclaration<'a>>,
+        init_declaration: ArenaRow<'a, VariableDeclaration<'a>>,
         r#await: bool,
     ) -> Statement<'a> {
         let kind = self.cur_kind();
         if matches!(kind, Kind::In | Kind::Of) {
-            self.check_for_in_or_of_variable_declaration(&init_declaration, kind);
+            self.check_for_in_or_of_variable_declaration(
+                self.row_context().read(&init_declaration),
+                kind,
+            );
         }
 
         match kind {
@@ -686,8 +689,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Statement<'a> {
         self.expect(Kind::Semicolon);
         if let Some(ForStatementInit::VariableDeclaration(decl)) = &init {
-            for d in &decl.declarations {
-                self.check_missing_initializer(d, decl.kind);
+            for d in &self.row_context().read(decl).declarations {
+                self.check_missing_initializer(d, self.row_context().read(decl).kind);
             }
         }
         let test = if matches!(self.cur_kind(), Kind::Semicolon | Kind::RParen) {
@@ -814,9 +817,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut reported_duplicate = false;
         let cases = self.parse_braced_list::<false, _>(|p| {
             let case = p.parse_switch_case();
-            if case.test.is_none() {
+            if p.row_context().read(&case).test.is_none() {
                 match first_default {
-                    None => first_default = Some(case.span),
+                    None => first_default = Some(p.row_context().read(&case).span),
                     Some(first_span) if !reported_duplicate => {
                         p.error(diagnostics::switch_multiple_default_clause(first_span, case.span));
                         reported_duplicate = true;
@@ -829,7 +832,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Statement::new_switch_statement(self.end_span(start), discriminant, cases, self)
     }
 
-    pub(crate) fn parse_switch_case(&mut self) -> SwitchCase<'a> {
+    pub(crate) fn parse_switch_case(&mut self) -> ArenaRow<'a, SwitchCase<'a>> {
         let start = self.cur_start();
         let test = match self.cur_kind() {
             Kind::Default => {
@@ -860,7 +863,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             let stmt =
                 p.parse_statement_in_list(StatementContext::StatementList, &mut list_comments);
             if let Statement::VariableDeclaration(var_decl) = &stmt
-                && var_decl.kind.is_using()
+                && p.row_context().read(var_decl).kind.is_using()
             {
                 // It is a Syntax Error if UsingDeclaration is contained directly within the StatementList of either a CaseClause or DefaultClause.
                 // It is a Syntax Error if AwaitUsingDeclaration is contained directly within the StatementList of either a CaseClause or DefaultClause.
@@ -874,7 +877,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             Some(stmt)
         });
-        SwitchCase::new(self.end_span(start), test, consequent, self)
+        SwitchCase::boxed(self.end_span(start), test, consequent, self)
     }
 
     /// Section 14.14 Throw Statement
@@ -916,7 +919,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Statement::new_try_statement(self.end_span(start), block, handler, finalizer, self)
     }
 
-    fn parse_catch_clause(&mut self) -> ArenaBox<'a, CatchClause<'a>> {
+    fn parse_catch_clause(&mut self) -> ArenaRow<'a, CatchClause<'a>> {
         let start = self.cur_start();
         self.bump_any(); // advance `catch`
         let pattern = if self.eat(Kind::LParen) {
@@ -931,8 +934,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let param = pattern.map(|(pattern, type_annotation)| {
             CatchParameter::new(
                 Span::new(
-                    pattern.span().start,
-                    type_annotation.as_ref().map_or(pattern.span().end, |ta| ta.span.end),
+                    pattern.span_in(self.row_context()).start,
+                    type_annotation
+                        .as_ref()
+                        .map_or(pattern.span_in(self.row_context()).end, |ta| ta.span.end),
                 ),
                 pattern,
                 type_annotation,

@@ -105,12 +105,14 @@ impl Rule for OnlyUsedInRecursion {
             return;
         }
 
-        for (parameter_index, formal_parameter) in function_parameters.items.iter().enumerate() {
+        for (parameter_index, formal_parameter) in
+            ctx.row_context().read(function_parameters).items.iter().enumerate()
+        {
             match &formal_parameter.pattern {
                 BindingPattern::BindingIdentifier(parameter)
                     if is_parameter_only_used_in_recursion(
                         function_id,
-                        parameter,
+                        ctx.row_context().read(parameter),
                         parameter_index,
                         ctx,
                     ) =>
@@ -282,7 +284,7 @@ fn is_parameter_only_used_in_recursion(
         };
 
         if let Argument::Identifier(ident) = call_arg
-            && ident.name != parameter.name
+            && ctx.row_context().read(ident).name != parameter.name
         {
             return false;
         }

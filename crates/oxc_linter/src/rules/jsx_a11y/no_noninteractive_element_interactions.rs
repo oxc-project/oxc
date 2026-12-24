@@ -166,7 +166,7 @@ impl Rule for NoNoninteractiveElementInteractions {
             return;
         }
 
-        let role_value = role_value(jsx_el);
+        let role_value = role_value(ctx.row_context(), jsx_el);
         if is_content_editable(jsx_el)
             || is_hidden_from_screen_reader(ctx, jsx_el)
             || role_value.and_then(JSStr::as_str).is_some_and(|role| {
@@ -185,14 +185,14 @@ impl Rule for NoNoninteractiveElementInteractions {
         }
 
         let role = role_value.and_then(first_recognized_role);
-        if role
-            .as_deref()
-            .is_some_and(|role| is_interactive_role_for_rule(role, jsx_el, &element_type))
-        {
+        if role.as_deref().is_some_and(|role| {
+            is_interactive_role_for_rule(ctx.row_context(), role, jsx_el, &element_type)
+        }) {
             return;
         }
 
-        let is_non_interactive_element = is_non_interactive_element(element_type.as_ref(), jsx_el);
+        let is_non_interactive_element =
+            is_non_interactive_element(ctx.row_context(), element_type.as_ref(), jsx_el);
         // Oxc's `is_interactive_element` follows HTML interactive-content semantics, which are
         // broader than this rule's accessibility semantics. Some elements such as `<iframe>`,
         // `<label>`, and `<details>` are still non-interactive for this rule.
@@ -201,9 +201,9 @@ impl Rule for NoNoninteractiveElementInteractions {
         }
 
         if !is_non_interactive_element
-            && !role
-                .as_deref()
-                .is_some_and(|role| is_non_interactive_role_for_rule(role, jsx_el, &element_type))
+            && !role.as_deref().is_some_and(|role| {
+                is_non_interactive_role_for_rule(ctx.row_context(), role, jsx_el, &element_type)
+            })
         {
             return;
         }
@@ -249,20 +249,24 @@ fn is_content_editable(jsx_el: &JSXOpeningElement) -> bool {
         .is_some_and(|value| value == "true")
 }
 
-fn role_value<'a>(jsx_el: &JSXOpeningElement<'a>) -> Option<JSStr<'a>> {
-    has_jsx_prop_ignore_case(jsx_el, "role").and_then(get_prop_value).and_then(
-        |value| match value {
+fn role_value<'a>(
+    rows: oxc_allocator::RowContext<'_>,
+    jsx_el: &JSXOpeningElement<'a>,
+) -> Option<JSStr<'a>> {
+    has_jsx_prop_ignore_case(jsx_el, "role", rows).and_then(get_prop_value).and_then(|value| {
+        match value {
             JSXAttributeValue::StringLiteral(role) => Some(role.value),
             JSXAttributeValue::ExpressionContainer(container) => match &container.expression {
                 JSXExpression::StringLiteral(role) => Some(role.value),
                 _ => None,
             },
             _ => None,
-        },
-    )
+        }
+    })
 }
 
 fn is_interactive_role_for_rule(
+    rows: oxc_allocator::RowContext<'_>,
     role: &str,
     jsx_el: &JSXOpeningElement,
     element_type: &str,
@@ -270,26 +274,31 @@ fn is_interactive_role_for_rule(
     if role == "separator" {
         // ARIA defines `separator` as a static `structure` when not focusable, and as an
         // interactive `widget` only when focusable.
-        return is_focusable(jsx_el, element_type);
+        return is_focusable(rows, jsx_el, element_type);
     }
 
     is_interactive_role(role)
 }
 
 fn is_non_interactive_role_for_rule(
+    rows: oxc_allocator::RowContext<'_>,
     role: &str,
     jsx_el: &JSXOpeningElement,
     element_type: &str,
 ) -> bool {
     if role == "separator" {
-        return !is_focusable(jsx_el, element_type);
+        return !is_focusable(rows, jsx_el, element_type);
     }
 
     is_non_interactive_role(role)
 }
 
-fn is_focusable(jsx_el: &JSXOpeningElement, element_type: &str) -> bool {
-    if has_jsx_prop_ignore_case(jsx_el, "tabIndex")
+fn is_focusable(
+    rows: oxc_allocator::RowContext<'_>,
+    jsx_el: &JSXOpeningElement,
+    element_type: &str,
+) -> bool {
+    if has_jsx_prop_ignore_case(jsx_el, "tabIndex", rows)
         .and_then(get_prop_value)
         .and_then(|value| parse_jsx_value(value).ok())
         .is_some_and(f64::is_finite)
@@ -298,11 +307,13 @@ fn is_focusable(jsx_el: &JSXOpeningElement, element_type: &str) -> bool {
     }
 
     match element_type {
-        "a" | "area" => has_jsx_prop_ignore_case(jsx_el, "href").is_some(),
-        "button" | "select" | "textarea" => has_jsx_prop_ignore_case(jsx_el, "disabled").is_none(),
+        "a" | "area" => has_jsx_prop_ignore_case(jsx_el, "href", rows).is_some(),
+        "button" | "select" | "textarea" => {
+            has_jsx_prop_ignore_case(jsx_el, "disabled", rows).is_none()
+        }
         "input" => {
-            has_jsx_prop_ignore_case(jsx_el, "disabled").is_none()
-                && !has_jsx_prop_ignore_case(jsx_el, "type")
+            has_jsx_prop_ignore_case(jsx_el, "disabled", rows).is_none()
+                && !has_jsx_prop_ignore_case(jsx_el, "type", rows)
                     .and_then(get_string_literal_prop_value)
                     .is_some_and(|value| value.eq_ignore_ascii_case("hidden"))
         }

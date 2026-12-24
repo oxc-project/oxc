@@ -639,8 +639,9 @@ impl PreferExportFrom {
             _ => &[],
         };
 
-        let import_index =
-            statements.iter().position(|statement| statement.span() == target_node.span());
+        let import_index = statements
+            .iter()
+            .position(|statement| statement.span_in(ctx.row_context()) == target_node.span());
 
         let delete_import_start = target_node.span().end;
         let delete_import_end = if let Some(index) = import_index {

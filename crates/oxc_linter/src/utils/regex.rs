@@ -83,7 +83,7 @@ pub fn get_regex_flags_span(arg: Option<&Argument>) -> RegexFlagsParseResult {
         Expression::StringLiteral(flags) => RegexFlagsParseResult::Valid(Some(flags.span)),
         Expression::TemplateLiteral(flags) => {
             if flags.is_no_substitution_template() {
-                RegexFlagsParseResult::Valid(Some(flags.span))
+                RegexFlagsParseResult::Valid(Some(*flags.span))
             } else {
                 RegexFlagsParseResult::TemplateLiteralNotResolvable
             }
@@ -102,7 +102,7 @@ pub fn get_regex_pattern_span(arg: Option<&Argument>) -> Option<Span> {
         }
         Expression::StringLiteral(pattern) => Some(pattern.span),
         Expression::TemplateLiteral(pattern) if pattern.is_no_substitution_template() => {
-            Some(pattern.span)
+            Some(*pattern.span)
         }
         _ => None,
     }
@@ -169,12 +169,15 @@ pub fn run_on_arguments<M>(
 // Accepts global RegExp constructors like `RegExp`, `globalThis.RegExp`, `window.RegExp`, `window["RegExp"]("a")`,
 // and `global.RegExp`.
 pub fn is_regexp_callee<'a>(callee: &'a Expression<'a>, ctx: &'a LintContext<'_>) -> bool {
-    if callee.is_global_reference_name(static_ident!("RegExp"), ctx.semantic().scoping()) {
+    let rows = ctx.row_context();
+    if let Expression::Identifier(id) = callee
+        && rows.read(id).is_global_reference_name(static_ident!("RegExp"), ctx.semantic().scoping())
+    {
         return true;
     }
-    if let Some(member) = callee.get_member_expr()
-        && let Expression::Identifier(obj) = &member.object().get_inner_expression()
+    if let Some(member) = callee.get_member_expr_in(rows).map(|expr| expr.view_in(rows))
         && member.static_property_name().is_some_and(|name| name == "RegExp")
+        && let Some(obj) = member.object().get_identifier_reference_in(rows)
         && (obj.is_global_reference_name(static_ident!("globalThis"), ctx.semantic().scoping())
             || obj.is_global_reference_name(static_ident!("window"), ctx.semantic().scoping())
             || obj.is_global_reference_name(static_ident!("global"), ctx.semantic().scoping()))

@@ -189,8 +189,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             trivia.comments[lexed..comments_len].iter().all(|c| c.node_id.get().is_none())
         );
         let pending = self.unassigned_comments().wrapping_sub(list.outside) as usize;
-        let span = element.span();
-        let node_id = element.node_id();
+        let span = element.span_in(self.row_context());
+        let node_id = element.node_id_in(self.row_context());
 
         if pending != 0 {
             let from = list.from;
@@ -245,8 +245,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         lexed: usize,
         pending: usize,
     ) {
-        let span = element.span();
-        let node_id = element.node_id();
+        let span = element.span_in(self.row_context());
+        let node_id = element.node_id_in(self.row_context());
         let from = list.from;
         let sibling = list.prev_id;
         let comments_before = list.comments_before_next as usize;
@@ -314,6 +314,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             range,
             self.source_text,
             !self.options.preserve_parens,
+            oxc_allocator::GetAllocator::allocator(&self.ast).row_context(),
             visit,
         );
         trivia.unassigned_comments -= assigned;
@@ -351,12 +352,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) {
         if self.at(expected)
             && let Some(last) = list.last()
-            && last.span().end == self.prev_token_end
+            && last.span_in(self.row_context()).end == self.prev_token_end
         {
             let start = self.lexer.trivia_builder.token_comments_start as usize;
             let end = self.lexer.trivia_builder.comments.len();
             debug_assert_eq!(start, self.leading_comments_start() as usize);
-            self.assign_comments(start..end, last.node_id(), CommentPlacement::Trailing);
+            self.assign_comments(
+                start..end,
+                last.node_id_in(self.row_context()),
+                CommentPlacement::Trailing,
+            );
         }
     }
 
@@ -368,15 +373,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         target: &AssignmentTarget<'_>,
     ) {
-        let span = target.span();
+        let span = target.span_in(self.row_context());
         let comments = &self.lexer.trivia_builder.comments;
         let first = comments.partition_point(|c| c.span.start < start);
         let leading_end = first + comments[first..].partition_point(|c| c.span.end <= span.start);
         let trailing =
             leading_end + comments[leading_end..].partition_point(|c| c.span.start < span.end);
         let end = comments.len();
-        self.assign_comments(first..leading_end, target.node_id(), CommentPlacement::Leading);
-        self.assign_comments(trailing..end, target.node_id(), CommentPlacement::Trailing);
+        self.assign_comments(
+            first..leading_end,
+            target.node_id_in(self.row_context()),
+            CommentPlacement::Leading,
+        );
+        self.assign_comments(
+            trailing..end,
+            target.node_id_in(self.row_context()),
+            CommentPlacement::Trailing,
+        );
     }
 
     fn assign_comments(
@@ -457,7 +470,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let to = self.cur_token().start();
         let node = parse(self);
         if !range.is_empty() {
-            self.assign_delimited_leading_comments(range, to, node.span(), node.node_id());
+            self.assign_delimited_leading_comments(
+                range,
+                to,
+                node.span_in(self.row_context()),
+                node.node_id_in(self.row_context()),
+            );
         }
         node
     }
@@ -762,7 +780,7 @@ impl<'a> ListElement<'a> for ClassElement<'a> {
     }
 }
 
-impl<'a> ListElement<'a> for SwitchCase<'a> {
+impl<'a> ListElement<'a> for oxc_allocator::ArenaRow<'a, SwitchCase<'a>> {
     fn visit(&self, walker: &mut Walker<'_, 'a>) {
         walker.visit_switch_case(self);
     }

@@ -75,12 +75,13 @@ fn is_global_this_ref_or_global_window<'a>(
         return true;
     }
 
-    let Some(ident) = expr.get_identifier_reference() else {
+    let Some(ident) = expr.get_identifier_reference_in(ctx.row_context()) else {
         return false;
     };
 
     if ctx.is_reference_to_global_variable(ident)
-        && (expr.is_specific_id(GLOBAL_WINDOW) || (expr.is_specific_id(GLOBAL_THIS)))
+        && (expr.is_specific_id_in(GLOBAL_WINDOW, ctx.row_context())
+            || (expr.is_specific_id_in(GLOBAL_THIS, ctx.row_context())))
     {
         return !is_shadowed(scope_id, ident.name, ctx);
     }
@@ -102,19 +103,27 @@ impl Rule for NoAlert {
         let callee = &call_expr.callee;
 
         if let Expression::Identifier(ident) = callee {
-            if !is_shadowed(scope_id, ident.name, ctx) && is_prohibited_identifier(&ident.name) {
+            if !is_shadowed(scope_id, ctx.row_context().read(ident).name, ctx)
+                && is_prohibited_identifier(&ctx.row_context().read(ident).name)
+            {
                 return ctx.diagnostic(no_alert_diagnostic(ident.span));
             }
 
             return;
         }
 
-        let Some(member_expr) = callee.get_member_expr() else { return };
-        if !is_global_this_ref_or_global_window(scope_id, ctx, member_expr.object()) {
+        let Some(member_expr) = callee.get_member_expr_in(ctx.row_context()) else { return };
+        if !is_global_this_ref_or_global_window(
+            scope_id,
+            ctx,
+            member_expr.object_in(ctx.row_context()),
+        ) {
             return;
         }
 
-        let Some(property_name) = member_expr.static_property_name().and_then(JSStr::as_str) else {
+        let Some(property_name) =
+            member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
+        else {
             return;
         };
         if is_prohibited_identifier(property_name) {

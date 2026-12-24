@@ -70,8 +70,8 @@ impl Rule for ThrowNewError {
         }
 
         let name = match call_expr.callee.without_parentheses() {
-            Expression::Identifier(v) => v.name,
-            Expression::StaticMemberExpression(v) => v.property.name,
+            Expression::Identifier(v) => ctx.row_context().read(v).name,
+            Expression::StaticMemberExpression(v) => ctx.row_context().read(v).property.name,
             _ => return,
         };
 

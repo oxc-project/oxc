@@ -103,7 +103,7 @@ pub fn run_react_perf_rule<'a>(
     let Some(JSXAttributeValue::ExpressionContainer(container)) = attr.value.as_ref() else {
         return;
     };
-    let Some(expr) = container.expression.as_expression() else {
+    let Some(expr) = ctx.row_context().read(container).expression.as_expression() else {
         return;
     };
 
@@ -128,7 +128,7 @@ pub fn run_react_perf_rule<'a>(
     }
 
     // strip parenthesis and TS type casting expressions
-    let expr = expr.get_inner_expression();
+    let expr = expr.get_inner_expression_in(ctx.row_context());
     // When expr is a violation, this fn will report the appropriate
     // diagnostic and return true.
     if let Some(attr_span) = check_for_violation_on_expr(expr) {

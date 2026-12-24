@@ -11,7 +11,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{NodeId, SymbolId};
 use oxc_span::{GetSpan, Span};
 
-use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule};
+use crate::{AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule};
 
 fn reduce_likely_array_spread_diagnostic(spread_span: Span, reduce_span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Do not spread accumulators in Array.prototype.reduce()")
@@ -192,9 +192,18 @@ fn check_reduce_usage<'a>(
     // Check if the declaration resides within a call to reduce()
     for parent in ctx.nodes().ancestors(declaration.id()) {
         if let AstKind::CallExpression(call_expr) = parent.kind()
-            && is_method_call(call_expr, None, Some(&["reduce", "reduceRight"]), Some(1), Some(2))
-            && let Some((reduce_call_span, _)) =
-                call_expr.callee.get_member_expr().and_then(MemberExpression::static_property_info)
+            && is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["reduce", "reduceRight"]),
+                Some(1),
+                Some(2),
+            )
+            && let Some((reduce_call_span, _)) = call_expr
+                .callee
+                .get_member_expr_in(ctx.row_context())
+                .and_then(MemberExpression::static_property_info)
             && ctx
                 .nodes()
                 .ancestors(spread_node_id)

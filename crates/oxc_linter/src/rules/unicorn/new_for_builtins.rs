@@ -127,7 +127,9 @@ fn is_expr_global_builtin<'a, 'b>(
     } else {
         let member_expr = expr.as_member_expression()?;
 
-        let Expression::Identifier(ident) = member_expr.object().without_parentheses() else {
+        let Expression::Identifier(ident) =
+            member_expr.object_in(ctx.row_context()).without_parentheses()
+        else {
             return None;
         };
 
@@ -135,7 +137,7 @@ fn is_expr_global_builtin<'a, 'b>(
             return None;
         }
 
-        member_expr.static_property_name().and_then(JSStr::as_str)
+        member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
     }
 }
 

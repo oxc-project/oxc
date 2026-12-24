@@ -114,7 +114,7 @@ impl Rule for NoUselessConstructor {
         if !constructor.kind.is_constructor() {
             return;
         }
-        let Some(body) = &constructor.value.body else {
+        let Some(body) = &ctx.row_context().read(&constructor.value).body else {
             return;
         };
 
@@ -139,7 +139,7 @@ impl Rule for NoUselessConstructor {
         }
 
         if class.heritage.is_none() {
-            lint_empty_constructor(ctx, constructor, body);
+            lint_empty_constructor(ctx, constructor, ctx.row_context().read(body));
         } else {
             lint_redundant_super_call(ctx, constructor, body);
         }
@@ -157,7 +157,7 @@ fn lint_empty_constructor<'a>(
     }
 
     // Allow constructors with parameter properties since they actually declare class members.
-    if has_parameter_property_or_decorator(&constructor.value.params) {
+    if has_parameter_property_or_decorator(&ctx.row_context().read(&constructor.value).params) {
         return;
     }
 

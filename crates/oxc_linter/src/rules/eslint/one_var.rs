@@ -433,10 +433,12 @@ fn previous_declaration<'a, 'c>(
     };
 
     let index = statements
-        .binary_search_by_key(&statement_span.start, |statement| statement.span().start)
+        .binary_search_by_key(&statement_span.start, |statement| {
+            statement.span_in(ctx.row_context()).start
+        })
         .ok()?;
     match index.checked_sub(1).and_then(|index| statements.get(index))? {
-        Statement::VariableDeclaration(declaration) => Some(declaration),
+        Statement::VariableDeclaration(declaration) => Some(ctx.row_context().read(declaration)),
         _ => None,
     }
 }

@@ -86,12 +86,16 @@ fn is_descriptor_setter<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool {
     let function = outermost_paren(node, ctx.semantic());
     let property = ctx.nodes().parent_node(function.id());
     let (key, value_span) = match property.kind() {
-        AstKind::ObjectProperty(prop) => (&prop.key, prop.value.without_parentheses().span()),
-        AstKind::ObjectMethodProperty(prop) => (&prop.key, prop.value.span),
+        AstKind::ObjectProperty(prop) => {
+            (&prop.key, prop.value.without_parentheses().span_in(ctx.row_context()))
+        }
+        AstKind::ObjectMethodProperty(prop) => {
+            (&prop.key, ctx.row_context().read(&prop.value).span)
+        }
         _ => return false,
     };
     let is_set = match key {
-        PropertyKey::StaticIdentifier(ident) => ident.name == "set",
+        PropertyKey::StaticIdentifier(ident) => ctx.row_context().read(ident).name == "set",
         PropertyKey::StaticStringLiteral(lit) => lit.value == "set",
         key => key.as_expression().is_some_and(|expr| is_static_string(expr, "set")),
     };
@@ -125,15 +129,16 @@ fn is_descriptor_argument<'a>(node: &AstNode<'a>, index: usize, ctx: &LintContex
     if call.arguments.get(index).is_none_or(|arg| arg.span() != argument.kind().span()) {
         return false;
     }
-    let Some(member) = call.callee.get_member_expr() else { return false };
-    let Expression::Identifier(object) = member.object().without_parentheses() else {
+    let Some(member) = call.callee.get_member_expr_in(ctx.row_context()) else { return false };
+    let Expression::Identifier(object) = member.object_in(ctx.row_context()).without_parentheses()
+    else {
         return false;
     };
     let is_method = |name: &str| match member {
         MemberExpression::ComputedMemberExpression(member) => {
             is_static_string(&member.expression, name)
         }
-        _ => member.static_property_name().is_some_and(|method| method == name),
+        _ => member.static_property_name_in(ctx.row_context()).is_some_and(|method| method == name),
     };
     let is_descriptor_method = match index {
         2 => matches!(object.name.as_str(), "Object" | "Reflect") && is_method("defineProperty"),

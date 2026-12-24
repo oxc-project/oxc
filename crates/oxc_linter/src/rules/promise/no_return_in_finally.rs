@@ -54,7 +54,7 @@ impl Rule for NoReturnInFinally {
             return;
         };
 
-        let Some(prop_name) = is_promise(call_expr) else {
+        let Some(prop_name) = is_promise(call_expr, ctx) else {
             return;
         };
 

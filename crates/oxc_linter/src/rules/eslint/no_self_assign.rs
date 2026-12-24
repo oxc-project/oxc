@@ -152,7 +152,9 @@ impl NoSelfAssign {
                     return;
                 };
 
-                let Some(member_expr) = right.without_parentheses().get_member_expr() else {
+                let Some(member_expr) =
+                    right.without_parentheses().get_member_expr_in(ctx.row_context())
+                else {
                     return;
                 };
 
@@ -188,7 +190,9 @@ impl NoSelfAssign {
             }
 
             AssignmentTarget::ObjectAssignmentTarget(object_pattern) => {
-                let Expression::ObjectExpression(object_expr) = right.get_inner_expression() else {
+                let Expression::ObjectExpression(object_expr) =
+                    right.get_inner_expression_in(ctx.row_context())
+                else {
                     return;
                 };
 
@@ -312,8 +316,8 @@ impl NoSelfAssign {
                 let expr = &obj_prop.value;
                 let key = &obj_prop.key;
 
-                let property_name = property.name.static_name();
-                let key_name = key.static_name();
+                let property_name = property.name.static_name_in(ctx.row_context());
+                let key_name = key.static_name_in(ctx.row_context());
                 if property_name.is_some() && property_name == key_name {
                     self.each_self_assignment(left, expr, ctx);
                 }

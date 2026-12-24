@@ -73,5 +73,5 @@ pub fn run<'a>(node: &AstNode<'a>, template: &TemplateLiteral<'a>, ctx: &LintCon
         return;
     }
 
-    ctx.diagnostic(no_interpolation_in_snapshots_diagnostic(template.span));
+    ctx.diagnostic(no_interpolation_in_snapshots_diagnostic(*template.span));
 }

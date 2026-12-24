@@ -7,7 +7,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule,
+    AstNode, ast_util::is_method_call_in, context::LintContext, rule::Rule,
     utils::is_prototype_property,
 };
 
@@ -60,12 +60,12 @@ impl Rule for RequireArrayJoinSeparator {
             return;
         };
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
         // foo.join()
-        if is_method_call(call_expr, None, Some(&["join"]), Some(0), Some(0))
+        if is_method_call_in(ctx.row_context(), call_expr, None, Some(&["join"]), Some(0), Some(0))
             && !call_expr.optional
             && !matches!(member_expr, MemberExpression::ComputedMemberExpression(_))
         {
@@ -89,9 +89,17 @@ impl Rule for RequireArrayJoinSeparator {
         }
 
         // `[].join.call(foo)` and `Array.prototype.join.call(foo)`
-        if let Some(member_expr_obj) = member_expr.object().as_member_expression()
-            && is_method_call(call_expr, None, Some(&["call"]), Some(1), Some(1))
-            && !member_expr.optional()
+        if let Some(member_expr_obj) =
+            member_expr.object_in(ctx.row_context()).as_member_expression()
+            && is_method_call_in(
+                ctx.row_context(),
+                call_expr,
+                None,
+                Some(&["call"]),
+                Some(1),
+                Some(1),
+            )
+            && !member_expr.optional_in(ctx.row_context())
             && !call_expr.optional
             && !call_expr.arguments.iter().any(Argument::is_spread)
             && is_array_prototype_property(member_expr_obj, "join")

@@ -51,7 +51,7 @@ declare_oxc_lint!(
 impl Rule for UninvokedArrayCallback {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::NewExpression(new_expr) = node.kind()
-            && new_expr.callee.is_specific_id("Array")
+            && new_expr.callee.is_specific_id_in("Array", ctx.row_context())
             && matches!(new_expr.arguments.as_slice(), [Argument::NumericLiteral(_)])
         {
             let member_expr_node = ctx.nodes().parent_node(node.id());

@@ -22,7 +22,7 @@ impl<'a> PeepholeOptimizations {
         let declaration_kind = *declaration.kind();
         let BindingPattern::BindingIdentifier(ident) = &decl.id else { return };
         if let Some(Expression::ObjectExpression(object)) = &mut decl.init {
-            Self::init_object_properties(ident, object, ctx);
+            Self::init_object_properties(ctx.rows.read(ident), object, ctx);
         }
         let symbol_id = ident.symbol_id();
         // An absent initializer can imply `undefined`, but only explicit
@@ -58,7 +58,13 @@ impl<'a> PeepholeOptimizations {
             if !is_var {
                 init_constant.map(InitializedValue::Constant)
             } else if is_body_statement {
-                Self::hoisted_var_value(symbol_id, ident.name, init, init_constant, ctx)
+                Self::hoisted_var_value(
+                    symbol_id,
+                    ctx.rows.read(ident).name,
+                    init,
+                    init_constant,
+                    ctx,
+                )
             } else {
                 None
             }
@@ -139,20 +145,21 @@ impl<'a> PeepholeOptimizations {
                     && !is_reserved_keyword(id.name.as_str())
             }
             Expression::UnaryExpression(unary) => {
-                !unary.operator.is_delete() && Self::is_stable_primitive(&unary.argument, ctx)
+                !ctx.rows.read(unary).operator.is_delete()
+                    && Self::is_stable_primitive(&ctx.rows.read(unary).argument, ctx)
             }
             Expression::BinaryExpression(binary) => {
-                !binary.operator.is_in()
-                    && !binary.operator.is_instance_of()
-                    && Self::is_stable_primitive(&binary.left, ctx)
+                !ctx.rows.read(binary).operator.is_in()
+                    && !ctx.rows.read(binary).operator.is_instance_of()
+                    && Self::is_stable_primitive(&ctx.rows.read(binary).left, ctx)
                     && Self::is_stable_primitive(&binary.right, ctx)
             }
             Expression::LogicalExpression(logical) => {
-                Self::is_stable_primitive(&logical.left, ctx)
+                Self::is_stable_primitive(&ctx.rows.read(logical).left, ctx)
                     && Self::is_stable_primitive(&logical.right, ctx)
             }
             Expression::ConditionalExpression(cond) => {
-                Self::is_stable_primitive(&cond.test, ctx)
+                Self::is_stable_primitive(&ctx.rows.read(cond).test, ctx)
                     && Self::is_stable_primitive(&cond.consequent, ctx)
                     && Self::is_stable_primitive(&cond.alternate, ctx)
             }
@@ -479,6 +486,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn inline_identifier_reference(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::Identifier(ident) = expr else { return };
+        let ident = ctx.rows.write(ident);
         let reference_id = ident.reference_id();
         let Some(symbol_id) = ctx.scoping().get_reference(reference_id).symbol_id() else { return };
         let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {

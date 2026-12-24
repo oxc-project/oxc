@@ -93,12 +93,14 @@ impl Rule for RequireParamDescription {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         // Collected targets from `FormalParameters`
         let params_to_check = match node.kind() {
-            AstKind::Function(func) if !func.is_typescript_syntax() => {
-                collect_params(&func.params, self.0.set_default_destructured_root_description)
-            }
-            AstKind::ArrowFunctionExpression(arrow_func) => {
-                collect_params(&arrow_func.params, self.0.set_default_destructured_root_description)
-            }
+            AstKind::Function(func) if !func.is_typescript_syntax() => collect_params(
+                ctx.row_context().read(&func.params),
+                self.0.set_default_destructured_root_description,
+            ),
+            AstKind::ArrowFunctionExpression(arrow_func) => collect_params(
+                ctx.row_context().read(&arrow_func.params),
+                self.0.set_default_destructured_root_description,
+            ),
             // If not a function, skip
             _ => return,
         };

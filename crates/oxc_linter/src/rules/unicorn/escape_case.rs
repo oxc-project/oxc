@@ -145,7 +145,7 @@ impl Rule for EscapeCase {
                 ) =>
             {
                 lit.quasis.iter().for_each(|quasi| {
-                    let text = quasi.span.source_text(ctx.source_text());
+                    let text = ctx.row_context().read(quasi).span.source_text(ctx.source_text());
                     if let Some(fixed) = check_case(text, false) {
                         ctx.diagnostic_with_fix(escape_case_diagnostic(quasi.span), |fixer| {
                             fixer.replace(quasi.span, fixed)

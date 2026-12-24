@@ -63,7 +63,7 @@ impl Rule for NoNewArray {
             return;
         };
 
-        if ident.name != "Array" {
+        if ctx.row_context().read(ident).name != "Array" {
             return;
         }
 

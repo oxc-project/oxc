@@ -436,7 +436,7 @@ impl<'a> StyledComponents<'a> {
             ctx,
         );
 
-        let quasis = Argument::new_array_expression(quasi_span, quasis_elements, ctx);
+        let quasis = Argument::new_array_expression(*quasi_span, quasis_elements, ctx);
         let arguments = ArenaVec::from_iter_in(
             once(quasis).chain(expressions.into_iter().map(Argument::from)),
             ctx,
@@ -1195,7 +1195,7 @@ mod tests {
 
         let mut lit = TemplateLiteral::new(
             SPAN,
-            [TemplateElement::new(
+            [TemplateElement::boxed(
                 SPAN,
                 TemplateElementValue {
                     raw: Str::from_str_in(input, &ast),

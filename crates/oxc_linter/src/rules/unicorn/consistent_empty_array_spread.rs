@@ -81,8 +81,8 @@ impl Rule for ConsistentEmptyArraySpread {
         };
 
         match (
-            conditional_expr.consequent.get_inner_expression(),
-            conditional_expr.alternate.get_inner_expression(),
+            conditional_expr.consequent.get_inner_expression_in(ctx.row_context()),
+            conditional_expr.alternate.get_inner_expression_in(ctx.row_context()),
         ) {
             (Expression::ArrayExpression(_), Expression::StringLiteral(right_str_lit))
                 if right_str_lit.value.is_empty() =>
@@ -97,7 +97,7 @@ impl Rule for ConsistentEmptyArraySpread {
             {
                 ctx.diagnostic_with_suggestion(
                     consistent_empty_array_spread_diagnostic(conditional_expr.span),
-                    |fixer| fixer.replace(right_array_expr.span, "''"),
+                    |fixer| fixer.replace(*right_array_expr.span, "''"),
                 );
             }
             _ => {}

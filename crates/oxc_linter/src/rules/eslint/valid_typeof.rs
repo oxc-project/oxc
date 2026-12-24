@@ -120,7 +120,9 @@ impl Rule for ValidTypeof {
             _ => return,
         };
 
-        let sibling = if binary_expr.left.without_parentheses().span() == unary_expr.span {
+        let sibling = if binary_expr.left.without_parentheses().span_in(ctx.row_context())
+            == unary_expr.span
+        {
             &binary_expr.right
         } else {
             &binary_expr.left
@@ -128,7 +130,13 @@ impl Rule for ValidTypeof {
         .without_parentheses();
 
         if let Expression::StringLiteral(lit) = sibling {
-            if lit.value.as_str().is_none_or(|value| !VALID_TYPES.contains(&value)) {
+            if ctx
+                .row_context()
+                .read(lit)
+                .value
+                .as_str()
+                .is_none_or(|value| !VALID_TYPES.contains(&value))
+            {
                 let help = lit
                     .value
                     .as_str()

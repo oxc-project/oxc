@@ -155,7 +155,7 @@ impl Rule for NoThisAlias {
                         let Some(expr) = pat.get_expression() else {
                             return;
                         };
-                        let Some(id) = expr.get_identifier_reference() else {
+                        let Some(id) = expr.get_identifier_reference_in(ctx.row_context()) else {
                             return;
                         };
                         if !self.is_allowed(&id.name) {

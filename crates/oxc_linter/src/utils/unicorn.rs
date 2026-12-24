@@ -101,7 +101,7 @@ pub fn is_import_symbol(
 
     import_decl.specifiers.iter().flatten().any(|specifier| match specifier {
         ImportDeclarationSpecifier::ImportSpecifier(import_specifier) => {
-            import_specifier.local.symbol_id() == symbol_id
+            ctx.row_context().read(import_specifier).local.symbol_id() == symbol_id
                 && import_specifier.imported.name() == imported_name
         }
         _ => false,
@@ -175,7 +175,7 @@ pub fn is_known_non_indexed_receiver<'a>(
     expression: &Expression<'a>,
     ctx: &LintContext<'a>,
 ) -> bool {
-    let mut expression = expression.get_inner_expression();
+    let mut expression = expression.get_inner_expression_in(ctx.row_context());
     if let Expression::Identifier(identifier) = expression
         && let Some(declaration) = get_declaration_of_variable(identifier, ctx)
         && let AstKind::VariableDeclarator(declaration) = declaration.kind()
@@ -184,7 +184,7 @@ pub fn is_known_non_indexed_receiver<'a>(
         && declaration.id.is_binding_identifier()
         && let Some(initializer) = &declaration.init
     {
-        expression = initializer.get_inner_expression();
+        expression = initializer.get_inner_expression_in(ctx.row_context());
     }
 
     match expression {
@@ -296,11 +296,13 @@ pub fn is_same_expression(left: &Expression, right: &Expression, ctx: &LintConte
         | (Expression::NullLiteral(_), Expression::NullLiteral(_)) => return true,
 
         (Expression::Identifier(left_ident), Expression::Identifier(right_ident)) => {
-            return left_ident.name == right_ident.name;
+            return ctx.row_context().read(left_ident).name
+                == ctx.row_context().read(right_ident).name;
         }
 
         (Expression::StringLiteral(left_str), Expression::StringLiteral(right_str)) => {
-            return left_str.value == right_str.value;
+            return ctx.row_context().read(left_str).value
+                == ctx.row_context().read(right_str).value;
         }
         (Expression::StringLiteral(string_lit), Expression::TemplateLiteral(template_lit))
         | (Expression::TemplateLiteral(template_lit), Expression::StringLiteral(string_lit)) => {
@@ -316,7 +318,7 @@ pub fn is_same_expression(left: &Expression, right: &Expression, ctx: &LintConte
                     .all(|(left, right)| is_same_expression(left, right, ctx));
         }
         (Expression::NumericLiteral(left_num), Expression::NumericLiteral(right_num)) => {
-            return left_num.raw == right_num.raw;
+            return ctx.row_context().read(left_num).raw == ctx.row_context().read(right_num).raw;
         }
         (Expression::RegExpLiteral(left_regexp), Expression::RegExpLiteral(right_regexp)) => {
             return left_regexp.regex.pattern.text == right_regexp.regex.pattern.text
@@ -330,15 +332,28 @@ pub fn is_same_expression(left: &Expression, right: &Expression, ctx: &LintConte
             Expression::BinaryExpression(left_bin_expr),
             Expression::BinaryExpression(right_bin_expr),
         ) => {
-            return left_bin_expr.operator == right_bin_expr.operator
+            return ctx.row_context().read(left_bin_expr).operator
+                == ctx.row_context().read(right_bin_expr).operator
                 && is_same_expression(
-                    left_bin_expr.left.get_inner_expression(),
-                    right_bin_expr.left.get_inner_expression(),
+                    ctx.row_context()
+                        .read(left_bin_expr)
+                        .left
+                        .get_inner_expression_in(ctx.row_context()),
+                    ctx.row_context()
+                        .read(right_bin_expr)
+                        .left
+                        .get_inner_expression_in(ctx.row_context()),
                     ctx,
                 )
                 && is_same_expression(
-                    left_bin_expr.right.get_inner_expression(),
-                    right_bin_expr.right.get_inner_expression(),
+                    ctx.row_context()
+                        .read(left_bin_expr)
+                        .right
+                        .get_inner_expression_in(ctx.row_context()),
+                    ctx.row_context()
+                        .read(right_bin_expr)
+                        .right
+                        .get_inner_expression_in(ctx.row_context()),
                     ctx,
                 );
         }
@@ -347,15 +362,22 @@ pub fn is_same_expression(left: &Expression, right: &Expression, ctx: &LintConte
             Expression::LogicalExpression(left_logical_expr),
             Expression::LogicalExpression(right_logical_expr),
         ) => {
-            return left_logical_expr.operator == right_logical_expr.operator
+            return ctx.row_context().read(left_logical_expr).operator
+                == ctx.row_context().read(right_logical_expr).operator
                 && is_same_expression(
-                    left_logical_expr.left.get_inner_expression(),
-                    right_logical_expr.left.get_inner_expression(),
+                    ctx.row_context()
+                        .read(left_logical_expr)
+                        .left
+                        .get_inner_expression_in(ctx.row_context()),
+                    ctx.row_context()
+                        .read(right_logical_expr)
+                        .left
+                        .get_inner_expression_in(ctx.row_context()),
                     ctx,
                 )
                 && is_same_expression(
-                    left_logical_expr.right.get_inner_expression(),
-                    right_logical_expr.right.get_inner_expression(),
+                    left_logical_expr.right.get_inner_expression_in(ctx.row_context()),
+                    right_logical_expr.right.get_inner_expression_in(ctx.row_context()),
                     ctx,
                 );
         }
@@ -364,10 +386,17 @@ pub fn is_same_expression(left: &Expression, right: &Expression, ctx: &LintConte
             Expression::UnaryExpression(left_unary_expr),
             Expression::UnaryExpression(right_unary_expr),
         ) => {
-            return left_unary_expr.operator == right_unary_expr.operator
+            return ctx.row_context().read(left_unary_expr).operator
+                == ctx.row_context().read(right_unary_expr).operator
                 && is_same_expression(
-                    left_unary_expr.argument.get_inner_expression(),
-                    right_unary_expr.argument.get_inner_expression(),
+                    ctx.row_context()
+                        .read(left_unary_expr)
+                        .argument
+                        .get_inner_expression_in(ctx.row_context()),
+                    ctx.row_context()
+                        .read(right_unary_expr)
+                        .argument
+                        .get_inner_expression_in(ctx.row_context()),
                     ctx,
                 );
         }
@@ -376,8 +405,10 @@ pub fn is_same_expression(left: &Expression, right: &Expression, ctx: &LintConte
             Expression::ChainExpression(left_chain_expr),
             Expression::ChainExpression(right_chain_expr),
         ) => {
-            if let Some(left_member_expr) = left_chain_expr.expression.as_member_expression()
-                && let Some(right_member_expr) = right_chain_expr.expression.as_member_expression()
+            if let Some(left_member_expr) =
+                ctx.row_context().read(left_chain_expr).expression.as_member_expression()
+                && let Some(right_member_expr) =
+                    ctx.row_context().read(right_chain_expr).expression.as_member_expression()
             {
                 return is_same_member_expression(left_member_expr, right_member_expr, ctx);
             }
@@ -399,8 +430,8 @@ pub fn is_same_member_expression(
     right: &MemberExpression,
     ctx: &LintContext,
 ) -> bool {
-    let left_static_property_name = left.static_property_name();
-    let right_static_property_name = right.static_property_name();
+    let left_static_property_name = left.static_property_name_in(ctx.row_context());
+    let right_static_property_name = right.static_property_name_in(ctx.row_context());
 
     match (left_static_property_name, right_static_property_name) {
         (Some(left_static_property_name), Some(right_static_property_name)) => {
@@ -431,7 +462,8 @@ pub fn is_same_member_expression(
     ) = (left, right)
     {
         // TODO(camc314): refactor this to go through `is_same_reference` and introduce some sort of `context` to indicate how the two values should be compared.
-        match (&left.expression, &right.expression) {
+        match (&ctx.row_context().read(left).expression, &ctx.row_context().read(right).expression)
+        {
             // x['/regex/'] === x[/regex/]
             // x[/regex/] === x['/regex/']
             (Expression::StringLiteral(string_lit), Expression::RegExpLiteral(regex_lit))
@@ -453,8 +485,14 @@ pub fn is_same_member_expression(
             }
             _ => {
                 if !is_same_expression(
-                    left.expression.get_inner_expression(),
-                    right.expression.get_inner_expression(),
+                    ctx.row_context()
+                        .read(left)
+                        .expression
+                        .get_inner_expression_in(ctx.row_context()),
+                    ctx.row_context()
+                        .read(right)
+                        .expression
+                        .get_inner_expression_in(ctx.row_context()),
                     ctx,
                 ) {
                     return false;
@@ -464,8 +502,8 @@ pub fn is_same_member_expression(
     }
 
     is_same_expression(
-        left.object().get_inner_expression(),
-        right.object().get_inner_expression(),
+        left.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context()),
+        right.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context()),
         ctx,
     )
 }

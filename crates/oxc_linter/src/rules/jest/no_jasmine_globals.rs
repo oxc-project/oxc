@@ -155,7 +155,9 @@ fn diagnostic_call_expr<'a>(expr: &'a CallExpression<'a>, ctx: &LintContext) {
                 if jasmine_property.available_in_jest_expect() {
                     ctx.diagnostic_with_fix(
                         no_jasmine_globals_diagnostic(error, help, span),
-                        |fixer| fixer.replace(member_expr.object().span(), "expect"),
+                        |fixer| {
+                            fixer.replace(member_expr.object_in(ctx.row_context()).span(), "expect")
+                        },
                     );
                 } else {
                     ctx.diagnostic(no_jasmine_globals_diagnostic(error, help, span));

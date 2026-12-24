@@ -7,7 +7,10 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule,
+    AstNode,
+    ast_util::{is_method_call, is_method_call_in},
+    context::LintContext,
+    rule::Rule,
     utils::does_expr_match_any_path,
 };
 
@@ -67,7 +70,8 @@ impl Rule for NoArrayMethodThisArgument {
 
 fn check_array_prototype_methods(call_expr: &CallExpression, ctx: &LintContext) {
     if call_expr.optional
-        || !is_method_call(
+        || !is_method_call_in(
+            ctx.row_context(),
             call_expr,
             None,
             Some(&[
@@ -106,7 +110,8 @@ fn check_array_prototype_methods(call_expr: &CallExpression, ctx: &LintContext) 
 fn check_array_from(call_expr: &CallExpression, ctx: &LintContext) {
     if call_expr.optional
         || call_expr.callee.as_member_expression().is_some_and(MemberExpression::optional)
-        || !is_method_call(
+        || !is_method_call_in(
+            ctx.row_context(),
             call_expr,
             Some(&["Array"]),
             Some(&["from", "fromAsync"]),

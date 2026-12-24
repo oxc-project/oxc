@@ -55,7 +55,7 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>, options: ValidDescribe
         && arg_len == 1
         && let Some(member_expr) = call_expr.callee.as_member_expression()
     {
-        let Some(property_name) = member_expr.static_property_name() else {
+        let Some(property_name) = member_expr.static_property_name_in(ctx.row_context()) else {
             return;
         };
         if property_name == "todo" {

@@ -1,4 +1,4 @@
-use oxc_allocator::{Allocator, ArenaBox, ArenaStringBuilder, ArenaVec, FromIn, GetAllocator};
+use oxc_allocator::{Allocator, ArenaRow, ArenaStringBuilder, ArenaVec, FromIn, GetAllocator};
 use oxc_data_structures::buffered_vec::BufferedVec;
 use oxc_diagnostics::Result;
 use oxc_str::Str;
@@ -32,8 +32,8 @@ pub struct PatternParser<'a> {
 // until we know that the class atom is not an endpoint.
 enum ClassAtom<'a> {
     Character(ast::Character),
-    CharacterClassEscape(ArenaBox<'a, ast::CharacterClassEscape>),
-    UnicodePropertyEscape(ArenaBox<'a, ast::UnicodePropertyEscape<'a>>),
+    CharacterClassEscape(ArenaRow<'a, ast::CharacterClassEscape>),
+    UnicodePropertyEscape(ArenaRow<'a, ast::UnicodePropertyEscape<'a>>),
 }
 
 impl<'a> ClassAtom<'a> {
@@ -43,7 +43,7 @@ impl<'a> ClassAtom<'a> {
     ) -> ast::CharacterClassContents<'a> {
         match self {
             Self::Character(character) => {
-                ast::CharacterClassContents::Character(ArenaBox::new_in(character, allocator))
+                ast::CharacterClassContents::Character(ArenaRow::new_in(character, allocator))
             }
             Self::CharacterClassEscape(escape) => {
                 ast::CharacterClassContents::CharacterClassEscape(escape)
@@ -220,7 +220,7 @@ impl<'a> PatternParser<'a> {
             let Some(((min, max), greedy)) = self.consume_quantifier()? else {
                 return Ok(Some(character));
             };
-            return Ok(Some(ast::Term::Quantifier(ArenaBox::new_in(
+            return Ok(Some(ast::Term::Quantifier(ArenaRow::new_in(
                 ast::Quantifier {
                     span: self.span_factory.create(span_start, self.reader.offset()),
                     greedy,
@@ -243,7 +243,7 @@ impl<'a> PatternParser<'a> {
             let span_start = self.reader.offset();
             return match (self.parse_atom()?, self.consume_quantifier()?) {
                 (Some(atom), Some(((min, max), greedy))) => {
-                    Ok(Some(ast::Term::Quantifier(ArenaBox::new_in(
+                    Ok(Some(ast::Term::Quantifier(ArenaRow::new_in(
                         ast::Quantifier {
                             span: self.span_factory.create(span_start, self.reader.offset()),
                             greedy,
@@ -278,7 +278,7 @@ impl<'a> PatternParser<'a> {
                 )
                 && let Some(((min, max), greedy)) = self.consume_quantifier()?
             {
-                return Ok(Some(ast::Term::Quantifier(ArenaBox::new_in(
+                return Ok(Some(ast::Term::Quantifier(ArenaRow::new_in(
                     ast::Quantifier {
                         span: self.span_factory.create(span_start, self.reader.offset()),
                         greedy,
@@ -295,7 +295,7 @@ impl<'a> PatternParser<'a> {
 
         match (self.parse_extended_atom()?, self.consume_quantifier()?) {
             (Some(extended_atom), Some(((min, max), greedy))) => {
-                Ok(Some(ast::Term::Quantifier(ArenaBox::new_in(
+                Ok(Some(ast::Term::Quantifier(ArenaRow::new_in(
                     ast::Quantifier {
                         span: self.span_factory.create(span_start, self.reader.offset()),
                         min,
@@ -357,7 +357,7 @@ impl<'a> PatternParser<'a> {
         };
 
         if let Some(kind) = kind {
-            return Ok(Some(ast::Term::BoundaryAssertion(ArenaBox::new_in(
+            return Ok(Some(ast::Term::BoundaryAssertion(ArenaRow::new_in(
                 ast::BoundaryAssertion {
                     span: self.span_factory.create(span_start, self.reader.offset()),
                     kind,
@@ -388,7 +388,7 @@ impl<'a> PatternParser<'a> {
                 ));
             }
 
-            return Ok(Some(ast::Term::LookAroundAssertion(ArenaBox::new_in(
+            return Ok(Some(ast::Term::LookAroundAssertion(ArenaRow::new_in(
                 ast::LookAroundAssertion {
                     span: self.span_factory.create(span_start, self.reader.offset()),
                     kind,
@@ -419,9 +419,10 @@ impl<'a> PatternParser<'a> {
 
         // .
         if self.reader.eat('.') {
-            return Ok(Some(ast::Term::Dot(ast::Dot {
-                span: self.span_factory.create(span_start, self.reader.offset()),
-            })));
+            return Ok(Some(ast::Term::Dot(ArenaRow::new_in(
+                ast::Dot { span: self.span_factory.create(span_start, self.reader.offset()) },
+                self,
+            ))));
         }
 
         // \ AtomEscape[?UnicodeMode, ?NamedCaptureGroups]
@@ -435,20 +436,20 @@ impl<'a> PatternParser<'a> {
 
         // CharacterClass[?UnicodeMode, ?UnicodeSetsMode]
         if let Some(character_class) = self.parse_character_class()? {
-            return Ok(Some(ast::Term::CharacterClass(ArenaBox::new_in(character_class, self))));
+            return Ok(Some(ast::Term::CharacterClass(ArenaRow::new_in(character_class, self))));
         }
 
         // ( GroupSpecifier[?UnicodeMode][opt] Disjunction[?UnicodeMode, ?UnicodeSetsMode, ?NamedCaptureGroups] )
         // ( Disjunction[?UnicodeMode, ?UnicodeSetsMode, ?NamedCaptureGroups] )
         if let Some(capturing_group) = self.parse_capturing_group()? {
-            return Ok(Some(ast::Term::CapturingGroup(ArenaBox::new_in(capturing_group, self))));
+            return Ok(Some(ast::Term::CapturingGroup(ArenaRow::new_in(capturing_group, self))));
         }
 
         // (?: Disjunction[?UnicodeMode, ?UnicodeSetsMode, ?NamedCaptureGroups] )
         // (? RegularExpressionModifiers : Disjunction[~UnicodeMode, ~UnicodeSetsMode, ?NamedCaptureGroups] )
         // (? RegularExpressionModifiers - RegularExpressionModifiers : Disjunction[~UnicodeMode, ~UnicodeSetsMode, ?NamedCaptureGroups] )
         if let Some(ignore_group) = self.parse_ignore_group()? {
-            return Ok(Some(ast::Term::IgnoreGroup(ArenaBox::new_in(ignore_group, self))));
+            return Ok(Some(ast::Term::IgnoreGroup(ArenaRow::new_in(ignore_group, self))));
         }
 
         Ok(None)
@@ -463,7 +464,7 @@ impl<'a> PatternParser<'a> {
         let kind = Self::escape_kind_to_character_kind(self.reader.peek_escape_kind());
         self.reader.advance();
 
-        Some(ast::Term::Character(ArenaBox::new_in(
+        Some(ast::Term::Character(ArenaRow::new_in(
             ast::Character {
                 span: self.span_factory.create(span_start, self.reader.offset()),
                 kind,
@@ -490,9 +491,10 @@ impl<'a> PatternParser<'a> {
 
         // .
         if self.reader.eat('.') {
-            return Ok(Some(ast::Term::Dot(ast::Dot {
-                span: self.span_factory.create(span_start, self.reader.offset()),
-            })));
+            return Ok(Some(ast::Term::Dot(ArenaRow::new_in(
+                ast::Dot { span: self.span_factory.create(span_start, self.reader.offset()) },
+                self,
+            ))));
         }
 
         if self.reader.eat('\\') {
@@ -503,7 +505,7 @@ impl<'a> PatternParser<'a> {
 
             // \ [lookahead = c]
             if self.reader.peek().as_ref().is_some_and(|&cp| cp == 'c' as u32) {
-                return Ok(Some(ast::Term::Character(ArenaBox::new_in(
+                return Ok(Some(ast::Term::Character(ArenaRow::new_in(
                     ast::Character {
                         span: self.span_factory.create(span_start, self.reader.offset()),
                         kind: ast::CharacterKind::Symbol,
@@ -520,20 +522,20 @@ impl<'a> PatternParser<'a> {
 
         // CharacterClass[~UnicodeMode, ~UnicodeSetsMode]
         if let Some(character_class) = self.parse_character_class()? {
-            return Ok(Some(ast::Term::CharacterClass(ArenaBox::new_in(character_class, self))));
+            return Ok(Some(ast::Term::CharacterClass(ArenaRow::new_in(character_class, self))));
         }
 
         // ( GroupSpecifier[?UnicodeMode][opt] Disjunction[?UnicodeMode, ?UnicodeSetsMode, ?NamedCaptureGroups] )
         // ( Disjunction[?UnicodeMode, ?UnicodeSetsMode, ?NamedCaptureGroups] )
         if let Some(capturing_group) = self.parse_capturing_group()? {
-            return Ok(Some(ast::Term::CapturingGroup(ArenaBox::new_in(capturing_group, self))));
+            return Ok(Some(ast::Term::CapturingGroup(ArenaRow::new_in(capturing_group, self))));
         }
 
         // (?: Disjunction[?UnicodeMode, ?UnicodeSetsMode, ?NamedCaptureGroups] )
         // (? RegularExpressionModifiers : Disjunction[~UnicodeMode, ~UnicodeSetsMode, ?NamedCaptureGroups] )
         // (? RegularExpressionModifiers - RegularExpressionModifiers : Disjunction[~UnicodeMode, ~UnicodeSetsMode, ?NamedCaptureGroups] )
         if let Some(ignore_group) = self.parse_ignore_group()? {
-            return Ok(Some(ast::Term::IgnoreGroup(ArenaBox::new_in(ignore_group, self))));
+            return Ok(Some(ast::Term::IgnoreGroup(ArenaRow::new_in(ignore_group, self))));
         }
 
         // InvalidBracedQuantifier
@@ -550,7 +552,7 @@ impl<'a> PatternParser<'a> {
         // ExtendedPatternCharacter
         let escape_kind = self.reader.peek_escape_kind();
         if let Some(cp) = self.consume_extended_pattern_character() {
-            return Ok(Some(ast::Term::Character(ArenaBox::new_in(
+            return Ok(Some(ast::Term::Character(ArenaRow::new_in(
                 ast::Character {
                     span: self.span_factory.create(span_start, self.reader.offset()),
                     kind: Self::escape_kind_to_character_kind(escape_kind),
@@ -588,7 +590,7 @@ impl<'a> PatternParser<'a> {
                 }
 
                 let index = u32::try_from(index).expect("validated capture index must fit in u32");
-                return Ok(Some(ast::Term::IndexedReference(ArenaBox::new_in(
+                return Ok(Some(ast::Term::IndexedReference(ArenaRow::new_in(
                     ast::IndexedReference {
                         span: self.span_factory.create(span_start, self.reader.offset()),
                         index,
@@ -599,7 +601,7 @@ impl<'a> PatternParser<'a> {
 
             if index <= u64::from(self.state.num_of_capturing_groups) {
                 let index = u32::try_from(index).expect("validated capture index must fit in u32");
-                return Ok(Some(ast::Term::IndexedReference(ArenaBox::new_in(
+                return Ok(Some(ast::Term::IndexedReference(ArenaRow::new_in(
                     ast::IndexedReference {
                         span: self.span_factory.create(span_start, self.reader.offset()),
                         index,
@@ -613,7 +615,7 @@ impl<'a> PatternParser<'a> {
 
         // CharacterClassEscape: \d, \p{...}
         if let Some(character_class_escape) = self.parse_character_class_escape(span_start) {
-            return Ok(Some(ast::Term::CharacterClassEscape(ArenaBox::new_in(
+            return Ok(Some(ast::Term::CharacterClassEscape(ArenaRow::new_in(
                 character_class_escape,
                 self,
             ))));
@@ -621,7 +623,7 @@ impl<'a> PatternParser<'a> {
         if let Some(unicode_property_escape) =
             self.parse_character_class_escape_unicode(span_start)?
         {
-            return Ok(Some(ast::Term::UnicodePropertyEscape(ArenaBox::new_in(
+            return Ok(Some(ast::Term::UnicodePropertyEscape(ArenaRow::new_in(
                 unicode_property_escape,
                 self,
             ))));
@@ -629,7 +631,7 @@ impl<'a> PatternParser<'a> {
 
         // CharacterEscape: \n, \cM, \0, etc...
         if let Some(character_escape) = self.parse_character_escape(span_start)? {
-            return Ok(Some(ast::Term::Character(ArenaBox::new_in(character_escape, self))));
+            return Ok(Some(ast::Term::Character(ArenaRow::new_in(character_escape, self))));
         }
 
         // k GroupName: \k<name> means named reference
@@ -647,7 +649,7 @@ impl<'a> PatternParser<'a> {
                     ));
                 }
 
-                return Ok(Some(ast::Term::NamedReference(ArenaBox::new_in(
+                return Ok(Some(ast::Term::NamedReference(ArenaRow::new_in(
                     ast::NamedReference {
                         span: self.span_factory.create(span_start, self.reader.offset()),
                         name,
@@ -965,7 +967,7 @@ impl<'a> PatternParser<'a> {
                 // => ClassAtom[?UnicodeMode] ClassAtom[?UnicodeMode]
                 // => ClassAtom[?UnicodeMode] -
                 body.push(class_atom.into_class_contents(self));
-                body.push(ast::CharacterClassContents::Character(ArenaBox::new_in(
+                body.push(ast::CharacterClassContents::Character(ArenaRow::new_in(
                     ast::Character {
                         span: dash_span,
                         kind: ast::CharacterKind::Symbol,
@@ -996,7 +998,7 @@ impl<'a> PatternParser<'a> {
                     ));
                 }
 
-                body.push(ast::CharacterClassContents::CharacterClassRange(ArenaBox::new_in(
+                body.push(ast::CharacterClassContents::CharacterClassRange(ArenaRow::new_in(
                     ast::CharacterClassRange {
                         span: from.span.merge(to.span),
                         min: *from,
@@ -1020,7 +1022,7 @@ impl<'a> PatternParser<'a> {
             }
 
             body.push(class_atom.into_class_contents(self));
-            body.push(ast::CharacterClassContents::Character(ArenaBox::new_in(
+            body.push(ast::CharacterClassContents::Character(ArenaRow::new_in(
                 ast::Character {
                     span: dash_span,
                     kind: ast::CharacterKind::Symbol,
@@ -1163,7 +1165,7 @@ impl<'a> PatternParser<'a> {
 
         // CharacterClassEscape[?UnicodeMode]
         if let Some(character_class_escape) = self.parse_character_class_escape(span_start) {
-            return Ok(Some(ClassAtom::CharacterClassEscape(ArenaBox::new_in(
+            return Ok(Some(ClassAtom::CharacterClassEscape(ArenaRow::new_in(
                 character_class_escape,
                 self,
             ))));
@@ -1171,7 +1173,7 @@ impl<'a> PatternParser<'a> {
         if let Some(unicode_property_escape) =
             self.parse_character_class_escape_unicode(span_start)?
         {
-            return Ok(Some(ClassAtom::UnicodePropertyEscape(ArenaBox::new_in(
+            return Ok(Some(ClassAtom::UnicodePropertyEscape(ArenaRow::new_in(
                 unicode_property_escape,
                 self,
             ))));
@@ -1336,7 +1338,7 @@ impl<'a> PatternParser<'a> {
 
         if let Some(class_set_character) = self.parse_class_set_character()? {
             if !self.reader.eat('-') {
-                return Ok(Some(ast::CharacterClassContents::Character(ArenaBox::new_in(
+                return Ok(Some(ast::CharacterClassContents::Character(ArenaRow::new_in(
                     class_set_character,
                     self,
                 ))));
@@ -1353,7 +1355,7 @@ impl<'a> PatternParser<'a> {
                 }
 
                 return Ok(Some(ast::CharacterClassContents::CharacterClassRange(
-                    ArenaBox::new_in(
+                    ArenaRow::new_in(
                         ast::CharacterClassRange {
                             span: class_set_character.span.merge(class_set_character_to.span),
                             min: class_set_character,
@@ -1391,7 +1393,7 @@ impl<'a> PatternParser<'a> {
 
             if self.reader.eat('}') {
                 return Ok(Some(ast::CharacterClassContents::ClassStringDisjunction(
-                    ArenaBox::new_in(
+                    ArenaRow::new_in(
                         ast::ClassStringDisjunction {
                             span: self.span_factory.create(span_start, self.reader.offset()),
                             strings,
@@ -1409,7 +1411,7 @@ impl<'a> PatternParser<'a> {
         }
 
         if let Some(class_set_character) = self.parse_class_set_character()? {
-            return Ok(Some(ast::CharacterClassContents::Character(ArenaBox::new_in(
+            return Ok(Some(ast::CharacterClassContents::Character(ArenaRow::new_in(
                 class_set_character,
                 self,
             ))));
@@ -1445,7 +1447,7 @@ impl<'a> PatternParser<'a> {
                 }
 
                 return Ok(Some(ast::CharacterClassContents::NestedCharacterClass(
-                    ArenaBox::new_in(
+                    ArenaRow::new_in(
                         ast::CharacterClass {
                             span: self.span_factory.create(span_start, self.reader.offset()),
                             negative,
@@ -1470,14 +1472,14 @@ impl<'a> PatternParser<'a> {
         if self.reader.eat('\\') {
             if let Some(character_class_escape) = self.parse_character_class_escape(span_start) {
                 return Ok(Some(ast::CharacterClassContents::CharacterClassEscape(
-                    ArenaBox::new_in(character_class_escape, self),
+                    ArenaRow::new_in(character_class_escape, self),
                 )));
             }
             if let Some(unicode_property_escape) =
                 self.parse_character_class_escape_unicode(span_start)?
             {
                 return Ok(Some(ast::CharacterClassContents::UnicodePropertyEscape(
-                    ArenaBox::new_in(unicode_property_escape, self),
+                    ArenaRow::new_in(unicode_property_escape, self),
                 )));
             }
 

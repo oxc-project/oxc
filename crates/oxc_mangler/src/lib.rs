@@ -69,26 +69,6 @@ type Slot = u32;
 /// `u32::MAX - 1` and real slot values can never reach `Slot::MAX`.
 const SLOT_UNASSIGNED: Slot = Slot::MAX;
 
-/// Enum to handle both owned and borrowed allocators. This is not `Cow` because that type
-/// requires `ToOwned`/`Clone`, which is not implemented for `Allocator`. Although this does
-/// incur some pointer indirection on each reference to the allocator, it allows the API to be
-/// more ergonomic by either accepting an existing allocator, or allowing an internal one to
-/// be created and used temporarily automatically.
-enum TempAllocator<'t> {
-    Owned(Allocator),
-    Borrowed(&'t Allocator),
-}
-
-impl TempAllocator<'_> {
-    /// Get a reference to the allocator, regardless of whether it's owned or borrowed
-    fn as_ref(&self) -> &Allocator {
-        match self {
-            TempAllocator::Owned(allocator) => allocator,
-            TempAllocator::Borrowed(allocator) => allocator,
-        }
-    }
-}
-
 pub struct ManglerReturn {
     pub scoping: Scoping,
     /// A vector where each element corresponds to a class in declaration order.
@@ -223,6 +203,7 @@ pub struct ManglerReturn {
 /// - slot 1: `top_level_b`, `foo_a`, `bar_a`
 /// - slot 2: `foo`
 /// - slot 3: `bar`
+#[derive(Default)]
 pub struct Mangler<'t> {
     options: MangleOptions,
     /// Statistics from a prior semantic build of the same program, used to
@@ -231,17 +212,7 @@ pub struct Mangler<'t> {
     /// An allocator meant to be used for temporary allocations during mangling.
     /// It can be cleared after mangling is done, to free up memory for subsequent
     /// files or other operations.
-    temp_allocator: TempAllocator<'t>,
-}
-
-impl Default for Mangler<'_> {
-    fn default() -> Self {
-        Self {
-            options: MangleOptions::default(),
-            stats: None,
-            temp_allocator: TempAllocator::Owned(Allocator::default()),
-        }
-    }
+    temp_allocator: Option<&'t Allocator>,
 }
 
 impl<'t> Mangler<'t> {
@@ -301,7 +272,7 @@ impl<'t> Mangler<'t> {
         Self {
             options: MangleOptions::default(),
             stats: None,
-            temp_allocator: TempAllocator::Borrowed(temp_allocator),
+            temp_allocator: Some(temp_allocator),
         }
     }
 
@@ -403,7 +374,13 @@ impl<'t> Mangler<'t> {
         let class_private_mappings =
             Self::collect_private_members_from_semantic(semantic, &generate_name);
         let (scoping, ast_nodes) = semantic.scoping_mut_and_nodes();
-        let allocator = self.temp_allocator.as_ref();
+        let local;
+        let allocator = if let Some(allocator) = self.temp_allocator {
+            allocator
+        } else {
+            local = Allocator::default();
+            &local
+        };
 
         // ── Phase 1: collect constraints — names we must not reuse or shadow. ──
         let constraints =

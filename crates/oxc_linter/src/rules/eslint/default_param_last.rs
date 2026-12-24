@@ -79,9 +79,11 @@ impl Rule for DefaultParamLast {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::Function(function) if is_function_decl_or_expr(function) => {
-                check_params(&function.params.items, ctx);
+                check_params(&ctx.row_context().read(&function.params).items, ctx);
             }
-            AstKind::ArrowFunctionExpression(function) => check_params(&function.params.items, ctx),
+            AstKind::ArrowFunctionExpression(function) => {
+                check_params(&ctx.row_context().read(&function.params).items, ctx);
+            }
             _ => {}
         }
     }

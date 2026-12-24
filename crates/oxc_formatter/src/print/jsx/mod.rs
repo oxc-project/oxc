@@ -378,7 +378,7 @@ fn write_jsx_spread<'a>(
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXText<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         // As the host wrote it where it masks its syntax
-        let Some(pieces) = crate::print::host_markup::printed_pieces(self.span, f) else {
+        let Some(pieces) = crate::print::host_markup::printed_pieces(*self.span, f) else {
             write!(f, text(self.value().as_str()));
             return;
         };

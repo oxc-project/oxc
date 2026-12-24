@@ -8,7 +8,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    ast_util::{could_be_asi_hazard, is_method_call, is_new_expression},
+    ast_util::{could_be_asi_hazard, is_method_call_in, is_new_expression},
     context::LintContext,
     rule::Rule,
 };
@@ -72,11 +72,20 @@ impl Rule for PreferResponseStaticJson {
             return;
         };
 
-        let Expression::CallExpression(call_expr) = argument_expr.get_inner_expression() else {
+        let Expression::CallExpression(call_expr) =
+            argument_expr.get_inner_expression_in(ctx.row_context())
+        else {
             return;
         };
 
-        if !is_method_call(call_expr, Some(&["JSON"]), Some(&["stringify"]), Some(1), Some(1)) {
+        if !is_method_call_in(
+            ctx.row_context(),
+            call_expr,
+            Some(&["JSON"]),
+            Some(&["stringify"]),
+            Some(1),
+            Some(1),
+        ) {
             return;
         }
 
@@ -90,7 +99,7 @@ impl Rule for PreferResponseStaticJson {
                 let fixer = fixer.for_multifix();
                 let mut fix = fixer.new_fix_with_capacity(7);
 
-                let inner_callee = new_expr.callee.get_inner_expression();
+                let inner_callee = new_expr.callee.get_inner_expression_in(ctx.row_context());
 
                 fix.push(fixer.insert_text_after(inner_callee, ".json"));
 

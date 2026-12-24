@@ -122,6 +122,13 @@ impl<T> GetAddress for Box<'_, T> {
     }
 }
 
+impl<T> GetAddress for crate::ArenaRow<'_, T> {
+    #[inline]
+    fn address(&self) -> Address {
+        Address(self.resolve().addr().get())
+    }
+}
+
 impl GetAddress for Address {
     /// Address of an `Address` is itself.
     #[inline(always)] // Because it's a no-op

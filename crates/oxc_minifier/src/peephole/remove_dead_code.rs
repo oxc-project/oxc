@@ -24,7 +24,7 @@ impl<'a> PeepholeOptimizations {
     /// `{ block } -> block`
     pub fn try_optimize_block(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::BlockStatement(s) = stmt else { return };
-        match s.body.len() {
+        match ctx.rows.read(s).body.len() {
             0 => {
                 let parent = ctx.parent();
                 if parent.is_while_statement()
@@ -41,7 +41,7 @@ impl<'a> PeepholeOptimizations {
                 }
             }
             1 => {
-                let first = &s.body[0];
+                let first = &ctx.rows.read(s).body[0];
                 if matches!(first, Statement::VariableDeclaration(decl) if !decl.kind.is_var())
                     || matches!(first, Statement::ClassDeclaration(_))
                     || matches!(first, Statement::FunctionDeclaration(_))
@@ -74,17 +74,21 @@ impl<'a> PeepholeOptimizations {
     #[expect(clippy::float_cmp)]
     pub fn try_fold_if(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::IfStatement(if_stmt) = stmt else { return };
-        if if_stmt.alternate.as_ref().is_some_and(Self::is_statement_empty) {
+        if ctx.rows.read(if_stmt).alternate.as_ref().is_some_and(Self::is_statement_empty) {
             if_stmt.alternate = None;
             ctx.notice_change();
         }
 
-        if if_stmt.alternate.is_none() && Self::is_statement_empty(&if_stmt.consequent) {
+        if ctx.rows.read(if_stmt).alternate.is_none()
+            && Self::is_statement_empty(&ctx.rows.read(if_stmt).consequent)
+        {
             Self::fold_empty_if(stmt, ctx);
             return;
         }
 
-        let Some(boolean) = if_stmt.test.evaluate_value_to_boolean(ctx) else { return };
+        let Some(boolean) = ctx.rows.read(if_stmt).test.evaluate_value_to_boolean(ctx) else {
+            return;
+        };
         let test_has_side_effects = if_stmt.test.may_have_side_effects(ctx);
         let value = f64::from(boolean);
         if !test_has_side_effects
@@ -204,9 +208,14 @@ impl<'a> PeepholeOptimizations {
             for_stmt.update = None;
         }
 
-        let test_boolean =
-            for_stmt.test.as_ref().and_then(|test| test.evaluate_value_to_boolean(ctx));
-        if for_stmt.test.as_ref().is_some_and(|test| test.may_have_side_effects(ctx)) {
+        let test_boolean = ctx
+            .rows
+            .read(for_stmt)
+            .test
+            .as_ref()
+            .and_then(|test| test.evaluate_value_to_boolean(ctx));
+        if ctx.rows.read(for_stmt).test.as_ref().is_some_and(|test| test.may_have_side_effects(ctx))
+        {
             return;
         }
         match test_boolean {
@@ -363,7 +372,7 @@ impl<'a> PeepholeOptimizations {
             // 2. default exists and is non-removable and last: check only cases before that default.
             // 3. default exists, is non-removable, and is not last: skip this optimization (`end = 0`).
             // 4. no default case: check the full switch and allow a trailing unlabeled `break`.
-            let default_pos = switch_stmt.cases.iter().rposition(SwitchCase::is_default_case);
+            let default_pos = switch_stmt.cases.iter().rposition(|case| case.is_default_case());
             let (end, allow_break) = if let Some(default_pos) = default_pos {
                 if Self::is_switch_case_removable(&switch_stmt.cases[default_pos], true) {
                     (case_count, true)
@@ -435,7 +444,7 @@ impl<'a> PeepholeOptimizations {
 
     pub fn try_fold_try(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::TryStatement(s) = stmt else { return };
-        if s.block.body.is_empty()
+        if ctx.rows.read(&s.block).body.is_empty()
             && let Some(handler) = &mut s.handler
         {
             let body = &handler.body.body;
@@ -457,7 +466,13 @@ impl<'a> PeepholeOptimizations {
             }
         }
 
-        if s.finalizer.as_ref().is_some_and(|finalizer| finalizer.body.is_empty()) {
+        if ctx
+            .rows
+            .read(s)
+            .finalizer
+            .as_ref()
+            .is_some_and(|finalizer| ctx.rows.read(finalizer).body.is_empty())
+        {
             if s.handler.is_none() {
                 // Keep the original block so lexical declarations retain their scope.
                 ctx.replace_statement_with(stmt, |stmt, _ctx| {
@@ -470,7 +485,7 @@ impl<'a> PeepholeOptimizations {
             ctx.notice_change();
         }
 
-        if s.block.body.is_empty()
+        if ctx.rows.read(&s.block).body.is_empty()
             && s.handler.as_ref().is_none_or(|handler| handler.body.body.is_empty())
         {
             let new_stmt = if let Some(finalizer) = s.finalizer.take() {
@@ -485,7 +500,7 @@ impl<'a> PeepholeOptimizations {
     /// Try folding conditional expression (?:) if the condition results of the condition is known.
     pub fn try_fold_conditional_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::ConditionalExpression(e) = expr else { return };
-        let Some(v) = e.test.evaluate_value_to_boolean(ctx) else { return };
+        let Some(v) = ctx.rows.read(e).test.evaluate_value_to_boolean(ctx) else { return };
 
         ctx.drop_expression(if v { &e.alternate } else { &e.consequent });
         ctx.replace_expression_with(expr, |e, ctx| {
@@ -508,7 +523,9 @@ impl<'a> PeepholeOptimizations {
 
     pub fn remove_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::SequenceExpression(e) = expr else { return };
-        let should_keep_as_sequence_expr = e
+        let should_keep_as_sequence_expr = ctx
+            .rows
+            .read(e)
             .expressions
             .last()
             .is_some_and(|last_expr| Self::should_keep_indirect_access(last_expr, ctx));
@@ -518,7 +535,7 @@ impl<'a> PeepholeOptimizations {
         {
             return;
         }
-        let old_len = e.expressions.len();
+        let old_len = ctx.rows.read(e).expressions.len();
         let mut i = 0;
         e.expressions.retain_mut(|e| {
             i += 1;
@@ -545,7 +562,7 @@ impl<'a> PeepholeOptimizations {
                 true
             }
         });
-        if e.expressions.len() == 1 {
+        if ctx.rows.read(e).expressions.len() == 1 {
             let new_expr = e.expressions.pop().unwrap();
             ctx.replace_expression(expr, new_expr);
         }
@@ -554,20 +571,24 @@ impl<'a> PeepholeOptimizations {
     pub fn keep_track_of_pure_functions(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         match stmt {
             Statement::FunctionDeclaration(f) => {
-                if let Some(body) = &f.body {
+                if let Some(body) = &ctx.rows.read(f).body {
                     Self::try_save_pure_function(
-                        f.id.as_ref(),
-                        &f.params,
-                        f.r#async,
-                        f.generator,
-                        body.statements.iter().any(|stmt| stmt.may_have_side_effects(ctx)),
+                        ctx.rows.read(f).id.as_ref(),
+                        &ctx.rows.read(f).params,
+                        ctx.rows.read(f).r#async,
+                        ctx.rows.read(f).generator,
+                        ctx.rows
+                            .read(body)
+                            .statements
+                            .iter()
+                            .any(|stmt| stmt.may_have_side_effects(ctx)),
                         body.is_empty(),
                         ctx,
                     );
                 }
             }
             Statement::VariableDeclaration(decl) => {
-                for d in &decl.declarations {
+                for d in &ctx.rows.read(decl).declarations {
                     if let BindingPattern::BindingIdentifier(id) = &d.id {
                         let init = match &d.init {
                             // The value of `(0, () => {})` is still the function. Other items
@@ -642,13 +663,14 @@ impl<'a> PeepholeOptimizations {
         f: &Function<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> FunctionSummary {
-        if f.r#async || f.generator || !Self::is_pure_function_params(&f.params, ctx) {
+        if f.r#async || f.generator || !Self::is_pure_function_params(ctx.rows.read(&f.params), ctx)
+        {
             return FunctionSummary::Unknown;
         }
         let Some(body) = &f.body else {
             return FunctionSummary::Unknown;
         };
-        if body.statements.iter().any(|stmt| stmt.may_have_side_effects(ctx)) {
+        if ctx.rows.read(body).statements.iter().any(|stmt| stmt.may_have_side_effects(ctx)) {
             return FunctionSummary::Unknown;
         }
         if body.is_empty() {
@@ -708,14 +730,15 @@ impl<'a> PeepholeOptimizations {
 
     pub fn remove_dead_code_call_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(e) = expr else { return };
-        let returns_undefined = match &e.callee {
+        let returns_undefined = match &ctx.rows.read(e).callee {
             Expression::Identifier(ident) => {
                 ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_some_and(
                     |symbol_id| ctx.state.symbols.function_summary(symbol_id).returns_undefined(),
                 )
             }
             Expression::FunctionExpression(f) if !ctx.is_tree_shake_only() => {
-                Self::classify_function_expression_summary(f, ctx).returns_undefined()
+                Self::classify_function_expression_summary(ctx.rows.read(f), ctx)
+                    .returns_undefined()
             }
             _ => false,
         };

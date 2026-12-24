@@ -57,7 +57,7 @@ impl Rule for PreferCodePoint {
         let (span, property_name) = member_expr.static_property_info();
         let (current, replacement) = match property_name.as_str() {
             Some("fromCharCode") => {
-                if !member_expr.object.is_specific_id("String") {
+                if !member_expr.object.is_specific_id_in("String", ctx.row_context()) {
                     return;
                 }
                 ("fromCharCode", "fromCodePoint")
@@ -69,7 +69,7 @@ impl Rule for PreferCodePoint {
                 if call_expr.optional
                     || call_expr.callee.as_member_expression().and_then(|callee| {
                         callee
-                            .static_property_info()
+                            .static_property_info_in(ctx.row_context())
                             .and_then(|(_, property_name)| property_name.as_str())
                     }) != Some("charCodeAt")
                 {

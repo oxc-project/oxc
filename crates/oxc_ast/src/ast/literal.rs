@@ -7,7 +7,7 @@
 use std::{cell::Cell, hash::Hash};
 
 use bitflags::bitflags;
-use oxc_allocator::{Box, CloneIn, Dummy, ReplaceWith, TakeIn, UnstableAddress};
+use oxc_allocator::{ArenaRow, CloneIn, Dummy, ReplaceWith, TakeIn, UnstableAddress};
 use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
 use oxc_regular_expression::ast::Pattern;
@@ -178,7 +178,7 @@ pub struct RegExpPattern<'a> {
     /// Parsed regexp pattern
     #[content_eq(skip)]
     #[estree(skip)]
-    pub pattern: Option<Box<'a, Pattern<'a>>>,
+    pub pattern: Option<ArenaRow<'a, Pattern<'a>>>,
 }
 
 /// The list of valid regular expression flags.

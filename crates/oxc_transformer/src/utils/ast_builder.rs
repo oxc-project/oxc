@@ -1,6 +1,6 @@
 use std::iter;
 
-use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith, TakeIn};
+use oxc_allocator::{ArenaRow, ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_semantic::{ReferenceFlags, ScopeFlags, ScopeId, SymbolFlags};
 use oxc_span::{GetSpan, SPAN, Span};
@@ -260,7 +260,7 @@ pub fn create_class_constructor<'a, 'c>(
 //  `constructor(params) { statements }`
 pub fn create_class_constructor_with_params<'a>(
     stmts: ArenaVec<'a, Statement<'a>>,
-    params: ArenaBox<'a, FormalParameters<'a>>,
+    params: ArenaRow<'a, FormalParameters<'a>>,
     scope_id: ScopeId,
     ctx: &TraverseCtx<'a>,
 ) -> ClassElement<'a> {
@@ -286,8 +286,8 @@ pub fn create_class_method<'a>(
     decorators: ArenaVec<'a, Decorator<'a>>,
     key: PropertyKey<'a>,
     kind: MethodDefinitionKind,
-    params: ArenaBox<'a, FormalParameters<'a>>,
-    return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+    params: ArenaRow<'a, FormalParameters<'a>>,
+    return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     stmts: ArenaVec<'a, Statement<'a>>,
     is_static: bool,
     scope_id: ScopeId,
@@ -313,13 +313,13 @@ fn create_method_definition<'a>(
     decorators: ArenaVec<'a, Decorator<'a>>,
     key: PropertyKey<'a>,
     kind: MethodDefinitionKind,
-    params: ArenaBox<'a, FormalParameters<'a>>,
-    return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+    params: ArenaRow<'a, FormalParameters<'a>>,
+    return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     stmts: ArenaVec<'a, Statement<'a>>,
     is_static: bool,
     scope_id: ScopeId,
     ctx: &TraverseCtx<'a>,
-) -> ArenaBox<'a, MethodDefinition<'a>> {
+) -> ArenaRow<'a, MethodDefinition<'a>> {
     MethodDefinition::boxed(
         span,
         MethodDefinitionType::MethodDefinition,
@@ -368,9 +368,9 @@ pub fn create_accessor_method<'a>(
     storage_name: Str<'a>,
     object_binding: Option<&BoundIdentifier<'a>>,
     class_scope_id: ScopeId,
-    return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
+    return_type: Option<ArenaRow<'a, TSTypeAnnotation<'a>>>,
     ctx: &mut TraverseCtx<'a>,
-) -> ArenaBox<'a, MethodDefinition<'a>> {
+) -> ArenaRow<'a, MethodDefinition<'a>> {
     let is_getter = kind == MethodDefinitionKind::Get;
     let scope_flags = ScopeFlags::Function
         | ScopeFlags::StrictMode
@@ -449,7 +449,7 @@ pub fn create_export_default_class_reference<'a>(
 ) -> Statement<'a> {
     let export_default_class_reference = ModuleDeclaration::new_export_default_declaration(
         SPAN,
-        ExportDefaultDeclarationKind::Identifier(ArenaBox::new_in(
+        ExportDefaultDeclarationKind::Identifier(ArenaRow::new_in(
             class_binding.create_read_reference(ctx),
             ctx,
         )),

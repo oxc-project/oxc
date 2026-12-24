@@ -1,6 +1,6 @@
 //! [JSX](https://facebook.github.io/jsx)
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, Dummy};
+use oxc_allocator::{Allocator, ArenaRow, ArenaVec, Dummy};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
 use oxc_str::Str;
@@ -13,7 +13,7 @@ use crate::{
 /// Represents either a closing JSX element or fragment.
 enum JSXClosing<'a> {
     /// [`JSXClosingElement`]
-    Element(ArenaBox<'a, JSXClosingElement<'a>>),
+    Element(ArenaRow<'a, JSXClosingElement<'a>>),
     /// [`JSXClosingFragment`]
     Fragment(JSXClosingFragment),
 }
@@ -143,7 +143,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         in_jsx_child: bool,
-    ) -> ArenaBox<'a, JSXFragment<'a>> {
+    ) -> ArenaRow<'a, JSXFragment<'a>> {
         debug_assert!(self.at(Kind::RAngle));
         self.advance_for_jsx_child();
         let opening_fragment = JSXOpeningFragment::new(self.end_span(start), self);
@@ -172,7 +172,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         in_jsx_child: bool,
-    ) -> ArenaBox<'a, JSXElement<'a>> {
+    ) -> ArenaRow<'a, JSXElement<'a>> {
         let name = self.parse_jsx_element_name();
         self.parse_jsx_element_rest(start, name, in_jsx_child)
     }
@@ -183,7 +183,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         name: JSXElementName<'a>,
         in_jsx_child: bool,
-    ) -> ArenaBox<'a, JSXElement<'a>> {
+    ) -> ArenaRow<'a, JSXElement<'a>> {
         let (opening_element, self_closing) =
             self.parse_jsx_opening_element(start, name, in_jsx_child);
         let (children, closing_element) = if self_closing {
@@ -225,7 +225,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         name: JSXElementName<'a>,
         in_jsx_child: bool,
     ) -> (
-        ArenaBox<'a, JSXOpeningElement<'a>>,
+        ArenaRow<'a, JSXOpeningElement<'a>>,
         bool, // `true` if self-closing
     ) {
         // <Component<TsType> for tsx
@@ -318,7 +318,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         object_span: Span,
         object_name: &'a str,
-    ) -> ArenaBox<'a, JSXMemberExpression<'a>> {
+    ) -> ArenaRow<'a, JSXMemberExpression<'a>> {
         let mut object = if object_name == "this" {
             JSXMemberExpressionObject::new_this_expression(object_span, self)
         } else {
@@ -458,7 +458,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         in_jsx_child: bool,
-    ) -> ArenaBox<'a, JSXExpressionContainer<'a>> {
+    ) -> ArenaRow<'a, JSXExpressionContainer<'a>> {
         let expr = if self.at(Kind::RCurly) {
             if in_jsx_child {
                 self.advance_for_jsx_child();
@@ -499,7 +499,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// `JSXChildExpression` :
     ///   { ... `AssignmentExpression` }
-    fn parse_jsx_spread_child(&mut self, start: u32) -> ArenaBox<'a, JSXSpreadChild<'a>> {
+    fn parse_jsx_spread_child(&mut self, start: u32) -> ArenaRow<'a, JSXSpreadChild<'a>> {
         let expr = self.context_add(Context::In, Self::parse_expr);
         self.expect_jsx_child(Kind::RCurly);
         JSXSpreadChild::boxed(self.end_span(start), expr, self)
@@ -525,7 +525,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// `JSXAttribute` :
     ///   `JSXAttributeName` `JSXAttributeInitializer_opt`
-    fn parse_jsx_attribute(&mut self) -> ArenaBox<'a, JSXAttribute<'a>> {
+    fn parse_jsx_attribute(&mut self) -> ArenaRow<'a, JSXAttribute<'a>> {
         let start = self.cur_start();
         let name = self.parse_jsx_attribute_name();
         let value = if self.at(Kind::Eq) {
@@ -539,7 +539,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// `JSXSpreadAttribute` :
     ///   { ... `AssignmentExpression` }
-    fn parse_jsx_spread_attribute(&mut self) -> ArenaBox<'a, JSXSpreadAttribute<'a>> {
+    fn parse_jsx_spread_attribute(&mut self) -> ArenaRow<'a, JSXSpreadAttribute<'a>> {
         let start = self.cur_start();
         self.bump_any(); // bump `{`
         self.expect(Kind::Dot3);
@@ -636,7 +636,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         (span, name, contains_dash)
     }
 
-    fn parse_jsx_text(&mut self) -> ArenaBox<'a, JSXText<'a>> {
+    fn parse_jsx_text(&mut self) -> ArenaRow<'a, JSXText<'a>> {
         let span = self.cur_token().span();
         // `JSXText` has no escapes, so its value is its source text.
         let raw = Str::from(self.cur_src());

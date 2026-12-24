@@ -6,6 +6,7 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
+use oxc_syntax::node::GetNodeId;
 use oxc_syntax::operator::{BinaryOperator, UnaryOperator};
 
 use crate::{AstNode, context::LintContext, rule::Rule};
@@ -64,7 +65,7 @@ impl Rule for PreferTypeError {
             return;
         };
 
-        if !new_expr.callee.is_specific_id("Error") {
+        if !ctx.row_context().read(new_expr).callee.is_specific_id_in("Error", ctx.row_context()) {
             return;
         }
 
@@ -80,7 +81,9 @@ impl Rule for PreferTypeError {
             return;
         };
 
-        if if_stmt.consequent.node_id() == branch_id && is_type_checking_expr(&if_stmt.test) {
+        if if_stmt.consequent.node_id_in(ctx.row_context()) == branch_id
+            && is_type_checking_expr(&if_stmt.test)
+        {
             ctx.diagnostic_with_fix(
                 prefer_type_error_diagnostic(new_expr.callee.span()),
                 |fixer| fixer.replace(new_expr.callee.span(), "TypeError"),

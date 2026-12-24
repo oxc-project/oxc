@@ -60,13 +60,13 @@ impl Rule for NoInvalidRemoveEventListener {
             return;
         }
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
         let remove_event_listener_ident_span = match member_expr {
             MemberExpression::StaticMemberExpression(v) => {
-                if v.property.name != "removeEventListener" {
+                if ctx.row_context().read(v).property.name != "removeEventListener" {
                     return;
                 }
                 v.property.span
@@ -99,7 +99,7 @@ impl Rule for NoInvalidRemoveEventListener {
             }
             Argument::CallExpression(call_expr) => {
                 let Some(MemberExpression::StaticMemberExpression(member)) =
-                    call_expr.callee.get_member_expr()
+                    call_expr.callee.get_member_expr_in(ctx.row_context())
                 else {
                     return;
                 };

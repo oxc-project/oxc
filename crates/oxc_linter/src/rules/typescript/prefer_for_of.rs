@@ -117,13 +117,17 @@ impl Rule for PreferForOf {
             return;
         };
 
-        if for_stmt_init.declarations.len() != 1 || for_stmt_init.kind.is_const() {
+        if ctx.row_context().read(for_stmt_init).declarations.len() != 1
+            || ctx.row_context().read(for_stmt_init).kind.is_const()
+        {
             return;
         }
 
-        let decl = &for_stmt_init.declarations[0];
+        let decl = &ctx.row_context().read(for_stmt_init).declarations[0];
         let (var_name, var_symbol_id) = match &decl.id {
-            BindingPattern::BindingIdentifier(id) => (&id.name, id.symbol_id()),
+            BindingPattern::BindingIdentifier(id) => {
+                (&ctx.row_context().read(id).name, id.symbol_id())
+            }
             _ => return,
         };
 
@@ -144,7 +148,8 @@ impl Rule for PreferForOf {
         }
 
         let array_expr = {
-            let Some(mem_expr) = test_expr.right.as_member_expression() else {
+            let Some(mem_expr) = ctx.row_context().read(test_expr).right.as_member_expression()
+            else {
                 return;
             };
             if !matches!(mem_expr.static_property_name(), Some(prop_name) if prop_name == "length")
@@ -152,7 +157,7 @@ impl Rule for PreferForOf {
                 return;
             }
 
-            let array_expr = mem_expr.object();
+            let array_expr = mem_expr.object_in(ctx.row_context());
             if !matches!(array_expr, Expression::Identifier(_))
                 && !matches!(array_expr, match_member_expression!(Expression))
             {
@@ -170,8 +175,8 @@ impl Rule for PreferForOf {
         }
 
         let nodes = ctx.nodes();
-        let body_span = for_stmt.body.span();
-        let array_span = array_expr.span();
+        let body_span = for_stmt.body.span_in(ctx.row_context());
+        let array_span = array_expr.span_in(ctx.row_context());
 
         if ctx.semantic().symbol_references(var_symbol_id).any(|reference| {
             let ref_id = reference.node_id();

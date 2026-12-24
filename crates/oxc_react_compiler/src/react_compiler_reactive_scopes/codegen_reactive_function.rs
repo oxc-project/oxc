@@ -726,14 +726,14 @@ fn for_each_hir_terminal_operand(
 /// `Expression` in oxc.
 enum OxValue<'a> {
     Expression(oxc::Expression<'a>),
-    JsxText(oxc_allocator::Box<'a, oxc::JSXText<'a>>),
+    JsxText(oxc_allocator::ArenaRow<'a, oxc::JSXText<'a>>),
 }
 
 fn ox_apply_span_to_value(value: &mut OxValue<'_>, span: Option<Span>) {
     let Some(span) = span else { return };
     match value {
         OxValue::Expression(expr) => *expr.span_mut() = span,
-        OxValue::JsxText(text) => text.span = span,
+        OxValue::JsxText(text) => *text.span = span,
     }
 }
 
@@ -909,8 +909,8 @@ impl<'a, 'ir, 'env> OxcContext<'a, 'ir, 'env> {
 /// Intermediate oxc-shaped function: like the Babel `CodegenFunction`, but holding
 /// the arena-allocated oxc params/body so `codegen_function` can splice the memo cache.
 struct OxcCompiledFunction<'a> {
-    params: oxc_allocator::Box<'a, oxc::FormalParameters<'a>>,
-    body: oxc_allocator::Box<'a, oxc::FunctionBody<'a>>,
+    params: oxc_allocator::ArenaRow<'a, oxc::FormalParameters<'a>>,
+    body: oxc_allocator::ArenaRow<'a, oxc::FunctionBody<'a>>,
     generator: bool,
     is_async: bool,
     memo_slots_used: u32,
@@ -1123,10 +1123,10 @@ fn ox_codegen_reactive_function<'a: 'ir, 'ir>(
 fn ox_convert_parameters<'a>(
     cx: &mut OxcContext<'a, '_, '_>,
     params: &[ParamPattern],
-) -> Result<oxc_allocator::Box<'a, oxc::FormalParameters<'a>>, OxcDiagnostic> {
+) -> Result<oxc_allocator::ArenaRow<'a, oxc::FormalParameters<'a>>, OxcDiagnostic> {
     let mut items_vec: oxc_allocator::Vec<'a, oxc::FormalParameter<'a>> =
         oxc_allocator::ArenaVec::with_capacity_in(params.len(), &cx.ast);
-    let mut rest: Option<oxc_allocator::Box<'a, oxc::FormalParameterRest<'a>>> = None;
+    let mut rest: Option<oxc_allocator::ArenaRow<'a, oxc::FormalParameterRest<'a>>> = None;
     for param in params {
         match param {
             ParamPattern::Place(place) => {
@@ -1331,7 +1331,7 @@ fn ox_codegen_block_statement<'a: 'ir, 'ir>(
     cx: &mut OxcContext<'a, 'ir, '_>,
     block: &ReactiveBlock<'ir>,
     source_span: Option<Span>,
-) -> Result<oxc_allocator::Box<'a, oxc::BlockStatement<'a>>, OxcDiagnostic> {
+) -> Result<oxc_allocator::ArenaRow<'a, oxc::BlockStatement<'a>>, OxcDiagnostic> {
     let body = ox_codegen_block(cx, block)?;
     let span = source_span.unwrap_or_default();
     Ok(oxc_ast::ast::BlockStatement::boxed(span, body, &cx.ast))
@@ -1688,8 +1688,10 @@ fn ox_codegen_terminal<'a: 'ir, 'ir>(
         }
         ReactiveTerminal::Switch { test, cases, .. } => {
             let test_expr = ox_codegen_place_to_expression(cx, test)?;
-            let mut switch_cases: oxc_allocator::Vec<'a, oxc::SwitchCase<'a>> =
-                oxc_allocator::ArenaVec::new_in(&cx.ast);
+            let mut switch_cases: oxc_allocator::ArenaVec<
+                'a,
+                oxc_allocator::ArenaRow<'a, oxc::SwitchCase<'a>>,
+            > = oxc_allocator::ArenaVec::new_in(&cx.ast);
             for case in cases {
                 let case_test = case
                     .test
@@ -1713,7 +1715,7 @@ fn ox_codegen_terminal<'a: 'ir, 'ir>(
                     ),
                     None => oxc_allocator::ArenaVec::new_in(&cx.ast),
                 };
-                switch_cases.push(oxc_ast::ast::SwitchCase::new(
+                switch_cases.push(oxc_ast::ast::SwitchCase::boxed(
                     case.span.unwrap_or_default(),
                     case_test,
                     consequent,
@@ -2167,7 +2169,7 @@ fn ox_convert_value_to_expression<'a>(
     match value {
         OxValue::Expression(e) => e,
         OxValue::JsxText(text) => {
-            oxc_ast::ast::Expression::new_string_literal(text.span, text.value.as_str(), None, ast)
+            oxc_ast::ast::Expression::new_string_literal(*text.span, text.value.as_str(), None, ast)
         }
     }
 }
@@ -2210,10 +2212,9 @@ fn ox_codegen_instruction_nullable<'a: 'ir, 'ir>(
             }
             InstructionValue::TSEnumDeclaration { declaration, .. } => {
                 let declaration = ox_reemit_ts_enum_declaration(cx, declaration);
-                return Ok(Some(oxc::Statement::TSEnumDeclaration(oxc_allocator::Box::new_in(
-                    declaration,
-                    &cx.ast,
-                ))));
+                return Ok(Some(oxc::Statement::TSEnumDeclaration(
+                    oxc_allocator::ArenaRow::new_in(declaration, &cx.ast),
+                )));
             }
             InstructionValue::ObjectMethod { lowered_func, .. } => {
                 if instr.lvalue.is_none() {
@@ -2637,21 +2638,21 @@ fn ox_make_optional<'a>(
                 oxc::ChainElement::CallExpression(call) => {
                     let mut call = call.unbox();
                     call.optional = optional;
-                    oxc::ChainElement::CallExpression(oxc_allocator::ArenaBox::new_in(
+                    oxc::ChainElement::CallExpression(oxc_allocator::ArenaRow::new_in(
                         call, &cx.ast,
                     ))
                 }
                 oxc::ChainElement::ComputedMemberExpression(m) => {
                     let mut m = m.unbox();
                     m.optional = optional;
-                    oxc::ChainElement::ComputedMemberExpression(oxc_allocator::ArenaBox::new_in(
+                    oxc::ChainElement::ComputedMemberExpression(oxc_allocator::ArenaRow::new_in(
                         m, &cx.ast,
                     ))
                 }
                 oxc::ChainElement::StaticMemberExpression(m) => {
                     let mut m = m.unbox();
                     m.optional = optional;
-                    oxc::ChainElement::StaticMemberExpression(oxc_allocator::ArenaBox::new_in(
+                    oxc::ChainElement::StaticMemberExpression(oxc_allocator::ArenaRow::new_in(
                         m, &cx.ast,
                     ))
                 }
@@ -3001,7 +3002,7 @@ fn ox_codegen_base_instruction_value<'a: 'ir, 'ir>(
             }
             let template = ox_template_literal(cx, quasis, exprs, span);
             Ok(OxValue::Expression(oxc::Expression::TemplateLiteral(
-                oxc_allocator::ArenaBox::new_in(template, &cx.ast),
+                oxc_allocator::ArenaRow::new_in(template, &cx.ast),
             )))
         }
         InstructionValue::TypeCastExpression { value, cast, .. } => {
@@ -3075,7 +3076,7 @@ fn ox_codegen_base_instruction_value<'a: 'ir, 'ir>(
                 oxc_ast::ast::JSXClosingFragment::new(closing_span.unwrap_or(span), &cx.ast);
             let fragment =
                 oxc_ast::ast::JSXFragment::new(span, opening, child_nodes, closing, &cx.ast);
-            Ok(OxValue::Expression(oxc::Expression::JSXFragment(oxc_allocator::ArenaBox::new_in(
+            Ok(OxValue::Expression(oxc::Expression::JSXFragment(oxc_allocator::ArenaRow::new_in(
                 fragment, &cx.ast,
             ))))
         }
@@ -3143,15 +3144,17 @@ fn ox_template_literal<'a>(
     expressions: oxc_allocator::Vec<'a, oxc::Expression<'a>>,
     span: Span,
 ) -> oxc::TemplateLiteral<'a> {
-    let mut quasi_vec: oxc_allocator::Vec<'a, oxc::TemplateElement<'a>> =
-        oxc_allocator::ArenaVec::new_in(&cx.ast);
+    let mut quasi_vec: oxc_allocator::Vec<
+        'a,
+        oxc_allocator::ArenaRow<'a, oxc::TemplateElement<'a>>,
+    > = oxc_allocator::ArenaVec::new_in(&cx.ast);
     let len = quasis.len();
     for (i, q) in quasis.iter().enumerate() {
         let value = oxc::TemplateElementValue {
             raw: ox_str(&cx.ast, &q.raw).into(),
             cooked: q.cooked.map(|c| c.clone_in(cx.ast.allocator())),
         };
-        quasi_vec.push(oxc_ast::ast::TemplateElement::new(q.span, value, i == len - 1, &cx.ast));
+        quasi_vec.push(oxc_ast::ast::TemplateElement::boxed(q.span, value, i == len - 1, &cx.ast));
     }
     oxc_ast::ast::TemplateLiteral::new(span, quasi_vec, expressions, &cx.ast)
 }
@@ -3304,7 +3307,7 @@ fn ox_codegen_array_pattern<'a>(
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
     let mut elements: oxc_allocator::Vec<'a, oxc::ArrayPatternElement<'a>> =
         oxc_allocator::ArenaVec::new_in(&cx.ast);
-    let mut rest: Option<oxc_allocator::Box<'a, oxc::BindingRestElement<'a>>> = None;
+    let mut rest: Option<oxc_allocator::ArenaRow<'a, oxc::BindingRestElement<'a>>> = None;
     for item in &pattern.items {
         match item {
             crate::react_compiler_hir::ArrayPatternElement::Place(place) => {
@@ -3348,7 +3351,7 @@ fn ox_codegen_object_pattern<'a>(
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
     let mut properties: oxc_allocator::Vec<'a, oxc::BindingProperty<'a>> =
         oxc_allocator::ArenaVec::new_in(&cx.ast);
-    let mut rest: Option<oxc_allocator::Box<'a, oxc::BindingRestElement<'a>>> = None;
+    let mut rest: Option<oxc_allocator::ArenaRow<'a, oxc::BindingRestElement<'a>>> = None;
     for prop in &pattern.properties {
         match prop {
             ObjectPropertyOrSpread::Property(obj_prop) => {
@@ -3623,8 +3626,8 @@ fn ox_binding_property_to_assignment_property<'a>(
 /// Convert a binding rest element (`...x`) into an assignment-target rest.
 fn ox_binding_rest_to_assignment_rest<'a>(
     cx: &OxcContext<'a, '_, '_>,
-    rest: Option<oxc_allocator::Box<'a, oxc::BindingRestElement<'a>>>,
-) -> Result<Option<oxc_allocator::Box<'a, oxc::AssignmentTargetRest<'a>>>, OxcDiagnostic> {
+    rest: Option<oxc_allocator::ArenaRow<'a, oxc::BindingRestElement<'a>>>,
+) -> Result<Option<oxc_allocator::ArenaRow<'a, oxc::AssignmentTargetRest<'a>>>, OxcDiagnostic> {
     match rest {
         Some(rest) => {
             let rest = rest.unbox();
@@ -3738,7 +3741,7 @@ fn ox_codegen_function_expression<'a: 'ir, 'ir>(
                 Some(fn_result.body),
                 &cx.ast,
             );
-            oxc::Expression::FunctionExpression(oxc_allocator::ArenaBox::new_in(func, &cx.ast))
+            oxc::Expression::FunctionExpression(oxc_allocator::ArenaRow::new_in(func, &cx.ast))
         }
     };
 
@@ -3903,7 +3906,7 @@ fn ox_maybe_outline_closure_expr<'a: 'ir, 'ir>(
 
 fn ox_build_arrow<'a>(
     cx: &OxcContext<'a, '_, '_>,
-    params: oxc_allocator::Box<'a, oxc::FormalParameters<'a>>,
+    params: oxc_allocator::ArenaRow<'a, oxc::FormalParameters<'a>>,
     body: oxc::ArrowFunctionBody<'a>,
     is_async: bool,
     span: Span,
@@ -3970,7 +3973,7 @@ fn ox_codegen_object_expression<'a: 'ir, 'ir>(
                             &cx.ast,
                         );
                         props.push(oxc::ObjectPropertyKind::ObjectProperty(
-                            oxc_allocator::ArenaBox::new_in(p, &cx.ast),
+                            oxc_allocator::ArenaRow::new_in(p, &cx.ast),
                         ));
                     }
                     ObjectPropertyType::Method => {
@@ -4085,7 +4088,7 @@ fn ox_codegen_object_expression<'a: 'ir, 'ir>(
                     &cx.ast,
                 );
                 props.push(oxc::ObjectPropertyKind::SpreadProperty(
-                    oxc_allocator::ArenaBox::new_in(spread_el, &cx.ast),
+                    oxc_allocator::ArenaRow::new_in(spread_el, &cx.ast),
                 ));
             }
         }
@@ -4276,7 +4279,7 @@ fn ox_codegen_jsx_element<'a>(
     let value = ox_codegen_place(cx, place)?;
     match value {
         OxValue::JsxText(text) => {
-            let span = text.span;
+            let span = *text.span;
             let raw = text.value.as_str();
             if raw.contains(JSX_TEXT_CHILD_REQUIRES_EXPR_CONTAINER_PATTERN) {
                 let lit =
@@ -4330,7 +4333,7 @@ fn ox_codegen_jsx_fbt_child_element<'a>(
     let value = ox_codegen_place(cx, place)?;
     match value {
         OxValue::JsxText(text) => {
-            let span = text.span;
+            let span = *text.span;
             let value = match ox_encode_jsx_text(text.value.as_str()) {
                 Cow::Borrowed(_) => text.value,
                 Cow::Owned(encoded) => ox_str(&cx.ast, &encoded).into(),
@@ -4539,7 +4542,7 @@ fn ox_create_call_expression<'a>(
     );
     oxc_ast::ast::Expression::new_call_expression(
         SPAN,
-        oxc::Expression::FunctionExpression(oxc_allocator::ArenaBox::new_in(iife, ast)),
+        oxc::Expression::FunctionExpression(oxc_allocator::ArenaRow::new_in(iife, ast)),
         None,
         [],
         false,

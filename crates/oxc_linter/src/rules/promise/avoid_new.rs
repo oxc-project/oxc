@@ -59,7 +59,9 @@ impl Rule for AvoidNew {
             return;
         };
 
-        if ident.name == "Promise" && ctx.is_reference_to_global_variable(ident) {
+        if ctx.row_context().read(ident).name == "Promise"
+            && ctx.is_reference_to_global_variable(ident)
+        {
             ctx.diagnostic(avoid_new_promise_diagnostic(expr.span));
         }
     }

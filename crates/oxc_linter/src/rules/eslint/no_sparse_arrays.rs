@@ -82,7 +82,7 @@ impl Rule for NoSparseArrays {
                     );
                 } else {
                     let span = if (array_expr.span.end - array_expr.span.start) < 50 {
-                        LabeledSpan::at(array_expr.span, "the array here")
+                        LabeledSpan::at(*array_expr.span, "the array here")
                     } else {
                         LabeledSpan::at(
                             array_expr.span.start..array_expr.span.start,

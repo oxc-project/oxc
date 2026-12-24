@@ -68,11 +68,11 @@ impl Rule for RequirePostMessageTargetOrigin {
         {
             return;
         }
-        let member_expr = match call_expr.callee.get_member_expr() {
+        let member_expr = match call_expr.callee.get_member_expr_in(ctx.row_context()) {
             // ignore "foo[postMessage](message)" and optional members with non-identifier objects
             Some(expr)
                 if !expr.is_computed()
-                    && (!expr.optional()
+                    && (!expr.optional_in(ctx.row_context())
                         || matches!(
                             expr.object().without_parentheses(),
                             Expression::Identifier(_)
@@ -82,15 +82,18 @@ impl Rule for RequirePostMessageTargetOrigin {
             }
             _ => return,
         };
-        if member_expr.static_property_name().is_some_and(|name| name == "postMessage") {
-            if is_message_port_expression(member_expr.object()) {
+        if member_expr
+            .static_property_name_in(ctx.row_context())
+            .is_some_and(|name| name == "postMessage")
+        {
+            if is_message_port_expression(member_expr.object_in(ctx.row_context())) {
                 return;
             }
             let span = call_expr.arguments[0].span();
             ctx.diagnostic_with_suggestion(
                 require_post_message_target_origin_diagnostic(Span::new(span.end, span.end)),
                 |fixer| {
-                    let text = match member_expr.object() {
+                    let text = match member_expr.object_in(ctx.row_context()) {
                         Expression::Identifier(ident) => {
                             format!(", {}.location.origin", ident.name.as_str())
                         }

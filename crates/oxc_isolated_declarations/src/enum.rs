@@ -49,7 +49,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 prev_members.insert(member_name, value.clone());
             }
 
-            let new_member = TSEnumMember::new(
+            let new_member = TSEnumMember::boxed(
                 member.span,
                 member.id.clone_in_with_semantic_ids(self.allocator()),
                 value.map(|v| match v {

@@ -84,7 +84,7 @@ impl Rule for NoThrowLiteral {
 
         let expr = &stmt.argument;
 
-        match expr.get_inner_expression() {
+        match expr.get_inner_expression_in(ctx.row_context()) {
             Expression::StringLiteral(_) | Expression::TemplateLiteral(_) => {
                 let span = expr.span();
                 ctx.diagnostic_with_suggestion(no_throw_literal_diagnostic(span, false), |fixer| {

@@ -43,6 +43,7 @@ impl CommentAttacher {
         range: Range<usize>,
         source_text: &str,
         allow_paren_before_comma: bool,
+        rows: oxc_allocator::RowContext<'a>,
         visit: impl FnOnce(&mut Walker<'_, 'a>),
     ) -> u32 {
         let mut pending = BufferedVec::<&mut Vec<u32>, INLINE_PENDING>::new(&mut self.pending);
@@ -56,8 +57,14 @@ impl CommentAttacher {
             return 0;
         }
         let assigned = pending.len() as u32;
-        let mut walker =
-            Walker::new(comments, pending, &mut self.frames, source_text, allow_paren_before_comma);
+        let mut walker = Walker::new(
+            rows,
+            comments,
+            pending,
+            &mut self.frames,
+            source_text,
+            allow_paren_before_comma,
+        );
         visit(&mut walker);
         walker.finish();
         assigned
@@ -83,6 +90,7 @@ struct Frame {
 }
 
 pub struct Walker<'w, 'a> {
+    rows: oxc_allocator::RowContext<'a>,
     pending_this_param: Option<&'a TSThisParameter<'a>>,
     comments: &'w mut [Comment],
     pending: &'w [u32],
@@ -96,9 +104,10 @@ pub struct Walker<'w, 'a> {
     depth: u32,
 }
 
-impl<'w> Walker<'w, '_> {
+impl<'w, 'a> Walker<'w, 'a> {
     #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32 offsets")]
     fn new(
+        rows: oxc_allocator::RowContext<'a>,
         comments: &'w mut [Comment],
         pending: &'w [u32],
         frames_overflow: &'w mut Vec<Frame>,
@@ -118,6 +127,7 @@ impl<'w> Walker<'w, '_> {
             preceding_end: 0,
         };
         Self {
+            rows,
             comments,
             pending,
             frame: root,
@@ -534,9 +544,9 @@ macro_rules! prune {
 }
 
 macro_rules! prune_list {
-    ($($visit:ident, $visit_item:ident, $ty:ident;)*) => {
+    ($($visit:ident, $visit_item:ident, $ty:ty;)*) => {
         $(
-            fn $visit(&mut self, items: &ArenaVec<'a, $ty<'a>>) {
+            fn $visit(&mut self, items: &ArenaVec<'a, $ty>) {
                 for item in items {
                     if self.frame_exhausted() {
                         break;
@@ -549,6 +559,9 @@ macro_rules! prune_list {
 }
 
 impl<'a> Visit<'a> for Walker<'_, 'a> {
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
     fn enter_node(&mut self, kind: AstKind<'a>) {
         self.depth += 1;
         if self.depth == self.frame.depth + 1 && self.frame.cursor < self.frame.end {
@@ -693,14 +706,14 @@ impl<'a> Visit<'a> for Walker<'_, 'a> {
     }
 
     prune_list! {
-        visit_statements, visit_statement, Statement;
-        visit_object_property_kinds, visit_object_property_kind, ObjectPropertyKind;
-        visit_array_expression_elements, visit_array_expression_element, ArrayExpressionElement;
-        visit_class_elements, visit_class_element, ClassElement;
-        visit_switch_cases, visit_switch_case, SwitchCase;
-        visit_expressions, visit_expression, Expression;
-        visit_variable_declarators, visit_variable_declarator, VariableDeclarator;
-        visit_jsx_children, visit_jsx_child, JSXChild;
+        visit_statements, visit_statement, Statement<'a>;
+        visit_object_property_kinds, visit_object_property_kind, ObjectPropertyKind<'a>;
+        visit_array_expression_elements, visit_array_expression_element, ArrayExpressionElement<'a>;
+        visit_class_elements, visit_class_element, ClassElement<'a>;
+        visit_switch_cases, visit_switch_case, oxc_allocator::ArenaRow<'a, SwitchCase<'a>>;
+        visit_expressions, visit_expression, Expression<'a>;
+        visit_variable_declarators, visit_variable_declarator, VariableDeclarator<'a>;
+        visit_jsx_children, visit_jsx_child, JSXChild<'a>;
     }
 
     prune! {

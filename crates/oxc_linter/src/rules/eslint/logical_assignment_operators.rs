@@ -218,7 +218,7 @@ fn check_assignment(assignment: &AssignmentExpression, ctx: &LintContext) {
         return;
     };
 
-    let leftmost_operand = get_leftmost_operand(logical);
+    let leftmost_operand = get_leftmost_operand(ctx.row_context().read(logical));
     if !is_same_assignment_reference(&assignment.left, leftmost_operand, ctx) {
         return;
     }
@@ -231,7 +231,9 @@ fn check_assignment(assignment: &AssignmentExpression, ctx: &LintContext) {
 }
 
 fn check_logical(logical: &LogicalExpression, ctx: &LintContext) {
-    let Expression::AssignmentExpression(assignment) = logical.right.get_inner_expression() else {
+    let Expression::AssignmentExpression(assignment) =
+        logical.right.get_inner_expression_in(ctx.row_context())
+    else {
         return;
     };
 
@@ -264,7 +266,7 @@ fn check_if_statement(if_statement: &IfStatement, ctx: &LintContext) {
         return;
     };
     let Expression::AssignmentExpression(assignment) =
-        expression_statement.expression.get_inner_expression()
+        expression_statement.expression.get_inner_expression_in(ctx.row_context())
     else {
         return;
     };
@@ -325,7 +327,7 @@ fn is_same_simple_assignment_reference(
     right: &Expression,
     ctx: &LintContext,
 ) -> bool {
-    let right = right.get_inner_expression();
+    let right = right.get_inner_expression_in(ctx.row_context());
 
     if let SimpleAssignmentTarget::AssignmentTargetIdentifier(left) = left {
         return matches!(right, Expression::Identifier(right) if left.name == right.name);
@@ -346,8 +348,8 @@ fn is_same_simple_assignment_reference(
 }
 
 fn is_same_expression_reference(left: &Expression, right: &Expression, ctx: &LintContext) -> bool {
-    let left = left.get_inner_expression();
-    let right = right.get_inner_expression();
+    let left = left.get_inner_expression_in(ctx.row_context());
+    let right = right.get_inner_expression_in(ctx.row_context());
 
     match (left, right) {
         (Expression::Identifier(left), Expression::Identifier(right)) => left.name == right.name,
@@ -369,11 +371,11 @@ struct Existence<'a> {
 }
 
 fn get_existence<'a>(expression: &'a Expression<'a>, ctx: &LintContext) -> Option<Existence<'a>> {
-    let expression = expression.get_inner_expression();
+    let expression = expression.get_inner_expression_in(ctx.row_context());
     let (is_negated, base) = if let Expression::UnaryExpression(unary) = expression
         && unary.operator.is_not()
     {
-        (true, unary.argument.get_inner_expression())
+        (true, unary.argument.get_inner_expression_in(ctx.row_context()))
     } else {
         (false, expression)
     };
@@ -390,7 +392,7 @@ fn get_existence<'a>(expression: &'a Expression<'a>, ctx: &LintContext) -> Optio
         && is_reference(&unary.argument)
     {
         return Some(Existence {
-            reference: unary.argument.get_inner_expression(),
+            reference: unary.argument.get_inner_expression_in(ctx.row_context()),
             operator: LogicalOperator::And,
         });
     }
@@ -401,7 +403,7 @@ fn get_existence<'a>(expression: &'a Expression<'a>, ctx: &LintContext) -> Optio
         && is_reference(reference)
     {
         return Some(Existence {
-            reference: reference.get_inner_expression(),
+            reference: reference.get_inner_expression_in(ctx.row_context()),
             operator: if is_negated { LogicalOperator::Or } else { LogicalOperator::And },
         });
     }
@@ -450,10 +452,14 @@ fn is_explicit_nullish_comparison<'a>(
         return None;
     }
 
-    let Expression::BinaryExpression(left) = logical.left.get_inner_expression() else {
+    let Expression::BinaryExpression(left) =
+        logical.left.get_inner_expression_in(ctx.row_context())
+    else {
         return None;
     };
-    let Expression::BinaryExpression(right) = logical.right.get_inner_expression() else {
+    let Expression::BinaryExpression(right) =
+        logical.right.get_inner_expression_in(ctx.row_context())
+    else {
         return None;
     };
     if left.operator != BinaryOperator::StrictEquality
@@ -485,8 +491,8 @@ fn nullish_comparison_parts<'a>(
     binary: &'a BinaryExpression<'a>,
     ctx: &LintContext,
 ) -> Option<(&'a Expression<'a>, &'a Expression<'a>)> {
-    let left = binary.left.get_inner_expression();
-    let right = binary.right.get_inner_expression();
+    let left = binary.left.get_inner_expression_in(ctx.row_context());
+    let right = binary.right.get_inner_expression_in(ctx.row_context());
 
     if is_reference(left) {
         Some((left, right)).filter(|(_, nullish)| is_nullish(nullish, ctx))
@@ -508,12 +514,12 @@ fn is_null_literal(expression: &Expression) -> bool {
 /// Check manually instead of `expr.is_undefined()` for cases like
 /// `const undefined = 0; if (a == undefined) a = b`
 fn is_undefined(expression: &Expression, ctx: &LintContext) -> bool {
-    match expression.get_inner_expression() {
+    match expression.get_inner_expression_in(ctx.row_context()) {
         Expression::Identifier(identifier) if identifier.is_undefined() => {
             ctx.is_reference_to_global_variable(identifier)
         }
         Expression::UnaryExpression(unary) if unary.operator.is_void() => {
-            unary.argument.get_inner_expression().is_number_0()
+            unary.argument.get_inner_expression_in(ctx.row_context()).is_number_0()
         }
         _ => false,
     }

@@ -8,7 +8,7 @@ use oxc_ast::{
     ast::{Expression, Program, Statement},
 };
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
-use oxc_syntax::node::NodeId;
+use oxc_syntax::node::{GetNodeId, NodeId};
 
 use crate::{Codegen, LegalComment, options::CommentOptions};
 
@@ -392,7 +392,7 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>) {
-        let id = stmt.node_id();
+        let id = stmt.node_id_in(self.rows);
         if let Some(bits) = self.comment_slots.get(id.index())
             && bits & (Slot::Leading.mask() | Slot::Dangling.mask()) == 0
         {
@@ -403,13 +403,13 @@ impl Codegen<'_> {
             | Statement::ExpressionStatement(_)
             | Statement::ReturnStatement(_)
             | Statement::ThrowStatement(_) => true,
-            Statement::SwitchStatement(s) => s.cases.is_empty(),
+            Statement::SwitchStatement(s) => self.rows.read(s).cases.is_empty(),
             Statement::ImportDeclaration(s) => {
-                s.specifiers.as_ref().is_some_and(|specs| specs.is_empty())
+                self.rows.read(s).specifiers.as_ref().is_some_and(|specs| specs.is_empty())
             }
-            Statement::ExportNamedDeclaration(s) => s.specifiers.is_empty(),
-            Statement::ExportFromDeclaration(s) => s.specifiers.is_empty(),
-            Statement::ExportAllDeclaration(s) => s.exported.is_some(),
+            Statement::ExportNamedDeclaration(s) => self.rows.read(s).specifiers.is_empty(),
+            Statement::ExportFromDeclaration(s) => self.rows.read(s).specifiers.is_empty(),
+            Statement::ExportAllDeclaration(s) => self.rows.read(s).exported.is_some(),
             _ => false,
         };
         self.print_statement_comment_groups(id, prints_dangling);
@@ -554,11 +554,11 @@ impl Codegen<'_> {
 
     pub(crate) fn has_expression_leading_comment(&self, mut expr: &Expression<'_>) -> bool {
         while !is_pife_function(expr) {
-            if self.has_leading_comments(expr.node_id()) {
+            if self.has_leading_comments(expr.node_id_in(self.rows)) {
                 return true;
             }
             let Expression::ParenthesizedExpression(paren) = expr else { break };
-            expr = &paren.expression;
+            expr = &self.rows.read(paren).expression;
         }
         false
     }
@@ -578,7 +578,7 @@ impl Codegen<'_> {
     pub(crate) fn print_expression_comments(&mut self, expression: &Expression<'_>, space: bool) {
         if self.comments.is_empty()
             || (!matches!(expression, Expression::ParenthesizedExpression(_))
-                && !self.has_leading_comments(expression.node_id()))
+                && !self.has_leading_comments(expression.node_id_in(self.rows)))
         {
             if space {
                 self.print_soft_space();
@@ -596,7 +596,8 @@ impl Codegen<'_> {
         mut merged: CommentList,
     ) {
         while !is_pife_function(expression) {
-            if let Some(group) = self.take_comments(expression.node_id(), Slot::Leading) {
+            if let Some(group) = self.take_comments(expression.node_id_in(self.rows), Slot::Leading)
+            {
                 if merged.is_empty() {
                     merged = group;
                 } else {
@@ -604,7 +605,7 @@ impl Codegen<'_> {
                 }
             }
             let Expression::ParenthesizedExpression(paren) = expression else { break };
-            expression = &paren.expression;
+            expression = &self.rows.read(paren).expression;
         }
         if space
             && merged

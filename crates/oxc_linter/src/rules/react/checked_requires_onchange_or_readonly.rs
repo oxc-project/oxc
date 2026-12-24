@@ -98,7 +98,8 @@ impl Rule for CheckedRequiresOnchangeOrReadonly {
                         (None, None, true),
                         |(checked_span, default_checked_span, is_missing_property), attr| {
                             if let JSXAttributeItem::Attribute(jsx_attr) = attr {
-                                let name = get_jsx_attribute_name(&jsx_attr.name);
+                                let name =
+                                    get_jsx_attribute_name(&ctx.row_context().read(jsx_attr).name);
                                 (
                                     if name == "checked" {
                                         Some(jsx_attr.span)
@@ -135,7 +136,7 @@ impl Rule for CheckedRequiresOnchangeOrReadonly {
                 }
             }
             AstKind::CallExpression(call_expr) => {
-                if !is_create_element_call(call_expr) {
+                if !is_create_element_call(call_expr, ctx.row_context()) {
                     return;
                 }
 
@@ -156,8 +157,9 @@ impl Rule for CheckedRequiresOnchangeOrReadonly {
                     obj_expr.properties.iter().fold(
                         (None, None, true),
                         |(checked_span, default_checked_span, is_missing_property), prop| {
-                            if let Some(name) =
-                                prop.key().and_then(oxc_ast::ast::PropertyKey::static_name)
+                            if let Some(name) = prop
+                                .key_in(ctx.row_context())
+                                .and_then(oxc_ast::ast::PropertyKey::static_name)
                             {
                                 (
                                     if checked_span.is_none() && name == "checked" {

@@ -22,6 +22,26 @@ use crate::{
     utils::{get_function_nearest_jsdoc_node, is_regexp_callee},
 };
 
+/// Find the exact sibling in a parsed statement list. Siblings are in source
+/// order. Restrict comparisons to equal starts to preserve first-match behavior.
+pub fn statement_index(
+    statements: &[Statement<'_>],
+    span: Span,
+    rows: oxc_allocator::RowContext<'_>,
+) -> Option<usize> {
+    let first = statements.partition_point(|s| s.span_in(rows).start < span.start);
+    for (offset, stmt) in statements[first..].iter().enumerate() {
+        let candidate = stmt.span_in(rows);
+        if candidate.start != span.start {
+            break;
+        }
+        if candidate == span {
+            return Some(first + offset);
+        }
+    }
+    None
+}
+
 /// Get a variable declarator's declaration kind, or `None` if its parent is not a variable declaration.
 pub fn variable_declaration_kind(
     declarator: &VariableDeclarator<'_>,
@@ -405,6 +425,24 @@ pub fn is_method_call<'a>(
     min_arg_count: Option<usize>,
     max_arg_count: Option<usize>,
 ) -> bool {
+    is_method_call_in(
+        oxc_allocator::RowContext::default(),
+        call_expr,
+        objects,
+        methods,
+        min_arg_count,
+        max_arg_count,
+    )
+}
+
+pub fn is_method_call_in<'a>(
+    rows: oxc_allocator::RowContext<'_>,
+    call_expr: &CallExpression<'a>,
+    objects: Option<&[&'a str]>,
+    methods: Option<&[&'a str]>,
+    min_arg_count: Option<usize>,
+    max_arg_count: Option<usize>,
+) -> bool {
     if let Some(min_arg_count) = min_arg_count
         && call_expr.arguments.len() < min_arg_count
     {
@@ -417,15 +455,17 @@ pub fn is_method_call<'a>(
         return false;
     }
 
-    let Some(member_expr) = call_expr.callee.get_member_expr() else {
+    let Some(member_expr) = call_expr.callee.get_member_expr_in(rows) else {
         return false;
     };
 
+    let member_expr = member_expr.view_in(rows);
     if let Some(objects) = objects {
-        let Expression::Identifier(ident) = member_expr.object().get_inner_expression() else {
+        let Expression::Identifier(ident) = member_expr.object().get_inner_expression_in(rows)
+        else {
             return false;
         };
-        if !objects.contains(&ident.name.as_str()) {
+        if !objects.contains(&rows.read(ident).name.as_str()) {
             return false;
         }
     }

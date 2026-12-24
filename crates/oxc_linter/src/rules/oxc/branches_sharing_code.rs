@@ -105,7 +105,7 @@ impl Rule for BranchesSharingCode {
             && parent_if
                 .alternate
                 .as_ref()
-                .is_some_and(|alternate| alternate.span() == if_stmt.span)
+                .is_some_and(|alternate| alternate.span_in(ctx.row_context()) == if_stmt.span)
         {
             return;
         }
@@ -258,6 +258,11 @@ struct BranchLocalReferenceFinder<'c, 'a> {
 }
 
 impl<'a> Visit<'a> for BranchLocalReferenceFinder<'_, 'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
         if self.found {
             return;

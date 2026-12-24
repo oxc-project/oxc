@@ -107,11 +107,11 @@ impl LayoutCalculator<'_> {
                 }
                 &self.schema.option_def(type_id).layout
             }
-            TypeDef::Box(box_def) => {
-                if is_not_calculated(&box_def.layout) {
-                    self.schema.box_def_mut(type_id).layout = Self::calculate_box();
+            TypeDef::Row(row_def) => {
+                if is_not_calculated(&row_def.layout) {
+                    self.schema.row_def_mut(type_id).layout = Self::calculate_row();
                 }
-                &self.schema.box_def(type_id).layout
+                &self.schema.row_def(type_id).layout
             }
             TypeDef::Vec(vec_def) => {
                 if is_not_calculated(&vec_def.layout) {
@@ -266,7 +266,7 @@ impl LayoutCalculator<'_> {
     /// structs into as few bytes as possible.
     ///
     /// `#[repr(Rust)]` would move fields with niches (e.g. `Expression`) earlier than fields without
-    /// niches (e.g. `Option<Box<T>>`), but we don't do that. AST is generally visited in source order,
+    /// niches (e.g. `Option<ArenaRow<T>>`), but we don't do that. AST is generally visited in source order,
     /// so keeping fields in original order as much as possible is preferable for CPU caching.
     ///
     /// `span: Span` is always first to make `Expression::get_span` etc branchless, because the `span` field
@@ -279,7 +279,7 @@ impl LayoutCalculator<'_> {
     /// as `u64` fields that come before it on 64-bit systems, and will have same alignment as
     /// `u32`s that come after it on 32-bit systems. So it never results in padding on either platform.
     ///
-    /// Note: "usize" here also includes pointer-aligned types e.g. `Box`, `Vec`, `Str`, `&str`.
+    /// Note: "usize" here also includes pointer-aligned types e.g. `Vec`, `Str`, `&str`.
     /// "u64" includes other 8-byte aligned types e.g. `f64`, `Span`.
     fn calculate_struct(&mut self, type_id: TypeId) -> Layout {
         // Get layout of fields' types and calculate optimal field order
@@ -366,7 +366,7 @@ impl LayoutCalculator<'_> {
     /// All enums in AST are `#[repr(C, u8)]` (if has fields) or `#[repr(u8)]` if fieldless.
     ///
     /// `#[repr(C, u8)]` enums have alignment of highest-aligned variant.
-    /// Size is size of largest variant + alignment of highest-aligned variant.
+    /// The union payload is rounded up to its alignment before adding the tag.
     ///
     /// Fieldless `#[repr(u8)]` enums obey the same rules. Fieldless variants act as size 0, align 1.
     ///
@@ -383,8 +383,8 @@ impl LayoutCalculator<'_> {
         self.process_enum_variants(type_id, &mut state);
         let EnumState { min_discriminant, max_discriminant, mut layout_64, mut layout_32 } = state;
 
-        layout_64.size += layout_64.align;
-        layout_32.size += layout_32.align;
+        layout_64.size = layout_64.size.next_multiple_of(layout_64.align) + layout_64.align;
+        layout_32.size = layout_32.size.next_multiple_of(layout_32.align) + layout_32.align;
 
         // Any unused discriminant values at start of end of the range form a niche.
         // Note: The unused discriminants must be at start or end of range, *not* in the middle.
@@ -466,14 +466,14 @@ impl LayoutCalculator<'_> {
         layout
     }
 
-    /// Calculate layout for a `Box`.
+    /// Calculate layout for an `ArenaRow`.
     ///
-    /// All `Box`es have same layout, regardless of the inner type.
-    /// `Box`es are pointer-sized, with a single niche (like `NonNull`).
-    fn calculate_box() -> Layout {
+    /// All row handles have the same layout, regardless of the inner type.
+    /// A nonzero typed ID leaves zero available for optional children.
+    fn calculate_row() -> Layout {
         Layout {
-            layout_64: PlatformLayout::from_size_align_niche(8, 8, Niche::new_pointer(0, 8)),
-            layout_32: PlatformLayout::from_size_align_niche(4, 4, Niche::new_pointer(0, 4)),
+            layout_64: PlatformLayout::from_size_align_niche(4, 4, Niche::new(0, 4, 1, 0)),
+            layout_32: PlatformLayout::from_size_align_niche(4, 4, Niche::new(0, 4, 1, 0)),
         }
     }
 

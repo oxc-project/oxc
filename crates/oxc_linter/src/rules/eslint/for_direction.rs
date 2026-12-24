@@ -124,20 +124,24 @@ impl Rule for ForDirection {
         };
         let update_expr = update_expr.without_parentheses();
 
-        for (operand, counter_position) in
-            [(&test.left, CounterPosition::Left), (&test.right, CounterPosition::Right)]
-        {
+        for (operand, counter_position) in [
+            (&ctx.row_context().read(test).left, CounterPosition::Left),
+            (&ctx.row_context().read(test).right, CounterPosition::Right),
+        ] {
             let Expression::Identifier(counter) = operand.without_parentheses() else {
                 continue;
             };
 
-            let Some(expected_update_direction) =
-                get_expected_update_direction(test.operator, counter_position)
-            else {
+            let Some(expected_update_direction) = get_expected_update_direction(
+                ctx.row_context().read(test).operator,
+                counter_position,
+            ) else {
                 return;
             };
 
-            let Some(update_direction) = get_update_direction(update_expr, counter) else {
+            let Some(update_direction) =
+                get_update_direction(update_expr, ctx.row_context().read(counter))
+            else {
                 continue;
             };
 

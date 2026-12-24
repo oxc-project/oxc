@@ -169,6 +169,24 @@ impl<'new_alloc> CloneIn<'new_alloc> for NodeIdCounter<'_> {
 pub trait GetNodeId {
     /// Get the [`NodeId`] for an AST node.
     fn node_id(&self) -> NodeId;
+
+    /// Read semantic identity through a borrowed row directory.
+    #[inline]
+    fn node_id_in(&self, _rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        self.node_id()
+    }
+}
+
+impl<T: GetNodeId> GetNodeId for oxc_allocator::ArenaRow<'_, T> {
+    #[inline]
+    fn node_id(&self) -> NodeId {
+        (**self).node_id()
+    }
+
+    #[inline]
+    fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
+        rows.read(self).node_id_in(rows)
+    }
 }
 
 bitflags! {

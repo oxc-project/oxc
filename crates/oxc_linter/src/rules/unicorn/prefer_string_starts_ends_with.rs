@@ -85,7 +85,7 @@ impl Rule for PreferStringStartsEndsWith {
         if call_expr.optional
             || call_expr
                 .callee
-                .get_member_expr()
+                .get_member_expr_in(ctx.row_context())
                 .is_none_or(|callee| callee.span() != member_expr.span)
         {
             return;
@@ -141,7 +141,7 @@ fn can_replace(call_expr: &CallExpression) -> Option<Span> {
     let expr = arg.as_expression()?;
     match expr.without_parentheses() {
         Expression::StringLiteral(s) => Some(s.span),
-        Expression::TemplateLiteral(s) => Some(s.span),
+        Expression::TemplateLiteral(s) => Some(*s.span),
         Expression::Identifier(ident) => Some(ident.span),
         Expression::StaticMemberExpression(m) => Some(m.span),
         Expression::ComputedMemberExpression(m) => Some(m.span),

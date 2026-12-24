@@ -6,7 +6,7 @@ use std::ops::Not;
 
 use oxc_ast::ast::{BinaryExpression, Expression, LogicalExpression, ParenthesizedExpression};
 use oxc_syntax::{
-    node::NodeId,
+    node::{GetNodeId, NodeId},
     operator::{BinaryOperator, LogicalOperator},
     precedence::{GetPrecedence, Precedence},
 };
@@ -168,7 +168,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             // Keep a leading line comment inside the operand after stripping parentheses,
             // e.g. `return (// comment\nx) + y`.
             let (left, keep_left_parens) = if p.has_any_comments_in_slot(Slot::Leading)
-                && p.has_leading_comments(left.node_id())
+                && p.has_leading_comments(left.node_id_in(p.rows))
                 && !matches!(left, Expression::ParenthesizedExpression(_))
                 && !crate::comment::is_pife_function(left)
             {
@@ -182,8 +182,8 @@ impl<'a> BinaryExpressionVisitor<'a> {
             v.keep_left_parens = keep_left_parens;
             let left_ctx = v.operand_context(v.left_precedence);
             let left_binary = match left {
-                Expression::BinaryExpression(e) => Some(Binaryish::Binary(e)),
-                Expression::LogicalExpression(e) => Some(Binaryish::Logical(e)),
+                Expression::BinaryExpression(e) => Some(Binaryish::Binary(p.rows.read(e))),
+                Expression::LogicalExpression(e) => Some(Binaryish::Logical(p.rows.read(e))),
                 _ => None,
             };
 
@@ -293,9 +293,9 @@ impl<'a> BinaryExpressionVisitor<'a> {
         if self.keep_left_parens || p.has_any_comments_in_slot(Slot::Trailing) {
             let left = self.e.left_operand();
             if let Expression::ParenthesizedExpression(paren) = left {
-                close_commented_parens(p, paren, self.keep_left_parens);
+                close_commented_parens(p, p.rows.read(paren), self.keep_left_parens);
             }
-            p.print_inline_trailing_comments(left.node_id());
+            p.print_inline_trailing_comments(left.node_id_in(p.rows));
             if self.keep_left_parens && !matches!(left, Expression::ParenthesizedExpression(_)) {
                 p.print_ascii_byte(b')');
             }
@@ -316,7 +316,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
         } else if p.has_any_comments_in_slot(Slot::Leading) {
             p.print_leading_comments_before_expression(right);
         }
-        let wrap_right = p.has_trailing_comments(right.node_id());
+        let wrap_right = p.has_trailing_comments(right.node_id_in(p.rows));
         if wrap_right {
             p.print_ascii_byte(b'(');
         }
@@ -328,7 +328,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
         if let Expression::ParenthesizedExpression(paren) = right
             && (keep_right_parens || p.has_any_comments_in_slot(Slot::Trailing))
         {
-            close_commented_parens(p, paren, keep_right_parens);
+            close_commented_parens(p, p.rows.read(paren), keep_right_parens);
         }
         if wrap_right {
             p.print_inline_trailing_comments(right.node_id());
@@ -344,8 +344,8 @@ impl<'a> BinaryExpressionVisitor<'a> {
 
 fn has_inner_leading_comments(p: &Codegen, mut expr: &Expression<'_>) -> bool {
     while let Expression::ParenthesizedExpression(paren) = expr {
-        expr = &paren.expression;
-        if p.has_leading_comments(expr.node_id()) {
+        expr = &p.rows.read(paren).expression;
+        if p.has_leading_comments(expr.node_id_in(p.rows)) {
             return true;
         }
     }
@@ -390,8 +390,8 @@ fn prepare_parenthesized_operand<'a>(
         return (expr, false);
     }
     while let Expression::ParenthesizedExpression(paren) = expr {
-        expr = &paren.expression;
-        if keep_all || p.has_trailing_comments(expr.node_id()) {
+        expr = &p.rows.read(paren).expression;
+        if keep_all || p.has_trailing_comments(expr.node_id_in(p.rows)) {
             p.print_ascii_byte(b'(');
             *precedence = Precedence::Lowest;
             if keep_all {
@@ -405,9 +405,9 @@ fn prepare_parenthesized_operand<'a>(
 // Unwind only the parentheses, from the innermost comment out.
 fn close_commented_parens(p: &mut Codegen, paren: &ParenthesizedExpression<'_>, keep_all: bool) {
     if let Expression::ParenthesizedExpression(inner) = &paren.expression {
-        close_commented_parens(p, inner, keep_all);
+        close_commented_parens(p, p.rows.read(inner), keep_all);
     }
-    if let Some(comments) = p.take_comments(paren.expression.node_id(), Slot::Trailing) {
+    if let Some(comments) = p.take_comments(paren.expression.node_id_in(p.rows), Slot::Trailing) {
         p.print_after_token(&comments);
         p.print_ascii_byte(b')');
     } else if keep_all {

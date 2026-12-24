@@ -527,7 +527,7 @@ fn get_computed_member_name<'a>(
     match &expression {
         Expression::StringLiteral(lit) if !lit.value.is_empty() => Some((lit.value, lit.span)),
         Expression::TemplateLiteral(lit) => {
-            lit.single_quasi().filter(|value| !value.is_empty()).map(|value| (value, lit.span))
+            lit.single_quasi().filter(|value| !value.is_empty()).map(|value| (value, *lit.span))
         }
         Expression::RegExpLiteral(lit) => lit.raw.map(|raw| (JSStr::from(raw), lit.span)),
         _ => None,
@@ -587,15 +587,15 @@ where
 /// `Date.UTC`, where `Date` is the global built-in: `Date` itself, or `Date`
 /// read from the global object (`globalThis.Date`, `window.Date`, ...).
 fn is_global_date_utc(callee: &Expression, ctx: &LintContext) -> bool {
-    callee.get_member_expr().is_some_and(|member| {
+    callee.get_member_expr_in(ctx.row_context()).is_some_and(|member| {
         extract_name_from_expression(callee).is_some_and(|(name, _)| name == "UTC")
-            && is_global_built_in(member.object(), "Date", ctx)
+            && is_global_built_in(member.object_in(ctx.row_context()), "Date", ctx)
     })
 }
 
 fn is_global_built_in(expr: &Expression, name: &str, ctx: &LintContext) -> bool {
     let expr = expr.without_parentheses();
-    if let Some(member) = expr.get_member_expr() {
+    if let Some(member) = expr.get_member_expr_in(ctx.row_context()) {
         return extract_name_from_expression(expr).is_some_and(|(prop, _)| prop == name)
             && matches!(
                 member.object().without_parentheses(),

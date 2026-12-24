@@ -59,6 +59,11 @@ struct ThrowFinder<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for ThrowFinder<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_throw_statement(&mut self, throw_stmt: &ThrowStatement<'a>) {
         let (callee, type_arguments, args) = match &throw_stmt.argument {
             Expression::NewExpression(new_expr) => {
@@ -352,7 +357,7 @@ declare_oxc_lint!(
 impl PreserveCaughtError {
     fn check_try_statement<'a>(&self, try_stmt: &'a TryStatement<'a>, ctx: &LintContext<'a>) {
         if let Some(catch_clause) = &try_stmt.handler {
-            self.check_catch_clause(catch_clause, ctx);
+            self.check_catch_clause(ctx.row_context().read(catch_clause), ctx);
         }
     }
 

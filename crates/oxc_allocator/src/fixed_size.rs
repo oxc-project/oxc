@@ -46,6 +46,12 @@ pub use fixed_size_constants::{
 pub use crate::arena::fixed_size::MIN_CHUNK_START_OFFSET;
 
 impl Allocator {
+    /// Export this block's row lookup table for JS, returning its byte offset.
+    /// The table holds page metadata exclusively. No syntax data is copied.
+    pub fn row_table_offset(&self) -> u32 {
+        self.rows.export(self)
+    }
+
     /// Construct a static-sized [`Allocator`] backed by memory obtained directly from the system.
     ///
     /// The returned [`Allocator`] uses a single block of `BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`.
@@ -133,8 +139,10 @@ impl Allocator {
     /// * `ptr` must be equal to or before the chunk's `ChunkFooter`.
     /// * `ptr` must be aligned to the inner `Arena`'s `MIN_ALIGN`.
     /// * `ptr` must have permission for writes.
+    /// * No live row handles or views may remain in this arena.
     /// * No live references to data in the current chunk before `ptr` can exist.
     pub unsafe fn set_cursor_ptr(&self, ptr: NonNull<u8>) {
+        self.rows.clear();
         // SAFETY: Caller guarantees `Allocator` has at least 1 allocated chunk, and `ptr` is valid
         unsafe { self.arena().set_cursor_ptr(ptr) };
     }
@@ -230,6 +238,8 @@ pub struct RawTransferMetadata {
     /// Offset of the data within buffer.
     /// In `napi/parser`, it's offset of `RawTransferData`. In Oxlint, it's offset of `Program`.
     pub data_offset: u32,
+    /// Offset of the page directory for compact AST edges.
+    pub row_table_offset: u32,
     /// Offset of lexer `Token`s within buffer.
     pub tokens_offset: u32,
     /// Number of lexer `Token`s.

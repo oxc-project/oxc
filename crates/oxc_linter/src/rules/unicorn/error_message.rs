@@ -85,7 +85,7 @@ impl Rule for ErrorMessage {
             _ => return,
         };
 
-        if !BUILT_IN_ERRORS.contains(&callee.name.as_str()) {
+        if !BUILT_IN_ERRORS.contains(&ctx.row_context().read(callee).name.as_str()) {
             return;
         }
 
@@ -93,8 +93,8 @@ impl Rule for ErrorMessage {
             return;
         }
 
-        let constructor_name = &callee.name;
-        let message_argument_idx = match callee.name.as_str() {
+        let constructor_name = &ctx.row_context().read(callee).name;
+        let message_argument_idx = match ctx.row_context().read(callee).name.as_str() {
             "AggregateError" => 1,
             "SuppressedError" => 2,
             _ => 0,
@@ -116,13 +116,15 @@ impl Rule for ErrorMessage {
         };
 
         let diagnostic = match arg {
-            Argument::ArrayExpression(array_expr) => not_string(array_expr.span),
-            Argument::ObjectExpression(object_expr) => not_string(object_expr.span),
-            Argument::StringLiteral(lit) if lit.value.is_empty() => empty_message(lit.span),
+            Argument::ArrayExpression(array_expr) => not_string(*array_expr.span),
+            Argument::ObjectExpression(object_expr) => not_string(*object_expr.span),
+            Argument::StringLiteral(lit) if ctx.row_context().read(lit).value.is_empty() => {
+                empty_message(lit.span)
+            }
             Argument::TemplateLiteral(template_lit)
                 if template_lit.span.source_text(ctx.source_text()).len() == 2 =>
             {
-                empty_message(template_lit.span)
+                empty_message(*template_lit.span)
             }
             _ => return,
         };

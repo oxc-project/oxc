@@ -9,7 +9,7 @@
 
 use std::{mem, num::NonZeroU32};
 
-use oxc_allocator::{ArenaBox, ArenaVec, Dummy, GetAllocator};
+use oxc_allocator::{ArenaRow, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, SPAN, Span};
 use oxc_str::Ident;
@@ -36,7 +36,7 @@ pub enum CoverElement<'a> {
     /// Any other `AssignmentExpression`.
     Expression(Expression<'a>),
     /// `...a` in `async(…)`: an argument, or the rest parameter of an async arrow function.
-    Spread(ArenaBox<'a, SpreadElement<'a>>),
+    Spread(ArenaRow<'a, SpreadElement<'a>>),
 }
 
 /// An identifier that starts a cover list element, consumed before the element is known.
@@ -56,7 +56,7 @@ pub(super) enum CoverParameter<'a> {
     /// `(a: T)`, `(a?)`, `({ a }: T)`.
     Binding { start: u32, pattern: BindingPattern<'a>, optional: bool },
     /// After the rest parameter of an async arrow function: `async (...a: T[])`.
-    Rest(ArenaBox<'a, FormalParameterRest<'a>>),
+    Rest(ArenaRow<'a, FormalParameterRest<'a>>),
 }
 
 /// How a cover list ended. Its `)` has been consumed.
@@ -65,7 +65,7 @@ pub(super) enum CoverList<'a> {
     /// `end` is the end of the last token before `)`.
     Undecided { trailing_comma: Option<u32>, end: u32 },
     /// The list could only be the parameters of an arrow function.
-    Parameters(ArenaBox<'a, FormalParameters<'a>>),
+    Parameters(ArenaRow<'a, FormalParameters<'a>>),
 }
 
 /// An undecided cover list, whose elements are in [`ParserState::cover_elements`].
@@ -470,7 +470,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         lparen: u32,
         base: usize,
         parameter: CoverParameter<'a>,
-    ) -> ArenaBox<'a, FormalParameters<'a>> {
+    ) -> ArenaRow<'a, FormalParameters<'a>> {
         let (mut current, rest, at_parameter_start) = match parameter {
             CoverParameter::Start => (None, None, true),
             CoverParameter::Binding { start, pattern, optional } => {
@@ -524,7 +524,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     pattern.span(),
                 ));
             }
-            Some(ArenaBox::new_in(initializer, self))
+            Some(ArenaRow::new_in(initializer, self))
         } else {
             None
         };
@@ -574,7 +574,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         cover: Cover,
         span: Span,
-    ) -> ArenaBox<'a, FormalParameters<'a>> {
+    ) -> ArenaRow<'a, FormalParameters<'a>> {
         // `() => …` and `(a) => …` are the common cases. Keep them out of the general
         // conversion, which needs a much larger stack frame.
         let (items, rest) = match &self.state.cover_elements[cover.base..] {
@@ -596,7 +596,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn cover_elements_to_parameter_list(
         &mut self,
         cover: Cover,
-    ) -> (ArenaVec<'a, FormalParameter<'a>>, Option<ArenaBox<'a, FormalParameterRest<'a>>>) {
+    ) -> (ArenaVec<'a, FormalParameter<'a>>, Option<ArenaRow<'a, FormalParameterRest<'a>>>) {
         let mut rest = None;
         if matches!(self.state.cover_elements.last(), Some(CoverElement::Spread(_)))
             && let Some(CoverElement::Spread(spread)) = self.state.cover_elements.pop()
@@ -695,7 +695,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         pattern: BindingPattern<'a>,
         initializer: Expression<'a>,
     ) -> FormalParameter<'a> {
-        let initializer = Some(ArenaBox::new_in(initializer, self));
+        let initializer = Some(ArenaRow::new_in(initializer, self));
         FormalParameter::new(span, [], pattern, None, initializer, false, None, false, false, self)
     }
 
@@ -703,9 +703,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// and parse its type annotation if `typed`.
     fn cover_spread_to_parameter_rest(
         &mut self,
-        spread: ArenaBox<'a, SpreadElement<'a>>,
+        spread: ArenaRow<'a, SpreadElement<'a>>,
         typed: bool,
-    ) -> ArenaBox<'a, FormalParameterRest<'a>> {
+    ) -> ArenaRow<'a, FormalParameterRest<'a>> {
         let SpreadElement { span, argument, .. } = spread.unbox();
         if let Err(error) = self.check_cover_binding_element(&argument) {
             return self.fatal_error(error);
@@ -797,7 +797,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // target drops them in `((a)) = b`.
         self.state.cover_parenthesized.truncate(parenthesized_base);
         if self.state.cover_depth > 0 {
-            self.state.cover_parenthesized.push(expression.without_parentheses().span().start);
+            let start = expression.without_parentheses().span_in(self.row_context()).start;
+            self.state.cover_parenthesized.push(start);
         }
 
         if self.options.preserve_parens {
@@ -807,10 +808,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 Expression::ArrayExpression(_) | Expression::ObjectExpression(_) => {
                     Some(self.end_span(start))
                 }
-                Expression::AssignmentExpression(assignment) => Some(assignment.span),
+                Expression::AssignmentExpression(assignment) => {
+                    Some(self.row_context().read(assignment).span)
+                }
                 _ => None,
             };
-            let expression_start = expression.span().start;
+            let expression_start = expression.span_in(self.row_context()).start;
             let targets = &mut self.state.parenthesized_targets;
             while targets.last().is_some_and(|&(start, _)| start > expression_start) {
                 targets.pop();
@@ -889,7 +892,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Expression::new_call_expression(
             self.end_span(cover.start),
             callee,
-            None::<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>,
+            None::<ArenaRow<'a, TSTypeParameterInstantiation<'a>>>,
             arguments,
             false,
             self,

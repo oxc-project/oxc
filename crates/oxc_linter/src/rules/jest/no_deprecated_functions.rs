@@ -168,13 +168,19 @@ impl Rule for NoDeprecatedFunctions {
                 let Expression::Identifier(ident) = &mem_expr.object else {
                     return;
                 };
-                (ident.name.as_str(), mem_expr.property.name.as_str(), mem_expr.span)
+                (
+                    ctx.row_context().read(ident).name.as_str(),
+                    mem_expr.property.name.as_str(),
+                    mem_expr.span,
+                )
             }
             AstKind::ComputedMemberExpression(mem_expr) => {
                 let Expression::Identifier(ident) = &mem_expr.object else {
                     return;
                 };
-                let Some(name) = mem_expr.static_property_name().and_then(JSStr::as_str) else {
+                let Some(name) =
+                    mem_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
+                else {
                     return;
                 };
                 (ident.name.as_str(), name, mem_expr.span)

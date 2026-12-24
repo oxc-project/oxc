@@ -192,7 +192,7 @@ fn find_mutation_span<'a>(
         match start_node.kind() {
             AstKind::StaticMemberExpression(m) => Some(m.property.name.as_str()),
             AstKind::ComputedMemberExpression(m) => {
-                m.static_property_name().and_then(JSStr::as_str)
+                m.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
             }
             _ => None,
         }
@@ -203,7 +203,9 @@ fn find_mutation_span<'a>(
     loop {
         let parent = nodes.parent_node(current.id());
         match parent.kind() {
-            AstKind::StaticMemberExpression(mem) if mem.object.span() == current.span() => {
+            AstKind::StaticMemberExpression(mem)
+                if mem.object.span_in(ctx.row_context()) == current.span() =>
+            {
                 last_static_name = Some(mem.property.name.as_str());
                 current = parent;
             }
@@ -211,8 +213,11 @@ fn find_mutation_span<'a>(
             // Walking through computed member: this.foo[bar] / this.foo['push']...
             // Resolve string-literal keys (e.g. `this.arr['push']`) so mutating methods are
             // detected; dynamic keys (variables) remain None and correctly produce no match.
-            AstKind::ComputedMemberExpression(mem) if mem.object.span() == current.span() => {
-                last_static_name = mem.static_property_name().and_then(JSStr::as_str);
+            AstKind::ComputedMemberExpression(mem)
+                if mem.object.span_in(ctx.row_context()) == current.span() =>
+            {
+                last_static_name =
+                    mem.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str);
                 current = parent;
             }
 
@@ -222,7 +227,9 @@ fn find_mutation_span<'a>(
             }
 
             // Assignment: `this.xxx = val` or `this.arr[i] = val`
-            AstKind::AssignmentExpression(assign) if assign.left.span() == current.span() => {
+            AstKind::AssignmentExpression(assign)
+                if assign.left.span_in(ctx.row_context()) == current.span() =>
+            {
                 return Some(assign.span());
             }
 
@@ -240,7 +247,9 @@ fn find_mutation_span<'a>(
             }
 
             // Call expression — check if we are the callee
-            AstKind::CallExpression(call) if call.callee.span() == current.span() => {
+            AstKind::CallExpression(call)
+                if call.callee.span_in(ctx.row_context()) == current.span() =>
+            {
                 if last_static_name.is_some_and(|name| MUTATING_METHODS.contains(&name)) {
                     return Some(call.span());
                 }

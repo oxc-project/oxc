@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::schema::{
-    BoxDef, CellDef, EnumDef, FieldDef, OptionDef, PrimitiveDef, StructDef, TypeDef, VecDef,
+    CellDef, EnumDef, FieldDef, OptionDef, PrimitiveDef, RowDef, StructDef, TypeDef, VecDef,
 };
 
 /// The layout of a type.
@@ -87,7 +87,7 @@ pub struct Niche {
     pub count_start: u32,
     /// Number of values at end of range
     pub count_end: u32,
-    /// `true` if niche is a non-null pointer (e.g. `NonNull`, `Box`, `Vec`, `&str`).
+    /// `true` if niche is a non-null pointer (e.g. `NonNull`, `ArenaRow`, `Vec`, `&str`).
     /// The only invalid value of a pointer is 0 (null).
     pub is_pointer: bool,
 }
@@ -182,7 +182,7 @@ impl GetLayout for TypeDef {
             TypeDef::Enum(def) => &def.layout,
             TypeDef::Primitive(def) => &def.layout,
             TypeDef::Option(def) => &def.layout,
-            TypeDef::Box(def) => &def.layout,
+            TypeDef::Row(def) => &def.layout,
             TypeDef::Vec(def) => &def.layout,
             TypeDef::Cell(def) => &def.layout,
             TypeDef::Pointer(def) => &def.layout,
@@ -204,7 +204,7 @@ impl_get_layout!(StructDef);
 impl_get_layout!(EnumDef);
 impl_get_layout!(PrimitiveDef);
 impl_get_layout!(OptionDef);
-impl_get_layout!(BoxDef);
+impl_get_layout!(RowDef);
 impl_get_layout!(VecDef);
 impl_get_layout!(CellDef);
 

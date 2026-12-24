@@ -61,6 +61,7 @@ pub type ReusableMinifierTraverseCtx<'a> = ReusableTraverseCtx<'a, MinifierState
 /// [`ancestor_scopes`]: `TraverseCtx::ancestor_scopes`
 /// [`ast`]: `TraverseCtx::ast`
 pub struct TraverseCtx<'a, State> {
+    pub(crate) rows: oxc_allocator::RowContext<'a>,
     pub state: State,
     pub ancestry: TraverseAncestry<'a>,
     pub scoping: TraverseScoping,
@@ -200,7 +201,7 @@ impl<'a, State> TraverseCtx<'a, State> {
         let ancestry = TraverseAncestry::new();
         let scoping = TraverseScoping::new(scoping);
         let ast = AstBuilder::new_fresh(allocator);
-        Self { state, ancestry, scoping, ast }
+        Self { rows: allocator.row_context(), state, ancestry, scoping, ast }
     }
 
     /// Shortcut for `self.ancestry.push_stack`, to make `walk_*` methods less verbose.

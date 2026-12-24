@@ -104,7 +104,7 @@ impl Rule for NoNoninteractiveTabindex {
         };
 
         let Some(JSXAttributeItem::Attribute(tabindex_attr)) =
-            has_jsx_prop_ignore_case(jsx_el, "tabIndex")
+            has_jsx_prop_ignore_case(jsx_el, "tabIndex", ctx.row_context())
         else {
             return;
         };
@@ -157,7 +157,8 @@ impl Rule for NoNoninteractiveTabindex {
             return;
         }
 
-        let Some(JSXAttributeItem::Attribute(role_attr)) = has_jsx_prop_ignore_case(jsx_el, "role")
+        let Some(JSXAttributeItem::Attribute(role_attr)) =
+            has_jsx_prop_ignore_case(jsx_el, "role", ctx.row_context())
         else {
             // if the component is not an interactive element and has no role, the tabindex is invalid.
             ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));

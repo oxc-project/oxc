@@ -84,7 +84,7 @@ impl Rule for NoMultipleSlotArgs {
             return;
         }
 
-        let member_expr = match call_expr.callee.get_inner_expression() {
+        let member_expr = match call_expr.callee.get_inner_expression_in(ctx.row_context()) {
             Expression::StaticMemberExpression(member_expr) => member_expr.as_ref(),
             Expression::ChainExpression(chain_expr) => {
                 if let Some(MemberExpression::StaticMemberExpression(member_expr)) =
@@ -109,12 +109,12 @@ impl Rule for NoMultipleSlotArgs {
         };
 
         let Some(MemberExpression::StaticMemberExpression(inner)) =
-            member_expr.object.get_member_expr()
+            member_expr.object.get_member_expr_in(ctx.row_context())
         else {
             return;
         };
 
-        match inner.object.get_inner_expression() {
+        match inner.object.get_inner_expression_in(ctx.row_context()) {
             Expression::ThisExpression(_) => {}
             Expression::Identifier(identifier) => {
                 let Some(expression) = get_identifier_resolved_reference(identifier, ctx) else {

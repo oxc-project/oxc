@@ -67,7 +67,7 @@ impl Rule for PreferNativeCoercionFunctions {
         match node.kind() {
             AstKind::ArrowFunctionExpression(arrow_expr) => {
                 if arrow_expr.r#async
-                    || arrow_expr.params.items.is_empty()
+                    || ctx.row_context().read(&arrow_expr.params).items.is_empty()
                     || arrow_expr.return_type.as_ref().is_some_and(|ret| {
                         matches!(ret.type_annotation, TSType::TSTypePredicate(_))
                     })
@@ -78,11 +78,15 @@ impl Rule for PreferNativeCoercionFunctions {
                 let call_expr_ident = arrow_expr
                     .get_expression()
                     .and_then(|expression| {
-                        let first_parameter_name = get_first_parameter_name(&arrow_expr.params)?;
+                        let first_parameter_name =
+                            get_first_parameter_name(ctx.row_context().read(&arrow_expr.params))?;
                         is_matching_native_coercion_function_call(expression, first_parameter_name)
                     })
                     .or_else(|| {
-                        check_function(&arrow_expr.params, arrow_expr.get_function_body()?)
+                        check_function(
+                            ctx.row_context().read(&arrow_expr.params),
+                            arrow_expr.get_function_body()?,
+                        )
                     });
                 if let Some(call_expr_ident) = call_expr_ident {
                     ctx.diagnostic(function(arrow_expr.span, call_expr_ident));
@@ -93,7 +97,7 @@ impl Rule for PreferNativeCoercionFunctions {
                     .and_then(|expression| {
                         expression
                             .without_parentheses()
-                            .get_identifier_reference()
+                            .get_identifier_reference_in(ctx.row_context())
                             .map(|ident| ident.name.as_str())
                     })
                     .or_else(|| {
@@ -103,15 +107,19 @@ impl Rule for PreferNativeCoercionFunctions {
                             .first()
                             .and_then(|statement| get_returned_ident(statement, false))
                     });
-                if check_array_callback_methods(node.id(), &arrow_expr.params, returned_ident, ctx)
-                {
+                if check_array_callback_methods(
+                    node.id(),
+                    ctx.row_context().read(&arrow_expr.params),
+                    returned_ident,
+                    ctx,
+                ) {
                     ctx.diagnostic(array_callback(arrow_expr.span));
                 }
             }
             AstKind::Function(func) => {
                 if func.r#async
                     || func.generator
-                    || func.params.items.is_empty()
+                    || ctx.row_context().read(&func.params).items.is_empty()
                     || func.return_type.as_ref().is_some_and(|ret| {
                         matches!(ret.type_annotation, TSType::TSTypePredicate(_))
                     })
@@ -121,7 +129,10 @@ impl Rule for PreferNativeCoercionFunctions {
                     return;
                 }
                 if let Some(function_body) = &func.body
-                    && let Some(call_expr_ident) = check_function(&func.params, function_body)
+                    && let Some(call_expr_ident) = check_function(
+                        ctx.row_context().read(&func.params),
+                        ctx.row_context().read(function_body),
+                    )
                 {
                     ctx.diagnostic(function(func.span, call_expr_ident));
                 }
@@ -220,11 +231,9 @@ fn check_array_callback_methods(
     let AstKind::CallExpression(call_expr) = parent.kind() else {
         return false;
     };
-    if call_expr
-        .arguments
-        .first()
-        .is_none_or(|arg| arg.span() != ctx.nodes().get_node(node_id).kind().span())
-    {
+    if call_expr.arguments.first().is_none_or(|arg| {
+        arg.span_in(ctx.row_context()) != ctx.nodes().get_node(node_id).kind().span()
+    }) {
         return false;
     }
     if call_expr.optional {
@@ -234,10 +243,11 @@ fn check_array_callback_methods(
     let Some(callee_member_expr) = call_expr.callee.as_member_expression() else {
         return false;
     };
-    if callee_member_expr.optional() {
+    if callee_member_expr.optional_in(ctx.row_context()) {
         return false;
     }
-    let Some(method_name) = callee_member_expr.static_property_name().and_then(JSStr::as_str)
+    let Some(method_name) =
+        callee_member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
     else {
         return false;
     };

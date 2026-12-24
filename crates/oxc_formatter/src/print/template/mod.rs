@@ -6,7 +6,7 @@ use unicode_width::UnicodeWidthStr;
 
 use std::cmp;
 
-use oxc_allocator::{ArenaStringBuilder, ArenaVec};
+use oxc_allocator::{ArenaRow, ArenaStringBuilder, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_formatter_core::{Format, FormatElement, IndentWidth};
 use oxc_span::{GetSpan, Span};
@@ -203,7 +203,7 @@ pub enum TemplateLike<'a, 'b> {
 
 impl<'a, 'b> TemplateLike<'a, 'b> {
     #[inline]
-    pub fn quasis(&self) -> AstNode<'b, 'a, ArenaVec<'a, TemplateElement<'a>>> {
+    pub fn quasis(&self) -> AstNode<'b, 'a, ArenaVec<'a, ArenaRow<'a, TemplateElement<'a>>>> {
         match self {
             Self::TemplateLiteral(t) => t.quasis(),
             Self::TSTemplateLiteralType(t) => t.quasis(),

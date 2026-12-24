@@ -74,7 +74,7 @@ impl Rule for NoTypeofUndefined {
             return;
         };
 
-        if unary_expr.operator != UnaryOperator::Typeof {
+        if ctx.row_context().read(unary_expr).operator != UnaryOperator::Typeof {
             return;
         }
 

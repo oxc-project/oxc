@@ -89,7 +89,7 @@ impl Rule for RequirePropTypeConstructor {
                     return;
                 };
                 let Expression::ObjectExpression(props_obj) =
-                    props_prop.value.get_inner_expression()
+                    props_prop.value.get_inner_expression_in(ctx.row_context())
                 else {
                     return;
                 };
@@ -99,14 +99,18 @@ impl Rule for RequirePropTypeConstructor {
                 if ctx.frameworks_options() != FrameworkOptions::VueSetup {
                     return;
                 }
-                let Some(ident) = call.callee.get_identifier_reference() else { return };
+                let Some(ident) = call.callee.get_identifier_reference_in(ctx.row_context()) else {
+                    return;
+                };
                 if ident.name != "defineProps" {
                     return;
                 }
                 let Some(arg) = call.arguments.first().and_then(|a| a.as_expression()) else {
                     return;
                 };
-                let Expression::ObjectExpression(props_obj) = arg.get_inner_expression() else {
+                let Expression::ObjectExpression(props_obj) =
+                    arg.get_inner_expression_in(ctx.row_context())
+                else {
                     return;
                 };
                 verify_props(props_obj, ctx);
@@ -123,8 +127,8 @@ impl Rule for RequirePropTypeConstructor {
 fn verify_props<'a>(props_obj: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
     for entry in &props_obj.properties {
         let ObjectPropertyKind::ObjectProperty(prop) = entry else { continue };
-        let Some(prop_name) = prop.key.static_name() else { continue };
-        let value = prop.value.get_inner_expression();
+        let Some(prop_name) = prop.key.static_name_in(ctx.row_context()) else { continue };
+        let value = prop.value.get_inner_expression_in(ctx.row_context());
 
         match value {
             Expression::ArrayExpression(arr) => {
@@ -135,7 +139,7 @@ fn verify_props<'a>(props_obj: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
                 else {
                     continue;
                 };
-                let type_value = type_prop.value.get_inner_expression();
+                let type_value = type_prop.value.get_inner_expression_in(ctx.row_context());
                 if let Expression::ArrayExpression(arr) = type_value {
                     check_array_elements(arr, &prop_name.display(), ctx);
                 } else {
@@ -167,7 +171,7 @@ fn check_and_report<'a>(
     prop_name: &impl std::fmt::Display,
     ctx: &LintContext<'a>,
 ) {
-    let expr = expr.get_inner_expression();
+    let expr = expr.get_inner_expression_in(ctx.row_context());
     if !is_forbidden_type(expr) {
         return;
     }

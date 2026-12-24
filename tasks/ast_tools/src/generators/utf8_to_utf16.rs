@@ -162,7 +162,9 @@ fn generate_visitor(
 fn has_span_field(struct_def: &StructDef, span_type_id: TypeId, schema: &Schema) -> bool {
     let mut has_span_field = false;
     for field in &struct_def.fields {
-        if field.type_id == span_type_id && field.name() == "span" {
+        if field.type_def(schema).innermost_type(schema).id() == span_type_id
+            && field.name() == "span"
+        {
             has_span_field = true;
         } else {
             assert!(

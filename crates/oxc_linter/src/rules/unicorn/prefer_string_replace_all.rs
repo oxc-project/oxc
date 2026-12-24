@@ -90,7 +90,7 @@ impl PreferStringReplaceAll {
         ctx: &LintContext<'a>,
         resolved_pattern: bool,
     ) {
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
@@ -98,7 +98,7 @@ impl PreferStringReplaceAll {
             return;
         };
 
-        let method_name_str = static_member_expr.property.name.as_str();
+        let method_name_str = ctx.row_context().read(static_member_expr).property.name.as_str();
 
         if !matches!(method_name_str, "replace" | "replaceAll") {
             return;
@@ -124,7 +124,8 @@ impl PreferStringReplaceAll {
                         .as_expression()
                         .is_some_and(|expr| is_reg_exp_with_global_flag(expr, ctx)) =>
             {
-                let diagnostic = use_replace_all(static_member_expr.property.span);
+                let diagnostic =
+                    use_replace_all(ctx.row_context().read(static_member_expr).property.span);
 
                 if let Some(k) = get_pattern_replacement(pattern) {
                     ctx.diagnostic_with_fix(diagnostic, |fixer| {
@@ -138,7 +139,10 @@ impl PreferStringReplaceAll {
                     });
                 } else {
                     ctx.diagnostic_with_fix(diagnostic, |fixer| {
-                        fixer.replace(static_member_expr.property.span, "replaceAll")
+                        fixer.replace(
+                            ctx.row_context().read(static_member_expr).property.span,
+                            "replaceAll",
+                        )
                     });
                 }
             }
@@ -161,14 +165,17 @@ impl PreferStringReplaceAll {
                 match iter_outer_expressions(ctx.nodes(), reference.node_id()).next() {
                     Some(AstKind::CallExpression(call)) => {
                         if call.arguments.first().and_then(Argument::as_expression).is_some_and(
-                            |pattern| pattern.get_inner_expression().span() == reference_span,
+                            |pattern| {
+                                pattern.get_inner_expression_in(ctx.row_context()).span()
+                                    == reference_span
+                            },
                         ) {
                             Self::check_call(call, ctx, true);
                         }
                     }
                     Some(AstKind::VariableDeclarator(alias)) => {
                         if alias.init.as_ref().is_some_and(|init| {
-                            init.get_inner_expression().span() == reference_span
+                            init.get_inner_expression_in(ctx.row_context()).span() == reference_span
                         }) && let Some(identifier) = alias.id.get_binding_identifier()
                         {
                             pending.push(identifier.symbol_id());
@@ -189,12 +196,12 @@ fn generate_string_literal(fixer: RuleFixer<'_, '_>, value: &str) -> String {
 }
 
 fn is_reg_exp_with_global_flag<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> bool {
-    match expr.get_inner_expression() {
+    match expr.get_inner_expression_in(ctx.row_context()) {
         Expression::RegExpLiteral(reg_exp_literal) => {
-            reg_exp_literal.regex.flags.contains(RegExpFlags::G)
+            ctx.row_context().read(reg_exp_literal).regex.flags.contains(RegExpFlags::G)
         }
         Expression::NewExpression(new_expr) => {
-            is_regexp_callee(&new_expr.callee, ctx)
+            is_regexp_callee(&ctx.row_context().read(new_expr).callee, ctx)
                 && !matches!(new_expr.arguments.first(), Some(Argument::SpreadElement(_)))
                 && extract_regex_flags(&new_expr.arguments)
                     .is_some_and(|flags| flags.contains(RegExpFlags::G))

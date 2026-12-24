@@ -141,6 +141,11 @@ impl<'a, 'ctx> ComponentFinder<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for ComponentFinder<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_class(&mut self, class: &Class<'a>) {
         if is_es6_component_class(class) {
             let name = class
@@ -299,7 +304,7 @@ fn detect_variable_component(
 
     // HOC: const Foo = memo(() => <div/>)
     if let Expression::CallExpression(call) = init
-        && is_hoc_component(call, ctx)
+        && is_hoc_component(ctx.row_context().read(call), ctx)
     {
         return Some(DetectedComponent { name, span: decl.span, is_stateless: true });
     }

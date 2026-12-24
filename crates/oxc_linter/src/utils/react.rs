@@ -30,32 +30,18 @@ use crate::{
     utils::{is_import_from_module, is_import_symbol},
 };
 
-pub fn is_create_element_call(call_expr: &CallExpression) -> bool {
+pub fn is_create_element_call(
+    call_expr: &CallExpression,
+    rows: oxc_allocator::RowContext<'_>,
+) -> bool {
     match &call_expr.callee {
-        Expression::StaticMemberExpression(member_expr) => {
-            if member_expr
-                .object
-                .get_identifier_reference()
-                .is_some_and(|object_caller| object_caller.name == "document")
-            {
-                return false;
-            }
-
-            member_expr.property.name == "createElement"
+        Expression::Identifier(ident) => rows.read(ident).name == "createElement",
+        callee => {
+            let Some(member) = callee.as_member_expression() else { return false };
+            let member = member.view_in(rows);
+            member.static_property_name().is_some_and(|name| name == "createElement")
+                && !member.object().is_specific_id_in("document", rows)
         }
-        Expression::ComputedMemberExpression(member_expr) => {
-            if member_expr
-                .object
-                .get_identifier_reference()
-                .is_some_and(|object_caller| object_caller.name == "document")
-            {
-                return false;
-            }
-
-            member_expr.static_property_name().is_some_and(|name| name == "createElement")
-        }
-        Expression::Identifier(ident) => ident.name == "createElement",
-        _ => false,
     }
 }
 
@@ -76,9 +62,11 @@ pub fn has_jsx_prop<'a, 'b>(
 pub fn has_jsx_prop_ignore_case<'a, 'b>(
     node: &'b JSXOpeningElement<'a>,
     target_prop: &'b str,
+    rows: oxc_allocator::RowContext<'_>,
 ) -> Option<&'b JSXAttributeItem<'a>> {
     node.attributes.iter().find(|attr| {
-        attr.as_attribute().is_some_and(|attr| attr.is_identifier_ignore_case(target_prop))
+        attr.as_attribute_in(rows)
+            .is_some_and(|attr| attr.is_identifier_ignore_case_in(target_prop, rows))
     })
 }
 
@@ -120,7 +108,7 @@ pub fn is_hidden_from_screen_reader<'a>(
 ) -> bool {
     let name = get_element_type(ctx, node);
     if name.eq_ignore_ascii_case("input")
-        && let Some(item) = has_jsx_prop_ignore_case(node, "type")
+        && let Some(item) = has_jsx_prop_ignore_case(node, "type", ctx.row_context())
     {
         let hidden = get_string_literal_prop_value(item);
 
@@ -129,17 +117,19 @@ pub fn is_hidden_from_screen_reader<'a>(
         }
     }
 
-    has_jsx_prop_ignore_case(node, "aria-hidden").is_some_and(|v| match get_prop_value(v) {
-        None => true,
-        Some(JSXAttributeValue::StringLiteral(s)) if s.value == "true" => true,
-        Some(JSXAttributeValue::ExpressionContainer(container)) => {
-            if let Some(expr) = container.expression.as_expression() {
-                expr.to_boolean(&WithoutGlobalReferenceInformation {}).unwrap_or(false)
-            } else {
-                false
+    has_jsx_prop_ignore_case(node, "aria-hidden", ctx.row_context()).is_some_and(|v| {
+        match get_prop_value(v) {
+            None => true,
+            Some(JSXAttributeValue::StringLiteral(s)) if s.value == "true" => true,
+            Some(JSXAttributeValue::ExpressionContainer(container)) => {
+                if let Some(expr) = container.expression.as_expression() {
+                    expr.to_boolean(&WithoutGlobalReferenceInformation {}).unwrap_or(false)
+                } else {
+                    false
+                }
             }
+            _ => false,
         }
-        _ => false,
     })
 }
 
@@ -173,8 +163,13 @@ pub fn object_has_accessible_child<'a>(ctx: &LintContext<'a>, node: &JSXElement<
                 && !container.expression.is_undefined()
         }
         _ => false,
-    }) || has_jsx_prop_ignore_case(&node.opening_element, "dangerouslySetInnerHTML").is_some()
-        || has_jsx_prop_ignore_case(&node.opening_element, "children").is_some()
+    }) || has_jsx_prop_ignore_case(
+        &node.opening_element,
+        "dangerouslySetInnerHTML",
+        ctx.row_context(),
+    )
+    .is_some()
+        || has_jsx_prop_ignore_case(&node.opening_element, "children", ctx.row_context()).is_some()
 }
 
 // ref: https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/blob/8f75961d965e47afb88854d324bd32fafde7acfe/src/util/isPresentationRole.js
@@ -248,7 +243,11 @@ pub fn is_interactive_element(element_type: &str, jsx_opening_el: &JSXOpeningEle
 }
 
 // ref: https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/blob/8f75961d965e47afb88854d324bd32fafde7acfe/src/util/isNonInteractiveElement.js
-pub fn is_non_interactive_element(element_type: &str, jsx_opening_el: &JSXOpeningElement) -> bool {
+pub fn is_non_interactive_element(
+    rows: oxc_allocator::RowContext<'_>,
+    element_type: &str,
+    jsx_opening_el: &JSXOpeningElement,
+) -> bool {
     // Do not test custom JSX components, we do not know what
     // low-level DOM element this maps to.
     if !HTML_TAG.contains(element_type.as_ref()) {
@@ -263,8 +262,8 @@ pub fn is_non_interactive_element(element_type: &str, jsx_opening_el: &JSXOpenin
         "header" => false,
         // Only treat <section> as non-interactive when it has an accessible name.
         "section" => {
-            has_jsx_prop_ignore_case(jsx_opening_el, "aria-label").is_some()
-                || has_jsx_prop_ignore_case(jsx_opening_el, "aria-labelledby").is_some()
+            has_jsx_prop_ignore_case(jsx_opening_el, "aria-label", rows).is_some()
+                || has_jsx_prop_ignore_case(jsx_opening_el, "aria-labelledby", rows).is_some()
         }
         _ => NON_INTERACTIVE_ELEMENT_TYPES.contains(&element_type),
     }
@@ -717,7 +716,7 @@ pub fn get_element_type<'c, 'a>(
         .polymorphic_prop_name
         .as_ref()
         .and_then(|polymorphic_prop_name_value| {
-            has_jsx_prop_ignore_case(element, polymorphic_prop_name_value)
+            has_jsx_prop_ignore_case(element, polymorphic_prop_name_value, context.row_context())
         })
         .and_then(get_prop_value)
         .and_then(JSXAttributeValue::as_string_literal)
@@ -846,23 +845,29 @@ pub fn is_react_function_call_resolved(
     expected_call: &str,
     ctx: &LintContext<'_>,
 ) -> bool {
-    match call.callee.get_inner_expression() {
+    match call.callee.get_inner_expression_in(ctx.row_context()) {
         Expression::Identifier(ident) => {
             if ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_some() {
-                (!is_react_hook_name(expected_call) || is_react_hook_name(ident.name.as_str()))
-                    && is_import_symbol(ident, "react", expected_call, ctx)
+                (!is_react_hook_name(expected_call)
+                    || is_react_hook_name(ctx.row_context().read(ident).name.as_str()))
+                    && is_import_symbol(ctx.row_context().read(ident), "react", expected_call, ctx)
             } else {
-                ident.name.as_str() == expected_call
+                ctx.row_context().read(ident).name.as_str() == expected_call
             }
         }
         callee => {
             let Some(member) = callee.as_member_expression() else {
                 return false;
             };
-            if member.static_property_name().is_none_or(|name| name != expected_call) {
+            if member
+                .static_property_name_in(ctx.row_context())
+                .is_none_or(|name| name != expected_call)
+            {
                 return false;
             }
-            let Some(ident) = member.object().get_identifier_reference() else {
+            let Some(ident) =
+                member.object_in(ctx.row_context()).get_identifier_reference_in(ctx.row_context())
+            else {
                 return false;
             };
             is_react_object_identifier(ident, ctx)
@@ -902,7 +907,7 @@ pub fn is_react_fragment_element(elem: &JSXOpeningElement, ctx: &LintContext) ->
                 return ident.name == "Fragment";
             };
 
-            if is_import_symbol(ident, "react", "Fragment", ctx) {
+            if is_import_symbol(ctx.row_context().read(ident), "react", "Fragment", ctx) {
                 return true;
             }
 
@@ -916,12 +921,15 @@ pub fn is_react_fragment_element(elem: &JSXOpeningElement, ctx: &LintContext) ->
             };
 
             match &decl.id {
-                BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id => {
-                    init.get_inner_expression().as_member_expression().is_some_and(|member| {
-                        member.static_property_name().is_some_and(|name| name == "Fragment")
-                            && is_react_object_expr(member.object(), ctx)
-                    })
-                }
+                BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id => init
+                    .get_inner_expression_in(ctx.row_context())
+                    .as_member_expression()
+                    .is_some_and(|member| {
+                        member
+                            .static_property_name_in(ctx.row_context())
+                            .is_some_and(|name| name == "Fragment")
+                            && is_react_object_expr(member.object_in(ctx.row_context()), ctx)
+                    }),
                 BindingPattern::ObjectPattern(obj_pat) => {
                     is_react_object_expr(init, ctx)
                         && obj_pat.properties.iter().any(|prop| {
@@ -997,7 +1005,7 @@ fn is_react_object_identifier(ident: &IdentifierReference, ctx: &LintContext<'_>
 }
 
 fn is_react_object_expr(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
-    let expr = expr.get_inner_expression();
+    let expr = expr.get_inner_expression_in(ctx.row_context());
     match expr {
         Expression::Identifier(ident) => is_react_object_identifier(ident, ctx),
         _ => is_react_require_call(expr),
@@ -1049,7 +1057,9 @@ pub fn is_component_wrapper_call(call: &CallExpression, ctx: &LintContext) -> bo
                         ctx.nodes().get_node(ctx.scoping().symbol_declaration(symbol_id)).kind()
                     && let Some(init) = &decl.init
                 {
-                    let source = init.as_member_expression().map_or(init, |member| member.object());
+                    let source = init
+                        .as_member_expression()
+                        .map_or(init, |member| member.object_in(ctx.row_context()));
                     match source {
                         Expression::Identifier(ident) => ident.name == "React",
                         Expression::CallExpression(call) => {
@@ -1064,7 +1074,7 @@ pub fn is_component_wrapper_call(call: &CallExpression, ctx: &LintContext) -> bo
             }
             Expression::StaticMemberExpression(member) => {
                 matches!(callee_name, "memo" | "forwardRef")
-                    && member.object.is_specific_id("React")
+                    && member.object.is_specific_id_in("React", ctx.row_context())
             }
             _ => false,
         }
@@ -1091,17 +1101,21 @@ impl FunctionReturns {
         ctx: &LintContext<'_>,
         visited: &mut FxHashSet<SymbolId>,
     ) {
-        match expression.get_inner_expression() {
+        match expression.get_inner_expression_in(ctx.row_context()) {
             Expression::JSXElement(_) | Expression::JSXFragment(_) => self.jsx = true,
-            Expression::CallExpression(call) if is_create_element_call(call) => self.jsx = true,
+            Expression::CallExpression(call)
+                if is_create_element_call(ctx.row_context().read(call), ctx.row_context()) =>
+            {
+                self.jsx = true;
+            }
             Expression::NullLiteral(_) => self.null = true,
             Expression::ConditionalExpression(expression) => {
-                self.add_expression(&expression.consequent, ctx, visited);
-                self.add_expression(&expression.alternate, ctx, visited);
+                self.add_expression(&ctx.row_context().read(expression).consequent, ctx, visited);
+                self.add_expression(&ctx.row_context().read(expression).alternate, ctx, visited);
             }
             Expression::LogicalExpression(expression) => {
-                self.add_expression(&expression.left, ctx, visited);
-                self.add_expression(&expression.right, ctx, visited);
+                self.add_expression(&ctx.row_context().read(expression).left, ctx, visited);
+                self.add_expression(&ctx.row_context().read(expression).right, ctx, visited);
             }
             Expression::SequenceExpression(expression) => {
                 if let Some(last) = expression.expressions.last() {
@@ -1149,7 +1163,9 @@ pub fn arrow_function_returns(
 pub fn expression_returns(expression: &Expression<'_>, ctx: &LintContext<'_>) -> FunctionReturns {
     match expression {
         Expression::FunctionExpression(function) => function_returns(function, ctx),
-        Expression::ArrowFunctionExpression(arrow) => arrow_function_returns(arrow, ctx),
+        Expression::ArrowFunctionExpression(arrow) => {
+            arrow_function_returns(ctx.row_context().read(arrow), ctx)
+        }
         _ => FunctionReturns::default(),
     }
 }
@@ -1204,7 +1220,7 @@ pub fn find_innermost_function_with_jsx<'a>(
 ) -> Option<InnermostFunction<'a>> {
     match expr {
         Expression::CallExpression(call) => {
-            if is_component_wrapper_call(call, ctx) {
+            if is_component_wrapper_call(ctx.row_context().read(call), ctx) {
                 // This is a HOC, recursively check the first argument
                 if let Some(first_arg) = call.arguments.first()
                     && let Some(inner_expr) = first_arg.as_expression()
@@ -1222,12 +1238,12 @@ pub fn find_innermost_function_with_jsx<'a>(
             }
         }
         Expression::ArrowFunctionExpression(arrow_func) => {
-            if arrow_function_returns(arrow_func, ctx).has_jsx() {
+            if arrow_function_returns(ctx.row_context().read(arrow_func), ctx).has_jsx() {
                 Some(InnermostFunction::ArrowFunction(arrow_func))
             } else {
-                match &arrow_func.body {
+                match &ctx.row_context().read(arrow_func).body {
                     ArrowFunctionBody::FunctionBody(body) => {
-                        for stmt in &body.statements {
+                        for stmt in &ctx.row_context().read(body).statements {
                             if let Statement::ReturnStatement(ret_stmt) = stmt
                                 && let Some(expr) = &ret_stmt.argument
                             {
@@ -1249,17 +1265,23 @@ pub fn find_innermost_function_with_jsx<'a>(
 
 /// Visitor that searches for JSX elements within a function body.
 /// Stops at nested function boundaries to avoid detecting JSX from child components.
-struct JsxFinder {
+struct JsxFinder<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     found: bool,
 }
 
-impl JsxFinder {
-    fn new() -> Self {
-        Self { found: false }
+impl<'a> JsxFinder<'a> {
+    fn new(rows: oxc_allocator::RowContext<'a>) -> Self {
+        Self { rows, found: false }
     }
 }
 
-impl<'a> VisitJs<'a> for JsxFinder {
+impl<'a> VisitJs<'a> for JsxFinder<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     fn visit_jsx_element(&mut self, _elem: &JSXElement<'a>) {
         self.found = true;
         // Don't walk children - we found what we need
@@ -1270,7 +1292,7 @@ impl<'a> VisitJs<'a> for JsxFinder {
     }
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
-        if crate::utils::is_create_element_call(call) {
+        if crate::utils::is_create_element_call(call, self.rows) {
             self.found = true;
         }
         if !self.found {
@@ -1295,14 +1317,14 @@ pub fn function_contains_jsx(func: &Function) -> bool {
 
 /// Checks if a function body contains JSX anywhere.
 pub fn function_body_contains_jsx(body: &FunctionBody) -> bool {
-    let mut finder = JsxFinder::new();
+    let mut finder = JsxFinder::new(body.row_context());
     finder.visit_function_body(body);
     finder.found
 }
 
 /// Checks if an arrow function body contains JSX anywhere.
 pub fn arrow_function_body_contains_jsx(body: &ArrowFunctionBody) -> bool {
-    let mut finder = JsxFinder::new();
+    let mut finder = JsxFinder::new(body.row_context());
     finder.visit_arrow_function_body(body);
     finder.found
 }

@@ -171,22 +171,32 @@ impl Rule for NoDuplicateImports {
         for statement in &ctx.nodes().program().body {
             let (source, kind, is_type, is_export) = match statement {
                 Statement::ImportDeclaration(import)
-                    if import.phase != Some(ImportPhase::Source) =>
+                    if ctx.row_context().read(import).phase != Some(ImportPhase::Source) =>
                 {
-                    let kind =
-                        match import.specifiers.as_ref().and_then(|specifiers| specifiers.last()) {
-                            Some(ImportDeclarationSpecifier::ImportSpecifier(_)) => {
-                                SpecifierKind::Named
-                            }
-                            Some(ImportDeclarationSpecifier::ImportNamespaceSpecifier(_)) => {
-                                SpecifierKind::Namespace
-                            }
-                            Some(ImportDeclarationSpecifier::ImportDefaultSpecifier(_)) => {
-                                SpecifierKind::Default
-                            }
-                            None => SpecifierKind::SideEffect,
-                        };
-                    (&import.source, kind, import.import_kind.is_type(), false)
+                    let kind = match ctx
+                        .row_context()
+                        .read(import)
+                        .specifiers
+                        .as_ref()
+                        .and_then(|specifiers| specifiers.last())
+                    {
+                        Some(ImportDeclarationSpecifier::ImportSpecifier(_)) => {
+                            SpecifierKind::Named
+                        }
+                        Some(ImportDeclarationSpecifier::ImportNamespaceSpecifier(_)) => {
+                            SpecifierKind::Namespace
+                        }
+                        Some(ImportDeclarationSpecifier::ImportDefaultSpecifier(_)) => {
+                            SpecifierKind::Default
+                        }
+                        None => SpecifierKind::SideEffect,
+                    };
+                    (
+                        &ctx.row_context().read(import).source,
+                        kind,
+                        ctx.row_context().read(import).import_kind.is_type(),
+                        false,
+                    )
                 }
                 Statement::ExportFromDeclaration(export) if self.include_exports => {
                     let kind = if export.specifiers.is_empty() {

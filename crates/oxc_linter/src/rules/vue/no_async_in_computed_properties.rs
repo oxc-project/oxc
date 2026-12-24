@@ -147,7 +147,8 @@ impl Rule for NoAsyncInComputedProperties {
                 }
             }
             AstKind::NewExpression(new_expr) => {
-                if let Expression::Identifier(id) = new_expr.callee.get_inner_expression()
+                if let Expression::Identifier(id) =
+                    new_expr.callee.get_inner_expression_in(ctx.row_context())
                     && id.name == "Promise"
                     && let Some(c) = find_computed_context(node, ctx)
                 {

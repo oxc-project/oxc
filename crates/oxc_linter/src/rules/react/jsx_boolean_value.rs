@@ -126,7 +126,9 @@ impl Rule for JsxBooleanValue {
 
         for attr in &jsx_opening_elem.attributes {
             let JSXAttributeItem::Attribute(jsx_attr) = attr else { continue };
-            let JSXAttributeName::Identifier(ident) = &jsx_attr.name else { continue };
+            let JSXAttributeName::Identifier(ident) = &ctx.row_context().read(jsx_attr).name else {
+                continue;
+            };
 
             match get_prop_value(attr) {
                 None if Self::is_always(mode, options, ident.name.as_str()) => {
@@ -136,7 +138,7 @@ impl Rule for JsxBooleanValue {
                     );
                 }
                 Some(JSXAttributeValue::ExpressionContainer(container)) => {
-                    if let Some(expr) = container.expression.as_expression()
+                    if let Some(expr) = ctx.row_context().read(container).expression.as_expression()
                         && let Expression::BooleanLiteral(expr) = expr.without_parentheses()
                     {
                         if expr.value && Self::is_never(mode, options, ident.name.as_str()) {

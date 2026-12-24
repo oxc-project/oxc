@@ -96,7 +96,7 @@ impl Rule for AnchorHasContent {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::JSXElement(jsx_el) = node.kind() {
-            let name = get_element_type(ctx, &jsx_el.opening_element);
+            let name = get_element_type(ctx, ctx.row_context().read(&jsx_el.opening_element));
 
             if name == "a" || self.components.iter().any(|component| component == name.as_ref()) {
                 if is_hidden_from_screen_reader(ctx, &jsx_el.opening_element) {
@@ -108,7 +108,9 @@ impl Rule for AnchorHasContent {
                 }
 
                 for attr in ["title", "aria-label"] {
-                    if has_jsx_prop_ignore_case(&jsx_el.opening_element, attr).is_some() {
+                    if has_jsx_prop_ignore_case(&jsx_el.opening_element, attr, ctx.row_context())
+                        .is_some()
+                    {
                         return;
                     }
                 }

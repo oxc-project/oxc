@@ -1,6 +1,6 @@
 use bitflags::bitflags;
 
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAddress};
+use oxc_allocator::{ArenaRow, ArenaVec, CloneIn, GetAddress};
 use oxc_ast_macros::ast;
 use oxc_span::{ContentEq, Span};
 use oxc_str::Str;
@@ -38,20 +38,20 @@ pub struct Alternative<'a> {
 #[generate_derive(CloneIn, ContentEq)]
 pub enum Term<'a> {
     // Assertion, QuantifiableAssertion
-    BoundaryAssertion(ArenaBox<'a, BoundaryAssertion>) = 0,
-    LookAroundAssertion(ArenaBox<'a, LookAroundAssertion<'a>>) = 1,
+    BoundaryAssertion(ArenaRow<'a, BoundaryAssertion>) = 0,
+    LookAroundAssertion(ArenaRow<'a, LookAroundAssertion<'a>>) = 1,
     // Quantifier
-    Quantifier(ArenaBox<'a, Quantifier<'a>>) = 2,
+    Quantifier(ArenaRow<'a, Quantifier<'a>>) = 2,
     // Atom, ExtendedAtom
-    Character(ArenaBox<'a, Character>) = 3,
-    Dot(Dot) = 4,
-    CharacterClassEscape(ArenaBox<'a, CharacterClassEscape>) = 5,
-    UnicodePropertyEscape(ArenaBox<'a, UnicodePropertyEscape<'a>>) = 6,
-    CharacterClass(ArenaBox<'a, CharacterClass<'a>>) = 7,
-    CapturingGroup(ArenaBox<'a, CapturingGroup<'a>>) = 8,
-    IgnoreGroup(ArenaBox<'a, IgnoreGroup<'a>>) = 9,
-    IndexedReference(ArenaBox<'a, IndexedReference>) = 10,
-    NamedReference(ArenaBox<'a, NamedReference<'a>>) = 11,
+    Character(ArenaRow<'a, Character>) = 3,
+    Dot(ArenaRow<'a, Dot>) = 4,
+    CharacterClassEscape(ArenaRow<'a, CharacterClassEscape>) = 5,
+    UnicodePropertyEscape(ArenaRow<'a, UnicodePropertyEscape<'a>>) = 6,
+    CharacterClass(ArenaRow<'a, CharacterClass<'a>>) = 7,
+    CapturingGroup(ArenaRow<'a, CapturingGroup<'a>>) = 8,
+    IgnoreGroup(ArenaRow<'a, IgnoreGroup<'a>>) = 9,
+    IndexedReference(ArenaRow<'a, IndexedReference>) = 10,
+    NamedReference(ArenaRow<'a, NamedReference<'a>>) = 11,
 }
 
 /// Simple form of assertion.
@@ -220,14 +220,14 @@ pub enum CharacterClassContentsKind {
 #[derive(Debug)]
 #[generate_derive(CloneIn, ContentEq, GetAddress)]
 pub enum CharacterClassContents<'a> {
-    CharacterClassRange(ArenaBox<'a, CharacterClassRange>) = 0,
-    CharacterClassEscape(ArenaBox<'a, CharacterClassEscape>) = 1,
-    UnicodePropertyEscape(ArenaBox<'a, UnicodePropertyEscape<'a>>) = 2,
-    Character(ArenaBox<'a, Character>) = 3,
+    CharacterClassRange(ArenaRow<'a, CharacterClassRange>) = 0,
+    CharacterClassEscape(ArenaRow<'a, CharacterClassEscape>) = 1,
+    UnicodePropertyEscape(ArenaRow<'a, UnicodePropertyEscape<'a>>) = 2,
+    Character(ArenaRow<'a, Character>) = 3,
     /// `UnicodeSetsMode` only
-    NestedCharacterClass(ArenaBox<'a, CharacterClass<'a>>) = 4,
+    NestedCharacterClass(ArenaRow<'a, CharacterClass<'a>>) = 4,
     /// `UnicodeSetsMode` only
-    ClassStringDisjunction(ArenaBox<'a, ClassStringDisjunction<'a>>) = 5,
+    ClassStringDisjunction(ArenaRow<'a, ClassStringDisjunction<'a>>) = 5,
 }
 
 /// `-` separated range of characters.
@@ -336,6 +336,6 @@ pub struct NamedReference<'a> {
 #[cfg(target_pointer_width = "64")]
 #[test]
 fn size_asserts() {
-    assert_eq!(size_of::<Term>(), 16);
-    assert_eq!(size_of::<CharacterClassContents>(), 16);
+    assert_eq!(size_of::<Term>(), 8);
+    assert_eq!(size_of::<CharacterClassContents>(), 8);
 }

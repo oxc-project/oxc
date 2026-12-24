@@ -91,17 +91,21 @@ impl Rule for NoAsyncPromiseExecutor {
         let AstKind::NewExpression(new_expression) = node.kind() else {
             return;
         };
-        let Expression::Identifier(callee) = new_expression.callee.get_inner_expression() else {
+        let Expression::Identifier(callee) =
+            new_expression.callee.get_inner_expression_in(ctx.row_context())
+        else {
             return;
         };
-        if callee.name != "Promise" || !ctx.is_reference_to_global_variable(callee) {
+        if ctx.row_context().read(callee).name != "Promise"
+            || !ctx.is_reference_to_global_variable(callee)
+        {
             return;
         }
         let Some(expression) = new_expression.arguments.first().and_then(Argument::as_expression)
         else {
             return;
         };
-        let mut span = match expression.get_inner_expression() {
+        let mut span = match expression.get_inner_expression_in(ctx.row_context()) {
             Expression::ArrowFunctionExpression(arrow) if arrow.r#async => arrow.span,
             Expression::FunctionExpression(func) if func.r#async => func.span,
             _ => return,

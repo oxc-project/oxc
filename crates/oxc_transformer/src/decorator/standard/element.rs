@@ -4,7 +4,7 @@ use std::mem;
 
 use rustc_hash::FxHashMap;
 
-use oxc_allocator::{Address, ArenaBox, ArenaVec, CloneIn, GetAddress, GetAllocator, TakeIn};
+use oxc_allocator::{Address, ArenaRow, ArenaVec, CloneIn, GetAddress, GetAllocator, TakeIn};
 use oxc_ast::{StaticPropertyName, ast::*};
 use oxc_ast_visit::Visit;
 use oxc_semantic::IsGlobalReference;
@@ -812,9 +812,9 @@ impl<'a> ClassDecoratorTables<'a> {
     /// Record the elements generated for an `accessor`.
     pub(crate) fn record_accessor(
         &mut self,
-        storage: &ArenaBox<'a, PropertyDefinition<'a>>,
-        getter: &ArenaBox<'a, MethodDefinition<'a>>,
-        setter: &ArenaBox<'a, MethodDefinition<'a>>,
+        storage: &ArenaRow<'a, PropertyDefinition<'a>>,
+        getter: &ArenaRow<'a, MethodDefinition<'a>>,
+        setter: &ArenaRow<'a, MethodDefinition<'a>>,
     ) {
         // Decorators moved to the getter.
         if !getter.decorators.is_empty() {
@@ -858,7 +858,7 @@ impl<'a> ClassDecoratorTables<'a> {
     /// Capture a decorated instance field's key before it is moved into the constructor.
     pub(crate) fn record_instance_field_for_decorators(
         &mut self,
-        prop: &ArenaBox<'a, PropertyDefinition<'a>>,
+        prop: &ArenaRow<'a, PropertyDefinition<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         if !prop.decorators.is_empty()
@@ -873,7 +873,7 @@ impl<'a> ClassDecoratorTables<'a> {
     /// Initializer slot index of a decorated field or accessor storage, if it has one.
     pub(crate) fn decorated_field_index(
         &self,
-        prop: &ArenaBox<'a, PropertyDefinition<'a>>,
+        prop: &ArenaRow<'a, PropertyDefinition<'a>>,
     ) -> Option<u32> {
         self.elements.get(&prop.address()).and_then(|info| info.slot)
     }
@@ -885,7 +885,7 @@ impl<'a> ClassDecoratorTables<'a> {
 
     pub(crate) fn method_decorator_kind(
         &self,
-        method: &ArenaBox<'a, MethodDefinition<'a>>,
+        method: &ArenaRow<'a, MethodDefinition<'a>>,
     ) -> DecoratorElementKind {
         if self.is_accessor_getter(method.address()) {
             return DecoratorElementKind::Accessor;

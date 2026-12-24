@@ -11,7 +11,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    ast_util::is_method_call,
+    ast_util::is_method_call_in,
     context::LintContext,
     rule::Rule,
     utils::{get_prop_value, has_jsx_prop_ignore_case, is_create_element_call},
@@ -105,11 +105,11 @@ impl Rule for IframeMissingSandbox {
                     return;
                 };
 
-                if identifier.name != "iframe" {
+                if ctx.row_context().read(identifier).name != "iframe" {
                     return;
                 }
 
-                has_jsx_prop_ignore_case(jsx_el, "sandbox").map_or_else(
+                has_jsx_prop_ignore_case(jsx_el, "sandbox", ctx.row_context()).map_or_else(
                     || {
                         ctx.diagnostic(missing_sandbox_prop(identifier.span));
                     },
@@ -118,7 +118,9 @@ impl Rule for IframeMissingSandbox {
                     },
                 );
             }
-            AstKind::CallExpression(call_expr) if is_create_element_call(call_expr) => {
+            AstKind::CallExpression(call_expr)
+                if is_create_element_call(call_expr, ctx.row_context()) =>
+            {
                 let Some(Argument::StringLiteral(str)) = call_expr.arguments.first() else {
                     return;
                 };
@@ -130,7 +132,8 @@ impl Rule for IframeMissingSandbox {
                 // ignore document.createElement, since sandbox attributes
                 // cannot be set here.
                 // NOTE: should come after cheaper checks
-                if is_method_call(
+                if is_method_call_in(
+                    ctx.row_context(),
                     call_expr,
                     Some(&["document"]),
                     Some(&["createElement"]),
@@ -143,7 +146,7 @@ impl Rule for IframeMissingSandbox {
                 if let Some(Argument::ObjectExpression(obj_expr)) = call_expr.arguments.get(1) {
                     obj_expr.find_property("sandbox").map_or_else(
                         || {
-                            ctx.diagnostic(missing_sandbox_prop(obj_expr.span));
+                            ctx.diagnostic(missing_sandbox_prop(*obj_expr.span));
                         },
                         |sandbox_prop| {
                             validate_sandbox_property(sandbox_prop, ctx);

@@ -78,12 +78,12 @@ impl Rule for NoNewWrappers {
         let Expression::Identifier(ident) = &expr.callee else {
             return;
         };
-        if !ctx.is_reference_to_global_variable(ident) {
+        if !ctx.is_reference_to_global_variable(ctx.row_context().read(ident)) {
             return;
         }
-        let name = ident.name.as_str();
+        let name = ctx.row_context().read(ident).name.as_str();
         let span = if expr.span.size() > 24 {
-            Span::new(expr.span.start, ident.span.end)
+            Span::new(expr.span.start, ctx.row_context().read(ident).span.end)
         } else {
             expr.span
         };

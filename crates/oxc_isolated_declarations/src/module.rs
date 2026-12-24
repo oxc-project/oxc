@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator, ReplaceWith};
+use oxc_allocator::{ArenaRow, ArenaVec, CloneIn, GetAllocator, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, SPAN};
 use oxc_str::{Ident, Str};
@@ -10,7 +10,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn transform_export_all_declaration(
         &self,
         prev_decl: &ExportAllDeclaration<'a>,
-    ) -> ArenaBox<'a, ExportAllDeclaration<'a>> {
+    ) -> ArenaRow<'a, ExportAllDeclaration<'a>> {
         let declaration = ExportAllDeclaration::boxed(
             prev_decl.span,
             prev_decl.exported.clone_in_with_semantic_ids(self.allocator()),
@@ -26,7 +26,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn transform_export_from_declaration(
         &self,
         prev_decl: &ExportFromDeclaration<'a>,
-    ) -> ArenaBox<'a, ExportFromDeclaration<'a>> {
+    ) -> ArenaRow<'a, ExportFromDeclaration<'a>> {
         let declaration = ExportFromDeclaration::boxed(
             prev_decl.span,
             prev_decl.specifiers.clone_in_with_semantic_ids(self.allocator()),
@@ -42,7 +42,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn transform_export_declaration(
         &mut self,
         prev_decl: &ExportDeclaration<'a>,
-    ) -> Option<ArenaBox<'a, ExportDeclaration<'a>>> {
+    ) -> Option<ArenaRow<'a, ExportDeclaration<'a>>> {
         let decl = self.transform_declaration(&prev_decl.declaration, false)?;
         let export = ExportDeclaration::boxed(prev_decl.span, decl, self);
         export.set_node_id(prev_decl.node_id());
@@ -165,7 +165,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn transform_import_declaration(
         &self,
         decl: &ImportDeclaration<'a>,
-    ) -> Option<ArenaBox<'a, ImportDeclaration<'a>>> {
+    ) -> Option<ArenaRow<'a, ImportDeclaration<'a>>> {
         let specifiers = decl.specifiers.as_ref()?;
 
         let mut new_specifiers = ArenaVec::with_capacity_in(specifiers.len(), self);

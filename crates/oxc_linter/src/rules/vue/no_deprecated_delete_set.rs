@@ -78,7 +78,7 @@ impl Rule for NoDeprecatedDeleteSet {
         // Phase 1+2: `Vue.set` / `Vue.delete` and `this.$set` / `this.$delete`
         if let Some(member) = static_member_callee(&call.callee) {
             let prop_name = member.property.name.as_str();
-            let object = member.object.get_inner_expression();
+            let object = member.object.get_inner_expression_in(ctx.row_context());
 
             if matches!(prop_name, "set" | "delete")
                 && let Expression::Identifier(ident) = object
@@ -98,7 +98,8 @@ impl Rule for NoDeprecatedDeleteSet {
         }
 
         // Phase 3: `import { set, del } from 'vue'; set()` / `del()`
-        if let Expression::Identifier(ident) = call.callee.get_inner_expression()
+        if let Expression::Identifier(ident) =
+            call.callee.get_inner_expression_in(ctx.row_context())
             && is_imported_set_or_del_from_vue(ident, ctx)
         {
             ctx.diagnostic(no_deprecated_delete_set_diagnostic(ident.span));
@@ -130,7 +131,7 @@ fn is_in_vue_component<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool {
         AstKind::ExportDefaultDeclaration(_) => true,
         AstKind::CallExpression(call) => call
             .callee
-            .get_identifier_reference()
+            .get_identifier_reference_in(ctx.row_context())
             .is_some_and(|ident| is_import_symbol(ident, "vue", "defineComponent", ctx)),
         _ => false,
     })

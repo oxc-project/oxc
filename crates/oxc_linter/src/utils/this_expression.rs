@@ -93,7 +93,7 @@ pub fn is_this_alias(ident: &IdentifierReference, ctx: &LintContext<'_>) -> bool
 }
 
 pub fn is_this_object(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
-    match expr.get_inner_expression() {
+    match expr.get_inner_expression_in(ctx.row_context()) {
         Expression::ThisExpression(_) => true,
         Expression::Identifier(ident) => is_this_alias(ident, ctx),
         _ => false,

@@ -199,7 +199,11 @@ impl NoUnstableNestedComponents {
 
         let is_component_in_prop = is_component_declared_in_prop(node, ctx);
         if is_component_in_prop {
-            if func.body.as_ref().is_some_and(|body| function_body_returns_jsx(body, ctx)) {
+            if func
+                .body
+                .as_ref()
+                .is_some_and(|body| function_body_returns_jsx(ctx.row_context().read(body), ctx))
+            {
                 return Some(ComponentCandidate { span: func.span, is_component_in_prop });
             }
             return None;
@@ -300,7 +304,7 @@ fn arrow_body_returns_jsx<'a>(body: &ArrowFunctionBody<'a>, ctx: &LintContext<'a
 fn is_jsx_value(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
     match expr.without_parentheses() {
         Expression::JSXElement(_) | Expression::JSXFragment(_) => true,
-        Expression::CallExpression(call) => is_create_element_call(call),
+        Expression::CallExpression(call) => is_create_element_call(call, ctx.row_context()),
         Expression::ConditionalExpression(cond) => {
             is_jsx_value(&cond.consequent, ctx) || is_jsx_value(&cond.alternate, ctx)
         }
@@ -338,6 +342,11 @@ struct ReturnsJsx<'a, 'ctx> {
 }
 
 impl<'a> VisitJs<'a> for ReturnsJsx<'a, '_> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.ctx.row_context()
+    }
+
     fn visit_return_statement(&mut self, stmt: &ReturnStatement<'a>) {
         if stmt.argument.as_ref().is_some_and(|expr| is_jsx_value(expr, self.ctx)) {
             self.found = true;
@@ -465,12 +474,16 @@ fn function_like_name(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Option<Strin
         AstKind::VariableDeclarator(decl) => {
             decl.id.get_identifier_name().map(|name| name.to_string())
         }
-        AstKind::ObjectProperty(prop) => {
-            prop.key.static_name().and_then(StaticPropertyName::into_cow_str).map(Cow::into_owned)
-        }
-        AstKind::ObjectMethodProperty(prop) => {
-            prop.key.static_name().and_then(StaticPropertyName::into_cow_str).map(Cow::into_owned)
-        }
+        AstKind::ObjectProperty(prop) => prop
+            .key
+            .static_name_in(ctx.row_context())
+            .and_then(StaticPropertyName::into_cow_str)
+            .map(Cow::into_owned),
+        AstKind::ObjectMethodProperty(prop) => prop
+            .key
+            .static_name_in(ctx.row_context())
+            .and_then(StaticPropertyName::into_cow_str)
+            .map(Cow::into_owned),
         AstKind::AssignmentExpression(assign) => {
             assign.left.get_identifier_name().map(ToString::to_string)
         }
@@ -539,13 +552,13 @@ fn is_inside_create_element_props_object(node: &AstNode<'_>, ctx: &LintContext<'
             let AstKind::CallExpression(call) = parent.kind() else {
                 continue;
             };
-            if !is_create_element_call(call) {
+            if !is_create_element_call(call, ctx.row_context()) {
                 continue;
             }
             return call
                 .arguments
                 .get(1)
-                .is_some_and(|arg| matches!(arg, Argument::ObjectExpression(arg_obj) if arg_obj.span == obj.span));
+                .is_some_and(|arg| matches!(arg, Argument::ObjectExpression(arg_obj) if *arg_obj.span == *obj.span));
         }
     }
     false
@@ -593,7 +606,9 @@ fn direct_object_property_name(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Opt
         AstKind::ObjectMethodProperty(prop) => &prop.key,
         _ => return None,
     };
-    key.static_name().and_then(StaticPropertyName::into_cow_str).map(Cow::into_owned)
+    key.static_name_in(ctx.row_context())
+        .and_then(StaticPropertyName::into_cow_str)
+        .map(Cow::into_owned)
 }
 
 fn is_direct_jsx_child_render_prop(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {

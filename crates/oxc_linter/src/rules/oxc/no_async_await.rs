@@ -61,25 +61,30 @@ impl Rule for NoAsyncAwait {
                         //     async bar() {}
                         // }
                         // ```
-                        AstKind::MethodDefinition(method_def) => {
-                            Span::new(method_def.span.start, method_def.key.span().start)
-                        }
+                        AstKind::MethodDefinition(method_def) => Span::new(
+                            method_def.span.start,
+                            method_def.key.span_in(ctx.row_context()).start,
+                        ),
                         // The function is part of an object property like:
                         // ```
                         // const obj = {
                         //     async foo() {}
                         // };
                         // ```
-                        AstKind::ObjectMethodProperty(obj_prop) => {
-                            Span::new(obj_prop.span.start, obj_prop.key.span().start)
-                        }
+                        AstKind::ObjectMethodProperty(obj_prop) => Span::new(
+                            obj_prop.span.start,
+                            obj_prop.key.span_in(ctx.row_context()).start,
+                        ),
                         _ => func_decl.span,
                     },
                 };
                 report_on_async_span(async_span, ctx);
             }
             AstKind::ArrowFunctionExpression(arrow_expr) if arrow_expr.r#async => {
-                let async_span = Span::new(arrow_expr.span.start, arrow_expr.params.span.start);
+                let async_span = Span::new(
+                    arrow_expr.span.start,
+                    ctx.row_context().read(&arrow_expr.params).span.start,
+                );
                 report_on_async_span(async_span, ctx);
             }
             _ => {}

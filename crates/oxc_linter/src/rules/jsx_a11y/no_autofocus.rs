@@ -88,7 +88,9 @@ impl Rule for NoAutofocus {
         let AstKind::JSXElement(jsx_el) = node.kind() else {
             return;
         };
-        let Some(autofocus) = has_jsx_prop(&jsx_el.opening_element, "autoFocus") else {
+        let Some(autofocus) =
+            has_jsx_prop(ctx.row_context().read(&jsx_el.opening_element), "autoFocus")
+        else {
             return;
         };
 
@@ -128,10 +130,10 @@ fn is_dialog_or_popover<'a>(ctx: &LintContext<'a>, opening: &JSXOpeningElement<'
     if get_element_type(ctx, opening) == "dialog" {
         return true;
     }
-    if has_jsx_prop_ignore_case(opening, "popover").is_some() {
+    if has_jsx_prop_ignore_case(opening, "popover", ctx.row_context()).is_some() {
         return true;
     }
-    if let Some(role_attr) = has_jsx_prop_ignore_case(opening, "role")
+    if let Some(role_attr) = has_jsx_prop_ignore_case(opening, "role", ctx.row_context())
         && get_string_literal_prop_value(role_attr).is_some_and(|value| value == "dialog")
     {
         return true;

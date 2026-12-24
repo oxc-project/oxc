@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaBox, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaRow, CloneIn, GetAllocator};
 use oxc_ast::{
     ast::{
         ArrowFunctionBody, ArrowFunctionExpression, Expression, FormalParameter, Function, TSType,
@@ -41,8 +41,8 @@ impl<'a> IsolatedDeclarations<'a> {
                 Some(self.transform_object_expression_to_ts_type(expr, false))
             }
             Expression::ArrayExpression(expr) => {
-                self.error(array_inferred(expr.span));
-                Some(TSType::new_ts_unknown_keyword(expr.span, self))
+                self.error(array_inferred(*expr.span));
+                Some(TSType::new_ts_unknown_keyword(*expr.span, self))
             }
             Expression::TSAsExpression(expr) => {
                 if expr.type_annotation.is_const_type_reference() {
@@ -93,7 +93,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn infer_function_return_type(
         &self,
         function: &Function<'a>,
-    ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         if function.return_type.is_some() {
             return function.return_type.clone_in_with_semantic_ids(self.allocator());
         }
@@ -111,7 +111,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn infer_arrow_function_return_type(
         &self,
         function: &ArrowFunctionExpression<'a>,
-    ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
+    ) -> Option<ArenaRow<'a, TSTypeAnnotation<'a>>> {
         if function.return_type.is_some() {
             return function.return_type.clone_in_with_semantic_ids(self.allocator());
         }

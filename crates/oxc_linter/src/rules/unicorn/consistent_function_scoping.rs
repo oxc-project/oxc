@@ -250,7 +250,7 @@ impl ConsistentFunctionScoping {
                             function_id.symbol_id(),
                             Some(function_id.name.as_str()),
                             &function.params,
-                            FunctionLikeBody::Function(function_body),
+                            FunctionLikeBody::Function(ctx.row_context().read(function_body)),
                             function_id.span(),
                             func_scope_id,
                         )
@@ -297,8 +297,8 @@ impl ConsistentFunctionScoping {
 
         // Collect parameter defaults as well as body references: either can capture the parent.
         let (function_var_references, private_references, has_lexical_capture) = {
-            let mut rf = ReferencesFinder::default();
-            rf.visit_formal_parameters(function_params);
+            let mut rf = ReferencesFinder { rows: ctx.row_context(), ..Default::default() };
+            rf.visit_formal_parameters(ctx.row_context().read(function_params));
             match function_body {
                 FunctionLikeBody::Function(body) => rf.visit_function_body(body),
                 FunctionLikeBody::Arrow(body) => rf.visit_arrow_function_body(body),
@@ -469,14 +469,20 @@ fn private_reference_scopes(ctx: &LintContext) -> FxHashMap<NodeId, ScopeId> {
 }
 
 #[derive(Default)]
-struct ReferencesFinder {
+struct ReferencesFinder<'a> {
+    rows: oxc_allocator::RowContext<'a>,
     has_lexical_capture: bool,
     references: Vec<ReferenceId>,
     private_references: Vec<NodeId>,
     lexical_scope_depth: usize,
 }
 
-impl<'a> Visit<'a> for ReferencesFinder {
+impl<'a> Visit<'a> for ReferencesFinder<'a> {
+    #[inline]
+    fn row_context(&self) -> oxc_allocator::RowContext<'a> {
+        self.rows
+    }
+
     fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
         self.references.push(it.reference_id());
     }
@@ -558,8 +564,8 @@ fn is_parent_scope_iife<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool {
         // Check if the function is the callee (true IIFE)
         // Handle both direct calls and parenthesized calls
         let callee = &call.callee.without_parentheses();
-        return callee.span().start <= parent_node.span().start
-            && parent_node.span().end <= callee.span().end;
+        return callee.span_in(ctx.row_context()).start <= parent_node.span().start
+            && parent_node.span().end <= callee.span_in(ctx.row_context()).end;
     }
 
     false

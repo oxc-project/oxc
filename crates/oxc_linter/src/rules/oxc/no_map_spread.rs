@@ -343,7 +343,7 @@ impl Rule for NoMapSpread {
         // Look for return statements that contain an object or array spread.
         let visitor = SpreadInReturnVisitor::<'a, '_>::iter_spreads(ctx, mapper, |spread| {
             // SAFETY: references to arena-allocated objects are valid for the
-            // lifetime of the arena. Unfortunately, `AsRef` on `ArenaBox<'a, T>`
+            // lifetime of the arena. Unfortunately, `AsRef` on `ArenaRow<'a, T>`
             // returns a reference with a lifetime of 'self instead of 'a.
             spreads.push(unsafe { std::mem::transmute::<Spread<'a, '_>, Spread<'a, 'a>>(spread) });
         });
@@ -527,7 +527,7 @@ fn fix_spread_to_object_assign<'a>(
     // TODO: expand replaced span to outer paren parent to replace wrapped
     // parenthesis in implicit arrow returns. Blocked by AST node IDs not yet in
     // each node.
-    fixer.replace(obj.span, codegen.into_source_text())
+    fixer.replace(*obj.span, codegen.into_source_text())
 }
 
 enum Spread<'a, 'b> {

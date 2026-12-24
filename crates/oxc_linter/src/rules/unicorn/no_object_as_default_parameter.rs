@@ -57,22 +57,22 @@ impl Rule for NoObjectAsDefaultParameter {
             return;
         };
 
-        let init = init.get_inner_expression();
+        let init = init.get_inner_expression_in(ctx.row_context());
 
         let Expression::ObjectExpression(object_expr) = init else {
             return;
         };
 
-        if object_expr.properties.is_empty() {
+        if ctx.row_context().read(object_expr).properties.is_empty() {
             return;
         }
 
         if let BindingPattern::BindingIdentifier(binding_id) = &formal_param.pattern {
-            ctx.diagnostic(identifier(object_expr.span, &binding_id.name));
+            ctx.diagnostic(identifier(*object_expr.span, &binding_id.name));
             return;
         }
 
-        ctx.diagnostic(non_identifier(object_expr.span));
+        ctx.diagnostic(non_identifier(*object_expr.span));
     }
 }
 

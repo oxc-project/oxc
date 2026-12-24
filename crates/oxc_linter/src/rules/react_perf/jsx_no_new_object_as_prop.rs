@@ -126,7 +126,7 @@ impl Rule for JsxNoNewObjectAsProp {
 
 fn check_expression(expr: &Expression) -> Option<Span> {
     match expr.get_inner_expression() {
-        Expression::ObjectExpression(expr) => Some(expr.span),
+        Expression::ObjectExpression(expr) => Some(*expr.span),
         Expression::CallExpression(expr) => {
             if is_constructor_matching_name(&expr.callee, "Object")
                 || is_method_call(

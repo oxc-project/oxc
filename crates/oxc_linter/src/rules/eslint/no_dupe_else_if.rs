@@ -126,14 +126,14 @@ impl Rule for NoDupeElseIf {
         let Some(Statement::IfStatement(child_if_stmt)) = &parent_if_stmt.alternate else {
             return;
         };
-        if child_if_stmt.span != if_stmt.span {
+        if ctx.row_context().read(child_if_stmt).span != if_stmt.span {
             return;
         }
 
         let mut conditions_to_check: SmallVec<[_; 2]> = smallvec![&if_stmt.test];
 
         if let Expression::LogicalExpression(expr) = &if_stmt.test
-            && expr.operator == LogicalOperator::And
+            && ctx.row_context().read(expr).operator == LogicalOperator::And
         {
             conditions_to_check.extend(split_by_and(&if_stmt.test));
         }
@@ -150,7 +150,10 @@ impl Rule for NoDupeElseIf {
                 break;
             };
 
-            if stmt.alternate.as_ref().is_none_or(|stmt| stmt.span() != current_node.kind().span())
+            if stmt
+                .alternate
+                .as_ref()
+                .is_none_or(|stmt| stmt.span_in(ctx.row_context()) != current_node.kind().span())
             {
                 break;
             }

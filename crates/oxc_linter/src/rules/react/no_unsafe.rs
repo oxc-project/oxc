@@ -101,8 +101,10 @@ impl Rule for NoUnsafe {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::MethodDefinition(method_def) => {
-                if let Some(name) =
-                    method_def.key.static_name().and_then(StaticPropertyName::into_cow_str)
+                if let Some(name) = method_def
+                    .key
+                    .static_name_in(ctx.row_context())
+                    .and_then(StaticPropertyName::into_cow_str)
                     && is_unsafe_method(&name, self.0.check_aliases, ctx)
                     && get_parent_component(node, ctx).is_some()
                 {
@@ -110,8 +112,10 @@ impl Rule for NoUnsafe {
                 }
             }
             AstKind::ObjectProperty(obj_prop) => {
-                if let Some(name) =
-                    obj_prop.key.static_name().and_then(StaticPropertyName::into_cow_str)
+                if let Some(name) = obj_prop
+                    .key
+                    .static_name_in(ctx.row_context())
+                    .and_then(StaticPropertyName::into_cow_str)
                     && is_unsafe_method(&name, self.0.check_aliases, ctx)
                 {
                     for ancestor in ctx.nodes().ancestors(node.id()) {
@@ -123,8 +127,10 @@ impl Rule for NoUnsafe {
                 }
             }
             AstKind::ObjectMethodProperty(obj_prop) => {
-                if let Some(name) =
-                    obj_prop.key.static_name().and_then(StaticPropertyName::into_cow_str)
+                if let Some(name) = obj_prop
+                    .key
+                    .static_name_in(ctx.row_context())
+                    .and_then(StaticPropertyName::into_cow_str)
                     && is_unsafe_method(&name, self.0.check_aliases, ctx)
                 {
                     for ancestor in ctx.nodes().ancestors(node.id()) {
