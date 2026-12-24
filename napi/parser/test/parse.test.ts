@@ -1068,27 +1068,34 @@ describe("experimentalComments", () => {
 
   it.each(["x.js", "x.ts"])("agrees across transfers for %s", (filename) => {
     for (const range of [false, true]) {
+      const options = { range, experimentalComments: true };
       for (const source of [
         "/*only*/",
-        "function f(/*a*/ x, /*b*/ ...rest) { /*empty*/ }",
         "function f(/*params*/) {return /*a*/ (x /*b*/ + /*c*/ 2n)}",
         "const a = [/*hole*/, /a/g]; import.meta.url;",
         "const x = { /*one*/ a, b: /*two*/ 2 };",
       ]) {
-        const options = { range, experimentalComments: true };
         const json = parseSync(filename, source, options);
         const raw = parseSync(filename, source, { ...options, rawTransfer: true });
         expect(raw.program).toEqual(json.program);
-        if (
-          json.program.body[0]?.type === "FunctionDeclaration"
-          && json.program.body[0].params.length
-        ) {
-          expect(json.program.body[0].params.map((p) => p.comment?.leading[0].value)).toEqual([
-            "a",
-            "b",
-          ]);
-        }
       }
+    }
+  });
+
+  it.each(["x.js", "x.ts"])("attaches leading comments to both parameters in %s", (filename) => {
+    const source = "function f(/*a*/ x, /*b*/ ...rest) { /*empty*/ }";
+    for (const range of [false, true]) {
+      const options = { range, experimentalComments: true };
+      const json = parseSync(filename, source, options);
+      const raw = parseSync(filename, source, { ...options, rawTransfer: true });
+      expect(raw.program).toEqual(json.program);
+      expect(json.program.body[0]).toMatchObject({
+        type: "FunctionDeclaration",
+        params: [
+          { type: "Identifier", comment: { leading: [{ value: "a" }] } },
+          { type: "RestElement", comment: { leading: [{ value: "b" }] } },
+        ],
+      });
     }
   });
 
