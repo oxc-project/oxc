@@ -794,6 +794,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 Expression::ArrayExpression(_) => {
                     Self::try_flatten_array_expression_elements(expr, ctx);
                     Self::substitute_array_expression(expr, ctx);
+                    Self::lift_array_sequences(expr, ctx);
                 }
                 Expression::Identifier(_) => Self::inline_identifier_reference(expr, ctx),
                 _ => {}
