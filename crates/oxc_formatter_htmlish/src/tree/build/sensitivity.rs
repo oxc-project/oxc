@@ -83,10 +83,11 @@ impl Builder<'_> {
         self.svg_elements(self.tree.root[id].parent).any(|el| el.key == "text")
     }
 
-    /// The SVG elements from `from` up, until one that is not.
+    /// The SVG elements from `from` up to the nearest element that is not SVG; blocks and Astro expressions between them are skipped.
     fn svg_elements(&self, from: Option<NodeId>) -> impl Iterator<Item = &Element<'_>> {
         std::iter::successors(from, |&p| self.tree.root[p].parent)
-            .map_while(|p| self.tree.element(p).filter(|el| el.namespace == Namespace::Svg))
+            .filter_map(|p| self.tree.element(p))
+            .take_while(|el| el.namespace == Namespace::Svg)
     }
 
     /// Each child's leading and trailing sensitivity, once the children are linked
