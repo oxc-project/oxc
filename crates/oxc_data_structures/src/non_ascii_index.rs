@@ -22,6 +22,12 @@ pub struct NonAsciiIndex {
     trimmed_prefix: u32,
     /// Offset of the end of each counted continuation byte, including `trimmed_prefix`.
     terminator_marks: EliasFano,
+    /// Offset of the first non-ASCII byte, or the length of the source text if there isn't one.
+    /// Relative to the start of the source text, not including `trimmed_prefix`.
+    first_non_ascii_start: u32,
+    /// Offset of the end of the last non-ASCII character, or 0 if there isn't one.
+    /// Relative to the start of the source text, not including `trimmed_prefix`.
+    last_non_ascii_end: u32,
 }
 
 impl NonAsciiIndex {
@@ -34,8 +40,9 @@ impl NonAsciiIndex {
     /// Panics if `trimmed_prefix + source_text.len() + 2` does not fit in a `u32`.
     pub fn build(source_text: &str, trimmed_prefix: u32) -> Self {
         let bytes = source_text.as_bytes();
-        // The scan computes marks for every byte, not only lead bytes, so the largest value
-        // it computes is `trimmed_prefix + len + 2`.
+        // The scan computes marks for every byte, not only lead bytes, so the largest value it
+        // computes is `trimmed_prefix + len + 2`. Also, ensures `u32::MAX` can be used as sentinel
+        // value in `RangeState`.
         assert!(
             u32::try_from(bytes.len() as u64 + u64::from(trimmed_prefix) + 2).is_ok(),
             "source text too long"
@@ -79,7 +86,36 @@ impl NonAsciiIndex {
             }
         }
 
-        Self { trimmed_prefix, terminator_marks: EliasFano::from_sorted(&terminator_marks) }
+        // The first mark is the end of the second byte of the first non-ASCII character, so that
+        // character starts 2 bytes earlier. The last mark can be 1 byte short of the end of the
+        // last character (4-byte characters only have 2 marks), so round up to the character
+        // boundary.
+        #[expect(clippy::cast_possible_truncation)] // Checked by assertion above
+        let (first_non_ascii_start, last_non_ascii_end) =
+            match (terminator_marks.first(), terminator_marks.last()) {
+                (Some(&first), Some(&last)) => (
+                    first - 2 - trimmed_prefix,
+                    source_text.ceil_char_boundary((last - trimmed_prefix) as usize) as u32,
+                ),
+                _ => (bytes.len() as u32, 0),
+            };
+
+        Self {
+            trimmed_prefix,
+            terminator_marks: EliasFano::from_sorted(&terminator_marks),
+            first_non_ascii_start,
+            last_non_ascii_end,
+        }
+    }
+
+    /// Get the offset of the first non-ASCII byte, and of the end of the last non-ASCII character.
+    /// If the source text is all ASCII, returns `(source_text.len(), 0)`.
+    ///
+    /// Offsets are relative to the start of the `source_text` passed to [`build`](Self::build), so
+    /// `trimmed_prefix` is not added.
+    #[inline]
+    pub fn non_ascii_offsets(&self) -> (u32, u32) {
+        (self.first_non_ascii_start, self.last_non_ascii_end)
     }
 
     /// Returns `true` if UTF-8 and UTF-16 offsets are identical, so no conversion is required. That
@@ -240,8 +276,29 @@ mod tests {
     use super::{BLOCK_SIZE, CHUNK_SIZE, NonAsciiIndex};
 
     #[expect(clippy::cast_possible_truncation)]
+    fn expected_non_ascii_offsets(source: &str) -> (u32, u32) {
+        let mut first = None;
+        let mut last_end = None;
+        for (index, c) in source.char_indices() {
+            if !c.is_ascii() {
+                first.get_or_insert(index as u32);
+                last_end = Some((index + c.len_utf8()) as u32);
+            }
+        }
+        match (first, last_end) {
+            (Some(start), Some(end)) => (start, end),
+            _ => (source.len() as u32, 0),
+        }
+    }
+
+    #[expect(clippy::cast_possible_truncation)]
     fn assert_offsets(source: &str, trimmed_prefix: u32) {
         let non_ascii_index = NonAsciiIndex::build(source, trimmed_prefix);
+        assert_eq!(
+            non_ascii_index.non_ascii_offsets(),
+            expected_non_ascii_offsets(source),
+            "non-ASCII offsets for {source:?} (trimmed_prefix={trimmed_prefix})"
+        );
 
         let mut utf8_offset = trimmed_prefix;
         let mut utf16_offset = 0;
