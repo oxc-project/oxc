@@ -200,26 +200,10 @@ function printDirective(stmt: ESTree.Directive, state: State): void {
  * @param state - Printer state
  */
 export function printStatement(node: ESTree.Statement, state: State): void {
-  if (node.comment) {
-    const inline =
-      node.type === "BlockStatement"
-      || (node.type === "ExpressionStatement"
-        && node.comment.dangling[0]?.start >= node.expression.end)
-      || node.type === "ReturnStatement"
-      || node.type === "ThrowStatement"
-      || (node.type === "SwitchStatement" && node.cases.length === 0)
-      || (node.type === "FunctionDeclaration"
-        && (node.id == null
-          || !node.comment.dangling.length
-          || node.comment.dangling[0].start >= node.id.end))
-      || node.type === "ExportNamedDeclaration"
-      || node.type === "ExportAllDeclaration"
-      || (TS
-        && node.type === "TSModuleDeclaration"
-        && node.kind === "module"
-        && node.attributes != null)
-      || (node.type === "ImportDeclaration" && !!node.attributes?.length);
-    printStatementLeading(getComments(node, state)!, state, !inline);
+  const { comment } = node;
+  if (comment !== undefined) {
+    state.hasComments = true;
+    if (comment) printStatementComments(node, comment, state);
   }
   // Arms are ordered roughly in order of most common nodes.
   // V8 turns this into (essentially) as chain of `if ... else if ... else if...`,
@@ -392,7 +376,30 @@ export function printStatement(node: ESTree.Statement, state: State): void {
         "statement",
       );
   }
-  if (node.comment) printStandalone(node.comment.trailing, state);
+  if (comment) printStandalone(comment.trailing, state);
+}
+
+function printStatementComments(
+  node: ESTree.Statement,
+  comment: ESTree.Comments,
+  state: State,
+): void {
+  const inline =
+    node.type === "BlockStatement"
+    || (node.type === "ExpressionStatement" && comment.dangling[0]?.start >= node.expression.end)
+    || node.type === "ReturnStatement"
+    || node.type === "ThrowStatement"
+    || (node.type === "SwitchStatement" && node.cases.length === 0)
+    || (node.type === "FunctionDeclaration"
+      && (node.id == null || !comment.dangling.length || comment.dangling[0].start >= node.id.end))
+    || node.type === "ExportNamedDeclaration"
+    || node.type === "ExportAllDeclaration"
+    || (TS
+      && node.type === "TSModuleDeclaration"
+      && node.kind === "module"
+      && node.attributes != null)
+    || (node.type === "ImportDeclaration" && !!node.attributes?.length);
+  printStatementLeading(getComments(node, state)!, state, !inline);
 }
 
 /**

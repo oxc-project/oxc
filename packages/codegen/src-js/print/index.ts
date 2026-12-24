@@ -32,6 +32,7 @@ import type * as ESTree from "../../../../npm/oxc-types/types.d.ts";
  * @returns Object holding the generated code
  */
 export function printSync(node: ESTree.Node, state: State, options: Options): CodegenResult {
+  state.hasComments = node.comment !== undefined;
   if (node.type === "Program") {
     printProgram(node, state);
   } else {

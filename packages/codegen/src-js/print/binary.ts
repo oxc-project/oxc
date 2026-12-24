@@ -11,7 +11,7 @@ import {
 import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { CAT_CLOSE_BRACKET, CAT_OTHER } from "./categories.ts";
 import { write } from "./write.ts";
-import { printParenthesized, printExpression } from "./expression.ts";
+import { printParenthesized, printExpression, printExpressionInner } from "./expression.ts";
 import { BIN_PRECEDENCE, CTX_FORBID_IN, CTX_NONE, PADDED_BIN_OPERATORS } from "./operators.ts";
 import {
   PREC_CALL,
@@ -105,8 +105,10 @@ export function printBinaryish(
     }
 
     binCheckAndPrepare(v, state, left, leftType);
+    const leftComment = v.e.left.comment;
+    if (leftComment !== undefined) state.hasComments = true;
     if (
-      v.e.left.comment
+      leftComment
       && v.e.left === left
       && hasPending(getComments(v.e.left, state)?.leading, state)
     ) {
@@ -138,13 +140,17 @@ export function printBinaryish(
       // expression is how Oxc's `pife` flag reaches this printer, and the arm for it in `printExpression`
       // writes those parens back. Around anything else the wrapper is transparent, forwarding
       // this precedence and `ctx` unchanged.
-      printExpression(v.e.left, state, v.leftPrecedence, v.ctx);
+      if (leftComment) printExpression(v.e.left, state, v.leftPrecedence, v.ctx);
+      else printExpressionInner(v.e.left, state, v.leftPrecedence, v.ctx);
       binVisitRightAndFinish(v, state);
       break;
     }
 
     const leftCtx: number = v.e.left === left ? v.ctx : openLeftWrappers(v, state);
-    if (left.comment) printLeading(left.comment, state);
+    if (left.comment) {
+      state.hasComments = true;
+      printLeading(left.comment, state);
+    }
     v = {
       e: left,
       precedence: v.leftPrecedence,
@@ -298,6 +304,13 @@ function binVisitRightAndFinish(v: BinaryVisitor, state: State): void {
     }
   }
   const operator = PADDED_BIN_OPERATORS[v.operator];
+  // A transformed tree can introduce its first commented node on the right.
+  if (!state.hasComments && !v.wrapLeft && v.e.right.comment === undefined) {
+    write(state, operator, CAT_OTHER);
+    printExpressionInner(v.e.right, state, v.rightPrecedence, v.ctx);
+    if (v.wrap) write(state, ")", CAT_CLOSE_BRACKET);
+    return;
+  }
   write(
     state,
     state.last !== CAT_CLOSE_BRACKET && endsWithLine(v.e.left.comment?.trailing)

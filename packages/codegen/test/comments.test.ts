@@ -259,3 +259,34 @@ test("prints a long left-associative chain with commented parentheses", () => {
   });
   expect(printSync(program).code).toBe("x" + " /*keep*/ + x".repeat(depth) + ";\n");
 });
+
+test("preserves an inline annotation introduced midway through a plain argument list", () => {
+  const { program } = parseSync("input.js", "use(a, b, f());");
+  const statement = program.body[0];
+  if (statement.type !== "ExpressionStatement" || statement.expression.type !== "CallExpression") {
+    throw new Error("Expected a call");
+  }
+  statement.expression.arguments[1].comment = {
+    leading: [],
+    trailing: [{ type: "Block", value: " @__NOINLINE__ ", start: 8, end: 27 }],
+    dangling: [],
+  };
+  expect(printSync(program).code).toBe("use(a, b, /* @__NOINLINE__ */ f());\n");
+});
+
+test("keeps the first attached comment on a nested binary operand", () => {
+  const { program } = parseSync("input.js", "a + b;");
+  const statement = program.body[0];
+  if (
+    statement.type !== "ExpressionStatement"
+    || statement.expression.type !== "BinaryExpression"
+  ) {
+    throw new Error("Expected a binary expression");
+  }
+  statement.expression.right.comment = {
+    leading: [{ type: "Block", value: " keep ", start: 4, end: 14 }],
+    trailing: [],
+    dangling: [],
+  };
+  expect(printSync(program).code).toBe("a + /* keep */ b;\n");
+});

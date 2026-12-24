@@ -58,6 +58,10 @@ debugAssert(
 let mapPositions = new Int32Array(MIN_MAP_POSITIONS_LENGTH);
 
 export class State {
+  // The parser sets comment to null on unannotated nodes in a comments-enabled tree.
+  // A transform can also insert such a subtree under a root with no comment field.
+  declare hasComments: boolean;
+
   // Output offset immediately after return, throw or yield, until its argument finishes.
   declare restrictedStart: number;
   declare printedComments: Set<NodeComment[]> | null;
@@ -122,6 +126,7 @@ export class State {
   declare sourceText: string | null;
 
   constructor(options: Options) {
+    this.hasComments = false;
     this.annotatedGroups = null;
     this.printedComments = null;
     this.output = "";

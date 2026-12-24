@@ -65,6 +65,13 @@ Comments are opt-in through the parser's `experimentalComments` option. The prin
 attached groups during its normal walk. It allocates a set on the first nonempty group and
 records each group it prints. This lets a list handle punctuation before a trailing line
 comment without printing it twice or mutating the AST.
+
+The parser omits `comment` when attachment is off and uses `null` for nodes with no groups
+when attachment is on. The printer uses this signal to skip argument list scans and binary
+expression layout work. A transform can insert a commented subtree into a plain AST, so the
+printer also checks individual owners as it reaches them. Callers that already checked a node
+can dispatch it through `printExpressionInner` without checking its comments a second time.
+
 The first time a printer needs a node's leading comments, it separates pure and no-side-effects
 annotations so they stay next to their target. When `sourceText` is available, comment offsets let the printer
 check the surrounding whitespace for line breaks.
