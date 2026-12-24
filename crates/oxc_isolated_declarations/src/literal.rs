@@ -11,7 +11,7 @@ impl<'a> IsolatedDeclarations<'a> {
         if lit.expressions.is_empty() {
             lit.quasis.first().map(|item| {
                 StringLiteral::boxed(
-                    lit.span,
+                    *lit.span,
                     item.value.cooked.unwrap_or_else(|| item.value.raw.into()),
                     None,
                     self,
