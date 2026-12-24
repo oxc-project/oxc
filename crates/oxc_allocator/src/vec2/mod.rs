@@ -1264,18 +1264,17 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
     /// ```
     // The implementation is based on the [`std::vec::Vec::retain_mut`].
     //
-    // Allowing the following clippy rules just to make the code same as the original implementation.
-    #[expect(clippy::items_after_statements, clippy::redundant_else)]
+    // Allowing the following clippy rule just to make the code same as the original implementation.
+    #[expect(clippy::items_after_statements)]
     pub fn retain_mut<F>(&mut self, mut f: F)
     where
         F: FnMut(&mut T) -> bool,
     {
-        let original_len = self.len_usize();
+        // Stage 1: Find the first element to delete.
+        // Nothing is moved or dropped before it, so no guard is needed if the predicate panics.
+        let Some(first_deleted) = self.iter_mut().position(|x| !f(x)) else { return };
 
-        if original_len == 0 {
-            // Empty case: explicit return allows better optimization, vs letting compiler infer it
-            return;
-        }
+        let original_len = self.len_usize();
 
         // Avoid double drop if the drop guard is not executed,
         // since we may make some holes during the process.
@@ -1318,48 +1317,38 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
             }
         }
 
-        let mut g = BackshiftOnDrop { v: self, processed_len: 0, deleted_cnt: 0, original_len };
-
-        fn process_loop<F, T, A: Alloc, const DELETED: bool>(
-            original_len: usize,
-            f: &mut F,
-            g: &mut BackshiftOnDrop<'_, '_, T, A>,
-        ) where
-            F: FnMut(&mut T) -> bool,
-        {
-            while g.processed_len != original_len {
-                // SAFETY: Unchecked element must be valid.
-                let cur = unsafe { &mut *g.v.as_mut_ptr().add(g.processed_len) };
-                if !f(cur) {
-                    // Advance early to avoid double drop if `drop_in_place` panicked.
-                    g.processed_len += 1;
-                    g.deleted_cnt += 1;
-                    // SAFETY: We never touch this element again after dropped.
-                    unsafe { ptr::drop_in_place(cur) };
-                    // We already advanced the counter.
-                    if DELETED {
-                        continue;
-                    } else {
-                        break;
-                    }
-                }
-                if DELETED {
-                    // SAFETY: `deleted_cnt` > 0, so the hole slot must not overlap with current element.
-                    // We use copy for move, and never touch this element again.
-                    unsafe {
-                        let hole_slot = g.v.as_mut_ptr().add(g.processed_len - g.deleted_cnt);
-                        ptr::copy_nonoverlapping(cur, hole_slot, 1);
-                    }
-                }
-                g.processed_len += 1;
-            }
-        }
-
-        // Stage 1: Nothing was deleted.
-        process_loop::<F, T, A, false>(original_len, &mut f, &mut g);
+        // Advance past the element to delete early to avoid double drop if `drop_in_place` panicked.
+        let mut g = BackshiftOnDrop {
+            v: self,
+            processed_len: first_deleted + 1,
+            deleted_cnt: 1,
+            original_len,
+        };
+        // SAFETY: `first_deleted` is the index of an element which hasn't been moved or dropped.
+        // We never touch this element again after dropped.
+        unsafe { ptr::drop_in_place(g.v.as_mut_ptr().add(first_deleted)) };
 
         // Stage 2: Some elements were deleted.
-        process_loop::<F, T, A, true>(original_len, &mut f, &mut g);
+        while g.processed_len != original_len {
+            // SAFETY: Unchecked element must be valid.
+            let cur = unsafe { &mut *g.v.as_mut_ptr().add(g.processed_len) };
+            if !f(cur) {
+                // Advance early to avoid double drop if `drop_in_place` panicked.
+                g.processed_len += 1;
+                g.deleted_cnt += 1;
+                // SAFETY: We never touch this element again after dropped.
+                unsafe { ptr::drop_in_place(cur) };
+                // We already advanced the counter.
+                continue;
+            }
+            // SAFETY: `deleted_cnt` > 0, so the hole slot must not overlap with current element.
+            // We use copy for move, and never touch this element again.
+            unsafe {
+                let hole_slot = g.v.as_mut_ptr().add(g.processed_len - g.deleted_cnt);
+                ptr::copy_nonoverlapping(cur, hole_slot, 1);
+            }
+            g.processed_len += 1;
+        }
 
         // All item are processed. This can be optimized to `set_len` by LLVM.
         drop(g);
@@ -3235,6 +3224,91 @@ mod tests {
 
         assert_eq!(vec.len(), 10);
         assert_eq!(vec, [(); 10]);
+    }
+
+    #[test]
+    fn retain_mut_every_combination_of_deletions_and_predicate_panics() {
+        use core::cell::RefCell;
+
+        struct LogDrop<'l>(u32, &'l RefCell<std::vec::Vec<u32>>);
+
+        impl Drop for LogDrop<'_> {
+            fn drop(&mut self) {
+                self.1.borrow_mut().push(self.0);
+            }
+        }
+
+        for len in 0..=4u32 {
+            // Bit `i` of `keep` is set if the predicate keeps element `i`
+            for keep in 0..1u32 << len {
+                // If `panic_at == len`, the predicate doesn't panic
+                for panic_at in 0..=len {
+                    let arena = Arena::new();
+                    let dropped = RefCell::new(std::vec::Vec::new());
+                    let mut vec =
+                        Vec::from_iter_in((0..len).map(|value| LogDrop(value, &dropped)), &arena);
+
+                    let mut visited = std::vec::Vec::new();
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        vec.retain_mut(|element| {
+                            visited.push(element.0);
+                            assert!(element.0 != panic_at, "boom");
+                            keep & (1 << element.0) != 0
+                        });
+                    }));
+
+                    let (expected_dropped, expected_retained): (
+                        std::vec::Vec<u32>,
+                        std::vec::Vec<u32>,
+                    ) = (0..len).partition(|value| *value < panic_at && keep & (1 << value) == 0);
+                    assert_eq!(result.is_err(), panic_at < len);
+                    assert!(visited.iter().copied().eq((0..len).take(panic_at as usize + 1)));
+                    assert_eq!(*dropped.borrow(), expected_dropped);
+                    assert!(vec.iter().map(|element| element.0).eq(expected_retained));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn retain_mut_panic_in_drop() {
+        use core::cell::Cell;
+
+        struct PanicOnDrop<'c>(u32, &'c Cell<usize>);
+
+        impl Drop for PanicOnDrop<'_> {
+            fn drop(&mut self) {
+                self.1.set(self.1.get() + 1);
+                panic!("boom");
+            }
+        }
+
+        let arena = Arena::new();
+        let drop_count = Cell::new(0);
+        let mut vec =
+            Vec::from_iter_in((0..4).map(|value| PanicOnDrop(value, &drop_count)), &arena);
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            vec.retain_mut(|element| element.0 != 1);
+        }));
+        assert!(result.is_err());
+        assert_eq!(drop_count.get(), 1);
+        assert!(vec.iter().map(|element| element.0).eq([0, 2, 3]));
+    }
+
+    #[test]
+    fn retain_mut_zst() {
+        let arena = Arena::new();
+        let mut vec = Vec::from_iter_in([(); 10], &arena);
+
+        let mut visited_count = 0;
+        vec.retain_mut(|()| {
+            visited_count += 1;
+            visited_count % 2 == 0
+        });
+
+        assert_eq!(visited_count, 10);
+        assert_eq!(vec, [(); 5]);
     }
 
     struct BadHintIter<I> {
