@@ -406,7 +406,7 @@ function printArguments(
     if (i > 0) write(state, ", ", CAT_OTHER);
 
     const arg = args[i];
-    const type = arg.type;
+    const { type } = arg;
     // Neither form needs the destructuring check. The `(` or `, ` already separates identifiers.
     if (type === "Identifier") {
       writeWithMapNamed(state, arg.name, arg.start, arg.end, arg);
