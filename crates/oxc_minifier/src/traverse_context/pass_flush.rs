@@ -54,19 +54,15 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         }
     }
 
-    /// Remove the bindings of the symbols in `pass_changes.removed_bindings` that were
-    /// not re-emitted, so a binding no longer in the program leaves its scope.
+    /// Remove the bindings of the symbols in `pass_changes.removed_bindings`, so a
+    /// binding no longer in the program leaves its scope.
     pub(crate) fn remove_dropped_bindings(&mut self) {
-        let changes = &mut self.state.pass_changes;
+        let removed_bindings = &mut self.state.pass_changes.removed_bindings;
         let scoping = self.scoping.scoping_mut();
-        for &symbol_id in &changes.removed_bindings {
-            if changes.reemitted_bindings.contains(&symbol_id) {
-                continue;
-            }
+        for &symbol_id in removed_bindings.iter() {
             scoping.remove_symbol_binding(symbol_id);
         }
-        changes.removed_bindings.clear();
-        changes.reemitted_bindings.clear();
+        removed_bindings.clear();
     }
 
     /// Remove the declarations left in `pass_changes.removed_declarations`.

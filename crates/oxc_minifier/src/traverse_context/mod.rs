@@ -205,11 +205,7 @@ impl<'a, State> TraverseCtx<'a, State> {
         new_parent_id: ScopeId,
         collect: impl FnOnce(&mut ChildScopeCollector),
     ) {
-        let mut collector = ChildScopeCollector::new();
-        collect(&mut collector);
-        for &child_id in &collector.scope_ids {
-            self.reparent_scope(child_id, new_parent_id);
-        }
+        self.scoping.reparent_child_scopes(Some(new_parent_id), collect);
     }
 
     pub(crate) fn reparent_scope(&mut self, scope_id: ScopeId, new_parent_id: ScopeId) {

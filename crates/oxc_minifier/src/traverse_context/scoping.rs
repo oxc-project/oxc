@@ -1,3 +1,5 @@
+use std::mem;
+
 use oxc_allocator::{Allocator, ArenaStringBuilder, ArenaVec};
 use oxc_ast::ast::Statement;
 use oxc_ast_visit::Visit;
@@ -23,6 +25,8 @@ pub struct TraverseScoping {
     current_scope_id: ScopeId,
     current_hoist_scope_id: ScopeId,
     current_block_scope_id: ScopeId,
+    /// Reused collector for the child scopes of reparented scopes.
+    child_scope_collector: ChildScopeCollector,
 }
 
 struct UidGenerator {
@@ -135,15 +139,13 @@ impl TraverseScoping {
         stmts: &ArenaVec<'_, Statement<'_>>,
         flags: ScopeFlags,
     ) -> ScopeId {
-        let mut collector = ChildScopeCollector::new();
-        collector.visit_statements(stmts);
         // Create new scope as child of parent
         let new_scope_id = self.create_child_scope(self.current_scope_id, flags);
 
         // Set scopes as children of new scope instead
-        for &child_id in &collector.scope_ids {
-            self.scoping.set_scope_parent_id(child_id, Some(new_scope_id));
-        }
+        self.reparent_child_scopes(Some(new_scope_id), |collector| {
+            collector.visit_statements(stmts);
+        });
 
         new_scope_id
     }
@@ -156,13 +158,11 @@ impl TraverseScoping {
         stmts: &[Statement<'_>],
     ) {
         let parent_id = self.scoping.scope_parent_id(scope_id);
-        let mut collector = ChildScopeCollector::new();
-        for stmt in stmts {
-            collector.visit_statement(stmt);
-        }
-        for &child_id in &collector.scope_ids {
-            self.scoping.set_scope_parent_id(child_id, parent_id);
-        }
+        self.reparent_child_scopes(parent_id, |collector| {
+            for stmt in stmts {
+                collector.visit_statement(stmt);
+            }
+        });
     }
 
     /// Create a reference bound to a `SymbolId`
@@ -218,7 +218,25 @@ impl TraverseScoping {
             current_scope_id: ScopeId::new(0),
             current_hoist_scope_id: ScopeId::new(0),
             current_block_scope_id: ScopeId::new(0),
+            child_scope_collector: ChildScopeCollector::new(),
         }
+    }
+
+    /// Set the parent of the direct child scopes that `collect` visits to `parent_id`.
+    pub(super) fn reparent_child_scopes(
+        &mut self,
+        parent_id: Option<ScopeId>,
+        collect: impl FnOnce(&mut ChildScopeCollector),
+    ) {
+        // `ChildScopeCollector::new` does not allocate.
+        let mut collector =
+            mem::replace(&mut self.child_scope_collector, ChildScopeCollector::new());
+        collect(&mut collector);
+        for &child_id in &collector.scope_ids {
+            self.scoping.set_scope_parent_id(child_id, parent_id);
+        }
+        collector.scope_ids.clear();
+        self.child_scope_collector = collector;
     }
 
     /// Set current scope ID
