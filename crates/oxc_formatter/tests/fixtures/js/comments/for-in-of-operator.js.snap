@@ -46,6 +46,13 @@ of items) {}
 for (x of (// prettier-ignore
 source  (  )).items) {}
 
+// Inside the parens of the right side it stays there, the left side does not claim it
+for (const a of ( // c
+b, c)) {}
+for (a in (
+/* c */
+b, c)) {}
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -107,6 +114,18 @@ for (x of
   source  (  ).items) {
 }
 
+// Inside the parens of the right side it stays there, the left side does not claim it
+for (const a of (
+  // c
+  b, c
+)) {
+}
+for (a in (
+  /* c */
+  b, c
+)) {
+}
+
 -------------------
 { printWidth: 100 }
 -------------------
@@ -165,6 +184,18 @@ for (const [a,b] // prettier-ignore
 for (x of
   // prettier-ignore
   source  (  ).items) {
+}
+
+// Inside the parens of the right side it stays there, the left side does not claim it
+for (const a of (
+  // c
+  b, c
+)) {
+}
+for (a in (
+  /* c */
+  b, c
+)) {
 }
 
 ===================== End =====================

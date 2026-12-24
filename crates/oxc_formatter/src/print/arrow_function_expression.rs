@@ -15,9 +15,7 @@ use crate::{
     },
     utils::{
         assignment_like::AssignmentLikeLayout,
-        expression::{
-            ExpressionLeftSide, left_edge_comments_start, left_edge_leaf_start, paren_block_start,
-        },
+        expression::{ExpressionLeftSide, left_edge_comments_start, left_edge_leaf_start},
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, write_right_edge,
         },
@@ -432,8 +430,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         //          a
         //      )();
         // The block of its own parens indents it already (`write_in_kept_parens`)
-        let is_callee = self.head.is_call_like_callee()
-            && paren_block_start(&AstNodes::ArrowFunctionExpression(self.head), f).is_none();
+        let is_callee =
+            self.head.is_call_like_callee() && !f.comments().is_in_paren_block(self.head.span);
 
         // With arrays, objects, sequence expressions, and block function bodies,
         // the opening brace gives a convenient boundary to insert a line break,

@@ -426,7 +426,9 @@ pub fn write_in_kept_parens<'a>(
         let end = f.comments().position_after_character(node.span().end, b')');
         write!(f, FormatTrailingComments::Comments(f.context().comments().comments_before(end)));
     });
+    let outer = f.context_mut().comments_mut().set_paren_block(node.span());
     write!(f, block_indent(&block));
+    f.context_mut().comments_mut().set_paren_block(outer);
 }
 
 /// [left_edge_outer_end] for a parent asking before the node prints: those in the node's own source pair, before its span,

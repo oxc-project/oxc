@@ -22,10 +22,7 @@ use crate::{
         union_prints_itself,
     },
     utils::{
-        expression::{
-            left_edge_comments_start, may_have_left_edge_comment, outer_comments_end,
-            paren_block_start,
-        },
+        expression::{left_edge_comments_start, may_have_left_edge_comment, outer_comments_end},
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
             format_content_hiding_comments_after, write_right_edge,
@@ -734,8 +731,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatConditionalLike<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let layout = self.layout(f);
         // The block of its parens indents it already (`write_in_kept_parens`)
-        let is_block_in_parens = matches!(self.conditional, ConditionalLike::ConditionalExpression(conditional)
-            if paren_block_start(&AstNodes::ConditionalExpression(conditional), f).is_some());
+        let is_block_in_parens = f.comments().is_in_paren_block(self.span());
         let should_extra_indent = !is_block_in_parens && self.should_extra_indent(layout);
         let is_jsx_chain = self.options.jsx_chain || layout.is_jsx_chain();
 

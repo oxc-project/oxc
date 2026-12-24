@@ -13,7 +13,7 @@ use crate::{
         unary_argument_takes_comment_parens,
     },
     utils::{
-        expression::{expression_comments_start, outer_comments_end, paren_block_start},
+        expression::{expression_comments_start, outer_comments_end},
         format_node_without_trailing_comments::{
             format_content_hiding_comments_after, write_right_edge,
         },
@@ -265,11 +265,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLikeExpression<'a, '_> {
         };
 
         // The block of its parens indents it already (`write_in_kept_parens`)
-        let node = match self {
-            Self::LogicalExpression(logical) => AstNodes::LogicalExpression(logical),
-            Self::BinaryExpression(binary) => AstNodes::BinaryExpression(binary),
-        };
-        let is_block = paren_block_start(&node, f).is_some();
+        let is_block = f.comments().is_in_paren_block(self.span());
 
         if is_inside_parenthesis && !is_block {
             return write!(

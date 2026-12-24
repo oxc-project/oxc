@@ -165,6 +165,8 @@ each node's generated `fmt` prints its leading and trailing runs (`formatter/tri
   - Or the parent asks only when it prints nothing between its decision and the node's print, so both asks see the same cursor (a coupling to list below)
 - A parent hands a decision to a node by a position-keyed mark when the cursor cannot carry it (`mark_as_type_cast_node`, `carry_suppression`);
   marks are never cleared, node starts are unique
+  - The one for a block of a node's kept parens is set only while the block prints (`set_paren_block`):
+    the node's `write` reads it instead of asking the source again, as a quiet node prints no block whatever comments are around it
 
 ### Comments inside a small construct
 

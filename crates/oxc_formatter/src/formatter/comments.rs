@@ -150,6 +150,8 @@ pub struct Comments<'a> {
     /// Used to prevent duplicate processing of special TypeScript type cast comments.
     last_handled_type_cast_comment: usize,
     type_cast_node_span: Span,
+    /// See [`Self::set_paren_block`].
+    paren_block_span: Span,
     /// See [`Self::carry_suppression`].
     carried_suppression_start: Option<u32>,
     /// See [`Self::comment_may_wait`].
@@ -171,10 +173,23 @@ impl<'a> Comments<'a> {
             printed_count: 0,
             last_handled_type_cast_comment: 0,
             type_cast_node_span: Span::default(),
+            paren_block_span: Span::default(),
             carried_suppression_start: None,
             comment_may_wait: false,
             view_limit: None,
         }
+    }
+
+    /// Marks the node at `span` as printed in a block of its parens (`write_in_kept_parens`), until its caller sets the returned one again.
+    /// The node's `write` reads it: a quiet node ([`Self::is_quiet`]) has no such block, whatever comments its source has.
+    pub fn set_paren_block(&mut self, span: Span) -> Span {
+        std::mem::replace(&mut self.paren_block_span, span)
+    }
+
+    /// Whether the node at `span`, being written, is in a block of its parens, which indents it already.
+    #[inline]
+    pub fn is_in_paren_block(&self, span: Span) -> bool {
+        self.paren_block_span == span
     }
 
     /// Returns comments that have not been printed yet.

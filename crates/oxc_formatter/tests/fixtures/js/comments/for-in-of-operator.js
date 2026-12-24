@@ -41,3 +41,10 @@ of items) {}
 // One inside the dropped parens of the right side
 for (x of (// prettier-ignore
 source  (  )).items) {}
+
+// Inside the parens of the right side it stays there, the left side does not claim it
+for (const a of ( // c
+b, c)) {}
+for (a in (
+/* c */
+b, c)) {}

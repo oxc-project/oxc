@@ -571,8 +571,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AwaitExpression<'a>> {
             || self.parent().is_call_like_callee_span(self.span);
 
         // The block of its parens indents it already (`write_in_kept_parens`)
-        if !is_callee_or_object || paren_block_start(&AstNodes::AwaitExpression(self), f).is_some()
-        {
+        if !is_callee_or_object || f.comments().is_in_paren_block(self.span) {
             write!(f, [format_inner]);
             return;
         }
@@ -1135,7 +1134,13 @@ fn write_for_in_of<'a>(
             }
             write_right_with_leading_comments(right_start, right.span().start, &format_right, f);
         } else {
-            write!(f, [left, space(), operator, space(), format_right]);
+            if f.comments().has_comment_before(right.span().start) {
+                // The ones inside the parens of the right side are not the left one's
+                write!(f, FormatNodeWithoutTrailingComments(left));
+            } else {
+                write!(f, left);
+            }
+            write!(f, [space(), operator, space(), format_right]);
         }
         // Flushes a pending in-paren line comment before the `)`
         // (this head is ungrouped, so no break would flush it otherwise)
