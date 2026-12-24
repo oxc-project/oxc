@@ -3,8 +3,8 @@
 This branch is a draft. The earlier define-only experiment has been removed.
 The target is the existing JS, JSX and TypeScript grammar and all its consumers.
 Storage is segmented so mutable references can survive arena growth.
-Each stored edge is a nonzero 32-bit ID. A borrow resolves the page and
-selects one slot. Semantic NodeId remains independent.
+Each indexed edge is a nonzero 32-bit ID. A program view checks the
+owner and computes a local word offset. Semantic NodeId remains independent.
 
 | Area                    | Work to verify                                                        |
 | ----------------------- | --------------------------------------------------------------------- |
@@ -34,21 +34,27 @@ its original layout for non-AST clients.
   The low 16 bits are a word offset, the high 16 a slab key. Each
   owner names one interval. Moves preserve addresses. Cloning creates
   independent slots in the destination allocator.
-- The allocator appends directly to three streams of four-byte words.
-  Eight-aligned payloads, strides requiring four-byte alignment only and
-  eight-byte range pairs have separate cursors. Values of different sizes
-  can share a slab. Each slab grows the capacity available for subsequent
-  rows up to 256 KiB. Existing borrows stay valid during growth. Oversized,
-  zero-sized and over-aligned values get individual entries.
-- RowContext borrows the allocator's store for reads and writes. It needs a
-  live typed owner to access a slot. The common high byte indexes an embedded
-  256-entry table. Other high bytes select leaves in a sparse local index.
-  The table belongs to the arena even when programs span multiple slabs.
-  Slots are published atomically because the owner can append new slabs
-  while a detached child is borrowed on another thread.
+- The normal parser reserves one contiguous stream on a fresh arena.
+  The estimate uses 3.5 bytes per source byte for TS and 5 for JS, capped
+  at 8 MiB. Reservations below 256 bytes are skipped. Sparse files can
+  leave unused space, and dense input may overflow. These are heuristics.
+- A borrowed RowContext binds a live ArenaRow owner to a LocalKey by
+  subtracting the region origin and checking the word offset. A successful
+  bind uses a single base with no table lookup or atomic load, even across
+  export pages. The key is private and cannot be used to access an arbitrary
+  arena. A RowView borrows the edge. Writes require an exclusive edge borrow.
+  The owner itself still includes a globally leased address, which makes
+  detached moves possible at a cost.
+- Overflow and unreserved arenas use separate cursors for eight-aligned
+  payloads, four-byte strides and range pairs. Slabs grow up to 256 KiB.
+  Existing borrows stay valid. Oversized, zero-sized and over-aligned
+  values get individual entries. A sparse, lazily allocated local index
+  publishes overflow bases atomically for concurrent reads.
 - Implicit dereferences, empty contexts and actual cross-arena moves still
   use a process-wide atomic base lookup. Recovering a context from a detached
-  owner uses a separate registry. Each slab takes a lease under a mutex.
+  owner uses a separate registry. A mutex protects the lease bitmap.
+  A program claims a run for its initial stream and leases overflow pages
+  individually. If fragmentation prevents a run it falls back to slabs.
   Reset, fixed-block rewind and drop return leases. The limit is 65,535
   live slabs across all allocators, including partially occupied slabs.
   The new layout can use more keys per program than the former page scheme.
@@ -59,8 +65,8 @@ its original layout for non-AST clients.
   expression for pure comments. The key cannot be used to retrieve a node.
   Program construction needs no finalization.
 - Visit, VisitMut, VisitJs, VisitJsMut and both mutable traversal engines
-  accept a context. Generated span reads and writes and semantic ID reads
-  can use the same context. The parser's comment pass, semantic counting
+  accept a context. Generated span reads and writes and semantic ID access
+  share the contextual dispatch, including enum ID writes. The parser's comment pass, semantic counting
   and construction, transforms, minifier, codegen and rule visitors pass it
   through. Handwritten field access and visitors without an override can
   still fall back to detached resolution.
@@ -85,7 +91,8 @@ its original layout for non-AST clients.
 - Array, object, sequence and template expressions, JSX text, TypeScript
   template literal types and type parameter declarations and instantiations
   store their ranges separately. Their hot rows shrink by eight bytes on
-  64-bit platforms. Each range still needs eight bytes in its own stream.
+  64-bit platforms. Each range still needs eight bytes. The primary stream interleaves these
+  allocations with ordinary payloads.
   Builders take spans, and generated readers flatten them into ESTree.
 - Rust visitors, semantic analysis, lints, the formatter, transforms, minifier
   and printer reach the same rows through typed borrows. Most consumers still
@@ -95,6 +102,23 @@ its original layout for non-AST clients.
   Readers use the IDs already in the buffer. The directory stays with the JS
   buffer, so lazy reads can outlive Rust's lease and page keys can be reused.
   There is no node conversion or second tree.
+
+## Compiler inventory
+
+Removing Deref and DerefMut in a disposable checkout stopped the build at
+the span traits. After adapting those, regular expression code alone had
+51 errors. To include downstream consumers, I counted direct calls to
+Deref, DerefMut, AsRef and AsMut on ArenaRow in Rust 1.100.1 check-profile
+MIR with source spans across 26 library targets. This is a static sample.
+Generic helpers, tests, feature combinations and call frequencies require
+separate analysis.
+
+The sample found 14,994 calls, including 5,913 in the linter, 1,950 in the
+minifier, 1,230 in the transformer and 1,042 in the React compiler. Changing
+generated span and semantic identity access reduced the AST crate from
+2,817 to 289 calls. The four generated visitor implementations fell from
+eight to zero. A default context can still use global lookup, so these
+counts do not measure the number of eliminated runtime lookups.
 
 ## Remaining work
 
