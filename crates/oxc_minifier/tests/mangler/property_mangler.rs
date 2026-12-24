@@ -371,6 +371,12 @@ fn numeric_spellings_are_never_mangled_and_template_keys_follow_quoted() {
 }
 
 #[test]
+fn numeric_identifier_names_are_never_mangled() {
+    let source = "obj.NaN; obj.Infinity;";
+    test(source, source, options("^(?:NaN|Infinity)$"));
+}
+
+#[test]
 fn numeric_keys_use_javascript_string_spelling() {
     let mut quoted = options(".");
     quoted.mangle_quoted = true;
