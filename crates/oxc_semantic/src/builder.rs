@@ -462,7 +462,8 @@ impl<'a> SemanticBuilder<'a> {
         }
     }
 
-    #[inline]
+    #[expect(clippy::inline_always, reason = "see `enter_node`")]
+    #[inline(always)]
     fn create_ast_node(&mut self, kind: AstKind<'a>) {
         #[cfg(not(feature = "jsdoc"))]
         let flags = NodeFlags::empty();
@@ -999,7 +1000,14 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     }
 
     // NB: Not called for `Program`.
-    #[inline]
+    //
+    // Must be inlined, like `leave_node`. Each `visit_*` method calls `enter_node` with a statically
+    // known `AstKind`, which removes the JSDoc lookup for all kinds that cannot have a JSDoc comment.
+    #[expect(
+        clippy::inline_always,
+        reason = "enables compile-time match elimination in `JSDocBuilder::retrieve_attached_jsdoc`"
+    )]
+    #[inline(always)]
     fn enter_node(&mut self, kind: AstKind<'a>) {
         self.create_ast_node(kind);
     }
