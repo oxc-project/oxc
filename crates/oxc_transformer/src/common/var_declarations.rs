@@ -266,18 +266,29 @@ impl<'a> VarDeclarationsStore<'a> {
     }
 
     /// Pop the var/let declarations from the stack and return as statements.
+    // `#[inline]` so that the common case of no declarations doesn't need a function call
+    #[inline]
     pub(crate) fn get_var_statement(
         &mut self,
         ast: &AstBuilder<'a>,
     ) -> Option<(Option<Statement<'a>>, Option<Statement<'a>>)> {
-        let Declarators { var_declarators, let_declarators } = self.stack.pop()?;
+        let declarators = self.stack.pop()?;
+        Some(Self::create_statements(declarators, ast))
+    }
+
+    #[inline(never)]
+    fn create_statements(
+        declarators: Declarators<'a>,
+        ast: &AstBuilder<'a>,
+    ) -> (Option<Statement<'a>>, Option<Statement<'a>>) {
+        let Declarators { var_declarators, let_declarators } = declarators;
 
         let var_statement = (!var_declarators.is_empty())
             .then(|| Self::create_declaration(VariableDeclarationKind::Var, var_declarators, ast));
         let let_statement = (!let_declarators.is_empty())
             .then(|| Self::create_declaration(VariableDeclarationKind::Let, let_declarators, ast));
 
-        Some((var_statement, let_statement))
+        (var_statement, let_statement)
     }
 
     /// Assert that the stack is exhausted (debug-only).
