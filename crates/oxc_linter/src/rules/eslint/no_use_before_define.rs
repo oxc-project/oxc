@@ -486,16 +486,21 @@ fn is_in_initializer(
     reference_node: &AstNode<'_>,
     ctx: &LintContext<'_>,
 ) -> bool {
+    let reference_span = reference_node.kind().span();
+    let declaration = ctx.symbol_declaration(symbol_id);
+    // An initializer is part of the declaration node, except for `for (let a of a)`,
+    // where the initializing expression is outside of the declaration.
+    if !declaration.kind().span().contains_inclusive(reference_span)
+        && !is_for_in_or_of_declaration(declaration, ctx)
+    {
+        return false;
+    }
+
     if is_from_separate_execution_context(symbol_id, reference_node, ctx) {
         return false;
     }
 
-    let reference_span = reference_node.kind().span();
-    if let AstKind::Class(class) = ctx.symbol_declaration(symbol_id).kind() {
-        if !class.span.contains_inclusive(reference_span) {
-            return false;
-        }
-
+    if let AstKind::Class(class) = declaration.kind() {
         return !class.body.body.iter().any(|element| match element {
             ClassElement::StaticBlock(block) => block.span.contains_inclusive(reference_span),
             ClassElement::PropertyDefinition(property) => {
@@ -516,7 +521,7 @@ fn is_in_initializer(
         });
     }
 
-    if let AstKind::VariableDeclarator(declarator) = ctx.symbol_declaration(symbol_id).kind()
+    if let AstKind::VariableDeclarator(declarator) = declaration.kind()
         && declarator
             .init
             .as_ref()
@@ -530,6 +535,14 @@ fn is_in_initializer(
         pattern.span().contains_inclusive(declaration_span).then_some(declaration_span)
     })
     .is_some()
+}
+
+fn is_for_in_or_of_declaration(declaration: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
+    matches!(declaration.kind(), AstKind::VariableDeclarator(_))
+        && matches!(
+            ctx.nodes().parent_kind(ctx.nodes().parent_id(declaration.id())),
+            AstKind::ForInStatement(_) | AstKind::ForOfStatement(_)
+        )
 }
 
 fn is_class_ref_in_class_decorator(
@@ -1334,6 +1347,11 @@ fn test() {
                     ",
             None,
         ),
+        ("var a; for (var a of a) {}", None),
+        ("var a = function () { a; };", None),
+        ("function f(a, b = a, { c = b } = b) {}", None),
+        ("for (const a of b) { a; }", None),
+        ("for (const a of b) a;", None),
     ];
 
     let fail = vec![
@@ -2022,6 +2040,15 @@ fn test() {
                       "#,
             None,
         ),
+        ("for (let a of a) {}", None),
+        ("for (const { a } of a) {}", None),
+        ("for (let [a] in a) {}", None),
+        ("for (var { a = a } of b) {}", None),
+        ("(a = a) => {};", None),
+        ("function f({ a = a }) {}", None),
+        ("function f(...[a = a]) {}", None),
+        ("class A { constructor(private a = a) {} }", None),
+        ("try {} catch ({ a = a }) {}", None),
     ];
 
     Tester::new(NoUseBeforeDefine::NAME, NoUseBeforeDefine::PLUGIN, pass, fail).test_and_snapshot();
