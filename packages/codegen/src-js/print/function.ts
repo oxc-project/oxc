@@ -154,7 +154,10 @@ export function printParenParams(
 
   write(state, "(", CAT_OTHER);
   printParams(params, state);
-  if (comments) printDangling(comments.dangling, state);
+  if (comments) {
+    if (params.length === 0) printDangling(comments.dangling, state);
+    else printTrailing(comments.dangling, state);
+  }
   write(state, ")", CAT_CLOSE_BRACKET);
 }
 
@@ -176,6 +179,7 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
     if (i > 0) write(state, ", ", CAT_OTHER);
 
     const param = params[i];
+    if (param.comment) printLeading(param.comment, state);
     // In TS builds `param` can be any of several node types, so its `type` is a megamorphic load.
     // Read it only once, and avoid reading it at all in JS builds.
     const paramType = TS ? param.type : null;
@@ -194,7 +198,6 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
       }
     }
 
-    if (param.comment) printLeading(param.comment, state);
     const { decorators } = param;
     if (decorators != null && decorators.length > 0) {
       printDecorators(decorators, state);
@@ -229,6 +232,9 @@ function printParams(params: ESTree.ParamPattern[], state: State): void {
     } else {
       // The `TS &&` above defeats narrowing; `TSParameterProperty` was excluded by the check
       typeAssertIs<Exclude<typeof param, ESTree.TSParameterProperty>>(param);
+      if (param.comment && param.type === "AssignmentPattern") {
+        printBefore(param.comment.dangling, state);
+      }
       printBindingPattern(param, state);
     }
     if (param.comment) printTrailing(param.comment.trailing, state);

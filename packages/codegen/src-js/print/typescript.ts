@@ -997,7 +997,7 @@ function printTSMappedType(node: ESTree.TSMappedType, state: State): void {
   const groups = node.comment?.dangling.length
     ? splitComments(node.comment.dangling, node.key.start, state)
     : null;
-  if (groups) printBefore(groups[0], state);
+  if (groups) printBefore(groups[0], state, true);
   writeNoLast(state, "[");
   printIdentifier(node.key, state);
   write(state, " in ", CAT_OTHER);
@@ -1352,6 +1352,7 @@ export function printTSInterfaceDeclaration(
 
   printTypeParameters(node.typeParameters, state);
 
+  if (node.typeParameters?.comment) printTrailing(node.typeParameters.comment.trailing, state);
   const extendsClauses = node.extends;
   if (extendsClauses != null && extendsClauses.length > 0) {
     write(state, " extends ", CAT_OTHER);
@@ -1360,12 +1361,15 @@ export function printTSInterfaceDeclaration(
     for (let i = 0; i < length; i++) {
       if (i > 0) write(state, ", ", CAT_OTHER);
       const clause = extendsClauses[i];
+      if (clause.comment) printLeading(clause.comment, state);
       printExpression(clause.expression, state, PREC_CALL, CTX_NONE);
       printTypeArguments(clause.typeArguments, state);
+      if (clause.comment) printTrailing(clause.comment.trailing, state);
     }
   }
 
-  write(state, " ", CAT_OTHER);
+  const last = extendsClauses?.at(-1) ?? node.typeParameters;
+  if (!endsWithLine(last?.comment?.trailing)) write(state, " ", CAT_OTHER);
 
   const members = node.body.body;
   const { length } = members;

@@ -216,7 +216,7 @@ function printClassBody(node: ESTree.ClassBody, state: State): void {
   const { length } = body;
   if (length === 0) {
     writeWithMapNoLast(state, "{", node.start, node.end, node);
-    if (node.comment) printDangling(node.comment.dangling, state, true);
+    if (node.comment) printDangling(node.comment.dangling, state, false, false);
     writeWithMapEnd(state, "}", CAT_OTHER, node.start, node.end, node);
     return;
   }
@@ -228,7 +228,8 @@ function printClassBody(node: ESTree.ClassBody, state: State): void {
   for (let i = 0; i < length; i++) {
     const element = body[i];
     if (element.comment) {
-      const beforeKey = element.comment.dangling.some(containsLineBreak);
+      const beforeKey =
+        element.type !== "StaticBlock" && element.comment.dangling.some(containsLineBreak);
       if (beforeKey) {
         printStandalone(element.comment.leading, state);
         printStandalone(element.comment.dangling, state);
@@ -272,6 +273,7 @@ function printClassBody(node: ESTree.ClassBody, state: State): void {
     }
     if (element.comment) printStandalone(element.comment.trailing, state);
   }
+  if (node.comment) printStandalone(node.comment.dangling, state);
 
   state.indentLevel--;
 
@@ -444,9 +446,8 @@ function printStaticBlock(node: ESTree.StaticBlock, state: State): void {
 
   const { body } = node;
   const { length } = body;
-  if (length === 0) {
+  if (length === 0 && !node.comment?.dangling.length) {
     writeWithMapNoLast(state, "{", node.start, node.end, node);
-    if (node.comment) printDangling(node.comment.dangling, state, true);
     writeWithMapEnd(state, "}", CAT_OTHER, node.start, node.end, node);
     return;
   }
@@ -458,6 +459,7 @@ function printStaticBlock(node: ESTree.StaticBlock, state: State): void {
   for (let i = 0; i < length; i++) {
     printStatement(body[i], state);
   }
+  if (node.comment) printStandalone(node.comment.dangling, state);
 
   state.indentLevel--;
 

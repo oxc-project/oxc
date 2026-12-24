@@ -4,6 +4,7 @@ import {
   containsLineBreak,
   isNoInline,
   printNoInline,
+  splitComments,
   hasPending,
   printAnnotation,
   printExpressionComments,
@@ -268,10 +269,9 @@ export function printExpression(
         }
       } else {
         const wrap =
-          (expression.comment
-            && (hasOperandLeading(expression, state)
-              || hasPending(expression.comment.trailing, state)))
-          || (!!node.comment?.leading.length && inner.type === "ObjectExpression");
+          expression.comment
+          && (hasOperandLeading(expression, state)
+            || hasPending(expression.comment.trailing, state));
         if (wrap) write(state, "(", CAT_OTHER);
         printExpression(expression, state, wrap ? PREC_LOWEST : precedence, wrap ? CTX_NONE : ctx);
         if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
@@ -286,7 +286,7 @@ export function printExpression(
       break;
     case "SpreadElement":
       writeWithMap(state, "...", CAT_OTHER, node.start, node.end, node);
-      printExpression(node.argument, state, precedence, ctx);
+      printValue(node.argument, node.comment, state, precedence, ctx);
       break;
     /* IF TS */
     case "TSAsExpression":
@@ -330,7 +330,6 @@ export function printExpression(
   }
 
   if (wrapAnnotation) write(state, ")", CAT_CLOSE_BRACKET);
-  if (!argumentList && node.comment) printTrailing(node.comment.trailing, state);
 
   // Rust adds an exclusive-end mapping after a postfix operand which ended in `)` or `]`,
   // so the punctuation of a following call/member/tag chain resolves to the operand,
@@ -339,6 +338,7 @@ export function printExpression(
   if (SOURCEMAPS && precedence === PREC_POSTFIX && state.last === CAT_CLOSE_BRACKET) {
     markMapAfter(state, node.start, node.end, node);
   }
+  if (!argumentList && node.comment) printTrailing(node.comment.trailing, state);
 }
 
 /**
@@ -451,6 +451,17 @@ function printCallExpression(
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 }
 
+// Dropping parens can attach a NOINLINE for a call to the preceding argument.
+function nextCallAnnotation(
+  args: ESTree.Argument[],
+  index: number,
+): ESTree.NodeComment[] | undefined {
+  const trailing = args[index].comment?.trailing;
+  if (trailing?.length && args[index + 1]?.type === "CallExpression" && isNoInline(trailing)) {
+    return trailing;
+  }
+}
+
 /**
  * The argument list shared by `printCallExpression` and `printNewExpression`.
  *
@@ -478,22 +489,24 @@ function printArguments(
       && hasPending(node.comment.dangling, state))
     || (node.comment !== undefined
       && args.some(
-        (arg) =>
-          hasOuterComments(arg)
-          && (!isNoInline(arg.comment?.leading) || !!arg.comment?.trailing.length),
+        (arg, i) =>
+          (arg.comment?.leading.length && !isNoInline(arg.comment.leading))
+          || (arg.comment?.trailing.length && !nextCallAnnotation(args, i)),
       ));
   if (multiline) {
     state.indentLevel++;
     write(state, "\n", CAT_OTHER);
   }
+  let noInline: ESTree.NodeComment[] | undefined;
   for (let i = 0; i < length; i++) {
     if (multiline) {
       if (!isNoInline(args[i].comment?.leading)) printStandalone(args[i].comment?.leading, state);
       printIndent(state);
     } else if (i > 0) write(state, ", ", CAT_OTHER);
 
-    // `printExpression` prints a spread too
+    if (noInline) printNoInline(noInline, state);
     const arg = args[i];
+    noInline = arg.comment ? nextCallAnnotation(args, i) : undefined;
     let inner = arg.type === "SpreadElement" ? arg.argument : arg;
     while (true) {
       if (inner.type === "ParenthesizedExpression") inner = inner.expression;
@@ -521,9 +534,11 @@ function printArguments(
       state,
       wrapAs ? PREC_COMPARE : destructuring ? PREC_ASSIGN : PREC_COMMA,
       CTX_NONE,
-      multiline,
+      multiline || !!noInline,
     );
-    if (multiline) printArgumentEnd(arg.comment?.trailing, state, i === length - 1);
+    if (multiline) {
+      printArgumentEnd(noInline ? undefined : arg.comment?.trailing, state, i === length - 1);
+    }
   }
   if (multiline) {
     printStandalone(node.comment?.dangling, state);
@@ -601,13 +616,14 @@ function printObjectExpression(node: ESTree.ObjectExpression, state: State): voi
       if (property.comment) printTrailing(property.comment.trailing, state);
     }
 
+    if (node.comment) printTrailing(node.comment.dangling, state);
     write(state, "\n", CAT_OTHER);
     state.indentLevel--;
     printIndent(state);
   } else if (length === 1) {
     write(state, " ", CAT_OTHER);
     const property = properties[0];
-    if (property.comment) printLeading(property.comment, state);
+    if (property.comment) printLeading(property.comment, state, false, false);
     printObjectProperty(property, state);
     if (property.comment) printTrailing(property.comment.trailing, state);
     if (node.comment) printTrailing(node.comment.dangling, state);
@@ -786,10 +802,7 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
     write(state, "]", CAT_CLOSE_BRACKET);
     return;
   }
-  if (node.comment?.dangling.length && elements[0] === null) {
-    printDangling(node.comment.dangling, state);
-    if (length) write(state, " ", CAT_OTHER);
-  }
+  let dangling = node.comment?.dangling;
   if (length > 2) {
     // 3 or more elements, each on its own line
     state.indentLevel++;
@@ -799,6 +812,7 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
     // `printExpression` prints a spread too
     const firstElement = elements[0];
     if (firstElement !== null) printArrayElement(firstElement, state, true);
+    else if (dangling?.length) dangling = printElision(dangling, elements[1], state, true);
 
     for (let i = 1; i < length; i++) {
       // Indent level is at least 1, so `printIndent` always writes, which refreshes `last`
@@ -807,32 +821,50 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
 
       const element = elements[i];
       if (element !== null) printArrayElement(element, state, true);
+      else if (dangling?.length) dangling = printElision(dangling, elements[i + 1], state, true);
     }
 
     // A trailing hole needs a comma after it.
     // The last element is read again here, rather than kept from the loop,
     // because keeping it would spill it to the stack on every turn of the loop.
-    writeNoLast(state, elements[length - 1] === null ? ",\n" : "\n");
+    if (elements[length - 1] === null) writeNoLast(state, ",");
+    if (dangling) printTrailing(dangling, state);
+    writeNoLast(state, "\n");
     state.indentLevel--;
     printIndent(state);
   } else if (length !== 0) {
     // 1 or 2 elements, on one line
     const firstElement = elements[0];
     if (firstElement !== null) printArrayElement(firstElement, state, false);
+    else if (dangling?.length) dangling = printElision(dangling, elements[1], state, false);
 
     if (length === 2) {
       write(state, ", ", CAT_OTHER);
 
       const secondElement = elements[1];
       if (secondElement !== null) printArrayElement(secondElement, state, false);
+      else if (dangling?.length) dangling = printElision(dangling, undefined, state, false);
     }
 
     // A trailing hole needs a comma after it
     if (elements[length - 1] === null) writeNoLast(state, ",");
+    if (dangling) printTrailing(dangling, state);
   }
-
-  if (node.comment) printTrailing(node.comment.dangling, state);
   writeWithMapEnd(state, "]", CAT_CLOSE_BRACKET, node.start, node.end, node);
+}
+
+// Elisions are null in ESTree. Their comments live on the array, so the next
+// element with a span bounds the group we can print here.
+function printElision(
+  dangling: ESTree.NodeComment[],
+  next: ESTree.ArrayExpression["elements"][number] | undefined,
+  state: State,
+  multiline: boolean,
+): ESTree.NodeComment[] {
+  if (next === null) return dangling;
+  const [before, after] = splitComments(dangling, next?.start ?? Infinity, state);
+  printBefore(before, state, multiline);
+  return after;
 }
 
 /**
@@ -1073,7 +1105,13 @@ function printSequenceExpression(
     if (beforeLine) {
       write(state, ",", CAT_OTHER);
       printTrailing(expression.comment?.trailing, state);
-    } else if (i + 1 < length) write(state, ", ", CAT_OTHER);
+    } else if (i + 1 < length) {
+      const next = expressions[i + 1];
+      if (next.comment?.leading.length) {
+        write(state, ",", CAT_OTHER);
+        printExpressionComments(next, state, undefined, true);
+      } else write(state, ", ", CAT_OTHER);
+    }
   }
 
   if (wrap) {
@@ -1115,9 +1153,16 @@ function printArrowFunctionExpression(
   if (TS) printTypeParameters(node.typeParameters, state);
 
   const { returnType, body } = node;
-  // A comment following the body can only have come from stripped expression parens.
+  // Stripping parentheses around the body leaves its comments on the arrow.
+  const first = node.comment?.dangling[0];
   const bodyComments =
-    node.comment && node.comment.dangling[0]?.start >= body.end ? node.comment : null;
+    first
+    && body.type !== "BlockStatement"
+    && (first.start >= body.end
+      || (TS && returnType != null && first.start >= returnType.end)
+      || /^\s*\*?\s*@type\b/u.test(first.value))
+      ? node.comment
+      : null;
   const paramComments = bodyComments ? null : node.comment;
   if (TS && returnType != null) {
     printParenParams(node.params, state, paramComments);
@@ -1397,6 +1442,13 @@ export function printValue(
     write(state, "(", CAT_OTHER);
     printExpression(value, state, PREC_LOWEST, CTX_NONE);
     write(state, ")", CAT_CLOSE_BRACKET);
+  } else if (
+    value.type === "ParenthesizedExpression"
+    && value.comment?.leading.length
+    && withoutParens(value.expression).type === "ObjectExpression"
+  ) {
+    printBefore(value.comment.leading, state);
+    printParenthesized(value.expression, state);
   } else printExpression(value, state, precedence, ctx);
 }
 

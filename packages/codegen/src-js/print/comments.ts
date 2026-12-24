@@ -99,12 +99,12 @@ export function hasOuterComments(node: Node): boolean {
 
 const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/u;
 
-function printComment(comment: NodeComment, state: State, newline: boolean): void {
+function printComment(comment: NodeComment, state: State, newline: boolean, midLine = false): void {
   const { value } = comment;
   if (comment.type === "Line") {
-    // HTML-like comments have a longer opening delimiter than ordinary line comments.
+    // HTML close comments are only valid at line start. After another token use //.
     const width = comment.end - comment.start - value.length;
-    const prefix = width === 4 ? "<!--" : width === 3 ? "-->" : "//";
+    const prefix = width === 4 ? "<!--" : width === 3 && !midLine ? "-->" : "//";
     write(state, prefix + escapeScriptCloseTag(value) + "\n", CAT_OTHER);
     return;
   }
@@ -133,11 +133,13 @@ function breaksBefore(comment: NodeComment): boolean {
 }
 
 function printGroup(group: Group, state: State): boolean {
+  let midLine = false;
   for (let i = 0; i < group.length; i++) {
     const comment = group[i];
     const more = i + 1 < group.length;
     const newline = breaksAfter(comment) || (more && breaksBefore(group[i + 1]));
-    printComment(comment, state, newline);
+    printComment(comment, state, newline, midLine);
+    midLine = !newline;
     if (!more) return newline;
     if (newline) printIndent(state);
     else write(state, " ", CAT_OTHER);
@@ -208,14 +210,20 @@ function protectRestrictedArgument(state: State): void {
   }
 }
 
-function printInlineGroup(group: Group, state: State, lineStart: boolean, space = false): void {
+function printInlineGroup(
+  group: Group,
+  state: State,
+  lineStart: boolean,
+  space = false,
+  indentAfter = true,
+): void {
   protectRestrictedArgument(state);
   if (!lineStart && startsNewLine(group)) {
     write(state, "\n", CAT_OTHER);
     printIndent(state);
   } else if (space) write(state, " ", CAT_OTHER);
-  if (printGroup(group, state)) printIndent(state);
-  else write(state, " ", CAT_OTHER);
+  if (!printGroup(group, state)) write(state, " ", CAT_OTHER);
+  else if (indentAfter) printIndent(state);
 }
 
 export function printBefore(group: Group, state: State, lineStart = false, next?: Group): void {
@@ -255,9 +263,15 @@ export function printAnnotation(comments: Comments, state: State): void {
   }
 }
 
-export function printLeading(comments: Comments, state: State, lineStart = false): void {
+export function printLeading(
+  comments: Comments,
+  state: State,
+  lineStart = false,
+  indentAfter = true,
+): void {
   const { last } = state;
-  printBefore(comments.leading, state, lineStart);
+  const leading = take(comments.leading, state);
+  if (leading) printInlineGroup(leading, state, lineStart, false, indentAfter);
   printAnnotation(comments, state);
   // Comments aren't the first token of a statement, arrow body or default export.
   if (last >= CAT_START_OF_DEFAULT_EXPORT && last <= CAT_START_OF_ARROW_EXPR) state.last = last;
@@ -279,13 +293,18 @@ export function printTrailing(group: Group | undefined, state: State, indent = t
   for (const comment of trailing) {
     if (newLine) printIndent(state);
     else write(state, " ", CAT_OTHER);
-    printComment(comment, state, false);
+    printComment(comment, state, false, !newLine);
     newLine = comment.type === "Line";
   }
   if (indent && newLine) printIndent(state);
 }
 
-export function printDangling(group: Group | undefined, state: State, block = false): void {
+export function printDangling(
+  group: Group | undefined,
+  state: State,
+  block = false,
+  indentAfter = true,
+): void {
   const dangling = take(group, state);
   if (!dangling) return;
   const multiline = dangling[0].precededByNewline || dangling.some(breaksAfter);
@@ -296,7 +315,7 @@ export function printDangling(group: Group | undefined, state: State, block = fa
   }
   const newline = printGroup(dangling, state);
   if (multiline && block) state.indentLevel--;
-  if (newline) printIndent(state);
+  if (newline && indentAfter) printIndent(state);
 }
 
 export function printProgramComments(comments: Comments, state: State): void {

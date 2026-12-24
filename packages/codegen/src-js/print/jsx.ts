@@ -206,7 +206,7 @@ function printJSXExpressionContainer(node: ESTree.JSXExpressionContainer, state:
   if (node.expression.type !== "JSXEmptyExpression") {
     printJSXExpression(node.expression, state);
   } else if (node.expression.comment) {
-    printDangling(node.expression.comment.dangling, state);
+    printDangling(node.expression.comment.dangling, state, false, false);
   }
 
   // `}` needs no category. What follows it in either caller context (attribute value, child)

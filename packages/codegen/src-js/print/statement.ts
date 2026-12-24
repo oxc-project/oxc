@@ -204,7 +204,7 @@ export function printStatement(node: ESTree.Statement, state: State): void {
         && node.comment.dangling[0]?.start >= node.expression.end)
       || node.type === "ReturnStatement"
       || node.type === "ThrowStatement"
-      || node.type === "SwitchStatement"
+      || (node.type === "SwitchStatement" && node.cases.length === 0)
       || (node.type === "FunctionDeclaration"
         && (node.id == null
           || !node.comment.dangling.length
@@ -438,6 +438,7 @@ export function printVariableDeclaration(
   state: State,
   ctx: number,
 ): void {
+  if (node.comment) printLeading(node.comment, state);
   printSpaceBeforeIdentifier(state);
 
   // The node's mapping goes on whichever of these is written first
@@ -495,9 +496,8 @@ function printBlockStatement(block: ESTree.BlockStatement, state: State): void {
   if (block.comment) printLeading(block.comment, state);
   const { body } = block;
   const { length } = body;
-  if (length === 0) {
+  if (length === 0 && !block.comment?.dangling.length) {
     writeWithMapNoLast(state, "{", block.start, block.end, block);
-    if (block.comment) printDangling(block.comment.dangling, state, true);
     writeWithMapEnd(state, "}", CAT_OTHER, block.start, block.end, block);
     return;
   }
@@ -508,6 +508,7 @@ function printBlockStatement(block: ESTree.BlockStatement, state: State): void {
   for (let i = 0; i < length; i++) {
     printStatement(body[i], state);
   }
+  if (block.comment) printStandalone(block.comment.dangling, state);
 
   state.indentLevel--;
   printIndent(state);
@@ -834,6 +835,7 @@ function printForStatement(node: ESTree.ForStatement, state: State): void {
   if (init != null) {
     if (init.type === "VariableDeclaration") {
       printVariableDeclaration(init, state, CTX_FORBID_IN);
+      if (init.comment) printTrailing(init.comment.trailing, state);
     } else {
       printExpression(init, state, PREC_LOWEST, CTX_FORBID_IN);
     }
@@ -1002,8 +1004,14 @@ function printBody(stmt: ESTree.Statement, state: State): void {
     write(state, " ", CAT_OTHER);
     printBlockStatement(stmt, state);
     write(state, "\n", CAT_OTHER);
-  } else if (stmtType === "EmptyStatement" && !stmt.comment) {
+  } else if (stmtType === "EmptyStatement") {
+    if (stmt.comment?.leading.length) {
+      state.pendingIndentAsSpace = true;
+      printStatementLeading(stmt.comment, state);
+      printIndent(state);
+    }
     write(state, ";\n", CAT_OTHER);
+    if (stmt.comment) printStandalone(stmt.comment.trailing, state);
   } else {
     state.pendingIndentAsSpace = true;
     printStatement(stmt, state);

@@ -7,7 +7,6 @@ import {
   hasOuterComments,
   printLeading,
   printTrailing,
-  printDangling,
 } from "./comments.ts";
 import { CAT_IDENT, CAT_OTHER, CAT_START_OF_DEFAULT_EXPORT } from "./categories.ts";
 import { write, writeIdent, writeNoLast, writeWithMap } from "./write.ts";
@@ -322,8 +321,7 @@ export function printExportNamedDeclaration(
   }
 
   if (node.comment?.dangling.length) {
-    write(state, " ", CAT_OTHER);
-    printDangling(node.comment.dangling, state);
+    printTrailing(node.comment.dangling, state);
     if (!endsWithLine(node.comment.dangling)) write(state, " ", CAT_OTHER);
   }
   write(state, "}", CAT_OTHER);
