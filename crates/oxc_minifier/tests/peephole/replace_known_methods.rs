@@ -1,4 +1,4 @@
-use crate::{test, test_same, test_target};
+use crate::{CompressOptions, test, test_options_with_iterations, test_same, test_target};
 
 #[track_caller]
 fn test_value(code: &str, expected: &str) {
@@ -1505,6 +1505,28 @@ fn test_to_string() {
     test("123 .toString(b)", "123 .toString(b)");
     test("1e99.toString(b)", "1e99.toString(b)");
     test("/./.toString(b)", "/./.toString(b)");
+}
+
+#[test]
+fn test_member_and_call_receivers() {
+    test("x = 'abc'.length.toString()", "x = '3'");
+    test("x = 'abc'['length'].toString()", "x = '3'");
+    test("x = 'a'.toUpperCase().toString()", "x = 'A'");
+    test("x = 'a'.concat('b').toUpperCase()", "x = 'AB'");
+    test("x = 'abc'.slice(1)['at'](0)", "x = 'b'");
+    test_same("x = a.b.toString()");
+    test_same("x = a.b.indexOf('x')");
+    test_same("x = window.Math.abs(-1)");
+    test_same("x = f().trim()");
+    test_same("x = this.at(0)");
+
+    // The parameter value is evaluated before the argument itself is folded.
+    test_options_with_iterations(
+        "(a => a === '3' ? b() : c(a))('abc'.length.toString())",
+        "b()",
+        1,
+        &CompressOptions::smallest(),
+    );
 }
 
 #[test]
