@@ -119,14 +119,16 @@ impl<'a> JSDocBuilder<'a> {
         if self.not_attached_docs.is_empty() {
             return false;
         }
-        if should_attach_jsdoc(kind) {
-            let start = kind.span().start;
-            if let Some(docs) = self.not_attached_docs.remove(&start) {
-                self.attached_docs.insert(start, docs);
-                return true;
-            }
-        }
-        false
+        should_attach_jsdoc(kind) && self.attach_docs_starting_at(kind.span().start)
+    }
+
+    /// Out of line so that `retrieve_attached_jsdoc` stays small enough to inline where `kind` is
+    /// statically known, which makes `should_attach_jsdoc` a constant.
+    #[inline(never)]
+    fn attach_docs_starting_at(&mut self, start: u32) -> bool {
+        let Some(docs) = self.not_attached_docs.remove(&start) else { return false };
+        self.attached_docs.insert(start, docs);
+        true
     }
 
     fn parse_jsdoc_comment(comment: &Comment, source_text: &'a str) -> JSDoc<'a> {
@@ -146,6 +148,7 @@ impl<'a> JSDocBuilder<'a> {
 // From a linter point of view, basically only declarations are needed.
 // Other kinds, such as statements, act as tie-breakers between them.
 #[rustfmt::skip]
+#[inline]
 fn should_attach_jsdoc(kind: &AstKind) -> bool {
     matches!(kind,
         // This list order comes from oxc_ast/ast_kind.rs
