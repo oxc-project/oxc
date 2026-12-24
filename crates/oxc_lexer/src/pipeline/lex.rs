@@ -1,7 +1,6 @@
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
-use oxc_span::Span;
 
-use crate::{error::DiagCode, options::LexOptions, token::TokenKind};
+use crate::{error::DiagCode, options::LexOptions};
 
 use crate::pipeline::{
     bitmap::Bitmaps,
@@ -10,7 +9,6 @@ use crate::pipeline::{
     kinds::Kinds,
     lanes::Lanes,
     source::Source,
-    unicode_leads::resolve_unicode_leads,
 };
 
 /// One lex as the stages see it: the source, the options and the per-block buffers.
@@ -64,12 +62,9 @@ impl LexState {
         self.html_comments = html_comments;
     }
 
-    /// Resolve the unicode leads, and drop diagnostics in suppressed ranges.
+    /// Drop diagnostics in suppressed ranges.
     #[cpu_version(Generic)]
-    pub fn finish(&mut self, src: &[u8], kinds: &[TokenKind], spans: &[Span], lanes: &mut Lanes) {
-        if !self.unicode_leads.is_empty() && !kinds.is_empty() {
-            resolve_unicode_leads(&mut self.unicode_leads, lanes, src, kinds, spans);
-        }
+    pub fn finish(&self, lanes: &mut Lanes) {
         if !self.diag_suppress.is_empty() {
             // InvalidUtf8 survives a dropped range, or invalid UTF-8 could lex with no diagnostic.
             let ranges = &self.diag_suppress;

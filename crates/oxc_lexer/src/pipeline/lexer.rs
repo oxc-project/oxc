@@ -14,6 +14,7 @@ use crate::pipeline::{
     misc::{misc_post, misc_pre, retain_code_whitespace},
     planes::OwnedPlanes,
     source::Source,
+    unicode_leads::resolve_unicode_leads,
 };
 
 pub struct Lexer {
@@ -74,16 +75,14 @@ impl Lexer {
         let src = Source::new(src, n);
         // A script that hides itself from browsers without JavaScript starts with `<!--`.
         let html_comments = src.bytes().trim_ascii_start().starts_with(b"<!--");
-        let count =
-            self.lex_raw(src, options, html_comments, tokens, self.cpu).unwrap_or_else(|| {
-                // Coalesce met an HTML-like comment that carve didn't look for.
-                self.lex_raw(src, options, true, tokens, self.cpu).unwrap()
-            });
-        let Tokens { kinds, spans, lanes } = tokens;
-        self.state.finish(src.bytes(), &kinds[..count], &spans[..count], lanes);
+        if !self.lex_raw(src, options, html_comments, tokens, self.cpu) {
+            // Coalesce met an HTML-like comment that carve didn't look for.
+            self.lex_raw(src, options, true, tokens, self.cpu);
+        }
+        self.state.finish(&mut tokens.lanes);
     }
 
-    /// Returns the number of tokens, or None if carve has to look for HTML-like comments after all.
+    /// Returns false if carve has to look for HTML-like comments after all.
     #[cpu_multiversion]
     fn lex_raw(
         &mut self,
@@ -92,7 +91,7 @@ impl Lexer {
         html_comments: bool,
         tokens: &mut Tokens,
         cpu: impl Cpu,
-    ) -> Option<usize> {
+    ) -> bool {
         let Self { planes, state, stage, batch, .. } = self;
         let Tokens { kinds: out_kinds, spans: out_spans, lanes } = tokens;
         lanes.clear(cpu);
@@ -106,13 +105,14 @@ impl Lexer {
         let kinds = unsafe { Kinds::new(kinds) };
         let lex = Lex { src, bitmaps: &bitmaps, kinds, options: &options };
         if src.len() == 0 {
-            return Some(compress(lex, stage, out_kinds, out_spans, cpu));
+            compress(lex, stage, out_kinds, out_spans, cpu);
+            return true;
         }
         misc_pre(lex, state, lanes, cpu);
         carve(lex, state, lanes, cpu);
         coalesce(lex, state, lanes, batch, cpu);
         if state.disambiguate.html_comment_met && !html_comments && !options.jsx {
-            return None;
+            return false;
         }
         misc_post(lex, &state.joined_escapes, cpu);
         if !lanes.irregular_whitespaces.is_empty() {
@@ -121,7 +121,10 @@ impl Lexer {
         let count = compress(lex, stage, out_kinds, out_spans, cpu);
         let (values, spans) = (kind_bytes(&out_kinds[..count]), &out_spans[..count]);
         lanes_post(src.padded(), values, spans, src.len() as u32, lanes, batch, cpu);
-        Some(count)
+        if !state.unicode_leads.is_empty() {
+            resolve_unicode_leads(lex, &state.unicode_leads, lanes, cpu);
+        }
+        true
     }
 }
 
