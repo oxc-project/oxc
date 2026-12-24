@@ -1,3 +1,4 @@
+use memchr::memchr_iter;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
@@ -109,7 +110,7 @@ impl Rule for MaxLines {
             ctx.source_text().lines().filter(|&line| !line.trim().is_empty()).count()
         } else {
             // Intentionally counting newline bytes instead of using .lines() for performance (see PR 11242)
-            let newlines = ctx.source_text().bytes().filter(|ch| *ch == b'\n').count();
+            let newlines = memchr_iter(b'\n', ctx.source_text().as_bytes()).count();
             if ctx.source_text().ends_with('\n') { newlines } else { newlines + 1 }
         };
 
@@ -207,6 +208,7 @@ fn test() {
             Some(serde_json::json!([{ "max": 1 }])),
         ),
         ("/* eslint-disable max-lines */\r\n\r\n;\r\n", Some(serde_json::json!([{ "max": 1 }]))),
+        ("// Ċ 上 ਊ 🐊\nA", Some(serde_json::json!([2]))),
     ];
 
     let fail = vec![

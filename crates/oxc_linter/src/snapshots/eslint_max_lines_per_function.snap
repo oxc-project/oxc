@@ -278,3 +278,11 @@ source: crates/oxc_linter/src/tester.rs
  13 │ ╰─▶ }
     ╰────
   help: Consider splitting it into smaller functions.
+
+  ⚠ eslint(max-lines-per-function): The function has too many lines (3). Maximum allowed is 2.
+   ╭─[max_lines_per_function.tsx:1:13]
+ 1 │ ╭─▶ const bar = () => {
+ 2 │ │     return 'Ċ 上 ਊ 🐊';
+ 3 │ ╰─▶ }
+   ╰────
+  help: Consider splitting it into smaller functions.
