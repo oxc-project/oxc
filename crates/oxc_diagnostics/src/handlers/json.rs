@@ -1,10 +1,6 @@
 use std::fmt::{self, Write};
 
-use crate::{
-    Severity,
-    protocol::Diagnostic,
-    source_impls::{SpanScanner, utf16_len},
-};
+use crate::{Severity, protocol::Diagnostic, source_impls::SpanScanner};
 
 /// Renders diagnostics as machine-readable JSON.
 #[derive(Debug, Clone, Default)]
@@ -96,15 +92,8 @@ impl JSONReportHandler {
             if let Some(location) =
                 scanner.as_mut().and_then(|scanner| scanner.read_span(label.span()))
             {
-                // `location.column()` is the label's byte distance from the start of
-                // its line. Report it in UTF-16 code units instead.
-                let byte_column = location.column();
-                let start = label.offset() as usize;
-                let column = source
-                    .and_then(|source| source.data().get(start.checked_sub(byte_column)?..start))
-                    .map_or(byte_column, utf16_len);
                 write!(f, r#""line": {},"#, location.line() + 1)?;
-                write!(f, r#""column": {}"#, column + 1)?;
+                write!(f, r#""column": {}"#, location.column() + 1)?;
             } else {
                 f.write_str(r#""line": null,"column": null"#)?;
             }
