@@ -176,8 +176,8 @@ impl<'print> FitsCallStack<'print> {
         Self { stack }
     }
 
-    pub(super) fn finish(self) -> Vec<StackFrame> {
-        self.stack.into_vec()
+    pub(super) fn finish(&mut self) -> Vec<StackFrame> {
+        self.stack.take_vec()
     }
 }
 

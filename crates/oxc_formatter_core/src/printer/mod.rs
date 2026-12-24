@@ -1870,7 +1870,8 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
         Fits::Maybe
     }
 
-    fn finish(self) {
+    // PERF: By reference, as passing the measurer by value copies all of it
+    fn finish(&mut self) {
         let mut queue = self.queue.finish();
         queue.clear();
         self.printer.state.fits_queue = queue;

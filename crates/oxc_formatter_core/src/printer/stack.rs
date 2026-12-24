@@ -45,9 +45,9 @@ impl<'a, T> StackedStack<'a, T> {
         Self { original, stack }
     }
 
-    /// Returns the underlying `stack` vector.
-    pub(super) fn into_vec(self) -> Vec<T> {
-        self.stack
+    /// Takes the underlying `stack` vector.
+    pub(super) fn take_vec(&mut self) -> Vec<T> {
+        std::mem::take(&mut self.stack)
     }
 
     /// From the top down
