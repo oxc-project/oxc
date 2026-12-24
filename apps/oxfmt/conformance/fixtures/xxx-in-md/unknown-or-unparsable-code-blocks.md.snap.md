@@ -9,6 +9,10 @@ a   b
 const =
 ```
 
+```yaml
+url: {{ steps['publish'].output.url }}
+```
+
 `````
 
 # Output
@@ -22,6 +26,10 @@ a   b
 
 ```js
 const =
+```
+
+```yaml
+url: {{ steps['publish'].output.url }}
 ```
 
 `````
