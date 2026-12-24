@@ -129,6 +129,7 @@ impl ESTree for ProgramConverter<'_, '_> {
         state.serialize_field("sourceType", &program.source_type.module_kind());
         state.serialize_field("hashbang", &program.hashbang);
         state.serialize_span(program.span);
+        state.serialize_comments(oxc_estree::PROGRAM_COMMENT_ID);
 
         state.end();
     }

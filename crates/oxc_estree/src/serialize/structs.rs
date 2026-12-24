@@ -43,6 +43,12 @@ pub trait StructSerializer {
     /// * Otherwise, outputs only `start` and `end`.
     fn serialize_span<S: ESTreeSpan>(&mut self, span: S);
 
+    /// Serialize the comments attached to this node.
+    fn serialize_comments(&mut self, _id: u32) {}
+
+    /// Include the comments of a wrapper omitted from ESTree.
+    fn append_comments(&mut self, _id: u32, _dangling: bool) {}
+
     /// Finish serializing struct.
     fn end(self);
 
@@ -154,6 +160,22 @@ impl<C: Config, F: Formatter> StructSerializer for ESTreeStructSerializer<'_, C,
         self.serialize_field("end", &range[1]);
         if self.serializer.ranges() {
             self.serialize_field("range", &range);
+        }
+    }
+
+    #[inline(always)]
+    fn serialize_comments(&mut self, id: u32) {
+        if C::COMMENTS {
+            let comments =
+                self.serializer.config.take_comments(id, self.serializer.trace_path.len());
+            self.serialize_field("comment", &comments);
+        }
+    }
+
+    #[inline(always)]
+    fn append_comments(&mut self, id: u32, dangling: bool) {
+        if C::COMMENTS {
+            self.serializer.config.append_comments(id, dangling);
         }
     }
 
