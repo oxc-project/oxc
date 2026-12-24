@@ -88,14 +88,9 @@ impl Rule for RequireParamType {
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        // Collected targets from `FormalParameters`
-        let params_to_check = match node.kind() {
-            AstKind::Function(func) if !func.is_typescript_syntax() => {
-                collect_params(&func.params, self.0.set_default_destructured_root_type)
-            }
-            AstKind::ArrowFunctionExpression(arrow_func) => {
-                collect_params(&arrow_func.params, self.0.set_default_destructured_root_type)
-            }
+        let params = match node.kind() {
+            AstKind::Function(func) if !func.is_typescript_syntax() => &func.params,
+            AstKind::ArrowFunctionExpression(arrow_func) => &arrow_func.params,
             // If not a function, skip
             _ => return,
         };
@@ -106,6 +101,9 @@ impl Rule for RequireParamType {
         else {
             return;
         };
+
+        // Collected targets from `FormalParameters`
+        let params_to_check = collect_params(params, self.0.set_default_destructured_root_type);
 
         let settings = &ctx.settings().jsdoc;
         let resolved_param_tag_name = settings.resolve_tag_name("param");
@@ -260,6 +258,7 @@ fn test() {
                 serde_json::json!({ "settings": { "jsdoc": { "exemptDestructuredRootsFromChecks": true } } }),
             ),
         ),
+        ("function f({ a }) {} /** @param {number} x Foo */ function g(x) {}", None, None),
     ];
 
     let fail = vec![
@@ -348,6 +347,7 @@ fn test() {
             Some(serde_json::json!([ { "setDefaultDestructuredRootType": false } ])),
             None,
         ),
+        ("function f({ a }) {} /** @param x */ function g(x) {}", None, None),
     ];
 
     let fix = vec![

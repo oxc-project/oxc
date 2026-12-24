@@ -71,3 +71,10 @@ source: crates/oxc_linter/src/tester.rs
  5 │                            * @param {boolean} baz Baz description
    ╰────
   help: Add root description to `@param`.
+
+  ⚠ jsdoc(require-param-description): Missing JSDoc `@param` description.
+   ╭─[require_param_description.tsx:1:26]
+ 1 │ function f({ a }) {} /** @param x */ function g(x) {}
+   ·                          ──────
+   ╰────
+  help: Add description to `@param` tag.
