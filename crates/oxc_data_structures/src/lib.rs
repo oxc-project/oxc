@@ -30,6 +30,9 @@ pub mod fieldless_enum;
 #[cfg(feature = "inline_string")]
 pub mod inline_string;
 
+#[cfg(feature = "non_ascii_index")]
+pub mod non_ascii_index;
+
 #[cfg(feature = "non_null")]
 pub mod non_null;
 
