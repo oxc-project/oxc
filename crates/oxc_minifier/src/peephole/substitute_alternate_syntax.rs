@@ -1506,7 +1506,23 @@ impl<'a> PeepholeOptimizations {
     /// - `-(a, b)` -> `a, -b`
     /// - `await (a, b)` -> `a, await b`
     /// - `yield (a, b)` -> `a, yield b`
+    #[inline]
     pub fn fold_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let operand = match expr {
+            Expression::BinaryExpression(e) => Some(&e.left),
+            Expression::LogicalExpression(e) => Some(&e.left),
+            Expression::UnaryExpression(e) => Some(&e.argument),
+            Expression::AwaitExpression(e) => Some(&e.argument),
+            Expression::YieldExpression(e) => e.argument.as_ref(),
+            _ => None,
+        };
+        if matches!(operand, Some(Expression::SequenceExpression(_))) {
+            Self::fold_sequence_operand(expr, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn fold_sequence_operand(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let argument = match expr {
             Expression::BinaryExpression(binary_expr) => &mut binary_expr.left,
             Expression::LogicalExpression(logical_expr) => &mut logical_expr.left,
