@@ -4,7 +4,7 @@
 //! (all the same when the second item repeats `1`, "git-diff friendly").
 
 use oxc_formatter_core::{
-    builders::{dedent, hard_line_break, mark_as_root, space_align, text, token},
+    builders::{dedent, hard_line_break, space_align, text, token},
     write,
 };
 use oxc_markdown_parser::{
@@ -95,9 +95,9 @@ pub fn write_list<'a>(
         write!(f, text(prefix));
 
         let body = format_with(|f| write_list_item(item, checkbox, prefix.len(), loose, f));
-        // The item's content column is the root that verbatim continuation lines return to.
-        // Its columns are syntax, spaces under `useTabs` too (see `space_align`).
-        mdx::in_list_item(item, f, |f| write!(f, space_align(prefix.len(), &mark_as_root(&body))));
+        // The item's columns are syntax, spaces under `useTabs` too (see `space_align`)
+        let body = format_with(|f| mdx::in_list_item(item, f, |f| write!(f, body)));
+        write!(f, space_align(prefix.len(), &body));
     }
 
     f.context().lists().borrow_mut().pop();

@@ -1,13 +1,10 @@
 //! Blockquotes: `> ` before the first line, then before every line the body breaks into
 //! (`prefix_align`; a blank line inside prints as `>`).
 
-use oxc_formatter_core::{
-    builders::{mark_as_root, prefix_align},
-    write,
-};
+use oxc_formatter_core::{builders::prefix_align, write};
 use oxc_markdown_parser::ast::Blockquote;
 
-use super::{MarkdownFormatter, block, format_with};
+use super::{MarkdownFormatter, block, format_with, mdx};
 
 pub fn write_blockquote<'a>(quote: &'a Blockquote<'a>, f: &mut MarkdownFormatter<'_, 'a>) {
     // An empty one is `>`: the printer never trims a trailing space
@@ -16,8 +13,9 @@ pub fn write_blockquote<'a>(quote: &'a Blockquote<'a>, f: &mut MarkdownFormatter
         return;
     }
     let body = format_with(|f| {
-        block::write_blocks(&quote.children, block::Parent::Container { top_level: false }, f);
+        mdx::in_quote(quote, f, |f| {
+            block::write_blocks(&quote.children, block::Parent::Container { top_level: false }, f);
+        });
     });
-    // The prefixed column is the root that verbatim continuation lines return to
-    write!(f, ["> ", prefix_align(&"> ", &mark_as_root(&body))]);
+    write!(f, ["> ", prefix_align(&"> ", &body)]);
 }

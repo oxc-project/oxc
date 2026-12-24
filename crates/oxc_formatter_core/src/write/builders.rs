@@ -569,6 +569,7 @@ where
 /// A child given its text with the absolute indentation (`css` / `html` templates) must not be wrapped:
 /// its `Text` already carries those columns, and resuming here would add the indention on every pass.
 ///
+/// - Around a host's own container too, when a child's IR in it is relative to the container's column, not to where it is written (MDX's)
 /// - Outside one, a newline inside a `Text` prints as is (column 0)
 /// - The `Text` stays one element, so a `text(..).without_expand_parent()` still expands nothing
 /// - A `mark_as_root` the child opens moves only where its [literal_line_break] and [dedent_to_root] return,

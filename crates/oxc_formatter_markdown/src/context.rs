@@ -45,7 +45,7 @@ pub struct MarkdownFormatContext<'a> {
     literal_markers: Cell<bool>,
     /// Embedded in a JS template literal: code fences use `~`.
     in_js_template: bool,
-    mdx: MdxState,
+    mdx: MdxState<'a>,
 }
 
 /// Whether text is printed as written, newlines included.
@@ -153,7 +153,7 @@ impl<'a> MarkdownFormatContext<'a> {
         &self.literal_markers
     }
 
-    pub fn mdx(&self) -> &MdxState {
+    pub fn mdx(&self) -> &MdxState<'a> {
         &self.mdx
     }
 

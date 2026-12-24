@@ -53,7 +53,7 @@ pub use session::embedded::{
 };
 pub use session::placeholder::{Placeholder, PlaceholderPiece};
 pub use session::{FormatSession, InputKind, SessionServices, StringEmbedder, TailwindSorter};
-pub use source::{SourceText, SpanCursor, rebase_labels, restore_crlf_labels};
+pub use source::{SourceText, SpanCursor, map_labels, rebase_labels, restore_crlf_labels};
 pub use write::Format;
 pub use write::arguments::{Argument, Arguments};
 pub use write::buffer::ScratchBuffer;

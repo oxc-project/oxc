@@ -79,12 +79,22 @@ Prettier has v1 only, so the fixtures in `tests/fixtures/mdx/` are the reference
 The logic only MDX has lives there. The Markdown printer calls it by name (`mdx::double_gap`, `mdx::collect_element`); for `.md`, these calls change nothing, or the caller asks `is_mdx` first.
 Where only the grammar differs (no indented code, other line starts), the printer asks `context.constructs()`, not the variant.
 
-- Tags are printed from the AST; JavaScript (expressions, ESM) is as written
+- Tags are printed from the AST, JavaScript (expressions, ESM) by the dispatcher (`JsInMdx`), also under `embeddedLanguageFormatting: off`.
+  This crate's tests have no dispatcher, so JavaScript is as written in them: `apps/oxfmt`'s `dispatcher.rs` tests it
+- A JavaScript syntax error is the file's: where a `}` closes depends on JavaScript.
+  What prints as written is parsed for that too, but for an ignored block and a link label or an image's text.
+  Code that parses in the formatter's parens only (`{a) + (b}`) prints as written
+- Between blocks, an expression goes over as many lines as it needs. In text, it is formatted if it is on one line before and after
+- The lines of a template literal return to the container's column (`source.rs`), where MDX takes 2 more columns off them:
+  in a container, the dispatched code has those 2. At the root, it is the source as it is
+  - No embedded template in braces is formatted (`css`, `html`, ...): its formatter would lay lines out without those 2 columns. In an ESM block, it is
+  - Known gap: in a footnote definition, a value's line of nothing but whitespace prints blank, as MDX takes no column of the container off it
+- Imports are not sorted: a comment moved to the start of an ESM block would make a paragraph of it
 - JSX is no container to the parser: an element's children are indented, but never `mark_as_root`.
   They are not indented when one has to stay in the container's column (`needs_container_column`)
 - Between elements, expressions and the paragraphs next to them, no blank line stays none, one or more become one.
   Any other block next to them is separated as in `.md`: a blank line, but none after an ignore comment or in a tight list item
-- An expression, or a tag with a value, over several lines is as written, and so are the lines of the paragraph it is in.
+- Where an expression or a tag with a value over several lines prints as written, so do the lines of the paragraph it is in.
   Its lines move with the first one, but for those that start inside a string or a template literal (`mdx/raw.rs`)
 - There is no indented code: where Markdown keeps a block-start-looking line with 4 spaces, MDX needs a `\`
 - What `import ` / `export ` starts at the left edge is ESM: a paragraph keeps a space before it
