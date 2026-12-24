@@ -4,7 +4,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use self_cell::self_cell;
 use smallvec::SmallVec;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, hash_map::EntryRef};
+use oxc_allocator::{
+    Allocator, ArenaVec, BitSet, CloneIn,
+    hash_map::{Entry as BindingEntry, EntryRef},
+};
 use oxc_ast_macros::ast;
 use oxc_index::IndexVec;
 use oxc_span::Span;
@@ -624,14 +627,17 @@ impl Scoping {
         node_id: NodeId,
     ) -> Result<SymbolId, SymbolId> {
         self.cell.with_dependent_mut(|allocator, cell| {
-            match cell.bindings[scope_id].entry_ref(&&name) {
-                EntryRef::Occupied(entry) => Err(*entry.get()),
-                EntryRef::Vacant(entry) => {
-                    let name = name.clone_in(allocator);
+            // Copy the name up front instead of probing with `entry_ref`, because
+            // `VacantEntryRef::insert_with_key` compares the copy with the probed name again.
+            // Redeclarations waste the copy, but they are rare.
+            let name = name.clone_in(allocator);
+            match cell.bindings[scope_id].entry(name) {
+                BindingEntry::Occupied(entry) => Err(*entry.get()),
+                BindingEntry::Vacant(entry) => {
                     let symbol_id = self.symbol_table.push(span, flags, scope_id, node_id);
                     cell.symbol_names.push(name);
                     cell.resolved_references.push(ArenaVec::new_in(&allocator));
-                    entry.insert_with_key(name, symbol_id);
+                    entry.insert(symbol_id);
                     Ok(symbol_id)
                 }
             }
