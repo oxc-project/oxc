@@ -219,6 +219,14 @@ fn minify_keeps_comments_in_place() {
         (r#"(/* key */ "default") === key;"#, r#"(/* key */"default")===key;"#),
         ("{ const x = 1 /* end */; }", "{const x=1/* end */;}"),
         ("for (await /* c */ using x of xs) {}", "for(await using/* c */x of xs){}"),
+        (
+            "outer: for (;;) { for (;;) { break /* a */ /*! b */ outer; } }",
+            "outer:for(;;){for(;;){break/* a *//*! b */outer}}",
+        ),
+        (
+            "outer: for (;;) { for (;;) { continue /* a */ /*! b */ outer; } }",
+            "outer:for(;;){for(;;){continue/* a *//*! b */outer}}",
+        ),
         ("const f = async /* c */ function () {};", "const f=async /* c */function(){};"),
         ("const f = function /* c */ * () {};", "const f=function/* c */*(){};"),
         ("const x = import./* c */meta;", "const x=import./* c */meta;"),
@@ -489,6 +497,8 @@ fn control_flow_comments() {
     test_same("for (/* a */ key /* b */ in /* c */ obj /* d */);\n");
     test_same("for (const x /* a */ of /* b */ xs /* c */) /* d */ ;\n");
     test_same("label /* a */: while (x) {\n\tbreak /* b */ label /* c */;\n}\n");
+    test_same("outer: for (;;) {\n\tfor (;;) {\n\t\tbreak /* a */ /*! b */ outer;\n\t}\n}\n");
+    test_same("outer: for (;;) {\n\tfor (;;) {\n\t\tcontinue /* a */ /*! b */ outer;\n\t}\n}\n");
     test_same("switch (x /* a */) {\n\tcase /* b */ y /* c */: break;\n}\n");
     test_same("switch (x) {\n\t/* inside */\n}\n");
 }

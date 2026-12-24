@@ -2,6 +2,7 @@ mod convert_to_dotted_properties;
 mod fold_constants;
 mod iife;
 mod inline;
+mod inline_call;
 mod inline_function;
 mod inline_object;
 mod minimize_binary_expression;
@@ -38,6 +39,7 @@ use crate::{
     symbol_value::ValueOrigin,
 };
 
+pub use self::inline_call::InlineFunction;
 pub use self::inline_function::PlacementBindings;
 pub use self::inline_object::ObjectReads;
 use self::minimize_statements::{FindNestedJump, Jump};
@@ -453,6 +455,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
 
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         ObjectReads::finish_pass(ctx);
+        InlineFunction::finish_pass(ctx);
         // skip merging import / export for cjs and scripts as they can't contain import stmt
         if !ctx.source_type().is_script() && !ctx.source_type().is_commonjs() {
             Self::merge_imports(&mut program.body, ctx);
@@ -460,6 +463,14 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         }
         // Private member usage is collected only in full optimization mode.
         debug_assert!(ctx.is_tree_shake_only() || ctx.state.private_member_usage.is_at_root());
+    }
+
+    fn enter_statements(
+        &mut self,
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        InlineFunction::collect::<true>(stmts, ctx);
     }
 
     fn exit_statements(
@@ -755,6 +766,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::fold_call_expression(expr, ctx);
                     Self::substitute_iife_call(expr, ctx);
                     Self::remove_dead_code_call_expression(expr, ctx);
+                    InlineFunction::inline(expr, ctx);
                     Self::replace_concat_chain(expr, ctx);
                     Self::replace_known_global_methods(expr, ctx);
                     Self::substitute_simple_function_call(expr, ctx);
