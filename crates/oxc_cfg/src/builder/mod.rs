@@ -96,11 +96,12 @@ impl<'a> ControlFlowGraphBuilder<'a> {
             if self.graph.edges_directed(b, Direction::Incoming).next().is_none() {
                 self.basic_block_mut(b).mark_as_unreachable();
             }
-        } else if !self
-            .basic_block(b)
-            .instructions()
-            .iter()
-            .any(|it| matches!(it, Instruction { kind: InstructionKind::Unreachable, .. }))
+        } else if self.basic_block(b).is_unreachable()
+            && !self
+                .basic_block(b)
+                .instructions()
+                .iter()
+                .any(|it| matches!(it, Instruction { kind: InstructionKind::Unreachable, .. }))
         {
             self.basic_block_mut(b).mark_as_reachable();
         }
