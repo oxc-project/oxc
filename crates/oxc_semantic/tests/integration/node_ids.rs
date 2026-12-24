@@ -10,7 +10,7 @@ use oxc_ast_visit::Visit;
 use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::{GetSpan, SPAN, SourceType, Span};
-use oxc_syntax::node::NodeId;
+use oxc_syntax::node::{NodeFlags, NodeId};
 
 struct NodeIdCollector {
     ids: Vec<NodeId>,
@@ -188,6 +188,31 @@ fn builders_continue_after_semantic_rebuild_of_clone() {
         let fresh = Expression::new_identifier(SPAN, "y", &ast);
         assert_eq!(fresh.node_id(), NodeId::new(ret.semantic.stats().nodes as usize));
     }
+}
+
+#[test]
+fn full_mode_preserves_node_identity_when_flags_change() {
+    let allocator = Allocator::default();
+    let source = "function f() { return 1; }";
+    let parsed = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+    let program = parsed.program;
+    let ret = SemanticBuilder::new().with_build_nodes(true).build(&program);
+    assert!(ret.diagnostics.is_empty());
+    let (_, mut nodes) = ret.semantic.into_scoping_and_nodes();
+
+    let Statement::FunctionDeclaration(function) = &program.body[0] else { unreachable!() };
+    let body = function.body.as_deref().unwrap();
+    let id = body.node_id();
+    nodes.flags_mut(id).insert(NodeFlags::JSDoc);
+
+    let node = nodes.get_node(id);
+    assert!(nodes.flags(id).has_jsdoc());
+    assert_eq!(node.id(), id);
+    assert_eq!(node.span(), body.span);
+    assert_eq!(node.scope_id(), function.scope_id.get().unwrap());
+    assert_eq!(nodes.parent_id(id), function.node_id());
+    let AstKind::FunctionBody(stored) = node.kind() else { unreachable!() };
+    assert!(std::ptr::eq(stored, body));
 }
 
 #[test]
