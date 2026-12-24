@@ -7,6 +7,7 @@
 
 use std::{cell::RefCell, iter::repeat_with, mem};
 
+use memchr::memchr;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{
@@ -146,12 +147,11 @@ impl<'a> IsolatedDeclarations<'a> {
 
     /// Build the lookup table for jsdoc `@internal`.
     fn build_internal_annotations(program: &Program<'a>) -> FxHashSet<u32> {
+        let source = program.source_text.as_bytes();
         let mut set = FxHashSet::default();
         for comment in &program.comments {
-            let has_internal =
-                comment.content_span().source_text(program.source_text).contains("@internal");
-            // Use the first jsdoc comment if there are multiple jsdoc comments for the same node.
-            if has_internal && !set.contains(&comment.attached_to) {
+            let content = comment.content_span();
+            if contains_internal_tag(&source[content.start as usize..content.end as usize]) {
                 set.insert(comment.attached_to);
             }
         }
@@ -714,6 +714,19 @@ impl<'a> IsolatedDeclarations<'a> {
         // If we are in a module block, we don't need to add declare
         !self.scope.is_ts_module_block()
     }
+}
+
+/// Whether the text of a comment contains `@internal`.
+///
+/// Most comments contain no `@`, so search for that single byte first.
+fn contains_internal_tag(mut text: &[u8]) -> bool {
+    while let Some(at_sign_index) = memchr(b'@', text) {
+        text = &text[at_sign_index + 1..];
+        if text.starts_with(b"internal") {
+            return true;
+        }
+    }
+    false
 }
 
 impl<'a> GetAllocator<'a> for IsolatedDeclarations<'a> {

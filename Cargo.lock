@@ -2203,6 +2203,7 @@ version = "0.165.1"
 dependencies = [
  "bitflags",
  "insta",
+ "memchr",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
