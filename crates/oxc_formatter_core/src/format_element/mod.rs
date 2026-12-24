@@ -402,7 +402,7 @@ const _: () = assert!(
 
 /// Every byte in `0x20..=0x7E` is a single-width ASCII character,
 /// so display width equals byte length and the text is guaranteed single-line.
-fn is_all_printable_ascii(s: &str) -> bool {
+pub(crate) fn is_all_printable_ascii(s: &str) -> bool {
     // Without an early exit, so that it vectorizes
     s.bytes().fold(true, |all, b| all & matches!(b, 0x20..=0x7e))
 }

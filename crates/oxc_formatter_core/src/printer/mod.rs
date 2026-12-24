@@ -13,10 +13,11 @@ use unicode_width::UnicodeWidthChar;
 
 use crate::{
     ActualStart, BestFittingElement, Condition, DedentMode, FormatElement, GroupId, IndentStyle,
-    IndentWidth, InvalidDocumentError, LineMode, PrintError, PrintMode, Tag, TagKind,
+    IndentWidth, InvalidDocumentError, LineEnding, LineMode, PrintError, PrintMode, Tag, TagKind,
     format_element::{
         TextWidth,
         flat::{Analyzer, Flat, FlatTag, ends_group_at},
+        is_all_printable_ascii,
         tag::{Group, Prefix},
         text_width,
     },
@@ -975,7 +976,7 @@ impl<'a> Printer<'a> {
         if self.state.line_width == 0 && self.state.pending_indent.prefix.is_some() {
             self.emit_prefix_chain(self.state.pending_indent, true);
         }
-        self.print_char('\n');
+        self.print_line_ending();
         self.state.pending_indent = next;
     }
 
@@ -1097,40 +1098,44 @@ impl<'a> Printer<'a> {
                 self.print_literal_line(root);
                 if !line.is_empty() {
                     self.flush_pending_indention_and_space();
-                    for char in line.chars() {
-                        self.print_char(char);
-                    }
+                    self.state.buffer.print_str(line);
+                    self.state.line_width += self.line_width_by_char(line);
                 }
             }
         } else {
-            for char in remaining.chars() {
-                self.print_char(char);
+            let mut last_line = "";
+            for line in remaining.split('\n').skip(1) {
+                self.print_line_ending();
+                self.state.buffer.print_str(line);
+                last_line = line;
             }
+            self.state.line_width += self.line_width_by_char(last_line);
         }
     }
 
-    fn print_char(&mut self, char: char) {
-        if char == '\n' {
-            // SAFETY: `line_ending` is one of `\n`, `\r\n` or `\r`, all valid ASCII sequences
-            unsafe {
-                self.state.buffer.print_bytes_unchecked(self.options.line_ending.as_bytes());
-            }
-
-            self.state.line_width = 0;
-        } else {
-            let char_width = if char == '\t' {
-                // SAFETY: `'\t'` is an valid ASCII character
-                unsafe {
-                    self.state.buffer.print_byte_unchecked(b'\t');
-                }
-                self.options.indent_width().value() as usize
-            } else {
-                self.state.buffer.print_char(char);
-                char.width().unwrap_or(0)
-            };
-
-            self.state.line_width += char_width;
+    /// The width of a line after the first one of a multi-line text, counted char by char:
+    /// an emoji sequence can count differently than in [`TextWidth`], which measures the first line.
+    fn line_width_by_char(&self, line: &str) -> usize {
+        if is_all_printable_ascii(line) {
+            return line.len();
         }
+        line.chars()
+            .map(|char| match char {
+                '\t' => self.options.indent_width().value() as usize,
+                _ => char.width().unwrap_or(0),
+            })
+            .sum()
+    }
+
+    fn print_line_ending(&mut self) {
+        match self.options.line_ending {
+            LineEnding::Lf => self.state.buffer.print_ascii_byte(b'\n'),
+            // SAFETY: `line_ending` is `\r\n` or `\r`, both valid ASCII sequences
+            line_ending => unsafe {
+                self.state.buffer.print_bytes_unchecked(line_ending.as_bytes());
+            },
+        }
+        self.state.line_width = 0;
     }
 }
 
@@ -3078,6 +3083,60 @@ a",
             "function main() {\r\tlet x = `This is a multiline\rstring`;\r}\r",
             result.as_code()
         );
+    }
+
+    #[test]
+    fn it_converts_every_line_ending_of_a_text() {
+        let allocator = Allocator::default();
+        for (line_ending, expected) in [
+            (LineEnding::Lf, "a\n\n  b\n"),
+            (LineEnding::Crlf, "a\r\n\r\n  b\r\n"),
+            (LineEnding::Cr, "a\r\r  b\r"),
+        ] {
+            let options = PrinterOptions { line_ending, ..PrinterOptions::default() };
+            let content = text("a\n\n  b\n");
+            let raw = format_simple_with_options(&allocator, &content, options.clone());
+            assert_eq!(expected, raw.as_code());
+            let embedded =
+                format_simple_with_options(&allocator, &embedded_root(&content), options);
+            assert_eq!(expected, embedded.as_code());
+        }
+    }
+
+    #[test]
+    fn a_multiline_text_leaves_the_column_of_its_last_line() {
+        let allocator = Allocator::default();
+        // The group fits after two columns
+        for (multiline, separator) in [
+            ("a\nbc", " "),
+            ("a\nbcd", "\n"),
+            ("longer than the line\nlonger than the line\nbc", " "),
+            ("a\n\t", " "),
+            ("a\n\tb", "\n"),
+            ("a\n漢", " "),
+            ("a\n漢b", "\n"),
+            // Counted char by char: 1 column, where the whole sequence has 2
+            ("a\n\u{1f5d1}\u{fe0f}b", " "),
+            ("a\n\u{1f5d1}\u{fe0f}bc", "\n"),
+            // From the start of a line, a flat line prints nothing
+            ("longer than the line\n", ""),
+        ] {
+            let expected = format!("{multiline}{separator}group");
+            let content = test_format_with(|f| {
+                write!(
+                    f,
+                    [
+                        text(multiline),
+                        group(&format_args!(soft_line_break_or_space(), token("group")))
+                    ]
+                );
+            });
+            let raw = format_simple_with_options(&allocator, &content, narrow_options());
+            assert_eq!(expected, raw.as_code());
+            let embedded =
+                format_simple_with_options(&allocator, &embedded_root(&content), narrow_options());
+            assert_eq!(expected, embedded.as_code());
+        }
     }
 
     #[test]
