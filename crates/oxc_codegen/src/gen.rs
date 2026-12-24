@@ -74,6 +74,7 @@ impl Gen for Hashbang<'_> {
         p.print_str("#!");
         p.print_str(self.value.as_str());
         p.print_hard_newline();
+        p.print_trailing_comments(self.node_id());
     }
 }
 
