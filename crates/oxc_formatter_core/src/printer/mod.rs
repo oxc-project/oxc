@@ -110,6 +110,9 @@ impl<'a> Printer<'a> {
     }
 
     /// Prints a single element and push the following elements to queue
+    // LLVM considers this dispatcher too large to inline heuristically, but the printing loops call
+    // it for every element.
+    #[inline(always)]
     fn print_element(
         &mut self,
         stack: &mut PrintCallStack,
@@ -864,6 +867,19 @@ impl<'a> Printer<'a> {
             return Ok(());
         }
 
+        self.print_entry_elements(queue, stack, indent_stack, args)
+    }
+
+    /// [`Self::print_entry`] of any other entry, element by element.
+    // PERF: Out of line so that the leaf path of `print_entry` stays free of the inlined `print_element`.
+    #[inline(never)]
+    fn print_entry_elements(
+        &mut self,
+        queue: &mut PrintQueue<'a>,
+        stack: &mut PrintCallStack,
+        indent_stack: &mut PrintIndentStack,
+        args: PrintElementArgs,
+    ) -> PrintResult<()> {
         let start_entry = queue.top();
 
         if !matches!(start_entry, Some(&FormatElement::Tag(Tag::StartEntry))) {
