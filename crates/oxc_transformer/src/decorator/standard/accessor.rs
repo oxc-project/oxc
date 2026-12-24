@@ -153,6 +153,17 @@ impl<'a> StandardDecoratorState<'a> {
             .unwrap_or_else(|| Expression::new_string_literal(SPAN, "", None, ctx));
         let binding = ctx.generate_uid("class", class.scope_id(), SymbolFlags::Class);
         class.id = Some(binding.create_binding_identifier(ctx));
+        Self::prepend_class_name_block(class, name, ctx);
+    }
+
+    /// Name a class before its static elements can observe the name.
+    ///
+    /// `class {}` -> `class { static { setClassName(this, name); } }`
+    pub(crate) fn prepend_class_name_block(
+        class: &mut Class<'a>,
+        name: Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         let call =
             Self::set_inferred_class_name(Expression::new_this_expression(SPAN, ctx), name, ctx);
         let scope_id = ctx.create_child_scope(class.scope_id(), ScopeFlags::ClassStaticBlock);
@@ -213,6 +224,7 @@ impl<'a> StandardDecoratorState<'a> {
             class_scope_id,
             static_binding,
             keys,
+            |_, _| true,
             |GeneratedAccessor { storage, getter, setter }, ctx| {
                 if let Some(tables) = &mut tables {
                     tables.record_accessor(storage, getter, setter);

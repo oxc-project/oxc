@@ -14,11 +14,17 @@ use crate::{
         class_lowering::ClassLowering,
         computed_key::{create_computed_key_temp_var, key_needs_temp_var},
         duplicate::duplicate_expression,
+        helper_loader::{Helper, helper_call_expr},
     },
     context::TraverseCtx,
+    decorator::{
+        accessor::{AccessorKeys, GeneratedAccessor, lower_auto_accessors},
+        standard::StandardDecoratorState,
+    },
     utils::ast_builder::{
         create_class_constructor, create_class_method, create_this_property_access,
-        create_this_property_assignment, create_variable_declaration, take_literal_property_key,
+        create_this_property_assignment, create_to_property_key, create_variable_declaration,
+        take_literal_property_key,
     },
 };
 
@@ -145,7 +151,8 @@ impl<'a> TypeScript<'a> {
     /// free key until legacy decorators lower it: `@dec static [x()] = 1;` -> `@dec declare static [_x];`
     ///
     /// Fields that `lowering` keeps for a downstream transform stay as written, and so do instance
-    /// fields before [`ClassLowering::first_movable_instance_field`].
+    /// fields before [`ClassLowering::first_movable_instance_field`]. Auto-accessors lowered by
+    /// [`Self::lower_instance_auto_accessors`] are fields by now, and move with the others.
     pub(super) fn transform_class_fields(
         &mut self,
         class: &mut Class<'a>,
@@ -158,11 +165,7 @@ impl<'a> TypeScript<'a> {
         // execution order. This matches TypeScript's `WillHoistInitializersToConstructor`:
         // https://github.com/microsoft/TypeScript/blob/7b8cb3bdf8/src/compiler/transformers/classFields.ts#L339
         let will_hoist_initializers_to_constructor =
-            class.body.body[first_movable_index..].iter().any(|e| {
-                matches!(e, ClassElement::PropertyDefinition(prop)
-                    if !prop.r#static && !prop.declare && !prop.key.is_private_identifier() && prop.value.is_some()
-                )
-            });
+            class.body.body[first_movable_index..].iter().any(is_initialized_public_instance_field);
 
         // Static blocks created below must be parented to the class body scope,
         // not the current traversal scope (which is the scope enclosing the class).
@@ -384,6 +387,81 @@ impl<'a> TypeScript<'a> {
         } else if let Some(element) = computed_key_assignment_static_block {
             class.body.body.insert(0, element);
         }
+    }
+
+    /// Lower the instance auto-accessors that `lowering` keeps, when the initializer of a public
+    /// instance field moves into the constructor.
+    ///
+    /// [`Self::transform_class_fields`] then moves the initializers of the accessors with it, so
+    /// they all run in source order. `TypeScript` lowers the auto-accessors of such a class at
+    /// every target:
+    /// <https://github.com/microsoft/TypeScript/blob/7b8cb3bdf8/src/compiler/transformers/classFields.ts#L1069>
+    ///
+    /// Input:
+    /// ```ts
+    /// class C {
+    ///   c = d;
+    ///   accessor a = this.c;
+    /// }
+    /// ```
+    ///
+    /// Output:
+    /// ```js
+    /// class C {
+    ///   constructor() {
+    ///     this.c = d;
+    ///     this.#_a_accessor_storage = this.c;
+    ///   }
+    ///   #_a_accessor_storage;
+    ///   get a() {
+    ///     return this.#_a_accessor_storage;
+    ///   }
+    ///   set a(value) {
+    ///     this.#_a_accessor_storage = value;
+    ///   }
+    /// }
+    /// ```
+    ///
+    /// Static auto-accessors stay, although `TypeScript` lowers them too: static initializers
+    /// don't move, so they already run in order. Decorated ones stay for the downstream decorator
+    /// transform. No initializer before a decorated instance field or auto-accessor moves, so the
+    /// auto-accessors before it stay too.
+    pub(super) fn lower_instance_auto_accessors(
+        class: &mut Class<'a>,
+        lowering: ClassLowering,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if !lowering.has_auto_accessor() {
+            return;
+        }
+        let first_movable_index = class
+            .body
+            .body
+            .iter()
+            .rposition(|element| {
+                !element.r#static() && element.has_decorator() && lowering.keeps_field(element)
+            })
+            .map_or(0, |index| index + 1);
+        if !class.body.body[first_movable_index..].iter().any(is_initialized_public_instance_field)
+        {
+            return;
+        }
+        let class_scope_id = class.scope_id();
+        lower_auto_accessors(
+            &mut class.body,
+            class_scope_id,
+            None,
+            AccessorKeys::Legacy,
+            |index, element| {
+                index >= first_movable_index && !element.r#static() && lowering.keeps_field(element)
+            },
+            |GeneratedAccessor { storage, setter, .. }, ctx| {
+                if let Some(init) = &mut storage.value {
+                    name_accessor_initializer(init, &setter.key, ctx);
+                }
+            },
+            ctx,
+        );
     }
 
     /// Insert an uninitialized class field declaration for each constructor parameter property.
@@ -1059,6 +1137,48 @@ impl<'a> TypeScript<'a> {
 
         ClassElement::new_static_block_with_scope_id(SPAN, body, scope_id, ctx)
     }
+}
+
+/// Name an anonymous function or class in the initializer of an auto-accessor after the accessor,
+/// as named evaluation does. Assigning the initializer to the storage names nothing.
+///
+/// * `accessor a = () => {}` -> `this.#_a_accessor_storage = setFunctionName(() => {}, "a")`
+/// * `accessor b = class {}` -> `... = class { static { setClassName(this, "b"); } }`
+fn name_accessor_initializer<'a>(
+    init: &mut Expression<'a>,
+    key: &PropertyKey<'a>,
+    ctx: &mut TraverseCtx<'a>,
+) {
+    let value = init.get_inner_expression_mut();
+    // A `this` key is the `this` outside the class, which the moved initializer can't read.
+    if !value.is_anonymous_function_definition() || matches!(key, PropertyKey::ThisExpression(_)) {
+        return;
+    }
+    let name = StandardDecoratorState::decorator_key_expr(key, ctx);
+    if let Expression::ClassExpression(class) = value {
+        StandardDecoratorState::prepend_class_name_block(class, name, ctx);
+        return;
+    }
+    // `setFunctionName` takes a property key, and the accessor's key is shared as written.
+    let name = if matches!(name, Expression::StringLiteral(_)) {
+        name
+    } else {
+        create_to_property_key(name, ctx)
+    };
+    *init = helper_call_expr(
+        Helper::SetFunctionName,
+        ArenaVec::from_array_in([Argument::from(init.take_in(ctx)), Argument::from(name)], ctx),
+        ctx,
+    );
+}
+
+fn is_initialized_public_instance_field(element: &ClassElement<'_>) -> bool {
+    matches!(element, ClassElement::PropertyDefinition(prop)
+        if !prop.r#static
+            && !prop.declare
+            && !prop.key.is_private_identifier()
+            && prop.value.is_some()
+    )
 }
 
 /// Whether `expr`, from a computed key, means something else or is invalid in a static block.

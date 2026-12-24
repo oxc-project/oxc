@@ -364,10 +364,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
             ctx.state.record_class_lowering(class);
         }
         self.decorator.enter_class(class, ctx);
+        // Lower native auto-accessors before TypeScript moves field initializers into the
+        // constructor, so the initializers of their storage fields move in order with them.
+        self.x2_es2022.enter_class(class, ctx);
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_class(class, ctx);
         }
-        self.x2_es2022.enter_class(class, ctx);
     }
 
     fn exit_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
