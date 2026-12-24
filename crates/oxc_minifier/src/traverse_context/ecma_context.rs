@@ -736,6 +736,20 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.record_ast_change();
     }
 
+    /// Rewrite a known conditional, moving its branches without building dummy expressions.
+    /// As with [`Self::replace_expression_with`], report only the discarded subtrees.
+    #[inline]
+    pub fn replace_conditional_with(
+        &mut self,
+        slot: &mut Expression<'a>,
+        replacer: impl FnOnce(ConditionalExpression<'a>, &mut Self) -> Expression<'a>,
+    ) {
+        self.replace_expression_with(slot, |old, ctx| {
+            let Expression::ConditionalExpression(cond) = old else { unreachable!() };
+            replacer(cond.unbox(), ctx)
+        });
+    }
+
     /// Replace a statement slot. Marks the pass as having mutated the AST.
     ///
     /// Prefer this over a direct `*slot = new;` and [`Self::notice_change`] pair —
@@ -821,6 +835,14 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// replacement.
     #[inline]
     pub fn notice_change(&mut self) {
+        self.state.record_ast_change();
+    }
+
+    /// Discard the write side of an assignment whose value is retained.
+    #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn drop_assignment_target(&mut self, target: &AssignmentTarget<'a>) {
+        self.dropped_subtree_collector().visit_assignment_target(target);
         self.state.record_ast_change();
     }
 

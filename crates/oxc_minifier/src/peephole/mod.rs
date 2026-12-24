@@ -89,6 +89,30 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    /// Consume a comparison already matched by `extract_null_comparison_operand`.
+    fn into_null_comparison_operand(test: Expression<'a>) -> Expression<'a> {
+        let Expression::BinaryExpression(binary) = test else { unreachable!() };
+        let binary = binary.unbox();
+        if binary.right.is_null() {
+            binary.left
+        } else {
+            debug_assert!(binary.left.is_null());
+            binary.right
+        }
+    }
+
+    fn take_logical_left(e: Expression<'a>, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+        let Expression::LogicalExpression(e) = e else { unreachable!() };
+        ctx.drop_expression(&e.right);
+        e.unbox().left
+    }
+
+    fn take_logical_right(e: Expression<'a>, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+        let Expression::LogicalExpression(e) = e else { unreachable!() };
+        ctx.drop_expression(&e.left);
+        e.unbox().right
+    }
+
     /// A body-level statement is "declarative" if executing it cannot run user
     /// code that observes a subsequent hoisted `var x = <literal>;` as
     /// `undefined`. Module loaders (`import`, `export * from`, `export … from`)
