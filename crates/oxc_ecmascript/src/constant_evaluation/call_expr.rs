@@ -78,6 +78,19 @@ pub fn try_fold_known_global_methods<'a>(
         }
         _ => return None,
     };
+    // Only `toString` can fold these receivers, so do not compare the name with every method.
+    // Exempt any new method that folds one of them.
+    if matches!(
+        object,
+        Expression::CallExpression(_)
+            | Expression::StaticMemberExpression(_)
+            | Expression::ComputedMemberExpression(_)
+            | Expression::PrivateFieldExpression(_)
+            | Expression::ThisExpression(_)
+    ) && name != "toString"
+    {
+        return None;
+    }
     match name {
         "toLowerCase" | "toUpperCase" | "trim" | "trimStart" | "trimEnd" => {
             try_fold_string_casing(arguments, name, object, ctx)
