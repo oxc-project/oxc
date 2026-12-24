@@ -2124,8 +2124,6 @@ export type Node =
 export interface NodeComment extends Span {
   type: "Line" | "Block";
   value: string;
-  precededByNewline: boolean;
-  followedByNewline: boolean;
 }
 
 /** Comments in source order within each placement. */
@@ -2133,5 +2131,4 @@ export interface Comments {
   leading: NodeComment[];
   trailing: NodeComment[];
   dangling: NodeComment[];
-  annotation: NodeComment[];
 }

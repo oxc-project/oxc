@@ -477,8 +477,6 @@ fn amend_standard_types(code: &str) -> String {
         export interface NodeComment extends Span {
             type: 'Line' | 'Block';
             value: string;
-            precededByNewline: boolean;
-            followedByNewline: boolean;
         }
 
         /** Comments in source order within each placement. */
@@ -486,7 +484,6 @@ fn amend_standard_types(code: &str) -> String {
             leading: NodeComment[];
             trailing: NodeComment[];
             dangling: NodeComment[];
-            annotation: NodeComment[];
         }
         ",
     );
