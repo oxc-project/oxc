@@ -129,6 +129,7 @@ impl ESTree for ProgramConverter<'_, '_> {
         state.serialize_field("sourceType", &program.source_type.module_kind());
         state.serialize_field("hashbang", &program.hashbang);
         state.serialize_span(program.span);
+        state.serialize_node_id(program.node_id.get().raw().get());
 
         state.end();
     }

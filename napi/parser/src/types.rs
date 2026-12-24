@@ -31,6 +31,13 @@ pub struct ParserOptions {
     #[napi(ts_type = "boolean")]
     pub range: Option<bool>,
 
+    /// Attach comments to ESTree nodes in the `comment` field, or set it to `null` for
+    /// nodes without comments. The separate `comments` list is unchanged.
+    /// Available with JSON and eager raw transfer.
+    ///
+    /// @default false
+    pub experimental_comments: Option<bool>,
+
     /// Controls whether parser should return tokens.
     ///
     /// This option is not stable yet, and only available with raw transfer.
@@ -77,6 +84,7 @@ pub struct ParseResult {
     pub(crate) program_and_fixes: String,
     pub(crate) module: EcmaScriptModule,
     pub(crate) comments: Vec<Comment>,
+    pub(crate) comment_metadata: Option<Vec<u32>>,
     pub(crate) errors: Vec<OxcError>,
 }
 
@@ -95,6 +103,11 @@ impl ParseResult {
     #[napi(getter)]
     pub fn comments(&mut self) -> Vec<Comment> {
         mem::take(&mut self.comments)
+    }
+
+    #[napi(getter, skip_typescript)]
+    pub fn comment_metadata(&mut self) -> Option<Vec<u32>> {
+        self.comment_metadata.take()
     }
 
     #[napi(getter)]

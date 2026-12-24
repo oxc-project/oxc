@@ -1,3 +1,4 @@
+import { attachComments } from "../comments.js";
 import { createRequire } from "node:module";
 import { TOKENS_OFFSET_POS_32, TOKENS_LEN_POS_32 } from "../generated/constants.js";
 import { isJsAst, parseAsyncRawImpl, parseSyncRawImpl, returnBufferToCache } from "./common.js";
@@ -78,7 +79,9 @@ function deserialize(buffer, sourceText, sourceStartPos, sourceByteLen, options)
     ).deserialize;
   }
 
-  const data = deserializeThis(buffer, sourceText, sourceStartPos, sourceByteLen);
+  const metadata = options.experimentalComments ? [] : undefined;
+  const data = deserializeThis(buffer, sourceText, sourceStartPos, sourceByteLen, metadata);
+  if (metadata) attachComments(data.program, data.comments, metadata, range);
 
   // Add a line comment for hashbang if JS.
   // Do not add comment if TS, to match `@typescript-eslint/parser`.

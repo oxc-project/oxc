@@ -335,7 +335,7 @@ pub enum ArrayExpressionElement<'a> {
 #[derive(Debug, Clone)]
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
-#[estree(via = Null)]
+#[estree(via = ElisionConverter)]
 pub struct Elision {
     pub node_id: Cell<NodeId>,
     pub span: Span,

@@ -23,11 +23,23 @@ The only differences between Oxc's AST and ESTree / TS-ESTree are:
 - Support for Stage 3 [decorators](https://github.com/tc39/proposal-decorators).
 - Support for the Stage 3 ECMA feature [`import source`](https://github.com/tc39/proposal-source-phase-imports).
 - Addition of a non-standard `hashbang` field to `Program`.
+- An optional `comment` field when `experimentalComments: true` is enabled.
 - Non-standard `ParenthesizedExpression` and `TSParenthesizedType` nodes when
   `preserveParens` is enabled (the default). Set `preserveParens: false` to omit them.
 
 That aside, the AST should completely align with Acorn's ESTree AST or TS-ESLint's TS-ESTree.
 Any deviation would be considered a bug.
+
+### Attached comments (experimental)
+
+Pass `experimentalComments: true` to `parse` or `parseSync` to keep comments on their owning
+nodes. Both JSON and eager raw transfer support this option. Each node has a `comment` field
+containing either `null` or four arrays named `leading`, `trailing`, `dangling`, and `annotation`.
+For example, `parseSync("x.js", "f(/*inside*/)", { experimentalComments: true })` puts the
+block comment in `program.body[0].expression.comment.dangling`.
+
+The flat `result.comments` list is unchanged. The hashbang stays on `program.hashbang`.
+Without this option, nodes omit the `comment` field.
 
 ### Raw transfer
 
@@ -71,6 +83,7 @@ order:
    have the same relative order as the entries in `visitorKeys[node.type]`.
 3. `start`, then `end`.
 4. `range`, when the `range` option is enabled.
+5. `comment`, when `experimentalComments` is enabled.
 
 `visitorKeys` is an exported map from a node type to the properties containing that node's children,
 in traversal order. For example, `visitorKeys.ConditionalExpression` is

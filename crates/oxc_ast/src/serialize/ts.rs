@@ -103,6 +103,12 @@ impl ESTree for TSExternalModuleDeclarationConverter<'_, '_> {
         state.serialize_field("declare", &module.declare);
         state.serialize_field("global", &false);
         state.serialize_span(module.span);
+        let id = module.node_id.get().raw().get();
+        if let Some(attributes) = &module.attributes {
+            state.serialize_node_id([id, attributes.node_id.get().raw().get()]);
+        } else {
+            state.serialize_node_id(id);
+        }
         state.end();
     }
 }
@@ -234,6 +240,7 @@ impl ESTree for TSNamespaceDeclarationConverter<'_, '_> {
         state.serialize_field("declare", &namespace.declare);
         state.serialize_field("global", &false);
         state.serialize_span(namespace.span);
+        state.serialize_node_id(namespace.node_id.get().raw().get());
         state.end();
     }
 }
@@ -478,6 +485,7 @@ impl ESTree for TSTypeNameAsMemberExpression<'_, '_> {
                 state.serialize_field("optional", &false);
                 state.serialize_field("computed", &false);
                 state.serialize_span(name.span);
+                state.serialize_node_id(name.node_id.get().raw().get());
                 state.end();
             }
             TSTypeName::ThisExpression(e) => {
@@ -611,6 +619,7 @@ impl ESTree for TSParenthesizedTypeConverter<'_, '_> {
         state.serialize_field("type", &JsonSafeString("TSParenthesizedType"));
         state.serialize_field("typeAnnotation", &paren_type.type_annotation);
         state.serialize_span(paren_type.span);
+        state.serialize_node_id(paren_type.node_id.get().raw().get());
         state.end();
     }
 }

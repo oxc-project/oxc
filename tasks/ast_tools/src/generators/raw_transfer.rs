@@ -28,8 +28,8 @@ use crate::{
     ALLOCATOR_CRATE_PATH, Generator, NAPI_PARSER_PACKAGE_PATH, OXLINT_APP_PATH,
     codegen::{Codegen, DeriveId},
     derives::estree::{
-        get_fieldless_variant_value, get_struct_field_name, is_ts_field, should_flatten_field,
-        should_skip_enum_variant, should_skip_field,
+        comment_list_field, get_fieldless_variant_value, get_struct_field_name, is_ts_field,
+        should_flatten_field, should_skip_enum_variant, should_skip_field,
     },
     output::{Output, javascript::VariantGenerator},
     schema::{
@@ -224,7 +224,9 @@ fn generate_deserializers(
         /* END_IF */
 
         /* IF !LINTER */
-        export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen) => {{
+        let commentMetadata;
+        export const deserialize = (buffer, sourceText, sourceStartPos, sourceByteLen, metadata) => {{
+            commentMetadata = metadata;
             return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeRawTransferData);
         }};
         /* END_IF */
@@ -238,6 +240,7 @@ fn generate_deserializers(
         export const resetBuffer = () => {{
             // Clear buffer and source text strings to allow them to be garbage collected
             uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
+            if (!LINTER) commentMetadata = undefined;
         }};
 
         const deserializeWith = (buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) => {{
@@ -305,7 +308,9 @@ fn generate_deserializers(
         export declare function deserialize(
             buffer: BufferWithArrays,
             sourceText: string,
-            sourceByteLen: number
+            sourceStartPos: number,
+            sourceByteLen: number,
+            metadata?: number[],
         ): ESTree.Program;
 
         export declare function resetBuffer(): void;
@@ -469,6 +474,31 @@ fn generate_struct(
     let fn_name = struct_def.deser_name(schema);
     let mut generator = StructDeserializerGenerator::new(span_type_id, schema);
 
+    // NodeId uses NonMaxU32, stored inverted so that zero represents None.
+    let is_parameter = matches!(struct_def.name(), "FormalParameter" | "CatchParameter");
+    let attach_id = if (!struct_def.estree.no_type || is_parameter)
+        && !matches!(struct_def.name(), "Elision" | "FormalParameters")
+        && let Some(field) = struct_def.fields.iter().find(|field| field.name() == "node_id")
+        && field.type_def(schema).name() == "Cell<NodeId>"
+    {
+        let pos = pos_offset_shift(field.offset_64(), 2);
+        let id = format!("~int32[{pos}]");
+        let value = if is_parameter {
+            format!("node.comment === undefined ? {id} : [node.comment, {id}]")
+        } else if let Some(child) = comment_list_field(struct_def, schema) {
+            let ty = child.type_def(schema);
+            let offset =
+                ty.innermost_type(schema).as_struct().unwrap().field_by_name("node_id").offset_64();
+            let ptr = pos_offset_shift(child.offset_64(), 2);
+            let pair = format!("[{id}, ~int32[(int32[{ptr}] + {offset}) >> 2]]");
+            if ty.is_option() { format!("int32[{ptr}] === 0 ? {id} : {pair}") } else { pair }
+        } else {
+            id
+        };
+        format!("if (!LINTER && commentMetadata) node.comment = {value};")
+    } else {
+        String::new()
+    };
     let body = struct_def.estree.via.as_deref().and_then(|converter_name| {
         let converter = schema.meta_by_name(converter_name);
         generator.apply_converter(converter, struct_def, 0).map(|(value, _)| {
@@ -478,7 +508,13 @@ fn generate_struct(
                 generator.inline_preamble.as_slice()
             };
 
-            if preamble.is_empty() {
+            if !attach_id.is_empty() {
+                let preamble = preamble.join("");
+                format!(
+                    "{preamble} const result = {value}; {} return result;",
+                    attach_id.cow_replace("node.comment", "result.comment")
+                )
+            } else if preamble.is_empty() {
                 format!("return {value};")
             } else {
                 let preamble = preamble.join("");
@@ -573,6 +609,19 @@ fn generate_struct(
             assignments_preamble_str.push_str(preamble_part.trim());
         }
 
+        if struct_def.name() == "Comment" {
+            let id = pos_offset_shift(struct_def.field_by_name("node_id").offset_64(), 2);
+            let [placement, newlines, content] = ["placement", "newlines", "content"]
+                .map(|name| pos_offset(struct_def.field_by_name(name).offset_64()));
+            write_it!(
+                assignments_str,
+                "
+                if (!LINTER && commentMetadata) commentMetadata.push(
+                    ~int32[{id}], uint8[{placement}], uint8[{newlines}], uint8[{content}]
+                );
+            "
+            );
+        }
         let mut parent_assignment_str = "";
         if needs_parent_field {
             fields_str.push_str("...(PARENT && { parent }),\n");
@@ -592,6 +641,7 @@ fn generate_struct(
             }};
             {assignments_preamble_str}
             {assignments_str}
+            {attach_id}
             return node;
         "
         )

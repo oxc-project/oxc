@@ -215,11 +215,36 @@ fn parse_with_return(
     }
 
     let include_ts_fields = ast_type == AstType::TypeScript;
-    let program_and_fixes = program.to_estree_json_with_fixes(include_ts_fields, ranges);
+    let comment_metadata = (options.experimental_comments == Some(true)).then(|| {
+        // Matching layout in the generated raw deserializer. Hashbangs aren't AST comments.
+        program
+            .comments
+            .iter()
+            .flat_map(|comment| {
+                [
+                    comment.node_id.get().map_or(u32::MAX, |id| id.raw().get()),
+                    comment.placement as u32,
+                    u32::from(comment.newlines.bits()),
+                    comment.content as u32,
+                ]
+            })
+            .collect()
+    });
+    let program_and_fixes = if comment_metadata.is_some() {
+        oxc_estree::CompactFixesSerializer::with_capacity(
+            source_text.len() * 16,
+            include_ts_fields,
+            ranges,
+        )
+        .with_node_ids()
+        .serialize_with_fixes(&program)
+    } else {
+        program.to_estree_json_with_fixes(include_ts_fields, ranges)
+    };
 
     let module = EcmaScriptModule::from(&module_record);
 
-    ParseResult { program_and_fixes, module, comments, errors }
+    ParseResult { program_and_fixes, module, comments, comment_metadata, errors }
 }
 
 /// Parse `source`, with parse options and parser config set according to `options`.

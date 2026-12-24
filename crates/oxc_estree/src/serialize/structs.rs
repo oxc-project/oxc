@@ -43,6 +43,9 @@ pub trait StructSerializer {
     /// * Otherwise, outputs only `start` and `end`.
     fn serialize_span<S: ESTreeSpan>(&mut self, span: S);
 
+    /// Transfer an owner ID, or a pair of IDs when two Rust nodes share one ESTree node.
+    fn serialize_node_id(&mut self, _id: impl ESTree) {}
+
     /// Finish serializing struct.
     fn end(self);
 
@@ -154,6 +157,13 @@ impl<C: Config, F: Formatter> StructSerializer for ESTreeStructSerializer<'_, C,
         self.serialize_field("end", &range[1]);
         if self.serializer.ranges() {
             self.serialize_field("range", &range);
+        }
+    }
+
+    #[inline(always)]
+    fn serialize_node_id(&mut self, id: impl ESTree) {
+        if self.serializer.include_node_ids() {
+            self.serialize_field("comment", &id);
         }
     }
 

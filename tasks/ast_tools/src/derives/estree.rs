@@ -382,13 +382,44 @@ fn generate_body_for_struct(struct_def: &StructDef, schema: &Schema) -> TokenStr
         quote!()
     };
 
+    let node_id = (!struct_def.estree.no_type
+        && struct_def.fields.iter().any(|field| {
+            field.name() == "node_id" && field.type_def(schema).name() == "Cell<NodeId>"
+        }))
+    .then(|| {
+        let id = quote!(self.node_id.get().raw().get());
+        let Some(field) = comment_list_field(struct_def, schema) else {
+            return quote!(state.serialize_node_id(#id););
+        };
+        let name = field.ident();
+        if field.type_def(schema).is_option() {
+            quote! {
+                if let Some(list) = &self.#name {
+                    state.serialize_node_id([#id, list.node_id.get().raw().get()]);
+                } else {
+                    state.serialize_node_id(#id);
+                }
+            }
+        } else {
+            quote!(state.serialize_node_id([#id, self.#name.node_id.get().raw().get()]);)
+        }
+    });
     let stmts = g.stmts;
     quote! {
         let mut state = serializer.serialize_struct();
         #type_field
         #stmts
+        #node_id
         state.end();
     }
+}
+
+/// These list nodes become arrays in ESTree. Transfer their IDs alongside
+/// the enclosing node's so the JS and JSON paths agree on dangling comments.
+pub fn comment_list_field<'s>(def: &'s StructDef, schema: &Schema) -> Option<&'s FieldDef> {
+    def.fields.iter().find(|field| {
+        matches!(field.type_def(schema).name(), "Box<FormalParameters>" | "Option<Box<WithClause>>")
+    })
 }
 
 /// Generator for stmts to serialize fields of a struct.

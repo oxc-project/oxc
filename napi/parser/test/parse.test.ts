@@ -1028,3 +1028,138 @@ describe("deprecated `experimentalRawTransfer` option", () => {
     expect(ret.program.body[0]).not.toHaveProperty("parent");
   });
 });
+
+describe("experimentalComments", () => {
+  it.each([false, true])(
+    "attaches by owner without changing the flat list (rawTransfer=%s)",
+    async (rawTransfer) => {
+      const source = "#!/bin/js\n// 😀\nconst x = /* #__PURE__ */ f([/*inside*/]); // tail";
+      const options = { rawTransfer, range: true, showSemanticErrors: true };
+      const plain = parseSync("x.js", source, options);
+      expect(plain.program).not.toHaveProperty("comment");
+      expect(plain.program.body[0]).not.toHaveProperty("comment");
+
+      const result = await parse("x.js", source, { ...options, experimentalComments: true });
+      expect(result.comments).toEqual(plain.comments);
+      expect(result.program.comment).toBeNull();
+      expect(result.program.hashbang?.comment).toBeNull();
+      const declaration = result.program.body[0] as VariableDeclaration;
+      expect(declaration.comment?.leading).toEqual([
+        {
+          type: "Line",
+          value: " 😀",
+          start: 10,
+          end: 15,
+          range: [10, 15],
+          precededByNewline: true,
+          followedByNewline: true,
+        },
+      ]);
+      expect(declaration.comment?.trailing[0].value).toBe(" tail");
+      const { id, init } = declaration.declarations[0];
+      expect(id.comment).toBeNull();
+      expect(init?.comment?.annotation[0].value).toBe(" #__PURE__ ");
+      expect(init?.type === "CallExpression" && init.arguments[0].comment?.dangling[0].value).toBe(
+        "inside",
+      );
+      expect(parseSync("x.js", source, options).program).toEqual(plain.program);
+    },
+  );
+
+  it.each(["x.js", "x.ts"])("agrees across transfers for %s", (filename) => {
+    for (const range of [false, true]) {
+      for (const source of [
+        "/*only*/",
+        "function f(/*a*/ x, /*b*/ ...rest) { /*empty*/ }",
+        "function f(/*params*/) {return /*a*/ (x /*b*/ + /*c*/ 2n)}",
+        "const a = [/*hole*/, /a/g]; import.meta.url;",
+        "const x = { /*one*/ a, b: /*two*/ 2 };",
+      ]) {
+        const options = { range, experimentalComments: true };
+        const json = parseSync(filename, source, options);
+        const raw = parseSync(filename, source, { ...options, rawTransfer: true });
+        expect(raw.program).toEqual(json.program);
+        if (
+          json.program.body[0]?.type === "FunctionDeclaration"
+          && json.program.body[0].params.length
+        ) {
+          expect(json.program.body[0].params.map((p) => p.comment?.leading[0].value)).toEqual([
+            "a",
+            "b",
+          ]);
+        }
+      }
+    }
+  });
+
+  it.each([false, true])("keeps owners flattened by ESTree (rawTransfer=%s)", (rawTransfer) => {
+    const source = `
+      import item from "x" with { /*attrs*/ };
+      function empty(/*params*/) {}
+      function f(/*first*/ x /*last*/, /*rest*/ .../*binding*/ xs) {}
+      try {} catch (/*error*/ e) {}
+      const [/*one*/, /*two*/, b] = [/*hole*/, 2, 3];
+    `;
+    for (const filename of ["x.js", "x.ts"]) {
+      const { program, errors } = parseSync(filename, source, {
+        experimentalComments: true,
+        rawTransfer,
+      });
+      expect(errors).toEqual([]);
+      expect(program.comment).toBeNull();
+      expect(program.body).toMatchObject([
+        { comment: { dangling: [{ value: "attrs" }] } },
+        { comment: { dangling: [{ value: "params" }] }, params: [] },
+        {
+          params: [
+            { comment: { leading: [{ value: "first" }], trailing: [{ value: "last" }] } },
+            {
+              comment: { leading: [{ value: "rest" }] },
+              argument: { comment: { leading: [{ value: "binding" }] } },
+            },
+          ],
+        },
+        { handler: { param: { comment: { leading: [{ value: "error" }] } } } },
+        {
+          declarations: [
+            {
+              id: {
+                comment: { dangling: [{ value: "one" }, { value: "two" }] },
+                elements: [null, null, { name: "b" }],
+              },
+              init: {
+                comment: { dangling: [{ value: "hole" }] },
+                elements: [null, { value: 2 }, { value: 3 }],
+              },
+            },
+          ],
+        },
+      ]);
+    }
+  });
+
+  it.each([false, true])("keeps JSX component name owners (rawTransfer=%s)", (rawTransfer) => {
+    const { program } = parseSync("x.jsx", "<Foo /* name */ />", {
+      experimentalComments: true,
+      rawTransfer,
+    });
+    const { expression } = program.body[0] as ExpressionStatement;
+    expect(
+      expression.type === "JSXElement" && expression.openingElement.name.comment?.trailing[0].value,
+    ).toBe(" name ");
+  });
+
+  it("supports parent pointers and synthetic nodes", () => {
+    const { program } = parseRawSync("x.js", "/*c*/ import.meta;", {
+      experimentalParent: true,
+      experimentalComments: true,
+      rawTransfer: true,
+    });
+    const statement = program.body[0] as ExpressionStatement;
+    expect(statement.parent).toBe(program);
+    expect(statement.comment?.leading[0].value).toBe("c");
+    expect(
+      statement.expression.type === "MetaProperty" && statement.expression.meta.comment,
+    ).toBeNull();
+  });
+});

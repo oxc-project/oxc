@@ -50,6 +50,11 @@ pub trait Serializer {
     /// Get whether output should contain `range` fields.
     fn ranges(&self) -> bool;
 
+    /// Include temporary owner IDs for JS comment attachment.
+    fn include_node_ids(&self) -> bool {
+        false
+    }
+
     /// Serialize struct.
     fn serialize_struct(self) -> Self::StructSerializer;
 
@@ -89,6 +94,7 @@ pub struct ESTreeSerializer<C: Config, F: Formatter> {
     trace_path: NonEmptyStack<TracePathPart>,
     fixes_buffer: CodeBuffer,
     config: C,
+    node_ids: bool,
 }
 
 impl<C: Config, F: Formatter> ESTreeSerializer<C, F> {
@@ -100,6 +106,7 @@ impl<C: Config, F: Formatter> ESTreeSerializer<C, F> {
             trace_path: NonEmptyStack::new(TracePathPart::Index(0)),
             fixes_buffer: CodeBuffer::new(),
             config: C::new(include_ts_fields, ranges),
+            node_ids: false,
         }
     }
 
@@ -111,6 +118,7 @@ impl<C: Config, F: Formatter> ESTreeSerializer<C, F> {
             trace_path: NonEmptyStack::new(TracePathPart::Index(0)),
             fixes_buffer: CodeBuffer::new(),
             config: C::new(include_ts_fields, ranges),
+            node_ids: false,
         }
     }
 
@@ -157,6 +165,15 @@ impl<C: Config, F: Formatter> ESTreeSerializer<C, F> {
     }
 }
 
+impl<F: Formatter> ESTreeSerializer<ConfigFixes, F> {
+    /// Include temporary node IDs for the JS parser's comment attachment pass.
+    #[must_use]
+    pub fn with_node_ids(mut self) -> Self {
+        self.node_ids = true;
+        self
+    }
+}
+
 impl<C: Config, F: Formatter> Default for ESTreeSerializer<C, F> {
     #[inline(always)]
     fn default() -> Self {
@@ -179,6 +196,11 @@ impl<'s, C: Config, F: Formatter> Serializer for &'s mut ESTreeSerializer<C, F> 
     #[inline(always)]
     fn ranges(&self) -> bool {
         self.config.ranges()
+    }
+
+    #[inline(always)]
+    fn include_node_ids(&self) -> bool {
+        self.config.fixes() && self.node_ids
     }
 
     /// Serialize struct.
