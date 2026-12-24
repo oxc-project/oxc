@@ -144,7 +144,7 @@ impl PreferAt {
         ctx: &LintContext<'a>,
     ) {
         // Check if this is accessing [0] on various expression types
-        if computed.expression.get_inner_expression().is_number_0()
+        if computed.expression.get_inner_expression_in(ctx.row_context()).is_number_0()
             && Self::check_slice_with_zero_index(computed, ctx)
         {
             return;
@@ -152,7 +152,11 @@ impl PreferAt {
 
         // Check for object.length - N pattern
         if let Some((object, negative_value)) = extract_length_minus_pattern(&computed.expression) {
-            if is_same_expression(computed.object.get_inner_expression(), object, ctx) {
+            if is_same_expression(
+                computed.object.get_inner_expression_in(ctx.row_context()),
+                object,
+                ctx,
+            ) {
                 ctx.diagnostic_with_fix(
                     prefer_at_diagnostic(computed.span(), "[index]"),
                     |fixer| {
@@ -161,7 +165,7 @@ impl PreferAt {
                         }
                         create_at_fix(
                             &fixer,
-                            computed.object.span(),
+                            computed.object.span_in(ctx.row_context()),
                             computed.span(),
                             negative_value,
                             computed.optional,
@@ -226,7 +230,9 @@ impl PreferAt {
                 }
             }
             expr => {
-                if let Expression::CallExpression(call) = expr.get_inner_expression() {
+                if let Expression::CallExpression(call) =
+                    expr.get_inner_expression_in(ctx.row_context())
+                {
                     call
                 } else {
                     return false;
@@ -235,7 +241,7 @@ impl PreferAt {
         };
 
         if let Some(MemberExpression::StaticMemberExpression(static_member)) =
-            call_expr.callee.get_member_expr()
+            call_expr.callee.get_member_expr_in(ctx.row_context())
             && static_member.property.name == "slice"
         {
             return Self::check_slice_index_access(call_expr, computed, ctx);
@@ -246,17 +252,19 @@ impl PreferAt {
 
     fn check_call_expression<'a>(&self, call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
         let Some(MemberExpression::StaticMemberExpression(static_member)) =
-            call_expr.callee.get_member_expr()
+            call_expr.callee.get_member_expr_in(ctx.row_context())
         else {
             return;
         };
 
-        match static_member.property.name.as_str() {
+        match ctx.row_context().read(static_member).property.name.as_str() {
             "charAt" => {
                 Self::check_char_at(call_expr, static_member, ctx, self.check_all_index_access);
             }
             "substring" => Self::check_substring(call_expr, static_member, ctx),
-            "pop" | "shift" => Self::check_slice_pop_shift(call_expr, static_member, ctx),
+            "pop" | "shift" => {
+                Self::check_slice_pop_shift(call_expr, ctx.row_context().read(static_member), ctx);
+            }
             "last" => {
                 check_lodash_last(&self.get_last_element_functions, call_expr, static_member, ctx);
             }
@@ -307,7 +315,11 @@ impl PreferAt {
         let Some(arg) = call_expr.arguments[0].as_expression() else { return };
 
         if let Some((object, negative_value)) = extract_length_minus_pattern(arg)
-            && is_same_expression(static_member.object.get_inner_expression(), object, ctx)
+            && is_same_expression(
+                static_member.object.get_inner_expression_in(ctx.row_context()),
+                object,
+                ctx,
+            )
         {
             ctx.diagnostic_with_fix(prefer_at_diagnostic(call_expr.span, "charAt()"), |fixer| {
                 // `string?.charAt(string.length - 1)` must become
@@ -349,13 +361,14 @@ impl PreferAt {
             return;
         }
 
-        let Expression::CallExpression(slice_call) = static_member.object.get_inner_expression()
+        let Expression::CallExpression(slice_call) =
+            static_member.object.get_inner_expression_in(ctx.row_context())
         else {
             return;
         };
 
         let Some(MemberExpression::StaticMemberExpression(slice_static)) =
-            slice_call.callee.get_member_expr()
+            slice_call.callee.get_member_expr_in(ctx.row_context())
         else {
             return;
         };
@@ -419,7 +432,7 @@ impl PreferAt {
     ) {
         let Some(first_negative) = get_negative_integer(first_arg, None) else { return };
         let Some(second_arg) = slice_call.arguments[1].as_expression() else { return };
-        if second_arg.get_inner_expression().is_number_0() {
+        if second_arg.get_inner_expression_in(ctx.row_context()).is_number_0() {
             return;
         }
 
@@ -472,7 +485,7 @@ impl PreferAt {
         }
 
         let Some(MemberExpression::StaticMemberExpression(static_member)) =
-            call_expr.callee.get_member_expr()
+            call_expr.callee.get_member_expr_in(ctx.row_context())
         else {
             return false;
         };
@@ -495,7 +508,7 @@ impl PreferAt {
             2 => {
                 // Check if second argument is 0, which means slice returns empty array
                 let Some(second_arg) = call_expr.arguments[1].as_expression() else { return false };
-                if second_arg.get_inner_expression().is_number_value(0.0) {
+                if second_arg.get_inner_expression_in(ctx.row_context()).is_number_value(0.0) {
                     // slice(-N, 0) returns empty array, so [0] would be undefined
                     // This is not equivalent to .at(-N)
                     return false;
@@ -594,7 +607,7 @@ fn is_unsupported_at_receiver(expr: &Expression) -> bool {
 /// unsupported `.at()` target, or it is an identifier bound to a `const`
 /// whose initializer is one.
 fn is_obviously_non_array_receiver(expr: &Expression, ctx: &LintContext) -> bool {
-    let inner = expr.get_inner_expression();
+    let inner = expr.get_inner_expression_in(ctx.row_context());
     if is_unsupported_at_receiver(inner) {
         return true;
     }
@@ -613,10 +626,9 @@ fn is_obviously_non_array_receiver(expr: &Expression, ctx: &LintContext) -> bool
     {
         return false;
     }
-    declarator
-        .init
-        .as_ref()
-        .is_some_and(|init| is_unsupported_at_receiver(init.get_inner_expression()))
+    declarator.init.as_ref().is_some_and(|init| {
+        is_unsupported_at_receiver(init.get_inner_expression_in(ctx.row_context()))
+    })
 }
 
 #[expect(clippy::float_cmp, reason = "Both endpoints are validated as non-negative safe integers")]
@@ -625,31 +637,34 @@ fn substring_single_character_index<'a, 'b>(
     second: &'b Expression<'a>,
     ctx: &LintContext<'a>,
 ) -> Option<&'b Expression<'a>> {
-    if let (Expression::NumericLiteral(start), Expression::NumericLiteral(end)) =
-        (first.get_inner_expression(), second.get_inner_expression())
-        && [start.value, end.value]
-            .iter()
-            .all(|value| *value >= 0.0 && *value <= 9_007_199_254_740_991.0 && value.fract() == 0.0)
+    if let (Expression::NumericLiteral(start), Expression::NumericLiteral(end)) = (
+        first.get_inner_expression_in(ctx.row_context()),
+        second.get_inner_expression_in(ctx.row_context()),
+    ) && [start.value, end.value]
+        .iter()
+        .all(|value| *value >= 0.0 && *value <= 9_007_199_254_740_991.0 && value.fract() == 0.0)
         && (start.value - end.value).abs() == 1.0
     {
         return Some(if start.value < end.value { first } else { second });
     }
 
     let is_plus_one = |expression: &Expression, index: &Expression| {
-        let Expression::BinaryExpression(binary) = expression.get_inner_expression() else {
+        let Expression::BinaryExpression(binary) =
+            expression.get_inner_expression_in(ctx.row_context())
+        else {
             return false;
         };
         binary.operator == BinaryOperator::Addition
-            && ((binary.right.get_inner_expression().is_number_value(1.0)
+            && ((binary.right.get_inner_expression_in(ctx.row_context()).is_number_value(1.0)
                 && is_same_expression(
-                    binary.left.get_inner_expression(),
-                    index.get_inner_expression(),
+                    binary.left.get_inner_expression_in(ctx.row_context()),
+                    index.get_inner_expression_in(ctx.row_context()),
                     ctx,
                 ))
-                || (binary.left.get_inner_expression().is_number_value(1.0)
+                || (binary.left.get_inner_expression_in(ctx.row_context()).is_number_value(1.0)
                     && is_same_expression(
-                        binary.right.get_inner_expression(),
-                        index.get_inner_expression(),
+                        binary.right.get_inner_expression_in(ctx.row_context()),
+                        index.get_inner_expression_in(ctx.row_context()),
                         ctx,
                     )))
     };
@@ -659,12 +674,12 @@ fn substring_single_character_index<'a, 'b>(
     if is_plus_one(first, second) {
         return Some(second);
     }
-    if let Expression::BinaryExpression(binary) = first.get_inner_expression()
+    if let Expression::BinaryExpression(binary) = first.get_inner_expression_in(ctx.row_context())
         && binary.operator == BinaryOperator::Subtraction
-        && binary.right.get_inner_expression().is_number_value(1.0)
+        && binary.right.get_inner_expression_in(ctx.row_context()).is_number_value(1.0)
         && is_same_expression(
-            binary.left.get_inner_expression(),
-            second.get_inner_expression(),
+            binary.left.get_inner_expression_in(ctx.row_context()),
+            second.get_inner_expression_in(ctx.row_context()),
             ctx,
         )
     {
@@ -798,7 +813,7 @@ fn check_lodash_last<'a>(
     static_member: &StaticMemberExpression<'a>,
     ctx: &LintContext<'a>,
 ) {
-    if let Some(ident) = static_member.object.get_identifier_reference() {
+    if let Some(ident) = static_member.object.get_identifier_reference_in(ctx.row_context()) {
         // Upstream only matches non-optional calls like `_.last(array)`;
         // `_.last?.(array)` and `_?.last(array)` are left untouched, since
         // rewriting them would drop the optional chaining.

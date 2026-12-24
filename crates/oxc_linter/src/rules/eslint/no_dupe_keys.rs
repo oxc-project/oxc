@@ -102,9 +102,12 @@ impl Rule for NoDupeKeys {
         );
         for prop in &obj_expr.properties {
             let (key, defines_get, defines_set) = match prop {
-                ObjectPropertyKind::ObjectProperty(prop) => (&prop.key, true, true),
-                ObjectPropertyKind::MethodProperty(prop) => match prop.kind {
-                    ObjectMethodKind::Method => (&prop.key, true, true),
+                ObjectPropertyKind::ObjectProperty(prop) => {
+                    (&ctx.row_context().read(prop).key, true, true)
+                }
+                ObjectPropertyKind::MethodProperty(prop) => match ctx.row_context().read(prop).kind
+                {
+                    ObjectMethodKind::Method => (&ctx.row_context().read(prop).key, true, true),
                     ObjectMethodKind::Get => (&prop.key, true, false),
                     ObjectMethodKind::Set => (&prop.key, false, true),
                 },
@@ -112,13 +115,13 @@ impl Rule for NoDupeKeys {
             };
             let name = if let PropertyKey::BooleanLiteral(lit) = key {
                 StaticPropertyName::from(lit.as_str())
-            } else if let Some(name) = key.static_name() {
+            } else if let Some(name) = key.static_name_in(ctx.row_context()) {
                 name
             } else {
                 continue;
             };
             if let ObjectPropertyKind::ObjectProperty(prop) = prop
-                && is_proto_setter_property(prop, &name)
+                && is_proto_setter_property(ctx.row_context().read(prop), &name)
             {
                 continue;
             }
@@ -136,7 +139,7 @@ impl Rule for NoDupeKeys {
                     .into_iter()
                     .flatten()
                     .max_by_key(|span| span.start);
-            let span = key.span();
+            let span = key.span_in(ctx.row_context());
             if defines_get {
                 definitions.get = Some(span);
             }

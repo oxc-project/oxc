@@ -133,9 +133,12 @@ fn is_single_character_access(expr: &Expression, ctx: &LintContext) -> bool {
                     Some(1),
                     Some(1),
                 )
-                && call_expr.callee.get_member_expr().is_some_and(|member_expr| {
-                    !member_expr.optional() && is_definitely_string(member_expr.object(), ctx)
-                }))
+                && call_expr.callee.get_member_expr_in(ctx.row_context()).is_some_and(
+                    |member_expr| {
+                        !member_expr.optional_in(ctx.row_context())
+                            && is_definitely_string(member_expr.object_in(ctx.row_context()), ctx)
+                    },
+                ))
         }
         Expression::ComputedMemberExpression(member_expr) if !member_expr.optional => {
             is_static_string_index(&member_expr.expression)

@@ -210,7 +210,7 @@ fn is_constructed_value(attr_value: &JSXAttributeValue, ctx: &LintContext) -> bo
 }
 
 fn is_constructed_expression(expr: &Expression, ctx: &LintContext) -> bool {
-    let expr = expr.get_inner_expression();
+    let expr = expr.get_inner_expression_in(ctx.row_context());
     match expr {
         Expression::ObjectExpression(_)
         | Expression::ArrayExpression(_)
@@ -317,7 +317,7 @@ fn is_identifier_a_constructed_value(ident: &IdentifierReference, ctx: &LintCont
 /// Checks if an expression is a construction that creates a new object identity.
 /// This is used for checking variable initializers.
 fn is_construction_expression(expr: &Expression, ctx: &LintContext) -> bool {
-    let expr = expr.get_inner_expression();
+    let expr = expr.get_inner_expression_in(ctx.row_context());
     match expr {
         // Direct constructions and regex literals create new objects
         Expression::ObjectExpression(_)

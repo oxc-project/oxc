@@ -74,7 +74,7 @@ impl Rule for NoAssignModuleVariable {
                 continue;
             };
 
-            if binding_ident.name == "module" {
+            if ctx.row_context().read(binding_ident).name == "module" {
                 ctx.diagnostic(no_assign_module_variable_diagnostic(binding_ident.span));
             }
         }

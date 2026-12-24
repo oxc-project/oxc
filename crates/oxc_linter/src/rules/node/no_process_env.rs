@@ -67,7 +67,7 @@ declare_oxc_lint!(
 );
 
 fn is_process_global_object(object_expr: &Expression, ctx: &LintContext) -> bool {
-    let Some(obj_id) = object_expr.get_identifier_reference() else {
+    let Some(obj_id) = object_expr.get_identifier_reference_in(ctx.row_context()) else {
         return false;
     };
     obj_id.is_global_reference_name(static_ident!("process"), ctx.scoping())
@@ -88,7 +88,9 @@ impl Rule for NoProcessEnv {
                 mem.span
             }
             AstKind::ComputedMemberExpression(mem)
-                if mem.static_property_name().is_some_and(|name| name == "env")
+                if mem
+                    .static_property_name_in(ctx.row_context())
+                    .is_some_and(|name| name == "env")
                     && is_process_global_object(&mem.object, ctx) =>
             {
                 mem.span
@@ -117,7 +119,7 @@ impl Rule for NoProcessEnv {
             AstKind::ComputedMemberExpression(parent_mem) => {
                 if let Some(obj_mem) = parent_mem.object.as_member_expression()
                     && obj_mem.span() == span
-                    && let Some((_, name)) = parent_mem.static_property_info()
+                    && let Some((_, name)) = parent_mem.static_property_info_in(ctx.row_context())
                     && name.as_str().is_some_and(|name| self.0.allowed_variables.contains(name))
                 {
                     should_report = false;

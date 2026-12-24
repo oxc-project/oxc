@@ -76,7 +76,7 @@ impl Rule for NoExposeAfterAwait {
             }
             // e.g. `defineComponent({ setup() {} })`
             AstKind::CallExpression(call_expr) => {
-                if let Some(ident) = call_expr.callee.get_identifier_reference()
+                if let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context())
                     && ident.name == "defineComponent"
                     && let Some(first_arg) = call_expr.arguments.first()
                     && let Some(Expression::ObjectExpression(obj_expr)) = first_arg.as_expression()
@@ -123,7 +123,7 @@ fn check_setup_in_object<'a>(obj_expr: &ObjectExpression<'a>, ctx: &LintContext<
     let binding = match &second_param.pattern {
         // `setup(_, {expose})` — destructured `expose`
         BindingPattern::ObjectPattern(obj_pat) => obj_pat.properties.iter().find_map(|prop| {
-            let key_name = prop.key.static_name()?;
+            let key_name = prop.key.static_name_in(ctx.row_context())?;
             if key_name != "expose" {
                 return None;
             }
@@ -162,7 +162,10 @@ fn check_script_setup<'a>(program: &Program<'a>, ctx: &LintContext<'a>) {
         if after_await
             && let Statement::ExpressionStatement(expr_stmt) = stmt
             && let Some(call_expr) = extract_call_expression(&expr_stmt.expression)
-            && let Some(ident) = call_expr.callee.get_inner_expression().get_identifier_reference()
+            && let Some(ident) = call_expr
+                .callee
+                .get_inner_expression_in(ctx.row_context())
+                .get_identifier_reference_in(ctx.row_context())
             && ident.name == "defineExpose"
         {
             ctx.diagnostic(no_expose_after_await_diagnostic(call_expr.span, "defineExpose"));

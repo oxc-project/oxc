@@ -65,7 +65,10 @@ impl Rule for PreferAwaitToCallbacks {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::CallExpression(expr) => {
-                let callee_name = expr.callee.get_identifier_reference().map(|id| id.name.as_str());
+                let callee_name = expr
+                    .callee
+                    .get_identifier_reference_in(ctx.row_context())
+                    .map(|id| id.name.as_str());
                 if matches!(callee_name, Some("callback" | "cb")) {
                     ctx.diagnostic(prefer_await_to_callbacks(expr.span));
                     return;
@@ -74,7 +77,9 @@ impl Rule for PreferAwaitToCallbacks {
                 if let Some(last_arg) = expr.arguments.last() {
                     let args = match last_arg {
                         Argument::FunctionExpression(expr) => &expr.params,
-                        Argument::ArrowFunctionExpression(expr) => &expr.params,
+                        Argument::ArrowFunctionExpression(expr) => {
+                            &ctx.row_context().read(expr).params
+                        }
                         _ => return,
                     };
 
@@ -106,7 +111,7 @@ impl Rule for PreferAwaitToCallbacks {
                         return;
                     }
 
-                    let Some(param) = args.items.first() else {
+                    let Some(param) = ctx.row_context().read(args).items.first() else {
                         return;
                     };
 
@@ -120,10 +125,10 @@ impl Rule for PreferAwaitToCallbacks {
                 }
             }
             AstKind::Function(func) => {
-                Self::check_last_params_for_callback(&func.params, ctx);
+                Self::check_last_params_for_callback(ctx.row_context().read(&func.params), ctx);
             }
             AstKind::ArrowFunctionExpression(expr) => {
-                Self::check_last_params_for_callback(&expr.params, ctx);
+                Self::check_last_params_for_callback(ctx.row_context().read(&expr.params), ctx);
             }
             _ => {}
         }

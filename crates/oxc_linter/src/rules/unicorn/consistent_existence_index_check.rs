@@ -81,8 +81,8 @@ impl Rule for ConsistentExistenceIndexCheck {
             return;
         };
 
-        let left = binary_expression.left.get_inner_expression();
-        let right = binary_expression.right.get_inner_expression();
+        let left = binary_expression.left.get_inner_expression_in(ctx.row_context());
+        let right = binary_expression.right.get_inner_expression_in(ctx.row_context());
         let operator = binary_expression.operator;
 
         let Expression::Identifier(identifier) = left else {
@@ -108,7 +108,7 @@ impl Rule for ConsistentExistenceIndexCheck {
                 return;
             };
 
-            if !call.callee.is_member_expression() {
+            if !ctx.row_context().read(call).callee.is_member_expression() {
                 return;
             }
 

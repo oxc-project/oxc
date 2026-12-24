@@ -137,7 +137,7 @@ impl Rule for NoStringRefs {
                 let Some(member_expr) = node.kind().as_member_expression_kind() else {
                     return;
                 };
-                if member_expr.object().span() == this.span
+                if member_expr.object().span_in(ctx.row_context()) == this.span
                     && member_expr.static_property_name().is_some_and(|name| name == "refs")
                     && get_parent_component(node, ctx).is_some()
                 {

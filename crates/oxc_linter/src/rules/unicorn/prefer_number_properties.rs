@@ -106,7 +106,8 @@ impl Rule for PreferNumberProperties {
                     return;
                 };
 
-                if !GLOBAL_OBJECT_NAMES.contains(&ident_name.name.as_str()) {
+                if !GLOBAL_OBJECT_NAMES.contains(&ctx.row_context().read(ident_name).name.as_str())
+                {
                     return;
                 }
                 let Some(name) = member_expr.static_property_name().and_then(JSStr::as_str) else {

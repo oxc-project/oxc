@@ -207,8 +207,8 @@ fn make_function_shorthand<'a>(
     };
     ctx.diagnostic_with_fix(expected_method_shorthand(span), |fixer| {
         let has_comment = ctx.semantic().has_comments_between(Span::new(
-            property.key.span().start,
-            property.value.span().start,
+            property.key.span_in(ctx.row_context()).start,
+            property.value.span_in(ctx.row_context()).start,
         ));
         if has_comment {
             return fixer.noop();
@@ -230,7 +230,7 @@ fn make_function_shorthand<'a>(
             }
         };
 
-        let property_key_span = property.key.span();
+        let property_key_span = property.key.span_in(ctx.row_context());
         let key_text = if property.key.is_computed() {
             let (Some(paren_start_offset), Some(paren_end_offset)) = (
                 ctx.find_prev_token_within(property.span.start, property_key_span.start, "["),
@@ -368,7 +368,7 @@ fn check_longform_methods<'a>(
     }
 
     if let Some(pattern) = rule.methods_ignore_pattern.as_ref()
-        && let Some(static_name) = property.key.static_name()
+        && let Some(static_name) = property.key.static_name_in(ctx.row_context())
         && static_name.as_str().is_some_and(|name| pattern.is_match(name))
     {
         return;
@@ -380,7 +380,7 @@ fn check_longform_methods<'a>(
     }
 
     if let Expression::FunctionExpression(func) = &property.value.without_parentheses() {
-        make_function_shorthand(ctx, property, Either::Left(func));
+        make_function_shorthand(ctx, property, Either::Left(ctx.row_context().read(func)));
     }
 
     if rule.avoid_explicit_return_arrows
@@ -423,7 +423,7 @@ fn check_longform_properties<'a>(
     }
 
     if let Some(property_name) = property.key.name().and_then(StaticPropertyName::into_cow_str)
-        && property_name == value_identifier.name
+        && property_name == ctx.row_context().read(value_identifier).name
     {
         ctx.diagnostic_with_fix(expected_property_shorthand(property.span), |fixer| {
             if ctx.semantic().has_comments_between(property.span) {

@@ -175,11 +175,13 @@ impl NoUselessReturn {
                 }
 
                 AstKind::IfStatement(if_stmt) => {
-                    let in_consequent = if_stmt.consequent.span().contains_inclusive(current_span);
-                    let in_alternate = if_stmt
-                        .alternate
-                        .as_ref()
-                        .is_some_and(|alt| alt.span().contains_inclusive(current_span));
+                    let in_consequent = if_stmt
+                        .consequent
+                        .span_in(ctx.row_context())
+                        .contains_inclusive(current_span);
+                    let in_alternate = if_stmt.alternate.as_ref().is_some_and(|alt| {
+                        alt.span_in(ctx.row_context()).contains_inclusive(current_span)
+                    });
 
                     if in_consequent || in_alternate {
                         current_span = if_stmt.span;

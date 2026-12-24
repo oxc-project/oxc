@@ -93,10 +93,10 @@ fn is_simple_compare_callback_function(expr: &Expression, ctx: &LintContext) -> 
             && expr.operator == BinaryOperator::StrictEquality
             && (expr
                 .left
-                .get_identifier_reference()
+                .get_identifier_reference_in(ctx.row_context())
                 .and_then(|ident| ctx.scoping().get_reference(ident.reference_id()).symbol_id())
                 == Some(ident.symbol_id())
-                || expr.right.get_identifier_reference().and_then(|ident| {
+                || expr.right.get_identifier_reference_in(ctx.row_context()).and_then(|ident| {
                     ctx.scoping().get_reference(ident.reference_id()).symbol_id()
                 }) == Some(ident.symbol_id()))
         {
@@ -105,7 +105,7 @@ fn is_simple_compare_callback_function(expr: &Expression, ctx: &LintContext) -> 
         false
     }
 
-    match expr.get_inner_expression() {
+    match expr.get_inner_expression_in(ctx.row_context()) {
         Expression::ArrowFunctionExpression(arrow_function)
             if !arrow_function.r#async && arrow_function.params.items.len() == 1 =>
         {

@@ -285,11 +285,13 @@ impl Rule for ConsistentVitestVi {
                     };
 
                     let diagnostic = consistent_vitest_vi_diagnostic(
-                        member_expression.object().span(),
+                        member_expression.object_in(ctx.row_context()).span(),
                         &self.function,
                     );
 
-                    if let Expression::Identifier(ident) = member_expression.object() {
+                    if let Expression::Identifier(ident) =
+                        member_expression.object_in(ctx.row_context())
+                    {
                         let reference = ctx.scoping().get_reference(ident.reference_id());
                         if reference.symbol_id().is_none()
                             && ctx
@@ -299,7 +301,7 @@ impl Rule for ConsistentVitestVi {
                         {
                             ctx.diagnostic_with_fix(diagnostic, |fixer| {
                                 fixer.replace(
-                                    member_expression.object().span(),
+                                    member_expression.object_in(ctx.row_context()).span(),
                                     self.function.as_str(),
                                 )
                             });

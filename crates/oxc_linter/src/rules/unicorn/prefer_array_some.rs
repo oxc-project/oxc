@@ -100,10 +100,9 @@ impl Rule for PreferArraySome {
                         call_expr_method_callee_info(call_expr).unwrap().0,
                     ),
                     |fixer| {
-                        let target_span = call_expr
-                            .callee
-                            .as_member_expression()
-                            .and_then(|v| v.static_property_info().map(|(span, _)| span));
+                        let target_span = call_expr.callee.as_member_expression().and_then(|v| {
+                            v.static_property_info_in(ctx.row_context()).map(|(span, _)| span)
+                        });
 
                         debug_assert!(target_span.is_some());
 
@@ -237,7 +236,9 @@ impl Rule for PreferArraySome {
                     return;
                 };
 
-                let Some(static_property_name) = left_member_expr.static_property_name() else {
+                let Some(static_property_name) =
+                    left_member_expr.static_property_name_in(ctx.row_context())
+                else {
                     return;
                 };
 
@@ -246,7 +247,7 @@ impl Rule for PreferArraySome {
                 }
 
                 let Expression::CallExpression(left_call_expr) =
-                    &left_member_expr.object().without_parentheses()
+                    &left_member_expr.object_in(ctx.row_context()).without_parentheses()
                 else {
                     return;
                 };
@@ -278,10 +279,10 @@ impl Rule for PreferArraySome {
                         call_expr_method_callee_info(left_call_expr).unwrap().0,
                     ),
                     |fixer| {
-                        let target_span = left_call_expr
-                            .callee
-                            .as_member_expression()
-                            .and_then(|v| v.static_property_info().map(|(span, _)| span));
+                        let target_span =
+                            left_call_expr.callee.as_member_expression().and_then(|v| {
+                                v.static_property_info_in(ctx.row_context()).map(|(span, _)| span)
+                            });
 
                         debug_assert!(target_span.is_some());
 

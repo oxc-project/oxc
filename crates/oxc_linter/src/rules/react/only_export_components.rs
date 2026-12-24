@@ -434,7 +434,8 @@ impl OnlyExportComponents {
 
         if self.allow_compound_components
             && let Some(expr) = export_default.declaration.as_expression()
-            && let Expression::ObjectExpression(object) = expr.get_inner_expression()
+            && let Expression::ObjectExpression(object) =
+                expr.get_inner_expression_in(ctx.row_context())
         {
             analysis.add_export(if self.is_compound_component(object) {
                 ExportType::ReactComponent

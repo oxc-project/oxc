@@ -62,7 +62,7 @@ impl Rule for NoObjectConstructor {
             return;
         };
 
-        if ident.name == "Object"
+        if ctx.row_context().read(ident).name == "Object"
             && ctx.is_reference_to_global_variable(ident)
             && arguments.is_empty()
             && type_parameters.is_none()

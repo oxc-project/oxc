@@ -33,7 +33,7 @@ pub fn parse_jest_fn_call<'a>(
     let callee = &call_expr.callee;
     // If bailed out, we're not jest function
 
-    let resolved = resolve_to_jest_fn(call_expr, original)?;
+    let resolved = resolve_to_jest_fn(ctx.row_context(), call_expr, original)?;
     let name = resolved.original.unwrap_or(resolved.local);
 
     // Avoid building a node chain for unknown bare calls in non-test files.
@@ -75,7 +75,7 @@ pub fn parse_jest_fn_call<'a>(
         parent_kind: Some(KnownMemberExpressionParentKind::Call),
         grandparent_kind: None,
     };
-    let mut chain = get_node_chain(&params, false);
+    let mut chain = get_node_chain(ctx.row_context(), &params, false);
     let all_member_expr_except_last =
         chain.iter().rev().skip(1).all(|member| {
             matches!(member.parent_kind, Some(KnownMemberExpressionParentKind::Member))
@@ -312,7 +312,8 @@ pub fn validate_expect_type_of_call<'a>(
     ctx: &LintContext<'a>,
 ) -> Option<Result<(), ExpectError>> {
     let name = possible_jest_node.original.or_else(|| {
-        resolve_first_ident(&call_expr.callee, true).map(|ident| ident.name.as_str())
+        resolve_first_ident(ctx.row_context(), &call_expr.callee, true)
+            .map(|ident| ident.name.as_str())
     })?;
     if name != "expectTypeOf" {
         return None;
@@ -324,6 +325,7 @@ pub fn validate_expect_type_of_call<'a>(
     }
 
     let chain = get_node_chain(
+        ctx.row_context(),
         &NodeChainParams {
             expr: &call_expr.callee,
             parent: None,
@@ -489,28 +491,30 @@ fn is_valid_jest_call(members: &[Cow<str>]) -> bool {
 }
 
 fn resolve_to_jest_fn<'a>(
+    rows: oxc_allocator::RowContext<'a>,
     call_expr: &'a CallExpression<'a>,
     original: Option<&'a str>,
 ) -> Option<ResolvedJestFn<'a>> {
-    let ident = resolve_first_ident(&call_expr.callee, false)?;
+    let ident = resolve_first_ident(rows, &call_expr.callee, false)?;
     Some(ResolvedJestFn { local: ident.name.as_str(), original })
 }
 
 fn resolve_first_ident<'a>(
+    rows: oxc_allocator::RowContext<'a>,
     expr: &'a Expression<'a>,
     unwrap_wrappers: bool,
 ) -> Option<&'a IdentifierReference<'a>> {
-    let expr = if unwrap_wrappers { expr.get_inner_expression() } else { expr };
+    let expr = if unwrap_wrappers { expr.get_inner_expression_in(rows) } else { expr };
     match expr {
-        Expression::Identifier(ident) => Some(ident),
+        Expression::Identifier(ident) => Some(rows.read(ident)),
         match_member_expression!(Expression) => {
-            resolve_first_ident(expr.to_member_expression().object(), unwrap_wrappers)
+            resolve_first_ident(rows, expr.to_member_expression().object_in(rows), unwrap_wrappers)
         }
         Expression::CallExpression(call_expr) => {
-            resolve_first_ident(&call_expr.callee, unwrap_wrappers)
+            resolve_first_ident(rows, &rows.read(call_expr).callee, unwrap_wrappers)
         }
         Expression::TaggedTemplateExpression(tagged_expr) => {
-            resolve_first_ident(&tagged_expr.tag, unwrap_wrappers)
+            resolve_first_ident(rows, &rows.read(tagged_expr).tag, unwrap_wrappers)
         }
         _ => None,
     }
@@ -647,10 +651,12 @@ pub enum MemberExpressionElement<'a> {
 
 impl<'a> MemberExpressionElement<'a> {
     pub fn from_member_expr(
+        rows: oxc_allocator::RowContext<'a>,
         member_expr: &'a MemberExpression<'a>,
     ) -> Option<(Span, MemberExpressionElement<'a>)> {
         match member_expr {
             MemberExpression::ComputedMemberExpression(expr) => {
+                let expr = rows.read(expr);
                 let span = match &expr.expression {
                     Expression::StringLiteral(lit) => lit.span,
                     Expression::TemplateLiteral(lit) if lit.single_quasi().is_some() => *lit.span,
@@ -659,6 +665,7 @@ impl<'a> MemberExpressionElement<'a> {
                 Some((span, Self::Expression(&expr.expression)))
             }
             MemberExpression::StaticMemberExpression(expr) => {
+                let expr = rows.read(expr);
                 Some((expr.property.span, Self::IdentName(&expr.property)))
             }
             // Jest fn chains don't have private fields, just ignore it.
@@ -683,34 +690,38 @@ struct NodeChainParams<'a> {
 
 /// Port from [eslint-plugin-jest](https://github.com/jest-community/eslint-plugin-jest/blob/a058f22f94774eeea7980ea2d1f24c6808bf3e2c/src/rules/utils/parseJestFnCall.ts#L36-L51)
 fn get_node_chain<'a>(
+    rows: oxc_allocator::RowContext<'a>,
     params: &NodeChainParams<'a>,
     unwrap_wrappers: bool,
 ) -> Vec<KnownMemberExpressionProperty<'a>> {
     let mut chain = Vec::new();
-    recurse_extend_node_chain(params, &mut chain, unwrap_wrappers);
+    recurse_extend_node_chain(rows, params, &mut chain, unwrap_wrappers);
     chain
 }
 
 fn recurse_extend_node_chain<'a>(
+    rows: oxc_allocator::RowContext<'a>,
     params: &NodeChainParams<'a>,
     chain: &mut Vec<KnownMemberExpressionProperty<'a>>,
     unwrap_wrappers: bool,
 ) {
     let NodeChainParams { expr, parent, parent_kind, grandparent_kind } = params;
-    let expr = if unwrap_wrappers { expr.get_inner_expression() } else { expr };
+    let expr = if unwrap_wrappers { expr.get_inner_expression_in(rows) } else { expr };
 
     match expr {
         match_member_expression!(Expression) => {
             let member_expr = expr.to_member_expression();
             let params = NodeChainParams {
-                expr: member_expr.object(),
+                expr: member_expr.object_in(rows),
                 parent: Some(expr),
                 parent_kind: Some(KnownMemberExpressionParentKind::Member),
                 grandparent_kind: *parent_kind,
             };
 
-            recurse_extend_node_chain(&params, chain, unwrap_wrappers);
-            if let Some((span, element)) = MemberExpressionElement::from_member_expr(member_expr) {
+            recurse_extend_node_chain(rows, &params, chain, unwrap_wrappers);
+            if let Some((span, element)) =
+                MemberExpressionElement::from_member_expr(rows, member_expr)
+            {
                 chain.push(KnownMemberExpressionProperty {
                     element,
                     parent: Some(expr),
@@ -726,26 +737,26 @@ fn recurse_extend_node_chain<'a>(
                 parent: *parent,
                 parent_kind: *parent_kind,
                 grandparent_kind: *grandparent_kind,
-                span: ident.span,
+                span: rows.read(ident).span,
             });
         }
         Expression::CallExpression(call_expr) => {
             let params = NodeChainParams {
-                expr: &call_expr.callee,
+                expr: &rows.read(call_expr).callee,
                 parent: Some(expr),
                 parent_kind: Some(KnownMemberExpressionParentKind::Call),
                 grandparent_kind: *parent_kind,
             };
-            recurse_extend_node_chain(&params, chain, unwrap_wrappers);
+            recurse_extend_node_chain(rows, &params, chain, unwrap_wrappers);
         }
         Expression::TaggedTemplateExpression(tagged_expr) => {
             let params = NodeChainParams {
-                expr: &tagged_expr.tag,
+                expr: &rows.read(tagged_expr).tag,
                 parent: Some(expr),
                 parent_kind: Some(KnownMemberExpressionParentKind::TaggedTemplate),
                 grandparent_kind: *parent_kind,
             };
-            recurse_extend_node_chain(&params, chain, unwrap_wrappers);
+            recurse_extend_node_chain(rows, &params, chain, unwrap_wrappers);
         }
         Expression::StringLiteral(string_literal) => {
             chain.push(KnownMemberExpressionProperty {

@@ -102,11 +102,13 @@ impl Rule for Radix {
         };
 
         match call_expr.callee.without_parentheses() {
-            Expression::Identifier(ident) if Self::is_global_parse_int_ident(ident, ctx) => {
+            Expression::Identifier(ident)
+                if Self::is_global_parse_int_ident(ctx.row_context().read(ident), ctx) =>
+            {
                 Self::check_arguments(call_expr, ctx);
             }
             Expression::StaticMemberExpression(member_expr)
-                if member_expr.property.name == "parseInt" =>
+                if ctx.row_context().read(member_expr).property.name == "parseInt" =>
             {
                 if let Expression::Identifier(ident) = member_expr.object.without_parentheses()
                     && Self::is_global_number_ident(ident, ctx)
@@ -116,8 +118,10 @@ impl Rule for Radix {
             }
             Expression::ChainExpression(chain_expr) => {
                 if let Some(member_expr) = chain_expr.expression.as_member_expression()
-                    && let Expression::Identifier(ident) = member_expr.object()
-                    && member_expr.static_property_name().is_some_and(|name| name == "parseInt")
+                    && let Expression::Identifier(ident) = member_expr.object_in(ctx.row_context())
+                    && member_expr
+                        .static_property_name_in(ctx.row_context())
+                        .is_some_and(|name| name == "parseInt")
                     && Self::is_global_number_ident(ident, ctx)
                 {
                     Self::check_arguments(call_expr, ctx);

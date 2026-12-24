@@ -57,7 +57,9 @@ impl Rule for NoInstanceofArray {
         }
 
         match &expr.right.without_parentheses() {
-            Expression::Identifier(identifier) if identifier.name == "Array" => {
+            Expression::Identifier(identifier)
+                if ctx.row_context().read(identifier).name == "Array" =>
+            {
                 ctx.diagnostic_with_fix(no_instanceof_array_diagnostic(expr.span), |fixer| {
                     let argument = fixer.source_range(expr.left.span());
                     let mut code = String::with_capacity(15 + argument.len());

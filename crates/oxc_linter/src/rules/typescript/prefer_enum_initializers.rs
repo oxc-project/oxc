@@ -69,7 +69,7 @@ impl Rule for PreferEnumInitializers {
         };
 
         for (index, member) in enum_body.members.iter().enumerate() {
-            if member.initializer.is_none()
+            if ctx.row_context().read(member).initializer.is_none()
                 && let TSEnumMemberName::Identifier(i) = &member.id
             {
                 let member_name = i.name.as_str();

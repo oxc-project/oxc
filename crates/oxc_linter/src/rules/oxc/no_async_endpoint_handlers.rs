@@ -254,7 +254,7 @@ impl NoAsyncEndpointHandlers {
 
                 let decl_id = ctx.scoping().symbol_declaration(symbol_id);
                 let decl_node = ctx.nodes().get_node(decl_id);
-                let registered_at = registered_at.or(Some(handler.span));
+                let registered_at = registered_at.or(Some(ctx.row_context().read(handler).span));
                 match decl_node.kind() {
                     AstKind::Function(f) => {
                         self.check_function(ctx, endpoint, registered_at, id_name, f);

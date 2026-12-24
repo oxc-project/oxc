@@ -153,7 +153,9 @@ impl Rule for NoCommonjs {
 
                 let object = member_expr_kind.object();
 
-                if object.is_specific_id("module") && property_name == "exports" {
+                if object.is_specific_id_in("module", ctx.row_context())
+                    && property_name == "exports"
+                {
                     let Some(parent_node) = ctx.nodes().ancestors(node.id()).nth(1) else {
                         return;
                     };
@@ -215,7 +217,7 @@ impl Rule for NoCommonjs {
                 }
 
                 // exports.
-                if object.is_specific_id("exports") {
+                if object.is_specific_id_in("exports", ctx.row_context()) {
                     if node.scope_id() != ctx.scoping().root_scope_id() {
                         return;
                     }

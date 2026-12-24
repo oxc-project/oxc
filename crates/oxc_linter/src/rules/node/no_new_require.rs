@@ -48,7 +48,7 @@ impl Rule for NoNewRequire {
         let AstKind::NewExpression(new_expression) = node.kind() else {
             return;
         };
-        if new_expression.callee.is_specific_id("require") {
+        if new_expression.callee.is_specific_id_in("require", ctx.row_context()) {
             ctx.diagnostic(no_new_require(new_expression.span));
         }
     }

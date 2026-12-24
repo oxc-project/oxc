@@ -236,16 +236,22 @@ fn check_for_of_statement<'a>(
         return;
     };
 
-    let Expression::BinaryExpression(test_bin) = if_stmt.test.get_inner_expression() else {
+    let Expression::BinaryExpression(test_bin) =
+        if_stmt.test.get_inner_expression_in(ctx.row_context())
+    else {
         return;
     };
     if !matches!(test_bin.operator, BinaryOperator::GreaterThan | BinaryOperator::StrictInequality)
-        || !test_bin.right.get_inner_expression().is_specific_raw_number_literal("0")
+        || !test_bin
+            .right
+            .get_inner_expression_in(ctx.row_context())
+            .is_specific_raw_number_literal("0")
     {
         return;
     }
 
-    let Expression::StaticMemberExpression(length_member) = test_bin.left.get_inner_expression()
+    let Expression::StaticMemberExpression(length_member) =
+        test_bin.left.get_inner_expression_in(ctx.row_context())
     else {
         return;
     };
@@ -254,8 +260,8 @@ fn check_for_of_statement<'a>(
     }
 
     if !is_same_expression(
-        length_member.object.get_inner_expression(),
-        for_of_stmt.right.get_inner_expression(),
+        length_member.object.get_inner_expression_in(ctx.row_context()),
+        for_of_stmt.right.get_inner_expression_in(ctx.row_context()),
         ctx,
     ) || has_loop_binding_reference_in_right(for_of_stmt, ctx)
         || is_known_non_indexed_collection(&for_of_stmt.right, ctx)
@@ -384,12 +390,12 @@ fn has_loop_binding_reference_in_right<'a>(
 }
 
 fn is_known_non_indexed_collection<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> bool {
-    let expr = match expr.get_inner_expression() {
+    let expr = match expr.get_inner_expression_in(ctx.row_context()) {
         Expression::Identifier(ident) => {
             let Some(init) = const_initializer(ident, ctx) else {
                 return false;
             };
-            init.get_inner_expression()
+            init.get_inner_expression_in(ctx.row_context())
         }
         expr => expr,
     };

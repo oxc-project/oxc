@@ -112,7 +112,7 @@ impl Rule for GlobalRequire {
             return;
         };
 
-        if ident.name != "require" {
+        if ctx.row_context().read(ident).name != "require" {
             return;
         }
 

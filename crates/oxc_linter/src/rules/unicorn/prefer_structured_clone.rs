@@ -169,7 +169,9 @@ impl Rule for PreferStructuredClone {
                     None,
                     None,
                     None,
-                ) || call_expr.callee.is_specific_id(function.as_str())
+                ) || call_expr
+                    .callee
+                    .is_specific_id_in(function.as_str(), ctx.row_context())
                 {
                     ctx.diagnostic_with_suggestion(
                         prefer_structured_clone_diagnostic(call_expr.span),

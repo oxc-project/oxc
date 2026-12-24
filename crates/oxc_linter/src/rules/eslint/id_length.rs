@@ -497,7 +497,7 @@ impl IdLength {
 
         let is_valid_context = if let AstKind::AssignmentExpression(assignment) = parent_kind {
             // Check if this node is the left operand (not the right)
-            assignment.left.span() == node.span()
+            assignment.left.span_in(ctx.row_context()) == node.span()
         } else {
             // Allow destructuring patterns
             matches!(parent_kind, AstKind::AssignmentTargetPropertyProperty(_))

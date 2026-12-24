@@ -79,21 +79,26 @@ impl Rule for VoidDomElementsNoChildren {
         match node.kind() {
             AstKind::JSXElement(jsx_el) => {
                 let jsx_opening_el = &jsx_el.opening_element;
-                let JSXElementName::Identifier(identifier) = &jsx_opening_el.name else {
+                let JSXElementName::Identifier(identifier) =
+                    &ctx.row_context().read(jsx_opening_el).name
+                else {
                     return;
                 };
 
-                if !is_void_dom_element(&identifier.name) {
+                if !is_void_dom_element(&ctx.row_context().read(identifier).name) {
                     return;
                 }
 
                 let has_children_attribute_or_danger =
                     jsx_opening_el.attributes.iter().any(|attribute| match attribute {
                         JSXAttributeItem::Attribute(attr) => {
-                            let JSXAttributeName::Identifier(iden) = &attr.name else {
+                            let JSXAttributeName::Identifier(iden) =
+                                &ctx.row_context().read(attr).name
+                            else {
                                 return false;
                             };
-                            iden.name == "children" || iden.name == "dangerouslySetInnerHTML"
+                            ctx.row_context().read(iden).name == "children"
+                                || ctx.row_context().read(iden).name == "dangerouslySetInnerHTML"
                         }
                         JSXAttributeItem::SpreadAttribute(_) => false,
                     });
@@ -137,7 +142,9 @@ impl Rule for VoidDomElementsNoChildren {
                 let has_children_prop_or_danger =
                     obj_expr.properties.iter().any(|property| match property {
                         ObjectPropertyKind::ObjectProperty(_)
-                        | ObjectPropertyKind::MethodProperty(_) => match property.key() {
+                        | ObjectPropertyKind::MethodProperty(_) => match property
+                            .key_in(ctx.row_context())
+                        {
                             Some(PropertyKey::StaticIdentifier(iden)) => {
                                 iden.name == "children" || iden.name == "dangerouslySetInnerHTML"
                             }

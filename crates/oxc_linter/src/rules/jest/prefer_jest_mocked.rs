@@ -88,8 +88,11 @@ impl PreferJestMocked {
         let TSType::TSTypeReference(ts_reference) = &as_expr.type_annotation else {
             return;
         };
-        let arg_span = as_expr.expression.get_inner_expression().span();
-        Self::check(node, ts_reference, arg_span, as_expr.span, ctx);
+        let arg_span = as_expr
+            .expression
+            .get_inner_expression_in(ctx.row_context())
+            .span_in(ctx.row_context());
+        Self::check(node, ctx.row_context().read(ts_reference), arg_span, as_expr.span, ctx);
     }
 
     fn check_assert_type<'a>(
@@ -100,7 +103,7 @@ impl PreferJestMocked {
         let TSType::TSTypeReference(ts_reference) = &assert_type.type_annotation else {
             return;
         };
-        let arg_span = assert_type.expression.get_inner_expression().span();
+        let arg_span = assert_type.expression.get_inner_expression_in(ctx.row_context()).span();
         Self::check(node, ts_reference, arg_span, assert_type.span, ctx);
     }
 

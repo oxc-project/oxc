@@ -72,20 +72,21 @@ impl Rule for PreferBlobReadingMethods {
         };
 
         if member_expr.is_computed()
-            || member_expr.optional()
+            || member_expr.optional_in(ctx.row_context())
             || call_expr.optional
             || call_expr.arguments.len() != 1
         {
             return;
         }
 
-        let (current, replacement, span) = match member_expr.static_property_info() {
-            Some((span, name)) if name == "readAsText" => ("readAsText", "text", span),
-            Some((span, name)) if name == "readAsArrayBuffer" => {
-                ("readAsArrayBuffer", "arrayBuffer", span)
-            }
-            _ => return,
-        };
+        let (current, replacement, span) =
+            match member_expr.static_property_info_in(ctx.row_context()) {
+                Some((span, name)) if name == "readAsText" => ("readAsText", "text", span),
+                Some((span, name)) if name == "readAsArrayBuffer" => {
+                    ("readAsArrayBuffer", "arrayBuffer", span)
+                }
+                _ => return,
+            };
 
         ctx.diagnostic(prefer_blob_reading_methods_diagnostic(span, replacement, current));
     }

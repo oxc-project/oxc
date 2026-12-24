@@ -59,9 +59,10 @@ impl Rule for NoDanger {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::JSXElement(jsx_elem) => {
-                if let Some(JSXAttributeItem::Attribute(prop)) =
-                    has_jsx_prop(&jsx_elem.opening_element, "dangerouslySetInnerHTML")
-                {
+                if let Some(JSXAttributeItem::Attribute(prop)) = has_jsx_prop(
+                    ctx.row_context().read(&jsx_elem.opening_element),
+                    "dangerouslySetInnerHTML",
+                ) {
                     ctx.diagnostic(no_danger_diagnostic(prop.name.span()));
                 }
             }
@@ -79,12 +80,14 @@ impl Rule for NoDanger {
                 };
 
                 for prop in &obj_expr.properties {
-                    if let Some(prop_name) =
-                        prop.key().and_then(oxc_ast::ast::PropertyKey::static_name)
+                    if let Some(prop_name) = prop
+                        .key_in(ctx.row_context())
+                        .and_then(oxc_ast::ast::PropertyKey::static_name)
                         && prop_name == "dangerouslySetInnerHTML"
                     {
                         ctx.diagnostic(no_danger_diagnostic(
-                            prop.key().map_or_else(|| prop.span(), GetSpan::span),
+                            prop.key_in(ctx.row_context())
+                                .map_or_else(|| prop.span(), GetSpan::span),
                         ));
                     }
                 }

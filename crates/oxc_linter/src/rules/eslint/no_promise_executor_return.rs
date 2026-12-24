@@ -133,7 +133,7 @@ impl Rule for NoPromiseExecutorReturn {
         };
 
         // Check if the callee is `Promise` and it's a reference to the global `Promise`
-        let Some(ident) = new_expr.callee.get_identifier_reference() else {
+        let Some(ident) = new_expr.callee.get_identifier_reference_in(ctx.row_context()) else {
             return;
         };
 
@@ -145,7 +145,7 @@ impl Rule for NoPromiseExecutorReturn {
             return;
         };
 
-        let inner_expr = first_arg.get_inner_expression();
+        let inner_expr = first_arg.get_inner_expression_in(ctx.row_context());
 
         match inner_expr {
             Expression::ArrowFunctionExpression(arrow) => {
@@ -153,7 +153,8 @@ impl Rule for NoPromiseExecutorReturn {
                 if let Some(expr) = arrow.get_expression() {
                     // Arrow function with expression body: `new Promise(r => r(1))`
                     // This is an implicit return, report it unless allowVoid and it's a void expression
-                    if self.allow_void && expr.get_inner_expression().is_void() {
+                    if self.allow_void && expr.get_inner_expression_in(ctx.row_context()).is_void()
+                    {
                         return;
                     }
                     ctx.diagnostic(no_promise_executor_return_diagnostic(arrow.body.span()));

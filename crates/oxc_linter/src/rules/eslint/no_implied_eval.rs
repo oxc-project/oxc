@@ -114,11 +114,11 @@ fn classify_direct_callee<'a>(
     callee: &'a Expression<'a>,
     ctx: &LintContext<'a>,
 ) -> Option<EvalLikeTarget> {
-    let Expression::Identifier(ident) = callee.get_inner_expression() else {
+    let Expression::Identifier(ident) = callee.get_inner_expression_in(ctx.row_context()) else {
         return None;
     };
-    let target = EvalLikeTarget::from_name(ident.name.as_str())?;
-    is_enabled_global_reference(ident, ctx).then_some(target)
+    let target = EvalLikeTarget::from_name(ctx.row_context().read(ident).name.as_str())?;
+    is_enabled_global_reference(ctx.row_context().read(ident), ctx).then_some(target)
 }
 
 fn classify_member_callee<'a>(
@@ -126,8 +126,9 @@ fn classify_member_callee<'a>(
     ctx: &LintContext<'a>,
 ) -> Option<EvalLikeTarget> {
     let member = member_expression_through_chain(callee)?;
-    let target = EvalLikeTarget::from_name(member.static_property_name()?.as_str()?)?;
-    let root = global_root_after_same_name_chain(member.object())?;
+    let target =
+        EvalLikeTarget::from_name(member.static_property_name_in(ctx.row_context())?.as_str()?)?;
+    let root = global_root_after_same_name_chain(member.object_in(ctx.row_context()))?;
 
     is_enabled_global_reference(root, ctx).then_some(target)
 }
@@ -180,7 +181,7 @@ fn is_evaluated_string(expr: &Expression<'_>) -> bool {
 const MAX_STATIC_IDENTIFIER_DEPTH: u8 = 16;
 
 fn static_value_is_string<'a>(expr: &'a Expression<'a>, ctx: &LintContext<'a>, depth: u8) -> bool {
-    match expr.get_inner_expression() {
+    match expr.get_inner_expression_in(ctx.row_context()) {
         expr if is_evaluated_string(expr) => true,
         Expression::Identifier(ident) => initialized_symbol_init(ident, ctx).is_some_and(|init| {
             depth < MAX_STATIC_IDENTIFIER_DEPTH && static_value_is_string(init, ctx, depth + 1)
@@ -209,7 +210,8 @@ fn initialized_symbol_init<'a>(
 
 // `String(x)` always returns a string; `Date()` (without `new`) also returns a string.
 fn is_global_string_producing_call(call: &CallExpression<'_>, ctx: &LintContext<'_>) -> bool {
-    let Expression::Identifier(callee) = call.callee.get_inner_expression() else {
+    let Expression::Identifier(callee) = call.callee.get_inner_expression_in(ctx.row_context())
+    else {
         return false;
     };
 

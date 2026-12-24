@@ -136,13 +136,17 @@ impl Rule for CatchErrorName {
             }
             AstKind::CallExpression(call_expr) => {
                 if let Some(member_expr) = call_expr.callee.as_member_expression() {
-                    if member_expr.static_property_name().is_some_and(|name| name == "catch")
+                    if member_expr
+                        .static_property_name_in(ctx.row_context())
+                        .is_some_and(|name| name == "catch")
                         && let Some(arg) = call_expr.arguments.first()
                     {
                         self.check_function_arguments(arg, ctx);
                     }
 
-                    if member_expr.static_property_name().is_some_and(|name| name == "then")
+                    if member_expr
+                        .static_property_name_in(ctx.row_context())
+                        .is_some_and(|name| name == "then")
                         && let Some(arg) = call_expr.arguments.get(1)
                     {
                         self.check_function_arguments(arg, ctx);
@@ -195,25 +199,26 @@ impl CatchErrorName {
 
     fn check_binding_identifier(&self, ctx: &LintContext, binding_pattern_kind: &BindingPattern) {
         if let BindingPattern::BindingIdentifier(binding_ident) = binding_pattern_kind {
-            if self.is_name_allowed(&binding_ident.name) {
+            if self.is_name_allowed(&ctx.row_context().read(binding_ident).name) {
                 return;
             }
 
             let symbol_id = binding_ident.symbol_id();
             let mut iter = ctx.semantic().symbol_references(symbol_id).peekable();
-            if binding_ident.name == "_" && iter.peek().is_none() {
+            if ctx.row_context().read(binding_ident).name == "_" && iter.peek().is_none() {
                 return;
             }
 
             let fixed_name = self.get_fixed_name(ctx, symbol_id);
             ctx.diagnostic_with_fix(
                 catch_error_name_diagnostic(
-                    binding_ident.name.as_str(),
+                    ctx.row_context().read(binding_ident).name.as_str(),
                     fixed_name.as_str(),
-                    binding_ident.span,
+                    ctx.row_context().read(binding_ident).span,
                 ),
                 |fixer| {
-                    let basic_fix = fixer.replace(binding_ident.span, fixed_name.clone());
+                    let basic_fix = fixer
+                        .replace(ctx.row_context().read(binding_ident).span, fixed_name.clone());
                     if iter.peek().is_none() {
                         return basic_fix;
                     }

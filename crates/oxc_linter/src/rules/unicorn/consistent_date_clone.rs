@@ -57,7 +57,7 @@ impl Rule for ConsistentDateClone {
             return;
         };
 
-        if !(expr.callee.is_specific_id("Date")
+        if !(expr.callee.is_specific_id_in("Date", ctx.row_context())
             && expr.arguments.len() == 1
             && expr.type_arguments.is_none())
         {

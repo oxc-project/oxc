@@ -92,7 +92,7 @@ impl Rule for UnifiedSignatures {
             }
             AstKind::TSInterfaceDeclaration(interface_decl) => {
                 self.check_signature_scope(
-                    &interface_decl.body.body,
+                    &ctx.row_context().read(&interface_decl.body).body,
                     interface_decl.type_parameters.as_deref(),
                     ctx,
                 );
@@ -228,11 +228,11 @@ impl UnifiedSignatures {
         let mut overloads: FxHashMap<String, Vec<OverloadCandidate<'a>>> = FxHashMap::default();
         let source_text = ctx.source_text();
 
-        for element in &class.body.body {
+        for element in &ctx.row_context().read(&class.body).body {
             let ClassElement::MethodDefinition(method) = element else {
                 continue;
             };
-            if method.value.body.is_some() || method.kind.is_accessor() {
+            if ctx.row_context().read(&method.value).body.is_some() || method.kind.is_accessor() {
                 continue;
             }
 
@@ -278,12 +278,19 @@ impl UnifiedSignatures {
                     });
                 }
                 TSSignature::TSMethodSignature(method_signature)
-                    if method_signature.kind == TSMethodSignatureKind::Method =>
+                    if ctx.row_context().read(method_signature).kind
+                        == TSMethodSignatureKind::Method =>
                 {
-                    let key = get_overload_key(false, &method_signature.key, source_text);
+                    let key = get_overload_key(
+                        false,
+                        &ctx.row_context().read(method_signature).key,
+                        source_text,
+                    );
                     overloads.entry(key).or_default().push(OverloadCandidate {
-                        signature: SignatureDefinition::TSMethodSignature(method_signature),
-                        comment_target_start: method_signature.span.start,
+                        signature: SignatureDefinition::TSMethodSignature(
+                            ctx.row_context().read(method_signature),
+                        ),
+                        comment_target_start: ctx.row_context().read(method_signature).span.start,
                     });
                 }
                 _ => {}
@@ -322,7 +329,7 @@ impl UnifiedSignatures {
                 type_parameters
                     .params
                     .iter()
-                    .map(|type_parameter| type_parameter.name.name.as_str())
+                    .map(|type_parameter| ctx.row_context().read(type_parameter).name.name.as_str())
                     .collect()
             });
 

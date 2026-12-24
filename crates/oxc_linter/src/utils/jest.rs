@@ -185,9 +185,13 @@ impl<'a, 'b> PossibleJestNode<'a, 'b> {
         let ident = loop {
             expr = match expr {
                 Expression::Identifier(ident) => break ident,
-                Expression::StaticMemberExpression(member) => &member.object,
-                Expression::ComputedMemberExpression(member) => &member.object,
-                Expression::CallExpression(call) => &call.callee,
+                Expression::StaticMemberExpression(member) => {
+                    &ctx.row_context().read(member).object
+                }
+                Expression::ComputedMemberExpression(member) => {
+                    &ctx.row_context().read(member).object
+                }
+                Expression::CallExpression(call) => &ctx.row_context().read(call).callee,
                 Expression::TaggedTemplateExpression(tagged) => &tagged.tag,
                 _ => return None,
             };
@@ -217,7 +221,7 @@ impl<'a, 'b> PossibleJestNode<'a, 'b> {
             }
             find_original_name(import_decl, ident.name.as_str())
         } else {
-            if !JEST_METHOD_NAMES.contains(&ident.name.as_str()) {
+            if !JEST_METHOD_NAMES.contains(&ctx.row_context().read(ident).name.as_str()) {
                 return None;
             }
             None

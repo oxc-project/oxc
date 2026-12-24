@@ -107,9 +107,9 @@ impl Rule for PreferQuerySelector {
             return;
         };
 
-        if member_expr.optional()
+        if member_expr.optional_in(ctx.row_context())
             || member_expr.is_computed()
-            || is_node_value_not_dom_node(member_expr.object())
+            || is_node_value_not_dom_node(member_expr.object_in(ctx.row_context()))
         {
             return;
         }
@@ -118,7 +118,9 @@ impl Rule for PreferQuerySelector {
             return;
         };
 
-        let Some((property_span, property_name)) = member_expr.static_property_info() else {
+        let Some((property_span, property_name)) =
+            member_expr.static_property_info_in(ctx.row_context())
+        else {
             return;
         };
         let Some(property_name) = property_name.as_str() else { return };

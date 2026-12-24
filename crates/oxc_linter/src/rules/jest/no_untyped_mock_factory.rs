@@ -111,7 +111,9 @@ impl NoUntypedMockFactory {
         let Some(mem_expr) = call_expr.callee.as_member_expression() else {
             return;
         };
-        let Some((property_span, property_name)) = mem_expr.static_property_info() else {
+        let Some((property_span, property_name)) =
+            mem_expr.static_property_info_in(ctx.row_context())
+        else {
             return;
         };
 

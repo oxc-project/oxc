@@ -148,7 +148,7 @@ impl NoLoopFunc {
         };
 
         let func_span = func_node.span();
-        if !call_expr.callee.span().contains_inclusive(func_span) {
+        if !call_expr.callee.span_in(ctx.row_context()).contains_inclusive(func_span) {
             return false;
         }
 

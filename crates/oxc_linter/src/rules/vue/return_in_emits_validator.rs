@@ -120,7 +120,7 @@ fn get_emit_validator_name(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Option<
     else {
         return None;
     };
-    let emit_name = key.static_name()?;
+    let emit_name = key.static_name_in(ctx.row_context())?;
 
     let obj_node = nodes.parent_node(parent.id());
     if !matches!(obj_node.kind(), AstKind::ObjectExpression(_)) {
@@ -145,7 +145,10 @@ fn get_emit_validator_name(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Option<
     //                  -> CallExpression(`defineEmits(...)`)
     if ctx.frameworks_options() == FrameworkOptions::VueSetup
         && let AstKind::CallExpression(call) = outer.kind()
-        && call.callee.get_identifier_reference().is_some_and(|ident| ident.name == "defineEmits")
+        && call
+            .callee
+            .get_identifier_reference_in(ctx.row_context())
+            .is_some_and(|ident| ident.name == "defineEmits")
     {
         return Some(emit_name.display().to_string());
     }

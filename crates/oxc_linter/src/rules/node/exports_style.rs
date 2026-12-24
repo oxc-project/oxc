@@ -159,7 +159,7 @@ impl ExportsStyle {
                 continue;
             };
             // Skip `module` in property position (`foo[module]`) and any property but `exports`.
-            if member_expr.object().get_inner_expression().node_id() != node_id
+            if member_expr.object().get_inner_expression_in(ctx.row_context()).node_id() != node_id
                 || !member_expr.static_property_name().is_some_and(|name| name == "exports")
             {
                 continue;

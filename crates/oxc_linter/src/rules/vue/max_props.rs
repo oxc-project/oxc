@@ -115,7 +115,7 @@ impl Rule for MaxProps {
 impl MaxProps {
     #[expect(clippy::cast_possible_truncation)] // the length of properties/arrays can't be over u32::MAX, because the source code is already limited by u32::MAX.
     fn run_on_setup<'a>(&self, call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
-        let Some(ident) = call_expr.callee.get_identifier_reference() else {
+        let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context()) else {
             return;
         };
         if ident.name != "defineProps" {
@@ -175,7 +175,8 @@ impl MaxProps {
         else {
             return;
         };
-        let Expression::ObjectExpression(props_obj_expr) = props_prop.value.get_inner_expression()
+        let Expression::ObjectExpression(props_obj_expr) =
+            props_prop.value.get_inner_expression_in(ctx.row_context())
         else {
             return;
         };
@@ -197,8 +198,8 @@ fn get_type_argument_keys<'a>(
     let mut keys = FxHashSet::default();
     for_each_define_props_type_signature(type_argument, ctx, &mut |signature| {
         let name = match signature {
-            TSSignature::TSPropertySignature(prop) => prop.key.static_name(),
-            TSSignature::TSMethodSignature(method) => method.key.static_name(),
+            TSSignature::TSPropertySignature(prop) => prop.key.static_name_in(ctx.row_context()),
+            TSSignature::TSMethodSignature(method) => method.key.static_name_in(ctx.row_context()),
             _ => return,
         };
         if let Some(name) = name {

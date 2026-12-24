@@ -67,13 +67,20 @@ impl Rule for PreferDateNow {
         match node.kind() {
             AstKind::CallExpression(call_expr) => {
                 // `new Date().{getTime,valueOf}()`
-                if let Some(member_expr) =
-                    call_expr.callee.get_inner_expression().as_member_expression()
+                if let Some(member_expr) = call_expr
+                    .callee
+                    .get_inner_expression_in(ctx.row_context())
+                    .as_member_expression()
                     && call_expr.arguments.is_empty()
                     && !member_expr.is_computed()
-                    && let Some(method_name @ ("getTime" | "valueOf")) =
-                        member_expr.static_property_name().and_then(JSStr::as_str)
-                    && is_new_date(member_expr.object().get_inner_expression())
+                    && let Some(method_name @ ("getTime" | "valueOf")) = member_expr
+                        .static_property_name_in(ctx.row_context())
+                        .and_then(JSStr::as_str)
+                    && is_new_date(
+                        member_expr
+                            .object_in(ctx.row_context())
+                            .get_inner_expression_in(ctx.row_context()),
+                    )
                 {
                     ctx.diagnostic_with_fix(
                         prefer_date_now_over_methods(call_expr.span, method_name),
@@ -92,7 +99,7 @@ impl Rule for PreferDateNow {
                     && call_expr.arguments.len() == 1
                     && let Some(expr) =
                         call_expr.arguments.first().and_then(Argument::as_expression)
-                    && is_new_date(expr.get_inner_expression())
+                    && is_new_date(expr.get_inner_expression_in(ctx.row_context()))
                 {
                     ctx.diagnostic_with_fix(
                         prefer_date_now_over_number_date_object(
@@ -103,7 +110,7 @@ impl Rule for PreferDateNow {
                             let replacement_span = if ident.name.as_str() == "Number" {
                                 call_expr.span
                             } else {
-                                expr.get_inner_expression().span()
+                                expr.get_inner_expression_in(ctx.row_context()).span()
                             };
 
                             if ctx.has_comments_between(replacement_span) {
@@ -123,12 +130,13 @@ impl Rule for PreferDateNow {
                 }
                 if is_new_date(&unary_expr.argument) {
                     ctx.diagnostic_with_fix(prefer_date_now(unary_expr.argument.span()), |fixer| {
-                        let replacement_span =
-                            if unary_expr.operator == UnaryOperator::UnaryNegation {
-                                unary_expr.argument.get_inner_expression().span()
-                            } else {
-                                unary_expr.span
-                            };
+                        let replacement_span = if unary_expr.operator
+                            == UnaryOperator::UnaryNegation
+                        {
+                            unary_expr.argument.get_inner_expression_in(ctx.row_context()).span()
+                        } else {
+                            unary_expr.span
+                        };
                         if ctx.has_comments_between(replacement_span) {
                             return fixer.noop();
                         }

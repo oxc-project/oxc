@@ -82,7 +82,7 @@ impl Rule for JsxPropsNoSpreadMulti {
                 let argument_without_parenthesized = spread_attr.argument.without_parentheses();
 
                 if let Some(identifier_name) = argument_without_parenthesized
-                    .get_identifier_reference()
+                    .get_identifier_reference_in(ctx.row_context())
                     .map(|arg| Str::from(arg.name))
                 {
                     identifier_names

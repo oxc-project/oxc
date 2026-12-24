@@ -75,13 +75,14 @@ impl Rule for NoExtraBind {
             return;
         }
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
-        let Some((span, _)) = member_expr.static_property_info() else {
+        let Some((span, _)) = member_expr.static_property_info_in(ctx.row_context()) else {
             return;
         };
-        let obj = member_expr.object().get_inner_expression();
+        let obj =
+            member_expr.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context());
         match obj {
             Expression::FunctionExpression(func_expr) => {
                 let Some(body) = &func_expr.body else {

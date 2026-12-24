@@ -113,7 +113,7 @@ fn check_export_default_declaration<'a>(
 }
 
 fn check_define_component_function<'a>(call_expr: &'a CallExpression<'a>, ctx: &LintContext<'a>) {
-    let Some(ident) = call_expr.callee.get_identifier_reference() else {
+    let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context()) else {
         return;
     };
     if ident.name.as_str() == "defineComponent" && call_expr.arguments.len() == 1 {
@@ -155,7 +155,7 @@ fn handle_watch_inner_property<'a>(inner_prop: &ObjectPropertyKind<'a>, ctx: &Li
 }
 
 fn handle_watch_value<'a>(value: &Expression<'a>, ctx: &LintContext<'a>) {
-    match value.get_inner_expression() {
+    match value.get_inner_expression_in(ctx.row_context()) {
         // Direct arrow function: foo: () => {}
         Expression::ArrowFunctionExpression(arrow_func) => {
             ctx.diagnostic(no_arrow_functions_in_watch_diagnostic(arrow_func.span));

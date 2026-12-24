@@ -70,9 +70,10 @@ pub fn run_on_if_statement<'a>(if_stmt: &IfStatement<'a>, ctx: &LintContext<'a>)
         return;
     }
 
-    ctx.diagnostic_with_fix(no_negated_condition_diagnostic(test.span()), |fixer| {
-        fix_if_statement(fixer, if_stmt, alternate, test, ctx)
-    });
+    ctx.diagnostic_with_fix(
+        no_negated_condition_diagnostic(test.span_in(ctx.row_context())),
+        |fixer| fix_if_statement(fixer, if_stmt, alternate, test, ctx),
+    );
 }
 
 pub fn run_on_conditional_expression<'a>(
@@ -85,9 +86,10 @@ pub fn run_on_conditional_expression<'a>(
         return;
     }
 
-    ctx.diagnostic_with_fix(no_negated_condition_diagnostic(test.span()), |fixer| {
-        fix_conditional_expression(fixer, node, conditional_expr, test, ctx)
-    });
+    ctx.diagnostic_with_fix(
+        no_negated_condition_diagnostic(test.span_in(ctx.row_context())),
+        |fixer| fix_conditional_expression(fixer, node, conditional_expr, test, ctx),
+    );
 }
 
 fn is_negated_expression(expr: &Expression) -> bool {
@@ -213,20 +215,31 @@ fn push_invert_test_fixes<'a>(
     ctx: &LintContext<'a>,
 ) {
     match negated_test {
-        Expression::UnaryExpression(unary) if unary.operator == UnaryOperator::LogicalNot => {
+        Expression::UnaryExpression(unary)
+            if ctx.row_context().read(unary).operator == UnaryOperator::LogicalNot =>
+        {
             // Delete only the `!` punctuator (1 byte) so comments/whitespace after it stay.
-            fixes.push(fixer.delete_range(Span::new(unary.span.start, unary.span.start + 1)));
+            fixes.push(fixer.delete_range(Span::new(
+                ctx.row_context().read(unary).span.start,
+                ctx.row_context().read(unary).span.start + 1,
+            )));
         }
         Expression::BinaryExpression(binary) => {
-            let binary_operator_str = binary.operator.as_str();
+            let binary_operator_str = ctx.row_context().read(binary).operator.as_str();
             if let Some(op_span) = ctx
                 .find_next_token_within(
-                    binary.left.span().end,
-                    binary.right.span().start,
+                    ctx.row_context().read(binary).left.span_in(ctx.row_context()).end,
+                    ctx.row_context().read(binary).right.span_in(ctx.row_context()).start,
                     binary_operator_str,
                 )
-                .map(|s| Span::sized(binary.left.span().end + s, binary_operator_str.len() as u32))
-                && let Some(inverse_op) = binary.operator.equality_inverse_operator()
+                .map(|s| {
+                    Span::sized(
+                        ctx.row_context().read(binary).left.span_in(ctx.row_context()).end + s,
+                        binary_operator_str.len() as u32,
+                    )
+                })
+                && let Some(inverse_op) =
+                    ctx.row_context().read(binary).operator.equality_inverse_operator()
             {
                 fixes.push(fixer.replace(op_span, inverse_op.as_str()));
             }
@@ -242,8 +255,8 @@ fn push_swap_statement_branches<'a>(
     alternate: &Statement<'a>,
     ctx: &LintContext<'a>,
 ) {
-    let cons_span = consequent.span();
-    let alt_span = alternate.span();
+    let cons_span = consequent.span_in(ctx.row_context());
+    let alt_span = alternate.span_in(ctx.row_context());
     let cons_src = ctx.source_range(cons_span);
     let alt_src = ctx.source_range(alt_span);
 
@@ -275,8 +288,8 @@ fn push_swap_expression_branches<'a>(
     alternate: &Expression<'a>,
     ctx: &LintContext<'a>,
 ) {
-    let cons_span = consequent.span();
-    let alt_span = alternate.span();
+    let cons_span = consequent.span_in(ctx.row_context());
+    let alt_span = alternate.span_in(ctx.row_context());
     let cons_src = ctx.source_range(cons_span);
     let alt_src = ctx.source_range(alt_span);
 

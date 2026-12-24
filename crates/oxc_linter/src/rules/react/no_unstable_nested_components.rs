@@ -199,7 +199,11 @@ impl NoUnstableNestedComponents {
 
         let is_component_in_prop = is_component_declared_in_prop(node, ctx);
         if is_component_in_prop {
-            if func.body.as_ref().is_some_and(|body| function_body_returns_jsx(body, ctx)) {
+            if func
+                .body
+                .as_ref()
+                .is_some_and(|body| function_body_returns_jsx(ctx.row_context().read(body), ctx))
+            {
                 return Some(ComponentCandidate { span: func.span, is_component_in_prop });
             }
             return None;
@@ -470,12 +474,16 @@ fn function_like_name(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Option<Strin
         AstKind::VariableDeclarator(decl) => {
             decl.id.get_identifier_name().map(|name| name.to_string())
         }
-        AstKind::ObjectProperty(prop) => {
-            prop.key.static_name().and_then(StaticPropertyName::into_cow_str).map(Cow::into_owned)
-        }
-        AstKind::ObjectMethodProperty(prop) => {
-            prop.key.static_name().and_then(StaticPropertyName::into_cow_str).map(Cow::into_owned)
-        }
+        AstKind::ObjectProperty(prop) => prop
+            .key
+            .static_name_in(ctx.row_context())
+            .and_then(StaticPropertyName::into_cow_str)
+            .map(Cow::into_owned),
+        AstKind::ObjectMethodProperty(prop) => prop
+            .key
+            .static_name_in(ctx.row_context())
+            .and_then(StaticPropertyName::into_cow_str)
+            .map(Cow::into_owned),
         AstKind::AssignmentExpression(assign) => {
             assign.left.get_identifier_name().map(ToString::to_string)
         }
@@ -598,7 +606,9 @@ fn direct_object_property_name(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Opt
         AstKind::ObjectMethodProperty(prop) => &prop.key,
         _ => return None,
     };
-    key.static_name().and_then(StaticPropertyName::into_cow_str).map(Cow::into_owned)
+    key.static_name_in(ctx.row_context())
+        .and_then(StaticPropertyName::into_cow_str)
+        .map(Cow::into_owned)
 }
 
 fn is_direct_jsx_child_render_prop(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {

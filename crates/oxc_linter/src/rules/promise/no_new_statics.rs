@@ -53,11 +53,11 @@ impl Rule for NoNewStatics {
             return;
         };
 
-        let Some(member_expr) = &new_expr.callee.get_member_expr() else {
+        let Some(member_expr) = &new_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
-        let Expression::Identifier(ident) = &member_expr.object() else {
+        let Expression::Identifier(ident) = &member_expr.object_in(ctx.row_context()) else {
             return;
         };
 
@@ -65,7 +65,9 @@ impl Rule for NoNewStatics {
             return;
         }
 
-        let Some(prop_name) = member_expr.static_property_name().and_then(JSStr::as_str) else {
+        let Some(prop_name) =
+            member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
+        else {
             return;
         };
 

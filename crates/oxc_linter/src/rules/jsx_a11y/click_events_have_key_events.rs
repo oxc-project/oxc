@@ -58,7 +58,7 @@ impl Rule for ClickEventsHaveKeyEvents {
             return;
         };
 
-        if has_jsx_prop_ignore_case(jsx_opening_el, "onClick").is_none() {
+        if has_jsx_prop_ignore_case(jsx_opening_el, "onClick", ctx.row_context()).is_none() {
             return;
         }
 
@@ -80,7 +80,7 @@ impl Rule for ClickEventsHaveKeyEvents {
 
         if ["onKeyUp", "onKeyDown", "onKeyPress"]
             .iter()
-            .find_map(|prop| has_jsx_prop_ignore_case(jsx_opening_el, prop))
+            .find_map(|prop| has_jsx_prop_ignore_case(jsx_opening_el, prop, ctx.row_context()))
             .is_some()
         {
             return;

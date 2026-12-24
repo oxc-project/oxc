@@ -348,12 +348,16 @@ fn get_if_branches_from_statement<'a>(
     while let Some(statement) = current_statement {
         if let Statement::IfStatement(node) = statement {
             branches.push(IfBranch {
-                statement: &node.consequent,
+                statement: &ctx.row_context().read(node).consequent,
                 is_else: false,
-                should_have_braces: should_have_braces(curly_type, &node.consequent, ctx),
-                has_braces: has_braces(&node.consequent),
+                should_have_braces: should_have_braces(
+                    curly_type,
+                    &ctx.row_context().read(node).consequent,
+                    ctx,
+                ),
+                has_braces: has_braces(&ctx.row_context().read(node).consequent),
             });
-            current_statement = &node.alternate;
+            current_statement = &ctx.row_context().read(node).alternate;
         } else {
             branches.push(IfBranch {
                 statement,
@@ -374,7 +378,10 @@ fn get_if_else_keyword(is_else: bool) -> &'static str {
 
 fn is_else_if(node: &AstNode, stmt: &IfStatement, ctx: &LintContext) -> bool {
     if let AstKind::IfStatement(parent_if) = ctx.nodes().parent_kind(node.id())
-        && parent_if.alternate.as_ref().is_some_and(|alt| alt.span() == stmt.span)
+        && parent_if
+            .alternate
+            .as_ref()
+            .is_some_and(|alt| alt.span_in(ctx.row_context()) == stmt.span)
     {
         return true;
     }
@@ -393,7 +400,7 @@ fn should_have_braces<'a>(
     let braces_necessary = are_braces_necessary(body, ctx);
 
     if let Statement::BlockStatement(block) = body
-        && (block.body.len() != 1 || braces_necessary)
+        && (ctx.row_context().read(block).body.len() != 1 || braces_necessary)
     {
         return Some(true);
     }
@@ -431,7 +438,7 @@ fn apply_rule_fix<'a>(
     is_do_while: bool,
     ctx: &LintContext<'a>,
 ) -> RuleFix {
-    let source = ctx.source_range(body.span());
+    let source = ctx.source_range(body.span_in(ctx.row_context()));
 
     let fixed = if should_have_braces {
         format!("{{{source}}}")
@@ -448,7 +455,7 @@ fn apply_rule_fix<'a>(
         trimmed
     };
 
-    fixer.replace(body.span(), fixed)
+    fixer.replace(body.span_in(ctx.row_context()), fixed)
 }
 
 /// Whether removing the braces around `block` would need a semicolon after its
@@ -515,9 +522,10 @@ fn report_if_needed<'a>(
         return;
     }
 
-    ctx.diagnostic_with_fix(curly_diagnostic(body.span(), keyword, should_have_braces), |fixer| {
-        apply_rule_fix(&fixer, body, should_have_braces, keyword == "do", ctx)
-    });
+    ctx.diagnostic_with_fix(
+        curly_diagnostic(body.span_in(ctx.row_context()), keyword, should_have_braces),
+        |fixer| apply_rule_fix(&fixer, body, should_have_braces, keyword == "do", ctx),
+    );
 }
 
 #[expect(clippy::cast_possible_truncation)]
@@ -561,7 +569,7 @@ pub fn are_braces_necessary(node: &Statement, ctx: &LintContext) -> bool {
         return false;
     };
 
-    let Some(first_body_statement) = block.body.first() else {
+    let Some(first_body_statement) = ctx.row_context().read(block).body.first() else {
         return false;
     };
 
@@ -578,7 +586,7 @@ fn is_lexical_declaration(node: &Statement) -> bool {
 }
 
 fn is_followed_by_else_keyword(node: &Statement, ctx: &LintContext) -> bool {
-    next_token(node.span().end, ctx).is_some_and(|(start, _)| {
+    next_token(node.span_in(ctx.row_context()).end, ctx).is_some_and(|(start, _)| {
         ctx.source_text()[start as usize..]
             .strip_prefix("else")
             .is_some_and(|rest| !rest.starts_with(|c| is_identifier_part(c) || c == '\\'))

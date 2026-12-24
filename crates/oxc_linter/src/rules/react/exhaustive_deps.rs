@@ -345,7 +345,7 @@ impl Rule for ExhaustiveDeps {
                 None
             }
             match_expression!(Argument) => {
-                match callback_node.to_expression().get_inner_expression() {
+                match callback_node.to_expression().get_inner_expression_in(ctx.row_context()) {
                     Expression::ArrowFunctionExpression(arrow_function_expression) => {
                         Some(CallbackNode::ArrowFunction(arrow_function_expression))
                     }
@@ -358,12 +358,12 @@ impl Rule for ExhaustiveDeps {
                             // But perhaps it's in the dependencies array?
                             if dependencies_node.as_expression().is_some_and(|v| {
                                 if let Expression::ArrayExpression(array_expr) =
-                                    v.get_inner_expression()
+                                    v.get_inner_expression_in(ctx.row_context())
                                 {
                                     array_expr.elements.iter().any(|elem| {
                                         elem.as_expression().is_some_and(|elem| {
                                             if let Expression::Identifier(array_el_ident) =
-                                                elem.get_inner_expression()
+                                                elem.get_inner_expression_in(ctx.row_context())
                                             {
                                                 array_el_ident.name == ident.name
                                             } else {
@@ -462,7 +462,7 @@ impl Rule for ExhaustiveDeps {
                 None
             }
             match_expression!(Argument) => {
-                let inner_expr = node.to_expression().get_inner_expression();
+                let inner_expr = node.to_expression().get_inner_expression_in(ctx.row_context());
                 match inner_expr {
                     Expression::ArrayExpression(array_expr) => Some(array_expr),
                     Expression::Identifier(ident)
@@ -500,7 +500,9 @@ impl Rule for ExhaustiveDeps {
 
         if is_effect {
             for r#ref in refs_inside_cleanups {
-                if let Expression::Identifier(ident) = r#ref.object.get_inner_expression() {
+                if let Expression::Identifier(ident) =
+                    r#ref.object.get_inner_expression_in(ctx.row_context())
+                {
                     let reference = ctx.scoping().get_reference(ident.reference_id());
                     let has_write_reference = reference.symbol_id().is_some_and(|symbol_id| {
                         ctx.semantic().symbol_references(symbol_id).any(|reference| {
@@ -597,7 +599,7 @@ impl Rule for ExhaustiveDeps {
                     None
                 }
                 match_expression!(ArrayExpressionElement) => {
-                    let elem = elem.to_expression().get_inner_expression();
+                    let elem = elem.to_expression().get_inner_expression_in(ctx.row_context());
 
                     if let Ok(dep) = analyze_property_chain(elem, ctx) {
                         dep
@@ -1159,7 +1161,7 @@ fn is_stable_value<'a, 'b>(
 
             {
                 // if the variables is a function, check whether the function is stable
-                let function_body = match init.get_inner_expression() {
+                let function_body = match init.get_inner_expression_in(ctx.row_context()) {
                     Expression::ArrowFunctionExpression(arrow_func) => {
                         Some(CallbackBody::Arrow(&arrow_func.body))
                     }
@@ -1194,7 +1196,9 @@ fn is_stable_value<'a, 'b>(
                 return true;
             }
 
-            let Expression::CallExpression(init_expr) = init.get_inner_expression() else {
+            let Expression::CallExpression(init_expr) =
+                init.get_inner_expression_in(ctx.row_context())
+            else {
                 return false;
             };
 

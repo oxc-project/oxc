@@ -164,7 +164,7 @@ impl Rule for InitDeclarations {
                         ctx.diagnostic(init_declarations_diagnostic(
                             v.span,
                             mode,
-                            identifier.name.as_str(),
+                            ctx.row_context().read(identifier).name.as_str(),
                         ));
                     }
                     AlwaysNever::Never if is_initialized && !config.ignore_for_loop_init => {

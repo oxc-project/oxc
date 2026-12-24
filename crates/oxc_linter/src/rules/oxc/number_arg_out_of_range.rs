@@ -63,11 +63,14 @@ impl Rule for NumberArgOutOfRange {
             return;
         };
         if let AstKind::CallExpression(expr) = ctx.nodes().parent_kind(node.id())
-            && expr.arguments.first().is_some_and(|argument| argument.span() == literal.span)
-            && let Some(member) = expr.callee.get_member_expr()
+            && expr
+                .arguments
+                .first()
+                .is_some_and(|argument| argument.span_in(ctx.row_context()) == literal.span)
+            && let Some(member) = expr.callee.get_member_expr_in(ctx.row_context())
         {
             let value = literal.value;
-            match member.static_property_name().and_then(JSStr::as_str) {
+            match member.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str) {
                 Some(name @ "toString") if !(2.0_f64..=36.0_f64).contains(&value) => {
                     ctx.diagnostic(number_arg_out_of_range_diagnostic(name, 2, 36, expr.span));
                 }

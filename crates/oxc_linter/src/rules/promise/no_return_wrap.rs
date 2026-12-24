@@ -165,7 +165,7 @@ impl Rule for NoReturnWrap {
 
             match arg_expr {
                 Expression::ArrowFunctionExpression(arrow) => {
-                    check_arrow_cb_arg(ctx, self.allow_reject, arrow);
+                    check_arrow_cb_arg(ctx, self.allow_reject, ctx.row_context().read(arrow));
                 }
                 Expression::FunctionExpression(func_expr) => {
                     let Some(func_body) = &func_expr.body else {
@@ -175,7 +175,7 @@ impl Rule for NoReturnWrap {
                 }
                 Expression::CallExpression(call) => {
                     let Expression::StaticMemberExpression(static_memb_expr) =
-                        call.callee.get_inner_expression()
+                        call.callee.get_inner_expression_in(ctx.row_context())
                     else {
                         continue;
                     };
@@ -195,12 +195,13 @@ impl Rule for NoReturnWrap {
                         continue;
                     }
 
-                    let inner_obj = &static_memb_expr.object.get_inner_expression();
+                    let inner_obj =
+                        &static_memb_expr.object.get_inner_expression_in(ctx.row_context());
 
                     if let Expression::CallExpression(nested_call) = inner_obj {
                         // if not a chained .bind(this) then skip
                         let Expression::StaticMemberExpression(nested_expr) =
-                            nested_call.callee.get_inner_expression()
+                            nested_call.callee.get_inner_expression_in(ctx.row_context())
                         else {
                             continue;
                         };
@@ -282,7 +283,8 @@ fn check_for_resolve_reject(ctx: &LintContext, allow_reject: bool, call_expr: &C
         return;
     };
 
-    let Some(obj_call_ident) = stat_expr.object.get_identifier_reference() else {
+    let Some(obj_call_ident) = stat_expr.object.get_identifier_reference_in(ctx.row_context())
+    else {
         return;
     };
 

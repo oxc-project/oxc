@@ -99,7 +99,7 @@ impl Rule for PreferStringRaw {
             }
             AstKind::ObjectProperty(prop) => {
                 if let PropertyKey::StaticStringLiteral(key) = &prop.key
-                    && string_literal.span == key.span
+                    && string_literal.span == ctx.row_context().read(key).span
                 {
                     return;
                 }
@@ -132,7 +132,7 @@ impl Rule for PreferStringRaw {
                     return;
                 };
 
-                if value.span == string_literal.span {
+                if ctx.row_context().read(value).span == string_literal.span {
                     return;
                 }
             }

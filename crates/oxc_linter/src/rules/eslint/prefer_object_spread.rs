@@ -99,14 +99,16 @@ impl Rule for PreferObjectSpread {
             return;
         };
 
-        match callee.object().get_inner_expression() {
+        match callee.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context()) {
             Expression::Identifier(ident) => {
                 if ident.name != "Object" || !ctx.is_reference_to_global_variable(ident) {
                     return;
                 }
             }
             Expression::StaticMemberExpression(member_expr) => {
-                if let Expression::Identifier(ident) = member_expr.object.get_inner_expression() {
+                if let Expression::Identifier(ident) =
+                    member_expr.object.get_inner_expression_in(ctx.row_context())
+                {
                     if ident.name != "globalThis" || !ctx.is_reference_to_global_variable(ident) {
                         return;
                     }

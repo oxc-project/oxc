@@ -206,14 +206,16 @@ fn is_component_expression_position<'a>(node: &AstNode<'a>, ctx: &LintContext<'a
             }
             AssignmentTarget::StaticMemberExpression(member) => {
                 is_react_component_name(&member.property.name)
-                    || member.object.is_specific_id("module") && member.property.name == "exports"
+                    || member.object.is_specific_id_in("module", ctx.row_context())
+                        && member.property.name == "exports"
             }
             _ => false,
         },
         AstKind::CallExpression(call) => {
             let is_first_argument = call.arguments.first().is_some_and(|argument| {
                 argument.as_expression().is_some_and(|expression| {
-                    expression.get_inner_expression().span() == node.span()
+                    expression.get_inner_expression_in(ctx.row_context()).span_in(ctx.row_context())
+                        == node.span()
                 })
             });
             is_first_argument && call.callee_name().is_some_and(|name| is_hoc_call(name, ctx))
@@ -228,10 +230,9 @@ fn component_parent_kind<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> Optio
     loop {
         let parent = parents.next()?;
         if let AstKind::SequenceExpression(sequence) = parent {
-            let is_last = sequence
-                .expressions
-                .last()
-                .is_some_and(|expression| expression.get_inner_expression().span() == inner_span);
+            let is_last = sequence.expressions.last().is_some_and(|expression| {
+                expression.get_inner_expression_in(ctx.row_context()).span() == inner_span
+            });
             if !is_last {
                 return None;
             }
@@ -583,12 +584,11 @@ mod fix {
                     .type_parameters
                     .as_ref()
                     .map_or_else(String::new, |item| ctx.source_range(*item.span).to_string()),
-                params: parenthesized_arrow_params(&arrow.params, ctx),
-                return_type: arrow
-                    .return_type
-                    .as_ref()
-                    .map_or_else(String::new, |item| ctx.source_range(item.span).to_string()),
-                body: ctx.source_range(arrow.body.span()).to_string(),
+                params: parenthesized_arrow_params(ctx.row_context().read(&arrow.params), ctx),
+                return_type: arrow.return_type.as_ref().map_or_else(String::new, |item| {
+                    ctx.source_range(ctx.row_context().read(item).span).to_string()
+                }),
+                body: ctx.source_range(arrow.body.span_in(ctx.row_context())).to_string(),
                 expression_body: arrow.is_expression(),
             }
         }

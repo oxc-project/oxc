@@ -342,7 +342,7 @@ impl<'a> VisitJs<'a> for ComplexityVisitor<'a> {
     }
 
     fn visit_member_expression(&mut self, it: &MemberExpression<'a>) {
-        if it.optional() {
+        if it.optional_in(self.row_context()) {
             self.complexity += 1;
         }
         walk_js::walk_member_expression(self, it);

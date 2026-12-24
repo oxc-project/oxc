@@ -109,8 +109,9 @@ impl Rule for NoDuplicateEnumValues {
             let initializer = initializer.without_parentheses();
             let value = match initializer {
                 Expression::NumericLiteral(num) => {
-                    if let Some((_, old_span)) =
-                        seen_number_values.iter().find(|(v, _)| *v == num.value)
+                    if let Some((_, old_span)) = seen_number_values
+                        .iter()
+                        .find(|(v, _)| *v == ctx.row_context().read(num).value)
                     {
                         ctx.diagnostic(no_duplicate_enum_values_diagnostic(
                             *old_span,

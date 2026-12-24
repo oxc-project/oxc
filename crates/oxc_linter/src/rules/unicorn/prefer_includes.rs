@@ -86,14 +86,16 @@ impl Rule for PreferIncludes {
 
         if let Some(left_call_expr) = (match bin_expr.left.without_parentheses() {
             Expression::CallExpression(call_expr) => Some(call_expr),
-            Expression::ChainExpression(chain_expr) => match &chain_expr.expression {
-                ChainElement::CallExpression(call_expr) => Some(call_expr),
-                _ => None,
-            },
+            Expression::ChainExpression(chain_expr) => {
+                match &ctx.row_context().read(chain_expr).expression {
+                    ChainElement::CallExpression(call_expr) => Some(call_expr),
+                    _ => None,
+                }
+            }
             _ => None,
         }) && is_method_call_in(
             ctx.row_context(),
-            left_call_expr,
+            ctx.row_context().read(left_call_expr),
             None,
             Some(&["indexOf"]),
             None,
@@ -130,13 +132,17 @@ impl Rule for PreferIncludes {
 
             if let Some(comparison_kind) = comparison_kind
                 && let Some((callee_span, _)) = call_expr_method_callee_info(left_call_expr)
-                && let Some(member_expr) =
-                    left_call_expr.callee.get_inner_expression().as_member_expression()
+                && let Some(member_expr) = left_call_expr
+                    .callee
+                    .get_inner_expression_in(ctx.row_context())
+                    .as_member_expression()
             {
-                let object_text = ctx.source_range(member_expr.object().span());
-                let member_operator = if member_expr.optional() { "?." } else { "." };
+                let object_text = ctx.source_range(member_expr.object_in(ctx.row_context()).span());
+                let member_operator =
+                    if member_expr.optional_in(ctx.row_context()) { "?." } else { "." };
                 let call_operator = if left_call_expr.optional { "?.(" } else { "(" };
-                let has_optional_chain = left_call_expr.optional || member_expr.optional();
+                let has_optional_chain =
+                    left_call_expr.optional || member_expr.optional_in(ctx.row_context());
 
                 let fix_span = bin_expr.span;
                 ctx.diagnostic_with_suggestion(prefer_includes_diagnostic(callee_span), |fixer| {
@@ -178,7 +184,10 @@ fn check_some<'a>(call: &'a CallExpression<'a>, ctx: &LintContext<'a>) {
     let Expression::StaticMemberExpression(member) = call.callee.without_parentheses() else {
         return;
     };
-    if member.property.name != "some" || call.optional || call.type_arguments.is_some() {
+    if ctx.row_context().read(member).property.name != "some"
+        || call.optional
+        || call.type_arguments.is_some()
+    {
         return;
     }
     let Some(callback) = argument.as_expression() else { return };
@@ -208,9 +217,11 @@ fn search_value<'a>(
     ctx: &LintContext<'a>,
 ) -> Option<&'a Expression<'a>> {
     let (params, body, expression) = match callback {
-        Expression::ArrowFunctionExpression(arrow) if !arrow.r#async => {
-            (&arrow.params, arrow.get_function_body(), arrow.get_expression())
-        }
+        Expression::ArrowFunctionExpression(arrow) if !ctx.row_context().read(arrow).r#async => (
+            &ctx.row_context().read(arrow).params,
+            arrow.get_function_body(),
+            arrow.get_expression(),
+        ),
         Expression::FunctionExpression(function) if !function.r#async && !function.generator => {
             if function
                 .id
@@ -223,8 +234,8 @@ fn search_value<'a>(
         }
         _ => return None,
     };
-    let [param] = params.items.as_slice() else { return None };
-    if params.rest.is_some() || param.initializer.is_some() {
+    let [param] = ctx.row_context().read(params).items.as_slice() else { return None };
+    if ctx.row_context().read(params).rest.is_some() || param.initializer.is_some() {
         return None;
     }
     let BindingPattern::BindingIdentifier(binding) = &param.pattern else { return None };
@@ -279,7 +290,7 @@ impl<'a> VisitJs<'a> for FunctionScopeUse {
 }
 
 fn is_nan_value(value: &Expression, ctx: &LintContext) -> bool {
-    let value = value.get_inner_expression();
+    let value = value.get_inner_expression_in(ctx.row_context());
     match value {
         Expression::Identifier(id) => id.name == "NaN" && ctx.is_reference_to_global_variable(id),
         Expression::BinaryExpression(binary) => {
@@ -287,8 +298,8 @@ fn is_nan_value(value: &Expression, ctx: &LintContext) -> bool {
                 && binary.left.without_parentheses().is_number_0()
                 && binary.right.without_parentheses().is_number_0()
         }
-        _ => value.get_member_expr().is_some_and(|member| {
-            member.static_property_name().is_some_and(|name| name == "NaN")
+        _ => value.get_member_expr_in(ctx.row_context()).is_some_and(|member| {
+            member.static_property_name_in(ctx.row_context()).is_some_and(|name| name == "NaN")
                 && matches!(member.object().get_inner_expression(), Expression::Identifier(id)
                     if id.name == "Number" && ctx.is_reference_to_global_variable(id))
         }),

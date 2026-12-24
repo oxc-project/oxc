@@ -79,7 +79,9 @@ impl Rule for NoWillUpdateSetState {
         let Some(member_expr) = call_expr.callee.as_member_expression() else { return };
 
         if !matches!(member_expr.object(), Expression::ThisExpression(_))
-            || member_expr.static_property_name().is_none_or(|name| name != "setState")
+            || member_expr
+                .static_property_name_in(ctx.row_context())
+                .is_none_or(|name| name != "setState")
         {
             return;
         }
@@ -110,14 +112,16 @@ impl Rule for NoWillUpdateSetState {
                 }
 
                 let is_component_will_update = match ancestor.kind() {
-                    AstKind::ObjectProperty(prop) => prop.key.static_name().is_some_and(|key| {
-                        if key == "UNSAFE_componentWillUpdate" && !check_unsafe_prefix {
-                            return false;
-                        }
-                        key == "componentWillUpdate" || key == "UNSAFE_componentWillUpdate"
-                    }),
+                    AstKind::ObjectProperty(prop) => {
+                        prop.key.static_name_in(ctx.row_context()).is_some_and(|key| {
+                            if key == "UNSAFE_componentWillUpdate" && !check_unsafe_prefix {
+                                return false;
+                            }
+                            key == "componentWillUpdate" || key == "UNSAFE_componentWillUpdate"
+                        })
+                    }
                     AstKind::ObjectMethodProperty(prop) => {
-                        prop.key.static_name().is_some_and(|key| {
+                        prop.key.static_name_in(ctx.row_context()).is_some_and(|key| {
                             if key == "UNSAFE_componentWillUpdate" && !check_unsafe_prefix {
                                 return false;
                             }
@@ -125,7 +129,7 @@ impl Rule for NoWillUpdateSetState {
                         })
                     }
                     AstKind::MethodDefinition(method) => {
-                        method.key.static_name().is_some_and(|name| {
+                        method.key.static_name_in(ctx.row_context()).is_some_and(|name| {
                             if name == "UNSAFE_componentWillUpdate" && !check_unsafe_prefix {
                                 return false;
                             }
@@ -133,7 +137,7 @@ impl Rule for NoWillUpdateSetState {
                         })
                     }
                     AstKind::PropertyDefinition(prop) => {
-                        prop.key.static_name().is_some_and(|name| {
+                        prop.key.static_name_in(ctx.row_context()).is_some_and(|name| {
                             if name == "UNSAFE_componentWillUpdate" && !check_unsafe_prefix {
                                 return false;
                             }

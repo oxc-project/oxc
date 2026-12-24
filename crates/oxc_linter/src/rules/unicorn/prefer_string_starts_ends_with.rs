@@ -85,7 +85,7 @@ impl Rule for PreferStringStartsEndsWith {
         if call_expr.optional
             || call_expr
                 .callee
-                .get_member_expr()
+                .get_member_expr_in(ctx.row_context())
                 .is_none_or(|callee| callee.span() != member_expr.span)
         {
             return;

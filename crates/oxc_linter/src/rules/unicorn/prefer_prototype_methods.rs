@@ -87,11 +87,11 @@ impl Rule for PreferPrototypeMethods {
         else {
             return;
         };
-        if callee_member.optional {
+        if ctx.row_context().read(callee_member).optional {
             return;
         }
 
-        let method_expr = match callee_member.property.name.as_str() {
+        let method_expr = match ctx.row_context().read(callee_member).property.name.as_str() {
             // `Reflect.apply([].foo, …)`
             // `Reflect.apply({}.foo, …)`
             "apply"
@@ -105,7 +105,9 @@ impl Rule for PreferPrototypeMethods {
             }
             // `[].foo.{apply,bind,call}(…)`
             // `({}).foo.{apply,bind,call}(…)`
-            "apply" | "bind" | "call" => Some(callee_member.object.without_parentheses()),
+            "apply" | "bind" | "call" => {
+                Some(ctx.row_context().read(callee_member).object.without_parentheses())
+            }
             _ => return,
         };
 
@@ -115,7 +117,7 @@ impl Rule for PreferPrototypeMethods {
         let Some(method_expr) = method_expr.as_member_expression() else {
             return;
         };
-        let object_expr = method_expr.object().without_parentheses();
+        let object_expr = method_expr.object_in(ctx.row_context()).without_parentheses();
 
         let (constructor_name, method_name, global_method_name) = match object_expr {
             Expression::Identifier(ident) => {
@@ -125,13 +127,17 @@ impl Rule for PreferPrototypeMethods {
                 };
                 ("Object", Some(method_name), Some(method_name))
             }
-            _ if method_expr.optional() => return,
-            Expression::ArrayExpression(array) if array.elements.is_empty() => {
-                ("Array", method_expr.static_property_name().and_then(JSStr::as_str), None)
-            }
-            Expression::ObjectExpression(object) if object.properties.is_empty() => {
-                ("Object", method_expr.static_property_name().and_then(JSStr::as_str), None)
-            }
+            _ if method_expr.optional_in(ctx.row_context()) => return,
+            Expression::ArrayExpression(array) if array.elements.is_empty() => (
+                "Array",
+                method_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str),
+                None,
+            ),
+            Expression::ObjectExpression(object) if object.properties.is_empty() => (
+                "Object",
+                method_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str),
+                None,
+            ),
             _ => return,
         };
 

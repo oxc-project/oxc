@@ -75,20 +75,20 @@ impl Rule for NoStaticOnlyClass {
         if !class.decorators.is_empty() {
             return;
         }
-        if class.body.body.is_empty() {
+        if ctx.row_context().read(&class.body).body.is_empty() {
             return;
         }
         let mut ele_arr: Vec<&ClassElement> = vec![];
         let mut with_type_annotation = false;
-        if class.body.body.iter().any(|node| {
+        if ctx.row_context().read(&class.body).body.iter().any(|node| {
             match node {
                 ClassElement::MethodDefinition(v) => {
-                    if v.accessibility.is_some() {
+                    if ctx.row_context().read(v).accessibility.is_some() {
                         return true;
                     }
                 }
                 ClassElement::PropertyDefinition(v) => {
-                    if v.accessibility.is_some() || v.readonly || v.declare {
+                    if ctx.row_context().read(v).accessibility.is_some() || ctx.row_context().read(v).readonly || v.declare {
                         return true;
                     }
                 }
@@ -143,7 +143,7 @@ impl Rule for NoStaticOnlyClass {
                             format!("[{}]", ctx.source_range(key.span()))
                         } else {
                             let name = key
-                                .literal_name()
+                                .literal_name_in(ctx.row_context())
                                 .and_then(StaticPropertyName::into_cow_str)
                                 .map(Cow::into_owned);
                             let Some(name) = name else {
@@ -181,7 +181,7 @@ impl Rule for NoStaticOnlyClass {
                             format!("[{}]", ctx.source_range(key.span()))
                         } else {
                             let name = key
-                                .literal_name()
+                                .literal_name_in(ctx.row_context())
                                 .and_then(StaticPropertyName::into_cow_str)
                                 .map(Cow::into_owned);
                             let Some(name) = name else {

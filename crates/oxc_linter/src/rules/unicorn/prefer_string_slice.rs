@@ -51,12 +51,12 @@ impl Rule for PreferStringSlice {
             return;
         };
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
         if let MemberExpression::StaticMemberExpression(v) = member_expr {
-            let method_name = v.property.name.as_str();
+            let method_name = ctx.row_context().read(v).property.name.as_str();
             let is_substr = match method_name {
                 "substr" => true,
                 "substring" => false,

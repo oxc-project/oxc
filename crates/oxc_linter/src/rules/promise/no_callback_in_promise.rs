@@ -114,7 +114,7 @@ impl Rule for NoCallbackInPromise {
 
         let is_not_callback = call_expr
             .callee
-            .get_identifier_reference()
+            .get_identifier_reference_in(ctx.row_context())
             .is_none_or(|id| self.callbacks.binary_search(&id.name.as_str().into()).is_err());
 
         if is_not_callback {

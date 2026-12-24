@@ -113,9 +113,11 @@ impl Rule for AriaRole {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::JSXElement(jsx_el) = node.kind()
-            && let Some(aria_role) = has_jsx_prop(&jsx_el.opening_element, "role")
+            && let Some(aria_role) =
+                has_jsx_prop(ctx.row_context().read(&jsx_el.opening_element), "role")
         {
-            let element_type = get_element_type(ctx, &jsx_el.opening_element);
+            let element_type =
+                get_element_type(ctx, ctx.row_context().read(&jsx_el.opening_element));
 
             if self.ignore_non_dom && !HTML_TAG.contains(element_type.as_ref()) {
                 return;
@@ -133,7 +135,7 @@ impl Rule for AriaRole {
                     }
                 }
                 Some(JSXAttributeValue::StringLiteral(str)) => {
-                    let Some(value) = str.value.as_str() else {
+                    let Some(value) = ctx.row_context().read(str).value.as_str() else {
                         ctx.diagnostic(aria_role_diagnostic(str.span, ctx.source_range(str.span)));
                         return;
                     };

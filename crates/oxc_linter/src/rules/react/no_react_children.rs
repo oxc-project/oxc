@@ -106,14 +106,15 @@ impl Rule for NoReactChildren {
             return;
         };
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
-        let object = member_expr.object().get_inner_expression();
+        let object =
+            member_expr.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context());
 
         // Pattern 1: Children.method(), where `Children` is the named `react` import
-        if let Some(ident) = object.get_identifier_reference()
+        if let Some(ident) = object.get_identifier_reference_in(ctx.row_context())
             && is_import_symbol(ident, "react", "Children", ctx)
         {
             ctx.diagnostic(no_react_children_diagnostic(member_expr.span()));
@@ -122,9 +123,13 @@ impl Rule for NoReactChildren {
 
         // Pattern 2: *.Children.method(), where `*` is any `react` import
         if let Some(inner_member) = object.as_member_expression()
-            && inner_member.static_property_name().is_some_and(|name| name == "Children")
-            && let Some(ident) =
-                inner_member.object().get_inner_expression().get_identifier_reference()
+            && inner_member
+                .static_property_name_in(ctx.row_context())
+                .is_some_and(|name| name == "Children")
+            && let Some(ident) = inner_member
+                .object_in(ctx.row_context())
+                .get_inner_expression_in(ctx.row_context())
+                .get_identifier_reference_in(ctx.row_context())
             && is_import_from_module(ident, "react", ctx)
         {
             ctx.diagnostic(no_react_children_diagnostic(member_expr.span()));

@@ -250,7 +250,7 @@ impl Rule for ConsistentTypeImports {
                         let symbol_id = specifier.symbol_id();
                         let no_type_qualifier = match specifier {
                             ImportDeclarationSpecifier::ImportSpecifier(specifier) => {
-                                specifier.import_kind.is_value()
+                                ctx.row_context().read(specifier).import_kind.is_value()
                             }
                             // TODO: consume tsconfig and see if React is needed based on "jsx" field
                             ImportDeclarationSpecifier::ImportDefaultSpecifier(specifier) => {

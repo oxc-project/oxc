@@ -118,7 +118,10 @@ impl Rule for PreferObjectFromEntries {
         }
 
         if call_expr.optional
-            || call_expr.callee.get_member_expr().is_none_or(MemberExpression::optional)
+            || call_expr
+                .callee
+                .get_member_expr_in(ctx.row_context())
+                .is_none_or(MemberExpression::optional)
         {
             return;
         }
@@ -152,7 +155,7 @@ impl Rule for PreferObjectFromEntries {
         }
 
         let Some(stmt) = reducer.get_expression() else { return };
-        let stmt = stmt.get_inner_expression();
+        let stmt = stmt.get_inner_expression_in(ctx.row_context());
 
         let Some(accumulator_ident) =
             reducer.params.items.first().and_then(|arg| arg.pattern.get_binding_identifier())
@@ -218,7 +221,8 @@ impl Rule for PreferObjectFromEntries {
         if let Expression::ObjectExpression(object_expr) = &stmt
             && object_expr.properties.len() == 2
             && let ObjectPropertyKind::SpreadProperty(spread) = &object_expr.properties[0]
-            && let Expression::Identifier(spread_ident) = spread.argument.get_inner_expression()
+            && let Expression::Identifier(spread_ident) =
+                spread.argument.get_inner_expression_in(ctx.row_context())
         {
             let Some(spread_symbol_id) =
                 ctx.scoping().get_reference(spread_ident.reference_id()).symbol_id()

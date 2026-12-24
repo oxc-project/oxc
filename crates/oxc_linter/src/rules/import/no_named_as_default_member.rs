@@ -151,8 +151,10 @@ impl Rule for NoNamedAsDefaultMember {
                     };
 
                     for prop in &*object_pattern.properties {
-                        let name =
-                            prop.key.static_name().and_then(StaticPropertyName::into_cow_str);
+                        let name = prop
+                            .key
+                            .static_name_in(ctx.row_context())
+                            .and_then(StaticPropertyName::into_cow_str);
                         let Some(name) = name else {
                             continue;
                         };

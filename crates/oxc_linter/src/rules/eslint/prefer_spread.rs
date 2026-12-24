@@ -106,14 +106,14 @@ fn check_eslint_prefer_spread(call_expr: &CallExpression, ctx: &LintContext) {
         return;
     }
 
-    let applied = callee.object().get_inner_expression();
+    let applied = callee.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context());
 
     if args0.is_null_or_undefined() {
         if as_member_expression_without_chain_expression(applied).is_some() {
             return;
         }
     } else if let Some(applied) = as_member_expression_without_chain_expression(applied) {
-        let applied_object = applied.object().without_parentheses();
+        let applied_object = applied.object_in(ctx.row_context()).without_parentheses();
 
         if let Some(args0) = as_member_expression_without_chain_expression(args0) {
             let Some(applied_object) =

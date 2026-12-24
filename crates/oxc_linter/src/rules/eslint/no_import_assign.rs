@@ -97,7 +97,7 @@ impl Rule for NoImportAssign {
                                         Some(expr.static_property_info())
                                     }
                                     AstKind::ComputedMemberExpression(expr) => {
-                                        expr.static_property_info()
+                                        expr.static_property_info_in(ctx.row_context())
                                     }
                                     _ => return,
                                 }
@@ -176,12 +176,14 @@ fn is_argument_of_well_known_mutation_function(node_id: NodeId, ctx: &LintContex
         return false;
     };
 
-    let Some(member_expr) = &expr.callee.get_member_expr() else {
+    let Some(member_expr) = &expr.callee.get_member_expr_in(ctx.row_context()) else {
         return false;
     };
 
-    if let Expression::Identifier(ident) = member_expr.object() {
-        let Some(property_name) = member_expr.static_property_name().and_then(JSStr::as_str) else {
+    if let Expression::Identifier(ident) = member_expr.object_in(ctx.row_context()) {
+        let Some(property_name) =
+            member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
+        else {
             return false;
         };
 

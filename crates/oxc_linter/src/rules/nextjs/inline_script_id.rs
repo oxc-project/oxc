@@ -137,7 +137,9 @@ impl Rule for InlineScriptId {
                             spread_attr.argument.without_parentheses()
                         {
                             for prop in &obj_expr.properties {
-                                if let Some(PropertyKey::StaticIdentifier(ident)) = prop.key() {
+                                if let Some(PropertyKey::StaticIdentifier(ident)) =
+                                    prop.key_in(ctx.row_context())
+                                {
                                     prop_names_hash_set.insert(ident.name.into());
                                 }
                             }

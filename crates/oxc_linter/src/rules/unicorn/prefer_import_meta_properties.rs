@@ -339,7 +339,9 @@ fn check_variable_declarator(
                 if binding_identifier.symbol_id() != symbol_id {
                     continue;
                 }
-                let Some(property_name) = property.key.static_name() else { return false };
+                let Some(property_name) = property.key.static_name_in(ctx.row_context()) else {
+                    return false;
+                };
                 if !matches!(check_kind, CheckKind::Property) || property_name != function_name {
                     return false;
                 }

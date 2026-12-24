@@ -88,12 +88,12 @@ impl Rule for NoAccessorRecursion {
                 let Some(member_expr) = member_expr.as_member_expression_kind() else {
                     return false;
                 };
-                member_expr.object().without_parentheses().span() == this_expr.span()
+                member_expr.object().without_parentheses().span_in(ctx.row_context())
+                    == this_expr.span()
             }
-            AstKind::VariableDeclarator(decl) => decl
-                .init
-                .as_ref()
-                .is_some_and(|init| init.without_parentheses().span() == this_expr.span()),
+            AstKind::VariableDeclarator(decl) => decl.init.as_ref().is_some_and(|init| {
+                init.without_parentheses().span_in(ctx.row_context()) == this_expr.span()
+            }),
             _ => false,
         }) else {
             return;

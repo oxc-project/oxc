@@ -98,7 +98,10 @@ impl PreferCalledTimes {
         let Some(member_expr) = call_expr.callee.as_member_expression() else {
             return;
         };
-        if member_expr.static_property_info().is_none_or(|(span, _)| span != matcher.span) {
+        if member_expr
+            .static_property_info_in(ctx.row_context())
+            .is_none_or(|(span, _)| span != matcher.span)
+        {
             return;
         }
 
@@ -110,7 +113,7 @@ impl PreferCalledTimes {
             };
 
             fixer.replace(
-                Span::new(member_expr.object().span().end, call_expr.span.end),
+                Span::new(member_expr.object_in(ctx.row_context()).span().end, call_expr.span.end),
                 format!(".{method_text}(1)"),
             )
         });

@@ -511,7 +511,7 @@ impl Rule for NoUnknownProperty {
         let JSXElementName::Identifier(ident) = &el.name else {
             return;
         };
-        let el_type = ident.name.as_str();
+        let el_type = ctx.row_context().read(ident).name.as_str();
 
         // fbt/fbs nodes are bonkers, let's not go there
         if !el_type.starts_with(char::is_lowercase) || el_type == "fbt" || el_type == "fbs" {
@@ -520,7 +520,7 @@ impl Rule for NoUnknownProperty {
 
         let is_valid_html_tag = matches_html_tag_conventions(el_type)
             && el.attributes.iter().all(|attr| {
-                let Some(jsx_attr) = attr.as_attribute() else {
+                let Some(jsx_attr) = attr.as_attribute_in(ctx.row_context()) else {
                     return true;
                 };
                 let Some(ident) = jsx_attr.name.as_identifier() else {
@@ -530,7 +530,7 @@ impl Rule for NoUnknownProperty {
             });
 
         el.attributes.iter().filter_map(JSXAttributeItem::as_attribute).for_each(|attr| {
-            let span = attr.name.span();
+            let span = attr.name.span_in(ctx.row_context());
             let actual_name = get_jsx_attribute_name(&attr.name);
             if self.0.ignore.contains(&(actual_name)) {
                 return;

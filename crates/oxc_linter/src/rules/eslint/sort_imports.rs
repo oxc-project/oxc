@@ -129,14 +129,18 @@ impl Rule for SortImports {
                 }
 
                 if let Some(previous) = previous {
-                    self.check_syntax_order_and_member_order(previous, current, ctx);
+                    self.check_syntax_order_and_member_order(
+                        previous,
+                        ctx.row_context().read(current),
+                        ctx,
+                    );
                 }
 
-                previous = Some(current);
+                previous = Some(ctx.row_context().read(current));
             }
 
             if !self.ignore_member_sort {
-                self.check_member_sort_with_fix(current, ctx);
+                self.check_member_sort_with_fix(ctx.row_context().read(current), ctx);
             }
         }
     }
@@ -286,7 +290,7 @@ impl SortImports {
 
                     // Compute each sort key once instead of once per comparison.
                     let specifiers = specifiers.iter().sorted_by_cached_key(|specifier| {
-                        let name = specifier.local.name.as_str();
+                        let name = ctx.row_context().read(specifier).local.name.as_str();
                         if self.ignore_case {
                             name.cow_to_ascii_lowercase()
                         } else {
@@ -297,7 +301,9 @@ impl SortImports {
                     let sorted_text = specifiers.zip(paddings).fold(
                         String::new(),
                         |mut acc, (specifier, padding)| {
-                            let _ = acc.write_str(ctx.source_range(specifier.span));
+                            let _ = acc.write_str(
+                                ctx.source_range(ctx.row_context().read(specifier).span),
+                            );
                             let _ = acc.write_str(padding);
                             acc
                         },

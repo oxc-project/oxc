@@ -139,12 +139,15 @@ fn is_text_decoder_argument(id: NodeId, ctx: &LintContext) -> bool {
     let Some(first_arg) = new_expr.arguments.first() else {
         return false;
     };
-    if !first_arg.span().contains_inclusive(ctx.nodes().get_node(id).span()) {
+    if !first_arg.span_in(ctx.row_context()).contains_inclusive(ctx.nodes().get_node(id).span()) {
         return false;
     }
 
     // Check that the callee is `TextDecoder`
-    new_expr.callee.get_identifier_reference().is_some_and(|ident| ident.name == "TextDecoder")
+    new_expr
+        .callee
+        .get_identifier_reference_in(ctx.row_context())
+        .is_some_and(|ident| ident.name == "TextDecoder")
 }
 
 fn is_jsx_element_with_charset_attr(
@@ -161,7 +164,8 @@ fn is_jsx_element_with_charset_attr(
         return false;
     };
 
-    if !attributes.iter().any(|attr| ident.name.eq_ignore_ascii_case(attr)) {
+    if !attributes.iter().any(|attr| ctx.row_context().read(ident).name.eq_ignore_ascii_case(attr))
+    {
         return false;
     }
     let AstKind::JSXOpeningElement(opening_elem) = ctx.nodes().parent_kind(parent.id()) else {

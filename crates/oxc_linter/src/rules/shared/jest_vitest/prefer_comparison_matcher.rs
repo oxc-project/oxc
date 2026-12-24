@@ -90,7 +90,8 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
 
     let has_not_modifier =
         parse_expect_jest_fn.modifiers().any(|modifier| modifier.is_name_equal("not"));
-    let Expression::BooleanLiteral(matcher_arg_value) = first_matcher_arg.get_inner_expression()
+    let Expression::BooleanLiteral(matcher_arg_value) =
+        first_matcher_arg.get_inner_expression_in(ctx.row_context())
     else {
         return;
     };

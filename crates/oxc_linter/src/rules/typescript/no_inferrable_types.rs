@@ -79,7 +79,7 @@ impl Rule for NoInferrableTypes {
             AstKind::VariableDeclarator(variable_decl) => {
                 if let (Some(init), Some(type_annotation)) =
                     (&variable_decl.init, &variable_decl.type_annotation)
-                    && is_inferrable_type(type_annotation, init)
+                    && is_inferrable_type(ctx.row_context().read(type_annotation), init)
                 {
                     let delete_span =
                         get_delete_span(ctx, type_annotation.span(), variable_decl.definite, false);
@@ -90,10 +90,13 @@ impl Rule for NoInferrableTypes {
                 }
             }
             AstKind::Function(function) => {
-                self.check_formal_parameters(&function.params.items, ctx);
+                self.check_formal_parameters(&ctx.row_context().read(&function.params).items, ctx);
             }
             AstKind::ArrowFunctionExpression(arrow_function_expression) => {
-                self.check_formal_parameters(&arrow_function_expression.params.items, ctx);
+                self.check_formal_parameters(
+                    &ctx.row_context().read(&arrow_function_expression.params).items,
+                    ctx,
+                );
             }
             AstKind::PropertyDefinition(property_definition) => {
                 // We ignore `readonly` because of Microsoft/TypeScript#14416
@@ -108,16 +111,16 @@ impl Rule for NoInferrableTypes {
                 }
                 if let (Some(init), Some(type_annotation)) =
                     (&property_definition.value, &property_definition.type_annotation)
-                    && is_inferrable_type(type_annotation, init)
+                    && is_inferrable_type(ctx.row_context().read(type_annotation), init)
                 {
                     let delete_span = get_delete_span(
                         ctx,
-                        type_annotation.span(),
+                        type_annotation.span_in(ctx.row_context()),
                         property_definition.definite,
                         false,
                     );
                     ctx.diagnostic_with_suggestion(
-                        no_inferrable_types_diagnostic(type_annotation.span()),
+                        no_inferrable_types_diagnostic(type_annotation.span_in(ctx.row_context())),
                         |fixer| fixer.delete_range(delete_span),
                     );
                 }
@@ -160,12 +163,19 @@ impl NoInferrableTypes {
         for param in params {
             if let Some(init) = &param.initializer
                 && let Some(type_annotation) = &param.type_annotation
-                && is_inferrable_type(type_annotation, init)
+                && is_inferrable_type(
+                    ctx.row_context().read(type_annotation),
+                    ctx.row_context().read(init),
+                )
             {
-                let delete_span =
-                    get_delete_span(ctx, type_annotation.span(), false, param.optional);
+                let delete_span = get_delete_span(
+                    ctx,
+                    type_annotation.span_in(ctx.row_context()),
+                    false,
+                    param.optional,
+                );
                 ctx.diagnostic_with_suggestion(
-                    no_inferrable_types_diagnostic(type_annotation.span()),
+                    no_inferrable_types_diagnostic(type_annotation.span_in(ctx.row_context())),
                     |fixer| fixer.delete_range(delete_span),
                 );
             }

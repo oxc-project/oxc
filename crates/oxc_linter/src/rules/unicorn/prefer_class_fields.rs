@@ -96,38 +96,46 @@ impl Rule for PreferClassFields {
         };
 
         // Find constructor
-        let Some(constructor) = class.body.body.iter().find_map(|element| {
-            if let ClassElement::MethodDefinition(method) = element
-                && method.kind.is_constructor()
-                && !method.r#static
-                && !method.key.is_computed()
-            {
-                Some(method)
-            } else {
-                None
-            }
-        }) else {
+        let Some(constructor) =
+            ctx.row_context().read(&class.body).body.iter().find_map(|element| {
+                if let ClassElement::MethodDefinition(method) = element
+                    && ctx.row_context().read(method).kind.is_constructor()
+                    && !ctx.row_context().read(method).r#static
+                    && !ctx.row_context().read(method).key.is_computed()
+                {
+                    Some(method)
+                } else {
+                    None
+                }
+            })
+        else {
             return;
         };
 
-        let Some(body) = &constructor.value.body else {
+        let Some(body) = &ctx.row_context().read(&constructor.value).body else {
             return;
         };
 
         // Find first non-empty statement in constructor
-        let first_statement =
-            body.statements.iter().find(|stmt| !matches!(stmt, Statement::EmptyStatement(_)));
+        let first_statement = ctx
+            .row_context()
+            .read(body)
+            .statements
+            .iter()
+            .find(|stmt| !matches!(stmt, Statement::EmptyStatement(_)));
 
         let Some(Statement::ExpressionStatement(expr_stmt)) = first_statement else {
             return;
         };
 
         // Check if it's a simple assignment to this.property = literal
-        let Expression::AssignmentExpression(assign) = &expr_stmt.expression else {
+        let Expression::AssignmentExpression(assign) =
+            &ctx.row_context().read(expr_stmt).expression
+        else {
             return;
         };
 
-        if !is_simple_this_assignment_with_literal(assign) {
+        if !is_simple_this_assignment_with_literal(ctx.row_context().read(assign)) {
             return;
         }
 

@@ -538,7 +538,7 @@ impl Rule for Extensions {
         // Process require() calls
         let AstKind::CallExpression(call_expr) = node.kind() else { return };
         let Expression::Identifier(ident) = &call_expr.callee else { return };
-        if ident.name.as_str() != "require" {
+        if ctx.row_context().read(ident).name.as_str() != "require" {
             return;
         }
         for argument in &call_expr.arguments {

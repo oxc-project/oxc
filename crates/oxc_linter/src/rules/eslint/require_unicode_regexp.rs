@@ -231,7 +231,7 @@ fn extract_regex_flags<'a>(
         return Some(RegExpFlags::empty());
     }
 
-    let flags_arg = args[1].as_expression()?.get_inner_expression();
+    let flags_arg = args[1].as_expression()?.get_inner_expression_in(ctx.row_context());
 
     resolve_flags(flags_arg, ctx, true, 0)
 }
@@ -259,7 +259,7 @@ fn resolve_flags<'a>(
     }
 
     let next_depth = depth + 1;
-    let expr = expr.get_inner_expression();
+    let expr = expr.get_inner_expression_in(ctx.row_context());
     if follow_identifier && let Expression::Identifier(ident) = expr {
         return resolve_flags(resolve_const_initializer(ident, ctx)?, ctx, true, next_depth);
     }
@@ -316,11 +316,12 @@ fn resolve_template_flags<'a>(
 }
 
 fn resolve_static_string<'a>(expr: &'a Expression<'a>, ctx: &LintContext<'a>) -> Option<JSStr<'a>> {
-    match expr.get_inner_expression() {
+    match expr.get_inner_expression_in(ctx.row_context()) {
         Expression::StringLiteral(lit) => Some(lit.value),
         Expression::TemplateLiteral(template) => template.single_quasi(),
         Expression::Identifier(ident) => {
-            match resolve_const_initializer(ident, ctx)?.get_inner_expression() {
+            match resolve_const_initializer(ident, ctx)?.get_inner_expression_in(ctx.row_context())
+            {
                 Expression::StringLiteral(lit) => Some(lit.value),
                 Expression::TemplateLiteral(template) => template.single_quasi(),
                 _ => None,

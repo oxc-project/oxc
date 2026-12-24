@@ -76,7 +76,9 @@ impl Rule for AriaActivedescendantHasTabindex {
             return;
         };
 
-        if has_jsx_prop_ignore_case(jsx_opening_el, "aria-activedescendant").is_none() {
+        if has_jsx_prop_ignore_case(jsx_opening_el, "aria-activedescendant", ctx.row_context())
+            .is_none()
+        {
             return;
         }
 
@@ -87,7 +89,7 @@ impl Rule for AriaActivedescendantHasTabindex {
         }
 
         if let Some(JSXAttributeItem::Attribute(tab_index_attr)) =
-            has_jsx_prop_ignore_case(jsx_opening_el, "tabIndex")
+            has_jsx_prop_ignore_case(jsx_opening_el, "tabIndex", ctx.row_context())
         {
             if !is_valid_tab_index_attr(tab_index_attr) {
                 return;

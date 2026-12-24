@@ -119,8 +119,10 @@ impl Rule for JsxFragments {
                 let Some(closing_element) = &jsx_elem.closing_element else {
                     return;
                 };
-                if !is_react_fragment_element(&jsx_elem.opening_element, ctx)
-                    || !jsx_elem.opening_element.attributes.is_empty()
+                if !is_react_fragment_element(
+                    ctx.row_context().read(&jsx_elem.opening_element),
+                    ctx,
+                ) || !jsx_elem.opening_element.attributes.is_empty()
                 {
                     return;
                 }

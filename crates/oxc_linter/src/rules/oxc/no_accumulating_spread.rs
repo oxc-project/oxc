@@ -200,8 +200,10 @@ fn check_reduce_usage<'a>(
                 Some(1),
                 Some(2),
             )
-            && let Some((reduce_call_span, _)) =
-                call_expr.callee.get_member_expr().and_then(MemberExpression::static_property_info)
+            && let Some((reduce_call_span, _)) = call_expr
+                .callee
+                .get_member_expr_in(ctx.row_context())
+                .and_then(MemberExpression::static_property_info)
             && ctx
                 .nodes()
                 .ancestors(spread_node_id)

@@ -92,11 +92,12 @@ impl Rule for NoUselessPromiseResolveReject {
         let AstKind::CallExpression(call_expr) = node.kind() else {
             return;
         };
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
-        if !member_expr.object().is_specific_id("Promise") {
+        if !member_expr.object_in(ctx.row_context()).is_specific_id_in("Promise", ctx.row_context())
+        {
             return;
         }
 
@@ -104,7 +105,7 @@ impl Rule for NoUselessPromiseResolveReject {
             return;
         };
 
-        let is_reject = match static_member_expr.property.name.as_str() {
+        let is_reject = match ctx.row_context().read(static_member_expr).property.name.as_str() {
             "resolve" => false,
             "reject" => true,
             _ => return,
@@ -202,14 +203,16 @@ fn is_promise_callback<'a, 'b>(node: &'a AstNode<'b>, ctx: &'a LintContext<'b>) 
         return false;
     };
 
-    let Some(member_expr) = call_expr.callee.get_member_expr() else {
+    let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
         return false;
     };
 
     if member_expr.is_computed() {
         return false;
     }
-    let Some(static_prop_name) = member_expr.static_property_name().and_then(JSStr::as_str) else {
+    let Some(static_prop_name) =
+        member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
+    else {
         return false;
     };
 

@@ -134,7 +134,8 @@ impl Rule for NoRequireImports {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::CallExpression(call_expr) => {
-                let Some(id) = call_expr.callee.get_identifier_reference() else {
+                let Some(id) = call_expr.callee.get_identifier_reference_in(ctx.row_context())
+                else {
                     return;
                 };
 

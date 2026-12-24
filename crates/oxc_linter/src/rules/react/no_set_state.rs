@@ -67,13 +67,15 @@ impl Rule for NoSetState {
         };
 
         if !matches!(member_expr.object(), Expression::ThisExpression(_))
-            || member_expr.static_property_name().is_none_or(|str| str != "setState")
+            || member_expr
+                .static_property_name_in(ctx.row_context())
+                .is_none_or(|str| str != "setState")
             || get_parent_component(node, ctx).is_none()
         {
             return;
         }
 
-        ctx.diagnostic(no_set_state_diagnostic(call_expr.callee.span()));
+        ctx.diagnostic(no_set_state_diagnostic(call_expr.callee.span_in(ctx.row_context())));
     }
 
     fn should_run(&self, ctx: &ContextHost) -> bool {

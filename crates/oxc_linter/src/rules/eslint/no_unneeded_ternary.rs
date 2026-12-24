@@ -170,8 +170,14 @@ impl Rule for NoUnneededTernary {
                 fixer.replace(expr.span, replacement)
             });
         } else if let (Some(test), Some(cons)) = (
-            (&expr.test.get_inner_expression().get_identifier_reference()),
-            (&expr.consequent.get_inner_expression().get_identifier_reference()),
+            (&expr
+                .test
+                .get_inner_expression_in(ctx.row_context())
+                .get_identifier_reference_in(ctx.row_context())),
+            (&expr
+                .consequent
+                .get_inner_expression_in(ctx.row_context())
+                .get_identifier_reference_in(ctx.row_context())),
         ) && !self.default_assignment
             && test.name == cons.name
         {

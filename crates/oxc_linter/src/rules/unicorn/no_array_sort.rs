@@ -113,22 +113,24 @@ impl Rule for NoArraySort {
         if call_expr.arguments.len() == 1 && is_non_compare_fn_argument(&call_expr.arguments[0]) {
             return;
         }
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
-        let Some((span, static_property_name)) = member_expr.static_property_info() else {
+        let Some((span, static_property_name)) =
+            member_expr.static_property_info_in(ctx.row_context())
+        else {
             return;
         };
         if static_property_name != "sort" {
             return;
         }
-        if leftmost_identifier_reference(member_expr.object())
+        if leftmost_identifier_reference(member_expr.object_in(ctx.row_context()))
             .is_ok_and(|ident| is_import_symbol(ident, "effect", "Chunk", ctx))
         {
             return;
         }
 
-        let is_spread = match member_expr.object() {
+        let is_spread = match member_expr.object_in(ctx.row_context()) {
             Expression::ArrayExpression(array) => {
                 array.elements.len() == 1
                     && matches!(array.elements[0], ArrayExpressionElement::SpreadElement(_))

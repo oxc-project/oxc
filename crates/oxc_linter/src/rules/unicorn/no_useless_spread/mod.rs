@@ -463,7 +463,7 @@ fn check_useless_clone<'a>(
     ctx: &LintContext<'a>,
 ) {
     let span = Span::sized(spread_elem.span.start, 3);
-    let target = spread_elem.argument.get_inner_expression();
+    let target = spread_elem.argument.get_inner_expression_in(ctx.row_context());
 
     // already diagnosed by first check
     if matches!(target, Expression::ArrayExpression(_) | Expression::ObjectExpression(_)) {
@@ -480,7 +480,7 @@ fn check_useless_clone<'a>(
             let is_array_constructor = new_expr
                 .callee
                 .without_parentheses()
-                .get_identifier_reference()
+                .get_identifier_reference_in(ctx.row_context())
                 .is_some_and(|id| id.name == "Array");
 
             if is_array_constructor && new_expr.arguments.len() == 1 {

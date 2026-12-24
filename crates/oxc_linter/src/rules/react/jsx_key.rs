@@ -220,17 +220,27 @@ pub fn is_children<'a, 'b>(call: &'b CallExpression<'a>, ctx: &'b LintContext<'a
 
     let Some(member) = call.callee.as_member_expression() else { return false };
 
-    if let Expression::Identifier(ident) = member.object() {
+    if let Expression::Identifier(ident) = member.object_in(ctx.row_context()) {
         return is_children_from_react(ident, ctx);
     }
 
-    let Some(inner_member) = member.object().get_inner_expression().as_member_expression() else {
+    let Some(inner_member) = member
+        .object_in(ctx.row_context())
+        .get_inner_expression_in(ctx.row_context())
+        .as_member_expression()
+    else {
         return false;
     };
 
-    let Some(ident) = inner_member.object().get_identifier_reference() else { return false };
+    let Some(ident) =
+        inner_member.object_in(ctx.row_context()).get_identifier_reference_in(ctx.row_context())
+    else {
+        return false;
+    };
 
-    let Some(local_name) = inner_member.static_property_name() else { return false };
+    let Some(local_name) = inner_member.static_property_name_in(ctx.row_context()) else {
+        return false;
+    };
 
     is_import(ctx, ident.name.as_str(), REACT, REACT) && local_name == CHILDREN
 }
@@ -300,7 +310,8 @@ fn is_in_array_or_iter<'a, 'b>(
                 let callee = &v.callee.without_parentheses();
 
                 if let Some(member_expr) = callee.as_member_expression()
-                    && let Some((span, ident)) = member_expr.static_property_info()
+                    && let Some((span, ident)) =
+                        member_expr.static_property_info_in(ctx.row_context())
                     && TARGET_METHODS.iter().any(|method| *method == ident)
                 {
                     // Early exit if no arguments to check
@@ -338,15 +349,16 @@ fn check_jsx_element<'a>(node: &AstNode<'a>, jsx_elem: &JSXElement<'a>, ctx: &Li
         if is_within_children_to_array(node, ctx) {
             return;
         }
-        if !jsx_elem.opening_element.attributes.iter().any(|attr| {
+        if !ctx.row_context().read(&jsx_elem.opening_element).attributes.iter().any(|attr| {
             let JSXAttributeItem::Attribute(attr) = attr else {
                 return false;
             };
 
-            let JSXAttributeName::Identifier(attr_ident) = &attr.name else {
+            let JSXAttributeName::Identifier(attr_ident) = &ctx.row_context().read(attr).name
+            else {
                 return false;
             };
-            attr_ident.name == "key"
+            ctx.row_context().read(attr_ident).name == "key"
         }) {
             ctx.diagnostic(gen_diagnostic(jsx_elem.opening_element.name.span(), &outer));
         }

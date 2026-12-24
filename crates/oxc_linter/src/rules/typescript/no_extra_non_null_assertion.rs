@@ -108,7 +108,7 @@ impl Rule for NoExtraNonNullAssertion {
             AstKind::ChainExpression(expr) => match &expr.expression {
                 chain_element @ match_member_expression!(ChainElement) => {
                     let member_expr = chain_element.to_member_expression();
-                    member_expr.optional()
+                    member_expr.optional_in(ctx.row_context())
                         && matches!(
                             member_expr.object().without_parentheses(),
                             Expression::TSNonNullExpression(expr) if expr.span == non_null_expr.span

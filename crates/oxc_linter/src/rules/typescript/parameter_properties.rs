@@ -164,7 +164,7 @@ impl ParameterProperties {
         method: &MethodDefinition<'a>,
         ctx: &LintContext<'a>,
     ) {
-        for parameter in &method.value.params.items {
+        for parameter in &ctx.row_context().read(&method.value.params).items {
             if !parameter.has_modifier() {
                 continue;
             }

@@ -115,7 +115,7 @@ impl Rule for NoReservedProps {
                 if !is_vue_component_options_object(parent, ctx) {
                     return;
                 }
-                match prop.value.get_inner_expression() {
+                match prop.value.get_inner_expression_in(ctx.row_context()) {
                     Expression::ArrayExpression(arr) => self.check_array_props(arr, ctx),
                     Expression::ObjectExpression(obj) => self.check_object_props(obj, ctx),
                     _ => {}
@@ -146,14 +146,15 @@ impl NoReservedProps {
     fn check_array_props<'a>(&self, arr: &ArrayExpression<'a>, ctx: &LintContext<'a>) {
         for elem in &arr.elements {
             let Some(expr) = elem.as_expression() else { continue };
-            let (name, span): (Option<&str>, Span) = match expr.get_inner_expression() {
-                Expression::StringLiteral(lit) => (lit.value.as_str(), lit.span),
-                Expression::TemplateLiteral(tpl) => match tpl.single_quasi() {
-                    Some(quasi) => (quasi.as_str(), *tpl.span),
-                    None => continue,
-                },
-                _ => continue,
-            };
+            let (name, span): (Option<&str>, Span) =
+                match expr.get_inner_expression_in(ctx.row_context()) {
+                    Expression::StringLiteral(lit) => (lit.value.as_str(), lit.span),
+                    Expression::TemplateLiteral(tpl) => match tpl.single_quasi() {
+                        Some(quasi) => (quasi.as_str(), *tpl.span),
+                        None => continue,
+                    },
+                    _ => continue,
+                };
             let Some(name) = name else {
                 continue;
             };
@@ -165,13 +166,15 @@ impl NoReservedProps {
     fn check_object_props<'a>(&self, obj: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
         for prop_kind in &obj.properties {
             let Some(name) = prop_kind
-                .key()
+                .key_in(ctx.row_context())
                 .and_then(PropertyKey::static_name)
                 .and_then(StaticPropertyName::into_cow_str)
             else {
                 continue;
             };
-            let span = prop_kind.key().map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
+            let span = prop_kind
+                .key_in(ctx.row_context())
+                .map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
             self.report(&name, span, ctx);
         }
     }
@@ -181,13 +184,17 @@ impl NoReservedProps {
         if ctx.frameworks_options() != FrameworkOptions::VueSetup {
             return;
         }
-        if !call.callee.get_identifier_reference().is_some_and(|id| id.name == "defineProps") {
+        if !call
+            .callee
+            .get_identifier_reference_in(ctx.row_context())
+            .is_some_and(|id| id.name == "defineProps")
+        {
             return;
         }
 
         // Runtime declaration: `defineProps([...])` / `defineProps({...})`.
         if let Some(arg) = call.arguments.first().and_then(|arg| arg.as_expression()) {
-            match arg.get_inner_expression() {
+            match arg.get_inner_expression_in(ctx.row_context()) {
                 Expression::ArrayExpression(arr) => self.check_array_props(arr, ctx),
                 Expression::ObjectExpression(obj) => self.check_object_props(obj, ctx),
                 _ => {}
@@ -211,7 +218,9 @@ impl NoReservedProps {
             TSSignature::TSMethodSignature(method) => &method.key,
             _ => return,
         };
-        let Some(name) = key.static_name().and_then(StaticPropertyName::into_cow_str) else {
+        let Some(name) =
+            key.static_name_in(ctx.row_context()).and_then(StaticPropertyName::into_cow_str)
+        else {
             return;
         };
         self.report(&name, key.span(), ctx);

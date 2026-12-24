@@ -494,7 +494,7 @@ fn is_react_component_node<'a>(
             decl.init.as_ref()?;
 
             if let Some(Expression::CallExpression(call)) = &decl.init
-                && is_create_context_call(call)
+                && is_create_context_call(ctx.row_context().read(call))
             {
                 if check_context_objects {
                     return Some(ReactComponentInfo {
@@ -510,7 +510,7 @@ fn is_react_component_node<'a>(
                 && let Some(callee_name) = call.callee_name()
             {
                 // Check for HOC patterns
-                if is_component_wrapper_call(call, ctx) {
+                if is_component_wrapper_call(ctx.row_context().read(call), ctx) {
                     return match classify_wrapper_call(
                         call,
                         ctx,
@@ -586,7 +586,11 @@ fn is_react_component_node<'a>(
             // Check for object expressions with methods
             if let Some(Expression::ObjectExpression(obj_expr)) = &decl.init
                 && let Some(name) = &name
-                && has_component_methods_in_object(obj_expr, ctx, ignore_transpiler_name)
+                && has_component_methods_in_object(
+                    ctx.row_context().read(obj_expr),
+                    ctx,
+                    ignore_transpiler_name,
+                )
             {
                 return Some(ReactComponentInfo {
                     span: decl.id.span(),
@@ -680,8 +684,8 @@ fn has_component_methods_in_object(
 ) -> bool {
     for prop in &obj_expr.properties {
         if let ObjectPropertyKind::MethodProperty(obj_prop) = prop
-            && let PropertyKey::StaticIdentifier(ident) = &obj_prop.key
-            && obj_prop.kind == ObjectMethodKind::Method
+            && let PropertyKey::StaticIdentifier(ident) = &ctx.row_context().read(obj_prop).key
+            && ctx.row_context().read(obj_prop).kind == ObjectMethodKind::Method
             && ignore_transpiler_name
             && is_react_component_name(&ident.name)
             && function_returns(&obj_prop.value, ctx).has_jsx()
@@ -794,7 +798,7 @@ fn is_module_exports_component(
         && ident.name == "module"
         && member.property.name == "exports"
     {
-        match assign.right.get_inner_expression() {
+        match assign.right.get_inner_expression_in(ctx.row_context()) {
             Expression::ArrowFunctionExpression(func)
                 if arrow_function_returns(func, ctx).has_jsx() =>
             {
@@ -932,9 +936,9 @@ fn class_has_static_display_name(class: &Class) -> bool {
 
 /// Check if a class returns JSX from any of its methods.
 fn class_returns_jsx(class: &Class, ctx: &LintContext) -> bool {
-    class.body.body.iter().any(|element| {
+    ctx.row_context().read(&class.body).body.iter().any(|element| {
         if let ClassElement::MethodDefinition(method_def) = element {
-            return function_returns(&method_def.value, ctx).has_jsx();
+            return function_returns(&ctx.row_context().read(method_def).value, ctx).has_jsx();
         }
         false
     })

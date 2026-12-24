@@ -89,11 +89,13 @@ impl Rule for GoogleFontDisplay {
             return;
         };
 
-        if jsx_opening_element_name.name.as_str() != "link" {
+        if ctx.row_context().read(jsx_opening_element_name).name.as_str() != "link" {
             return;
         }
 
-        let Some(href_prop) = has_jsx_prop_ignore_case(jsx_opening_element, "href") else {
+        let Some(href_prop) =
+            has_jsx_prop_ignore_case(jsx_opening_element, "href", ctx.row_context())
+        else {
             return;
         };
 

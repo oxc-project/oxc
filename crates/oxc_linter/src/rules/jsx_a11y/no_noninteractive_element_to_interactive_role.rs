@@ -159,7 +159,8 @@ impl Rule for NoNoninteractiveElementToInteractiveRole {
         };
 
         // Only check elements that have a `role` attribute.
-        let Some(role_attr_item) = has_jsx_prop_ignore_case(jsx_el, "role") else {
+        let Some(role_attr_item) = has_jsx_prop_ignore_case(jsx_el, "role", ctx.row_context())
+        else {
             return;
         };
 
@@ -168,11 +169,13 @@ impl Rule for NoNoninteractiveElementToInteractiveRole {
         };
 
         // Get the role value — only string literals are checked.
-        let Some(JSXAttributeValue::StringLiteral(role_value)) = &role_attr.value else {
+        let Some(JSXAttributeValue::StringLiteral(role_value)) =
+            &ctx.row_context().read(role_attr).value
+        else {
             return;
         };
 
-        let Some(role) = role_value.value.as_str().map(str::trim) else {
+        let Some(role) = ctx.row_context().read(role_value).value.as_str().map(str::trim) else {
             return;
         };
 
@@ -194,7 +197,9 @@ impl Rule for NoNoninteractiveElementToInteractiveRole {
             return;
         }
 
-        if is_non_interactive_element(&element_type, jsx_el) && is_interactive_role(first_role) {
+        if is_non_interactive_element(ctx.row_context(), &element_type, jsx_el)
+            && is_interactive_role(first_role)
+        {
             ctx.diagnostic(no_noninteractive_element_to_interactive_role_diagnostic(
                 role_attr.span,
             ));

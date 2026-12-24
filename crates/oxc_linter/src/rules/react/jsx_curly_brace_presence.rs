@@ -349,7 +349,7 @@ impl Rule for JsxCurlyBracePresence {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::JSXElement(el) => {
-                el.opening_element.attributes.iter().for_each(|attr| {
+                ctx.row_context().read(&el.opening_element).attributes.iter().for_each(|attr| {
                     self.check_jsx_attribute(ctx, attr, node);
                 });
                 if self.children.is_never()
@@ -381,10 +381,15 @@ impl JsxCurlyBracePresence {
         for child in children {
             match child {
                 JSXChild::ExpressionContainer(container) => {
-                    self.check_expression_container(ctx, container, node, false);
+                    self.check_expression_container(
+                        ctx,
+                        ctx.row_context().read(container),
+                        node,
+                        false,
+                    );
                 }
                 JSXChild::Text(text) => {
-                    let text_value = text.value.as_str();
+                    let text_value = ctx.row_context().read(text).value.as_str();
                     if self.children.is_always()
                         && !contains_only_html_entities(text_value)
                         && !is_whitespace(text_value)
@@ -406,11 +411,11 @@ impl JsxCurlyBracePresence {
         let JSXAttributeItem::Attribute(attr) = attr else {
             return;
         };
-        let Some(value) = attr.value.as_ref() else { return };
+        let Some(value) = ctx.row_context().read(attr).value.as_ref() else { return };
 
         match value {
             JSXAttributeValue::ExpressionContainer(container) => {
-                self.check_expression_container(ctx, container, node, true);
+                self.check_expression_container(ctx, ctx.row_context().read(container), node, true);
             }
             JSXAttributeValue::Element(el) => {
                 if self.prop_element_values.is_always() {

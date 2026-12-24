@@ -86,12 +86,12 @@ impl Rule for NoDeprecatedEventsApi {
         }
 
         let Some(MemberExpression::StaticMemberExpression(member_expr)) =
-            call_expr.callee.get_member_expr()
+            call_expr.callee.get_member_expr_in(ctx.row_context())
         else {
             return;
         };
 
-        let prop_name = member_expr.property.name.as_str();
+        let prop_name = ctx.row_context().read(member_expr).property.name.as_str();
         if !DEPRECATED_EVENTS_API_METHODS.contains(&prop_name) {
             return;
         }

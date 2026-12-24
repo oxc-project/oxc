@@ -67,7 +67,9 @@ impl Rule for NoInvalidFetchOptions {
             return;
         };
         let arguments = match ctx.nodes().parent_kind(node.id()) {
-            AstKind::CallExpression(call_expr) if call_expr.callee.is_specific_id("fetch") => {
+            AstKind::CallExpression(call_expr)
+                if call_expr.callee.is_specific_id_in("fetch", ctx.row_context()) =>
+            {
                 &call_expr.arguments
             }
             AstKind::NewExpression(new_expr)
@@ -102,7 +104,8 @@ fn is_invalid_fetch_options<'a>(
             return None;
         }
 
-        let Some(PropertyKey::StaticIdentifier(key_ident)) = property.key() else {
+        let Some(PropertyKey::StaticIdentifier(key_ident)) = property.key_in(ctx.row_context())
+        else {
             continue;
         };
 

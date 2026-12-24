@@ -105,11 +105,11 @@ impl Rule for IframeMissingSandbox {
                     return;
                 };
 
-                if identifier.name != "iframe" {
+                if ctx.row_context().read(identifier).name != "iframe" {
                     return;
                 }
 
-                has_jsx_prop_ignore_case(jsx_el, "sandbox").map_or_else(
+                has_jsx_prop_ignore_case(jsx_el, "sandbox", ctx.row_context()).map_or_else(
                     || {
                         ctx.diagnostic(missing_sandbox_prop(identifier.span));
                     },

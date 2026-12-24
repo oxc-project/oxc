@@ -75,9 +75,9 @@ fn classify_receiver<'a>(
     ctx: &LintContext<'a>,
     visited: &mut FxHashSet<SymbolId>,
 ) -> ReceiverKind {
-    match expr.get_inner_expression() {
+    match expr.get_inner_expression_in(ctx.row_context()) {
         Expression::CallExpression(call_expr) => {
-            if is_promise(call_expr, ctx).is_some() {
+            if is_promise(ctx.row_context().read(call_expr), ctx).is_some() {
                 ReceiverKind::PromiseLike
             } else {
                 // Arbitrary call return types are unknown.

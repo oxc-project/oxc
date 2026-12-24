@@ -100,7 +100,7 @@ impl Rule for NextTickStyle {
             AstKind::StaticMemberExpression(m) => {
                 let valid = match m.property.name.as_str() {
                     "$nextTick" => is_this_object(&m.object, ctx),
-                    "nextTick" => m.object.is_specific_id("Vue"),
+                    "nextTick" => m.object.is_specific_id_in("Vue", ctx.row_context()),
                     _ => false,
                 };
                 if !valid {

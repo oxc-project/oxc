@@ -97,12 +97,14 @@ fn check_and_fix<'a>(
 
     let is_expect_argument_mock_calls = expect_argument_mem_expr.is_some_and(|mem_expr| {
         let is_last_member_calls =
-            mem_expr.static_property_name().is_some_and(|name| name == "calls");
+            mem_expr.static_property_name_in(ctx.row_context()).is_some_and(|name| name == "calls");
 
-        let is_reversed_second_member_mock = match mem_expr.object() {
+        let is_reversed_second_member_mock = match mem_expr.object_in(ctx.row_context()) {
             expr_inner @ match_member_expression!(Expression) => {
                 let inner_mem_expr = expr_inner.to_member_expression();
-                inner_mem_expr.static_property_name().is_some_and(|name| name == "mock")
+                inner_mem_expr
+                    .static_property_name_in(ctx.row_context())
+                    .is_some_and(|name| name == "mock")
             }
             _ => false,
         };

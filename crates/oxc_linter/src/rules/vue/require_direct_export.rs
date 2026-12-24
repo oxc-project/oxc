@@ -134,7 +134,7 @@ fn check_expression<'a>(
     ctx: &LintContext<'a>,
     rule: &RequireDirectExport,
 ) {
-    let inner_expr = expr.get_inner_expression();
+    let inner_expr = expr.get_inner_expression_in(ctx.row_context());
 
     match inner_expr {
         // e.g. export default Foo;
@@ -162,7 +162,7 @@ fn check_expression<'a>(
 }
 
 fn check_call_expression<'a>(call_expr: &CallExpression<'a>, span: Span, ctx: &LintContext<'a>) {
-    if let Some(callee_ident) = call_expr.callee.get_identifier_reference()
+    if let Some(callee_ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context())
         && callee_ident.name == "defineComponent"
     {
         if !has_object_expression_argument(call_expr) {

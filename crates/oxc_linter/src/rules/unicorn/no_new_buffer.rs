@@ -58,7 +58,9 @@ impl Rule for NoNewBuffer {
         let Expression::Identifier(ident) = &new_expr.callee.without_parentheses() else {
             return;
         };
-        if ident.name != "Buffer" || !ident.is_global_reference(ctx.scoping()) {
+        if ctx.row_context().read(ident).name != "Buffer"
+            || !ident.is_global_reference(ctx.scoping())
+        {
             return;
         }
 

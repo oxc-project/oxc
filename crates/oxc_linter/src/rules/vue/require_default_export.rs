@@ -65,11 +65,11 @@ impl Rule for RequireDefaultExport {
                 return false;
             };
 
-            match call_expr.callee.get_inner_expression() {
+            match call_expr.callee.get_inner_expression_in(ctx.row_context()) {
                 Expression::Identifier(identifier) => identifier.name == "defineComponent",
                 Expression::StaticMemberExpression(member_expr) => {
                     let Expression::Identifier(object_identifier) =
-                        member_expr.object.get_inner_expression()
+                        member_expr.object.get_inner_expression_in(ctx.row_context())
                     else {
                         return false;
                     };

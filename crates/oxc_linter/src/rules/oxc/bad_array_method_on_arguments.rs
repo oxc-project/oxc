@@ -127,7 +127,7 @@ fn check_reference(reference: &Reference, ctx: &LintContext<'_>) {
         AstKind::StaticMemberExpression(member_expr) => MemberExpressionKind::Static(member_expr),
         _ => return,
     };
-    if !member_expr.object().is_specific_id("arguments") {
+    if !member_expr.object().is_specific_id_in("arguments", ctx.row_context()) {
         return;
     }
 

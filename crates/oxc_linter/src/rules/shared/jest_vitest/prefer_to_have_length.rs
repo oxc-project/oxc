@@ -56,13 +56,14 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
         return;
     };
 
-    match static_expr.object() {
+    match static_expr.object_in(ctx.row_context()) {
         expr @ match_member_expression!(Expression) => {
             let mem_expr = expr.to_member_expression();
             if let MemberExpression::PrivateFieldExpression(_) = mem_expr {
                 return;
             }
-            let Expression::CallExpression(expr_call_expr) = mem_expr.object() else {
+            let Expression::CallExpression(expr_call_expr) = mem_expr.object_in(ctx.row_context())
+            else {
                 return;
             };
             check_and_fix(call_expr, expr_call_expr, &parsed_expect_call, Some(mem_expr), ctx);
@@ -88,7 +89,8 @@ fn check_and_fix<'a>(
         return;
     };
     // Get property `name` field from expect(file.NAME) call
-    let Some(expect_property_name) = static_mem_expr.static_property_name() else {
+    let Some(expect_property_name) = static_mem_expr.static_property_name_in(ctx.row_context())
+    else {
         return;
     };
     let Some(matcher) = parsed_expect_call.matcher() else {

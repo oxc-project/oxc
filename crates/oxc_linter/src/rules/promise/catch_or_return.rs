@@ -187,7 +187,9 @@ impl Rule for CatchOrReturn {
 
         // Check for a promise or a method call at the end of a promise for example:
         // foo().catch().randomFunc()
-        if is_promise(call_expr, ctx).is_none() && !is_part_of_promise(call_expr, ctx) {
+        if is_promise(ctx.row_context().read(call_expr), ctx).is_none()
+            && !is_part_of_promise(ctx.row_context().read(call_expr), ctx)
+        {
             return;
         }
 
@@ -278,7 +280,7 @@ fn is_part_of_promise(call_expr: &CallExpression, ctx: &LintContext<'_>) -> bool
         return false;
     };
 
-    is_promise(object_call_expr, ctx).is_some()
+    is_promise(ctx.row_context().read(object_call_expr), ctx).is_some()
 }
 
 fn is_cypress_call(call_expr: &CallExpression) -> bool {

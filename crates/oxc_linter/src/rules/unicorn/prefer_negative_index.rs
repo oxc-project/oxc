@@ -71,7 +71,8 @@ impl Rule for PreferNegativeIndex {
             return;
         }
 
-        let callee_object_expr = call_expr.callee.to_member_expression().object();
+        let callee_object_expr =
+            call_expr.callee.to_member_expression().object_in(ctx.row_context());
 
         let Some(name) = call_expr.callee_name() else { return };
         let is_prototype_call = name == "call";
@@ -80,7 +81,10 @@ impl Rule for PreferNegativeIndex {
             callee_object_expr.is_member_expression() && (is_prototype_call || is_prototype_apply);
 
         let Some(callee_name) = (if is_prototype {
-            callee_object_expr.to_member_expression().static_property_name().and_then(JSStr::as_str)
+            callee_object_expr
+                .to_member_expression()
+                .static_property_name_in(ctx.row_context())
+                .and_then(JSStr::as_str)
         } else {
             Some(name)
         }) else {
@@ -88,7 +92,9 @@ impl Rule for PreferNegativeIndex {
         };
 
         let callee_type = if is_prototype {
-            get_prototype_callee_type(callee_object_expr.to_member_expression().object())
+            get_prototype_callee_type(
+                callee_object_expr.to_member_expression().object_in(ctx.row_context()),
+            )
         } else {
             TypeOptions::Literal
         };

@@ -204,7 +204,7 @@ pub fn is_in_vue_component_instance_method(node: &AstNode<'_>, ctx: &LintContext
     let Some(container_name) = container_property_node
         .kind()
         .as_object_property()
-        .and_then(|prop| prop.key.literal_name())
+        .and_then(|prop| prop.key.literal_name_in(ctx.row_context()))
     else {
         return false;
     };
@@ -258,15 +258,20 @@ pub fn vue_component_options_kind(
             (export_default_decl.declaration.span() == *object_expr.span)
                 .then_some(VueComponentObjectKind::Export)
         }
-        AstKind::CallExpression(call_expr) => (is_last_argument_span(call_expr, *object_expr.span)
-            && is_vue_component_options_call(call_expr))
-        .then_some(VueComponentObjectKind::Definition),
+        AstKind::CallExpression(call_expr) => {
+            (is_last_argument_span(ctx.row_context(), call_expr, *object_expr.span)
+                && is_vue_component_options_call(call_expr))
+            .then_some(VueComponentObjectKind::Definition)
+        }
         AstKind::NewExpression(new_expr) => (new_expr
             .arguments
             .first()
             .and_then(|arg| arg.as_expression())
-            .is_some_and(|expr| expr.span() == *object_expr.span)
-            && new_expr.callee.get_identifier_reference().is_some_and(|ident| ident.name == "Vue"))
+            .is_some_and(|expr| expr.span_in(ctx.row_context()) == *object_expr.span)
+            && new_expr
+                .callee
+                .get_identifier_reference_in(ctx.row_context())
+                .is_some_and(|ident| ident.name == "Vue"))
         .then_some(VueComponentObjectKind::Instance),
         _ => None,
     })
@@ -293,12 +298,16 @@ pub fn is_vue_component_options_object_excluding_instance(
     )
 }
 
-fn is_last_argument_span(call_expr: &CallExpression<'_>, span: oxc_span::Span) -> bool {
+fn is_last_argument_span(
+    rows: oxc_allocator::RowContext<'_>,
+    call_expr: &CallExpression<'_>,
+    span: oxc_span::Span,
+) -> bool {
     call_expr
         .arguments
         .last()
         .and_then(|arg| arg.as_expression())
-        .is_some_and(|expr| expr.span() == span)
+        .is_some_and(|expr| expr.span_in(rows) == span)
 }
 
 /// Check if the call expression is a Vue component / instance definition call.
@@ -474,7 +483,8 @@ fn get_computed_getter_context_from_property<'a>(
         {
             let vue_options = nodes.parent_node(great.id());
             if is_vue_component_options_object(vue_options, ctx) {
-                let key = prop_key.static_name().map(|s| s.display().to_string());
+                let key =
+                    prop_key.static_name_in(ctx.row_context()).map(|s| s.display().to_string());
                 return Some(ComputedContext::OptionsApi(key));
             }
         }
@@ -490,7 +500,10 @@ fn get_computed_getter_context_from_property<'a>(
             {
                 let vue_options = nodes.parent_node(computed_prop_node.id());
                 if is_vue_component_options_object(vue_options, ctx) {
-                    let key = key_prop.key.static_name().map(|s| s.display().to_string());
+                    let key = key_prop
+                        .key
+                        .static_name_in(ctx.row_context())
+                        .map(|s| s.display().to_string());
                     return Some(ComputedContext::OptionsApi(key));
                 }
             }
@@ -509,7 +522,8 @@ fn get_computed_getter_context_from_property<'a>(
 /// `'@vue/composition-api'`, or `'#imports'` (Nuxt). Matches by symbol id so
 /// aliases (`import { computed as c } from 'vue'`) are also recognized.
 pub fn is_vue_computed_call(call: &CallExpression<'_>, ctx: &LintContext<'_>) -> bool {
-    let Expression::Identifier(ident) = call.callee.get_inner_expression() else {
+    let Expression::Identifier(ident) = call.callee.get_inner_expression_in(ctx.row_context())
+    else {
         return false;
     };
     let scoping = ctx.scoping();

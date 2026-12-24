@@ -434,7 +434,7 @@ impl NoEmptyFunction {
                 }
                 AstKind::VariableDeclarator(decl) => {
                     if let Some(init) = &decl.init {
-                        match init.get_inner_expression() {
+                        match init.get_inner_expression_in(ctx.row_context()) {
                             Expression::FunctionExpression(function)
                                 if self.is_allowed_function_expression(function) =>
                             {

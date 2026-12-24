@@ -114,7 +114,7 @@ fn is_callback_function<'a>(
                 return false;
             }
 
-            is_error_first_callback(&function.params)
+            is_error_first_callback(ctx.row_context().read(&function.params))
         }
         AstKind::ArrowFunctionExpression(arrow_function) => {
             is_error_first_callback(&arrow_function.params)

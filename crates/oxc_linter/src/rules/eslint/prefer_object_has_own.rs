@@ -68,15 +68,23 @@ impl Rule for PreferObjectHasOwn {
             return;
         };
 
-        let Some(callee) = call_expr.callee.get_inner_expression().get_member_expr() else {
+        let Some(callee) = call_expr
+            .callee
+            .get_inner_expression_in(ctx.row_context())
+            .get_member_expr_in(ctx.row_context())
+        else {
             return;
         };
 
-        let Some(object) = callee.object().get_inner_expression().get_member_expr() else {
+        let Some(object) = callee
+            .object_in(ctx.row_context())
+            .get_inner_expression_in(ctx.row_context())
+            .get_member_expr_in(ctx.row_context())
+        else {
             return;
         };
 
-        let object_property_name = object.static_property_name();
+        let object_property_name = object.static_property_name_in(ctx.row_context());
         let is_object = has_left_hand_object(object);
         let is_global_scope =
             ctx.scoping().find_binding(node.scope_id(), static_ident!("Object")).is_none();

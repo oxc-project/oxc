@@ -167,7 +167,7 @@ impl ConsistentTestItConfig {
         if is_test && !is_within_describe && !jest_fn_call.name.ends_with(&fn_to_str) {
             let opposite_test_keyword = Self::get_opposite_test_case(self.r#fn);
             if let Some((span, prefer_test_name)) = Self::get_prefer_test_name_and_span(
-                call_expr.callee.get_inner_expression(),
+                call_expr.callee.get_inner_expression_in(ctx.row_context()),
                 &jest_fn_call.name,
                 fn_to_str,
             ) {
@@ -183,7 +183,7 @@ impl ConsistentTestItConfig {
         if is_test && is_within_describe && !jest_fn_call.name.ends_with(&describe_to_str) {
             let opposite_test_keyword = Self::get_opposite_test_case(self.within_describe);
             if let Some((span, prefer_test_name)) = Self::get_prefer_test_name_and_span(
-                call_expr.callee.get_inner_expression(),
+                call_expr.callee.get_inner_expression_in(ctx.row_context()),
                 &jest_fn_call.name,
                 describe_to_str,
             ) {

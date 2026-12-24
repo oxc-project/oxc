@@ -81,7 +81,7 @@ impl Rule for NoObjectTypeAsDefaultProp {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::AssignmentPattern(assign_pat) = node.kind() else { return };
 
-        let right = assign_pat.right.get_inner_expression();
+        let right = assign_pat.right.get_inner_expression_in(ctx.row_context());
         let Some(kind) = forbidden_default_kind(right) else { return };
 
         if !is_in_component_first_param(node, ctx) {

@@ -183,7 +183,7 @@ impl Rule for ForbidDomProps {
             }
 
             for attr_item in &jsx_elem.attributes {
-                let Some(attr) = attr_item.as_attribute() else {
+                let Some(attr) = attr_item.as_attribute_in(ctx.row_context()) else {
                     continue;
                 };
 

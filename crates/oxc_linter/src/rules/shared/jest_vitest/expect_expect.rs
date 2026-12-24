@@ -214,7 +214,8 @@ fn run<'a>(
             || rule.additional_test_block_functions.contains(&name)
         {
             if let Some(member_expr) = call_expr.callee.as_member_expression() {
-                let Some(property_name) = member_expr.static_property_name() else {
+                let Some(property_name) = member_expr.static_property_name_in(ctx.row_context())
+                else {
                     return;
                 };
                 if property_name == "todo" {
@@ -243,19 +244,20 @@ fn run<'a>(
                             })
                         })
                     {
-                        visitor.bench_fixture = match expr.get_inner_expression() {
-                            Expression::ArrowFunctionExpression(function) => {
-                                BenchFixture::from_params(&function.params)
-                            }
-                            Expression::FunctionExpression(function) => {
-                                BenchFixture::from_params(&function.params)
-                            }
-                            Expression::Identifier(identifier) => {
-                                resolve_declared_function(identifier, ctx)
-                                    .and_then(|func| BenchFixture::from_params(func.params()))
-                            }
-                            _ => None,
-                        };
+                        visitor.bench_fixture =
+                            match expr.get_inner_expression_in(ctx.row_context()) {
+                                Expression::ArrowFunctionExpression(function) => {
+                                    BenchFixture::from_params(&function.params)
+                                }
+                                Expression::FunctionExpression(function) => {
+                                    BenchFixture::from_params(&function.params)
+                                }
+                                Expression::Identifier(identifier) => {
+                                    resolve_declared_function(identifier, ctx)
+                                        .and_then(|func| BenchFixture::from_params(func.params()))
+                                }
+                                _ => None,
+                            };
                     }
                     visitor.check_expression(expr);
                     if visitor.found_assertion {
@@ -336,11 +338,11 @@ impl BenchFixture {
     }
 
     fn matches(self, callee: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
-        let callee = callee.get_inner_expression();
+        let callee = callee.get_inner_expression_in(ctx.row_context());
         if let Some(member) = callee.as_member_expression()
-            && member.static_property_name() == Some("compare".into())
+            && member.static_property_name_in(ctx.row_context()) == Some("compare".into())
         {
-            return self.matches(member.object(), ctx);
+            return self.matches(member.object_in(ctx.row_context()), ctx);
         }
         let (identifier, symbol) = match self {
             Self::Direct(symbol) => {
@@ -349,10 +351,11 @@ impl BenchFixture {
             }
             Self::Context(symbol) => {
                 let Some(member) = callee.as_member_expression() else { return false };
-                if member.static_property_name() != Some("bench".into()) {
+                if member.static_property_name_in(ctx.row_context()) != Some("bench".into()) {
                     return false;
                 }
-                let Expression::Identifier(identifier) = member.object().get_inner_expression()
+                let Expression::Identifier(identifier) =
+                    member.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context())
                 else {
                     return false;
                 };

@@ -85,7 +85,7 @@ impl Rule for NoThenable {
         match node.kind() {
             AstKind::ObjectExpression(expr) => {
                 expr.properties.iter().for_each(|prop| {
-                    if let Some(key) = prop.key()
+                    if let Some(key) = prop.key_in(ctx.row_context())
                         && let Some(span) = contains_then(key, ctx)
                     {
                         ctx.diagnostic(object(span));
@@ -107,7 +107,7 @@ impl Rule for NoThenable {
                 let decl = &decl.declaration;
                 match decl {
                     Declaration::VariableDeclaration(decl) => {
-                        for decl in &decl.declarations {
+                        for decl in &ctx.row_context().read(decl).declarations {
                             check_binding_pattern(&decl.id, ctx);
                         }
                     }
@@ -147,11 +147,15 @@ impl Rule for NoThenable {
             // foo.then = ...
             AstKind::AssignmentExpression(AssignmentExpression { left, .. }) => match left {
                 AssignmentTarget::ComputedMemberExpression(expr) => {
-                    if let Some(span) = check_expression(&expr.expression, ctx) {
+                    if let Some(span) =
+                        check_expression(&ctx.row_context().read(expr).expression, ctx)
+                    {
                         ctx.diagnostic(class(span));
                     }
                 }
-                AssignmentTarget::StaticMemberExpression(expr) if expr.property.name == "then" => {
+                AssignmentTarget::StaticMemberExpression(expr)
+                    if ctx.row_context().read(expr).property.name == "then" =>
+                {
                     ctx.diagnostic(class(expr.span));
                 }
                 _ => {}
@@ -170,10 +174,15 @@ fn check_call_expression(expr: &CallExpression, ctx: &LintContext) {
             && !matches!(expr.arguments[0], Argument::SpreadElement(_))
             && match expr.callee.as_member_expression() {
                 Some(me) => {
-                    me.object().get_identifier_reference().is_some_and(|ident_ref| {
-                        ident_ref.name == "Reflect" || ident_ref.name == "Object"
-                    }) && me.static_property_name().is_some_and(|name| name == "defineProperty")
-                        && !me.optional()
+                    me.object_in(ctx.row_context())
+                        .get_identifier_reference_in(ctx.row_context())
+                        .is_some_and(|ident_ref| {
+                            ident_ref.name == "Reflect" || ident_ref.name == "Object"
+                        })
+                        && me
+                            .static_property_name_in(ctx.row_context())
+                            .is_some_and(|name| name == "defineProperty")
+                        && !me.optional_in(ctx.row_context())
                 }
                 _ => false,
             }
@@ -191,11 +200,13 @@ fn check_call_expression(expr: &CallExpression, ctx: &LintContext) {
             && matches!(expr.arguments[0], Argument::ArrayExpression(_))
             && match expr.callee.as_member_expression() {
                 Some(me) => {
-                    me.object()
-                        .get_identifier_reference()
+                    me.object_in(ctx.row_context())
+                        .get_identifier_reference_in(ctx.row_context())
                         .is_some_and(|ident_ref| ident_ref.name == "Object")
-                        && me.static_property_name().is_some_and(|name| name == "fromEntries")
-                        && !me.optional()
+                        && me
+                            .static_property_name_in(ctx.row_context())
+                            .is_some_and(|name| name == "fromEntries")
+                        && !me.optional_in(ctx.row_context())
                 }
                 _ => false,
             }
@@ -226,7 +237,7 @@ fn check_binding_pattern(pat: &BindingPattern, ctx: &LintContext) {
 fn check_expression(expr: &Expression, ctx: &LintContext<'_>) -> Option<oxc_span::Span> {
     match expr {
         Expression::StringLiteral(lit) => {
-            if lit.value == "then" {
+            if ctx.row_context().read(lit).value == "then" {
                 Some(lit.span)
             } else {
                 None
@@ -260,8 +271,12 @@ fn check_expression(expr: &Expression, ctx: &LintContext<'_>) -> Option<oxc_span
 
 fn contains_then(key: &PropertyKey, ctx: &LintContext) -> Option<Span> {
     match key {
-        PropertyKey::StaticIdentifier(ident) if ident.name == "then" => Some(ident.span),
-        PropertyKey::StaticStringLiteral(lit) if lit.value == "then" => Some(lit.span),
+        PropertyKey::StaticIdentifier(ident) if ctx.row_context().read(ident).name == "then" => {
+            Some(ident.span)
+        }
+        PropertyKey::StaticStringLiteral(lit) if ctx.row_context().read(lit).value == "then" => {
+            Some(lit.span)
+        }
         match_expression!(PropertyKey) => check_expression(key.to_expression(), ctx),
         _ => None,
     }

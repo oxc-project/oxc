@@ -74,7 +74,8 @@ impl Rule for BadMatchAllArg {
             && let Some((flags, regex_span)) = resolve_regex_flags(regexp_argument, ctx)
             && !flags.contains(RegExpFlags::G)
             && let Some(call_expr_callee) = call_expr.callee.as_member_expression()
-            && let Some((match_all_span, _)) = call_expr_callee.static_property_info()
+            && let Some((match_all_span, _)) =
+                call_expr_callee.static_property_info_in(ctx.row_context())
         {
             ctx.diagnostic(bad_match_all_arg_diagnostic(match_all_span, regex_span));
         }

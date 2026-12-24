@@ -79,7 +79,7 @@ impl Rule for NoHeadElement {
             let JSXElementName::Identifier(id) = &elem.name else {
                 return;
             };
-            if id.name != "head" {
+            if ctx.row_context().read(id).name != "head" {
                 return;
             }
             ctx.diagnostic(no_head_element_diagnostic(elem.span));

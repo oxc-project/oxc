@@ -56,7 +56,7 @@ impl Rule for ConsistentTemplateLiteralEscape {
         }
 
         for quasis in &template_literal.quasis {
-            let value = quasis.span.source_text(ctx.source_text());
+            let value = ctx.row_context().read(quasis).span.source_text(ctx.source_text());
             for (start, _) in value.match_indices("$\\{") {
                 let backslash_count =
                     value.as_bytes()[..start].iter().rev().take_while(|&&b| b == b'\\').count();

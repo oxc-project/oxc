@@ -160,7 +160,7 @@ impl RequireAwait {
                                 func.span.end,
                             );
                             let check_span = if matches!(key, PropertyKey::StaticIdentifier(_)) {
-                                key.span()
+                                key.span_in(ctx.row_context())
                             } else {
                                 func.span
                             };
@@ -240,7 +240,7 @@ fn arrow_needs_semicolon(
     arrow: &ArrowFunctionExpression,
     ctx: &LintContext,
 ) -> bool {
-    ctx.source_text()[arrow.params.span.start as usize..].starts_with('(')
+    ctx.source_text()[ctx.row_context().read(&arrow.params).span.start as usize..].starts_with('(')
         && could_be_asi_hazard(node, ctx)
 }
 

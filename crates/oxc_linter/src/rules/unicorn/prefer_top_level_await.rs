@@ -94,7 +94,7 @@ impl Rule for PreferTopLevelAwait {
         let grand_parent = ctx.nodes().parent_node(parent.id());
 
         if let AstKind::StaticMemberExpression(member_expr) = parent.kind()
-            && member_expr.object.span() == call_expr.span
+            && member_expr.object.span_in(ctx.row_context()) == call_expr.span
             && matches!(member_expr.property.name.as_str(), "then" | "catch" | "finally")
             && let AstKind::CallExpression(grand_call_expr) = grand_parent.kind()
             && grand_call_expr.callee.span() == member_expr.span()
@@ -141,7 +141,7 @@ impl Rule for PreferTopLevelAwait {
             return;
         }
 
-        if match call_expr.callee.get_inner_expression() {
+        if match call_expr.callee.get_inner_expression_in(ctx.row_context()) {
             Expression::FunctionExpression(func) if func.r#async && !func.generator => true,
             Expression::ArrowFunctionExpression(func) if func.r#async => true,
             _ => false,

@@ -304,7 +304,7 @@ fn detect_variable_component(
 
     // HOC: const Foo = memo(() => <div/>)
     if let Expression::CallExpression(call) = init
-        && is_hoc_component(call, ctx)
+        && is_hoc_component(ctx.row_context().read(call), ctx)
     {
         return Some(DetectedComponent { name, span: decl.span, is_stateless: true });
     }

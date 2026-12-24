@@ -96,14 +96,15 @@ impl Rule for NextScriptForGa {
             return;
         };
 
-        if jsx_opening_element_name.name.as_str() != "script" {
+        if ctx.row_context().read(jsx_opening_element_name).name.as_str() != "script" {
             return;
         }
 
         // Check if the Alternative async tag is being used to add GA.
         // https://developers.google.com/analytics/devguides/collection/analyticsjs#alternative_async_tag
         // https://developers.google.com/analytics/devguides/collection/gtagjs
-        if let Some(src_prop) = has_jsx_prop_ignore_case(jsx_opening_element, "src")
+        if let Some(src_prop) =
+            has_jsx_prop_ignore_case(jsx_opening_element, "src", ctx.row_context())
             && let Some(src_prop_value) = get_string_literal_prop_value(src_prop)
             && SUPPORTED_SRCS.iter().any(|s| src_prop_value.contains(s))
         {
@@ -115,7 +116,7 @@ impl Rule for NextScriptForGa {
         // https://developers.google.com/analytics/devguides/collection/analyticsjs#the_google_analytics_tag
         // https://developers.google.com/tag-manager/quickstart
         if let Some(ObjectPropertyKind::ObjectProperty(danger_value)) =
-            get_dangerously_set_inner_html_prop_value(jsx_opening_element)
+            get_dangerously_set_inner_html_prop_value(ctx.row_context(), jsx_opening_element)
         {
             let Expression::TemplateLiteral(template_literal) = &danger_value.value else {
                 return;
@@ -135,10 +136,11 @@ const SUPPORTED_HTML_CONTENT_URLS: [&str; 2] =
     ["www.google-analytics.com/analytics.js", "www.googletagmanager.com/gtm.js"];
 
 fn get_dangerously_set_inner_html_prop_value<'a>(
+    rows: oxc_allocator::RowContext<'_>,
     jsx_opening_element: &'a JSXOpeningElement<'a>,
 ) -> Option<&'a ObjectPropertyKind<'a>> {
     let Some(JSXAttributeItem::Attribute(dangerously_set_inner_html_prop)) =
-        has_jsx_prop_ignore_case(jsx_opening_element, "dangerouslysetinnerhtml")
+        has_jsx_prop_ignore_case(jsx_opening_element, "dangerouslysetinnerhtml", rows)
     else {
         return None;
     };

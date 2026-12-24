@@ -98,7 +98,9 @@ impl Rule for NoHexEscape {
                 ) =>
             {
                 lit.quasis.iter().for_each(|quasi| {
-                    if let Some(fixed) = check_escape(quasi.span.source_text(ctx.source_text())) {
+                    if let Some(fixed) = check_escape(
+                        ctx.row_context().read(quasi).span.source_text(ctx.source_text()),
+                    ) {
                         ctx.diagnostic_with_fix(no_hex_escape_diagnostic(quasi.span), |fixer| {
                             fixer.replace(quasi.span, fixed)
                         });

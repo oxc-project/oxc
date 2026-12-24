@@ -75,11 +75,11 @@ impl Rule for NoArrayReduce {
             return;
         };
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
-        let Some((span, _)) = member_expr.static_property_info() else {
+        let Some((span, _)) = member_expr.static_property_info_in(ctx.row_context()) else {
             return;
         };
 
@@ -100,7 +100,8 @@ impl Rule for NoArrayReduce {
             ctx.diagnostic(no_array_reduce_diagnostic(span));
         }
 
-        if let Some(member_expr_obj) = member_expr.object().as_member_expression()
+        if let Some(member_expr_obj) =
+            member_expr.object_in(ctx.row_context()).as_member_expression()
             && is_method_call_in(
                 ctx.row_context(),
                 call_expr,
@@ -109,7 +110,7 @@ impl Rule for NoArrayReduce {
                 None,
                 None,
             )
-            && !member_expr.optional()
+            && !member_expr.optional_in(ctx.row_context())
             && !member_expr.is_computed()
             && !call_expr.optional
             && !member_expr_obj.is_computed()

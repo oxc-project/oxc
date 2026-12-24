@@ -287,7 +287,7 @@ fn is_argument_of_global_method_call(
         .arguments
         .get(index)
         .and_then(Argument::as_expression)
-        .is_none_or(|arg| arg.without_parentheses().span() != span)
+        .is_none_or(|arg| arg.without_parentheses().span_in(ctx.row_context()) != span)
     {
         return false;
     }
@@ -298,14 +298,16 @@ fn is_argument_of_global_method_call(
     let Some(member) = member else {
         return false;
     };
-    let Expression::Identifier(object) = member.object().without_parentheses() else {
+    let Expression::Identifier(object) = member.object_in(ctx.row_context()).without_parentheses()
+    else {
         return false;
     };
-    let Some(property) = member.static_property_name() else {
+    let Some(property) = member.static_property_name_in(ctx.row_context()) else {
         return false;
     };
-    methods.iter().any(|&(object_name, method)| object.name == object_name && property == method)
-        && ctx.is_reference_to_global_variable(object)
+    methods.iter().any(|&(object_name, method)| {
+        ctx.row_context().read(object).name == object_name && property == method
+    }) && ctx.is_reference_to_global_variable(object)
 }
 
 #[test]

@@ -58,7 +58,9 @@ impl Rule for NoAmd {
             // must be in top level
             && node.scope_id() == ctx.scoping().root_scope_id()
         {
-            if identifier.name != "define" && identifier.name != "require" {
+            if ctx.row_context().read(identifier).name != "define"
+                && ctx.row_context().read(identifier).name != "require"
+            {
                 return;
             }
 

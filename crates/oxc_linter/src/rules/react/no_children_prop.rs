@@ -64,7 +64,7 @@ impl Rule for NoChildrenProp {
                 let JSXAttributeName::Identifier(attr_ident) = &attr.name else {
                     return;
                 };
-                if attr_ident.name == "children" {
+                if ctx.row_context().read(attr_ident).name == "children" {
                     ctx.diagnostic(no_children_prop_diagnostic(attr_ident.span));
                 }
             }
@@ -77,7 +77,7 @@ impl Rule for NoChildrenProp {
                     && let Some(prop) = obj_expr.find_property("children")
                 {
                     ctx.diagnostic(no_children_prop_diagnostic(
-                        prop.key().map_or_else(|| prop.span(), GetSpan::span),
+                        prop.key_in(ctx.row_context()).map_or_else(|| prop.span(), GetSpan::span),
                     ));
                 }
             }

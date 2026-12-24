@@ -91,7 +91,9 @@ impl Rule for RequirePropTypes {
 
 impl RequirePropTypes {
     fn run_on_setup<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
-        let Some(ident) = call_expr.callee.get_identifier_reference() else { return };
+        let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context()) else {
+            return;
+        };
 
         if call_expr.type_arguments.is_some() {
             return;
@@ -178,7 +180,7 @@ impl RequirePropTypes {
             return;
         };
 
-        match props_prop.value.get_inner_expression() {
+        match props_prop.value.get_inner_expression_in(ctx.row_context()) {
             // foo: {
             Expression::ObjectExpression(o) => Self::check_props(o, ctx),
             // foo: [
@@ -222,7 +224,7 @@ impl RequirePropTypes {
         for prop in &obj.properties {
             let (key, is_invalid) = match prop {
                 ObjectPropertyKind::ObjectProperty(p) => {
-                    let is_invalid = match p.value.get_inner_expression() {
+                    let is_invalid = match p.value.get_inner_expression_in(ctx.row_context()) {
                         Expression::ObjectExpression(o) => !prop_value_has_type(o),
                         Expression::ArrayExpression(a) => a.elements.is_empty(),
                         Expression::FunctionExpression(_) => true,
@@ -233,7 +235,7 @@ impl RequirePropTypes {
                 ObjectPropertyKind::MethodProperty(p) => (&p.key, true),
                 ObjectPropertyKind::SpreadProperty(_) => continue,
             };
-            let Some(name) = key.static_name() else {
+            let Some(name) = key.static_name_in(ctx.row_context()) else {
                 ctx.diagnostic(require_type_diagnostic(key.span(), "Unknown prop"));
                 continue;
             };

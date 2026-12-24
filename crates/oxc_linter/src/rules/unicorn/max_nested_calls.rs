@@ -94,7 +94,10 @@ impl Rule for MaxNestedCalls {
                 | AstKind::JSXElement(_)
                 | AstKind::JSXFragment(_) => break,
                 AstKind::CallExpression(call)
-                    if call.arguments.iter().any(|argument| argument.span() == child_span) =>
+                    if call
+                        .arguments
+                        .iter()
+                        .any(|argument| argument.span_in(ctx.row_context()) == child_span) =>
                 {
                     depth += 1;
                 }
@@ -102,13 +105,13 @@ impl Rule for MaxNestedCalls {
                     if new_expression
                         .arguments
                         .iter()
-                        .any(|argument| argument.span() == child_span) =>
+                        .any(|argument| argument.span_in(ctx.row_context()) == child_span) =>
                 {
                     depth += 1;
                 }
                 _ => {}
             }
-            child_span = ancestor.span();
+            child_span = ancestor.span_in(ctx.row_context());
         }
 
         if depth > self.max {

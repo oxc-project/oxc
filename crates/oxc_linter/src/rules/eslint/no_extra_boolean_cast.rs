@@ -263,7 +263,7 @@ fn is_inside_test_condition(node: &AstNode, ctx: &LintContext) -> bool {
         | AstKind::WhileStatement(WhileStatement { test, .. })
         | AstKind::ConditionalExpression(ConditionalExpression { test, .. })
         | AstKind::ForStatement(ForStatement { test: Some(test), .. }) => {
-            test.get_inner_expression().node_id() == node.id()
+            test.get_inner_expression_in(ctx.row_context()).node_id() == node.id()
         }
         _ => false,
     })

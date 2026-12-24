@@ -165,7 +165,9 @@ fn check_parents<'a>(
             }
 
             if let Some(member_expr) = call_expr.callee.as_member_expression()
-                && member_expr.static_property_name().is_some_and(|name| name == "catch")
+                && member_expr
+                    .static_property_name_in(ctx.row_context())
+                    .is_some_and(|name| name == "catch")
             {
                 return check_parents(parent_node, visited, InConditional(true), ctx);
             }

@@ -63,11 +63,12 @@ impl Rule for NoRenderReturnValue {
         let Some(member_expr) = call_expr.callee.as_member_expression() else {
             return;
         };
-        let Expression::Identifier(ident) = member_expr.object() else {
+        let Expression::Identifier(ident) = member_expr.object_in(ctx.row_context()) else {
             return;
         };
-        if ident.name == "ReactDOM"
-            && let Some((property_span, property_name)) = member_expr.static_property_info()
+        if ctx.row_context().read(ident).name == "ReactDOM"
+            && let Some((property_span, property_name)) =
+                member_expr.static_property_info_in(ctx.row_context())
             && property_name == "render"
         {
             let parent_node = ctx.nodes().parent_node(node.id());

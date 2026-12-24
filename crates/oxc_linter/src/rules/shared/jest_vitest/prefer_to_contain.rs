@@ -112,7 +112,7 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
 
         let negation = {
             let boolean_value = jest_expect_first_arg
-                .get_inner_expression()
+                .get_inner_expression_in(ctx.row_context())
                 .to_boolean(&WithoutGlobalReferenceInformation {})
                 .unwrap_or(false);
             let has_not =
@@ -128,7 +128,7 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
 
         formatter.print_expression(&expect_call_expr.callee);
         formatter.print_str("(");
-        formatter.print_expression(mem_expr.object());
+        formatter.print_expression(mem_expr.object_in(ctx.row_context()));
         formatter.print_str(format!("){negation}.toContain(").as_str());
         formatter.print_expression(argument.to_expression());
         formatter.print_str(")");

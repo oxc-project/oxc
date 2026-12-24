@@ -130,21 +130,21 @@ fn is_key_property(property: &ObjectPropertyKind<'_>) -> bool {
 /// identifiers resolving to a named `createElement`/`cloneElement` import
 /// from "react", like eslint-plugin-react's `isCreateCloneElement`.
 fn is_create_or_clone_element_call(call_expr: &CallExpression, ctx: &LintContext<'_>) -> bool {
-    match call_expr.callee.get_inner_expression() {
+    match call_expr.callee.get_inner_expression_in(ctx.row_context()) {
         Expression::StaticMemberExpression(member) => {
-            member.object.is_specific_id("React")
+            ctx.row_context().read(member).object.is_specific_id_in("React", ctx.row_context())
                 && matches!(member.property.name.as_ref(), "createElement" | "cloneElement")
         }
         Expression::Identifier(ident) => {
-            is_import_symbol(ident, "react", "createElement", ctx)
-                || is_import_symbol(ident, "react", "cloneElement", ctx)
+            is_import_symbol(ctx.row_context().read(ident), "react", "createElement", ctx)
+                || is_import_symbol(ctx.row_context().read(ident), "react", "cloneElement", ctx)
         }
         _ => false,
     }
 }
 
 fn is_index_reference(ctx: &LintContext, symbol_id: SymbolId, expr: &Expression) -> bool {
-    if let Expression::Identifier(ident) = expr.get_inner_expression()
+    if let Expression::Identifier(ident) = expr.get_inner_expression_in(ctx.row_context())
         && ctx.scoping().get_reference(ident.reference_id()).symbol_id() == Some(symbol_id)
     {
         return true;

@@ -88,7 +88,8 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
         return;
     }
 
-    let Some((property_span, property_name)) = mem_expr.static_property_info() else {
+    let Some((property_span, property_name)) = mem_expr.static_property_info_in(ctx.row_context())
+    else {
         return;
     };
     let Some(property_name) = property_name.as_str() else { return };

@@ -143,10 +143,10 @@ impl Rule for HandleCallbackErr {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::Function(func) => {
-                self.check_for_error(&func.params, ctx);
+                self.check_for_error(ctx.row_context().read(&func.params), ctx);
             }
             AstKind::ArrowFunctionExpression(arrow_func) => {
-                self.check_for_error(&arrow_func.params, ctx);
+                self.check_for_error(ctx.row_context().read(&arrow_func.params), ctx);
             }
             _ => {}
         }

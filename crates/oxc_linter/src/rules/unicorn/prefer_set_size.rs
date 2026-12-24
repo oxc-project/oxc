@@ -90,7 +90,7 @@ impl Rule for PreferSetSize {
             return;
         };
 
-        if !is_set(maybe_set.get_inner_expression(), ctx) {
+        if !is_set(maybe_set.get_inner_expression_in(ctx.row_context()), ctx) {
             return;
         }
 

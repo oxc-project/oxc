@@ -217,7 +217,7 @@ impl Rule for ArrayCallbackReturn {
                             Some(body.as_ref()),
                             None,
                             function.r#async || function.generator,
-                            function.r#async && body.statements.is_empty(),
+                            function.r#async && ctx.row_context().read(body).statements.is_empty(),
                         )
                     } else {
                         return;
@@ -378,7 +378,7 @@ pub fn get_array_method_info<'a>(
             }
 
             AstKind::CallExpression(call) => {
-                let callee = call.callee.get_inner_expression();
+                let callee = call.callee.get_inner_expression_in(ctx.row_context());
                 let callee = if let Some(member) = callee.as_member_expression() {
                     member
                 } else if let Expression::ChainExpression(chain) = callee {
@@ -388,7 +388,7 @@ pub fn get_array_method_info<'a>(
                 };
 
                 // Array.from
-                if callee.is_specific_member_access("Array", "from")
+                if callee.is_specific_member_access_in("Array", "from", ctx.row_context())
                     && call.arguments.len() >= 2
                     && let Some(call_arg) = call.arguments[1].as_expression()
                     && call_arg.span() == current_node.kind().span()
@@ -397,7 +397,7 @@ pub fn get_array_method_info<'a>(
                 }
 
                 // Array.fromAsync
-                if callee.is_specific_member_access("Array", "fromAsync")
+                if callee.is_specific_member_access_in("Array", "fromAsync", ctx.row_context())
                     && call.arguments.len() >= 2
                     && let Some(call_arg) = call.arguments[1].as_expression()
                     && call_arg.span() == current_node.kind().span()
@@ -406,16 +406,17 @@ pub fn get_array_method_info<'a>(
                 }
 
                 // "methods",
-                let (array_method_span, array_method) = callee.static_property_info()?;
+                let (array_method_span, array_method) =
+                    callee.static_property_info_in(ctx.row_context())?;
                 let array_method = array_method.as_str()?;
 
                 // The callback is the first argument; any further arguments (an initial
                 // value for `reduce`/`reduceRight`, or a `thisArg`) don't change that.
                 if TARGET_METHODS.contains(&array_method)
                     && let Some(call_arg) = call.arguments.first()
-                    && call_arg
-                        .as_expression()
-                        .is_some_and(|arg| arg.span() == current_node.kind().span())
+                    && call_arg.as_expression().is_some_and(|arg| {
+                        arg.span_in(ctx.row_context()) == current_node.kind().span()
+                    })
                 {
                     return Some((array_method_span, array_method));
                 }

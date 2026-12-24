@@ -264,10 +264,9 @@ fn is_from_separate_execution_context(
             }
             AstKind::PropertyDefinition(property) => {
                 !property.r#static
-                    && property
-                        .value
-                        .as_ref()
-                        .is_some_and(|value| value.span().contains_inclusive(reference_span))
+                    && property.value.as_ref().is_some_and(|value| {
+                        value.span_in(ctx.row_context()).contains_inclusive(reference_span)
+                    })
             }
             AstKind::AccessorProperty(property) => {
                 !property.r#static
@@ -461,7 +460,10 @@ where
             AstKind::ForOfStatement(for_of) => {
                 if let Some(declaration_span) =
                     for_statement_left_declaration_span(&for_of.left, &mut find_declaration_span)
-                    && for_of.right.span().contains_inclusive(Span::empty(reference_location))
+                    && for_of
+                        .right
+                        .span_in(ctx.row_context())
+                        .contains_inclusive(Span::empty(reference_location))
                 {
                     return Some(declaration_span);
                 }
@@ -499,7 +501,7 @@ fn is_in_initializer(
         return !class.body.body.iter().any(|element| match element {
             ClassElement::StaticBlock(block) => block.span.contains_inclusive(reference_span),
             ClassElement::PropertyDefinition(property) => {
-                property.r#static
+                ctx.row_context().read(property).r#static
                     && property
                         .value
                         .as_ref()
@@ -520,14 +522,17 @@ fn is_in_initializer(
         && declarator
             .init
             .as_ref()
-            .is_some_and(|init| init.span().contains_inclusive(reference_span))
+            .is_some_and(|init| init.span_in(ctx.row_context()).contains_inclusive(reference_span))
     {
         return true;
     }
 
     let declaration_span = ctx.scoping().symbol_span(symbol_id);
     initializer_reference_declaration_span(reference_node, ctx, |pattern| {
-        pattern.span().contains_inclusive(declaration_span).then_some(declaration_span)
+        pattern
+            .span_in(ctx.row_context())
+            .contains_inclusive(declaration_span)
+            .then_some(declaration_span)
     })
     .is_some()
 }

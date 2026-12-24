@@ -79,9 +79,11 @@ impl Rule for PreferDomNodeRemove {
             )
         {
             // Check if the callee object (the thing `.removeChild()` is called on) is a non-DOM type
-            if let Some(member_expr) = call_expr.callee.get_member_expr()
+            if let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context())
                 && (member_expr.is_computed()
-                    || is_non_dom_node(member_expr.object().without_parentheses()))
+                    || is_non_dom_node(
+                        member_expr.object_in(ctx.row_context()).without_parentheses(),
+                    ))
             {
                 return;
             }

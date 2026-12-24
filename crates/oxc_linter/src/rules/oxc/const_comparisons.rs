@@ -169,14 +169,14 @@ impl ConstComparisons {
         }
 
         let Some((right_cmp_op, right_expr, right_const_expr, _)) =
-            comparison_to_const(logical_expr.right.get_inner_expression())
+            comparison_to_const(logical_expr.right.get_inner_expression_in(ctx.row_context()))
         else {
             return;
         };
 
-        for (left_cmp_op, left_expr, left_const_expr, left_span) in
-            all_and_comparison_to_const(logical_expr.left.get_inner_expression())
-        {
+        for (left_cmp_op, left_expr, left_const_expr, left_span) in all_and_comparison_to_const(
+            logical_expr.left.get_inner_expression_in(ctx.row_context()),
+        ) {
             let Some(ordering) = left_const_expr.value.partial_cmp(&right_const_expr.value) else {
                 return;
             };
@@ -224,7 +224,7 @@ impl ConstComparisons {
 
                 ctx.diagnostic(impossible(
                     left_span,
-                    logical_expr.right.get_inner_expression().span(),
+                    logical_expr.right.get_inner_expression_in(ctx.row_context()).span(),
                     &format!(
                         "`{} {} {}` ",
                         expr_str,
@@ -259,8 +259,8 @@ impl ConstComparisons {
         }
 
         if is_same_expression(
-            logical_expr.left.get_inner_expression(),
-            logical_expr.right.get_inner_expression(),
+            logical_expr.left.get_inner_expression_in(ctx.row_context()),
+            logical_expr.right.get_inner_expression_in(ctx.row_context()),
             ctx,
         ) {
             ctx.diagnostic(identical_expressions_logical_operator(
@@ -271,8 +271,8 @@ impl ConstComparisons {
         }
 
         if let Some(relation) = equality_relation(
-            logical_expr.left.get_inner_expression(),
-            logical_expr.right.get_inner_expression(),
+            logical_expr.left.get_inner_expression_in(ctx.row_context()),
+            logical_expr.right.get_inner_expression_in(ctx.row_context()),
             ctx,
         ) {
             match relation {
@@ -294,12 +294,18 @@ impl ConstComparisons {
         }
 
         // if either are `!foo`, check whether it looks like `foo && !foo` or `foo || !foo`
-        match (logical_expr.left.get_inner_expression(), logical_expr.right.get_inner_expression())
-        {
+        match (
+            logical_expr.left.get_inner_expression_in(ctx.row_context()),
+            logical_expr.right.get_inner_expression_in(ctx.row_context()),
+        ) {
             (Expression::UnaryExpression(negated_expr), other_expr)
             | (other_expr, Expression::UnaryExpression(negated_expr))
-                if negated_expr.operator == UnaryOperator::LogicalNot
-                    && is_same_expression(&negated_expr.argument, other_expr, ctx) =>
+                if ctx.row_context().read(negated_expr).operator == UnaryOperator::LogicalNot
+                    && is_same_expression(
+                        &ctx.row_context().read(negated_expr).argument,
+                        other_expr,
+                        ctx,
+                    ) =>
             {
                 ctx.diagnostic(complementary_expressions_logical_operator(
                     matches!(logical_expr.operator, LogicalOperator::Or),
@@ -318,8 +324,8 @@ impl ConstComparisons {
     ) {
         if let Ok(operator) = CmpOp::try_from(bin_expr.operator)
             && is_same_expression(
-                bin_expr.left.get_inner_expression(),
-                bin_expr.right.get_inner_expression(),
+                bin_expr.left.get_inner_expression_in(ctx.row_context()),
+                bin_expr.right.get_inner_expression_in(ctx.row_context()),
                 ctx,
             )
         {
@@ -357,7 +363,7 @@ impl ConstComparisons {
             return None;
         }
 
-        if logical_expr.right.get_inner_expression().span() != bin_expr.span {
+        if logical_expr.right.get_inner_expression_in(ctx.row_context()).span() != bin_expr.span {
             return None;
         }
 
@@ -403,25 +409,25 @@ fn equality_relation(
 ) -> Option<EqualityRelation> {
     if let Expression::BinaryExpression(left_bin_expr) = left
         && let Expression::BinaryExpression(right_bin_expr) = right
-        && left_bin_expr.operator.is_equality()
-        && right_bin_expr.operator.is_equality()
+        && ctx.row_context().read(left_bin_expr).operator.is_equality()
+        && ctx.row_context().read(right_bin_expr).operator.is_equality()
     {
         let same_order = is_same_expression(
-            left_bin_expr.left.get_inner_expression(),
-            right_bin_expr.left.get_inner_expression(),
+            ctx.row_context().read(left_bin_expr).left.get_inner_expression_in(ctx.row_context()),
+            ctx.row_context().read(right_bin_expr).left.get_inner_expression_in(ctx.row_context()),
             ctx,
         ) && is_same_expression(
-            left_bin_expr.right.get_inner_expression(),
-            right_bin_expr.right.get_inner_expression(),
+            ctx.row_context().read(left_bin_expr).right.get_inner_expression_in(ctx.row_context()),
+            ctx.row_context().read(right_bin_expr).right.get_inner_expression_in(ctx.row_context()),
             ctx,
         );
         let swapped_order = is_same_expression(
-            left_bin_expr.left.get_inner_expression(),
-            right_bin_expr.right.get_inner_expression(),
+            ctx.row_context().read(left_bin_expr).left.get_inner_expression_in(ctx.row_context()),
+            ctx.row_context().read(right_bin_expr).right.get_inner_expression_in(ctx.row_context()),
             ctx,
         ) && is_same_expression(
-            left_bin_expr.right.get_inner_expression(),
-            right_bin_expr.left.get_inner_expression(),
+            left_bin_expr.right.get_inner_expression_in(ctx.row_context()),
+            right_bin_expr.left.get_inner_expression_in(ctx.row_context()),
             ctx,
         );
 

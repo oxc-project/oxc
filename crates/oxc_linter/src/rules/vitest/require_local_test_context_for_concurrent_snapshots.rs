@@ -121,7 +121,8 @@ impl RequireLocalTestContextForConcurrentSnapshots {
 
             let Some(member_expr) = call_expr.callee.as_member_expression() else { return };
 
-            let Some(property_name) = member_expr.static_property_name().and_then(JSStr::as_str)
+            let Some(property_name) =
+                member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
             else {
                 return;
             };

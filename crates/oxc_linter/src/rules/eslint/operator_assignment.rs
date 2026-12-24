@@ -126,12 +126,12 @@ fn verify(expr: &AssignmentExpression, mode: &AlwaysNever, ctx: &LintContext) {
     let Expression::BinaryExpression(binary_expr) = &expr.right.without_parentheses() else {
         return;
     };
-    let binary_operator = binary_expr.operator;
+    let binary_operator = ctx.row_context().read(binary_expr).operator;
     let is_commutative_operator = is_commutative_operator_with_shorthand(binary_operator);
     let is_non_commutative_operator = is_non_commutative_operator_with_shorthand(binary_operator);
     if is_commutative_operator || is_non_commutative_operator {
         let replace_operator = format!("{}=", binary_operator.as_str());
-        if check_is_same_reference(left, &binary_expr.left, ctx) {
+        if check_is_same_reference(left, &ctx.row_context().read(binary_expr).left, ctx) {
             ctx.diagnostic_with_fix(
                 operator_assignment_diagnostic(mode, expr.span, &replace_operator, true),
                 |fixer| {
@@ -164,7 +164,8 @@ fn verify(expr: &AssignmentExpression, mode: &AlwaysNever, ctx: &LintContext) {
                     fixer.replace(expr.span, format!("{left_text}{replace_operator}{right_text}"))
                 },
             );
-        } else if check_is_same_reference(left, &binary_expr.right, ctx) && is_commutative_operator
+        } else if check_is_same_reference(left, &ctx.row_context().read(binary_expr).right, ctx)
+            && is_commutative_operator
         {
             ctx.diagnostic(operator_assignment_diagnostic(
                 mode,
@@ -299,7 +300,8 @@ fn check_is_same_reference(left: &AssignmentTarget, right: &Expression, ctx: &Li
     let Some(left_member_expr) = simple_assignment_target.as_member_expression() else {
         return false;
     };
-    let Some(right_member_expr) = right.without_parentheses().get_member_expr() else {
+    let Some(right_member_expr) = right.without_parentheses().get_member_expr_in(ctx.row_context())
+    else {
         return false;
     };
     // x.y vs x['y']

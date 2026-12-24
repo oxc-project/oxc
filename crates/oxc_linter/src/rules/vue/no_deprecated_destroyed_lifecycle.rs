@@ -88,7 +88,7 @@ impl Rule for NoDeprecatedDestroyedLifecycle {
 
 /// Check if this is a `defineComponent({ ... })` call and check its properties
 fn check_define_component<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
-    let Some(ident) = call_expr.callee.get_identifier_reference() else {
+    let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context()) else {
         return;
     };
 
@@ -111,8 +111,10 @@ fn check_define_component<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<
 fn check_object_properties<'a>(obj_expr: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
     let mut existing_keys = FxHashSet::default();
     for prop in &obj_expr.properties {
-        if let Some(name) =
-            prop.key().and_then(PropertyKey::static_name).and_then(StaticPropertyName::into_cow_str)
+        if let Some(name) = prop
+            .key_in(ctx.row_context())
+            .and_then(PropertyKey::static_name)
+            .and_then(StaticPropertyName::into_cow_str)
         {
             existing_keys.insert(name.into_owned());
         }

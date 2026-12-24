@@ -73,7 +73,7 @@ impl Rule for PreferEventTarget {
             _ => return,
         };
 
-        if ident.name.as_str() != "EventEmitter" {
+        if ctx.row_context().read(ident).name.as_str() != "EventEmitter" {
             return;
         }
 

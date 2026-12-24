@@ -67,11 +67,13 @@ impl Rule for NoUselessCatch {
             return;
         };
         let Some(BindingPattern::BindingIdentifier(binding_ident)) =
-            catch_clause.param.as_ref().map(|param| &param.pattern)
+            ctx.row_context().read(catch_clause).param.as_ref().map(|param| &param.pattern)
         else {
             return;
         };
-        let Some(Statement::ThrowStatement(throw_stmt)) = catch_clause.body.body.first() else {
+        let Some(Statement::ThrowStatement(throw_stmt)) =
+            ctx.row_context().read(&catch_clause.body).body.first()
+        else {
             return;
         };
         let Expression::Identifier(throw_ident) = &throw_stmt.argument else {

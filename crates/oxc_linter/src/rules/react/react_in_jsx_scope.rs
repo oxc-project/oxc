@@ -63,7 +63,7 @@ declare_oxc_lint!(
 impl Rule for ReactInJsxScope {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let node_span = match node.kind() {
-            AstKind::JSXOpeningElement(v) => v.name.span(),
+            AstKind::JSXOpeningElement(v) => v.name.span_in(ctx.row_context()),
             AstKind::JSXFragment(v) => v.opening_fragment.span,
             _ => return,
         };

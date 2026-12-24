@@ -60,7 +60,7 @@ impl Rule for RequireArrayJoinSeparator {
             return;
         };
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
 
@@ -89,7 +89,8 @@ impl Rule for RequireArrayJoinSeparator {
         }
 
         // `[].join.call(foo)` and `Array.prototype.join.call(foo)`
-        if let Some(member_expr_obj) = member_expr.object().as_member_expression()
+        if let Some(member_expr_obj) =
+            member_expr.object_in(ctx.row_context()).as_member_expression()
             && is_method_call_in(
                 ctx.row_context(),
                 call_expr,
@@ -98,7 +99,7 @@ impl Rule for RequireArrayJoinSeparator {
                 Some(1),
                 Some(1),
             )
-            && !member_expr.optional()
+            && !member_expr.optional_in(ctx.row_context())
             && !call_expr.optional
             && !call_expr.arguments.iter().any(Argument::is_spread)
             && is_array_prototype_property(member_expr_obj, "join")

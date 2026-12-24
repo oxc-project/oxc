@@ -55,24 +55,24 @@ impl Rule for NoFindDomNode {
             return;
         };
 
-        if let Some(ident) = call_expr.callee.get_identifier_reference() {
+        if let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context()) {
             if ident.name == "findDOMNode" {
                 ctx.diagnostic(no_find_dom_node_diagnostic(ident.span));
             }
             return;
         }
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
-        let member = member_expr.object();
-        if !member.is_specific_id("React")
-            && !member.is_specific_id("ReactDOM")
-            && !member.is_specific_id("ReactDom")
+        let member = member_expr.object_in(ctx.row_context());
+        if !member.is_specific_id_in("React", ctx.row_context())
+            && !member.is_specific_id_in("ReactDOM", ctx.row_context())
+            && !member.is_specific_id_in("ReactDom", ctx.row_context())
         {
             return;
         }
-        let Some((span, name)) = member_expr.static_property_info() else {
+        let Some((span, name)) = member_expr.static_property_info_in(ctx.row_context()) else {
             return;
         };
         if name != "findDOMNode" {

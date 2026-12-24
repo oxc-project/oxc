@@ -286,7 +286,8 @@ impl ArrowBodyStyle {
                     }
 
                     // Cannot fix if return has no argument (undefined return)
-                    let Some(return_arg) = &return_statement.argument else {
+                    let Some(return_arg) = &ctx.row_context().read(return_statement).argument
+                    else {
                         // TODO: implement a fix for undefined return
                         ctx.diagnostic(unexpected_block_diagnostic(body.span));
                         return;
@@ -295,7 +296,7 @@ impl ArrowBodyStyle {
                     ctx.diagnostic_with_fix(unexpected_block_diagnostic(body.span), |fixer| {
                         Self::fix_block_to_concise(
                             arrow_func_expr,
-                            return_statement,
+                            ctx.row_context().read(return_statement),
                             return_arg,
                             node,
                             fixer,
@@ -366,20 +367,21 @@ impl ArrowBodyStyle {
         fixer: RuleFixer<'_, 'a>,
         ctx: &LintContext<'a>,
     ) -> RuleFix {
-        if next_token(arrow_func_expr.body.span().end, ctx)
+        if next_token(arrow_func_expr.body.span_in(ctx.row_context()).end, ctx)
             .is_some_and(|(_, c)| matches!(c, '(' | '[' | '/' | '`' | '+' | '-'))
         {
             return fixer.noop();
         }
 
-        let inner_expr = return_arg.get_inner_expression();
+        let inner_expr = return_arg.get_inner_expression_in(ctx.row_context());
         let is_already_parenthesized = matches!(return_arg, Expression::ParenthesizedExpression(_));
 
         // Bare object literal or expression starting with object needs parentheses
         // Sequence expressions need parentheses: `{ return a, b }` → `(a, b)`
         // Check if we need to wrap in parentheses for `in` operator in for-loop init
         let needs_parens = !is_already_parenthesized
-            && (ctx.source_text().as_bytes()[inner_expr.span().start as usize] == b'{'
+            && (ctx.source_text().as_bytes()[inner_expr.span_in(ctx.row_context()).start as usize]
+                == b'{'
                 || matches!(inner_expr, Expression::SequenceExpression(_))
                 || Self::needs_parens_for_concise_body(return_arg, node, ctx));
 
@@ -401,11 +403,11 @@ impl ArrowBodyStyle {
             fix.push(fixer.delete_range(Span::sized(return_statement.span.end - 1, 1)));
         }
         fix.push(fixer.replace(
-            Span::sized(arrow_func_expr.body.span().start, 1),
+            Span::sized(arrow_func_expr.body.span_in(ctx.row_context()).start, 1),
             if needs_parens { "(" } else { "" },
         ));
         fix.push(fixer.replace(
-            Span::sized(arrow_func_expr.body.span().end - 1, 1),
+            Span::sized(arrow_func_expr.body.span_in(ctx.row_context()).end - 1, 1),
             if needs_parens { ")" } else { "" },
         ));
 

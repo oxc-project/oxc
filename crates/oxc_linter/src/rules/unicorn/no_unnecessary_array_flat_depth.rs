@@ -62,7 +62,7 @@ impl Rule for NoUnnecessaryArrayFlatDepth {
         }
 
         let Some(arg) = call_expr.arguments[0].as_expression() else { return };
-        let arg = arg.get_inner_expression();
+        let arg = arg.get_inner_expression_in(ctx.row_context());
         if arg.is_number_value(1.0) {
             let diagnostic_span = call_expr
                 .callee

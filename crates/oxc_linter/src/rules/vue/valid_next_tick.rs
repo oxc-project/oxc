@@ -182,8 +182,9 @@ fn is_awaited_promise(call_node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
         AstKind::ArrayExpression(_) => {
             let grandparent = ctx.nodes().parent_node(parent.id());
             if let AstKind::CallExpression(c) = grandparent.kind()
-                && let Some(member) = c.callee.get_member_expr()
-                && let Expression::Identifier(obj) = member.object().get_inner_expression()
+                && let Some(member) = c.callee.get_member_expr_in(ctx.row_context())
+                && let Expression::Identifier(obj) =
+                    member.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context())
                 && obj.name == "Promise"
             {
                 return true;

@@ -252,7 +252,7 @@ fn process_declaration<'a>(
     let mut non_global_imports: Vec<String> = vec![];
 
     for property in &obj.properties {
-        let Some(property_name) = property.key.static_name() else {
+        let Some(property_name) = property.key.static_name_in(ctx.row_context()) else {
             continue;
         };
 

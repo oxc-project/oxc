@@ -175,7 +175,7 @@ impl Rule for NoUselessUndefined {
             AstKind::ConditionalExpression(conditional) => {
                 let is_undefined = |expression: &Expression| {
                     matches!(expression.without_parentheses(), Expression::Identifier(ident)
-                        if ident.is_undefined() && ctx.is_reference_to_global_variable(ident))
+                        if ident.is_undefined() && ctx.is_reference_to_global_variable(ctx.row_context().read(ident)))
                 };
                 let consequent_undefined = is_undefined(&conditional.consequent);
                 if consequent_undefined == is_undefined(&conditional.alternate) {
@@ -186,7 +186,8 @@ impl Rule for NoUselessUndefined {
                 } else {
                     (&conditional.alternate, &conditional.consequent)
                 };
-                let Expression::ComputedMemberExpression(access) = branch.get_inner_expression()
+                let Expression::ComputedMemberExpression(access) =
+                    branch.get_inner_expression_in(ctx.row_context())
                 else {
                     return;
                 };
@@ -513,8 +514,8 @@ fn is_same_indexed_access_reference(
     right: &Expression,
     ctx: &LintContext,
 ) -> bool {
-    let left = left.get_inner_expression();
-    let right = right.get_inner_expression();
+    let left = left.get_inner_expression_in(ctx.row_context());
+    let right = right.get_inner_expression_in(ctx.row_context());
     match (left, right) {
         (Expression::NumericLiteral(left), Expression::NumericLiteral(right)) => {
             return left.value == right.value;
@@ -539,27 +540,27 @@ fn indexed_access_test_validity(
     access: &ComputedMemberExpression,
     ctx: &LintContext,
 ) -> Option<bool> {
-    let Expression::BinaryExpression(test) = test.get_inner_expression() else {
+    let Expression::BinaryExpression(test) = test.get_inner_expression_in(ctx.row_context()) else {
         return None;
     };
     let mut operator = test.operator;
     if !operator.is_compare() {
         return None;
     }
-    let index = access.expression.get_inner_expression();
+    let index = access.expression.get_inner_expression_in(ctx.row_context());
     let (index, offset) = match index {
         Expression::BinaryExpression(binary) if binary.operator == BinaryOperator::Subtraction => {
             match static_number(&binary.right) {
                 Some(offset) if is_safe_integer(offset) && offset > 0.0 => {
-                    (binary.left.get_inner_expression(), offset)
+                    (binary.left.get_inner_expression_in(ctx.row_context()), offset)
                 }
                 _ => (index, 0.0),
             }
         }
         _ => (index, 0.0),
     };
-    let left = test.left.get_inner_expression();
-    let right = test.right.get_inner_expression();
+    let left = test.left.get_inner_expression_in(ctx.row_context());
+    let right = test.right.get_inner_expression_in(ctx.row_context());
     let boundary = if is_same_indexed_access_reference(left, index, ctx) {
         right
     } else if is_same_indexed_access_reference(right, index, ctx) {
@@ -591,7 +592,7 @@ fn indexed_access_test_validity(
             if binary.operator == BinaryOperator::Subtraction
                 && static_number(&binary.right) == Some(1.0) =>
         {
-            (binary.left.get_inner_expression(), true)
+            (binary.left.get_inner_expression_in(ctx.row_context()), true)
         }
         _ => (boundary, false),
     };
@@ -601,8 +602,8 @@ fn indexed_access_test_validity(
     if length.optional
         || length.property.name != "length"
         || !is_same_indexed_access_reference(
-            length.object.get_inner_expression(),
-            access.object.get_inner_expression(),
+            length.object.get_inner_expression_in(ctx.row_context()),
+            access.object.get_inner_expression_in(ctx.row_context()),
             ctx,
         )
     {

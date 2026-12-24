@@ -72,11 +72,12 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
 
     match &assign_expr.right {
         Expression::CallExpression(call_expr) => {
-            check_and_fix(assign_expr, call_expr, left_assign, node, ctx);
+            check_and_fix(assign_expr, ctx.row_context().read(call_expr), left_assign, node, ctx);
         }
         _ => {
             if let Some(mem_expr) = assign_expr.right.as_member_expression() {
-                let Expression::CallExpression(call_expr) = mem_expr.object() else {
+                let Expression::CallExpression(call_expr) = mem_expr.object_in(ctx.row_context())
+                else {
                     return;
                 };
                 check_and_fix(assign_expr, call_expr, left_assign, node, ctx);

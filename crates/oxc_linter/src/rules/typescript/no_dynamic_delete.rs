@@ -57,7 +57,7 @@ impl Rule for NoDynamicDelete {
         }
 
         let Expression::ComputedMemberExpression(computed_expr) = &expr.argument else { return };
-        let inner_expression = computed_expr.expression.get_inner_expression();
+        let inner_expression = computed_expr.expression.get_inner_expression_in(ctx.row_context());
         if inner_expression.is_string_literal() || inner_expression.is_number_literal() {
             return;
         }

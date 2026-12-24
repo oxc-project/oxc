@@ -163,7 +163,7 @@ impl Rule for AnchorIsValid {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::JSXElement(jsx_el) = node.kind() {
-            let name = get_element_type(ctx, &jsx_el.opening_element);
+            let name = get_element_type(ctx, ctx.row_context().read(&jsx_el.opening_element));
 
             if name != "a" && !self.components.iter().any(|component| component == name.as_ref()) {
                 return;
@@ -202,7 +202,8 @@ impl Rule for AnchorIsValid {
             }
 
             let has_on_click =
-                has_jsx_prop_ignore_case(&jsx_el.opening_element, "onclick").is_some();
+                has_jsx_prop_ignore_case(&jsx_el.opening_element, "onclick", ctx.row_context())
+                    .is_some();
 
             if !has_href {
                 if !has_spread_attr

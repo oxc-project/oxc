@@ -110,7 +110,7 @@ impl Rule for AnchorAmbiguousText {
             return;
         };
 
-        let name = get_element_type(ctx, &jsx_el.opening_element);
+        let name = get_element_type(ctx, ctx.row_context().read(&jsx_el.opening_element));
 
         if name != "a" {
             return;
@@ -162,7 +162,8 @@ fn get_accessible_text<'a, 'b>(
     jsx_el: &'b JSXElement<'a>,
     ctx: &LintContext<'a>,
 ) -> Option<Cow<'b, str>> {
-    if let Some(aria_label) = has_jsx_prop_ignore_case(&jsx_el.opening_element, "aria-label")
+    if let Some(aria_label) =
+        has_jsx_prop_ignore_case(&jsx_el.opening_element, "aria-label", ctx.row_context())
         && let Some(label_text) = get_string_literal_prop_value(aria_label)
     {
         return Some(Cow::Borrowed(label_text));
@@ -170,7 +171,8 @@ fn get_accessible_text<'a, 'b>(
 
     let name = get_element_type(ctx, &jsx_el.opening_element);
     if name == "img"
-        && let Some(alt_text) = has_jsx_prop_ignore_case(&jsx_el.opening_element, "alt")
+        && let Some(alt_text) =
+            has_jsx_prop_ignore_case(&jsx_el.opening_element, "alt", ctx.row_context())
         && let Some(text) = get_string_literal_prop_value(alt_text)
     {
         return Some(Cow::Borrowed(text));

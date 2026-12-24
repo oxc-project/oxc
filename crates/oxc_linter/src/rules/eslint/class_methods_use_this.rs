@@ -226,11 +226,15 @@ impl Rule for ClassMethodsUseThis {
                 {
                     return;
                 }
-                let Some(function_body) = method_definition.value.body.as_ref() else { return };
+                let Some(function_body) =
+                    ctx.row_context().read(&method_definition.value).body.as_ref()
+                else {
+                    return;
+                };
                 Some((
-                    FunctionLikeBody::Function(function_body),
+                    FunctionLikeBody::Function(ctx.row_context().read(function_body)),
                     &method_definition.key,
-                    &method_definition.value.params,
+                    &ctx.row_context().read(&method_definition.value).params,
                 ))
             }
             AstKind::PropertyDefinition(property_definition) => {
@@ -248,9 +252,9 @@ impl Rule for ClassMethodsUseThis {
                 }
                 property_definition.value.as_ref().and_then(|value| match value {
                     Expression::ArrowFunctionExpression(arrow_function) => Some((
-                        FunctionLikeBody::Arrow(&arrow_function.body),
+                        FunctionLikeBody::Arrow(&ctx.row_context().read(arrow_function).body),
                         &property_definition.key,
-                        &arrow_function.params,
+                        &ctx.row_context().read(arrow_function).params,
                     )),
                     Expression::FunctionExpression(function_expression) => Some((
                         FunctionLikeBody::Function(function_expression.body.as_deref()?),
@@ -271,13 +275,16 @@ impl Rule for ClassMethodsUseThis {
             return;
         }
         let mut finder = ThisFinder::new(ctx.row_context());
-        finder.visit_formal_parameters(params);
+        finder.visit_formal_parameters(ctx.row_context().read(params));
         match function_body {
             FunctionLikeBody::Function(body) => finder.visit_function_body(body),
             FunctionLikeBody::Arrow(body) => finder.visit_arrow_function_body(body),
         }
         if !finder.has_this {
-            ctx.diagnostic(class_methods_use_this_diagnostic(name.span(), name.name()));
+            ctx.diagnostic(class_methods_use_this_diagnostic(
+                name.span_in(ctx.row_context()),
+                name.name(),
+            ));
         }
     }
 }

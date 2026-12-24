@@ -74,7 +74,7 @@ impl Rule for Lang {
             return;
         }
 
-        if let Some(lang_prop) = has_jsx_prop_ignore_case(jsx_el, "lang")
+        if let Some(lang_prop) = has_jsx_prop_ignore_case(jsx_el, "lang", ctx.row_context())
             && !is_valid_lang_prop(lang_prop)
             && let JSXAttributeItem::Attribute(attr) = lang_prop
         {

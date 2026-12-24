@@ -105,7 +105,7 @@ impl Rule for BranchesSharingCode {
             && parent_if
                 .alternate
                 .as_ref()
-                .is_some_and(|alternate| alternate.span() == if_stmt.span)
+                .is_some_and(|alternate| alternate.span_in(ctx.row_context()) == if_stmt.span)
         {
             return;
         }

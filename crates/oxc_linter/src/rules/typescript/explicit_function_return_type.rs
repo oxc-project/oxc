@@ -190,7 +190,7 @@ impl Rule for ExplicitFunctionReturnType {
                         AstKind::MethodDefinition(def) => {
                             ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
                                 def.span.start,
-                                def.value.params.span.start,
+                                ctx.row_context().read(&def.value.params).span.start,
                             )));
                             return;
                         }
@@ -213,7 +213,7 @@ impl Rule for ExplicitFunctionReturnType {
                         AstKind::ObjectMethodProperty(prop) => {
                             ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
                                 prop.span.start,
-                                func.params.span.start,
+                                ctx.row_context().read(&func.params).span.start,
                             )));
                             return;
                         }
@@ -273,7 +273,7 @@ impl Rule for ExplicitFunctionReturnType {
                         AstKind::PropertyDefinition(def) => {
                             ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
                                 def.span.start,
-                                func.params.span.start,
+                                ctx.row_context().read(&func.params).span.start,
                             )));
 
                             return;
@@ -281,7 +281,7 @@ impl Rule for ExplicitFunctionReturnType {
                         AstKind::ObjectProperty(prop) => {
                             ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
                                 prop.span.start,
-                                func.params.span.start,
+                                ctx.row_context().read(&func.params).span.start,
                             )));
 
                             return;
@@ -297,8 +297,8 @@ impl Rule for ExplicitFunctionReturnType {
                     }
                 }
                 ctx.diagnostic(explicit_function_return_type_diagnostic(Span::new(
-                    func.params.span.end + 1,
-                    func.params.span.end + 3,
+                    ctx.row_context().read(&func.params).span.end + 1,
+                    ctx.row_context().read(&func.params).span.end + 3,
                 )));
             }
             _ => {}

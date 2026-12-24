@@ -69,10 +69,10 @@ impl Rule for NoArrayFillWithReferenceType {
             return;
         }
 
-        let Some(member_expr) = call_expr.callee.get_member_expr() else {
+        let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
             return;
         };
-        if member_expr.optional() {
+        if member_expr.optional_in(ctx.row_context()) {
             return;
         }
 
@@ -115,7 +115,7 @@ fn is_reference_expression<'a>(
         | Expression::ArrayExpression(_)
         | Expression::ClassExpression(_) => true,
         Expression::NewExpression(new_expr) => {
-            !is_regexp_callee(new_expr.callee.get_inner_expression(), ctx)
+            !is_regexp_callee(new_expr.callee.get_inner_expression_in(ctx.row_context()), ctx)
         }
         _ => false,
     }
@@ -125,7 +125,8 @@ fn get_const_variable_initializer<'a>(
     fill_value: &'a Expression<'a>,
     ctx: &LintContext<'a>,
 ) -> Option<&'a Expression<'a>> {
-    let Expression::Identifier(ident) = fill_value.get_inner_expression() else {
+    let Expression::Identifier(ident) = fill_value.get_inner_expression_in(ctx.row_context())
+    else {
         return None;
     };
 

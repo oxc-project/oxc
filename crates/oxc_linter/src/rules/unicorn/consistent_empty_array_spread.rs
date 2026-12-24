@@ -81,8 +81,8 @@ impl Rule for ConsistentEmptyArraySpread {
         };
 
         match (
-            conditional_expr.consequent.get_inner_expression(),
-            conditional_expr.alternate.get_inner_expression(),
+            conditional_expr.consequent.get_inner_expression_in(ctx.row_context()),
+            conditional_expr.alternate.get_inner_expression_in(ctx.row_context()),
         ) {
             (Expression::ArrayExpression(_), Expression::StringLiteral(right_str_lit))
                 if right_str_lit.value.is_empty() =>

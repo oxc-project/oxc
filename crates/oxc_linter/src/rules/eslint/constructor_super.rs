@@ -225,7 +225,7 @@ impl Rule for ConstructorSuper {
         let super_class_context =
             Self::super_class_context(super_class_type, class.heritage_expression());
 
-        let Some(constructor) = class.body.body.iter().find_map(|elem| {
+        let Some(constructor) = ctx.row_context().read(&class.body).body.iter().find_map(|elem| {
             if let ClassElement::MethodDefinition(method) = elem
                 && matches!(method.kind, MethodDefinitionKind::Constructor)
             {
@@ -236,7 +236,7 @@ impl Rule for ConstructorSuper {
             return;
         };
 
-        let Some(body) = &constructor.value.body else { return };
+        let Some(body) = &ctx.row_context().read(&constructor.value).body else { return };
 
         let cfg = ctx.cfg();
 

@@ -80,7 +80,7 @@ impl Rule for NoEmptyInterface {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         if let AstKind::TSInterfaceDeclaration(interface) = node.kind()
-            && interface.body.body.is_empty()
+            && ctx.row_context().read(&interface.body).body.is_empty()
         {
             if interface.extends.is_empty() {
                 ctx.diagnostic(no_empty_interface_diagnostic(interface.span));

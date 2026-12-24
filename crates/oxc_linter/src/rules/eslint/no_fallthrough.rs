@@ -319,9 +319,13 @@ impl Rule for NoFallthrough {
                 continue;
             }
             let is_illegal_fallthrough = {
-                let is_fallthrough = !case.consequent.is_empty()
+                let is_fallthrough = !ctx.row_context().read(case).consequent.is_empty()
                     || (!self.0.allow_empty_case
-                        && Self::has_blanks_between(ctx, case.span.end..next_case.span.start));
+                        && Self::has_blanks_between(
+                            ctx,
+                            ctx.row_context().read(case).span.end
+                                ..ctx.row_context().read(next_case).span.start,
+                        ));
                 is_fallthrough
                     && self.maybe_allow_fallthrough_trivia(ctx, case, next_case).is_none()
             };

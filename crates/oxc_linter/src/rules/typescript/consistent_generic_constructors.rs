@@ -131,22 +131,28 @@ impl ConsistentGenericConstructors {
         let Expression::NewExpression(new_expression) = init.without_parentheses() else {
             return;
         };
-        let Expression::Identifier(identifier) = &new_expression.callee else {
+        let Expression::Identifier(identifier) = &ctx.row_context().read(new_expression).callee
+        else {
             return;
         };
-        if is_built_in_typed_array(&identifier.name)
-            && identifier.is_global_reference_name(identifier.name, ctx.scoping())
+        if is_built_in_typed_array(&ctx.row_context().read(identifier).name)
+            && identifier
+                .is_global_reference_name(ctx.row_context().read(identifier).name, ctx.scoping())
         {
             return;
         }
         if let Some(type_annotation) = type_annotation {
-            let TSType::TSTypeReference(type_annotation) = &type_annotation.type_annotation else {
+            let TSType::TSTypeReference(type_annotation) =
+                &ctx.row_context().read(type_annotation).type_annotation
+            else {
                 return;
             };
-            let TSTypeName::IdentifierReference(ident) = &type_annotation.type_name else {
+            let TSTypeName::IdentifierReference(ident) =
+                &ctx.row_context().read(type_annotation).type_name
+            else {
                 return;
             };
-            if ident.name != identifier.name {
+            if ctx.row_context().read(ident).name != ctx.row_context().read(identifier).name {
                 return;
             }
         }
@@ -174,20 +180,23 @@ impl ConsistentGenericConstructors {
         }
 
         if let Some(type_ann) = &type_annotation
-            && let TSType::TSTypeReference(type_ref) = &type_ann.type_annotation
-            && let Some(type_params) = &type_ref.type_arguments
-            && new_expression.type_arguments.is_none()
+            && let TSType::TSTypeReference(type_ref) =
+                &ctx.row_context().read(type_ann).type_annotation
+            && let Some(type_params) = &ctx.row_context().read(type_ref).type_arguments
+            && ctx.row_context().read(new_expression).type_arguments.is_none()
         {
             ctx.diagnostic_with_fix(
-                consistent_generic_constructors_diagnostic_prefer_constructor(type_ann.span),
+                consistent_generic_constructors_diagnostic_prefer_constructor(
+                    ctx.row_context().read(type_ann).span,
+                ),
                 |fixer| {
                     Self::fix_prefer_constructor(
                         fixer,
                         node,
-                        type_ann,
-                        type_ref,
-                        type_params,
-                        new_expression,
+                        ctx.row_context().read(type_ann),
+                        ctx.row_context().read(type_ref),
+                        ctx.row_context().read(type_params),
+                        ctx.row_context().read(new_expression),
                         ctx,
                     )
                 },
@@ -210,8 +219,8 @@ impl ConsistentGenericConstructors {
         let fixer = fixer.for_multifix();
         let source_text = ctx.source_text();
 
-        let type_params_text =
-            &source_text[type_params.span.start as usize..type_params.span.end as usize];
+        let type_params_text = &source_text[ctx.row_context().read(&type_params.span).start as usize
+            ..ctx.row_context().read(&type_params.span).end as usize];
 
         let binding_end = Self::find_binding_end_position(node);
 
@@ -224,13 +233,14 @@ impl ConsistentGenericConstructors {
             type_ann.span.start
         };
 
-        let type_name_start = type_ref.type_name.span().start;
-        let type_name_end = type_ref.type_name.span().end;
+        let type_name_start = type_ref.type_name.span_in(ctx.row_context()).start;
+        let type_name_end = type_ref.type_name.span_in(ctx.row_context()).end;
 
         // Preserve comment order while building the replacement directly.
         let mut new_type_args = comments_text(
-            ctx.comments_range((colon_pos + 1)..type_name_start)
-                .chain(ctx.comments_range(type_name_end..type_params.span.start)),
+            ctx.comments_range((colon_pos + 1)..type_name_start).chain(
+                ctx.comments_range(type_name_end..ctx.row_context().read(&type_params.span).start),
+            ),
             source_text,
         );
         new_type_args.push_str(type_params_text);
@@ -249,7 +259,7 @@ impl ConsistentGenericConstructors {
         let delete_span = Span::new(delete_start, type_ann.span.end);
 
         // Find where to insert type arguments in the new expression
-        let callee_end = new_expression.callee.span().end;
+        let callee_end = new_expression.callee.span_in(ctx.row_context()).end;
 
         // Check if `new Foo;` (no parentheses) - need to handle this case
         // If the expression span ends at the callee span end (or type args if present), no parens

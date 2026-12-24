@@ -73,7 +73,9 @@ impl Rule for RequireModuleAttributes {
             AstKind::ImportExpression(import_expr) => {
                 let Some(options) = &import_expr.options else { return };
 
-                let Expression::ObjectExpression(obj_expr) = options.get_inner_expression() else {
+                let Expression::ObjectExpression(obj_expr) =
+                    options.get_inner_expression_in(ctx.row_context())
+                else {
                     return;
                 };
 
@@ -94,7 +96,9 @@ impl Rule for RequireModuleAttributes {
                     let ObjectPropertyKind::ObjectProperty(obj_prop) = prop else { return None };
                     if !obj_prop.shorthand
                         && obj_prop.key.is_specific_literal_name("with")
-                        && is_empty_object_expression(obj_prop.value.get_inner_expression())
+                        && is_empty_object_expression(
+                            obj_prop.value.get_inner_expression_in(ctx.row_context()),
+                        )
                     {
                         Some(obj_prop)
                     } else {

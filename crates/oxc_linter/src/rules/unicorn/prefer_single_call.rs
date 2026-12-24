@@ -106,7 +106,8 @@ impl Rule for PreferSingleCall {
         };
 
         let src = ctx.source_text();
-        let Some(curr_info) = classify_call(curr_call, src, &self.0.ignore) else {
+        let Some(curr_info) = classify_call(ctx.row_context().read(curr_call), src, &self.0.ignore)
+        else {
             return;
         };
 
@@ -131,7 +132,8 @@ impl Rule for PreferSingleCall {
         let Statement::ExpressionStatement(prev_es) = prev_stmt else {
             return;
         };
-        let Expression::CallExpression(prev_call) = &prev_es.expression else {
+        let Expression::CallExpression(prev_call) = &ctx.row_context().read(prev_es).expression
+        else {
             return;
         };
         let Some(prev_info) = classify_call(prev_call, src, &self.0.ignore) else {

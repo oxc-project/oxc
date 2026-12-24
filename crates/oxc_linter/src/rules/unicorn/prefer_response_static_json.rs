@@ -72,7 +72,9 @@ impl Rule for PreferResponseStaticJson {
             return;
         };
 
-        let Expression::CallExpression(call_expr) = argument_expr.get_inner_expression() else {
+        let Expression::CallExpression(call_expr) =
+            argument_expr.get_inner_expression_in(ctx.row_context())
+        else {
             return;
         };
 
@@ -97,7 +99,7 @@ impl Rule for PreferResponseStaticJson {
                 let fixer = fixer.for_multifix();
                 let mut fix = fixer.new_fix_with_capacity(7);
 
-                let inner_callee = new_expr.callee.get_inner_expression();
+                let inner_callee = new_expr.callee.get_inner_expression_in(ctx.row_context());
 
                 fix.push(fixer.insert_text_after(inner_callee, ".json"));
 

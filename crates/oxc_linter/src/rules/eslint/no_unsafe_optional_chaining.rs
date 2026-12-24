@@ -1,3 +1,4 @@
+use oxc_syntax::node::GetNodeId;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -132,10 +133,11 @@ impl NoUnsafeOptionalChaining {
                 AstKind::LogicalExpression(expr) => {
                     let propagates_short_circuit = match expr.operator {
                         LogicalOperator::And => {
-                            expr.left.node_id() == current_id || expr.right.node_id() == current_id
+                            expr.left.node_id_in(ctx.row_context()) == current_id
+                                || expr.right.node_id() == current_id
                         }
                         LogicalOperator::Or | LogicalOperator::Coalesce => {
-                            expr.right.node_id() == current_id
+                            expr.right.node_id_in(ctx.row_context()) == current_id
                         }
                     };
                     if !propagates_short_circuit {

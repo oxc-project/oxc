@@ -91,7 +91,7 @@ impl Rule for NoCondAssign {
                 }
             }
             AstKind::ConditionalExpression(expr) => {
-                self.check_expression(ctx, expr.test.get_inner_expression());
+                self.check_expression(ctx, expr.test.get_inner_expression_in(ctx.row_context()));
             }
             AstKind::AssignmentExpression(expr) if self.0 == NoCondAssignConfig::Always => {
                 let assignment_span = node.span();
@@ -143,7 +143,7 @@ impl NoCondAssign {
     fn check_expression(&self, ctx: &LintContext<'_>, expr: &Expression<'_>) {
         let mut expr = expr;
         if self.0 == NoCondAssignConfig::Always {
-            expr = expr.get_inner_expression();
+            expr = expr.get_inner_expression_in(ctx.row_context());
         }
         if let Expression::AssignmentExpression(expr) = expr {
             Self::emit_diagnostic(ctx, expr);

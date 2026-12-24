@@ -136,7 +136,7 @@ impl Rule for NoReservedKeys {
             AstKind::CallExpression(call) => self.check_define_props(call, ctx),
             AstKind::ObjectProperty(prop) => {
                 let Some(group) = self.target_group(&prop.key, node, ctx) else { return };
-                match prop.value.get_inner_expression() {
+                match prop.value.get_inner_expression_in(ctx.row_context()) {
                     Expression::ArrayExpression(arr) => {
                         for elem in &arr.elements {
                             let Some(Expression::StringLiteral(lit)) = elem.as_expression() else {
@@ -161,7 +161,7 @@ impl Rule for NoReservedKeys {
                             // `() => ({foo})` expression body
                             if let Some(expression) = arrow.get_expression()
                                 && let Expression::ObjectExpression(obj) =
-                                    expression.get_inner_expression()
+                                    expression.get_inner_expression_in(ctx.row_context())
                             {
                                 self.check_keys(&group, obj, ctx);
                             }
@@ -171,7 +171,7 @@ impl Rule for NoReservedKeys {
                                 if let Statement::ReturnStatement(ret) = stmt
                                     && let Some(arg) = &ret.argument
                                     && let Expression::ObjectExpression(obj) =
-                                        arg.get_inner_expression()
+                                        arg.get_inner_expression_in(ctx.row_context())
                                 {
                                     self.check_keys(&group, obj, ctx);
                                 }
@@ -201,7 +201,8 @@ impl NoReservedKeys {
         node: &AstNode<'a>,
         ctx: &LintContext<'a>,
     ) -> Option<Cow<'a, str>> {
-        let group = key.static_name().and_then(StaticPropertyName::into_cow_str)?;
+        let group =
+            key.static_name_in(ctx.row_context()).and_then(StaticPropertyName::into_cow_str)?;
         if !self.is_target_group(&group) {
             return None;
         }
@@ -214,7 +215,8 @@ impl NoReservedKeys {
         for stmt in &body.statements {
             if let Statement::ReturnStatement(ret) = stmt
                 && let Some(arg) = &ret.argument
-                && let Expression::ObjectExpression(obj) = arg.get_inner_expression()
+                && let Expression::ObjectExpression(obj) =
+                    arg.get_inner_expression_in(ctx.row_context())
             {
                 self.check_keys(group, obj, ctx);
             }
@@ -234,11 +236,14 @@ impl NoReservedKeys {
 
     fn check_keys<'a>(&self, group: &str, obj: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
         for prop_kind in &obj.properties {
-            let Some(name) = prop_kind.key().and_then(PropertyKey::static_name) else {
+            let Some(name) = prop_kind.key_in(ctx.row_context()).and_then(PropertyKey::static_name)
+            else {
                 continue;
             };
             let name = name.as_js_str();
-            let span = prop_kind.key().map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
+            let span = prop_kind
+                .key_in(ctx.row_context())
+                .map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
             if let Some(n) = name.as_str()
                 && self.is_reserved(n)
             {
@@ -254,13 +259,17 @@ impl NoReservedKeys {
         if ctx.frameworks_options() != FrameworkOptions::VueSetup {
             return;
         }
-        if !call.callee.get_identifier_reference().is_some_and(|id| id.name == "defineProps") {
+        if !call
+            .callee
+            .get_identifier_reference_in(ctx.row_context())
+            .is_some_and(|id| id.name == "defineProps")
+        {
             return;
         }
 
         // Runtime declaration: `defineProps([...])` / `defineProps({...})`.
         if let Some(arg) = call.arguments.first().and_then(|arg| arg.as_expression()) {
-            match arg.get_inner_expression() {
+            match arg.get_inner_expression_in(ctx.row_context()) {
                 Expression::ArrayExpression(arr) => {
                     for elem in &arr.elements {
                         if let Some(Expression::StringLiteral(lit)) = elem.as_expression()
@@ -274,7 +283,7 @@ impl NoReservedKeys {
                 Expression::ObjectExpression(obj) => {
                     for prop_kind in &obj.properties {
                         let Some(name) = prop_kind
-                            .key()
+                            .key_in(ctx.row_context())
                             .and_then(PropertyKey::static_name)
                             .and_then(StaticPropertyName::into_cow_str)
                         else {
@@ -282,7 +291,7 @@ impl NoReservedKeys {
                         };
                         if self.is_reserved(&name) {
                             let span = prop_kind
-                                .key()
+                                .key_in(ctx.row_context())
                                 .map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
                             ctx.diagnostic(reserved_key_diagnostic(&name, span));
                         }
@@ -309,7 +318,9 @@ impl NoReservedKeys {
             TSSignature::TSMethodSignature(method) => &method.key,
             _ => return,
         };
-        let Some(name) = key.static_name().and_then(StaticPropertyName::into_cow_str) else {
+        let Some(name) =
+            key.static_name_in(ctx.row_context()).and_then(StaticPropertyName::into_cow_str)
+        else {
             return;
         };
         if self.is_reserved(&name) {

@@ -367,7 +367,7 @@ fn check_and_report_error_reference(
     ctx: &LintContext,
 ) {
     if let TSTypeName::IdentifierReference(ident_ref_type_name) = &ts_type_reference.type_name
-        && (ident_ref_type_name.name.as_str() == "ReadonlyArray"
+        && (ctx.row_context().read(ident_ref_type_name).name.as_str() == "ReadonlyArray"
             || ident_ref_type_name.name.as_str() == "Array")
     {
         check_and_report_error_array(node, default_config, readonly_config, ts_type_reference, ctx);
@@ -386,7 +386,7 @@ fn check_readonly_array_reference(
         ArrayOption::Generic => return,
     };
     if let Some(type_arguments) = &ts_type_reference.type_arguments
-        && let [argument] = type_arguments.params.as_slice()
+        && let [argument] = ctx.row_context().read(type_arguments).params.as_slice()
         && let TSType::TSArrayType(array) = argument.without_parenthesized()
     {
         let span = ts_type_reference.span;
@@ -480,7 +480,8 @@ fn check_and_report_error_array(
         return;
     };
 
-    let is_readonly_array_type = ident_ref_type_name.name == "ReadonlyArray";
+    let is_readonly_array_type =
+        ctx.row_context().read(ident_ref_type_name).name == "ReadonlyArray";
     let config = if is_readonly_array_type { readonly_config } else { default_config };
     if matches!(config, ArrayOption::Generic) {
         return;

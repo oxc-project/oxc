@@ -448,7 +448,7 @@ fn find_promise_call_expression_node<'a, 'b>(
 
     if let AstKind::CallExpression(call_expr) = parent.kind()
         && let Some(member_expr) = call_expr.callee.as_member_expression()
-        && let Expression::Identifier(ident) = member_expr.object()
+        && let Expression::Identifier(ident) = member_expr.object_in(ctx.row_context())
         && matches!(ident.name.as_str(), "Promise")
         && !matches!(parent.kind(), AstKind::Program(_))
     {
@@ -472,7 +472,8 @@ fn get_parent_if_thenable<'a, 'b>(
     let Some(member_expr) = call_expr.callee.as_member_expression() else {
         return node;
     };
-    let Some(name) = member_expr.static_property_name().and_then(JSStr::as_str) else {
+    let Some(name) = member_expr.static_property_name_in(ctx.row_context()).and_then(JSStr::as_str)
+    else {
         return node;
     };
 

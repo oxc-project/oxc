@@ -76,7 +76,7 @@ impl Rule for NoDynamicRequire {
                     return;
                 }
 
-                if !call.callee.is_specific_id("require") {
+                if !call.callee.is_specific_id_in("require", ctx.row_context()) {
                     return;
                 }
 

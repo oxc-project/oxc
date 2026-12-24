@@ -108,7 +108,9 @@ impl Rule for NoDeprecatedModelDefinition {
             return;
         }
 
-        let Expression::ObjectExpression(model_value) = prop.value.get_inner_expression() else {
+        let Expression::ObjectExpression(model_value) =
+            prop.value.get_inner_expression_in(ctx.row_context())
+        else {
             return;
         };
 

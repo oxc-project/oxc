@@ -66,7 +66,10 @@ impl Rule for MisrefactoredAssignOp {
         };
 
         if let Expression::BinaryExpression(binary_expr) = &assignment_expr.right {
-            if !are_matching_operators(assignment_expr.operator, binary_expr.operator) {
+            if !are_matching_operators(
+                assignment_expr.operator,
+                ctx.row_context().read(binary_expr).operator,
+            ) {
                 return;
             }
 
@@ -110,7 +113,7 @@ fn assignment_target_eq_expr<'a>(
     right_expr: &Expression<'_>,
     ctx: &LintContext<'a>,
 ) -> bool {
-    let right_expr = right_expr.get_inner_expression();
+    let right_expr = right_expr.get_inner_expression_in(ctx.row_context());
     if let Some(simple_assignment_target) = assignment_target.as_simple_assignment_target() {
         return match simple_assignment_target {
             SimpleAssignmentTarget::AssignmentTargetIdentifier(ident) => {

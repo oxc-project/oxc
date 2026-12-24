@@ -237,8 +237,9 @@ impl Rule for PreferDestructuring {
                     }
                     MemberExpression::StaticMemberExpression(static_expr)
                         if self.assignment_expression.object
-                            && get_target_name(&assign_expr.left)
-                                .is_some_and(|name| name == static_expr.property.name.as_str()) =>
+                            && get_target_name(&assign_expr.left).is_some_and(|name| {
+                                name == ctx.row_context().read(static_expr).property.name.as_str()
+                            }) =>
                     {
                         ctx.diagnostic(prefer_object_destructuring(assign_expr.span));
                     }
@@ -280,7 +281,7 @@ impl Rule for PreferDestructuring {
                                 }
                             } else if self.variable_declarator.object {
                                 if let Expression::StringLiteral(string_literal) =
-                                    &comp_expr.expression
+                                    &ctx.row_context().read(comp_expr).expression
                                     && let Some(name) =
                                         name.filter(|name| *name == string_literal.value)
                                 {
@@ -310,21 +311,23 @@ impl Rule for PreferDestructuring {
                         MemberExpression::StaticMemberExpression(static_expr)
                             if self.variable_declarator.object =>
                         {
-                            if let Some(name) =
-                                name.filter(|name| *name == static_expr.property.name.as_str())
-                            {
+                            if let Some(name) = name.filter(|name| {
+                                *name == ctx.row_context().read(static_expr).property.name.as_str()
+                            }) {
                                 if has_type_annotation {
                                     ctx.diagnostic(prefer_object_destructuring(init.span()));
                                 } else {
                                     ctx.diagnostic_with_fix(
-                                        prefer_object_destructuring(init.span()),
+                                        prefer_object_destructuring(
+                                            init.span_in(ctx.row_context()),
+                                        ),
                                         |fixer| {
                                             generate_fix(
                                                 &fixer,
                                                 ctx,
                                                 name,
                                                 get_object_span_without_redundant_parentheses(
-                                                    &static_expr.object,
+                                                    &ctx.row_context().read(static_expr).object,
                                                 ),
                                                 declarator.span(),
                                             )

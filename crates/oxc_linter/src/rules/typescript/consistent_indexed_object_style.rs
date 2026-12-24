@@ -135,10 +135,12 @@ impl Rule for ConsistentIndexedObjectStyle {
             AstKind::TSInterfaceDeclaration(inf)
                 if self.0 == ConsistentIndexedObjectStyleConfig::Record =>
             {
-                if inf.body.body.len() != 1 {
+                if ctx.row_context().read(&inf.body).body.len() != 1 {
                     return;
                 }
-                let Some(TSSignature::TSIndexSignature(sig)) = inf.body.body.first() else {
+                let Some(TSSignature::TSIndexSignature(sig)) =
+                    ctx.row_context().read(&inf.body).body.first()
+                else {
                     return;
                 };
 

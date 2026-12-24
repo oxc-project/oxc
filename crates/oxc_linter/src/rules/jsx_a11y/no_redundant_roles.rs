@@ -110,9 +110,11 @@ impl Rule for NoRedundantRoles {
         };
 
         let component = get_element_type(ctx, jsx_el);
-        if let Some(JSXAttributeItem::Attribute(attr)) = has_jsx_prop_ignore_case(jsx_el, "role")
-            && let Some(JSXAttributeValue::StringLiteral(role_values)) = &attr.value
-            && let Some(value) = role_values.value.as_str()
+        if let Some(JSXAttributeItem::Attribute(attr)) =
+            has_jsx_prop_ignore_case(jsx_el, "role", ctx.row_context())
+            && let Some(JSXAttributeValue::StringLiteral(role_values)) =
+                &ctx.row_context().read(attr).value
+            && let Some(value) = ctx.row_context().read(role_values).value.as_str()
         {
             // Browsers use only the first valid non-abstract ARIA role token
             // in the `role` attribute (WAI-ARIA 1.2 §4.1). Later tokens are
@@ -124,7 +126,7 @@ impl Rule for NoRedundantRoles {
             };
 
             if let Some(implicit_role) =
-                get_redundant_implicit_role(&component, jsx_el, first_valid_role)
+                get_redundant_implicit_role(ctx.row_context(), &component, jsx_el, first_valid_role)
                 && !self.is_allowed_redundant_role(&component, implicit_role)
             {
                 let diagnostic =
@@ -164,6 +166,7 @@ impl NoRedundantRoles {
 }
 
 fn get_redundant_implicit_role(
+    rows: oxc_allocator::RowContext<'_>,
     element: &str,
     jsx_el: &JSXOpeningElement,
     explicit_role: &str,
@@ -179,14 +182,14 @@ fn get_redundant_implicit_role(
         // implicit-role lookup for the same reason. See #22743.
         "header" | "footer" | "main" | "address" => None,
         "a" | "area" => (explicit_role.eq_ignore_ascii_case("link")
-            && has_jsx_prop_ignore_case(jsx_el, "href").is_some())
+            && has_jsx_prop_ignore_case(jsx_el, "href", rows).is_some())
         .then_some("link"),
         "body" => explicit_role.eq_ignore_ascii_case("document").then_some("document"),
-        "img" => get_img_implicit_role(jsx_el)
+        "img" => get_img_implicit_role(rows, jsx_el)
             .filter(|implicit_role| explicit_role.eq_ignore_ascii_case(implicit_role)),
-        "input" => get_input_implicit_role(jsx_el, explicit_role),
+        "input" => get_input_implicit_role(rows, jsx_el, explicit_role),
         "select" => {
-            let implicit_role = get_select_implicit_role(jsx_el);
+            let implicit_role = get_select_implicit_role(rows, jsx_el);
             explicit_role.eq_ignore_ascii_case(implicit_role).then_some(implicit_role)
         }
         _ => get_element_implicit_roles(element)
@@ -195,15 +198,18 @@ fn get_redundant_implicit_role(
     }
 }
 
-fn get_img_implicit_role(jsx_el: &JSXOpeningElement) -> Option<&'static str> {
-    if has_jsx_prop_ignore_case(jsx_el, "alt")
+fn get_img_implicit_role(
+    rows: oxc_allocator::RowContext<'_>,
+    jsx_el: &JSXOpeningElement,
+) -> Option<&'static str> {
+    if has_jsx_prop_ignore_case(jsx_el, "alt", rows)
         .and_then(get_string_literal_prop_value)
         .is_some_and(str::is_empty)
     {
         return None;
     }
 
-    if has_jsx_prop_ignore_case(jsx_el, "src")
+    if has_jsx_prop_ignore_case(jsx_el, "src", rows)
         .and_then(get_static_string_prop_value)
         .is_some_and(|src| src.contains(".svg"))
     {
@@ -213,9 +219,12 @@ fn get_img_implicit_role(jsx_el: &JSXOpeningElement) -> Option<&'static str> {
     Some("img")
 }
 
-fn get_select_implicit_role(jsx_el: &JSXOpeningElement) -> &'static str {
-    if has_jsx_prop_ignore_case(jsx_el, "multiple").is_some_and(jsx_prop_value_is_truthy)
-        || has_jsx_prop_ignore_case(jsx_el, "size")
+fn get_select_implicit_role(
+    rows: oxc_allocator::RowContext<'_>,
+    jsx_el: &JSXOpeningElement,
+) -> &'static str {
+    if has_jsx_prop_ignore_case(jsx_el, "multiple", rows).is_some_and(jsx_prop_value_is_truthy)
+        || has_jsx_prop_ignore_case(jsx_el, "size", rows)
             .and_then(get_prop_value)
             .is_some_and(|value| parse_jsx_value(value).is_ok_and(|size| size > 1.0))
     {
@@ -264,14 +273,15 @@ fn jsx_prop_value_is_truthy(item: &JSXAttributeItem) -> bool {
 /// `eslint-plugin-jsx-a11y`'s behavior of returning `combobox` only when a
 /// `list` attribute is present.
 fn get_input_implicit_role(
+    rows: oxc_allocator::RowContext<'_>,
     jsx_el: &JSXOpeningElement<'_>,
     explicit_role: &str,
 ) -> Option<&'static str> {
-    let input_type = has_jsx_prop_ignore_case(jsx_el, "type")
+    let input_type = has_jsx_prop_ignore_case(jsx_el, "type", rows)
         .and_then(get_static_string_prop_value)
         .and_then(JSStr::as_str)
         .unwrap_or("text");
-    let has_list = has_jsx_prop_ignore_case(jsx_el, "list").is_some();
+    let has_list = has_jsx_prop_ignore_case(jsx_el, "list", rows).is_some();
 
     if input_type.eq_ignore_ascii_case("button")
         || input_type.eq_ignore_ascii_case("image")

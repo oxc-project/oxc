@@ -207,7 +207,7 @@ fn can_fix_binding<'a>(
 
         // `var a = a`, `var {a = a} = {}` and `var {a = b, b} = {}` read the
         // binding before it is initialized.
-        if decl.id.span().contains_inclusive(span)
+        if decl.id.span_in(ctx.row_context()).contains_inclusive(span)
             && ctx.nodes().ancestors(reference.node_id()).any(|ancestor| {
                 matches!(ancestor.kind(), AstKind::AssignmentPattern(pattern)
                     if pattern.left.span().contains_inclusive(ident.span)
@@ -219,7 +219,8 @@ fn can_fix_binding<'a>(
 
         if let Some(init) = init
             && (span.start < ident.span.start
-                || (!init.is_function() && init.span().contains_inclusive(span)))
+                || (!init.is_function()
+                    && init.span_in(ctx.row_context()).contains_inclusive(span)))
         {
             return false;
         }

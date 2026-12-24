@@ -226,12 +226,14 @@ impl PreferCalledExactlyOnceWith {
                 continue;
             };
 
-            let Expression::CallExpression(call_expr) = &statement_expression.expression else {
+            let Expression::CallExpression(call_expr) =
+                &ctx.row_context().read(statement_expression).expression
+            else {
                 continue;
             };
 
             let Some(parsed_call_expression_statement) =
-                parse_call_expression_statement(call_expr, node, ctx)
+                parse_call_expression_statement(ctx.row_context().read(call_expr), node, ctx)
             else {
                 continue;
             };

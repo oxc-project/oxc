@@ -109,10 +109,10 @@ enum ParseTarget {
 fn parse_target(callee: &Expression, ctx: &LintContext) -> Option<ParseTarget> {
     match callee.without_parentheses() {
         Expression::Identifier(ident) => {
-            if !ctx.is_reference_to_global_variable(ident) {
+            if !ctx.is_reference_to_global_variable(ctx.row_context().read(ident)) {
                 return None;
             }
-            match ident.name.as_str() {
+            match ctx.row_context().read(ident).name.as_str() {
                 "parseFloat" => Some(ParseTarget::ParseFloat),
                 "parseInt" => Some(ParseTarget::ParseInt),
                 _ => None,
@@ -120,16 +120,16 @@ fn parse_target(callee: &Expression, ctx: &LintContext) -> Option<ParseTarget> {
         }
         member_expr if member_expr.is_member_expression() => {
             let member_expr = member_expr.to_member_expression();
-            let Expression::Identifier(object) = member_expr.object() else {
+            let Expression::Identifier(object) = member_expr.object_in(ctx.row_context()) else {
                 return None;
             };
-            if object.name != "Number" {
+            if ctx.row_context().read(object).name != "Number" {
                 return None;
             }
             if !ctx.is_reference_to_global_variable(object) {
                 return None;
             }
-            match member_expr.static_property_name()?.as_str()? {
+            match member_expr.static_property_name_in(ctx.row_context())?.as_str()? {
                 "parseFloat" => Some(ParseTarget::ParseFloat),
                 "parseInt" => Some(ParseTarget::ParseInt),
                 _ => None,

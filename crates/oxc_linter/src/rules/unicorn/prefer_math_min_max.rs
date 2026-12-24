@@ -69,9 +69,12 @@ impl Rule for PreferMathMinMax {
             return;
         };
 
-        let Some(condition_type) =
-            is_min_max(test_expr, &conditional_expr.consequent, &conditional_expr.alternate, ctx)
-        else {
+        let Some(condition_type) = is_min_max(
+            ctx.row_context().read(test_expr),
+            &conditional_expr.consequent,
+            &conditional_expr.alternate,
+            ctx,
+        ) else {
             return;
         };
 

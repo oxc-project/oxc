@@ -134,23 +134,31 @@ impl Rule for NoUnusedPrivateClassMembers {
             // The class table holds one element per named property, accessor and non-constructor
             // method, in source order; `element_index` tracks the current element's id.
             let mut element_index = 0;
-            for element in &class.body.body {
+            for element in &ctx.row_context().read(&class.body).body {
                 let (key, accessibility, kind, is_static) = match element {
-                    ClassElement::PropertyDefinition(def) => {
-                        (&def.key, def.accessibility, ElementKind::Property, def.r#static)
-                    }
+                    ClassElement::PropertyDefinition(def) => (
+                        &ctx.row_context().read(def).key,
+                        ctx.row_context().read(def).accessibility,
+                        ElementKind::Property,
+                        ctx.row_context().read(def).r#static,
+                    ),
                     ClassElement::AccessorProperty(def) => {
                         (&def.key, def.accessibility, ElementKind::Accessor, def.r#static)
                     }
                     ClassElement::MethodDefinition(def) => {
-                        if def.kind == MethodDefinitionKind::Constructor {
+                        if ctx.row_context().read(def).kind == MethodDefinitionKind::Constructor {
                             if is_typescript {
-                                for param in &def.value.params.items {
+                                for param in &ctx.row_context().read(&def.value.params).items {
                                     if param.accessibility == Some(TSAccessibility::Private)
                                         && let BindingPattern::BindingIdentifier(id) =
                                             &param.pattern
                                     {
-                                        push(id.name.as_str(), param.span, true, false);
+                                        push(
+                                            ctx.row_context().read(id).name.as_str(),
+                                            param.span,
+                                            true,
+                                            false,
+                                        );
                                     }
                                 }
                             }
@@ -159,7 +167,12 @@ impl Rule for NoUnusedPrivateClassMembers {
                         if def.value.is_typescript_syntax() {
                             continue;
                         }
-                        (&def.key, def.accessibility, ElementKind::Method, def.r#static)
+                        (
+                            &ctx.row_context().read(def).key,
+                            ctx.row_context().read(def).accessibility,
+                            ElementKind::Method,
+                            ctx.row_context().read(def).r#static,
+                        )
                     }
                     _ => continue,
                 };
@@ -188,7 +201,12 @@ impl Rule for NoUnusedPrivateClassMembers {
                 } else if accessibility == Some(TSAccessibility::Private)
                     && let Some(name) = static_key_name(key)
                 {
-                    push(name, key.span(), kind == ElementKind::Property, is_static);
+                    push(
+                        name,
+                        key.span_in(ctx.row_context()),
+                        kind == ElementKind::Property,
+                        is_static,
+                    );
                 }
             }
 
@@ -214,7 +232,7 @@ impl Rule for NoUnusedPrivateClassMembers {
         // Nodes are numbered in pre-order, so a class's descendants directly follow it.
         'scan: for (class_node_id, class_span) in classes_to_scan {
             for node in ctx.nodes().iter().skip(class_node_id.index() + 1) {
-                if node.span().start >= class_span.end {
+                if node.span_in(ctx.row_context()).start >= class_span.end {
                     break;
                 }
                 scan_node(ctx, &mut members, node);
@@ -289,7 +307,7 @@ fn scan_node<'a>(ctx: &LintContext<'a>, members: &mut TsPrivateMembers<'a>, node
         }
         AstKind::FormalParameter(param) => {
             if let Some(init) = &param.initializer {
-                mark_pattern_used(ctx, members, node, &param.pattern, init);
+                mark_pattern_used(ctx, members, node, &param.pattern, ctx.row_context().read(init));
             }
         }
         AstKind::AssignmentPattern(pattern) => {
@@ -324,7 +342,7 @@ fn mark_pattern_used<'a>(
     source: &Expression<'a>,
 ) {
     let BindingPattern::ObjectPattern(pattern) = pattern else { return };
-    for prop in &pattern.properties {
+    for prop in &ctx.row_context().read(pattern).properties {
         if let Some(name) = static_key_name(&prop.key) {
             mark_used(ctx, members, node, source, name, false);
         }
@@ -428,7 +446,7 @@ fn resolve_receiver<'a>(
     expr: &Expression<'a>,
     node_id: NodeId,
 ) -> Option<Receiver> {
-    match expr.get_inner_expression() {
+    match expr.get_inner_expression_in(ctx.row_context()) {
         Expression::ThisExpression(_) => {
             let (class_node_id, is_static) = resolve_this(ctx, node_id)?;
             Some(Receiver::ClassNode { class_node_id, is_static })
@@ -473,7 +491,10 @@ fn resolve_receiver<'a>(
 
 /// Resolves `new C(...)` to `C`'s class symbol.
 fn new_class_symbol(ctx: &LintContext<'_>, new_expr: &NewExpression<'_>) -> Option<SymbolId> {
-    let Expression::Identifier(id) = new_expr.callee.get_inner_expression() else { return None };
+    let Expression::Identifier(id) = new_expr.callee.get_inner_expression_in(ctx.row_context())
+    else {
+        return None;
+    };
     let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
     ctx.scoping().symbol_flags(symbol_id).is_class().then_some(symbol_id)
 }

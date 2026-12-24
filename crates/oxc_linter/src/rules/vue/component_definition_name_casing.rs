@@ -109,7 +109,7 @@ impl Rule for ComponentDefinitionNameCasing {
 impl ComponentDefinitionNameCasing {
     fn check_call_expression<'a>(&self, call: &CallExpression<'a>, ctx: &LintContext<'a>) {
         // `defineOptions({ name: '...' })`
-        if let Some(ident) = call.callee.get_identifier_reference()
+        if let Some(ident) = call.callee.get_identifier_reference_in(ctx.row_context())
             && ident.name == "defineOptions"
             && ctx.frameworks_options() == FrameworkOptions::VueSetup
             && let Some(arg) = call.arguments.first()
@@ -121,8 +121,11 @@ impl ComponentDefinitionNameCasing {
 
         // `Vue.component('Name', ...)` / `app.component('Name', ...)` /
         // `(Vue as VueConstructor<Vue>).component('Name', ...)`
-        if let Some(member_expr) = call.callee.get_inner_expression().as_member_expression()
-            && member_expr.static_property_name().is_some_and(|prop_name| prop_name == "component")
+        if let Some(member_expr) =
+            call.callee.get_inner_expression_in(ctx.row_context()).as_member_expression()
+            && member_expr
+                .static_property_name_in(ctx.row_context())
+                .is_some_and(|prop_name| prop_name == "component")
             && call.arguments.len() == 2
             && let Some(first_arg) = call.arguments.first()
             && let Some(first_expr) = first_arg.as_expression()
@@ -147,7 +150,7 @@ impl ComponentDefinitionNameCasing {
     }
 
     fn check_name_node<'a>(&self, expr: &Expression<'a>, ctx: &LintContext<'a>) {
-        let inner = expr.get_inner_expression();
+        let inner = expr.get_inner_expression_in(ctx.row_context());
         let Some((value, inner_span)) = extract_convertible(inner) else { return };
 
         let case_type = self.0;

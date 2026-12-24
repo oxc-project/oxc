@@ -71,7 +71,13 @@ impl Rule for NoUnnecessaryParameterPropertyAssignment {
             return;
         }
 
-        if !method.value.params.items.iter().any(FormalParameter::has_modifier) {
+        if !ctx
+            .row_context()
+            .read(&method.value.params)
+            .items
+            .iter()
+            .any(FormalParameter::has_modifier)
+        {
             return;
         }
 
@@ -84,24 +90,24 @@ impl Rule for NoUnnecessaryParameterPropertyAssignment {
             let ClassElement::PropertyDefinition(property_definition) = statement else {
                 continue;
             };
-            let Some(expression) = &property_definition.value else {
+            let Some(expression) = &ctx.row_context().read(property_definition).value else {
                 continue;
             };
             collect_field_initializer_writes(expression, &mut assigned_before_constructor);
         }
 
-        let Some(function_body) = &method.value.body else {
+        let Some(function_body) = &ctx.row_context().read(&method.value).body else {
             return;
         };
 
         let mut visitor = AssignmentVisitor {
             ctx,
-            parameters: &method.value.params.items,
+            parameters: &ctx.row_context().read(&method.value.params).items,
             assigned_before_unnecessary: FxHashSet::default(),
             assigned_before_constructor,
             written_before: FxHashSet::default(),
         };
-        visitor.visit_function_body(function_body);
+        visitor.visit_function_body(ctx.row_context().read(function_body));
     }
 }
 

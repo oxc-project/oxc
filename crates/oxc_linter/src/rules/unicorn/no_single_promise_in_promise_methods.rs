@@ -84,15 +84,15 @@ impl Rule for NoSinglePromiseInPromiseMethods {
         let Some(first_argument) = call_expr.arguments[0].as_expression() else {
             return;
         };
-        if first_argument.get_inner_expression().span() != *array_expr.span {
+        if first_argument.get_inner_expression_in(ctx.row_context()).span() != *array_expr.span {
             return;
         }
 
         let (span, method_name) = call_expr
             .callee
-            .get_member_expr()
+            .get_member_expr_in(ctx.row_context())
             .expect("callee is a member expression")
-            .static_property_info()
+            .static_property_info_in(ctx.row_context())
             .expect("callee is a static property");
         let method_name = method_name.as_str().expect("callee is a known Promise method");
 

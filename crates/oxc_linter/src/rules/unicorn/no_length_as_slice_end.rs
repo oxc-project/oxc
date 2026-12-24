@@ -54,17 +54,22 @@ impl Rule for NoLengthAsSliceEnd {
         if let AstKind::CallExpression(call_expr) = node.kind()
             && !call_expr.optional
             && call_expr.arguments.len() == 2
-            && let Some(member_expr) = call_expr.callee.get_member_expr()
-            && let Some((method_span, method_name)) = member_expr.static_property_info()
+            && let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context())
+            && let Some((method_span, method_name)) =
+                member_expr.static_property_info_in(ctx.row_context())
             && method_name == "slice"
             && !call_expr.arguments.iter().any(Argument::is_spread)
             && let Some(MemberExpression::StaticMemberExpression(second_argument)) = call_expr
                 .arguments[1]
                 .as_expression()
                 .map(Expression::without_parentheses)
-                .and_then(|e| e.get_member_expr())
+                .and_then(|e| e.get_member_expr_in(ctx.row_context()))
             && second_argument.property.name == "length"
-            && is_same_expression(member_expr.object(), &second_argument.object, ctx)
+            && is_same_expression(
+                member_expr.object_in(ctx.row_context()),
+                &second_argument.object,
+                ctx,
+            )
         {
             ctx.diagnostic_with_fix(
                 no_length_as_slice_end_diagnostic(method_span, second_argument.span),

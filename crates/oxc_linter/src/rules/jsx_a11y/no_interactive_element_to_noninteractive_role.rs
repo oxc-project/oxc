@@ -109,7 +109,8 @@ impl Rule for NoInteractiveElementToNoninteractiveRole {
         }
 
         // 2. Find the 'role' attribute using the correct Oxc helper
-        let Some(role_attr_item) = has_jsx_prop_ignore_case(jsx_el, "role") else {
+        let Some(role_attr_item) = has_jsx_prop_ignore_case(jsx_el, "role", ctx.row_context())
+        else {
             return;
         };
 

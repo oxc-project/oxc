@@ -59,7 +59,7 @@ impl Rule for Scope {
         };
 
         let Some(JSXAttributeItem::Attribute(scope_attribute)) =
-            has_jsx_prop_ignore_case(jsx_el, "scope")
+            has_jsx_prop_ignore_case(jsx_el, "scope", ctx.row_context())
         else {
             return;
         };

@@ -109,7 +109,9 @@ fn check_array_flat_map_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintConte
     let return_param_name = first_argument
         .get_expression()
         .and_then(|expression| {
-            expression.get_identifier_reference().map(|ident| ident.name.as_str())
+            expression
+                .get_identifier_reference_in(ctx.row_context())
+                .map(|ident| ident.name.as_str())
         })
         .or_else(|| first_argument.get_function_body().and_then(get_return_identifier_name));
     let Some(return_param_name) = return_param_name else {
@@ -121,7 +123,7 @@ fn check_array_flat_map_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintConte
     }
 
     if let Some(member_expr) = call_expr.callee.as_member_expression()
-        && is_obviously_non_array_flat_map_receiver(member_expr.object(), ctx)
+        && is_obviously_non_array_flat_map_receiver(member_expr.object_in(ctx.row_context()), ctx)
     {
         return;
     }
@@ -170,7 +172,7 @@ fn const_variable_initializer_kind(
     if !variable_declaration_kind(declarator, ctx.nodes())?.is_const() {
         return None;
     }
-    let init = declarator.init.as_ref()?.get_inner_expression();
+    let init = declarator.init.as_ref()?.get_inner_expression_in(ctx.row_context());
     if is_definitely_array_expression(init) {
         Some(ConstInitKind::Array)
     } else if is_definitely_non_array_expression(init) {
@@ -227,7 +229,7 @@ fn check_array_reduce_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext
     };
 
     if first_argument.r#async
-        || first_argument.params.rest.is_some()
+        || ctx.row_context().read(&first_argument.params).rest.is_some()
         || !is_empty_array_expression(second_argument)
     {
         return;
@@ -268,8 +270,11 @@ fn check_array_reduce_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext
             return;
         }
 
-        let Expression::Identifier(second_argument_ident) =
-            concat_call_expr.callee.get_member_expr().unwrap().object()
+        let Expression::Identifier(second_argument_ident) = concat_call_expr
+            .callee
+            .get_member_expr_in(ctx.row_context())
+            .unwrap()
+            .object_in(ctx.row_context())
         else {
             return;
         };
@@ -360,7 +365,7 @@ fn check_array_concat_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext
         return;
     };
 
-    if member_expr.optional() {
+    if member_expr.optional_in(ctx.row_context()) {
         return;
     }
 
@@ -369,7 +374,7 @@ fn check_array_concat_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext
     // Only the spread form flattens, matching eslint-plugin-unicorn's `emptyArrayConcat`:
     // `[].concat(value)` is plain normalization of a single value into an array, so it is not
     // reported.
-    if let Expression::ArrayExpression(array_expr) = member_expr.object() {
+    if let Expression::ArrayExpression(array_expr) = member_expr.object_in(ctx.row_context()) {
         if !array_expr.elements.is_empty()
             || !matches!(call_expr.arguments.first(), Some(Argument::SpreadElement(_)))
         {
@@ -382,15 +387,15 @@ fn check_array_concat_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext
 // - `[].concat.apply([], array)` and `Array.prototype.concat.apply([], array)`
 // - `[].concat.call([], ...array)` and `Array.prototype.concat.call([], ...array)`
 fn check_array_prototype_concat_case<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
-    let Some(member_expr) = call_expr.callee.get_member_expr() else {
+    let Some(member_expr) = call_expr.callee.get_member_expr_in(ctx.row_context()) else {
         return;
     };
 
-    if call_expr.optional || member_expr.optional() {
+    if call_expr.optional || member_expr.optional_in(ctx.row_context()) {
         return;
     }
 
-    if let Some(member_expr_obj) = member_expr.object().as_member_expression() {
+    if let Some(member_expr_obj) = member_expr.object_in(ctx.row_context()).as_member_expression() {
         let is_call_call = is_method_call_in(
             ctx.row_context(),
             call_expr,
@@ -453,7 +458,7 @@ const TYPED_ARRAY_NAMES: &[&str] = &[
 ];
 
 fn is_known_non_array(expr: &Expression, ctx: &LintContext) -> bool {
-    match expr.get_inner_expression() {
+    match expr.get_inner_expression_in(ctx.row_context()) {
         Expression::Identifier(ident) => {
             (matches!(ident.name.as_str(), "arguments" | "undefined")
                 && ident.is_global_reference(ctx.scoping()))
@@ -564,7 +569,9 @@ fn check_lodash_flatten_case<'a>(
         return;
     };
 
-    if member_expr.optional || member_expr.property.name != "flatten" {
+    if ctx.row_context().read(member_expr).optional
+        || ctx.row_context().read(member_expr).property.name != "flatten"
+    {
         return;
     }
 

@@ -105,7 +105,7 @@ impl Rule for NoLifecycleAfterAwait {
             }
             // e.g. `defineComponent({ setup() {} })`
             AstKind::CallExpression(call_expr) => {
-                if let Some(ident) = call_expr.callee.get_identifier_reference()
+                if let Some(ident) = call_expr.callee.get_identifier_reference_in(ctx.row_context())
                     && ident.name == "defineComponent"
                     && let Some(first_arg) = call_expr.arguments.first()
                     && let Some(Expression::ObjectExpression(obj_expr)) = first_arg.as_expression()

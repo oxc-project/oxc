@@ -109,8 +109,13 @@ impl Rule for PreferPromiseRejectErrors {
                 ) {
                     return;
                 }
-                if !call_expr.callee.get_member_expr().is_some_and(|member| {
-                    is_global_promise(member.object().get_inner_expression(), ctx)
+                if !call_expr.callee.get_member_expr_in(ctx.row_context()).is_some_and(|member| {
+                    is_global_promise(
+                        member
+                            .object_in(ctx.row_context())
+                            .get_inner_expression_in(ctx.row_context()),
+                        ctx,
+                    )
                 }) {
                     return;
                 }
@@ -122,7 +127,7 @@ impl Rule for PreferPromiseRejectErrors {
                     return;
                 };
 
-                if ident.name != "Promise"
+                if ctx.row_context().read(ident).name != "Promise"
                     || !ctx.is_reference_to_global_variable(ident)
                     || new_expr.arguments.is_empty()
                 {

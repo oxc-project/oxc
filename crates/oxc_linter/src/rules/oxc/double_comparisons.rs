@@ -58,9 +58,11 @@ impl Rule for DoubleComparisons {
         let left_bin_expr = match &logical_expr.left {
             Expression::BinaryExpression(left_bin_expr) => left_bin_expr,
             Expression::LogicalExpression(left_logical_expr)
-                if left_logical_expr.operator == logical_expr.operator =>
+                if ctx.row_context().read(left_logical_expr).operator == logical_expr.operator =>
             {
-                let Expression::BinaryExpression(left_bin_expr) = &left_logical_expr.right else {
+                let Expression::BinaryExpression(left_bin_expr) =
+                    &ctx.row_context().read(left_logical_expr).right
+                else {
                     return;
                 };
                 left_bin_expr
@@ -72,12 +74,12 @@ impl Rule for DoubleComparisons {
         };
 
         let (lkind, llhs, lrhs, rkind, rlhs, rrhs) = (
-            left_bin_expr.operator,
-            &left_bin_expr.left,
-            &left_bin_expr.right,
-            right_bin_expr.operator,
-            &right_bin_expr.left,
-            &right_bin_expr.right,
+            ctx.row_context().read(left_bin_expr).operator,
+            &ctx.row_context().read(left_bin_expr).left,
+            &ctx.row_context().read(left_bin_expr).right,
+            ctx.row_context().read(right_bin_expr).operator,
+            &ctx.row_context().read(right_bin_expr).left,
+            &ctx.row_context().read(right_bin_expr).right,
         );
 
         // check that (LLHS === RLHS && LRHS === RRHS) || (LLHS === RRHS && LRHS === RLHS)

@@ -179,7 +179,9 @@ impl Rule for NoEmptyObjectType {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::TSInterfaceDeclaration(interface) if interface.body.body.is_empty() => {
+            AstKind::TSInterfaceDeclaration(interface)
+                if ctx.row_context().read(&interface.body).body.is_empty() =>
+            {
                 check_interface_declaration(
                     ctx,
                     interface,

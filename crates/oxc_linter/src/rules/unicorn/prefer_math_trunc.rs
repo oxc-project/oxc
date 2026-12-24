@@ -99,7 +99,7 @@ impl Rule for PreferMathTrunc {
                 let Expression::NumericLiteral(right_num_lit) = &bin_expr.right else {
                     return;
                 };
-                if right_num_lit.value != 0.0 {
+                if ctx.row_context().read(right_num_lit).value != 0.0 {
                     return;
                 }
                 if !matches!(
@@ -119,7 +119,7 @@ impl Rule for PreferMathTrunc {
                     return;
                 };
 
-                if right_num_lit.value != 0.0 {
+                if ctx.row_context().read(right_num_lit).value != 0.0 {
                     return;
                 }
 
@@ -227,12 +227,14 @@ fn get_parse_int_name<'a>(
 ) -> Option<&'static str> {
     match call_expr.callee.without_parentheses() {
         Expression::Identifier(ident)
-            if ident.name == "parseInt" && ctx.is_reference_to_global_variable(ident) =>
+            if ctx.row_context().read(ident).name == "parseInt"
+                && ctx.is_reference_to_global_variable(ident) =>
         {
             Some("parseInt")
         }
         Expression::StaticMemberExpression(member)
-            if !member.optional && member.property.name == "parseInt" =>
+            if !ctx.row_context().read(member).optional
+                && ctx.row_context().read(member).property.name == "parseInt" =>
         {
             let Expression::Identifier(obj) = member.object.without_parentheses() else {
                 return None;

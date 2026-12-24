@@ -55,8 +55,8 @@ impl Rule for RequireNumberToFixedDigitsArgument {
             return;
         }
 
-        if let Some(member) = expr.callee.get_member_expr() {
-            if let Expression::NewExpression(_) = member.object() {
+        if let Some(member) = expr.callee.get_member_expr_in(ctx.row_context()) {
+            if let Expression::NewExpression(_) = member.object_in(ctx.row_context()) {
                 return;
             }
 
@@ -64,7 +64,7 @@ impl Rule for RequireNumberToFixedDigitsArgument {
                 return;
             }
 
-            if let Some(property_name) = member.static_property_name()
+            if let Some(property_name) = member.static_property_name_in(ctx.row_context())
                 && property_name == "toFixed"
             {
                 let parenthesis_span = Span::new(member.span().end, expr.span.end);

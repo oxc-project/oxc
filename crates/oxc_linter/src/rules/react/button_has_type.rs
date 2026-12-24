@@ -94,12 +94,12 @@ impl Rule for ButtonHasType {
                     return;
                 };
 
-                let name = identifier.name.as_str();
+                let name = ctx.row_context().read(identifier).name.as_str();
                 if name != "button" {
                     return;
                 }
 
-                has_jsx_prop_ignore_case(jsx_el, "type").map_or_else(
+                has_jsx_prop_ignore_case(jsx_el, "type", ctx.row_context()).map_or_else(
                     || {
                         ctx.diagnostic(missing_type_prop(identifier.span));
                     },

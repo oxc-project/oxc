@@ -254,8 +254,8 @@ impl Rule for Eqeqeq {
 
 #[expect(clippy::cast_possible_truncation)]
 fn get_operator_span(binary_expr: &BinaryExpression, operator: &str, ctx: &LintContext) -> Span {
-    let left_end = binary_expr.left.span().end;
-    let right_start = binary_expr.right.span().start;
+    let left_end = binary_expr.left.span_in(ctx.row_context()).end;
+    let right_start = binary_expr.right.span_in(ctx.row_context()).start;
     let offset = ctx
         .find_next_token_within(left_end, right_start, operator)
         .expect("operator token must exist");

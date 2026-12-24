@@ -70,8 +70,8 @@ impl Rule for NoUselessConcat {
         let right = get_right(binary_expr);
 
         if left.is_string_literal() && right.is_string_literal() {
-            let left_span = left.span();
-            let right_span = right.span();
+            let left_span = left.span_in(ctx.row_context());
+            let right_span = right.span_in(ctx.row_context());
             let span = Span::new(left_span.end, right_span.start);
             let source_text = span.source_text(ctx.source_text());
             if source_text.chars().any(is_line_terminator) {

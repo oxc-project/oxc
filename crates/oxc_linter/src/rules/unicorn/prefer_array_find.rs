@@ -78,7 +78,8 @@ impl Rule for PreferArrayFind {
         match node.kind() {
             AstKind::ComputedMemberExpression(member) => {
                 if member.expression.is_number_0()
-                    && let Expression::CallExpression(call) = member.object.get_inner_expression()
+                    && let Expression::CallExpression(call) =
+                        member.object.get_inner_expression_in(ctx.row_context())
                     && !is_left_hand_side(node, ctx)
                 {
                     if is_filter_call(call) {
@@ -94,18 +95,21 @@ impl Rule for PreferArrayFind {
                 }
             }
             AstKind::CallExpression(call) => {
-                let Some(member) = call.callee.get_inner_expression().as_member_expression() else {
-                    return;
-                };
-                let Expression::CallExpression(receiver) = member.object().get_inner_expression()
+                let Some(member) =
+                    call.callee.get_inner_expression_in(ctx.row_context()).as_member_expression()
                 else {
                     return;
                 };
-                let Some(name) = member.static_property_name() else { return };
+                let Expression::CallExpression(receiver) =
+                    member.object_in(ctx.row_context()).get_inner_expression_in(ctx.row_context())
+                else {
+                    return;
+                };
+                let Some(name) = member.static_property_name_in(ctx.row_context()) else { return };
                 let last = match (name.as_str(), call.arguments.as_slice()) {
                     (Some("pop" | "shift"), []) => {
                         if !call.optional
-                            && !member.optional()
+                            && !member.optional_in(ctx.row_context())
                             && !member.is_computed()
                             && let Some(span) = filter_slice_last_span(receiver)
                         {
@@ -135,7 +139,7 @@ impl Rule for PreferArrayFind {
             AstKind::VariableDeclarator(var_decl) => {
                 // `const [foo] = array.filter()`
                 if let BindingPattern::ArrayPattern(array_pat) = &var_decl.id
-                    && array_pat.elements.len() == 1
+                    && ctx.row_context().read(array_pat).elements.len() == 1
                     && !array_pat.elements[0].is_elision()
                     && array_pat.rest.is_none()
                     && let Some(Expression::CallExpression(array_filter)) = &var_decl.init
@@ -148,7 +152,7 @@ impl Rule for PreferArrayFind {
 
                 // `const foo = array.filter(); foo[0]; [bar] = foo`
                 if let Some(Expression::CallExpression(call_expr)) = &var_decl.init
-                    && is_filter_call(call_expr)
+                    && is_filter_call(ctx.row_context().read(call_expr))
                     && !matches!(
                         ctx.nodes().ancestor_kinds(node.id()).nth(1),
                         Some(AstKind::ExportDefaultDeclaration(_) | AstKind::ExportDeclaration(_))

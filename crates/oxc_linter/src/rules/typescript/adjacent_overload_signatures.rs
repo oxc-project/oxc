@@ -313,11 +313,15 @@ fn check_and_report<'a, T: GetMethod<'a>>(members: &[T], ctx: &LintContext<'_>) 
 impl Rule for AdjacentOverloadSignatures {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::Class(class) => check_and_report(&class.body.body, ctx),
+            AstKind::Class(class) => {
+                check_and_report(&ctx.row_context().read(&class.body).body, ctx);
+            }
             AstKind::TSTypeLiteral(literal) => check_and_report(&literal.members, ctx),
             AstKind::Program(program) => check_and_report(&program.body, ctx),
             AstKind::TSModuleBlock(block) => check_and_report(&block.body, ctx),
-            AstKind::TSInterfaceDeclaration(decl) => check_and_report(&decl.body.body, ctx),
+            AstKind::TSInterfaceDeclaration(decl) => {
+                check_and_report(&ctx.row_context().read(&decl.body).body, ctx);
+            }
             AstKind::BlockStatement(stmt) => check_and_report(&stmt.body, ctx),
             AstKind::FunctionBody(body) => check_and_report(&body.statements, ctx),
             _ => {}

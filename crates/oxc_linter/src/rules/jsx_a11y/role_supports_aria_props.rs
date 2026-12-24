@@ -83,9 +83,9 @@ impl Rule for RoleSupportsAriaProps {
 
         let el_type = get_element_type(ctx, jsx_el);
 
-        let role = has_jsx_prop_ignore_case(jsx_el, "role");
+        let role = has_jsx_prop_ignore_case(jsx_el, "role", ctx.row_context());
         let role_value = role.map_or_else(
-            || get_implicit_role(jsx_el, &el_type),
+            || get_implicit_role(ctx.row_context(), jsx_el, &el_type),
             |i| get_string_literal_prop_value(i),
         );
         let is_implicit = role_value.is_some() && role.is_none();
@@ -95,10 +95,12 @@ impl Rule for RoleSupportsAriaProps {
             };
             for attr in &jsx_el.attributes {
                 if let JSXAttributeItem::Attribute(attr) = attr {
-                    let name = get_jsx_attribute_name(&attr.name);
+                    let name = get_jsx_attribute_name(&ctx.row_context().read(attr).name);
                     let name = name.cow_to_ascii_lowercase();
                     if let Ok(property) = AriaProperty::try_from(name.as_ref())
-                        && attr
+                        && ctx
+                            .row_context()
+                            .read(attr)
                             .value
                             .as_ref()
                             .is_none_or(|value| !is_nullish_jsx_attribute_value(value))
@@ -118,11 +120,12 @@ impl Rule for RoleSupportsAriaProps {
 
 /// ref: <https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/blob/v6.9.0/src/util/getImplicitRole.js>
 fn get_implicit_role<'a>(
+    rows: oxc_allocator::RowContext<'_>,
     node: &'a JSXOpeningElement<'a>,
     element_type: &str,
 ) -> Option<&'static str> {
     let implicit_role = match element_type {
-        "a" | "area" | "link" => match has_jsx_prop_ignore_case(node, "href") {
+        "a" | "area" | "link" => match has_jsx_prop_ignore_case(node, "href", rows) {
             Some(_) => "link",
             None => "",
         },
@@ -136,11 +139,11 @@ fn get_implicit_role<'a>(
         "form" => "form",
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "heading",
         "hr" => "separator",
-        "img" => has_jsx_prop_ignore_case(node, "alt").map_or("img", |i| {
+        "img" => has_jsx_prop_ignore_case(node, "alt", rows).map_or("img", |i| {
             get_string_literal_prop_value(i)
                 .map_or("img", |v| if v.is_empty() { "" } else { "img" })
         }),
-        "input" => has_jsx_prop_ignore_case(node, "type").map_or("textbox", |input_type| {
+        "input" => has_jsx_prop_ignore_case(node, "type", rows).map_or("textbox", |input_type| {
             match get_string_literal_prop_value(input_type) {
                 Some("button" | "image" | "reset" | "submit") => "button",
                 Some("checkbox") => "checkbox",
@@ -150,11 +153,11 @@ fn get_implicit_role<'a>(
             }
         }),
         "li" => "listitem",
-        "menu" => has_jsx_prop_ignore_case(node, "type").map_or("", |v| {
+        "menu" => has_jsx_prop_ignore_case(node, "type", rows).map_or("", |v| {
             get_string_literal_prop_value(v)
                 .map_or("", |v| if v == "toolbar" { "toolbar" } else { "" })
         }),
-        "menuitem" => has_jsx_prop_ignore_case(node, "type").map_or("", |v| {
+        "menuitem" => has_jsx_prop_ignore_case(node, "type", rows).map_or("", |v| {
             match get_string_literal_prop_value(v) {
                 Some("checkbox") => "menuitemcheckbox",
                 Some("command") => "menuitem",

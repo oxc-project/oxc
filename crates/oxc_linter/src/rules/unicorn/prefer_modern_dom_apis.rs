@@ -169,7 +169,7 @@ impl PreferModernDomApis {
         let Expression::StaticMemberExpression(member_expr) = &call_expr.callee else {
             return;
         };
-        let method = member_expr.property.name.as_str();
+        let method = ctx.row_context().read(member_expr).property.name.as_str();
 
         if is_method_call_in(
             ctx.row_context(),
