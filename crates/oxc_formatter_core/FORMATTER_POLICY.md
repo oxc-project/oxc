@@ -112,8 +112,8 @@ MUST (a violation is a bug even where Prettier disagrees: fixed once found, or l
 - Lossless and idempotent (reason (2)): every comment printed exactly once, in the source order, its text as written, never added, dropped, or merged into another, the same on a second pass
 - A comment keeps what a compiler or a tool binds it to:
   - Semantics: neither moving a comment nor keeping its place changes the code's meaning (e.g. a JS cast `/** @type {T} */ (x)` binds to the parens after it; a break after `return` changes what it returns)
-  - The next node: a suppression comment and a bundler annotation (`/*#__PURE__*/`, `/*#__NO_SIDE_EFFECTS__*/`) wherever they bind,
-    any other tool's (`istanbul ignore next`, ...) right before its node, on the node's line or alone on the line above; elsewhere its side is best effort
+  - The next node: a bundler annotation (`/*#__PURE__*/`, `/*#__NO_SIDE_EFFECTS__*/`) wherever it binds,
+    a suppression comment and any other tool's (`istanbul ignore next`, ...) right before its node, on the node's line or alone on the line above; elsewhere its side is best effort
   - The next line: the code that started the line after an own-line comment still starts it, nothing is glued after the comment on its line (`eslint-disable-next-line`, `@ts-expect-error`, ...);
     moving the comment to the end of the previous line keeps that, and so does an operator an option moves to the line start (`experimentalOperatorPosition: "start"`)
     or a token glued to that code (JS's `.` or `...`, the crate's AGENTS.md lists them);
@@ -124,6 +124,8 @@ MUST (a violation is a bug even where Prettier disagrees: fixed once found, or l
 - A suppression comment (`prettier-ignore` / `oxfmt-ignore`) targets what follows it, which prints as written
   - A trailing one (after content on its line, the opener rule below aside) is an ordinary comment, even where Prettier honors it
   - JS/TS is the one exception: a trailing one also targets the node it trails (`oxc_formatter`'s AGENTS.md "Suppression")
+  - Where it could be read either way (inside a head, around an operator), its target is best effort: a clear place, on the line above the node, is always there.
+    No new rule is added for such a place; it stays lossless and idempotent like any comment
 
 Terms, by the comment's source line: own-line, only whitespace precedes it; ending its line, only whitespace then a line break follows it; alone on its line, both.
 
@@ -138,7 +140,8 @@ The line breaks around a comment are kept as written (`uniform-rule (comment lin
   - E4, a break the language forbids or that would change the code's meaning (JS's `return` + break)
   - E5, an own-line comment with content after it on its line belongs to that content's line: the break before it is the layout's (e.g. CSS's value fill, where keeping it would not be idempotent)
   - E6, in JS/TS only, a block comment after content on its line: the break after it is the layout's, as between any two tokens
-    (`f(a, /* c */` + break + `b)` -> `f(a, /* c */ b)`); an own-line one keeps its breaks
+    (`f(a, /* c */` + break + `b)` -> `f(a, /* c */ b)`); an own-line one keeps its breaks.
+    Not behind a conditional's `?` or `:` starting its line, where a line and a block one print alike
 
 Best effort, the comment's side of each token: it stays on its source side of every token.
 
