@@ -25,21 +25,23 @@
 //! gated by a cheap check so ordinary code never touches them. The three storage tiers are laid out
 //! on the config struct.
 
-use std::sync::Arc;
+use std::{cell::Cell, sync::Arc};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Address, Allocator, ArenaBox, GetAddress, ReplaceWith, UnstableAddress};
 use oxc_ast::ast::*;
-use oxc_ast_visit::{VisitJsMut, walk_js_mut};
+use oxc_ast_visit::{Visit, VisitJsMut, walk_js_mut};
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_parser::{ParseOptions, Source};
-use oxc_semantic::{ReferenceFlags, ScopeFlags, Scoping};
+use oxc_semantic::{ReferenceFlags, ScopeFlags, ScopeId, Scoping};
 use oxc_span::{SPAN, SourceType};
 use oxc_str::CompactStr;
 use oxc_syntax::identifier::is_identifier_name;
 use oxc_syntax::node::NodeIdCounter;
 use oxc_syntax::reference::Reference;
+
+use crate::reference_deleter::ReferenceDeleter;
 
 /// Configuration for [ReplaceGlobalDefines].
 ///
@@ -350,9 +352,21 @@ pub struct ReplaceGlobalDefines<'a> {
     /// `ObjectPattern`. Used to optimize object expression replacements by only keeping needed
     /// keys.
     destructuring_keys: Option<FxHashSet<oxc_ast::StaticPropertyName<'a>>>,
+    /// Scopes we're inside of, to resolve the identifiers of replacement values.
+    scope_stack: Vec<ScopeId>,
 }
 
 impl<'a> VisitJsMut<'a> for ReplaceGlobalDefines<'a> {
+    fn enter_scope(&mut self, _flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
+        // Scopes inside a replacement value have no `ScopeId`.
+        let scope_id = scope_id.get().unwrap_or_else(|| self.current_scope_id());
+        self.scope_stack.push(scope_id);
+    }
+
+    fn leave_scope(&mut self) {
+        self.scope_stack.pop();
+    }
+
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         if self.ast_node_lock.is_some() {
             return;
@@ -467,11 +481,16 @@ impl<'a> ReplaceGlobalDefines<'a> {
             non_arrow_function_depth: 0,
             class_this_depth: 0,
             destructuring_keys: None,
+            scope_stack: vec![],
         }
     }
 
     fn mark_as_changed(&mut self) {
         self.changed = true;
+    }
+
+    fn current_scope_id(&self) -> ScopeId {
+        self.scope_stack.last().copied().unwrap_or_else(|| self.scoping().root_scope_id())
     }
 
     /// # Panics
@@ -499,21 +518,41 @@ impl<'a> ReplaceGlobalDefines<'a> {
     fn parse_value(&mut self, source_text: &str) -> Expression<'a> {
         let mut expr = self.parse_expression(source_text);
 
+        let scope_id = self.current_scope_id();
         let scoping = self.scoping.as_mut().unwrap();
-        UpdateReplacedExpression { scoping }.visit_expression(&mut expr);
+        UpdateReplacedExpression { scoping, scope_id }.visit_expression(&mut expr);
 
         expr
     }
 
     /// Parse a replacement for the left side of an assignment. A value that is not a valid
     /// assignment target returns `None` before its references are added to the scoping.
-    fn parse_assignment_target(&mut self, source_text: &str) -> Option<AssignmentTarget<'a>> {
+    fn parse_assignment_target(
+        &mut self,
+        source_text: &str,
+        operator: AssignmentOperator,
+    ) -> Option<AssignmentTarget<'a>> {
         let mut target = assignment_target_from_expr(self.parse_expression(source_text))?;
 
+        let scope_id = self.current_scope_id();
         let scoping = self.scoping.as_mut().unwrap();
-        UpdateReplacedExpression { scoping }.visit_assignment_target(&mut target);
+        UpdateReplacedExpression { scoping, scope_id }.visit_assignment_target(&mut target);
+        if let AssignmentTarget::AssignmentTargetIdentifier(ident) = &target {
+            let flags = if operator == AssignmentOperator::Assign {
+                ReferenceFlags::Write
+            } else {
+                ReferenceFlags::Read | ReferenceFlags::Write
+            };
+            *scoping.get_reference_mut(ident.reference_id()).flags_mut() = flags;
+        }
 
         Some(target)
+    }
+
+    /// Replace `expr` with `new_expr`, deleting the references of the replaced expression.
+    fn replace_expression(&mut self, expr: &mut Expression<'a>, new_expr: Expression<'a>) {
+        let old_expr = std::mem::replace(expr, new_expr);
+        ReferenceDeleter::new(self.scoping.as_mut().unwrap()).visit_expression(&old_expr);
     }
 
     fn parse_expression(&self, source_text: &str) -> Expression<'a> {
@@ -530,7 +569,8 @@ impl<'a> ReplaceGlobalDefines<'a> {
         match expr {
             Expression::Identifier(ident) => {
                 if let Some(value) = self.find_identifier_define_value(ident) {
-                    *expr = self.parse_value(&value);
+                    let value = self.parse_value(&value);
+                    self.replace_expression(expr, value);
                     return true;
                 }
             }
@@ -568,7 +608,8 @@ impl<'a> ReplaceGlobalDefines<'a> {
             .find(|define| Self::is_typeof_define(scoping, scope_flags, define, &unary.argument))
             .map(|define| define.value.clone());
         if let Some(value) = value {
-            *expr = self.parse_value(&value);
+            let value = self.parse_value(&value);
+            self.replace_expression(expr, value);
             return true;
         }
         false
@@ -648,8 +689,12 @@ impl<'a> ReplaceGlobalDefines<'a> {
             }
             _ => None,
         });
-        if let Some(new_left) = value.and_then(|value| self.parse_assignment_target(&value)) {
-            node.left = new_left;
+        if let Some(new_left) =
+            value.and_then(|value| self.parse_assignment_target(&value, node.operator))
+        {
+            let old_left = std::mem::replace(&mut node.left, new_left);
+            ReferenceDeleter::new(self.scoping.as_mut().unwrap())
+                .visit_assignment_target(&old_left);
             return true;
         }
         false
@@ -671,18 +716,18 @@ impl<'a> ReplaceGlobalDefines<'a> {
                 else {
                     return false;
                 };
-                *expr = new_expr;
+                self.replace_expression(expr, new_expr);
                 return true;
             }
             Expression::StaticMemberExpression(member) => {
                 if let Some(new_expr) = self.replace_dot_static_member_expr(member) {
-                    *expr = new_expr;
+                    self.replace_expression(expr, new_expr);
                     return true;
                 }
             }
             Expression::ComputedMemberExpression(member) => {
                 if let Some(new_expr) = self.replace_dot_computed_member_expr(member) {
-                    *expr = new_expr;
+                    self.replace_expression(expr, new_expr);
                     return true;
                 }
             }
@@ -1038,7 +1083,7 @@ impl<'a> ReplaceGlobalDefines<'a> {
 
     /// Optimize object expression replacements in destructuring patterns by only keeping needed
     /// keys.
-    fn destructing_dot_define_optimizer(&self, mut expr: Expression<'a>) -> Expression<'a> {
+    fn destructing_dot_define_optimizer(&mut self, mut expr: Expression<'a>) -> Expression<'a> {
         let Expression::ObjectExpression(obj) = &mut expr else { return expr };
         let Some(needed_keys) = &self.destructuring_keys else { return expr };
 
@@ -1064,7 +1109,14 @@ impl<'a> ReplaceGlobalDefines<'a> {
         // we could ensure `should_preserved_keys` has the same length as `obj.properties`
         // the method copy from std doc https://doc.rust-lang.org/std/vec/struct.Vec.html#examples-26
         let mut iter = should_preserved_keys.iter();
-        obj.properties.retain(|_| *iter.next().unwrap());
+        let mut deleter = ReferenceDeleter::new(self.scoping.as_mut().unwrap());
+        obj.properties.retain(|prop| {
+            let keep = *iter.next().unwrap();
+            if !keep {
+                deleter.visit_object_property_kind(prop);
+            }
+            keep
+        });
         expr
     }
 
@@ -1151,17 +1203,25 @@ fn assignment_target_from_expr(expr: Expression) -> Option<AssignmentTarget> {
 
 /// Update the replaced expression:
 /// * change spans to empty spans for sourcemap
-/// * assign reference id in root scope
+/// * create references, resolved from the scope the expression is inserted into
 struct UpdateReplacedExpression<'a> {
     scoping: &'a mut Scoping,
+    scope_id: ScopeId,
 }
 
 impl VisitJsMut<'_> for UpdateReplacedExpression<'_> {
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'_>) {
-        let reference =
-            Reference::new(ident.node_id.get(), self.scoping.root_scope_id(), ReferenceFlags::Read);
+        let mut reference =
+            Reference::new(ident.node_id.get(), self.scope_id, ReferenceFlags::Read);
+        let symbol_id = self.scoping.find_binding(self.scope_id, ident.name);
+        if let Some(symbol_id) = symbol_id {
+            reference.set_symbol_id(symbol_id);
+        }
         let reference_id = self.scoping.create_reference(reference);
-        self.scoping.add_root_unresolved_reference(ident.name, reference_id);
+        match symbol_id {
+            Some(symbol_id) => self.scoping.add_resolved_reference(symbol_id, reference_id),
+            None => self.scoping.add_root_unresolved_reference(ident.name, reference_id),
+        }
         ident.set_reference_id(reference_id);
         walk_js_mut::walk_identifier_reference(self, ident);
     }

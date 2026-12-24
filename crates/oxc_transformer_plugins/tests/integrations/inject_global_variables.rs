@@ -10,7 +10,7 @@ use oxc_span::SourceType;
 
 use oxc_transformer_plugins::{InjectGlobalVariables, InjectGlobalVariablesConfig, InjectImport};
 
-use super::codegen;
+use super::{assert_scoping_in_sync, codegen};
 
 fn test(source_text: &str, expected: &str, config: InjectGlobalVariablesConfig) {
     let source_type = SourceType::default();
@@ -21,6 +21,7 @@ fn test(source_text: &str, expected: &str, config: InjectGlobalVariablesConfig) 
     let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
     let ret = InjectGlobalVariables::new(&allocator, config).build(scoping, &mut program);
     assert_eq!(ret.changed, source_text != expected);
+    assert_scoping_in_sync(&ret.scoping, &program, source_text);
     let result = Codegen::new()
         .with_options(CodegenOptions { single_quote: true, ..CodegenOptions::default() })
         .build(&program)

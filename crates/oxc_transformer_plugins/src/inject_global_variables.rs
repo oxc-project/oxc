@@ -2,20 +2,21 @@ use std::{borrow::Cow, sync::Arc};
 
 use cow_utils::CowUtils;
 
-use oxc_allocator::{Allocator, ArenaVec, GetAllocator};
+use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator};
 use oxc_ast::{
     ast::*,
     builder::{AstBuilder, GetAstBuilder},
 };
-use oxc_semantic::Scoping;
+use oxc_ast_visit::Visit;
+use oxc_semantic::{ReferenceFlags, Scoping, SymbolFlags};
 use oxc_span::SPAN;
 use oxc_str::{CompactStr, format_compact_str};
-use oxc_syntax::{identifier, reference::ReferenceId};
+use oxc_syntax::identifier;
 use oxc_traverse::{Traverse, traverse_mut};
-use rustc_hash::FxHashSet;
 
 use super::{
     DotDefineMemberExpression, TraverseCtx,
+    reference_deleter::ReferenceDeleter,
     replace_global_defines::{DotDefine, ReplaceGlobalDefines},
 };
 
@@ -135,10 +136,6 @@ pub struct InjectGlobalVariables<'a> {
     /// Locals of the dot defines which replaced a member expression.
     replaced_dot_defines: Vec</* local */ CompactStr>,
 
-    /// References to the object of every member expression a dot define replaced,
-    /// e.g. the `Buffer` of `Buffer.isBuffer`. These no longer exist in the AST.
-    replaced_object_references: FxHashSet<ReferenceId>,
-
     changed: bool,
 }
 
@@ -155,7 +152,6 @@ impl<'a> InjectGlobalVariables<'a> {
             config,
             dot_defines: vec![],
             replaced_dot_defines: vec![],
-            replaced_object_references: FxHashSet::default(),
             changed: false,
         }
     }
@@ -171,10 +167,7 @@ impl<'a> InjectGlobalVariables<'a> {
     ) -> InjectGlobalVariablesReturn {
         let mut scoping = scoping;
         self.ast.set_counter(program.next_node_id);
-        // `ReferenceId`s are only meaningful within one `Scoping`, so nothing recorded for an
-        // earlier program may survive into this one.
         self.replaced_dot_defines.clear();
-        self.replaced_object_references.clear();
         self.changed = false;
 
         // Step 1: slow path where visiting the AST is required to replace dot defines.
@@ -201,16 +194,12 @@ impl<'a> InjectGlobalVariables<'a> {
                     Some(replace_value) => {
                         self.replaced_dot_defines.iter().any(|local| local == replace_value)
                     }
-                    // Drop `Buffer` for the `Buffer` + `Buffer.isBuffer` combo, but only when the
-                    // member expressions were the module's sole references to it.
+                    // References in replaced member expressions have been deleted, so `Buffer` is
+                    // dropped for the `Buffer` + `Buffer.isBuffer` combo when the member
+                    // expressions were the module's sole references to it.
                     _ => scoping
                         .root_unresolved_references()
-                        .get(i.specifier.local().as_str())
-                        .is_some_and(|reference_ids| {
-                            reference_ids
-                                .iter()
-                                .any(|id| !self.replaced_object_references.contains(id))
-                        }),
+                        .contains_key(i.specifier.local().as_str()),
                 }
             })
             .cloned()
@@ -220,15 +209,21 @@ impl<'a> InjectGlobalVariables<'a> {
             return InjectGlobalVariablesReturn { scoping, changed: self.changed };
         }
 
-        self.inject_imports(&injects, program);
+        self.inject_imports(&injects, program, &mut scoping);
 
         InjectGlobalVariablesReturn { scoping, changed: self.changed }
     }
 
-    fn inject_imports(&mut self, injects: &[InjectImport], program: &mut Program<'a>) {
+    fn inject_imports(
+        &mut self,
+        injects: &[InjectImport],
+        program: &mut Program<'a>,
+        scoping: &mut Scoping,
+    ) {
         let imports = injects.iter().map(|inject| {
-            let specifiers =
-                Some(ArenaVec::from_value_in(self.inject_import_to_specifier(inject), self));
+            let specifier = self.inject_import_to_specifier(inject);
+            Self::bind_import_specifier(&specifier, scoping);
+            let specifiers = Some(ArenaVec::from_value_in(specifier, self));
             let source =
                 StringLiteral::new(SPAN, Str::from_str_in(&inject.source, self), None, self);
             let kind = ImportOrExportKind::Value;
@@ -239,6 +234,31 @@ impl<'a> InjectGlobalVariables<'a> {
         });
         program.body.splice(0..0, imports);
         self.mark_as_changed();
+    }
+
+    /// Create a symbol for an injected import, and resolve the unresolved references to it.
+    fn bind_import_specifier(specifier: &ImportDeclarationSpecifier<'a>, scoping: &mut Scoping) {
+        let local = specifier.local();
+        let root_scope_id = scoping.root_scope_id();
+        let symbol_id = scoping.create_symbol(
+            SPAN,
+            local.name,
+            SymbolFlags::Import,
+            root_scope_id,
+            specifier.node_id(),
+        );
+        scoping.add_binding(root_scope_id, local.name, symbol_id);
+        local.symbol_id.set(Some(symbol_id));
+
+        let reference_ids = scoping
+            .root_unresolved_references()
+            .get(local.name.as_str())
+            .map(|reference_ids| reference_ids.iter().copied().collect::<Vec<_>>());
+        for reference_id in reference_ids.into_iter().flatten() {
+            scoping.get_reference_mut(reference_id).set_symbol_id(symbol_id);
+            scoping.add_resolved_reference(symbol_id, reference_id);
+            scoping.delete_root_unresolved_reference(local.name, reference_id);
+        }
     }
 
     fn inject_import_to_specifier(&self, inject: &InjectImport) -> ImportDeclarationSpecifier<'a> {
@@ -279,7 +299,7 @@ impl<'a> InjectGlobalVariables<'a> {
         }
     }
 
-    fn replace_dot_defines(&mut self, expr: &mut Expression<'a>, ctx: &TraverseCtx<'a>) {
+    fn replace_dot_defines(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         match expr {
             Expression::StaticMemberExpression(member) => {
                 for DotDefineState { dot_define, value_str } in &mut self.dot_defines {
@@ -289,10 +309,6 @@ impl<'a> InjectGlobalVariables<'a> {
                         dot_define,
                         DotDefineMemberExpression::StaticMemberExpression(member),
                     ) {
-                        if let Some(reference_id) = object_reference_id(&member.object) {
-                            self.replaced_object_references.insert(reference_id);
-                        }
-
                         // If this is first replacement made for this dot define,
                         // create `Str` for replacement, and record in `replaced_dot_defines`
                         let value_str = *value_str.get_or_insert_with(|| {
@@ -300,8 +316,19 @@ impl<'a> InjectGlobalVariables<'a> {
                             Str::from_str_in(dot_define.value.as_str(), &self.ast)
                         });
 
-                        let value = Expression::new_identifier(SPAN, value_str, self);
-                        *expr = value;
+                        let reference_id =
+                            ctx.create_unbound_reference(value_str.into(), ReferenceFlags::Read);
+                        let value = IdentifierReference::new_with_reference_id(
+                            SPAN,
+                            value_str,
+                            reference_id,
+                            self,
+                        );
+                        let old_expr = std::mem::replace(
+                            expr,
+                            Expression::Identifier(ArenaBox::new_in(value, self)),
+                        );
+                        ReferenceDeleter::new(ctx.scoping_mut()).visit_expression(&old_expr);
                         self.mark_as_changed();
                         break;
                     }
@@ -321,8 +348,19 @@ impl<'a> InjectGlobalVariables<'a> {
                             Str::from_str_in(dot_define.value.as_str(), &self.ast)
                         });
 
-                        let value = Expression::new_identifier(SPAN, value_str, self);
-                        *expr = value;
+                        let reference_id =
+                            ctx.create_unbound_reference(value_str.into(), ReferenceFlags::Read);
+                        let value = IdentifierReference::new_with_reference_id(
+                            SPAN,
+                            value_str,
+                            reference_id,
+                            self,
+                        );
+                        let old_expr = std::mem::replace(
+                            expr,
+                            Expression::Identifier(ArenaBox::new_in(value, self)),
+                        );
+                        ReferenceDeleter::new(ctx.scoping_mut()).visit_expression(&old_expr);
                         self.mark_as_changed();
                         break;
                     }
@@ -346,19 +384,5 @@ impl<'a> GetAstBuilder<'a> for InjectGlobalVariables<'a> {
     #[inline]
     fn builder(&self) -> &AstBuilder<'a> {
         &self.ast
-    }
-}
-
-/// Reference to the identifier a dot define's member expression is rooted at,
-/// e.g. `Buffer` in `Buffer.isBuffer`. `None` when it is rooted at `this` or `import.meta`.
-fn object_reference_id(object: &Expression<'_>) -> Option<ReferenceId> {
-    let mut object = object.without_parentheses();
-    loop {
-        object = match object {
-            Expression::Identifier(ident) => return Some(ident.reference_id()),
-            Expression::StaticMemberExpression(member) => member.object.without_parentheses(),
-            Expression::ComputedMemberExpression(member) => member.object.without_parentheses(),
-            _ => return None,
-        };
     }
 }
