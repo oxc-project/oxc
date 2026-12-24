@@ -29,6 +29,16 @@ source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
 	}}
 />
 
+<A>
+	- item
+
+	  1. one
+
+	     text
+
+	  2. two
+</A>
+
 ==================== Output ====================
 ---------------------------------
 { printWidth: 80, useTabs: true }
@@ -61,6 +71,16 @@ source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
 	}}
 />
 
+<A>
+	- item
+
+	  1. one
+
+	     text
+
+	  2. two
+</A>
+
 ----------------------------------
 { printWidth: 100, useTabs: true }
 ----------------------------------
@@ -91,5 +111,15 @@ source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
 			c`
 	}}
 />
+
+<A>
+	- item
+
+	  1. one
+
+	     text
+
+	  2. two
+</A>
 
 ===================== End =====================

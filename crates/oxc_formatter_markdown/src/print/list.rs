@@ -258,11 +258,10 @@ fn is_aligned(list: &List<'_>, next: Option<&Block<'_>>, f: &MarkdownFormatter<'
     }
 
     let source = f.context().source_text().as_str();
-    // MDX lets a list start at any column, and the output does not keep it
-    let indent = mdx::indent_len(list.span.start, f);
     let item_start = |item: &ListItem<'_>| -> Option<usize> {
-        let child = item.children.first()?;
-        Some(column_of(source, child.span().start).saturating_sub(indent))
+        let start = item.children.first()?.span().start;
+        let column = mdx::list_column(start, list.span.start, f);
+        Some(column.unwrap_or_else(|| column_of(source, start)))
     };
     let indent_width = usize::from(f.options().indent_width.value());
 

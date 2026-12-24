@@ -30,5 +30,5 @@ pub use inline::{
 };
 pub use raw::keep_line;
 pub use source::{
-    State, container_lines, in_footnote, in_list_item, in_quote, indent_len, start_phrasing,
+    State, container_lines, in_footnote, in_list_item, in_quote, list_column, start_phrasing,
 };

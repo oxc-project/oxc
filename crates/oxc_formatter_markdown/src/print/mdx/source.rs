@@ -85,20 +85,24 @@ pub fn indent_width(offset: u32, f: &MarkdownFormatter<'_, '_>) -> usize {
     columns(source, line_start(source, offset), offset, 0, tab)
 }
 
-/// `indent_at` in characters.
-pub fn indent_len(offset: u32, f: &MarkdownFormatter<'_, '_>) -> usize {
-    // Else the output keeps the column
+/// The column of `offset`, in the list at `list_start`.
+/// MDX lets a list start at any column, and the output does not keep it: only the container's columns count.
+/// A tab is an indention, as an element's children can have one in the output.
+pub fn list_column(offset: u32, list_start: u32, f: &MarkdownFormatter<'_, '_>) -> Option<usize> {
     if !f.context().is_mdx() {
-        return 0;
+        return None;
     }
-    let mut start = offset;
+    let source = f.context().source_text().as_str();
+    let mut start = list_start;
     while start > 0
-        && matches!(f.context().source_text().as_bytes()[start as usize - 1], b' ' | b'\t')
+        && matches!(source.as_bytes()[start as usize - 1], b' ' | b'\t')
         && indent_at(start, f) > 0
     {
         start -= 1;
     }
-    (offset - start) as usize
+    let tab = usize::from(f.options().indent_width.value()).max(1);
+    let column = |offset| columns(source, line_start(source, offset), offset, 0, tab);
+    Some((column(offset) + column(start)).saturating_sub(column(list_start)))
 }
 
 pub fn line_start(source: &str, offset: u32) -> u32 {
