@@ -49,6 +49,41 @@ fn take_tail<'ast>(
     taken
 }
 
+/// [`take_tail`] for all of a heap vector.
+fn take_heap<'ast>(
+    elements: &mut Vec<FormatElement<'ast>>,
+    allocator: &'ast Allocator,
+) -> ArenaVec<'ast, FormatElement<'ast>> {
+    let len = elements.len();
+    let mut taken = ArenaVec::with_capacity_in(len, &allocator);
+    // SAFETY: as in `take_tail`, with all of `elements` as the tail
+    unsafe {
+        std::ptr::copy_nonoverlapping(elements.as_ptr(), taken.as_mut_ptr(), len);
+        taken.set_len(len);
+        elements.set_len(0);
+    }
+    taken
+}
+
+/// Moves `elements[start..]` to the end of the heap vector `target` in one copy.
+pub(super) fn move_tail<'ast>(
+    elements: &mut ArenaVec<'ast, FormatElement<'ast>>,
+    start: usize,
+    target: &mut Vec<FormatElement<'ast>>,
+) {
+    let tail = &elements[start..];
+    let len = tail.len();
+    target.reserve(len);
+    let target_len = target.len();
+    // SAFETY: `target` has room for `len` more elements, and the tail moves into it bit for bit
+    // while `elements` forgets it, so each element keeps exactly one owner
+    unsafe {
+        std::ptr::copy_nonoverlapping(tail.as_ptr(), target.as_mut_ptr().add(target_len), len);
+        target.set_len(target_len + len);
+        elements.set_len(start);
+    }
+}
+
 /// [`intern_exact`] for `elements[start..]`, which it removes.
 fn intern_tail<'ast>(
     elements: &mut ArenaVec<'ast, FormatElement<'ast>>,
@@ -212,7 +247,14 @@ impl<'buf, 'ast, C> Formatter<'buf, 'ast, C> {
         &self,
         elements: &mut ScratchBuffer<'ast>,
     ) -> Option<FormatElement<'ast>> {
-        intern_exact(self.allocator(), elements.0.drain(..))
+        let elements = &mut elements.0;
+        match elements.len() {
+            0 => None,
+            1 => elements.pop(),
+            _ => {
+                Some(FormatElement::Interned(Interned::new(take_heap(elements, self.allocator()))))
+            }
+        }
     }
 
     /// Creates a [`JoinBuilder`] that joins entries together without a separator.

@@ -10,6 +10,7 @@ use crate::{
         Interned, LineMode, PrintMode,
         tag::{Condition, Tag},
     },
+    write::formatter::move_tail,
 };
 
 /// An owned heap staging vector for accumulators that outlive a single staging scope.
@@ -48,7 +49,7 @@ impl<'ast> ScratchBuffer<'ast> {
     ) -> R {
         // Written past the elements on the stack, then moved here
         let (start, result) = f.stage(content);
-        self.0.extend(f.state.elements_mut().drain(start..));
+        move_tail(f.state.elements_mut(), start, &mut self.0);
         result
     }
 
