@@ -83,7 +83,7 @@ export function isNoInline(group: Group | undefined): boolean {
 
 export function printNoInline(group: Group, state: State): void {
   if (!take(group, state)) return;
-  const last = state.last;
+  const { last } = state;
   if (containsLineBreak(group[0])) write(state, "/* @__NOINLINE__ */ ", CAT_OTHER);
   else {
     printComment(group[0], state, false);
@@ -256,7 +256,7 @@ export function printAnnotation(comments: Comments, state: State): void {
 }
 
 export function printLeading(comments: Comments, state: State, lineStart = false): void {
-  const last = state.last;
+  const { last } = state;
   printBefore(comments.leading, state, lineStart);
   printAnnotation(comments, state);
   // Comments aren't the first token of a statement, arrow body or default export.

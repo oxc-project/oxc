@@ -278,7 +278,7 @@ function binVisitRightAndFinish(v: BinaryVisitor, state: State): void {
       : operator,
     CAT_OTHER,
   );
-  const right = v.e.right;
+  const { right } = v.e;
   if (v.e.comment !== undefined) printExpressionComments(right, state, v.e.comment?.dangling);
   if (right.comment?.trailing.length) printParenthesized(right, state);
   else printExpression(right, state, v.rightPrecedence, v.ctx);

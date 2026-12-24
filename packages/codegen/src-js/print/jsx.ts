@@ -232,7 +232,7 @@ export function printJSXFragment(node: ESTree.JSXFragment, state: State): void {
     );
     printJSXSeparator(node.openingFragment.comment, state);
     writeNoLast(state, ">");
-  } else
+  } else {
     writeWithMapNoLast(
       state,
       "<>",
@@ -240,6 +240,7 @@ export function printJSXFragment(node: ESTree.JSXFragment, state: State): void {
       node.openingFragment.end,
       node.openingFragment,
     );
+  }
 
   const { children } = node;
   const { length } = children;
@@ -257,7 +258,7 @@ export function printJSXFragment(node: ESTree.JSXFragment, state: State): void {
     );
     printJSXSeparator(node.closingFragment.comment, state);
     write(state, ">", CAT_OTHER);
-  } else
+  } else {
     writeWithMap(
       state,
       "</>",
@@ -266,6 +267,7 @@ export function printJSXFragment(node: ESTree.JSXFragment, state: State): void {
       node.closingFragment.end,
       node.closingFragment,
     );
+  }
 }
 
 /**

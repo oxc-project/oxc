@@ -197,8 +197,9 @@ function printTSType(node: ESTree.TSTupleElement | ESTree.TSQualifiedName, state
       break;
     case "TSConstructorType":
       if (node.abstract) write(state, "abstract ", CAT_OTHER);
-      if (node.abstract && node.comment && !node.typeParameters)
+      if (node.abstract && node.comment && !node.typeParameters) {
         printBefore(node.comment.dangling, state, true);
+      }
       write(state, "new ", CAT_OTHER);
       printTSFunctionType(node, state);
       break;

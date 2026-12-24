@@ -29,8 +29,9 @@ export function printAssignmentTarget(node: ESTree.AssignmentTarget, state: Stat
       || node.type === "MemberExpression"
       || node.type === "ObjectPattern"
       || node.type === "ArrayPattern")
-  )
+  ) {
     printLeading(node.comment, state);
+  }
   switch (node.type) {
     // A simple target is only ever a name, a member access, or (in TS) one of the assertion expressions below.
     // For speed, the two common ones are printed here instead of through the expression printer's own dispatch.

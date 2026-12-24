@@ -239,7 +239,8 @@ function printArrayBindingPattern(node: ESTree.ArrayPattern, state: State): void
   }
 
   if (node.comment) printTrailing(node.comment.dangling, state);
-  if (!length && node.comment?.dangling.length && !endsWithLine(node.comment.dangling))
+  if (!length && node.comment?.dangling.length && !endsWithLine(node.comment.dangling)) {
     write(state, " ", CAT_OTHER);
+  }
   write(state, "]", CAT_CLOSE_BRACKET);
 }

@@ -439,8 +439,9 @@ function printCallExpression(
       node.comment
       && node.arguments.length
       && node.comment.dangling[0]?.end <= node.arguments[0].start
-    )
+    ) {
       printTrailing(node.comment.dangling, state);
+    }
   }
 
   if (TS) printTypeArguments(node.typeArguments, state);
@@ -610,8 +611,9 @@ function printObjectExpression(node: ESTree.ObjectExpression, state: State): voi
     printObjectProperty(property, state);
     if (property.comment) printTrailing(property.comment.trailing, state);
     if (node.comment) printTrailing(node.comment.dangling, state);
-    if (!endsWithLine(property.comment?.trailing) && !endsWithLine(node.comment?.dangling))
+    if (!endsWithLine(property.comment?.trailing) && !endsWithLine(node.comment?.dangling)) {
       write(state, " ", CAT_OTHER);
+    }
   }
 
   markMapEnd(state, node.start, node.end, node);

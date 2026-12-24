@@ -536,8 +536,9 @@ function printIf(node: ESTree.IfStatement, state: State): void {
     write(state, ") ", CAT_OTHER);
     printBlockStatement(consequent, state);
     if (consequent.comment) printTrailing(consequent.comment.trailing, state);
-    if (!endsWithLine(consequent.comment?.trailing))
+    if (!endsWithLine(consequent.comment?.trailing)) {
       write(state, alternate != null ? " " : "\n", CAT_OTHER);
+    }
   } else if (wrapToAvoidAmbiguousElse(consequent)) {
     writeNoLast(state, ") ");
     writeWithMap(state, "{\n", CAT_OTHER, consequent.start, consequent.end, consequent);
@@ -567,8 +568,9 @@ function printIf(node: ESTree.IfStatement, state: State): void {
       if (
         !alternate.comment?.leading.some((c) => c.type === "Line")
         && !alternate.comment?.dangling.some((c) => c.type === "Line")
-      )
+      ) {
         write(state, " ", CAT_OTHER);
+      }
       if (alternate.comment) {
         printLeading(alternate.comment, state);
         printBefore(alternate.comment.dangling, state);
