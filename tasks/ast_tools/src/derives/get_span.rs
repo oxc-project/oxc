@@ -142,7 +142,7 @@ fn derive_type(
             schema,
         ),
         StructOrEnum::Enum(enum_def) => {
-            derive_enum(enum_def, trait_ident, method_ident, self_ty, result_ty, reference, schema)
+            derive_enum(enum_def, trait_ident, method_ident, self_ty, result_ty, schema)
         }
     }
 }
@@ -199,7 +199,6 @@ fn derive_enum(
     method_ident: &Ident,
     self_ty: &TokenStream,
     result_ty: &TokenStream,
-    reference: &TokenStream,
     schema: &Schema,
 ) -> TokenStream {
     let ty = enum_def.ty_anon(schema);
@@ -209,22 +208,10 @@ fn derive_enum(
         let name = variant.ident();
         quote!(Self::#name(it) => #trait_ident::#in_method(it, rows))
     });
-    let matches = enum_def.all_variants(schema).map(|variant| {
-        let variant_ident = variant.ident();
-        let variant_type = variant.field_type(schema).unwrap();
-        if variant_type.is_row() {
-            quote!( Self::#variant_ident(it) => #trait_ident::#method_ident(#reference **it) )
-        } else {
-            quote!( Self::#variant_ident(it) => #trait_ident::#method_ident(it) )
-        }
-    });
-
     quote! {
         impl #trait_ident for #ty {
             fn #method_ident(#self_ty) -> #result_ty {
-                match self {
-                    #(#matches),*
-                }
+                self.#in_method(oxc_allocator::RowContext::default())
             }
 
             fn #in_method(#self_ty, rows: oxc_allocator::RowContext<'_>) -> #result_ty {

@@ -22,52 +22,7 @@ impl GetNodeId for Expression<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BooleanLiteral(row) => rows.read(row).node_id(),
-            Self::NullLiteral(row) => rows.read(row).node_id(),
-            Self::NumericLiteral(row) => rows.read(row).node_id(),
-            Self::BigIntLiteral(row) => rows.read(row).node_id(),
-            Self::RegExpLiteral(row) => rows.read(row).node_id(),
-            Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::TemplateLiteral(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::Super(row) => rows.read(row).node_id(),
-            Self::ArrayExpression(row) => rows.read(row).node_id(),
-            Self::ArrowFunctionExpression(row) => rows.read(row).node_id(),
-            Self::AssignmentExpression(row) => rows.read(row).node_id(),
-            Self::AwaitExpression(row) => rows.read(row).node_id(),
-            Self::BinaryExpression(row) => rows.read(row).node_id(),
-            Self::CallExpression(row) => rows.read(row).node_id(),
-            Self::ChainExpression(row) => rows.read(row).node_id(),
-            Self::ClassExpression(row) => rows.read(row).node_id(),
-            Self::ConditionalExpression(row) => rows.read(row).node_id(),
-            Self::FunctionExpression(row) => rows.read(row).node_id(),
-            Self::ImportExpression(row) => rows.read(row).node_id(),
-            Self::LogicalExpression(row) => rows.read(row).node_id(),
-            Self::NewExpression(row) => rows.read(row).node_id(),
-            Self::ObjectExpression(row) => rows.read(row).node_id(),
-            Self::ParenthesizedExpression(row) => rows.read(row).node_id(),
-            Self::SequenceExpression(row) => rows.read(row).node_id(),
-            Self::TaggedTemplateExpression(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::UnaryExpression(row) => rows.read(row).node_id(),
-            Self::UpdateExpression(row) => rows.read(row).node_id(),
-            Self::YieldExpression(row) => rows.read(row).node_id(),
-            Self::PrivateInExpression(row) => rows.read(row).node_id(),
-            Self::ImportMeta(row) => rows.read(row).node_id(),
-            Self::NewTarget(row) => rows.read(row).node_id(),
-            Self::JSXElement(row) => rows.read(row).node_id(),
-            Self::JSXFragment(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::TSInstantiationExpression(row) => rows.read(row).node_id(),
-            Self::V8IntrinsicExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -120,54 +75,7 @@ impl GetNodeId for ArrayExpressionElement<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BooleanLiteral(row) => rows.read(row).node_id(),
-            Self::NullLiteral(row) => rows.read(row).node_id(),
-            Self::NumericLiteral(row) => rows.read(row).node_id(),
-            Self::BigIntLiteral(row) => rows.read(row).node_id(),
-            Self::RegExpLiteral(row) => rows.read(row).node_id(),
-            Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::TemplateLiteral(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::Super(row) => rows.read(row).node_id(),
-            Self::ArrayExpression(row) => rows.read(row).node_id(),
-            Self::ArrowFunctionExpression(row) => rows.read(row).node_id(),
-            Self::AssignmentExpression(row) => rows.read(row).node_id(),
-            Self::AwaitExpression(row) => rows.read(row).node_id(),
-            Self::BinaryExpression(row) => rows.read(row).node_id(),
-            Self::CallExpression(row) => rows.read(row).node_id(),
-            Self::ChainExpression(row) => rows.read(row).node_id(),
-            Self::ClassExpression(row) => rows.read(row).node_id(),
-            Self::ConditionalExpression(row) => rows.read(row).node_id(),
-            Self::FunctionExpression(row) => rows.read(row).node_id(),
-            Self::ImportExpression(row) => rows.read(row).node_id(),
-            Self::LogicalExpression(row) => rows.read(row).node_id(),
-            Self::NewExpression(row) => rows.read(row).node_id(),
-            Self::ObjectExpression(row) => rows.read(row).node_id(),
-            Self::ParenthesizedExpression(row) => rows.read(row).node_id(),
-            Self::SequenceExpression(row) => rows.read(row).node_id(),
-            Self::TaggedTemplateExpression(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::UnaryExpression(row) => rows.read(row).node_id(),
-            Self::UpdateExpression(row) => rows.read(row).node_id(),
-            Self::YieldExpression(row) => rows.read(row).node_id(),
-            Self::PrivateInExpression(row) => rows.read(row).node_id(),
-            Self::ImportMeta(row) => rows.read(row).node_id(),
-            Self::NewTarget(row) => rows.read(row).node_id(),
-            Self::JSXElement(row) => rows.read(row).node_id(),
-            Self::JSXFragment(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::TSInstantiationExpression(row) => rows.read(row).node_id(),
-            Self::V8IntrinsicExpression(row) => rows.read(row).node_id(),
-            Self::SpreadElement(row) => rows.read(row).node_id(),
-            Self::Elision(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -192,11 +100,7 @@ impl GetNodeId for ObjectPropertyKind<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::SpreadProperty(row) => rows.read(row).node_id(),
-            Self::ObjectProperty(row) => rows.read(row).node_id(),
-            Self::MethodProperty(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -221,54 +125,7 @@ impl GetNodeId for PropertyKey<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BooleanLiteral(row) => rows.read(row).node_id(),
-            Self::NullLiteral(row) => rows.read(row).node_id(),
-            Self::StaticNumericLiteral(row) | Self::NumericLiteral(row) => rows.read(row).node_id(),
-            Self::StaticBigIntLiteral(row) | Self::BigIntLiteral(row) => rows.read(row).node_id(),
-            Self::RegExpLiteral(row) => rows.read(row).node_id(),
-            Self::StaticStringLiteral(row) | Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::TemplateLiteral(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::Super(row) => rows.read(row).node_id(),
-            Self::ArrayExpression(row) => rows.read(row).node_id(),
-            Self::ArrowFunctionExpression(row) => rows.read(row).node_id(),
-            Self::AssignmentExpression(row) => rows.read(row).node_id(),
-            Self::AwaitExpression(row) => rows.read(row).node_id(),
-            Self::BinaryExpression(row) => rows.read(row).node_id(),
-            Self::CallExpression(row) => rows.read(row).node_id(),
-            Self::ChainExpression(row) => rows.read(row).node_id(),
-            Self::ClassExpression(row) => rows.read(row).node_id(),
-            Self::ConditionalExpression(row) => rows.read(row).node_id(),
-            Self::FunctionExpression(row) => rows.read(row).node_id(),
-            Self::ImportExpression(row) => rows.read(row).node_id(),
-            Self::LogicalExpression(row) => rows.read(row).node_id(),
-            Self::NewExpression(row) => rows.read(row).node_id(),
-            Self::ObjectExpression(row) => rows.read(row).node_id(),
-            Self::ParenthesizedExpression(row) => rows.read(row).node_id(),
-            Self::SequenceExpression(row) => rows.read(row).node_id(),
-            Self::TaggedTemplateExpression(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::UnaryExpression(row) => rows.read(row).node_id(),
-            Self::UpdateExpression(row) => rows.read(row).node_id(),
-            Self::YieldExpression(row) => rows.read(row).node_id(),
-            Self::PrivateInExpression(row) => rows.read(row).node_id(),
-            Self::ImportMeta(row) => rows.read(row).node_id(),
-            Self::NewTarget(row) => rows.read(row).node_id(),
-            Self::JSXElement(row) => rows.read(row).node_id(),
-            Self::JSXFragment(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::TSInstantiationExpression(row) => rows.read(row).node_id(),
-            Self::V8IntrinsicExpression(row) => rows.read(row).node_id(),
-            Self::StaticIdentifier(row) => rows.read(row).node_id(),
-            Self::PrivateIdentifier(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -300,11 +157,7 @@ impl GetNodeId for MemberExpression<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -371,53 +224,7 @@ impl GetNodeId for Argument<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BooleanLiteral(row) => rows.read(row).node_id(),
-            Self::NullLiteral(row) => rows.read(row).node_id(),
-            Self::NumericLiteral(row) => rows.read(row).node_id(),
-            Self::BigIntLiteral(row) => rows.read(row).node_id(),
-            Self::RegExpLiteral(row) => rows.read(row).node_id(),
-            Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::TemplateLiteral(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::Super(row) => rows.read(row).node_id(),
-            Self::ArrayExpression(row) => rows.read(row).node_id(),
-            Self::ArrowFunctionExpression(row) => rows.read(row).node_id(),
-            Self::AssignmentExpression(row) => rows.read(row).node_id(),
-            Self::AwaitExpression(row) => rows.read(row).node_id(),
-            Self::BinaryExpression(row) => rows.read(row).node_id(),
-            Self::CallExpression(row) => rows.read(row).node_id(),
-            Self::ChainExpression(row) => rows.read(row).node_id(),
-            Self::ClassExpression(row) => rows.read(row).node_id(),
-            Self::ConditionalExpression(row) => rows.read(row).node_id(),
-            Self::FunctionExpression(row) => rows.read(row).node_id(),
-            Self::ImportExpression(row) => rows.read(row).node_id(),
-            Self::LogicalExpression(row) => rows.read(row).node_id(),
-            Self::NewExpression(row) => rows.read(row).node_id(),
-            Self::ObjectExpression(row) => rows.read(row).node_id(),
-            Self::ParenthesizedExpression(row) => rows.read(row).node_id(),
-            Self::SequenceExpression(row) => rows.read(row).node_id(),
-            Self::TaggedTemplateExpression(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::UnaryExpression(row) => rows.read(row).node_id(),
-            Self::UpdateExpression(row) => rows.read(row).node_id(),
-            Self::YieldExpression(row) => rows.read(row).node_id(),
-            Self::PrivateInExpression(row) => rows.read(row).node_id(),
-            Self::ImportMeta(row) => rows.read(row).node_id(),
-            Self::NewTarget(row) => rows.read(row).node_id(),
-            Self::JSXElement(row) => rows.read(row).node_id(),
-            Self::JSXFragment(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::TSInstantiationExpression(row) => rows.read(row).node_id(),
-            Self::V8IntrinsicExpression(row) => rows.read(row).node_id(),
-            Self::SpreadElement(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -477,18 +284,7 @@ impl GetNodeId for AssignmentTarget<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::AssignmentTargetIdentifier(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-            Self::ArrayAssignmentTarget(row) => rows.read(row).node_id(),
-            Self::ObjectAssignmentTarget(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -499,16 +295,7 @@ impl GetNodeId for SimpleAssignmentTarget<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::AssignmentTargetIdentifier(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -519,10 +306,7 @@ impl GetNodeId for AssignmentTargetPattern<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::ArrayAssignmentTarget(row) => rows.read(row).node_id(),
-            Self::ObjectAssignmentTarget(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -554,20 +338,7 @@ impl GetNodeId for ArrayAssignmentTargetElement<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::AssignmentTargetIdentifier(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::Elision(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-            Self::ArrayAssignmentTarget(row) => rows.read(row).node_id(),
-            Self::ObjectAssignmentTarget(row) => rows.read(row).node_id(),
-            Self::AssignmentTargetWithDefault(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -578,19 +349,7 @@ impl GetNodeId for AssignmentTargetMaybeDefault<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::AssignmentTargetIdentifier(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-            Self::ArrayAssignmentTarget(row) => rows.read(row).node_id(),
-            Self::ObjectAssignmentTarget(row) => rows.read(row).node_id(),
-            Self::AssignmentTargetWithDefault(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -608,10 +367,7 @@ impl GetNodeId for AssignmentTargetProperty<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::AssignmentTargetPropertyIdentifier(row) => rows.read(row).node_id(),
-            Self::AssignmentTargetPropertyProperty(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -664,13 +420,7 @@ impl GetNodeId for ChainElement<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::CallExpression(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -688,44 +438,7 @@ impl GetNodeId for Statement<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::ClassDeclaration(row) => rows.read(row).node_id(),
-            Self::FunctionDeclaration(row) => rows.read(row).node_id(),
-            Self::BlockStatement(row) => rows.read(row).node_id(),
-            Self::BreakStatement(row) => rows.read(row).node_id(),
-            Self::ContinueStatement(row) => rows.read(row).node_id(),
-            Self::DebuggerStatement(row) => rows.read(row).node_id(),
-            Self::DoWhileStatement(row) => rows.read(row).node_id(),
-            Self::EmptyStatement(row) => rows.read(row).node_id(),
-            Self::ExpressionStatement(row) => rows.read(row).node_id(),
-            Self::ForInStatement(row) => rows.read(row).node_id(),
-            Self::ForOfStatement(row) => rows.read(row).node_id(),
-            Self::ForStatement(row) => rows.read(row).node_id(),
-            Self::IfStatement(row) => rows.read(row).node_id(),
-            Self::LabeledStatement(row) => rows.read(row).node_id(),
-            Self::ReturnStatement(row) => rows.read(row).node_id(),
-            Self::SwitchStatement(row) => rows.read(row).node_id(),
-            Self::ThrowStatement(row) => rows.read(row).node_id(),
-            Self::TryStatement(row) => rows.read(row).node_id(),
-            Self::WhileStatement(row) => rows.read(row).node_id(),
-            Self::WithStatement(row) => rows.read(row).node_id(),
-            Self::VariableDeclaration(row) => rows.read(row).node_id(),
-            Self::TSTypeAliasDeclaration(row) => rows.read(row).node_id(),
-            Self::TSInterfaceDeclaration(row) => rows.read(row).node_id(),
-            Self::TSEnumDeclaration(row) => rows.read(row).node_id(),
-            Self::TSExternalModuleDeclaration(row) => rows.read(row).node_id(),
-            Self::TSNamespaceDeclaration(row) => rows.read(row).node_id(),
-            Self::TSGlobalDeclaration(row) => rows.read(row).node_id(),
-            Self::TSImportEqualsDeclaration(row) => rows.read(row).node_id(),
-            Self::ImportDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportAllDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportDefaultDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportNamedDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportFromDeclaration(row) => rows.read(row).node_id(),
-            Self::TSExportAssignment(row) => rows.read(row).node_id(),
-            Self::TSNamespaceExportDeclaration(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -757,18 +470,7 @@ impl GetNodeId for Declaration<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::ClassDeclaration(row) => rows.read(row).node_id(),
-            Self::FunctionDeclaration(row) => rows.read(row).node_id(),
-            Self::VariableDeclaration(row) => rows.read(row).node_id(),
-            Self::TSTypeAliasDeclaration(row) => rows.read(row).node_id(),
-            Self::TSInterfaceDeclaration(row) => rows.read(row).node_id(),
-            Self::TSEnumDeclaration(row) => rows.read(row).node_id(),
-            Self::TSExternalModuleDeclaration(row) => rows.read(row).node_id(),
-            Self::TSNamespaceDeclaration(row) => rows.read(row).node_id(),
-            Self::TSGlobalDeclaration(row) => rows.read(row).node_id(),
-            Self::TSImportEqualsDeclaration(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -835,53 +537,7 @@ impl GetNodeId for ForStatementInit<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BooleanLiteral(row) => rows.read(row).node_id(),
-            Self::NullLiteral(row) => rows.read(row).node_id(),
-            Self::NumericLiteral(row) => rows.read(row).node_id(),
-            Self::BigIntLiteral(row) => rows.read(row).node_id(),
-            Self::RegExpLiteral(row) => rows.read(row).node_id(),
-            Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::TemplateLiteral(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::Super(row) => rows.read(row).node_id(),
-            Self::ArrayExpression(row) => rows.read(row).node_id(),
-            Self::ArrowFunctionExpression(row) => rows.read(row).node_id(),
-            Self::AssignmentExpression(row) => rows.read(row).node_id(),
-            Self::AwaitExpression(row) => rows.read(row).node_id(),
-            Self::BinaryExpression(row) => rows.read(row).node_id(),
-            Self::CallExpression(row) => rows.read(row).node_id(),
-            Self::ChainExpression(row) => rows.read(row).node_id(),
-            Self::ClassExpression(row) => rows.read(row).node_id(),
-            Self::ConditionalExpression(row) => rows.read(row).node_id(),
-            Self::FunctionExpression(row) => rows.read(row).node_id(),
-            Self::ImportExpression(row) => rows.read(row).node_id(),
-            Self::LogicalExpression(row) => rows.read(row).node_id(),
-            Self::NewExpression(row) => rows.read(row).node_id(),
-            Self::ObjectExpression(row) => rows.read(row).node_id(),
-            Self::ParenthesizedExpression(row) => rows.read(row).node_id(),
-            Self::SequenceExpression(row) => rows.read(row).node_id(),
-            Self::TaggedTemplateExpression(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::UnaryExpression(row) => rows.read(row).node_id(),
-            Self::UpdateExpression(row) => rows.read(row).node_id(),
-            Self::YieldExpression(row) => rows.read(row).node_id(),
-            Self::PrivateInExpression(row) => rows.read(row).node_id(),
-            Self::ImportMeta(row) => rows.read(row).node_id(),
-            Self::NewTarget(row) => rows.read(row).node_id(),
-            Self::JSXElement(row) => rows.read(row).node_id(),
-            Self::JSXFragment(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::TSInstantiationExpression(row) => rows.read(row).node_id(),
-            Self::V8IntrinsicExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-            Self::VariableDeclaration(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -899,19 +555,7 @@ impl GetNodeId for ForStatementLeft<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::AssignmentTargetIdentifier(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-            Self::ArrayAssignmentTarget(row) => rows.read(row).node_id(),
-            Self::ObjectAssignmentTarget(row) => rows.read(row).node_id(),
-            Self::VariableDeclaration(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1013,12 +657,7 @@ impl GetNodeId for BindingPattern<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BindingIdentifier(row) => rows.read(row).node_id(),
-            Self::ObjectPattern(row) => rows.read(row).node_id(),
-            Self::ArrayPattern(row) => rows.read(row).node_id(),
-            Self::AssignmentPattern(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1057,13 +696,7 @@ impl GetNodeId for ArrayPatternElement<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::Elision(row) => rows.read(row).node_id(),
-            Self::BindingIdentifier(row) => rows.read(row).node_id(),
-            Self::ObjectPattern(row) => rows.read(row).node_id(),
-            Self::ArrayPattern(row) => rows.read(row).node_id(),
-            Self::AssignmentPattern(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1116,53 +749,7 @@ impl GetNodeId for ArrowFunctionBody<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BooleanLiteral(row) => rows.read(row).node_id(),
-            Self::NullLiteral(row) => rows.read(row).node_id(),
-            Self::NumericLiteral(row) => rows.read(row).node_id(),
-            Self::BigIntLiteral(row) => rows.read(row).node_id(),
-            Self::RegExpLiteral(row) => rows.read(row).node_id(),
-            Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::TemplateLiteral(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::Super(row) => rows.read(row).node_id(),
-            Self::ArrayExpression(row) => rows.read(row).node_id(),
-            Self::ArrowFunctionExpression(row) => rows.read(row).node_id(),
-            Self::AssignmentExpression(row) => rows.read(row).node_id(),
-            Self::AwaitExpression(row) => rows.read(row).node_id(),
-            Self::BinaryExpression(row) => rows.read(row).node_id(),
-            Self::CallExpression(row) => rows.read(row).node_id(),
-            Self::ChainExpression(row) => rows.read(row).node_id(),
-            Self::ClassExpression(row) => rows.read(row).node_id(),
-            Self::ConditionalExpression(row) => rows.read(row).node_id(),
-            Self::FunctionExpression(row) => rows.read(row).node_id(),
-            Self::ImportExpression(row) => rows.read(row).node_id(),
-            Self::LogicalExpression(row) => rows.read(row).node_id(),
-            Self::NewExpression(row) => rows.read(row).node_id(),
-            Self::ObjectExpression(row) => rows.read(row).node_id(),
-            Self::ParenthesizedExpression(row) => rows.read(row).node_id(),
-            Self::SequenceExpression(row) => rows.read(row).node_id(),
-            Self::TaggedTemplateExpression(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::UnaryExpression(row) => rows.read(row).node_id(),
-            Self::UpdateExpression(row) => rows.read(row).node_id(),
-            Self::YieldExpression(row) => rows.read(row).node_id(),
-            Self::PrivateInExpression(row) => rows.read(row).node_id(),
-            Self::ImportMeta(row) => rows.read(row).node_id(),
-            Self::NewTarget(row) => rows.read(row).node_id(),
-            Self::JSXElement(row) => rows.read(row).node_id(),
-            Self::JSXFragment(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::TSInstantiationExpression(row) => rows.read(row).node_id(),
-            Self::V8IntrinsicExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-            Self::FunctionBody(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1201,13 +788,7 @@ impl GetNodeId for ClassElement<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::StaticBlock(row) => rows.read(row).node_id(),
-            Self::MethodDefinition(row) => rows.read(row).node_id(),
-            Self::PropertyDefinition(row) => rows.read(row).node_id(),
-            Self::AccessorProperty(row) => rows.read(row).node_id(),
-            Self::TSIndexSignature(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1246,16 +827,7 @@ impl GetNodeId for ModuleDeclaration<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::ImportDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportAllDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportDefaultDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportNamedDeclaration(row) => rows.read(row).node_id(),
-            Self::ExportFromDeclaration(row) => rows.read(row).node_id(),
-            Self::TSExportAssignment(row) => rows.read(row).node_id(),
-            Self::TSNamespaceExportDeclaration(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1287,11 +859,7 @@ impl GetNodeId for ImportDeclarationSpecifier<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::ImportSpecifier(row) => rows.read(row).node_id(),
-            Self::ImportDefaultSpecifier(row) => rows.read(row).node_id(),
-            Self::ImportNamespaceSpecifier(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1386,55 +954,7 @@ impl GetNodeId for ExportDefaultDeclarationKind<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BooleanLiteral(row) => rows.read(row).node_id(),
-            Self::NullLiteral(row) => rows.read(row).node_id(),
-            Self::NumericLiteral(row) => rows.read(row).node_id(),
-            Self::BigIntLiteral(row) => rows.read(row).node_id(),
-            Self::RegExpLiteral(row) => rows.read(row).node_id(),
-            Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::TemplateLiteral(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::Super(row) => rows.read(row).node_id(),
-            Self::ArrayExpression(row) => rows.read(row).node_id(),
-            Self::ArrowFunctionExpression(row) => rows.read(row).node_id(),
-            Self::AssignmentExpression(row) => rows.read(row).node_id(),
-            Self::AwaitExpression(row) => rows.read(row).node_id(),
-            Self::BinaryExpression(row) => rows.read(row).node_id(),
-            Self::CallExpression(row) => rows.read(row).node_id(),
-            Self::ChainExpression(row) => rows.read(row).node_id(),
-            Self::ClassDeclaration(row) | Self::ClassExpression(row) => rows.read(row).node_id(),
-            Self::ConditionalExpression(row) => rows.read(row).node_id(),
-            Self::FunctionDeclaration(row) | Self::FunctionExpression(row) => {
-                rows.read(row).node_id()
-            }
-            Self::ImportExpression(row) => rows.read(row).node_id(),
-            Self::LogicalExpression(row) => rows.read(row).node_id(),
-            Self::NewExpression(row) => rows.read(row).node_id(),
-            Self::ObjectExpression(row) => rows.read(row).node_id(),
-            Self::ParenthesizedExpression(row) => rows.read(row).node_id(),
-            Self::SequenceExpression(row) => rows.read(row).node_id(),
-            Self::TaggedTemplateExpression(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::UnaryExpression(row) => rows.read(row).node_id(),
-            Self::UpdateExpression(row) => rows.read(row).node_id(),
-            Self::YieldExpression(row) => rows.read(row).node_id(),
-            Self::PrivateInExpression(row) => rows.read(row).node_id(),
-            Self::ImportMeta(row) => rows.read(row).node_id(),
-            Self::NewTarget(row) => rows.read(row).node_id(),
-            Self::JSXElement(row) => rows.read(row).node_id(),
-            Self::JSXFragment(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::TSInstantiationExpression(row) => rows.read(row).node_id(),
-            Self::V8IntrinsicExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-            Self::TSInterfaceDeclaration(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1543,13 +1063,7 @@ impl GetNodeId for JSXElementName<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::IdentifierReference(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::NamespacedName(row) => rows.read(row).node_id(),
-            Self::MemberExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1574,11 +1088,7 @@ impl GetNodeId for JSXMemberExpressionObject<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::IdentifierReference(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::MemberExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1596,53 +1106,7 @@ impl GetNodeId for JSXExpression<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BooleanLiteral(row) => rows.read(row).node_id(),
-            Self::NullLiteral(row) => rows.read(row).node_id(),
-            Self::NumericLiteral(row) => rows.read(row).node_id(),
-            Self::BigIntLiteral(row) => rows.read(row).node_id(),
-            Self::RegExpLiteral(row) => rows.read(row).node_id(),
-            Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::TemplateLiteral(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::Super(row) => rows.read(row).node_id(),
-            Self::ArrayExpression(row) => rows.read(row).node_id(),
-            Self::ArrowFunctionExpression(row) => rows.read(row).node_id(),
-            Self::AssignmentExpression(row) => rows.read(row).node_id(),
-            Self::AwaitExpression(row) => rows.read(row).node_id(),
-            Self::BinaryExpression(row) => rows.read(row).node_id(),
-            Self::CallExpression(row) => rows.read(row).node_id(),
-            Self::ChainExpression(row) => rows.read(row).node_id(),
-            Self::ClassExpression(row) => rows.read(row).node_id(),
-            Self::ConditionalExpression(row) => rows.read(row).node_id(),
-            Self::FunctionExpression(row) => rows.read(row).node_id(),
-            Self::ImportExpression(row) => rows.read(row).node_id(),
-            Self::LogicalExpression(row) => rows.read(row).node_id(),
-            Self::NewExpression(row) => rows.read(row).node_id(),
-            Self::ObjectExpression(row) => rows.read(row).node_id(),
-            Self::ParenthesizedExpression(row) => rows.read(row).node_id(),
-            Self::SequenceExpression(row) => rows.read(row).node_id(),
-            Self::TaggedTemplateExpression(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::UnaryExpression(row) => rows.read(row).node_id(),
-            Self::UpdateExpression(row) => rows.read(row).node_id(),
-            Self::YieldExpression(row) => rows.read(row).node_id(),
-            Self::PrivateInExpression(row) => rows.read(row).node_id(),
-            Self::ImportMeta(row) => rows.read(row).node_id(),
-            Self::NewTarget(row) => rows.read(row).node_id(),
-            Self::JSXElement(row) => rows.read(row).node_id(),
-            Self::JSXFragment(row) => rows.read(row).node_id(),
-            Self::TSAsExpression(row) => rows.read(row).node_id(),
-            Self::TSSatisfiesExpression(row) => rows.read(row).node_id(),
-            Self::TSTypeAssertion(row) => rows.read(row).node_id(),
-            Self::TSNonNullExpression(row) => rows.read(row).node_id(),
-            Self::TSInstantiationExpression(row) => rows.read(row).node_id(),
-            Self::V8IntrinsicExpression(row) => rows.read(row).node_id(),
-            Self::ComputedMemberExpression(row) => rows.read(row).node_id(),
-            Self::StaticMemberExpression(row) => rows.read(row).node_id(),
-            Self::PrivateFieldExpression(row) => rows.read(row).node_id(),
-            Self::EmptyExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1660,10 +1124,7 @@ impl GetNodeId for JSXAttributeItem<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::Attribute(row) => rows.read(row).node_id(),
-            Self::SpreadAttribute(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1688,10 +1149,7 @@ impl GetNodeId for JSXAttributeName<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::NamespacedName(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1702,12 +1160,7 @@ impl GetNodeId for JSXAttributeValue<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::Element(row) => rows.read(row).node_id(),
-            Self::Fragment(row) => rows.read(row).node_id(),
-            Self::ExpressionContainer(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1725,13 +1178,7 @@ impl GetNodeId for JSXChild<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::Element(row) => rows.read(row).node_id(),
-            Self::Fragment(row) => rows.read(row).node_id(),
-            Self::ExpressionContainer(row) => rows.read(row).node_id(),
-            Self::Text(row) => rows.read(row).node_id(),
-            Self::Spread(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1784,11 +1231,7 @@ impl GetNodeId for TSEnumMemberName<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::String(row) | Self::ComputedString(row) => rows.read(row).node_id(),
-            Self::ComputedTemplateString(row) => rows.read(row).node_id(),
-            Self::Identifier(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1813,14 +1256,7 @@ impl GetNodeId for TSLiteral<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::BooleanLiteral(row) => rows.read(row).node_id(),
-            Self::NumericLiteral(row) => rows.read(row).node_id(),
-            Self::BigIntLiteral(row) => rows.read(row).node_id(),
-            Self::StringLiteral(row) => rows.read(row).node_id(),
-            Self::TemplateLiteral(row) => rows.read(row).node_id(),
-            Self::UnaryExpression(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1831,45 +1267,7 @@ impl GetNodeId for TSType<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::TSAnyKeyword(row) => rows.read(row).node_id(),
-            Self::TSBigIntKeyword(row) => rows.read(row).node_id(),
-            Self::TSBooleanKeyword(row) => rows.read(row).node_id(),
-            Self::TSIntrinsicKeyword(row) => rows.read(row).node_id(),
-            Self::TSNeverKeyword(row) => rows.read(row).node_id(),
-            Self::TSNullKeyword(row) => rows.read(row).node_id(),
-            Self::TSNumberKeyword(row) => rows.read(row).node_id(),
-            Self::TSObjectKeyword(row) => rows.read(row).node_id(),
-            Self::TSStringKeyword(row) => rows.read(row).node_id(),
-            Self::TSSymbolKeyword(row) => rows.read(row).node_id(),
-            Self::TSUndefinedKeyword(row) => rows.read(row).node_id(),
-            Self::TSUnknownKeyword(row) => rows.read(row).node_id(),
-            Self::TSVoidKeyword(row) => rows.read(row).node_id(),
-            Self::TSArrayType(row) => rows.read(row).node_id(),
-            Self::TSConditionalType(row) => rows.read(row).node_id(),
-            Self::TSConstructorType(row) => rows.read(row).node_id(),
-            Self::TSFunctionType(row) => rows.read(row).node_id(),
-            Self::TSImportType(row) => rows.read(row).node_id(),
-            Self::TSIndexedAccessType(row) => rows.read(row).node_id(),
-            Self::TSInferType(row) => rows.read(row).node_id(),
-            Self::TSIntersectionType(row) => rows.read(row).node_id(),
-            Self::TSLiteralType(row) => rows.read(row).node_id(),
-            Self::TSMappedType(row) => rows.read(row).node_id(),
-            Self::TSNamedTupleMember(row) => rows.read(row).node_id(),
-            Self::TSTemplateLiteralType(row) => rows.read(row).node_id(),
-            Self::TSThisType(row) => rows.read(row).node_id(),
-            Self::TSTupleType(row) => rows.read(row).node_id(),
-            Self::TSTypeLiteral(row) => rows.read(row).node_id(),
-            Self::TSTypeOperatorType(row) => rows.read(row).node_id(),
-            Self::TSTypePredicate(row) => rows.read(row).node_id(),
-            Self::TSTypeQuery(row) => rows.read(row).node_id(),
-            Self::TSTypeReference(row) => rows.read(row).node_id(),
-            Self::TSUnionType(row) => rows.read(row).node_id(),
-            Self::TSParenthesizedType(row) => rows.read(row).node_id(),
-            Self::JSDocNullableType(row) => rows.read(row).node_id(),
-            Self::JSDocNonNullableType(row) => rows.read(row).node_id(),
-            Self::JSDocUnknownType(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -1957,47 +1355,7 @@ impl GetNodeId for TSTupleElement<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::TSAnyKeyword(row) => rows.read(row).node_id(),
-            Self::TSBigIntKeyword(row) => rows.read(row).node_id(),
-            Self::TSBooleanKeyword(row) => rows.read(row).node_id(),
-            Self::TSIntrinsicKeyword(row) => rows.read(row).node_id(),
-            Self::TSNeverKeyword(row) => rows.read(row).node_id(),
-            Self::TSNullKeyword(row) => rows.read(row).node_id(),
-            Self::TSNumberKeyword(row) => rows.read(row).node_id(),
-            Self::TSObjectKeyword(row) => rows.read(row).node_id(),
-            Self::TSStringKeyword(row) => rows.read(row).node_id(),
-            Self::TSSymbolKeyword(row) => rows.read(row).node_id(),
-            Self::TSUndefinedKeyword(row) => rows.read(row).node_id(),
-            Self::TSUnknownKeyword(row) => rows.read(row).node_id(),
-            Self::TSVoidKeyword(row) => rows.read(row).node_id(),
-            Self::TSArrayType(row) => rows.read(row).node_id(),
-            Self::TSConditionalType(row) => rows.read(row).node_id(),
-            Self::TSConstructorType(row) => rows.read(row).node_id(),
-            Self::TSFunctionType(row) => rows.read(row).node_id(),
-            Self::TSImportType(row) => rows.read(row).node_id(),
-            Self::TSIndexedAccessType(row) => rows.read(row).node_id(),
-            Self::TSInferType(row) => rows.read(row).node_id(),
-            Self::TSIntersectionType(row) => rows.read(row).node_id(),
-            Self::TSLiteralType(row) => rows.read(row).node_id(),
-            Self::TSMappedType(row) => rows.read(row).node_id(),
-            Self::TSNamedTupleMember(row) => rows.read(row).node_id(),
-            Self::TSTemplateLiteralType(row) => rows.read(row).node_id(),
-            Self::TSThisType(row) => rows.read(row).node_id(),
-            Self::TSTupleType(row) => rows.read(row).node_id(),
-            Self::TSTypeLiteral(row) => rows.read(row).node_id(),
-            Self::TSTypeOperatorType(row) => rows.read(row).node_id(),
-            Self::TSTypePredicate(row) => rows.read(row).node_id(),
-            Self::TSTypeQuery(row) => rows.read(row).node_id(),
-            Self::TSTypeReference(row) => rows.read(row).node_id(),
-            Self::TSUnionType(row) => rows.read(row).node_id(),
-            Self::TSParenthesizedType(row) => rows.read(row).node_id(),
-            Self::JSDocNullableType(row) => rows.read(row).node_id(),
-            Self::JSDocNonNullableType(row) => rows.read(row).node_id(),
-            Self::JSDocUnknownType(row) => rows.read(row).node_id(),
-            Self::TSOptionalType(row) => rows.read(row).node_id(),
-            Self::TSRestType(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -2113,11 +1471,7 @@ impl GetNodeId for TSTypeName<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::IdentifierReference(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::QualifiedName(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -2191,13 +1545,7 @@ impl GetNodeId for TSSignature<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::TSIndexSignature(row) => rows.read(row).node_id(),
-            Self::TSPropertySignature(row) => rows.read(row).node_id(),
-            Self::TSCallSignatureDeclaration(row) => rows.read(row).node_id(),
-            Self::TSConstructSignatureDeclaration(row) => rows.read(row).node_id(),
-            Self::TSMethodSignature(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -2257,10 +1605,7 @@ impl GetNodeId for TSTypePredicateName<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::This(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -2285,10 +1630,7 @@ impl GetNodeId for TSNamespaceDeclarationBody<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::TSNamespaceDeclaration(row) => rows.read(row).node_id(),
-            Self::TSModuleBlock(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -2334,12 +1676,7 @@ impl GetNodeId for TSTypeQueryExprName<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::IdentifierReference(row) => rows.read(row).node_id(),
-            Self::ThisExpression(row) => rows.read(row).node_id(),
-            Self::TSImportType(row) => rows.read(row).node_id(),
-            Self::QualifiedName(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -2357,10 +1694,7 @@ impl GetNodeId for TSImportTypeQualifier<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::Identifier(row) => rows.read(row).node_id(),
-            Self::QualifiedName(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 
@@ -2434,11 +1768,7 @@ impl GetNodeId for TSModuleReference<'_> {
     }
     #[inline]
     fn node_id_in(&self, rows: oxc_allocator::RowContext<'_>) -> NodeId {
-        match self {
-            Self::IdentifierReference(row) => rows.read(row).node_id(),
-            Self::QualifiedName(row) => rows.read(row).node_id(),
-            Self::ExternalModuleReference(row) => rows.read(row).node_id(),
-        }
+        self.node_id_cell_in(rows).get()
     }
 }
 

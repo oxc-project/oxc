@@ -19,52 +19,7 @@ impl GetSpanMut for Program<'_> {
 
 impl GetSpanMut for Expression<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::BooleanLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NullLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::RegExpLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TemplateLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Super(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrowFunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AwaitExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BinaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::CallExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ChainExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ConditionalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::LogicalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ParenthesizedExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SequenceExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TaggedTemplateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UnaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UpdateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::YieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateInExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportMeta(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXFragment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInstantiationExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::V8IntrinsicExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -164,54 +119,7 @@ impl GetSpanMut for ArrayExpression<'_> {
 
 impl GetSpanMut for ArrayExpressionElement<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::SpreadElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Elision(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BooleanLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NullLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::RegExpLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TemplateLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Super(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrowFunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AwaitExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BinaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::CallExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ChainExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ConditionalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::LogicalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ParenthesizedExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SequenceExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TaggedTemplateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UnaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UpdateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::YieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateInExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportMeta(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXFragment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInstantiationExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::V8IntrinsicExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -285,11 +193,7 @@ impl GetSpanMut for ObjectExpression<'_> {
 
 impl GetSpanMut for ObjectPropertyKind<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::ObjectProperty(it) => GetSpanMut::span_mut(&mut **it),
-            Self::MethodProperty(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SpreadProperty(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -316,57 +220,7 @@ impl GetSpanMut for ObjectMethodProperty<'_> {
 
 impl GetSpanMut for PropertyKey<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::StaticIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticStringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticNumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticBigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BooleanLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NullLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::RegExpLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TemplateLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Super(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrowFunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AwaitExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BinaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::CallExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ChainExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ConditionalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::LogicalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ParenthesizedExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SequenceExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TaggedTemplateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UnaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UpdateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::YieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateInExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportMeta(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXFragment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInstantiationExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::V8IntrinsicExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -450,11 +304,7 @@ impl GetSpanMut for TemplateElement<'_> {
 
 impl GetSpanMut for MemberExpression<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -523,53 +373,7 @@ impl GetSpanMut for SpreadElement<'_> {
 
 impl GetSpanMut for Argument<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::SpreadElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BooleanLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NullLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::RegExpLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TemplateLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Super(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrowFunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AwaitExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BinaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::CallExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ChainExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ConditionalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::LogicalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ParenthesizedExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SequenceExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TaggedTemplateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UnaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UpdateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::YieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateInExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportMeta(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXFragment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInstantiationExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::V8IntrinsicExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -673,18 +477,7 @@ impl GetSpanMut for AssignmentExpression<'_> {
 
 impl GetSpanMut for AssignmentTarget<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::AssignmentTargetIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -704,16 +497,7 @@ impl GetSpanMut for AssignmentTarget<'_> {
 
 impl GetSpanMut for SimpleAssignmentTarget<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::AssignmentTargetIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -731,10 +515,7 @@ impl GetSpanMut for SimpleAssignmentTarget<'_> {
 
 impl GetSpanMut for AssignmentTargetPattern<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::ArrayAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -767,20 +548,7 @@ impl GetSpanMut for AssignmentTargetRest<'_> {
 
 impl GetSpanMut for ArrayAssignmentTargetElement<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Elision(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentTargetWithDefault(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentTargetIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -802,19 +570,7 @@ impl GetSpanMut for ArrayAssignmentTargetElement<'_> {
 
 impl GetSpanMut for AssignmentTargetMaybeDefault<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::AssignmentTargetWithDefault(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentTargetIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -842,10 +598,7 @@ impl GetSpanMut for AssignmentTargetWithDefault<'_> {
 
 impl GetSpanMut for AssignmentTargetProperty<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::AssignmentTargetPropertyIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentTargetPropertyProperty(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -903,13 +656,7 @@ impl GetSpanMut for ChainExpression<'_> {
 
 impl GetSpanMut for ChainElement<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::CallExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -931,44 +678,7 @@ impl GetSpanMut for ParenthesizedExpression<'_> {
 
 impl GetSpanMut for Statement<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::BlockStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BreakStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ContinueStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::DebuggerStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::DoWhileStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::EmptyStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExpressionStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ForInStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ForOfStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ForStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::IfStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::LabeledStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ReturnStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SwitchStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThrowStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TryStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::WhileStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::WithStatement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::VariableDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAliasDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInterfaceDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSEnumDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSExternalModuleDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNamespaceDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSGlobalDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSImportEqualsDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportAllDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportDefaultDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportNamedDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportFromDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSExportAssignment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNamespaceExportDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1035,18 +745,7 @@ impl GetSpanMut for BlockStatement<'_> {
 
 impl GetSpanMut for Declaration<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::VariableDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAliasDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInterfaceDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSEnumDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSExternalModuleDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNamespaceDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSGlobalDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSImportEqualsDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1122,53 +821,7 @@ impl GetSpanMut for ForStatement<'_> {
 
 impl GetSpanMut for ForStatementInit<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::VariableDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BooleanLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NullLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::RegExpLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TemplateLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Super(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrowFunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AwaitExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BinaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::CallExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ChainExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ConditionalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::LogicalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ParenthesizedExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SequenceExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TaggedTemplateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UnaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UpdateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::YieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateInExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportMeta(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXFragment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInstantiationExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::V8IntrinsicExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1230,19 +883,7 @@ impl GetSpanMut for ForInStatement<'_> {
 
 impl GetSpanMut for ForStatementLeft<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::VariableDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentTargetIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1354,12 +995,7 @@ impl GetSpanMut for DebuggerStatement {
 
 impl GetSpanMut for BindingPattern<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::BindingIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectPattern(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayPattern(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentPattern(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1401,13 +1037,7 @@ impl GetSpanMut for ArrayPattern<'_> {
 
 impl GetSpanMut for ArrayPatternElement<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Elision(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BindingIdentifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectPattern(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayPattern(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentPattern(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1464,53 +1094,7 @@ impl GetSpanMut for FunctionBody<'_> {
 
 impl GetSpanMut for ArrowFunctionBody<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::FunctionBody(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BooleanLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NullLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::RegExpLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TemplateLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Super(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrowFunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AwaitExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BinaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::CallExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ChainExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ConditionalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::LogicalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ParenthesizedExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SequenceExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TaggedTemplateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UnaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UpdateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::YieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateInExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportMeta(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXFragment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInstantiationExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::V8IntrinsicExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1593,13 +1177,7 @@ impl GetSpanMut for ClassBody<'_> {
 
 impl GetSpanMut for ClassElement<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::StaticBlock(it) => GetSpanMut::span_mut(&mut **it),
-            Self::MethodDefinition(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PropertyDefinition(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AccessorProperty(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSIndexSignature(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1642,16 +1220,7 @@ impl GetSpanMut for StaticBlock<'_> {
 
 impl GetSpanMut for ModuleDeclaration<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::ImportDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportAllDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportDefaultDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportNamedDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExportFromDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSExportAssignment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNamespaceExportDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1690,11 +1259,7 @@ impl GetSpanMut for ImportDeclaration<'_> {
 
 impl GetSpanMut for ImportDeclarationSpecifier<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::ImportSpecifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportDefaultSpecifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportNamespaceSpecifier(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1742,10 +1307,7 @@ impl GetSpanMut for ImportAttribute<'_> {
 
 impl GetSpanMut for ImportAttributeKey<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Identifier(it) => GetSpanMut::span_mut(it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1799,55 +1361,7 @@ impl GetSpanMut for ExportSpecifier<'_> {
 
 impl GetSpanMut for ExportDefaultDeclarationKind<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::FunctionDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInterfaceDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BooleanLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NullLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::RegExpLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TemplateLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Super(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrowFunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AwaitExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BinaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::CallExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ChainExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ConditionalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::LogicalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ParenthesizedExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SequenceExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TaggedTemplateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UnaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UpdateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::YieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateInExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportMeta(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXFragment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInstantiationExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::V8IntrinsicExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -1904,11 +1418,7 @@ impl GetSpanMut for ExportDefaultDeclarationKind<'_> {
 
 impl GetSpanMut for ModuleExportName<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::IdentifierName(it) => GetSpanMut::span_mut(it),
-            Self::IdentifierReference(it) => GetSpanMut::span_mut(it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2012,13 +1522,7 @@ impl GetSpanMut for JSXClosingFragment {
 
 impl GetSpanMut for JSXElementName<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::IdentifierReference(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NamespacedName(it) => GetSpanMut::span_mut(&mut **it),
-            Self::MemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2047,11 +1551,7 @@ impl GetSpanMut for JSXMemberExpression<'_> {
 
 impl GetSpanMut for JSXMemberExpressionObject<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::IdentifierReference(it) => GetSpanMut::span_mut(&mut **it),
-            Self::MemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2071,53 +1571,7 @@ impl GetSpanMut for JSXExpressionContainer<'_> {
 
 impl GetSpanMut for JSXExpression<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::EmptyExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BooleanLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NullLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::RegExpLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TemplateLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Super(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrayExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ArrowFunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AssignmentExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::AwaitExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BinaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::CallExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ChainExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ClassExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ConditionalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::FunctionExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::LogicalExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ObjectExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ParenthesizedExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SequenceExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TaggedTemplateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UnaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UpdateExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::YieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateInExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ImportMeta(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NewTarget(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXElement(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSXFragment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInstantiationExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::V8IntrinsicExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
-            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2179,10 +1633,7 @@ impl GetSpanMut for JSXEmptyExpression {
 
 impl GetSpanMut for JSXAttributeItem<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Attribute(it) => GetSpanMut::span_mut(&mut **it),
-            Self::SpreadAttribute(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2208,10 +1659,7 @@ impl GetSpanMut for JSXSpreadAttribute<'_> {
 
 impl GetSpanMut for JSXAttributeName<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NamespacedName(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2223,12 +1671,7 @@ impl GetSpanMut for JSXAttributeName<'_> {
 
 impl GetSpanMut for JSXAttributeValue<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExpressionContainer(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Element(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Fragment(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2249,13 +1692,7 @@ impl GetSpanMut for JSXIdentifier<'_> {
 
 impl GetSpanMut for JSXChild<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Text(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Element(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Fragment(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ExpressionContainer(it) => GetSpanMut::span_mut(&mut **it),
-            Self::Spread(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2316,12 +1753,7 @@ impl GetSpanMut for TSEnumMember<'_> {
 
 impl GetSpanMut for TSEnumMemberName<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::String(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedString(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ComputedTemplateString(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2349,14 +1781,7 @@ impl GetSpanMut for TSLiteralType<'_> {
 
 impl GetSpanMut for TSLiteral<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::BooleanLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::NumericLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::BigIntLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::StringLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TemplateLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::UnaryExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2372,45 +1797,7 @@ impl GetSpanMut for TSLiteral<'_> {
 
 impl GetSpanMut for TSType<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::TSAnyKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSBigIntKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSBooleanKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSIntrinsicKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNeverKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNullKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNumberKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSObjectKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSStringKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSymbolKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSUndefinedKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSUnknownKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSVoidKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSArrayType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSConditionalType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSConstructorType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSFunctionType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSImportType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSIndexedAccessType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInferType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSIntersectionType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSLiteralType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSMappedType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNamedTupleMember(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTemplateLiteralType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSThisType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTupleType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeOperatorType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypePredicate(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeQuery(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeReference(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSUnionType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSParenthesizedType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSDocNullableType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSDocNonNullableType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSDocUnknownType(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2534,47 +1921,7 @@ impl GetSpanMut for TSRestType<'_> {
 
 impl GetSpanMut for TSTupleElement<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::TSOptionalType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSRestType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSAnyKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSBigIntKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSBooleanKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSIntrinsicKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNeverKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNullKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNumberKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSObjectKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSStringKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSSymbolKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSUndefinedKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSUnknownKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSVoidKeyword(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSArrayType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSConditionalType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSConstructorType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSFunctionType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSImportType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSIndexedAccessType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSInferType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSIntersectionType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSLiteralType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSMappedType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSNamedTupleMember(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTemplateLiteralType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSThisType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTupleType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeLiteral(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeOperatorType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypePredicate(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeQuery(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSTypeReference(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSUnionType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSParenthesizedType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSDocNullableType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSDocNonNullableType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::JSDocUnknownType(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2728,11 +2075,7 @@ impl GetSpanMut for TSTypeReference<'_> {
 
 impl GetSpanMut for TSTypeName<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::IdentifierReference(it) => GetSpanMut::span_mut(&mut **it),
-            Self::QualifiedName(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2816,13 +2159,7 @@ impl GetSpanMut for TSPropertySignature<'_> {
 
 impl GetSpanMut for TSSignature<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::TSIndexSignature(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSPropertySignature(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSCallSignatureDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSConstructSignatureDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSMethodSignature(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2886,10 +2223,7 @@ impl GetSpanMut for TSTypePredicate<'_> {
 
 impl GetSpanMut for TSTypePredicateName<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::This(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2915,10 +2249,7 @@ impl GetSpanMut for TSNamespaceDeclaration<'_> {
 
 impl GetSpanMut for TSNamespaceDeclarationBody<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::TSNamespaceDeclaration(it) => GetSpanMut::span_mut(&mut **it),
-            Self::TSModuleBlock(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2965,12 +2296,7 @@ impl GetSpanMut for TSTypeQuery<'_> {
 
 impl GetSpanMut for TSTypeQueryExprName<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::TSImportType(it) => GetSpanMut::span_mut(&mut **it),
-            Self::IdentifierReference(it) => GetSpanMut::span_mut(&mut **it),
-            Self::QualifiedName(it) => GetSpanMut::span_mut(&mut **it),
-            Self::ThisExpression(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -2991,10 +2317,7 @@ impl GetSpanMut for TSImportType<'_> {
 
 impl GetSpanMut for TSImportTypeQualifier<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::Identifier(it) => GetSpanMut::span_mut(&mut **it),
-            Self::QualifiedName(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {
@@ -3073,11 +2396,7 @@ impl GetSpanMut for TSImportEqualsDeclaration<'_> {
 
 impl GetSpanMut for TSModuleReference<'_> {
     fn span_mut(&mut self) -> &mut Span {
-        match self {
-            Self::ExternalModuleReference(it) => GetSpanMut::span_mut(&mut **it),
-            Self::IdentifierReference(it) => GetSpanMut::span_mut(&mut **it),
-            Self::QualifiedName(it) => GetSpanMut::span_mut(&mut **it),
-        }
+        self.span_mut_in(oxc_allocator::RowContext::default())
     }
     fn span_mut_in(&mut self, rows: oxc_allocator::RowContext<'_>) -> &mut Span {
         match self {

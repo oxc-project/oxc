@@ -20,52 +20,7 @@ impl GetSpan for Program<'_> {
 
 impl GetSpan for Expression<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::BooleanLiteral(it) => GetSpan::span(&**it),
-            Self::NullLiteral(it) => GetSpan::span(&**it),
-            Self::NumericLiteral(it) => GetSpan::span(&**it),
-            Self::BigIntLiteral(it) => GetSpan::span(&**it),
-            Self::RegExpLiteral(it) => GetSpan::span(&**it),
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::TemplateLiteral(it) => GetSpan::span(&**it),
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::Super(it) => GetSpan::span(&**it),
-            Self::ArrayExpression(it) => GetSpan::span(&**it),
-            Self::ArrowFunctionExpression(it) => GetSpan::span(&**it),
-            Self::AssignmentExpression(it) => GetSpan::span(&**it),
-            Self::AwaitExpression(it) => GetSpan::span(&**it),
-            Self::BinaryExpression(it) => GetSpan::span(&**it),
-            Self::CallExpression(it) => GetSpan::span(&**it),
-            Self::ChainExpression(it) => GetSpan::span(&**it),
-            Self::ClassExpression(it) => GetSpan::span(&**it),
-            Self::ConditionalExpression(it) => GetSpan::span(&**it),
-            Self::FunctionExpression(it) => GetSpan::span(&**it),
-            Self::ImportExpression(it) => GetSpan::span(&**it),
-            Self::LogicalExpression(it) => GetSpan::span(&**it),
-            Self::NewExpression(it) => GetSpan::span(&**it),
-            Self::ObjectExpression(it) => GetSpan::span(&**it),
-            Self::ParenthesizedExpression(it) => GetSpan::span(&**it),
-            Self::SequenceExpression(it) => GetSpan::span(&**it),
-            Self::TaggedTemplateExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-            Self::UnaryExpression(it) => GetSpan::span(&**it),
-            Self::UpdateExpression(it) => GetSpan::span(&**it),
-            Self::YieldExpression(it) => GetSpan::span(&**it),
-            Self::PrivateInExpression(it) => GetSpan::span(&**it),
-            Self::ImportMeta(it) => GetSpan::span(&**it),
-            Self::NewTarget(it) => GetSpan::span(&**it),
-            Self::JSXElement(it) => GetSpan::span(&**it),
-            Self::JSXFragment(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSInstantiationExpression(it) => GetSpan::span(&**it),
-            Self::V8IntrinsicExpression(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -165,54 +120,7 @@ impl GetSpan for ArrayExpression<'_> {
 
 impl GetSpan for ArrayExpressionElement<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::SpreadElement(it) => GetSpan::span(&**it),
-            Self::Elision(it) => GetSpan::span(&**it),
-            Self::BooleanLiteral(it) => GetSpan::span(&**it),
-            Self::NullLiteral(it) => GetSpan::span(&**it),
-            Self::NumericLiteral(it) => GetSpan::span(&**it),
-            Self::BigIntLiteral(it) => GetSpan::span(&**it),
-            Self::RegExpLiteral(it) => GetSpan::span(&**it),
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::TemplateLiteral(it) => GetSpan::span(&**it),
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::Super(it) => GetSpan::span(&**it),
-            Self::ArrayExpression(it) => GetSpan::span(&**it),
-            Self::ArrowFunctionExpression(it) => GetSpan::span(&**it),
-            Self::AssignmentExpression(it) => GetSpan::span(&**it),
-            Self::AwaitExpression(it) => GetSpan::span(&**it),
-            Self::BinaryExpression(it) => GetSpan::span(&**it),
-            Self::CallExpression(it) => GetSpan::span(&**it),
-            Self::ChainExpression(it) => GetSpan::span(&**it),
-            Self::ClassExpression(it) => GetSpan::span(&**it),
-            Self::ConditionalExpression(it) => GetSpan::span(&**it),
-            Self::FunctionExpression(it) => GetSpan::span(&**it),
-            Self::ImportExpression(it) => GetSpan::span(&**it),
-            Self::LogicalExpression(it) => GetSpan::span(&**it),
-            Self::NewExpression(it) => GetSpan::span(&**it),
-            Self::ObjectExpression(it) => GetSpan::span(&**it),
-            Self::ParenthesizedExpression(it) => GetSpan::span(&**it),
-            Self::SequenceExpression(it) => GetSpan::span(&**it),
-            Self::TaggedTemplateExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-            Self::UnaryExpression(it) => GetSpan::span(&**it),
-            Self::UpdateExpression(it) => GetSpan::span(&**it),
-            Self::YieldExpression(it) => GetSpan::span(&**it),
-            Self::PrivateInExpression(it) => GetSpan::span(&**it),
-            Self::ImportMeta(it) => GetSpan::span(&**it),
-            Self::NewTarget(it) => GetSpan::span(&**it),
-            Self::JSXElement(it) => GetSpan::span(&**it),
-            Self::JSXFragment(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSInstantiationExpression(it) => GetSpan::span(&**it),
-            Self::V8IntrinsicExpression(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -286,11 +194,7 @@ impl GetSpan for ObjectExpression<'_> {
 
 impl GetSpan for ObjectPropertyKind<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::ObjectProperty(it) => GetSpan::span(&**it),
-            Self::MethodProperty(it) => GetSpan::span(&**it),
-            Self::SpreadProperty(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -317,57 +221,7 @@ impl GetSpan for ObjectMethodProperty<'_> {
 
 impl GetSpan for PropertyKey<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::StaticIdentifier(it) => GetSpan::span(&**it),
-            Self::StaticStringLiteral(it) => GetSpan::span(&**it),
-            Self::StaticNumericLiteral(it) => GetSpan::span(&**it),
-            Self::StaticBigIntLiteral(it) => GetSpan::span(&**it),
-            Self::PrivateIdentifier(it) => GetSpan::span(&**it),
-            Self::BooleanLiteral(it) => GetSpan::span(&**it),
-            Self::NullLiteral(it) => GetSpan::span(&**it),
-            Self::NumericLiteral(it) => GetSpan::span(&**it),
-            Self::BigIntLiteral(it) => GetSpan::span(&**it),
-            Self::RegExpLiteral(it) => GetSpan::span(&**it),
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::TemplateLiteral(it) => GetSpan::span(&**it),
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::Super(it) => GetSpan::span(&**it),
-            Self::ArrayExpression(it) => GetSpan::span(&**it),
-            Self::ArrowFunctionExpression(it) => GetSpan::span(&**it),
-            Self::AssignmentExpression(it) => GetSpan::span(&**it),
-            Self::AwaitExpression(it) => GetSpan::span(&**it),
-            Self::BinaryExpression(it) => GetSpan::span(&**it),
-            Self::CallExpression(it) => GetSpan::span(&**it),
-            Self::ChainExpression(it) => GetSpan::span(&**it),
-            Self::ClassExpression(it) => GetSpan::span(&**it),
-            Self::ConditionalExpression(it) => GetSpan::span(&**it),
-            Self::FunctionExpression(it) => GetSpan::span(&**it),
-            Self::ImportExpression(it) => GetSpan::span(&**it),
-            Self::LogicalExpression(it) => GetSpan::span(&**it),
-            Self::NewExpression(it) => GetSpan::span(&**it),
-            Self::ObjectExpression(it) => GetSpan::span(&**it),
-            Self::ParenthesizedExpression(it) => GetSpan::span(&**it),
-            Self::SequenceExpression(it) => GetSpan::span(&**it),
-            Self::TaggedTemplateExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-            Self::UnaryExpression(it) => GetSpan::span(&**it),
-            Self::UpdateExpression(it) => GetSpan::span(&**it),
-            Self::YieldExpression(it) => GetSpan::span(&**it),
-            Self::PrivateInExpression(it) => GetSpan::span(&**it),
-            Self::ImportMeta(it) => GetSpan::span(&**it),
-            Self::NewTarget(it) => GetSpan::span(&**it),
-            Self::JSXElement(it) => GetSpan::span(&**it),
-            Self::JSXFragment(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSInstantiationExpression(it) => GetSpan::span(&**it),
-            Self::V8IntrinsicExpression(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -451,11 +305,7 @@ impl GetSpan for TemplateElement<'_> {
 
 impl GetSpan for MemberExpression<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -524,53 +374,7 @@ impl GetSpan for SpreadElement<'_> {
 
 impl GetSpan for Argument<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::SpreadElement(it) => GetSpan::span(&**it),
-            Self::BooleanLiteral(it) => GetSpan::span(&**it),
-            Self::NullLiteral(it) => GetSpan::span(&**it),
-            Self::NumericLiteral(it) => GetSpan::span(&**it),
-            Self::BigIntLiteral(it) => GetSpan::span(&**it),
-            Self::RegExpLiteral(it) => GetSpan::span(&**it),
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::TemplateLiteral(it) => GetSpan::span(&**it),
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::Super(it) => GetSpan::span(&**it),
-            Self::ArrayExpression(it) => GetSpan::span(&**it),
-            Self::ArrowFunctionExpression(it) => GetSpan::span(&**it),
-            Self::AssignmentExpression(it) => GetSpan::span(&**it),
-            Self::AwaitExpression(it) => GetSpan::span(&**it),
-            Self::BinaryExpression(it) => GetSpan::span(&**it),
-            Self::CallExpression(it) => GetSpan::span(&**it),
-            Self::ChainExpression(it) => GetSpan::span(&**it),
-            Self::ClassExpression(it) => GetSpan::span(&**it),
-            Self::ConditionalExpression(it) => GetSpan::span(&**it),
-            Self::FunctionExpression(it) => GetSpan::span(&**it),
-            Self::ImportExpression(it) => GetSpan::span(&**it),
-            Self::LogicalExpression(it) => GetSpan::span(&**it),
-            Self::NewExpression(it) => GetSpan::span(&**it),
-            Self::ObjectExpression(it) => GetSpan::span(&**it),
-            Self::ParenthesizedExpression(it) => GetSpan::span(&**it),
-            Self::SequenceExpression(it) => GetSpan::span(&**it),
-            Self::TaggedTemplateExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-            Self::UnaryExpression(it) => GetSpan::span(&**it),
-            Self::UpdateExpression(it) => GetSpan::span(&**it),
-            Self::YieldExpression(it) => GetSpan::span(&**it),
-            Self::PrivateInExpression(it) => GetSpan::span(&**it),
-            Self::ImportMeta(it) => GetSpan::span(&**it),
-            Self::NewTarget(it) => GetSpan::span(&**it),
-            Self::JSXElement(it) => GetSpan::span(&**it),
-            Self::JSXFragment(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSInstantiationExpression(it) => GetSpan::span(&**it),
-            Self::V8IntrinsicExpression(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -674,18 +478,7 @@ impl GetSpan for AssignmentExpression<'_> {
 
 impl GetSpan for AssignmentTarget<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::AssignmentTargetIdentifier(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-            Self::ArrayAssignmentTarget(it) => GetSpan::span(&**it),
-            Self::ObjectAssignmentTarget(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -705,16 +498,7 @@ impl GetSpan for AssignmentTarget<'_> {
 
 impl GetSpan for SimpleAssignmentTarget<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::AssignmentTargetIdentifier(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -732,10 +516,7 @@ impl GetSpan for SimpleAssignmentTarget<'_> {
 
 impl GetSpan for AssignmentTargetPattern<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::ArrayAssignmentTarget(it) => GetSpan::span(&**it),
-            Self::ObjectAssignmentTarget(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -768,20 +549,7 @@ impl GetSpan for AssignmentTargetRest<'_> {
 
 impl GetSpan for ArrayAssignmentTargetElement<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Elision(it) => GetSpan::span(&**it),
-            Self::AssignmentTargetWithDefault(it) => GetSpan::span(&**it),
-            Self::AssignmentTargetIdentifier(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-            Self::ArrayAssignmentTarget(it) => GetSpan::span(&**it),
-            Self::ObjectAssignmentTarget(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -803,19 +571,7 @@ impl GetSpan for ArrayAssignmentTargetElement<'_> {
 
 impl GetSpan for AssignmentTargetMaybeDefault<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::AssignmentTargetWithDefault(it) => GetSpan::span(&**it),
-            Self::AssignmentTargetIdentifier(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-            Self::ArrayAssignmentTarget(it) => GetSpan::span(&**it),
-            Self::ObjectAssignmentTarget(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -843,10 +599,7 @@ impl GetSpan for AssignmentTargetWithDefault<'_> {
 
 impl GetSpan for AssignmentTargetProperty<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::AssignmentTargetPropertyIdentifier(it) => GetSpan::span(&**it),
-            Self::AssignmentTargetPropertyProperty(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -904,13 +657,7 @@ impl GetSpan for ChainExpression<'_> {
 
 impl GetSpan for ChainElement<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::CallExpression(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -932,44 +679,7 @@ impl GetSpan for ParenthesizedExpression<'_> {
 
 impl GetSpan for Statement<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::BlockStatement(it) => GetSpan::span(&**it),
-            Self::BreakStatement(it) => GetSpan::span(&**it),
-            Self::ContinueStatement(it) => GetSpan::span(&**it),
-            Self::DebuggerStatement(it) => GetSpan::span(&**it),
-            Self::DoWhileStatement(it) => GetSpan::span(&**it),
-            Self::EmptyStatement(it) => GetSpan::span(&**it),
-            Self::ExpressionStatement(it) => GetSpan::span(&**it),
-            Self::ForInStatement(it) => GetSpan::span(&**it),
-            Self::ForOfStatement(it) => GetSpan::span(&**it),
-            Self::ForStatement(it) => GetSpan::span(&**it),
-            Self::IfStatement(it) => GetSpan::span(&**it),
-            Self::LabeledStatement(it) => GetSpan::span(&**it),
-            Self::ReturnStatement(it) => GetSpan::span(&**it),
-            Self::SwitchStatement(it) => GetSpan::span(&**it),
-            Self::ThrowStatement(it) => GetSpan::span(&**it),
-            Self::TryStatement(it) => GetSpan::span(&**it),
-            Self::WhileStatement(it) => GetSpan::span(&**it),
-            Self::WithStatement(it) => GetSpan::span(&**it),
-            Self::VariableDeclaration(it) => GetSpan::span(&**it),
-            Self::FunctionDeclaration(it) => GetSpan::span(&**it),
-            Self::ClassDeclaration(it) => GetSpan::span(&**it),
-            Self::TSTypeAliasDeclaration(it) => GetSpan::span(&**it),
-            Self::TSInterfaceDeclaration(it) => GetSpan::span(&**it),
-            Self::TSEnumDeclaration(it) => GetSpan::span(&**it),
-            Self::TSExternalModuleDeclaration(it) => GetSpan::span(&**it),
-            Self::TSNamespaceDeclaration(it) => GetSpan::span(&**it),
-            Self::TSGlobalDeclaration(it) => GetSpan::span(&**it),
-            Self::TSImportEqualsDeclaration(it) => GetSpan::span(&**it),
-            Self::ImportDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportAllDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportDefaultDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportNamedDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportFromDeclaration(it) => GetSpan::span(&**it),
-            Self::TSExportAssignment(it) => GetSpan::span(&**it),
-            Self::TSNamespaceExportDeclaration(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1036,18 +746,7 @@ impl GetSpan for BlockStatement<'_> {
 
 impl GetSpan for Declaration<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::VariableDeclaration(it) => GetSpan::span(&**it),
-            Self::FunctionDeclaration(it) => GetSpan::span(&**it),
-            Self::ClassDeclaration(it) => GetSpan::span(&**it),
-            Self::TSTypeAliasDeclaration(it) => GetSpan::span(&**it),
-            Self::TSInterfaceDeclaration(it) => GetSpan::span(&**it),
-            Self::TSEnumDeclaration(it) => GetSpan::span(&**it),
-            Self::TSExternalModuleDeclaration(it) => GetSpan::span(&**it),
-            Self::TSNamespaceDeclaration(it) => GetSpan::span(&**it),
-            Self::TSGlobalDeclaration(it) => GetSpan::span(&**it),
-            Self::TSImportEqualsDeclaration(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1123,53 +822,7 @@ impl GetSpan for ForStatement<'_> {
 
 impl GetSpan for ForStatementInit<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::VariableDeclaration(it) => GetSpan::span(&**it),
-            Self::BooleanLiteral(it) => GetSpan::span(&**it),
-            Self::NullLiteral(it) => GetSpan::span(&**it),
-            Self::NumericLiteral(it) => GetSpan::span(&**it),
-            Self::BigIntLiteral(it) => GetSpan::span(&**it),
-            Self::RegExpLiteral(it) => GetSpan::span(&**it),
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::TemplateLiteral(it) => GetSpan::span(&**it),
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::Super(it) => GetSpan::span(&**it),
-            Self::ArrayExpression(it) => GetSpan::span(&**it),
-            Self::ArrowFunctionExpression(it) => GetSpan::span(&**it),
-            Self::AssignmentExpression(it) => GetSpan::span(&**it),
-            Self::AwaitExpression(it) => GetSpan::span(&**it),
-            Self::BinaryExpression(it) => GetSpan::span(&**it),
-            Self::CallExpression(it) => GetSpan::span(&**it),
-            Self::ChainExpression(it) => GetSpan::span(&**it),
-            Self::ClassExpression(it) => GetSpan::span(&**it),
-            Self::ConditionalExpression(it) => GetSpan::span(&**it),
-            Self::FunctionExpression(it) => GetSpan::span(&**it),
-            Self::ImportExpression(it) => GetSpan::span(&**it),
-            Self::LogicalExpression(it) => GetSpan::span(&**it),
-            Self::NewExpression(it) => GetSpan::span(&**it),
-            Self::ObjectExpression(it) => GetSpan::span(&**it),
-            Self::ParenthesizedExpression(it) => GetSpan::span(&**it),
-            Self::SequenceExpression(it) => GetSpan::span(&**it),
-            Self::TaggedTemplateExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-            Self::UnaryExpression(it) => GetSpan::span(&**it),
-            Self::UpdateExpression(it) => GetSpan::span(&**it),
-            Self::YieldExpression(it) => GetSpan::span(&**it),
-            Self::PrivateInExpression(it) => GetSpan::span(&**it),
-            Self::ImportMeta(it) => GetSpan::span(&**it),
-            Self::NewTarget(it) => GetSpan::span(&**it),
-            Self::JSXElement(it) => GetSpan::span(&**it),
-            Self::JSXFragment(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSInstantiationExpression(it) => GetSpan::span(&**it),
-            Self::V8IntrinsicExpression(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1231,19 +884,7 @@ impl GetSpan for ForInStatement<'_> {
 
 impl GetSpan for ForStatementLeft<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::VariableDeclaration(it) => GetSpan::span(&**it),
-            Self::AssignmentTargetIdentifier(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-            Self::ArrayAssignmentTarget(it) => GetSpan::span(&**it),
-            Self::ObjectAssignmentTarget(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1355,12 +996,7 @@ impl GetSpan for DebuggerStatement {
 
 impl GetSpan for BindingPattern<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::BindingIdentifier(it) => GetSpan::span(&**it),
-            Self::ObjectPattern(it) => GetSpan::span(&**it),
-            Self::ArrayPattern(it) => GetSpan::span(&**it),
-            Self::AssignmentPattern(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1402,13 +1038,7 @@ impl GetSpan for ArrayPattern<'_> {
 
 impl GetSpan for ArrayPatternElement<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Elision(it) => GetSpan::span(&**it),
-            Self::BindingIdentifier(it) => GetSpan::span(&**it),
-            Self::ObjectPattern(it) => GetSpan::span(&**it),
-            Self::ArrayPattern(it) => GetSpan::span(&**it),
-            Self::AssignmentPattern(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1465,53 +1095,7 @@ impl GetSpan for FunctionBody<'_> {
 
 impl GetSpan for ArrowFunctionBody<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::FunctionBody(it) => GetSpan::span(&**it),
-            Self::BooleanLiteral(it) => GetSpan::span(&**it),
-            Self::NullLiteral(it) => GetSpan::span(&**it),
-            Self::NumericLiteral(it) => GetSpan::span(&**it),
-            Self::BigIntLiteral(it) => GetSpan::span(&**it),
-            Self::RegExpLiteral(it) => GetSpan::span(&**it),
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::TemplateLiteral(it) => GetSpan::span(&**it),
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::Super(it) => GetSpan::span(&**it),
-            Self::ArrayExpression(it) => GetSpan::span(&**it),
-            Self::ArrowFunctionExpression(it) => GetSpan::span(&**it),
-            Self::AssignmentExpression(it) => GetSpan::span(&**it),
-            Self::AwaitExpression(it) => GetSpan::span(&**it),
-            Self::BinaryExpression(it) => GetSpan::span(&**it),
-            Self::CallExpression(it) => GetSpan::span(&**it),
-            Self::ChainExpression(it) => GetSpan::span(&**it),
-            Self::ClassExpression(it) => GetSpan::span(&**it),
-            Self::ConditionalExpression(it) => GetSpan::span(&**it),
-            Self::FunctionExpression(it) => GetSpan::span(&**it),
-            Self::ImportExpression(it) => GetSpan::span(&**it),
-            Self::LogicalExpression(it) => GetSpan::span(&**it),
-            Self::NewExpression(it) => GetSpan::span(&**it),
-            Self::ObjectExpression(it) => GetSpan::span(&**it),
-            Self::ParenthesizedExpression(it) => GetSpan::span(&**it),
-            Self::SequenceExpression(it) => GetSpan::span(&**it),
-            Self::TaggedTemplateExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-            Self::UnaryExpression(it) => GetSpan::span(&**it),
-            Self::UpdateExpression(it) => GetSpan::span(&**it),
-            Self::YieldExpression(it) => GetSpan::span(&**it),
-            Self::PrivateInExpression(it) => GetSpan::span(&**it),
-            Self::ImportMeta(it) => GetSpan::span(&**it),
-            Self::NewTarget(it) => GetSpan::span(&**it),
-            Self::JSXElement(it) => GetSpan::span(&**it),
-            Self::JSXFragment(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSInstantiationExpression(it) => GetSpan::span(&**it),
-            Self::V8IntrinsicExpression(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1594,13 +1178,7 @@ impl GetSpan for ClassBody<'_> {
 
 impl GetSpan for ClassElement<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::StaticBlock(it) => GetSpan::span(&**it),
-            Self::MethodDefinition(it) => GetSpan::span(&**it),
-            Self::PropertyDefinition(it) => GetSpan::span(&**it),
-            Self::AccessorProperty(it) => GetSpan::span(&**it),
-            Self::TSIndexSignature(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1643,16 +1221,7 @@ impl GetSpan for StaticBlock<'_> {
 
 impl GetSpan for ModuleDeclaration<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::ImportDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportAllDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportDefaultDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportNamedDeclaration(it) => GetSpan::span(&**it),
-            Self::ExportFromDeclaration(it) => GetSpan::span(&**it),
-            Self::TSExportAssignment(it) => GetSpan::span(&**it),
-            Self::TSNamespaceExportDeclaration(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1691,11 +1260,7 @@ impl GetSpan for ImportDeclaration<'_> {
 
 impl GetSpan for ImportDeclarationSpecifier<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::ImportSpecifier(it) => GetSpan::span(&**it),
-            Self::ImportDefaultSpecifier(it) => GetSpan::span(&**it),
-            Self::ImportNamespaceSpecifier(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1743,10 +1308,7 @@ impl GetSpan for ImportAttribute<'_> {
 
 impl GetSpan for ImportAttributeKey<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Identifier(it) => GetSpan::span(it),
-            Self::StringLiteral(it) => GetSpan::span(it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1800,55 +1362,7 @@ impl GetSpan for ExportSpecifier<'_> {
 
 impl GetSpan for ExportDefaultDeclarationKind<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::FunctionDeclaration(it) => GetSpan::span(&**it),
-            Self::ClassDeclaration(it) => GetSpan::span(&**it),
-            Self::TSInterfaceDeclaration(it) => GetSpan::span(&**it),
-            Self::BooleanLiteral(it) => GetSpan::span(&**it),
-            Self::NullLiteral(it) => GetSpan::span(&**it),
-            Self::NumericLiteral(it) => GetSpan::span(&**it),
-            Self::BigIntLiteral(it) => GetSpan::span(&**it),
-            Self::RegExpLiteral(it) => GetSpan::span(&**it),
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::TemplateLiteral(it) => GetSpan::span(&**it),
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::Super(it) => GetSpan::span(&**it),
-            Self::ArrayExpression(it) => GetSpan::span(&**it),
-            Self::ArrowFunctionExpression(it) => GetSpan::span(&**it),
-            Self::AssignmentExpression(it) => GetSpan::span(&**it),
-            Self::AwaitExpression(it) => GetSpan::span(&**it),
-            Self::BinaryExpression(it) => GetSpan::span(&**it),
-            Self::CallExpression(it) => GetSpan::span(&**it),
-            Self::ChainExpression(it) => GetSpan::span(&**it),
-            Self::ClassExpression(it) => GetSpan::span(&**it),
-            Self::ConditionalExpression(it) => GetSpan::span(&**it),
-            Self::FunctionExpression(it) => GetSpan::span(&**it),
-            Self::ImportExpression(it) => GetSpan::span(&**it),
-            Self::LogicalExpression(it) => GetSpan::span(&**it),
-            Self::NewExpression(it) => GetSpan::span(&**it),
-            Self::ObjectExpression(it) => GetSpan::span(&**it),
-            Self::ParenthesizedExpression(it) => GetSpan::span(&**it),
-            Self::SequenceExpression(it) => GetSpan::span(&**it),
-            Self::TaggedTemplateExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-            Self::UnaryExpression(it) => GetSpan::span(&**it),
-            Self::UpdateExpression(it) => GetSpan::span(&**it),
-            Self::YieldExpression(it) => GetSpan::span(&**it),
-            Self::PrivateInExpression(it) => GetSpan::span(&**it),
-            Self::ImportMeta(it) => GetSpan::span(&**it),
-            Self::NewTarget(it) => GetSpan::span(&**it),
-            Self::JSXElement(it) => GetSpan::span(&**it),
-            Self::JSXFragment(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSInstantiationExpression(it) => GetSpan::span(&**it),
-            Self::V8IntrinsicExpression(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -1905,11 +1419,7 @@ impl GetSpan for ExportDefaultDeclarationKind<'_> {
 
 impl GetSpan for ModuleExportName<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::IdentifierName(it) => GetSpan::span(it),
-            Self::IdentifierReference(it) => GetSpan::span(it),
-            Self::StringLiteral(it) => GetSpan::span(it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2013,13 +1523,7 @@ impl GetSpan for JSXClosingFragment {
 
 impl GetSpan for JSXElementName<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::IdentifierReference(it) => GetSpan::span(&**it),
-            Self::NamespacedName(it) => GetSpan::span(&**it),
-            Self::MemberExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2048,11 +1552,7 @@ impl GetSpan for JSXMemberExpression<'_> {
 
 impl GetSpan for JSXMemberExpressionObject<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::IdentifierReference(it) => GetSpan::span(&**it),
-            Self::MemberExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2072,53 +1572,7 @@ impl GetSpan for JSXExpressionContainer<'_> {
 
 impl GetSpan for JSXExpression<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::EmptyExpression(it) => GetSpan::span(&**it),
-            Self::BooleanLiteral(it) => GetSpan::span(&**it),
-            Self::NullLiteral(it) => GetSpan::span(&**it),
-            Self::NumericLiteral(it) => GetSpan::span(&**it),
-            Self::BigIntLiteral(it) => GetSpan::span(&**it),
-            Self::RegExpLiteral(it) => GetSpan::span(&**it),
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::TemplateLiteral(it) => GetSpan::span(&**it),
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::Super(it) => GetSpan::span(&**it),
-            Self::ArrayExpression(it) => GetSpan::span(&**it),
-            Self::ArrowFunctionExpression(it) => GetSpan::span(&**it),
-            Self::AssignmentExpression(it) => GetSpan::span(&**it),
-            Self::AwaitExpression(it) => GetSpan::span(&**it),
-            Self::BinaryExpression(it) => GetSpan::span(&**it),
-            Self::CallExpression(it) => GetSpan::span(&**it),
-            Self::ChainExpression(it) => GetSpan::span(&**it),
-            Self::ClassExpression(it) => GetSpan::span(&**it),
-            Self::ConditionalExpression(it) => GetSpan::span(&**it),
-            Self::FunctionExpression(it) => GetSpan::span(&**it),
-            Self::ImportExpression(it) => GetSpan::span(&**it),
-            Self::LogicalExpression(it) => GetSpan::span(&**it),
-            Self::NewExpression(it) => GetSpan::span(&**it),
-            Self::ObjectExpression(it) => GetSpan::span(&**it),
-            Self::ParenthesizedExpression(it) => GetSpan::span(&**it),
-            Self::SequenceExpression(it) => GetSpan::span(&**it),
-            Self::TaggedTemplateExpression(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-            Self::UnaryExpression(it) => GetSpan::span(&**it),
-            Self::UpdateExpression(it) => GetSpan::span(&**it),
-            Self::YieldExpression(it) => GetSpan::span(&**it),
-            Self::PrivateInExpression(it) => GetSpan::span(&**it),
-            Self::ImportMeta(it) => GetSpan::span(&**it),
-            Self::NewTarget(it) => GetSpan::span(&**it),
-            Self::JSXElement(it) => GetSpan::span(&**it),
-            Self::JSXFragment(it) => GetSpan::span(&**it),
-            Self::TSAsExpression(it) => GetSpan::span(&**it),
-            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
-            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
-            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
-            Self::TSInstantiationExpression(it) => GetSpan::span(&**it),
-            Self::V8IntrinsicExpression(it) => GetSpan::span(&**it),
-            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
-            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
-            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2180,10 +1634,7 @@ impl GetSpan for JSXEmptyExpression {
 
 impl GetSpan for JSXAttributeItem<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Attribute(it) => GetSpan::span(&**it),
-            Self::SpreadAttribute(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2209,10 +1660,7 @@ impl GetSpan for JSXSpreadAttribute<'_> {
 
 impl GetSpan for JSXAttributeName<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::NamespacedName(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2224,12 +1672,7 @@ impl GetSpan for JSXAttributeName<'_> {
 
 impl GetSpan for JSXAttributeValue<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::ExpressionContainer(it) => GetSpan::span(&**it),
-            Self::Element(it) => GetSpan::span(&**it),
-            Self::Fragment(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2250,13 +1693,7 @@ impl GetSpan for JSXIdentifier<'_> {
 
 impl GetSpan for JSXChild<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Text(it) => GetSpan::span(&**it),
-            Self::Element(it) => GetSpan::span(&**it),
-            Self::Fragment(it) => GetSpan::span(&**it),
-            Self::ExpressionContainer(it) => GetSpan::span(&**it),
-            Self::Spread(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2317,12 +1754,7 @@ impl GetSpan for TSEnumMember<'_> {
 
 impl GetSpan for TSEnumMemberName<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::String(it) => GetSpan::span(&**it),
-            Self::ComputedString(it) => GetSpan::span(&**it),
-            Self::ComputedTemplateString(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2350,14 +1782,7 @@ impl GetSpan for TSLiteralType<'_> {
 
 impl GetSpan for TSLiteral<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::BooleanLiteral(it) => GetSpan::span(&**it),
-            Self::NumericLiteral(it) => GetSpan::span(&**it),
-            Self::BigIntLiteral(it) => GetSpan::span(&**it),
-            Self::StringLiteral(it) => GetSpan::span(&**it),
-            Self::TemplateLiteral(it) => GetSpan::span(&**it),
-            Self::UnaryExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2373,45 +1798,7 @@ impl GetSpan for TSLiteral<'_> {
 
 impl GetSpan for TSType<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::TSAnyKeyword(it) => GetSpan::span(&**it),
-            Self::TSBigIntKeyword(it) => GetSpan::span(&**it),
-            Self::TSBooleanKeyword(it) => GetSpan::span(&**it),
-            Self::TSIntrinsicKeyword(it) => GetSpan::span(&**it),
-            Self::TSNeverKeyword(it) => GetSpan::span(&**it),
-            Self::TSNullKeyword(it) => GetSpan::span(&**it),
-            Self::TSNumberKeyword(it) => GetSpan::span(&**it),
-            Self::TSObjectKeyword(it) => GetSpan::span(&**it),
-            Self::TSStringKeyword(it) => GetSpan::span(&**it),
-            Self::TSSymbolKeyword(it) => GetSpan::span(&**it),
-            Self::TSUndefinedKeyword(it) => GetSpan::span(&**it),
-            Self::TSUnknownKeyword(it) => GetSpan::span(&**it),
-            Self::TSVoidKeyword(it) => GetSpan::span(&**it),
-            Self::TSArrayType(it) => GetSpan::span(&**it),
-            Self::TSConditionalType(it) => GetSpan::span(&**it),
-            Self::TSConstructorType(it) => GetSpan::span(&**it),
-            Self::TSFunctionType(it) => GetSpan::span(&**it),
-            Self::TSImportType(it) => GetSpan::span(&**it),
-            Self::TSIndexedAccessType(it) => GetSpan::span(&**it),
-            Self::TSInferType(it) => GetSpan::span(&**it),
-            Self::TSIntersectionType(it) => GetSpan::span(&**it),
-            Self::TSLiteralType(it) => GetSpan::span(&**it),
-            Self::TSMappedType(it) => GetSpan::span(&**it),
-            Self::TSNamedTupleMember(it) => GetSpan::span(&**it),
-            Self::TSTemplateLiteralType(it) => GetSpan::span(&**it),
-            Self::TSThisType(it) => GetSpan::span(&**it),
-            Self::TSTupleType(it) => GetSpan::span(&**it),
-            Self::TSTypeLiteral(it) => GetSpan::span(&**it),
-            Self::TSTypeOperatorType(it) => GetSpan::span(&**it),
-            Self::TSTypePredicate(it) => GetSpan::span(&**it),
-            Self::TSTypeQuery(it) => GetSpan::span(&**it),
-            Self::TSTypeReference(it) => GetSpan::span(&**it),
-            Self::TSUnionType(it) => GetSpan::span(&**it),
-            Self::TSParenthesizedType(it) => GetSpan::span(&**it),
-            Self::JSDocNullableType(it) => GetSpan::span(&**it),
-            Self::JSDocNonNullableType(it) => GetSpan::span(&**it),
-            Self::JSDocUnknownType(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2535,47 +1922,7 @@ impl GetSpan for TSRestType<'_> {
 
 impl GetSpan for TSTupleElement<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::TSOptionalType(it) => GetSpan::span(&**it),
-            Self::TSRestType(it) => GetSpan::span(&**it),
-            Self::TSAnyKeyword(it) => GetSpan::span(&**it),
-            Self::TSBigIntKeyword(it) => GetSpan::span(&**it),
-            Self::TSBooleanKeyword(it) => GetSpan::span(&**it),
-            Self::TSIntrinsicKeyword(it) => GetSpan::span(&**it),
-            Self::TSNeverKeyword(it) => GetSpan::span(&**it),
-            Self::TSNullKeyword(it) => GetSpan::span(&**it),
-            Self::TSNumberKeyword(it) => GetSpan::span(&**it),
-            Self::TSObjectKeyword(it) => GetSpan::span(&**it),
-            Self::TSStringKeyword(it) => GetSpan::span(&**it),
-            Self::TSSymbolKeyword(it) => GetSpan::span(&**it),
-            Self::TSUndefinedKeyword(it) => GetSpan::span(&**it),
-            Self::TSUnknownKeyword(it) => GetSpan::span(&**it),
-            Self::TSVoidKeyword(it) => GetSpan::span(&**it),
-            Self::TSArrayType(it) => GetSpan::span(&**it),
-            Self::TSConditionalType(it) => GetSpan::span(&**it),
-            Self::TSConstructorType(it) => GetSpan::span(&**it),
-            Self::TSFunctionType(it) => GetSpan::span(&**it),
-            Self::TSImportType(it) => GetSpan::span(&**it),
-            Self::TSIndexedAccessType(it) => GetSpan::span(&**it),
-            Self::TSInferType(it) => GetSpan::span(&**it),
-            Self::TSIntersectionType(it) => GetSpan::span(&**it),
-            Self::TSLiteralType(it) => GetSpan::span(&**it),
-            Self::TSMappedType(it) => GetSpan::span(&**it),
-            Self::TSNamedTupleMember(it) => GetSpan::span(&**it),
-            Self::TSTemplateLiteralType(it) => GetSpan::span(&**it),
-            Self::TSThisType(it) => GetSpan::span(&**it),
-            Self::TSTupleType(it) => GetSpan::span(&**it),
-            Self::TSTypeLiteral(it) => GetSpan::span(&**it),
-            Self::TSTypeOperatorType(it) => GetSpan::span(&**it),
-            Self::TSTypePredicate(it) => GetSpan::span(&**it),
-            Self::TSTypeQuery(it) => GetSpan::span(&**it),
-            Self::TSTypeReference(it) => GetSpan::span(&**it),
-            Self::TSUnionType(it) => GetSpan::span(&**it),
-            Self::TSParenthesizedType(it) => GetSpan::span(&**it),
-            Self::JSDocNullableType(it) => GetSpan::span(&**it),
-            Self::JSDocNonNullableType(it) => GetSpan::span(&**it),
-            Self::JSDocUnknownType(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2729,11 +2076,7 @@ impl GetSpan for TSTypeReference<'_> {
 
 impl GetSpan for TSTypeName<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::IdentifierReference(it) => GetSpan::span(&**it),
-            Self::QualifiedName(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2817,13 +2160,7 @@ impl GetSpan for TSPropertySignature<'_> {
 
 impl GetSpan for TSSignature<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::TSIndexSignature(it) => GetSpan::span(&**it),
-            Self::TSPropertySignature(it) => GetSpan::span(&**it),
-            Self::TSCallSignatureDeclaration(it) => GetSpan::span(&**it),
-            Self::TSConstructSignatureDeclaration(it) => GetSpan::span(&**it),
-            Self::TSMethodSignature(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2887,10 +2224,7 @@ impl GetSpan for TSTypePredicate<'_> {
 
 impl GetSpan for TSTypePredicateName<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::This(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2916,10 +2250,7 @@ impl GetSpan for TSNamespaceDeclaration<'_> {
 
 impl GetSpan for TSNamespaceDeclarationBody<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::TSNamespaceDeclaration(it) => GetSpan::span(&**it),
-            Self::TSModuleBlock(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2966,12 +2297,7 @@ impl GetSpan for TSTypeQuery<'_> {
 
 impl GetSpan for TSTypeQueryExprName<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::TSImportType(it) => GetSpan::span(&**it),
-            Self::IdentifierReference(it) => GetSpan::span(&**it),
-            Self::QualifiedName(it) => GetSpan::span(&**it),
-            Self::ThisExpression(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -2992,10 +2318,7 @@ impl GetSpan for TSImportType<'_> {
 
 impl GetSpan for TSImportTypeQualifier<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::Identifier(it) => GetSpan::span(&**it),
-            Self::QualifiedName(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {
@@ -3074,11 +2397,7 @@ impl GetSpan for TSImportEqualsDeclaration<'_> {
 
 impl GetSpan for TSModuleReference<'_> {
     fn span(&self) -> Span {
-        match self {
-            Self::ExternalModuleReference(it) => GetSpan::span(&**it),
-            Self::IdentifierReference(it) => GetSpan::span(&**it),
-            Self::QualifiedName(it) => GetSpan::span(&**it),
-        }
+        self.span_in(oxc_allocator::RowContext::default())
     }
     fn span_in(&self, rows: oxc_allocator::RowContext<'_>) -> Span {
         match self {

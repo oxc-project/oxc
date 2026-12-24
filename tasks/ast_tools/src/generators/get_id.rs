@@ -205,36 +205,50 @@ fn generate_for_enum(enum_def: &EnumDef, schema: &Schema) -> Option<TokenStream>
         quote!()
     };
 
-    let matches = enum_def.all_variants(schema).map(|variant| {
-        let variant_ident = variant.ident();
-        quote!( Self::#variant_ident(it) => it.node_id() )
+    // A row's semantic identity lives in the payload, independent of its storage key.
+    // Bind each arm once so getters and setters use the same store and lifetime.
+    let mut groups = std::collections::BTreeMap::new();
+    for variant in enum_def.all_variants(schema) {
+        let field = variant.field_type(schema)?;
+        groups.entry((field.id(), field.is_row())).or_insert_with(Vec::new).push(variant.ident());
+    }
+    let arms = groups.into_iter().map(|((_, is_row), names)| {
+        if is_row {
+            quote!(#(Self::#names(row))|* => &rows.read(row).node_id)
+        } else {
+            quote!(#(Self::#names(node))|* => &node.node_id)
+        }
     });
-
     let enum_ty = enum_def.ty_anon(schema);
     let get_doc = format!(" Get [`NodeId`] of [`{}`].", enum_def.name());
     let set_doc = format!(" Set [`NodeId`] of [`{}`].", enum_def.name());
-    let setters = enum_def.all_variants(schema).map(|variant| {
-        let variant_ident = variant.ident();
-        quote!( Self::#variant_ident(it) => it.set_node_id(node_id) )
-    });
-
+    let rows = if all_variants_unboxed { quote!(_rows) } else { quote!(rows) };
     Some(quote! {
         ///@@line_break
         impl #enum_ty {
-            #[doc = #get_doc]
             #maybe_inline
-            pub fn node_id(&self) -> NodeId {
+            pub(super) fn node_id_cell_in(&self, #rows: oxc_allocator::RowContext<'_>) -> &std::cell::Cell<NodeId> {
                 match self {
-                    #(#matches),*
+                    #(#arms),*
                 }
             }
 
+            #[doc = #get_doc]
+            #[inline]
+            pub fn node_id(&self) -> NodeId {
+                self.node_id_cell_in(oxc_allocator::RowContext::default()).get()
+            }
+
             #[doc = #set_doc]
-            #maybe_inline
+            #[inline]
             pub fn set_node_id(&self, node_id: NodeId) {
-                match self {
-                    #(#setters),*
-                }
+                self.set_node_id_in(oxc_allocator::RowContext::default(), node_id);
+            }
+
+            /// Update semantic identity through a borrowed program store.
+            #[inline]
+            pub fn set_node_id_in(&self, rows: oxc_allocator::RowContext<'_>, node_id: NodeId) {
+                self.node_id_cell_in(rows).set(node_id);
             }
         }
     })
