@@ -46,7 +46,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
         let (directives, statements) =
             self.context(Context::Return, Context::TopLevel | Context::Decorator, |p| {
-                p.parse_directives_and_statements(StatementContext::StatementList)
+                // Only a string token can start a directive prologue
+                if p.at(Kind::Str) {
+                    p.parse_directives_and_statements(StatementContext::StatementList)
+                } else {
+                    (ArenaVec::new_in(p), p.parse_statement_list())
+                }
             });
 
         self.state.cover_depth = cover_depth;
