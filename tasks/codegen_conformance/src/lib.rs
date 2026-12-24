@@ -41,6 +41,8 @@ pub struct Options {
     /// Whether to keep the `ParenthesizedExpression` / `TSParenthesizedType` wrapper nodes.
     /// Default `false`.
     pub preserve_parens: Option<bool>,
+    /// Print comments with the Rust defaults.
+    pub comments: Option<bool>,
 }
 
 /// Generated code and its source mappings.
@@ -57,8 +59,7 @@ pub struct CodegenResult {
 /// Returns `null` if the source text could not be parsed without errors, which tells the caller
 /// there is nothing to compare for this fixture.
 ///
-/// Comments are not printed. `oxc-codegen` does not print comments, and the ESTree AST the JS side
-/// works from carries no comment data anyway.
+/// Comments are enabled only for fixtures with attached ESTree comments.
 ///
 /// # Errors
 ///
@@ -71,8 +72,12 @@ pub fn codegen(
     source_text: String,
     options: Option<Options>,
 ) -> napi::Result<Option<CodegenResult>> {
-    let options =
-        options.unwrap_or(Options { lang: None, source_type: None, preserve_parens: None });
+    let options = options.unwrap_or(Options {
+        lang: None,
+        source_type: None,
+        preserve_parens: None,
+        comments: None,
+    });
 
     // Oxc should never panic, but a panic in a Node addon aborts the process, which would throw
     // away the whole conformance run. Contain it, surfacing it as a JS error. `null` is reserved
@@ -84,6 +89,7 @@ pub fn codegen(
             options.lang.as_deref(),
             options.source_type.as_deref(),
             options.preserve_parens.unwrap_or(false),
+            options.comments.unwrap_or(false),
         )
     }))
     .map_err(|_| napi::Error::from_reason(format!("Oxc code generator panicked for {filename}")))
@@ -95,6 +101,7 @@ fn codegen_impl(
     lang: Option<&str>,
     source_type_option: Option<&str>,
     preserve_parens: bool,
+    comments: bool,
 ) -> Option<CodegenResult> {
     let source_type = get_source_type(filename, lang, source_type_option);
 
@@ -119,7 +126,7 @@ fn codegen_impl(
     Normalize { preserve_parens }.visit_program(&mut program);
 
     let codegen_options = CodegenOptions {
-        comments: CommentOptions::disabled(),
+        comments: if comments { CommentOptions::default() } else { CommentOptions::disabled() },
         source_map_path: Some(PathBuf::from(filename)),
         ..CodegenOptions::default()
     };

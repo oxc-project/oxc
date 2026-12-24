@@ -43,7 +43,25 @@ const SKIPPED_PATHS = new Set([
   "compiler/braceEscapedSurrogatePairLiteralType.ts",
 ]);
 
-describe.concurrent("TypeScript", () => {
+// Scope exceptions to the affected unit in multi-file fixtures.
+const SKIPPED_COMMENT_UNITS = new Set([
+  // Import/export clauses and their parent share dangling comments in ESTree.
+  "compiler/importExportInternalComments.ts:index.ts",
+  "conformance/importSource/importSource8.ts:b.ts",
+  // Comments between decorators and class modifiers print on different lines.
+  "conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-commentPreservation.ts:file1.ts",
+  "conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-commentPreservation.ts:file3.ts",
+  "conformance/esDecorators/classExpression/esDecorators-classExpression-commentPreservation.ts",
+]);
+
+// Stripping parens can move a comment outside a cast or change its owner.
+const NEEDS_PARENS = new Set([
+  "compiler/commentOnParenthesizedExpressionOpenParen1.ts",
+  "compiler/commentsAfterFunctionExpression1.ts",
+  "compiler/parenthesizedExpressionInternalComments.ts",
+]);
+
+describe.concurrent.each([false, true])("TypeScript (comments=%s)", (comments) => {
   // oxlint-disable-next-line vitest/expect-expect
   it.for(fixturePaths)("%s", async (path, ctx) => {
     if (SKIPPED_PATHS.has(path)) ctx.skip();
@@ -56,6 +74,14 @@ describe.concurrent("TypeScript", () => {
 
     let checked = 0;
     for (const { name, content, sourceType } of tests) {
+      let modes: boolean[] | undefined;
+      if (comments) {
+        const unit = path.endsWith(`/${name}`) ? path : `${path}:${name}`;
+        if (SKIPPED_COMMENT_UNITS.has(unit)) continue;
+        if (NEEDS_PARENS.has(unit)) modes = [true];
+        // The JS printer retains an extra pair of parens around the commented expression.
+        if (unit === "compiler/parenthesizedSatisfiesExpressionWithComments.ts") modes = [false];
+      }
       const lang = langOf(sourceType.typescript, sourceType.jsx);
 
       // Always a TS-shaped AST, even for the `.js` units. The TypeScript suite has fixtures
@@ -67,11 +93,13 @@ describe.concurrent("TypeScript", () => {
         lang,
         sourceType.module ? "module" : "unambiguous",
         "ts",
+        comments,
+        modes,
       );
       if (checkedUnit) checked++;
     }
 
-    // Every unit failed to parse, so the fixture contributed nothing to check
+    // All units failed to parse or were skipped for this comment mode.
     if (checked === 0) ctx.skip();
   });
 });

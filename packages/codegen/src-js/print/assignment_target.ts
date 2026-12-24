@@ -1,10 +1,12 @@
 // Assignment targets.
 
+import { printLeading, printTrailing, printDangling } from "./comments.ts";
 import { typeAssertIs } from "../asserts.ts";
+import { printIdentifier } from "./identifier.ts";
 import { printPropertyKey } from "./binding_pattern.ts";
 import { CAT_CLOSE_BRACKET, CAT_OTHER } from "./categories.ts";
 import { write, writeNoLast, writeWithMap, writeWithMapNamed } from "./write.ts";
-import { printExpression, printMemberExpression } from "./expression.ts";
+import { printExpression, printMemberExpression, printParenthesized } from "./expression.ts";
 import { printSpaceBeforeIdentifier } from "./space.ts";
 import { CTX_NONE } from "./operators.ts";
 import { PREC_COMMA, PREC_COMPARE, PREC_PREFIX } from "./precedence.ts";
@@ -22,6 +24,16 @@ import type * as ESTree from "../../../../npm/oxc-types/types.d.ts";
  * @param state - Printer state
  */
 export function printAssignmentTarget(node: ESTree.AssignmentTarget, state: State): void {
+  if (
+    COMMENTS
+    && node.comment
+    && (node.type === "Identifier"
+      || node.type === "MemberExpression"
+      || node.type === "ObjectPattern"
+      || node.type === "ArrayPattern")
+  ) {
+    printLeading(node.comment, state);
+  }
   switch (node.type) {
     // A simple target is only ever a name, a member access, or (in TS) one of the assertion expressions below.
     // For speed, the two common ones are printed here instead of through the expression printer's own dispatch.
@@ -42,7 +54,8 @@ export function printAssignmentTarget(node: ESTree.AssignmentTarget, state: Stat
     case "TSAsExpression":
     case "TSSatisfiesExpression":
       // `(x as T) = y` - the target must be parenthesized
-      printExpression(node, state, PREC_COMPARE, CTX_NONE);
+      if (COMMENTS && node.comment?.leading.length) printParenthesized(node, state);
+      else printExpression(node, state, PREC_COMPARE, CTX_NONE);
       break;
     case "TSTypeAssertion":
       printExpression(node, state, PREC_PREFIX, CTX_NONE);
@@ -51,6 +64,7 @@ export function printAssignmentTarget(node: ESTree.AssignmentTarget, state: Stat
     default:
       printExpression(node, state, PREC_COMMA, CTX_NONE);
   }
+  if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
 }
 
 /**
@@ -68,14 +82,17 @@ function printObjectAssignmentTarget(node: ESTree.ObjectAssignmentTarget, state:
     if (i > 0) write(state, ", ", CAT_OTHER);
 
     const property = properties[i];
+    if (COMMENTS && property.comment) printLeading(property.comment, state);
     if (property.type === "RestElement") {
       writeWithMap(state, "...", CAT_OTHER, property.start, property.end, property);
       printAssignmentTarget(property.argument, state);
     } else {
       printAssignmentTargetProperty(property, state);
     }
+    if (COMMENTS && property.comment) printTrailing(property.comment.trailing, state);
   }
 
+  if (COMMENTS && node.comment) printDangling(node.comment.dangling, state);
   write(state, "}", CAT_OTHER);
 }
 
@@ -89,14 +106,19 @@ function printAssignmentTargetProperty(node: ESTree.AssignmentTargetProperty, st
   // Shorthand from the AST flag (assignment targets are not re-derived).
   if (node.shorthand) {
     // `{ a }` or `{ a = 1 }`
-    const { value } = node;
+    const { key, value } = node;
+    if (COMMENTS && key.comment) printLeading(key.comment, state);
     if (value.type === "AssignmentPattern") {
+      if (COMMENTS && value.comment) printLeading(value.comment, state);
       typeAssertIs<ESTree.IdentifierReference>(value.left);
-      writeWithMapNamed(state, value.left.name, value.left.start, value.left.end, value.left);
+      printIdentifier(value.left, state);
+      if (COMMENTS && key.comment) printTrailing(key.comment.trailing, state);
       write(state, " = ", CAT_OTHER);
       printExpression(value.right, state, PREC_COMMA, CTX_NONE);
+      if (COMMENTS && value.comment) printTrailing(value.comment.trailing, state);
     } else {
-      writeWithMapNamed(state, value.name, value.start, value.end, value);
+      printIdentifier(value, state);
+      if (COMMENTS && key.comment) printTrailing(key.comment.trailing, state);
     }
   } else {
     const { key } = node;
@@ -126,9 +148,11 @@ function printAssignmentTargetMaybeDefault(
   state: State,
 ): void {
   if (node.type === "AssignmentPattern") {
+    if (COMMENTS && node.comment) printLeading(node.comment, state);
     printAssignmentTarget(node.left, state);
     write(state, " = ", CAT_OTHER);
     printExpression(node.right, state, PREC_COMMA, CTX_NONE);
+    if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
   } else {
     printAssignmentTarget(node, state);
   }
@@ -142,6 +166,7 @@ function printAssignmentTargetMaybeDefault(
  */
 function printArrayAssignmentTarget(node: ESTree.ArrayAssignmentTarget, state: State): void {
   writeWithMap(state, "[", CAT_OTHER, node.start, node.end, node);
+  if (COMMENTS && node.comment) printDangling(node.comment.dangling, state);
 
   const { elements } = node,
     { length } = elements;
@@ -159,8 +184,10 @@ function printArrayAssignmentTarget(node: ESTree.ArrayAssignmentTarget, state: S
       }
 
       // Print `RestElement`
+      if (COMMENTS && lastElement.comment) printLeading(lastElement.comment, state);
       writeWithMap(state, "...", CAT_OTHER, lastElement.start, lastElement.end, lastElement);
       printAssignmentTarget(lastElement.argument, state);
+      if (COMMENTS && lastElement.comment) printTrailing(lastElement.comment.trailing, state);
     } else {
       // `RestElement` can only be last, and the last element is not one
       typeAssertIs<(ESTree.AssignmentTargetMaybeDefault | null)[]>(elements);

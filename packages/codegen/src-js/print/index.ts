@@ -1,7 +1,7 @@
 // A fast JavaScript code generator from an ESTree-compliant AST.
 //
 // A faithful port of Oxc's Rust `oxc_codegen` crate (pretty-printing mode).
-// Output is byte-identical to `oxc_codegen` with default options (tab indentation, double quotes, comments off).
+// Output is byte-identical to `oxc_codegen` with default options (tab indentation, double quotes).
 //
 // The printer is one function per construct, split across this directory by area.
 // `printStatement` in `statement.ts` and `printExpression` in `expression.ts` are the two dispatch
@@ -27,7 +27,7 @@ import type * as ESTree from "../../../../npm/oxc-types/types.d.ts";
  * The result is an object so that further outputs (a source map) can be added without a breaking change.
  *
  * @param node - AST node to print, a `Program` or a single statement
- * @param state - Created by the entry point, so that all 4 builds share one class and so one object shape
+ * @param state - Created by the entry point, so that all builds share one class and so one object shape
  * @param options - The same options `state` was created from, for the parts only this build acts on
  * @returns Object holding the generated code
  */
