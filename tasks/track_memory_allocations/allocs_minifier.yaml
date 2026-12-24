@@ -73,4 +73,4 @@ kitchen-sink.tsx:
   sys peak growth: 4170852 # 4.17 MB
   arena allocs: 12856
   arena reallocs: 878
-  arena size: 7826832 # 7.83 MB
+  arena size: 7824704 # 7.82 MB
