@@ -311,7 +311,7 @@ fn collapse_assignment_in_sequence() {
     );
     test_smallest(
         "export function f(a) { a = g(); return a < 16 }",
-        "export function f(a) { return (a = g()) < 16 }",
+        "export function f(a) { return g() < 16 }",
     );
     test(
         "let a = 0; export function f() { return a = g(), a < 16 }",
@@ -454,7 +454,7 @@ fn keep_unsupported_member_reads() {
     test_same("function f(a) { return a = g(), /* @__PURE__ */ a.x() }");
     test_smallest(
         "export function f(a) { return void (a = g(), /*#__PURE__*/ a.x()) }",
-        "export function f(a) { a = g() }",
+        "export function f(a) { g() }",
     );
     test_same("function f(a) { return a = g(), a.x = h() }");
     test_same("function f(a) { return a = g(), h() && a.x }");
@@ -513,7 +513,7 @@ fn collapse_assignment_into_local_copy() {
     );
     test_smallest(
         "export function f(b) { var a = 0; return a = g(), b = a }",
-        "export function f(b) { return b = g() }",
+        "export function f(b) { return g() }",
     );
 }
 
@@ -521,11 +521,11 @@ fn collapse_assignment_into_local_copy() {
 fn preserve_observable_copy_source_writes() {
     test_smallest(
         "export function f(b) { let a = init(); return a = () => 1, b = a, b.name }",
-        "export function f(b) { let a = init(); return a = () => 1, (b = a).name }",
+        "export function f(b) { let a = init(); return a = () => 1, a.name }",
     );
     test_smallest(
         "export function f(b) { var a = init(); return a = class { static x = this.name }, b = a, b.x }",
-        "export function f(b) { var a = init(); return a = class { static x = this.name }, (b = a).x }",
+        "export function f(b) { var a = init(); return a = class { static x = this.name }, a.x }",
     );
     test_same_smallest(
         "export function f(b) { try { run() } catch (err) { return [b, err.name] } let a = init(); function run() { a = g(), b = a } return b }",

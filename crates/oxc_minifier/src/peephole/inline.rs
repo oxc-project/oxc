@@ -220,7 +220,7 @@ impl<'a> PeepholeOptimizations {
             }
     }
 
-    fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
         let body = ctx.current_hoist_scope_id();
         let flags = scoping.scope_flags(body);
