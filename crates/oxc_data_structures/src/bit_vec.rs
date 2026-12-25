@@ -3,19 +3,34 @@
 
 /// Get the bit position of the `rank`th (0-indexed) 1 bit in `word`. `rank` must be less than
 /// `word.count_ones()`.
-///
+#[inline]
+pub fn select_in_word(word: u64, rank: u32) -> u32 {
+    cfg_select! {
+        // As of December 2026, out of all of x86-64 Rust targets, x86_64h-apple-darwin (which oxc
+        // does not build) is the only one that supports BMI2. Hence, this branch is only here for
+        // documentation for now, and only exists if explicitly compiled.
+        all(target_arch = "x86_64", target_feature = "bmi2") => {
+            debug_assert!(rank < word.count_ones());
+
+            // SAFETY: Feature detection confirmed bmi2 is available
+            let bit = unsafe { core::arch::x86_64::_pdep_u64(1u64 << rank, word) };
+            bit.trailing_zeros()
+        }
+        _ => {
+            select_in_word_generic(word, rank)
+        }
+    }
+}
+
 /// This implementation is based on Algorithm 2 (selection in a word) described by [Vigna
 /// (2008)][vigna2008] and Meta's [folly][folly]'s implementation of it. While it requires a
 /// precomputed lookup table, it performs the operation in constant time, unlike other options. This
 /// is especially useful for architectures that don't have native POPCNT.
 ///
-/// This could also be improved by using `arch::_pdep_u64(1u64 << rank, word).trailing_zeros()` when
-/// `target_arch = "x86_64"` and `target_feature = "bmi2"`.
-///
 /// [vigna2008]: https://doi.org/10.1007/978-3-540-68552-4_12
 /// [folly]: https://github.com/meta/folly/blob/v2026.12.07.00/folly/compression/Select64.h#L69
 #[inline]
-pub fn select_in_word(word: u64, rank: u32) -> u32 {
+fn select_in_word_generic(word: u64, rank: u32) -> u32 {
     const ONES_STEP_4: u64 = 0x1111_1111_1111_1111;
     const ONES_STEP_8: u64 = 0x0101_0101_0101_0101;
     const MSBS_STEP_8: u64 = 0x80 * ONES_STEP_8;
