@@ -96,7 +96,7 @@ impl DisambiguateState {
         self.html_comment_met = false;
         self.shared.is_ts = is_ts;
         self.shared.is_module = is_module;
-        self.walks.restart(is_module, cpu);
+        self.walks.restart(cpu);
         self.shared.brackets.begin(n, cpu);
         self.shared.closers.clear(cpu);
     }
@@ -104,7 +104,7 @@ impl DisambiguateState {
     /// `coalesce` starts asking: it sees keyword kinds `carve` did not, so the walks start over.
     #[cpu_multiversion]
     pub fn restart(&mut self, cpu: impl Cpu) {
-        self.walks.restart(self.shared.is_module, cpu);
+        self.walks.restart(cpu);
         // carve has hidden the JSX brackets these were computed over.
         self.shared.closers.clear(cpu);
     }
