@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use oxc_ast::{AstKind, ast::MemberExpression};
+use oxc_ast::{AstKind, AstType, ast::MemberExpression};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
@@ -74,6 +74,9 @@ declare_oxc_lint!(
         "Prefer `await` to `then()`/`catch()`/`finally()` for reading Promise values.",
 );
 
+const YIELD_OR_AWAIT: &AstTypesBitset =
+    &AstTypesBitset::from_types(&[AstType::YieldExpression, AstType::AwaitExpression]);
+
 fn is_inside_yield_or_await(node: &AstNode) -> bool {
     matches!(node.kind(), AstKind::YieldExpression(_) | AstKind::AwaitExpression(_))
 }
@@ -100,7 +103,7 @@ impl Rule for PreferAwaitToThen {
             return;
         }
 
-        if !self.strict {
+        if !self.strict && ctx.nodes().contains_any(YIELD_OR_AWAIT) {
             // Already inside a yield or await
             if ctx.nodes().ancestors(node.id()).any(is_inside_yield_or_await) {
                 return;

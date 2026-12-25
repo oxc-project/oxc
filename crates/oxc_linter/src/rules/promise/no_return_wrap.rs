@@ -153,6 +153,20 @@ impl Rule for NoReturnWrap {
             return;
         };
 
+        let has_callback = call_expr.arguments.iter().any(|argument| {
+            matches!(
+                argument.as_expression().map(Expression::without_parentheses),
+                Some(
+                    Expression::ArrowFunctionExpression(_)
+                        | Expression::FunctionExpression(_)
+                        | Expression::CallExpression(_)
+                )
+            )
+        });
+        if !has_callback {
+            return;
+        }
+
         if is_promise(call_expr).is_none() && !inside_promise_cb(node, ctx) {
             return;
         }
