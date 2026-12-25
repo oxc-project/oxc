@@ -50,3 +50,24 @@ source: crates/oxc_linter/src/tester.rs
    ·                                                  ─────────────
    ╰────
   help: Reduce nesting with promises or refactoring your code.
+
+  ⚠ eslint(max-nested-callbacks): Too many nested callbacks (1). Maximum allowed is 0.
+   ╭─[max_nested_callbacks.tsx:1:14]
+ 1 │ fn('before', () => 'counted', 'after');
+   ·              ───────────────
+   ╰────
+  help: Reduce nesting with promises or refactoring your code.
+
+  ⚠ eslint(max-nested-callbacks): Too many nested callbacks (1). Maximum allowed is 0.
+   ╭─[max_nested_callbacks.tsx:1:15]
+ 1 │ object.method(() => 'counted');
+   ·               ───────────────
+   ╰────
+  help: Reduce nesting with promises or refactoring your code.
+
+  ⚠ eslint(max-nested-callbacks): Too many nested callbacks (1). Maximum allowed is 0.
+   ╭─[max_nested_callbacks.tsx:1:12]
+ 1 │ (() => {})(() => 'counted');
+   ·            ───────────────
+   ╰────
+  help: Reduce nesting with promises or refactoring your code.
