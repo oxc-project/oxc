@@ -43,8 +43,12 @@ impl<'a> Openers<'a> {
     #[cpu_multiversion]
     #[inline(always)]
     pub(super) fn take(&mut self, cpu: impl Cpu) -> usize {
-        if (self.bits | self.later) == 0 && !self.next_chunk(cpu) {
-            return usize::MAX;
+        if (self.bits | self.later) == 0 {
+            (self.block, self.some) = next_chunk(self.openers, self.block, cpu);
+            self.later = self.some;
+            if self.some == 0 {
+                return usize::MAX;
+            }
         }
         // Whether the opener is in this block or a later one is hard to predict.
         let next = (self.block & !63) + (self.later.trailing_zeros() & 63) as usize;
@@ -57,22 +61,22 @@ impl<'a> Openers<'a> {
         self.bits = bits & bits.wrapping_sub(1);
         (self.block << 6) + bits.trailing_zeros() as usize
     }
+}
 
-    /// Move to the next run of blocks with an opener, if there is one.
-    #[cpu_multiversion]
-    #[inline(never)]
-    fn next_chunk(&mut self, cpu: impl Cpu) -> bool {
-        let mut first = self.block & !63;
-        loop {
-            first += 64;
-            if first >= self.openers.len() {
-                return false;
-            }
-            self.some = self.openers.nonzero_blocks(first, cpu);
-            if self.some != 0 {
-                (self.block, self.later) = (first, self.some);
-                return true;
-            }
+/// The next run of 64 blocks with an opener after the run of block, and which of them have one.
+/// None have if there is no such run. By value, or the cursor would have to be in memory.
+#[cpu_multiversion]
+#[inline(never)]
+fn next_chunk(openers: Bitmap, block: usize, cpu: impl Cpu) -> (usize, u64) {
+    let mut first = block & !63;
+    loop {
+        first += 64;
+        if first >= openers.len() {
+            return (block, 0);
+        }
+        let some = openers.nonzero_blocks(first, cpu);
+        if some != 0 {
+            return (first, some);
         }
     }
 }
