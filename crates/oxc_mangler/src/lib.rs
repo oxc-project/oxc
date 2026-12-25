@@ -909,14 +909,16 @@ impl<'a> SlotAssignment<'a> {
         let mut taken = BitSet::new_in(self.total_slots, allocator);
         // `taken`, and the slots that the current binding has to avoid.
         let mut unavailable = BitSet::new_in(self.total_slots, allocator);
-        // See `Self::shadowing_slots`.
+        // The slots to avoid for a binding used in each scope, indexed by `ScopeId`. A scope stays
+        // `None` until `shadowing_slots` first needs it, as most files only need some of them.
         let mut scope_slots = ArenaVec::from_iter_in(
             iter::repeat_with(|| None).take(scoping.scopes_len()),
             &allocator,
         );
 
         for &symbol_id in &bindings {
-            if taken.first_zero().is_none() {
+            let mut free_slot = taken.first_zero();
+            if free_slot.is_none() {
                 // Nothing is left to share, so the remaining bindings all need a new slot.
                 break;
             }
@@ -925,12 +927,13 @@ impl<'a> SlotAssignment<'a> {
             unavailable.union(&taken);
             for scope_id in liveness.used_scopes(symbol_id) {
                 unavailable.union(self.shadowing_slots(liveness, scope_id, &mut scope_slots));
-                if unavailable.first_zero().is_none() {
+                free_slot = unavailable.first_zero();
+                if free_slot.is_none() {
                     break;
                 }
             }
 
-            if let Some(slot) = unavailable.first_zero() {
+            if let Some(slot) = free_slot {
                 taken.set_bit(slot);
                 self.slots[symbol_id.index()] = slot as Slot;
             }
