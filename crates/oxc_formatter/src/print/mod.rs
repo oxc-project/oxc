@@ -83,7 +83,7 @@ use crate::{
         expression::{
             ExpressionLeftSide, LeftSide, leaf_start_through_parens, left_edge_comments_start,
             left_edge_leaf_start, may_have_left_edge_comment, outer_comments_end,
-            own_kept_paren_comment_start, paren_block_start, write_computed_key, write_for_head,
+            write_computed_key, write_for_head,
         },
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
@@ -207,11 +207,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Elision> {
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ObjectExpression<'a>> {
-    fn binding_comment(&self) -> BindingComment {
-        // No call starts inside its own parens
-        BindingComment::InsideUnlessPure
-    }
-
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if f.options().quote_properties.is_consistent() {
             let quote_needed = self
@@ -343,10 +338,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UpdateExpression<'a>> {
         if self.prefix() {
             write!(f, self.operator().as_str());
             let argument = self.argument();
-            let span = argument.span();
             // Behind a comment ending its line the operand is in parens where it breaks, as a `yield*`'s
             let start = if is_cast_target_expression(&argument) {
-                own_kept_paren_comment_start(span, argument.parent(), f).unwrap_or(span.start)
+                argument.span().start
             } else {
                 left_edge_leaf_start(&argument.as_kind().as_ast_nodes(), f)
             };
@@ -777,15 +771,20 @@ fn write_leading_comments_with_asi_guard<'a>(
 ) {
     let needs_semicolon = f.options().semicolons == Semicolons::AsNeeded
         && expression_statement_needs_semicolon(stmt, f, verbatim);
-    // The ones in the dropped parens at the left edge print before the guard too, where a second pass finds them
-    let start = if needs_semicolon && !verbatim {
+    let start = stmt.span().start;
+    let start = if verbatim {
+        start
+    } else if needs_semicolon {
         let expression = stmt.expression();
         let kind = expression.as_kind();
         let node = kind.as_ast_nodes();
-        // Those in a block of its parens print there
-        paren_block_start(&node, f).unwrap_or_else(|| left_edge_comments_start(&node, f))
+        // The ones in the dropped parens at the left edge print before the guard too, where a second pass finds them.
+        left_edge_comments_start(&node, f)
+    } else if f.comments().split_binding_comment_before(start).is_some() {
+        // But the ones that go inside parens added to the expression
+        outer_comments_end(&stmt.expression(), f).min(start)
     } else {
-        stmt.span().start
+        start
     };
     let leading_comments = f.context().comments().comments_before(start);
     let split = if needs_semicolon
@@ -1029,7 +1028,11 @@ where
     };
     write!(f, ";");
     let cursor = f.comments().position_after_character(anchor, b';');
-    let end_of_line = f.context().comments().end_of_line_comments_after(cursor);
+    let comments = f.context().comments();
+    let mut end_of_line = comments.end_of_line_comments_after(cursor);
+    if end_of_line.iter().any(|comment| comments.is_cast_or_annotation_comment(comment)) {
+        end_of_line = &[];
+    }
     FormatTrailingComments::Comments(end_of_line).fmt(f);
     cursor
 }

@@ -67,7 +67,7 @@ x = a
 ? b
 /** @type {T} */
 : (c, d);
-// Behind it, it joins what it binds to, inside the parens added to the branch
+// Behind it, it joins what it binds to. In the parens added to the branch it keeps its line
 x = a ?
 /* @__PURE__ */
 b() ?? c : d;
@@ -171,8 +171,13 @@ x = a
   ? b
   /** @type {T} */
   : (c, d);
-// Behind it, it joins what it binds to, inside the parens added to the branch
-x = a ? (/* @__PURE__ */ b() ?? c) : d;
+// Behind it, it joins what it binds to. In the parens added to the branch it keeps its line
+x = a
+  ? (
+      /* @__PURE__ */
+      b() ?? c
+    )
+  : d;
 x = a ? /* @__PURE__ */ b() : c;
 x = a
   ? /* @__PURE__ */ /* eslint-disable-next-line */
@@ -275,8 +280,13 @@ x = a
   ? b
   /** @type {T} */
   : (c, d);
-// Behind it, it joins what it binds to, inside the parens added to the branch
-x = a ? (/* @__PURE__ */ b() ?? c) : d;
+// Behind it, it joins what it binds to. In the parens added to the branch it keeps its line
+x = a
+  ? (
+      /* @__PURE__ */
+      b() ?? c
+    )
+  : d;
 x = a ? /* @__PURE__ */ b() : c;
 x = a
   ? /* @__PURE__ */ /* eslint-disable-next-line */

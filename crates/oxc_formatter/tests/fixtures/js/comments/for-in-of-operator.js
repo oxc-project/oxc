@@ -48,3 +48,6 @@ b, c)) {}
 for (a in (
 /* c */
 b, c)) {}
+// A suppressed right side keeps the ones in its parens
+for (a of /* prettier-ignore */ (// c
+b).c) {}

@@ -41,3 +41,46 @@ function ret() {
     /** @type {D} */ (a).b, x
   );
 }
+
+// In parens that are dropped with nothing added, it leads the whole.
+x = (
+/** @type {D} */
+(a) * b) + c;
+x = (
+/** @type {D} */
+(a || b).c && d) ? e : f;
+
+// The first element of a sequence keeps its own.
+(/** @type {D} */ (a).b ??= c), 1;
+
+// Whichever parens are around the target.
+x = (
+/** @type {D} */
+(a) && b || c).z;
+x =
+/** @type {D} */
+(a) * b % c * d;
+for (; /** @type {D} */
+(a) && b || c;) {}
+/** @type {D} */ (a), b;
+
+// A comment behind its `(` stays there.
+x = (/** @type {D} */ (// c
+a) && b) || c;
+x = (/** @type {D} */ (
+/* c */
+a) || b).c;
+x = /** @type {D} */ (// c
+a.b)();
+/** @type {D} */ (// c
+a.b)++;
+x = /** @type {D} */
+(/** @type {E} */ (a)).b(1).c().d;
+
+// Not in the parens of another node in the cast.
+x = /** @type {D} */ (/* @__PURE__ */ (() => a())());
+x = /** @type {D} */ (// c
+a && b || c);
+x = a ?
+/* c */ /** @type {D} */
+(b) : c;

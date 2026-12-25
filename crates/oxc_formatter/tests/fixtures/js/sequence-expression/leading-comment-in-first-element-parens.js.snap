@@ -39,8 +39,10 @@ for ((/* c */ a), b; ; );
 // with a line or own-line one they print as a block
 (/* c */ a, b);
 (/* c1 */ /* c2 */ a, b);
-// own line
-(a, b);
+(
+  // own line
+  a, b
+);
 const v = (/* c */ a, b);
 
 // A comment on a later element stays with that element
@@ -69,8 +71,10 @@ for (/* c */ a, b; ;);
 // with a line or own-line one they print as a block
 (/* c */ a, b);
 (/* c1 */ /* c2 */ a, b);
-// own line
-(a, b);
+(
+  // own line
+  a, b
+);
 const v = (/* c */ a, b);
 
 // A comment on a later element stays with that element

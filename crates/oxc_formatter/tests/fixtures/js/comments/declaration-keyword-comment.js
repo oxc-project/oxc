@@ -9,7 +9,7 @@ const
 /*c*/
 x = 1;
 
-// Unchanged
+// Behind the keyword on its line: a block one drops its break
 var /*c*/
   y = require("./y");
 var /*c*/ z = 1;

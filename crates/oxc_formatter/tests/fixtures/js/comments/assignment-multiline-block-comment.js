@@ -25,7 +25,7 @@ const cast = /** @type {T} */ (foo);
 const b = /* multi
 line */ foo;
 const c = /* single */ foo;
-// Own-line comments already break after the operator.
+// Alignable, the break is before it: the one behind it is dropped.
 const d = /* multi
  * line */
   foo;

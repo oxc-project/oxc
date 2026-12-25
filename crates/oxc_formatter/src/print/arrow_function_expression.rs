@@ -5,7 +5,11 @@ use oxc_span::{GetSpan, Span};
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     format_args,
-    formatter::{JsFormatContext, JsFormatter, prelude::*, trivia::FormatTrailingComments},
+    formatter::{
+        JsFormatContext, JsFormatter,
+        prelude::*,
+        trivia::{FormatLeadingComments, FormatTrailingComments},
+    },
     options::FormatTrailingCommas,
     parentheses::NeedsParentheses,
     print::{
@@ -21,7 +25,7 @@ use crate::{
         },
         suppressed::write_suppressed_expression,
         tailwindcss::tailwind_collapses_template_line_breaks,
-        typecast::{BindingComment, format_leading_comments_and_open_paren, is_cast_target},
+        typecast::{BindingComment, is_cast_target},
     },
     write,
 };
@@ -29,11 +33,6 @@ use crate::{
 use super::{FormatWrite, parameters::has_only_simple_parameters};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrowFunctionExpression<'a>> {
-    fn binding_comment(&self) -> BindingComment {
-        // No call starts inside its own parens
-        BindingComment::InsideUnlessPure
-    }
-
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let options = FormatJsArrowFunctionExpressionOptions {
             // Handed over by `WithAssignmentLayout` when this arrow is the RHS of an assignment-like;
@@ -821,15 +820,22 @@ fn format_sequence_with_leading_comment<'a, 'b>(
             // which double as the sequence-body parens this site otherwise forces.
             write_suppressed_expression(sequence_span, true, BindingComment::Inside, f);
         } else {
-            format_leading_comments_and_open_paren(
-                sequence_span,
-                leading_comments_start,
-                true,
-                BindingComment::LeftToChild,
-                None,
-                f,
-            );
-            write!(f, format_body);
+            // From the one binding to the first element on, they are inside the parens, in a block when one needs a line of its own
+            let comments = f.context().comments();
+            let leading = comments.comments_before(leading_comments_start);
+            let outside_len = leading
+                .iter()
+                .position(|comment| comments.is_binding_comment(comment))
+                .unwrap_or(leading.len());
+            let (outside, inside) = leading.split_at(outside_len);
+            let is_block =
+                inside.iter().any(|comment| comments.is_line_or_own_line_comment(comment));
+            write!(f, [FormatLeadingComments::Comments(outside), "("]);
+            if is_block {
+                write!(f, block_indent(&format_body));
+            } else {
+                write!(f, format_body);
+            }
             write!(f, [")"]);
         }
     });

@@ -51,33 +51,33 @@ pub fn write_suppressed_expression(
             .split_comments_at_own_paren(span)
             .or_else(|| pending.split_binding_comment_before(span.start))
             .unwrap_or_else(|| (pending.comments_before(span.start), &[]));
-        let trailing = pending.comments_before_closing_paren(span.end).unwrap_or_default();
         let start = comments.first().map_or(span.start, |comment| comment.span.start);
         let source_text = f.source_text();
+        // Otherwise the next `)` is of another pair
+        let is_own_pair = source_text.previous_non_whitespace_byte(start) == Some(b'(');
+        let trailing = is_own_pair
+            .then(|| pending.comments_before_closing_paren(span.end))
+            .flatten()
+            .unwrap_or_default();
         let breaks = comments.iter().any(|c| c.followed_by_newline() || c.is_multiline_block())
             || trailing.iter().any(Comment::preceded_by_newline)
             || (!(comments.is_empty() && trailing.is_empty())
                 && source_text.contains_newline(span)
-                && source_text.previous_non_whitespace_byte(start) == Some(b'(')
+                && is_own_pair
                 && source_text.has_line_terminator_before(start));
+        write!(f, [FormatLeadingComments::CommentsOfNode(rest, start), "("]);
         if breaks {
             let content = format_with(|f| {
                 write!(f, [FormatLeadingComments::Comments(comments), FormatSuppressedNode(span)]);
-                write_comments_before_closing_paren(f, span.end);
+                write!(f, FormatTrailingComments::Comments(trailing));
             });
-            write!(f, [FormatLeadingComments::Comments(rest), "(", block_indent(&content), ")"]);
+            write!(f, [block_indent(&content), ")"]);
             return;
         }
+        write!(f, FormatLeadingComments::Comments(comments));
+    } else {
+        format_leading_comments_and_open_paren(span, needs_parentheses, f);
     }
-
-    format_leading_comments_and_open_paren(
-        span,
-        span.start,
-        needs_parentheses,
-        binding_comment,
-        None,
-        f,
-    );
     FormatSuppressedNode(span).fmt(f);
     if needs_parentheses {
         // The trailing run before a surviving source `)` prints inside the pair (the verbatim node is one line, no group breaks for it);

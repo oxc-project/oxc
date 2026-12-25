@@ -58,7 +58,16 @@ x = b || (// c
 // A dropped pair holds nothing
 x = (// c
 a).b;
+
+// A comment in one leads what the kept pair around it holds
 x = ((// c
+a) || b).c;
+x = ((// c
+a), b);
+x = (((// c
+a || b).c || d).e || f).g;
+x = ((
+/* c */ /* @__PURE__ */
 a) || b).c;
 
 // Not the parens around an arrow's object body
@@ -156,11 +165,13 @@ x = (// c
 // A trailing suppression keeps the pair, and stays in it
 x = (a  ||  b // prettier-ignore
 ).c;
+x = (/* c */ a  ||  b // prettier-ignore
+).c;
 function f() {
   return (a  +  b // prettier-ignore
   );
 }
-// A line and a block comment in dropped parens, before parens that are kept
+// A line and a block comment in dropped parens
 x = ((
 // c
 /* d */ a) || b).c;
@@ -171,3 +182,13 @@ function (b) {})();
 x = (
 /* a */ /* b */
 c || d).e;
+// A suppression in it too
+x = (
+// prettier-ignore
+a  .b) && c || d;
+f(a || // prettier-ignore
+b  &&  c /* d */);
+function f() {
+  return (// prettier-ignore
+  function g(x){return x}(a)).b;
+}

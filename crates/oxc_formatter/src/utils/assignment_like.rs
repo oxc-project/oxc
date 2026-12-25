@@ -609,12 +609,17 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     /// The comments glued after the operator up to a line comment ending its line (`= /* c */ // d`),
     /// printed right after the operator (see `Comments::carry_suppression` for their suppression target).
     /// Comments the left side deferred are still pending: nothing glues, all lead the right-hand side in order.
-    fn operator_line_run(operator_end: u32, f: &JsFormatter<'_, 'a>) -> &'a [Comment] {
+    /// Nor when one of them goes inside parens around the right-hand side: the whole run is left to it.
+    fn operator_line_run(&self, operator_end: u32, f: &JsFormatter<'_, 'a>) -> &'a [Comment] {
         if f.context().comments().has_comment_before(operator_end) {
             return &[];
         }
         let run = f.context().comments().end_of_line_comments_after(operator_end);
-        if run.last().is_some_and(Comment::is_line) { run } else { &[] }
+        let Some(last) = run.last().filter(|last| last.is_line()) else { return &[] };
+        let is_left_to_right = self
+            .get_right_expression()
+            .is_some_and(|right| outer_comments_end(&right, f) <= last.span.start);
+        if is_left_to_right { &[] } else { run }
     }
 
     /// End of the left-hand side (type annotation included), before the operator and any comments around it.
@@ -1031,7 +1036,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
                 f.context_mut().comments_mut().restore_view_limit(view_limit);
             }
             let operator_line_run =
-                operator_end.map_or(&[][..], |end| Self::operator_line_run(end, f));
+                operator_end.map_or(&[][..], |end| self.operator_line_run(end, f));
             // A line comment on the operator's line, before it (printed by the left side) or after it (the run):
             // the pending `line_suffix` must be followed by the break, or it flushes past the right-hand side
             let has_line_comment_on_operator_line = !operator_line_run.is_empty()

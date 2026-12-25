@@ -4,10 +4,7 @@
 // and flushes it past the member and its `;` for simple-typed ones
 // (`simple: Value; // c`).
 //
-// `Value` below is NOT indented an extra level: annotation content after a `:`
-// break gets no indent of its own — same family as variable/parameter/return
-// type annotations, which are Prettier-identical in that shape. The union
-// members ARE indented, by the union printer itself.
+// The value behind the break is indented, as behind a variable's, a parameter's or a return type's `:`.
 
 type Alias = // c
   "VALUE";

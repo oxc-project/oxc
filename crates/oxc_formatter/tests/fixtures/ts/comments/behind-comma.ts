@@ -106,9 +106,27 @@ f([1, 2, /* c */
 ]);
 [1, 2, /* c */
 ];
-// A comment ending its line right before the number joins it
+// A cast comment joins the number
 [1, /** @type {T} */
 (2)];
+// A line of comments keeps the next line below it: the first may be for that line
 f(a, [1, /* row */
-/* a */ /* b */
+/* eslint-disable-next-line */ /* b */
 2]);
+f(a, /* row */
+/* eslint-disable-next-line */ /* b */
+c);
+// An annotation is for the next one too
+f(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, /* @__PURE__ */
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb());
+f(a, /* @__PURE__ */
+b() % c * d);
+// But not a suppression, for the element before, nor behind the last one
+f(a  +  b, /* @__PURE__ */ // prettier-ignore
+c(  d));
+f(() => { x; }, /* @__PURE__ */
+);
+// The blank line before one that goes inside parens stays between the arguments
+f(a,
+
+/* @__PURE__ */ b() && c || d);

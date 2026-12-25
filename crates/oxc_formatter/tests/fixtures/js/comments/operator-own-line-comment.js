@@ -13,3 +13,13 @@ a];
 const { if: ifValue, then: thenValue, else: elseValue } =
 /* c */
 schema;
+// A line of several too
+x =
+/* a */ /* b */
+c;
+x = {
+/* a */ /* b */
+c: 1 };
+f(
+/* a */ /* b */
+c);

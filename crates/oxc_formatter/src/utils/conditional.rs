@@ -9,7 +9,6 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         JsFormatter,
-        comments::Comments,
         prelude::*,
         trivia::{
             FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments,
@@ -23,7 +22,7 @@ use crate::{
         union_prints_itself,
     },
     utils::{
-        expression::{left_edge_comments_start, may_have_left_edge_comment, outer_comments_end},
+        expression::{has_comment_up_to_leaf, left_edge_comments_start, outer_comments_end},
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
             format_content_hiding_comments_after, write_right_edge,
@@ -473,13 +472,7 @@ impl<'a> FormatConditionalLike<'a, '_> {
                 if !has_comment_up_to_leaf(alternate.start, f) {
                     return content.fmt(f);
                 }
-                let needs_parentheses = |f: &JsFormatter<'_, 'a>| match self.conditional {
-                    ConditionalLike::ConditionalExpression(conditional) => {
-                        conditional.consequent().needs_parentheses(f)
-                    }
-                    ConditionalLike::TSConditionalType(_) => false,
-                };
-                write_branch_comments(consequent.start, outer_end(false, f), needs_parentheses, f);
+                write_branch_comments(consequent.start, outer_end(false, f), f);
                 // One behind the `:` is for the alternate
                 let end = if f.comments().has_comment_in_range(consequent.end, alternate.start) {
                     f.comments().position_after_character(consequent.end, b':')
@@ -562,13 +555,7 @@ impl<'a> FormatConditionalLike<'a, '_> {
             }
         });
         let format_alternative = format_with(|f| {
-            let needs_parentheses = |f: &JsFormatter<'_, 'a>| match self.conditional {
-                ConditionalLike::ConditionalExpression(conditional) => {
-                    conditional.alternate().needs_parentheses(f)
-                }
-                ConditionalLike::TSConditionalType(_) => false,
-            };
-            write_branch_comments(alternate.start, outer_end(true, f), needs_parentheses, f);
+            write_branch_comments(alternate.start, outer_end(true, f), f);
             format_alternative.fmt(f);
         });
         let format_alternative = format_with(|f| {
@@ -588,11 +575,6 @@ impl<'a> FormatConditionalLike<'a, '_> {
             ]
         );
     }
-}
-
-/// Whether a comment is pending before the branch at `start`, the ones in dropped parens at its left edge included.
-fn has_comment_up_to_leaf(start: u32, f: &JsFormatter<'_, '_>) -> bool {
-    f.comments().has_comment_before(start) || may_have_left_edge_comment(start, f)
 }
 
 /// Where the comments before a `branch` of `conditional` outside the parens it keeps end.
@@ -641,9 +623,7 @@ fn write_operator(operator: &'static str, start: u32, f: &mut JsFormatter<'_, '_
     let comments = f.context().comments();
     if comments.has_comment_before(start) {
         let (before, _) = comments.split_at_token_before(start);
-        if before.iter().any(|comment| {
-            Comments::is_annotation_comment(comment) || comments.is_type_cast_comment(comment)
-        }) {
+        if before.iter().any(|comment| comments.is_cast_or_annotation_comment(comment)) {
             f.context_mut().comments_mut().carry_suppression(before, start);
             write!(f, FormatLeadingComments::Comments(before));
         }
@@ -662,15 +642,9 @@ fn write_operator(operator: &'static str, start: u32, f: &mut JsFormatter<'_, '_
 /// ```
 /// `outer_end`: where the ones outside the parens the branch keeps end.
 /// One binding to the branch joins it.
-/// A type cast comment and what follows it are left to the branch,
-/// as is any binding one when the branch gets parens (`needs_parentheses`): it is for what is inside them.
+/// A type cast comment and what follows it are left to the branch, as is a suppression in dropped parens it starts with.
 /// A suppression before the operator still targets the branch.
-fn write_branch_comments<'a>(
-    start: u32,
-    outer_end: u32,
-    needs_parentheses: impl Fn(&JsFormatter<'_, 'a>) -> bool,
-    f: &mut JsFormatter<'_, 'a>,
-) {
+fn write_branch_comments(start: u32, outer_end: u32, f: &mut JsFormatter<'_, '_>) {
     let comments = f.context().comments();
     if !comments.has_comment_before(outer_end) {
         return;
@@ -680,9 +654,13 @@ fn write_branch_comments<'a>(
         .iter()
         .position(|comment| {
             comments.is_type_cast_comment(comment)
-                || (comments.is_binding_comment(comment) && needs_parentheses(f))
+                || (comment.span.start > start && comments.is_suppression_comment(comment))
         })
         .unwrap_or(leading.len());
+    // On one line with those, they are left to it too
+    if leading.get(len).is_some_and(|comment| comments.is_behind_own_line_comment(comment)) {
+        return;
+    }
     let comments = &leading[..len];
     end_line_of_waiting_comment(f);
     f.context_mut().comments_mut().carry_suppression(comments, start);

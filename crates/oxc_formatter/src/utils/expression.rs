@@ -17,7 +17,7 @@ use crate::{
         format_node_without_trailing_comments::{
             format_content_hiding_comments_after, format_content_without_comments_after,
         },
-        typecast::{breaks_line, is_cast_target, is_inline_block},
+        typecast::{breaks_line, cast_comments_start, is_cast_target},
     },
     write,
 };
@@ -264,17 +264,17 @@ pub fn is_member_expression_without_chain_wrappers(expression: &Expression<'_>) 
     }
 }
 
-/// Position bounding the leading comments of the expression `node` at `span`:
-/// those up to its leftmost leaf, inside the dropped parens at its left edge
-/// (the span starts at the outermost source `(` there), lead the outermost node starting there,
-/// where a second pass finds them.
+/// Where the comments printed before an expression end:
+/// at the first paren the output prints at its left edge (its own, or one of what it starts with), or else at its leftmost leaf.
+/// So the ones in the dropped parens there (the span starts at the outermost source `(`)
+/// lead the outermost node, where a second pass finds them.
 /// ```js
 /// (/* c */ a).b || c;
 /// // ->
 /// /* c */ a.b || c;
 /// ```
-/// Stops before one inside parens the output keeps ([left_edge_outer_end]),
-/// and before one that binds to what follows it (`Comments::is_binding_comment`).
+/// They end before a suppression in dropped parens too, which is for what is in them
+/// (not for [outer_comments_end]: a parent only leaves the ones behind alone).
 /// The span's start when there is no such comment.
 ///
 /// For who prints them, a node's generated `fmt`. The same comments are asked for, and have to be the same, by
@@ -282,89 +282,165 @@ pub fn is_member_expression_without_chain_wrappers(expression: &Expression<'_>) 
 /// and by a parent printing them before a token of its own ([outer_comments_end]).
 pub fn left_edge_comments_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
     let start = node.span().start;
-    let end = left_edge_outer_end(node, f);
-    let comments = f.context().comments();
-    // A binding comment right before the span keeps the ones after it in place
-    if end == start || comments.is_preceded_by_binding_comment(start) {
+    if !has_comment_up_to_leaf(start, f) {
         return start;
     }
+    paren_comments_start(node, f).unwrap_or_else(|| inner_comments_end(node, f))
+}
+
+/// [left_edge_comments_start] inside the parens of `node` itself: the comments up to there lead its content.
+pub fn inner_comments_end<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
+    let start = node.span().start;
+    let end = left_side_comments_start(node, f);
+    if end == start {
+        return start;
+    }
+    let comments = f.comments();
     comments
         .all_comments_in_range(start, end)
-        .find(|comment| comments.is_binding_comment(comment))
+        .find(|comment| comments.is_suppression_comment(comment))
         .map_or(end, |comment| comment.span.start)
 }
 
-/// Where the comments at the left edge of `node` that print outside of its kept parens end:
-/// before the first same-line block comment inside a source pair that `node` or a node starting it re-prints
-/// (it stays inside, as one at the right edge does, DIVERGENCES.md#kept-paren-comment-position), or at the leftmost leaf.
-/// The span's start without a comment up to there.
-fn left_edge_outer_end<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
+/// Where the comments inside the parens around what `node` starts with start, its leftmost leaf without such parens.
+fn left_side_comments_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
     let start = node.span().start;
-    if !may_have_left_edge_comment(start, f) {
+    let comments = f.context().comments();
+    if !has_comment_up_to_leaf(start, f)
+        // Printed as written, with the ones in its dropped parens
+        || comments.is_suppressed(start)
+    {
         return start;
     }
-    let comments = f.context().comments();
-    let leaf_start = left_edge_leaf_start(node, f);
-    let allocator = f.allocator();
-    let Some(last) = comments.all_comments_in_range(start, leaf_start).last() else {
-        return start;
-    };
-    if !is_inline_block(last) {
+    let leaf_start = leaf_start_of(node, f);
+    // The common case, an annotated call: before the walk, which allocates.
+    // Without parens in the source these get none (`/* @__PURE__ */ a.b(c)`)
+    if leaf_start == start
+        && iter::successors(LeftSide::of(node, false), |side| side.left()).all(|side| {
+            matches!(
+                side,
+                LeftSide::Expression(
+                    Expression::Identifier(_)
+                        | Expression::ThisExpression(_)
+                        | Expression::StaticMemberExpression(_)
+                        | Expression::ComputedMemberExpression(_)
+                        | Expression::CallExpression(_)
+                )
+            )
+        })
+    {
         return leaf_start;
     }
-    // Behind a line or an own-line one, an inline one leads with it
-    let inline_start = comments
+    let suppression = comments
         .all_comments_in_range(start, leaf_start)
-        .filter(|comment| !is_inline_block(comment))
-        .last()
-        .map_or(start, |comment| comment.span.end);
-    let first_inside = |span: Span| {
-        comments
-            .all_comments_in_range(inline_start, leaf_start)
-            .find(|comment| {
-                comment.span.start >= span.start
-                    || !comments.has_character_in_range(comment.span.start, span.start, b'(')
-            })
-            .map(|comment| comment.span.start)
-    };
-
-    if node.needs_parentheses(f) && is_parenthesized_in_source(node.span(), node.parent(), f) {
-        return first_inside(node.span()).unwrap_or(leaf_start);
-    }
-    let mut side = ExpressionLeftSide::left_of(node, false, allocator);
-    while let Some(ExpressionLeftSide::Expression(expression)) = side {
-        let span = expression.span();
-        if span.start > leaf_start {
+        .find(|comment| comments.is_suppression_comment(comment));
+    for side in left_sides_of(node, f) {
+        let paren_start = match side {
+            ExpressionLeftSide::Expression(expression) => {
+                paren_comments_start(&expression.as_kind().as_ast_nodes(), f)
+            }
+            // Never in parens but a cast's
+            _ => cast_comments_start(side.span(), f),
+        };
+        if let Some(paren_start) = paren_start {
+            return paren_start;
+        }
+        // Printed as written: no parens are added in it
+        if suppression.is_some_and(|comment| comment.span.start < side.span().start) {
             break;
         }
-        // The outermost kept pair holds those of the pairs in it too
-        if expression.needs_parentheses(f)
-            && is_parenthesized_in_source(span, expression.parent(), f)
-        {
-            return first_inside(span).unwrap_or(leaf_start);
-        }
-        side = ExpressionLeftSide::Expression(expression).left(allocator);
     }
     leaf_start
 }
 
-/// Where the first of the same-line block comments right behind the `(` of the source pair around the node at `span` starts,
-/// for a node re-printing that pair (they stay inside it).
-pub fn own_kept_paren_comment_start<'a>(
-    span: Span,
-    parent: &AstNodes<'_, 'a>,
-    f: &JsFormatter<'_, 'a>,
-) -> Option<u32> {
-    f.comments()
-        .inline_block_run_start(span.start)
-        .filter(|_| is_parenthesized_in_source(span, parent, f))
+/// Where the comments inside the parens the output prints around `node` start, `None` when it prints none for them.
+/// Every question about the side of such a `(` a comment is on is answered from here.
+///
+/// - Source parens the output keeps, a cast's included, hold all of theirs
+/// - Added ones hold a comment binding to what `node` starts with (`Comments::is_binding_comment`), and what is behind it,
+///   from in front of the node or from its dropped parens:
+/// ```js
+/// /* @__PURE__ */ a() % b * c;
+/// // ->
+/// (/* @__PURE__ */ a() % b) * c;
+/// ```
+fn paren_comments_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+    if let Some(start) = source_paren_comments_start(node, f) {
+        return Some(start);
+    }
+    if !node.needs_parentheses(f) {
+        return None;
+    }
+    let start = node.span().start;
+    let comments = f.context().comments();
+    let first = if let Some((_, bound)) = comments.split_binding_comment_before(start) {
+        bound.first()?
+    } else {
+        let first = comments
+            .all_comments_in_range(start, leaf_start_of(node, f))
+            .find(|comment| comments.is_binding_comment(comment))?;
+        // Not one inside parens of the source on the way
+        let is_inside = left_sides_of(node, f).any(|side| {
+            matches!(side, ExpressionLeftSide::Expression(expression)
+                if source_paren_comments_start(&expression.as_kind().as_ast_nodes(), f)
+                    .is_some_and(|start| start <= first.span.start))
+        });
+        if is_inside {
+            return None;
+        }
+        first
+    };
+    // A pure annotation is for the call around these: none starts inside their own parens
+    // (`(/* @__PURE__ */ function () {}()).a` -> `/* @__PURE__ */ (function () {})().a`)
+    let is_for_call = matches!(
+        node,
+        AstNodes::Function(_)
+            | AstNodes::ArrowFunctionExpression(_)
+            | AstNodes::Class(_)
+            | AstNodes::ObjectExpression(_)
+    ) && Comments::is_pure_comment(first);
+    (!is_for_call).then_some(first.span.start)
 }
 
-/// Where the inside of an expression's kept source parens starts when it prints as a block ([write_in_kept_parens]).
+/// [paren_comments_start] of source parens.
+fn source_paren_comments_start<'a>(
+    node: &AstNodes<'_, 'a>,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<u32> {
+    let span = node.span();
+    if let Some(start) = cast_comments_start(span, f) {
+        return Some(start);
+    }
+    // The braces hug the parens of an arrow's body: none on a line of its own in between
+    if is_hugged_arrow_body(node) {
+        return f.comments().inline_block_run_start(span.start);
+    }
+    (node.needs_parentheses(f) && is_parenthesized_in_source(span, node.parent(), f))
+        .then(|| f.comments().comment_run_start(span.start))
+}
+
+fn is_hugged_arrow_body(node: &AstNodes<'_, '_>) -> bool {
+    matches!(node, AstNodes::ObjectExpression(object)
+        if matches!(object.parent(), AstNodes::ArrowFunctionExpression(_)))
+}
+
+/// The left edge of `node`, itself left out.
+fn left_sides_of<'a, 'b>(
+    node: &AstNodes<'b, 'a>,
+    f: &JsFormatter<'_, 'a>,
+) -> impl Iterator<Item = ExpressionLeftSide<'a, 'b>> {
+    let allocator = f.allocator();
+    iter::successors(ExpressionLeftSide::left_of(node, false, allocator), |side| {
+        side.left(allocator)
+    })
+}
+
+/// Where the inside of the parens around an expression starts when it prints as a block ([write_in_kept_parens]):
+/// source parens the output keeps, or added ones ([paren_comments_start]).
 /// `None` for JSX, which prints its parens itself, and for an object as an arrow's body, whose braces hug them.
 ///
 /// A kept pair holds every comment in it: here in a block, or on the line when all are same-line block ones
-/// (`block_comments_inside_source_parens`, [own_kept_paren_comment_start]).
+/// (`block_comments_inside_source_parens`, [paren_comments_start]).
 /// Whoever prints or hides a comment around such a pair asks these, or what is built on them
 /// ([outer_comments_end] before the `(`, `kept_parens_content_end` behind the `)`), never the source:
 /// otherwise a comment prints on the other side of the paren.
@@ -372,31 +448,39 @@ pub fn own_kept_paren_comment_start<'a>(
 pub fn paren_block_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> Option<u32> {
     // Asked for most expressions: inlined where the kind of the node is known
     let span = node.span();
-    if f.comments().may_have_comment_beside(span) {
+    if f.comments().may_have_comment_beside(span) || may_have_left_edge_comment(span.start, f) {
         paren_block_start_beside_comment(node, span, f)
     } else {
         None
     }
 }
 
+#[cold]
 fn paren_block_start_beside_comment<'a>(
     node: &AstNodes<'_, 'a>,
     span: Span,
     f: &JsFormatter<'_, 'a>,
 ) -> Option<u32> {
     if matches!(node, AstNodes::JSXElement(_) | AstNodes::JSXFragment(_))
-        || matches!(node, AstNodes::ObjectExpression(object)
-        if matches!(object.parent(), AstNodes::ArrowFunctionExpression(_)))
+        || is_hugged_arrow_body(node)
+        || !node.needs_parentheses(f)
+        // A function called in place in a cast (`/** @type {T} */ ((() => a)())`) is no target of it
+        || (is_cast_target(span, f)
+            && !matches!(node, AstNodes::Function(_) | AstNodes::ArrowFunctionExpression(_)))
     {
         return None;
     }
-    f.comments().paren_block_start(span).filter(|_| {
-        node.needs_parentheses(f)
-            && is_parenthesized_in_source(span, node.parent(), f)
-            // A function called in place in a cast (`/** @type {T} */ ((() => a)())`) is no target of it
-            && (matches!(node, AstNodes::Function(_) | AstNodes::ArrowFunctionExpression(_))
-                || !is_cast_target(span, f))
-    })
+    let start = paren_comments_start(node, f)?;
+    let comments = f.comments();
+    // The ones inside the parens of what it starts with are in the block of those
+    let mut leading = comments.all_comments_in_range(start, left_side_comments_start(node, f));
+    let breaks = if is_parenthesized_in_source(span, node.parent(), f) {
+        leading.any(Comment::followed_by_newline)
+            || comments.has_line_before_closing_paren(span.end)
+    } else {
+        leading.any(|comment| comments.is_line_or_own_line_comment(comment))
+    };
+    breaks.then_some(start)
 }
 
 /// Writes an expression's `content`, `in_parens` or not, with every comment of its kept source parens inside them,
@@ -418,43 +502,38 @@ pub fn write_in_kept_parens<'a>(
         return content.fmt(f);
     }
     let block = format_with(|f| {
-        // Those in dropped parens at the left edge too, but one binding to what follows it
-        let start = left_edge_leaf_start(node, f);
-        let comments = f.context().comments().comments_before(start);
+        // Those in dropped parens at the left edge too
         let span = node.span();
-        let len = comments
-            .iter()
-            .position(|comment| {
-                comment.span.start >= span.start && f.comments().is_binding_comment(comment)
-            })
-            .unwrap_or(comments.len());
-        write!(f, [FormatLeadingComments::Comments(&comments[..len]), content]);
+        let end = inner_comments_end(node, f);
+        let comments = f.context().comments().comments_before(end);
+        write!(f, [FormatLeadingComments::Comments(comments), content]);
         // And those at the right edge
-        let end = f.comments().position_after_character(node.span().end, b')');
-        write!(f, FormatTrailingComments::Comments(f.context().comments().comments_before(end)));
+        if is_parenthesized_in_source(span, node.parent(), f) {
+            let end = f.comments().position_after_character(span.end, b')');
+            write!(
+                f,
+                FormatTrailingComments::Comments(f.context().comments().comments_before(end))
+            );
+        }
     });
     let outer = f.context_mut().comments_mut().set_paren_block(node.span());
     write!(f, block_indent(&block));
     f.context_mut().comments_mut().set_paren_block(outer);
 }
 
-/// [left_edge_outer_end] for a parent asking before the node prints: those in the node's own source pair, before its span,
-/// stay inside too when it re-prints that pair.
+/// [left_edge_comments_start] for a parent, asking before the node prints.
 pub fn outer_comments_end<'a>(
     expression: &AstNode<'_, 'a, Expression<'a>>,
     f: &JsFormatter<'_, 'a>,
 ) -> u32 {
+    // Asked for most expressions: before creating the node
+    let start = expression.span().start;
+    if !has_comment_up_to_leaf(start, f) {
+        return start;
+    }
     let node = expression.as_kind();
     let node = node.as_ast_nodes();
-    if let Some(start) = paren_block_start(&node, f) {
-        return start;
-    }
-    if let Some(start) = own_kept_paren_comment_start(expression.span(), expression.parent(), f)
-        && expression.needs_parentheses(f)
-    {
-        return start;
-    }
-    left_edge_outer_end(&node, f)
+    paren_comments_start(&node, f).unwrap_or_else(|| left_side_comments_start(&node, f))
 }
 
 /// [left_edge_leaf_start] of an expression, for the layout decisions made before it prints.
@@ -466,7 +545,7 @@ pub fn expression_comments_start<'a>(
 ) -> u32 {
     // Asked for most expressions: before creating the node
     let start = expression.span().start;
-    if !may_have_left_edge_comment(start, f) {
+    if !has_comment_up_to_leaf(start, f) {
         return start;
     }
     left_edge_leaf_start(&expression.as_kind().as_ast_nodes(), f)
@@ -478,6 +557,12 @@ pub fn expression_comments_start<'a>(
 pub fn may_have_left_edge_comment(start: u32, f: &JsFormatter<'_, '_>) -> bool {
     f.source_text().next_byte_skipping(start, |b| b == b'(' || b.is_ascii_whitespace())
         == Some(b'/')
+}
+
+/// Whether a comment may be pending before the expression at `start`, the ones in dropped parens at its left edge included.
+#[inline]
+pub fn has_comment_up_to_leaf(start: u32, f: &JsFormatter<'_, '_>) -> bool {
+    f.comments().has_comment_before(start) || may_have_left_edge_comment(start, f)
 }
 
 /// Writes a `for` head's `inner` in its parens, which take no line break except for a comment ending its line right behind the `(`
@@ -577,24 +662,31 @@ pub fn leaf_start_through_parens<'b>(
 /// The start of the leftmost leaf of `node`, reached through source parens and comments only
 /// (`(<T>a) = b` stops at the `<`), of the suppressed node on the way, or of the comments kept parens hold in a block.
 pub fn left_edge_leaf_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
+    let leaf_start = leaf_start_of(node, f);
     let start = node.span().start;
-    let comments = f.context().comments();
-    let sides = iter::successors(LeftSide::of(node, false), |side| side.left());
-    let leaf_start = leaf_start_through_parens(start, sides, comments);
-    if !comments.has_any_comment_in_range(start, leaf_start) {
+    if !f.comments().has_any_comment_in_range(start, leaf_start)
+        // One before the node is in a block when its parens are added (`paren_block_start`)
+        && !f
+            .comments()
+            .split_binding_comment_before(start)
+            .is_some_and(|(_, bound)| bound.iter().any(Comment::is_line))
+    {
         return leaf_start;
     }
     // Those in a block all stay inside ([write_in_kept_parens])
-    let allocator = f.allocator();
-    iter::successors(ExpressionLeftSide::left_of(node, false, allocator), |side| {
-        side.left(allocator)
-    })
-    .take_while(|side| side.span().start <= leaf_start)
-    .find_map(|side| match side {
-        ExpressionLeftSide::Expression(expression) => {
-            paren_block_start(&expression.as_kind().as_ast_nodes(), f)
-        }
-        _ => None,
-    })
-    .map_or(leaf_start, |block_start| leaf_start.min(block_start))
+    left_sides_of(node, f)
+        .take_while(|side| side.span().start <= leaf_start)
+        .find_map(|side| match side {
+            ExpressionLeftSide::Expression(expression) => {
+                paren_block_start(&expression.as_kind().as_ast_nodes(), f)
+            }
+            _ => None,
+        })
+        .map_or(leaf_start, |block_start| leaf_start.min(block_start))
+}
+
+/// [leaf_start_through_parens] from the start of `node`.
+fn leaf_start_of<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
+    let sides = iter::successors(LeftSide::of(node, false), |side| side.left());
+    leaf_start_through_parens(node.span().start, sides, f.comments())
 }

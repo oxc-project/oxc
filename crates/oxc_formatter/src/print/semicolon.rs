@@ -199,7 +199,10 @@ pub fn right_edge_leaf_end<'a>(
         _ => leaf.span().end,
     });
     for node in candidates.iter().rev() {
-        if let Some(close_end) = kept_source_parens_end(node, end, f) {
+        // A suppressed node prints its own
+        if !comments.is_suppressed(node.span().start)
+            && let Some(close_end) = kept_source_parens_end(node, end, f)
+        {
             end = close_end;
         }
     }
@@ -208,9 +211,8 @@ pub fn right_edge_leaf_end<'a>(
 
 /// The position past the closing source paren of `node` when the node re-prints that pair (it needs parentheses)
 /// with the comments between `inner_end` (the end bounded below it) and that paren inside ([`paren_block_start`]).
-/// `None` otherwise (a suppressed node prints its own).
+/// `None` otherwise.
 /// Not for a line comment in a dropped pair nested in this one: see `write_right_edge`.
-/// `node` is followed by a `)` (a candidate of the walk).
 fn kept_source_parens_end<'a>(
     node: &AstNode<'_, 'a, Expression<'a>>,
     inner_end: u32,
@@ -218,10 +220,7 @@ fn kept_source_parens_end<'a>(
 ) -> Option<u32> {
     let span = node.span();
     let comments = f.comments();
-    if comments.is_suppressed(span.start)
-        || !node.needs_parentheses(f)
-        || !is_parenthesized_in_source(span, node.parent(), f)
-    {
+    if !node.needs_parentheses(f) || !is_parenthesized_in_source(span, node.parent(), f) {
         return None;
     }
     let close_end = comments.position_after_character(span.end, b')');
@@ -326,14 +325,7 @@ pub fn kept_parens_content_end<'a>(
     if !f.comments().may_have_comment_beside(span) {
         return span.end;
     }
-    if (block_comments_inside_source_parens(span, node.parent(), f).is_some()
-        && node.needs_parentheses(f))
-        || paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some()
-    {
-        f.comments().position_after_character(span.end, b')')
-    } else {
-        span.end
-    }
+    kept_source_parens_end(node, span.end, f).unwrap_or(span.end)
 }
 
 /// The printing half of [`block_comments_inside_source_parens`], called by a node's generated `fmt` before its `)`.

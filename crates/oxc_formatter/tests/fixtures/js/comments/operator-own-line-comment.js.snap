@@ -17,6 +17,16 @@ a];
 const { if: ifValue, then: thenValue, else: elseValue } =
 /* c */
 schema;
+// A line of several too
+x =
+/* a */ /* b */
+c;
+x = {
+/* a */ /* b */
+c: 1 };
+f(
+/* a */ /* b */
+c);
 
 ==================== Output ====================
 ------------------
@@ -40,6 +50,18 @@ x = [
 const { if: ifValue, then: thenValue, else: elseValue } =
   /* c */
   schema;
+// A line of several too
+x =
+  /* a */ /* b */
+  c;
+x = {
+  /* a */ /* b */
+  c: 1,
+};
+f(
+  /* a */ /* b */
+  c,
+);
 
 -------------------
 { printWidth: 100 }
@@ -62,5 +84,17 @@ x = [
 const { if: ifValue, then: thenValue, else: elseValue } =
   /* c */
   schema;
+// A line of several too
+x =
+  /* a */ /* b */
+  c;
+x = {
+  /* a */ /* b */
+  c: 1,
+};
+f(
+  /* a */ /* b */
+  c,
+);
 
 ===================== End =====================

@@ -171,6 +171,7 @@ A block comment ending its line stays on its side of any other token:
 - Behind a `,`: whether the list breaks or not (DIVERGENCES.md#comma-comment-side).
   A suppression too, though it targets the element before it ("Suppression").
   The break behind it is kept only in an array of numbers that fills its lines, once that breaks
+- Before the `(` of a call or a parameter list, the `<` of a type list, a `?.` or the `:` of a type annotation: the break behind it is dropped
 - Behind an operator, a keyword or an opener that an operand follows: the break behind it is the layout's, and dropped
   (FORMATTER_POLICY.md E6 with its exceptions, DIVERGENCES.md#mid-line-block-comment)
 
@@ -200,10 +201,12 @@ A comment leaves a source pair only because the pair is dropped:
 
 - In a pair the output keeps, it stays inside, at both ends, in a block when it needs a line of its own (DIVERGENCES.md#kept-paren-comment-position)
   - Not in the parens around an object as an arrow's body, nor a type's: a line comment there rides past the `)`
+  - Not at the left end of an arrow body's: before the `(` (DIVERGENCES.md#left-edge-paren-comment)
 - In a dropped pair, it goes with the content: behind it and its terminator at the right end (DIVERGENCES.md#paren-comment-fixpoint),
   before the outermost node starting there at the left end (DIVERGENCES.md#left-edge-paren-comment)
 - In a pair printed only when the content breaks (a `return` / `throw` argument's, a JSX element's): DIVERGENCES.md#paren-comment-fixpoint
 - Parens the formatter adds (no source pair) never take a comment in, except one binding to what follows it, which stays right before it
+  (DIVERGENCES.md#cast-comment-inside-added-parens)
 
 ### Moving behind a terminator (class 1)
 
@@ -212,7 +215,8 @@ A same-line comment between the content and the source `;` prints after the `;`,
 `foo /* c */;` and `foo /* c */` + newline both print `foo; /* c */`.
 An own-line comment defers to the next leading pass and crosses only already-printed terminators (`;`, and the `)` of dropped or re-printed parens).
 
-The only comment that stays before the `;` sits inside source parens that survive in the output ("Token classes" above).
+The only comments that stay before the `;`: one inside source parens that survive in the output ("Token classes" above),
+and a class's index signature's (`[k: string]: B /* c */;`), as in an interface.
 
 ### Head-body and operator gaps (class 3)
 
@@ -261,6 +265,10 @@ A same-line block comment right before the hugged content, pinned in `tests/fixt
 
 - stops the hug: a sole object or array argument, a last-argument arrow, a sole object-pattern parameter
 - keeps the hug: an object type after a `:` (parameter, return type), a sole type argument, the right side of `=`
+  - but a multiline one whose lines all start with a `*` breaks after the `=` or the `:`, as in Prettier
+
+A JSX container does not hug a call with a comment before it, in the kept parens of its callee too (`{(/* c */ a || b).c(() => {})}`),
+pinned in `tests/fixtures/js/comments/left-edge-paren-comment.js`.
 
 A negated logical statement-head condition (`if (!(`), pinned in `tests/fixtures/js/if/negated-logical-condition.js`:
 
@@ -281,17 +289,17 @@ A union that hugs (`{ ... } | null`), pinned in `tests/fixtures/ts/union/hug-com
 One place decides, another prints accordingly, and few asserts catch a drift.
 The rustdoc of the function named here says what has to agree: check its callers too, and pin the change in a fixture.
 
-| Symptom                                                                       | Start at                                                                                                 |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| A comment in kept parens prints elsewhere, or their content is indented twice | `paren_block_start`, `Comments::is_in_paren_block`                                                       |
-| A comment in dropped parens changes the layout on one pass only               | `right_edge_leaf_end` (right end), `left_edge_comments_start` and `expression_comments_start` (left end) |
-| The blank lines around a deferred comment are miscounted                      | `lines_after_skipping_terminators`                                                                       |
-| A suppressed statement's `;` differs from a formatted one's                   | `suppressed_statement_content_end`, `write_suppressed_statement`                                         |
-| A suppressed node is formatted                                                | `write_suppressed_expression`, `Comments::limit_comments_up_to`, `AssignmentLike::right_start`           |
-| A suppressed import is sorted                                                 | `Comments::is_node_suppressed`                                                                           |
-| A union prints from column 0, or its `=` is laid out for another shape        | `union_prints_itself`, `alias_union_hugs`                                                                |
-| The debug assertion of `TSUnionType::write` fires                             | `leading_comments` in `print/union_type.rs`                                                              |
-| A comment near no other one is dropped or misplaced                           | `Comments::is_quiet`                                                                                     |
+| Symptom                                                                                      | Start at                                                                                                 |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| A comment prints on the other side of a `(`, or the content of kept parens is indented twice | `paren_comments_start`, `paren_block_start`, `Comments::is_in_paren_block`                               |
+| A comment in dropped parens changes the layout on one pass only                              | `right_edge_leaf_end` (right end), `left_edge_comments_start` and `expression_comments_start` (left end) |
+| The blank lines around a deferred comment are miscounted                                     | `lines_after_skipping_terminators`                                                                       |
+| A suppressed statement's `;` differs from a formatted one's                                  | `suppressed_statement_content_end`, `write_suppressed_statement`                                         |
+| A suppressed node is formatted                                                               | `write_suppressed_expression`, `Comments::limit_comments_up_to`, `AssignmentLike::right_start`           |
+| A suppressed import is sorted                                                                | `Comments::is_node_suppressed`                                                                           |
+| A union prints from column 0, or its `=` is laid out for another shape                       | `union_prints_itself`, `alias_union_hugs`                                                                |
+| The debug assertion of `TSUnionType::write` fires                                            | `leading_comments` in `print/union_type.rs`                                                              |
+| A comment near no other one is dropped or misplaced                                          | `Comments::is_quiet`                                                                                     |
 
 ## Known issues
 
@@ -299,11 +307,9 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 
 ### Comments
 
-- An own-line comment right after a kept union's `(` prints outside it (`keyof (` + break + `/* c */ X | null)` -> `keyof /* c */ (X | null)`),
+- An own-line comment right after a kept union's `(` prints outside it (`keyof (` + break + `/* c */ X | null)` -> `keyof /* c */ (X | null)`; an array's element and an intersection's member too),
   so its next node changes (a `prettier-ignore` there would target `(X | null)`, not `X`; `outer_leading_comments_len`); Prettier keeps it inside, behind the first `|`.
   The hug decision follows that placement (`first_member_comment`), so a fix changes both
-- A suppression line comment binding to the left operand only, inside parens we add (`((` + break + `// prettier-ignore` + break + `a) && b) || c`), is not a fixpoint:
-  it prints right after the `(`, where a second pass suppresses the whole of the parens and indents it (`write_suppressed_expression`)
 - A line comment before the `;` of a body nested in a `do` (`do if (a) b() // c` + break + `; while (d)`) breaks after the `do` on the second pass only, not a fixpoint:
   `riding_line_comment` excludes a do-while's own body, not one nested in it
 - A second comment behind the `;` of a do-while's body (`do b // c` + break + `; // d` + break + `while (e)`) is indented as the body on the first pass only, not a fixpoint
@@ -314,15 +320,16 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A blank line before a comment in an argument's dropped parens (`f(a, (` + blank line + `/* c */ b))`) breaks the arguments on the first pass only, not a fixpoint
 - A block comment on the line of a `for` head's `in` / `of` behind a break (`for (a` + break + `/* c */ of b)`) prints behind it
 - A comment between an import's or export's `}` and its `from` prints behind the `from` (`import { a } /* c */ from "a"` -> `import { a } from /* c */ "a"`),
-  neither its source side nor Prettier's place (`{ a /* c */ }`)
-- A line comment right behind the `(` of a cast (`/** @type {T} */ (// c` + break + `a.b)()`) drops the cast's parens at some places
-  (a callee or a member chain's head, an arrow's body), and one before that `(` everywhere: the cast is lost, and what follows is indented on the second pass only
-- A type cast comment on what is no cast becomes one where parens are added right behind it (`a ? b : /** @type {T} */ c() && d || e`), or in an argument list's gap (`a /** @type {T} */ (// c` + break + `b)`)
+  neither its source side nor Prettier's place (`{ a /* c */ }`). So does a line comment behind a default or a `* as a`, with another one behind the `from`
+- A comment between a type cast comment and its `(` (`/** @type {T} */ /* d */ (a)`) loses the cast
+- A type cast comment on what is no cast becomes one in an argument list's gap (`a /** @type {T} */ (// c` + break + `b)`)
 - A comment in the dropped parens at the right edge of a kept pair (`(a + (b` + break + `/* c */` + break + `)).d`) breaks the pair on the first pass only, not a fixpoint,
-  and one behind a line comment there leaves the pair (`(a + (b // c` + break + `) /* d */).e`)
-- A pure annotation with a line comment behind it, in parens we add (`a ? /* @__PURE__ */ // c` + break + `b() ?? c : d`), prints them as a block on the second pass only, not a fixpoint
-- A binding comment behind another one, in dropped parens a `return`, `throw` or `yield` argument's kept pair starts with
-  (`return ((` + break + `/* c */ /* @__PURE__ */` + break + `a()) || b).c`), adds parens around the argument on the first pass only, not a fixpoint
+  and a line comment there leaves the pair, with what is behind it (`(a + (b // c` + break + `) /* d */).e`)
+- A suppression alone on its line in dropped parens a conditional's branch starts with (`a ? (` + break + `/* prettier-ignore */` + break + `b * c) + d : e`) gets its own line on the first pass only, not a fixpoint
+- A `-next-line` directive on one line with an annotation or a cast that goes inside added parens (`a ||` + break + `/* eslint-disable-next-line */ /* @__PURE__ */` + break + `b() && c`)
+  loses its target: only the one behind it goes inside
+- An annotation before the body of a label stays outside the parens added to what it is for (`label: /* @__PURE__ */ a() && b || c`)
+- A line comment in the dropped parens a call under a unary operator starts with (`x = !((// c` + break + `a)())`) breaks after the `=` on the second pass only, not a fixpoint
 - With `semi: false`, the guard `;` goes between a pure annotation and the `(` of what it is for (`/* @__PURE__ */ (a || b)()`): it is lost
 - A suppression comment behind a `,` that ended its line targets the next element once the list fits on one line, not a fixpoint:
   `f(a  + 1, /* prettier-ignore */` + break + `b)` -> `f(a  + 1, /* prettier-ignore */ b)`
@@ -330,6 +337,10 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   - before a function called in parens around the whole call (`(// prettier-ignore` + break + `function () {}())`), the call prints verbatim without parens: invalid code
   - with `semi: false`, before the head of a chain (`;(// prettier-ignore` + break + `[a,   b]).c()`), it trails the guard `;`, where it suppresses nothing on the second pass
   - before a default value's or an assignment's `=` (`[a,b] // prettier-ignore` + break + `= c`), it moves behind the `=` and is for the value on the second pass
+- A suppression covers more, or less, than written once parens or a `|` are gone (the text itself is stable):
+  - in dropped parens at the left end, all that then starts there (`((/* prettier-ignore */ a   +b) && c) || d` covers `&& c`, `let a: (` + break + `// prettier-ignore` + break + `A<B,C>) & D` the intersection)
+  - for a union's first member, the whole union once its `|` is dropped (`| /* prettier-ignore */ A<X,Y> | B<X,Y>`)
+  - a block one behind a union's member that does not end the line covers nothing (`A<X,Y> /* prettier-ignore */ | B`, `has_trailing_suppression_comment`); Prettier honors it
 - The parens limiting a pure annotation (DIVERGENCES.md#pure-annotation-parens) are dropped where more parens are between it and its target
   (`(/* @__PURE__ */ (a())).b()`), and around what is no call, member or name (`(/* @__PURE__ */ import("x")).then()`)
 - A line comment around a JSX attribute's `=` (`<a b= // c` + break + `"d" />`) moves behind the element, and past the parens added for it on a second pass, not a fixpoint
@@ -338,6 +349,13 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A bundler annotation before a statement's `;` (`b() /* @__PURE__ */;`) prints behind the `;`, and leads the next statement on the second pass, not a fixpoint
   - With `semi: false`, a type cast comment there too (`a /** @type {T} */` + break + `;(b).c()`), where it was no cast
 - An own-line line comment before the `from` of a default import with another one behind it (`import a` + break + `// c` + break + `from /* d */ "a"`), not a fixpoint
+- What follows a comment ending its line is not indented, unlike elsewhere (DIVERGENCES.md#member-line-comment-indent):
+  type arguments in a heritage clause (`implements B` + break + `/* c */` + break + `<C>`) or of an instantiation expression, the expression of a `<A>` assertion, a template behind a block comment (`foo /* c */` + break + `` `x` ``)
+- A line break around a comment not kept, or added (FORMATTER_POLICY.md "Comment placement"):
+  - `export * as b from` + break + `// c` + break + `"b"` puts the comment behind the `from`
+  - a suppression line comment behind an `as` before a union leaves the operator's line
+  - a block comment behind a line comment before a call's `(` breaks (`(a // c` + break + `) /* d */ (b)`), and several on a line before a closer get a line each
+  - a suppressed `if` consequent followed by an `else` takes its own line, as in Prettier
 - A comment that changes the layout or its side, stable:
   - a line comment in the empty parameters of a last-argument function stops the hug, unlike in a first argument's (DIVERGENCES.md#first-argument-dangling-comment-hug)
   - a leading comment gives a `return` / `throw` assignment two pairs of parens (`return (` + break + `// c` + break + `(a = b)` + break + `);`)
@@ -354,7 +372,8 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   `y = a + (b as (T // c` + break + `));` breaks after `y =`
 
 - Two comments at one place inside a type, at uncommon places, not a fixpoint: `let a /* c */ // d` + break + `: B`,
-  a block comment before the `)` of a kept union that breaks (`(A // c` + break + `| B /* d */)[]`), around the `(` of `import a = require(...)`
+  a block comment before the `)` of a kept union that breaks (`(A // c` + break + `| B /* d */)[]`), around the `(` of `import a = require(...)`,
+  in the brackets of an array type, which they leave (`A[/* c */ /* d */]`)
 - An own-line comment before the `)` of a kept type at the end of a statement (`type A = B & (C | D` + break + `// c` + break + `);`), or behind a suppressed one, loses its indent on the second pass, not a fixpoint
 - An own-line comment in the dropped parens at the left edge of a conditional type (`type A = (` + break + `// c` + break + `B) extends C ? D : E`)
   breaks the conditional on the first pass only, and one there in the added parens of an array's element (`((` + break + `// c` + break + `B | D) & C)[]`) stays glued to the `(`

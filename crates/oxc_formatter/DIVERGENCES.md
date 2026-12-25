@@ -194,7 +194,7 @@ type B =
 
 Prettier's `handleUnionTypeComments` retargets an own-line comment to the first member (attachment time), a hand-aligned union loses its layout.
 After `type =` its printer own-lines an operator-line comment too, so the second pass retargets it (the first pass keeps the whole union);
-after `let :` the whole union stays, printed from column 0 (ours too);
+after `let :` the whole union stays, printed from column 0 (ours indents it, #type-own-line-comment);
 after `as` / `satisfies` the comment relocates behind the statement and the target is lost (#binary-cast-own-line-comment).
 
 The last member's trailing comment ends the union too, and the outermost node ending there claims it (the rule every node follows);
@@ -312,7 +312,7 @@ Prettier treats the same shape differently:
 - TS type aliases and union-valued property signatures get it own-lined (the 3.9 union rewrite)
 - simple-typed property signatures get it flushed past the member and its `;` separator
 
-Not yet covered: default parameters, destructuring defaults, enum members (different formatting paths still flush, Prettier-compatible).
+A default value and an enum member's follow the same rule (#default-value-comment).
 
 ## eol-suppression-after-assign-colon
 
@@ -460,7 +460,8 @@ A comment does not join the line comment that ends up before it on the line: the
   - `externals/prettier/typescript/union/consistent-with-flow/leading-comments.ts`
   - `externals/prettier/typescript/union/consistent-with-flow/single-type.ts`
 
-A union's leading comments normalize to behind the leading `|` (`| /* c */ A`) whenever no comment ends its source line, regardless of the source shape:
+A union's leading comments normalize to behind the leading `|` (`| /* c */ A`), regardless of the source shape,
+but where a line comment, one alone on its line or one behind the `=` of an alias ends its line (FORMATTER_POLICY.md E6):
 ours prints every source shape as Prettier prints an un-parenthesized union (same construct, same output).
 The `Why` is (2) because Prettier's output for a nested single-member paren source is not a fixpoint (its second pass prints `| /* c */ A`).
 
@@ -677,6 +678,8 @@ y =
 
 A comment inside source parens the output keeps stays inside them, at both ends, wherever they are.
 A same-line block one stays inline; with a line or an own-line one the parens print as a block, as a unary's and a function's do.
+Not with a suppression at the right end, which keeps the content as written (`(a  ||  b // prettier-ignore` + break + `).c`).
+One in dropped parens inside a kept pair is in that pair too (`((// c` + break + `a) || b).c`), but for a line comment at the right end (AGENTS.md "Known issues").
 Outside, a remark on the last operand passes an operator and reads as about the next one.
 The parens:
 a pair the node prints itself (`needs_parentheses`, through the generated `fmt`) and a unary's own.
@@ -770,7 +773,8 @@ z = // prettier-ignore
 A comment in the dropped parens at an expression's left edge leads the outermost node starting there:
 a second pass finds it there, as the source paren it was in is gone.
 One inside source parens the output keeps stays inside them (#kept-paren-comment-position), so `x` keeps it.
-An arrow body's sequence is the exception: its comments print before the parens the arrow prints (`() =>` + break + `/* c */ (a, b)`), as in Prettier.
+An arrow body's sequence is the exception: its comments print before the parens the arrow prints (`() =>` + break + `/* c */ (a, b)`), as in Prettier,
+and a conditional's too.
 
 For a function this is more than its side: a JSDoc comment types it from inside its parens only, before the `(` tsc loses its `@param`.
 Prettier keeps it inside for a function called in place, and moves it out for any other (`.call()`, an operand):
@@ -973,7 +977,8 @@ else d();
 ```
 
 A line comment between a body and its `;` on a later line prints behind the `;`,
-where the next pass reads it as the whole statement's: it does not break the body onto its own line.
+where the next pass reads it as the whole statement's: it does not break the body onto its own line,
+except a `do`'s, whose `while` has to start a line then (as in Prettier).
 
 ## conditional-type-extends-comments
 
@@ -1010,7 +1015,7 @@ type S<U> = U extends X // a
 ```
 
 The comments after a conditional type's `extends` lead the extends type, in order, each keeping its line, indented past the `?`, like after the `extends` of an interface or a class;
-those before the keyword trail the check type.
+those before the keyword trail the check type, but a line comment, which goes behind the keyword: no break may come before it.
 Prettier attaches a comment ending the `extends` line to the check type, so it rides past the extends type's own-line comments: merged into one line and reordered (alters a comment).
 A suppression comment there targets the extends type, as after an `=`.
 
@@ -1137,7 +1142,7 @@ The shapes, each pinned by its fixture:
   - `tests/fixtures/js/comments/head-paren-line-comment.js`
 - A blank line between an own-line comment and a following `else` is preserved like any other leading position; Prettier collapses it
   - `tests/fixtures/ts/comments/if.ts`
-- An `if` consequent's trailing line comment rides the line; Prettier's attachment marks the consequent multiline and breaks it onto its own line — only with an `else`: every sibling shape (plain statement, no-`else` `if`, `while`/`for` bodies) stays inline in both formatters
+- An `if` consequent's trailing line comment rides the line; Prettier's attachment marks the consequent multiline and breaks it onto its own line — only with an `else`: every sibling shape (plain statement, no-`else` `if`, `while`/`for` bodies) stays inline in both formatters (but for a suppression, AGENTS.md "Known issues")
   - `tests/fixtures/js/comments/head-body-blocks.js`
 - A multiline block comment before the `{` stays inline like any same-line block comment; Prettier own-lines it for while/do/else heads, and for if/for-in/for-of/with heads where it ends its line (#mid-line-block-comment), keeping it inline everywhere else
   - `tests/fixtures/js/comments/multiline-block-head.js`
@@ -1363,12 +1368,9 @@ function build() {
 
 // ours
 function build() {
-  return (
-    /** @type {Fn} */
-    function f(x) {
-      return x;
-    }(1)
-  );
+  return /** @type {Fn} */ function f(x) {
+    return x;
+  }(1);
 }
 
 // prettier
@@ -1383,13 +1385,14 @@ function build() {
 ```
 
 A function called in place takes parentheses for the style only, except at the start of a statement.
-Right behind a `/** @type */` with no paren they would make it a cast of the function, so none are added.
+Right behind a `/** @type */` with no paren they would make it a cast of the function, so none are added,
+and the source's around both are dropped (`(/** @type {Fn} */ function () {})(1)`).
 Prettier's second pass then breaks the new cast's parentheses: not a fixpoint.
 
 ## cast-comment-inside-added-parens
 
 - Why: semantics (Prettier's placement rebinds the cast to the added parens; verified with tsc; prettier/prettier#19645, prettier/prettier#19652)
-- Pin: `tests/fixtures/js/comments/type-cast-comment-inside-added-parens.js`
+- Pin: `tests/fixtures/js/comments/type-cast-comment-inside-added-parens.js`, `tests/fixtures/js/comments/annotation-target.js`
 
 ```js
 // input
@@ -1404,6 +1407,9 @@ var p = /** @type {D} */ ((a), b);
 
 A cast comment types the parenthesized expression directly after it.
 When the comment binds to an inner expression and the formatter adds parentheses around the whole (a `??` in a conditional branch, a sequence), it prints inside the added pair so the cast keeps its target.
+So does a pure annotation, which a bundler ignores before a `(` that holds more than the call,
+and it goes inside where the parens are added around the start only: `x = /* @__PURE__ */ a() && b || c` -> `x = (/* @__PURE__ */ a() && b) || c`.
+One on the line of the token before it joins what follows it, one on a line of its own or with a line comment behind it keeps its line: the pair prints as a block.
 Printed outside, the cast covers the whole expression and tsc types the inner expression as its uncast type again.
 Prettier keeps it inside for a `??` in a conditional branch since #19652, and still moves it outside a sequence.
 
@@ -1575,7 +1581,8 @@ x = {
 f(a /* @__PURE__ */, b());
 ```
 
-A comment ending its line behind a `,` stays behind it, whatever it says and whether the list breaks or not.
+A comment ending its line behind a `,` stays behind it, whether the list breaks or not.
+A type cast or a bundler annotation leads the next element, on its line: it is for that one (not with a suppression, for the element before).
 Prettier moves a block comment before the `,`: an annotation leaves its target.
 The comment does not break the list, as any other inline block comment.
 In an array of numbers that breaks and fills the lines, the comment ends its line there too:
@@ -1603,6 +1610,7 @@ type T = { a /* c */: B };
 ```
 
 A block comment before a type annotation's `:` has a space on both sides, whatever the annotation is for.
+One ending its line behind an index signature's `]` goes into the brackets, as in Prettier (`[k: string /* c */]: B`).
 
 ## argument-blank-line-before-comma
 
@@ -1737,7 +1745,7 @@ foo(
 foo(/* c */ a);
 ```
 
-What follows the comment is indented (#member-line-comment-indent).
+What follows the comment is indented (#member-line-comment-indent), but for a declaration's `(` or `<`.
 The `(` of a `new`, a function, a method, a construct signature or a constructor type and the `[` of a computed member follow the same rule; a line comment right after them stays inside.
 
 Prettier keeps an end-of-line comment there (`foo // c` + `(a)`, the same as ours) but moves a same-line block comment and an own-line comment into the arguments,
@@ -2602,10 +2610,9 @@ x = a(  1 )
   .c;
 
 // ours
-x =
-  a(1)
-    // prettier-ignore
-    .c;
+x = a(1)
+  // prettier-ignore
+  .c;
 
 // prettier
 x = a(  1 )

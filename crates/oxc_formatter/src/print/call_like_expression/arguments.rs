@@ -29,7 +29,10 @@ use crate::{
     source_text::{SourceTextExt, line_breaks},
     utils::{
         call_expression::{has_comment_around_arguments, is_test_call_expression},
-        expression::{as_call_expression_without_chain_wrappers, expression_comments_start},
+        expression::{
+            as_call_expression_without_chain_wrappers, expression_comments_start,
+            outer_comments_end,
+        },
         is_long_curried_call,
         member_chain::simple_argument::SimpleArgument,
         tailwindcss::tailwind_context_for_callee,
@@ -123,17 +126,23 @@ impl<'a> AstNode<'_, 'a, ArenaVec<'a, Argument<'a>>> {
         // Preserve the blank lines behind the `,` between arguments, only the ones printed again:
         // a line break in dropped parens is gone on the next pass (`a, /** @type {T} */ (` + break + `b)`).
         // An own-line comment between them needs the expanded layout too.
-        let needs_expanded_layout = arguments.windows(2).any(|window| {
+        let needs_expanded_layout = self.inner().windows(2).any(|window| {
             let (start, next) = (window[0].span().end, window[1].span());
             let source = f.source_text();
-            line_breaks(source.slice_range(start, next.start)).nth(1).is_some()
-                && ((source.get_lines_before(next, None) > 1
-                    && f.comments().inline_block_run_start(next.start).is_none())
-                    || f.comments().all_comments_in_range(start, next.start).any(|comment| {
-                        comment.preceded_by_newline()
-                            && (comment.followed_by_newline()
-                                || source.get_lines_before(comment.span, None) > 1)
-                    }))
+            if line_breaks(source.slice_range(start, next.start)).nth(1).is_none() {
+                return false;
+            }
+            // Not the ones inside the parens of the next
+            let end = window[1].as_expression().map_or(next.start, |expression| {
+                outer_comments_end(&AstNode::new(expression, *self.parent()), f).min(next.start)
+            });
+            (source.get_lines_before(Span::new(end, next.end), None) > 1
+                && f.comments().inline_block_run_start(end).is_none())
+                || f.comments().all_comments_in_range(start, end).any(|comment| {
+                    comment.preceded_by_newline()
+                        && (comment.followed_by_newline()
+                            || source.get_lines_before(comment.span, None) > 1)
+                })
         });
 
         if needs_expanded_layout

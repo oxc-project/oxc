@@ -145,18 +145,17 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         // Not applicable here uniformly: a break before the comment changes semantics
         // at a no-line-terminator-here position (`return (` + break + `/** @type {X} */ (x))` -> `return` + break, ASI).
         fn format_leading_comments_impl<'a>(
-            comments: impl IntoIterator<Item = &'a Comment>,
+            comments: &'a [Comment],
             // The claiming node's start (see `lines_after_skipping_terminators`)
             terminator_limit: Option<u32>,
             f: &mut JsFormatter<'_, 'a>,
         ) {
-            let mut leading_comments_iter = comments.into_iter().peekable();
-            while let Some(comment) = leading_comments_iter.next() {
+            for (index, comment) in comments.iter().enumerate() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
                 let is_block = comment.is_block();
-                // One alone on its line stays so (the printer drops the break on an empty line).
+                // A line of them stays so (the printer drops the break on an empty line).
                 // A line comment ends the line of what is before it instead, as in Prettier, unless its printer breaks there.
-                if is_block && comment.preceded_by_newline() && comment.followed_by_newline() {
+                if is_block && f.comments().is_comment_line(&comments[index..]) {
                     write!(f, hard_line_break());
                 }
                 write!(f, format_comment_text(comment));
@@ -168,22 +167,19 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                     lines_after > 0 && is_layout_break_dropped(comment, f.source_text());
                 match if is_dropped { 0 } else { lines_after } {
                     0 if is_block => {
-                        let should_nestle =
-                            leading_comments_iter.peek().is_some_and(|next_comment| {
-                                should_nestle_adjacent_comments(
-                                    comment,
-                                    next_comment,
-                                    f.source_text(),
-                                )
-                            });
+                        let should_nestle = comments.get(index + 1).is_some_and(|next_comment| {
+                            should_nestle_adjacent_comments(comment, next_comment, f.source_text())
+                        });
 
                         write!(f, [maybe_space(!should_nestle)]);
                     }
                     1 if is_block => {
-                        if f.lines_before(comment.span) == 0 {
-                            write!(f, [soft_line_break_or_space()]);
-                        } else {
+                        if f.lines_before(comment.span) > 0
+                            || f.comments().is_behind_own_line_comment(comment)
+                        {
                             write!(f, [hard_line_break()]);
+                        } else {
+                            write!(f, [soft_line_break_or_space()]);
                         }
                     }
                     0 | 1 => write!(f, [hard_line_break()]),
