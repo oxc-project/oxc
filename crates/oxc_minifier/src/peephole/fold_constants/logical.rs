@@ -31,11 +31,10 @@ impl<'a> PeepholeOptimizations {
 
         // A boolean left operand always produces itself when combined with the
         // identity Boolean literal on the right: `x && true` or `x || false`.
-        if logical_expr.left.value_type(ctx).is_boolean()
-            && matches!(
-                logical_expr.right.evaluate_value(ctx),
-                Some(ConstantValue::Boolean(value)) if value == op.is_and()
-            )
+        if matches!(
+            logical_expr.right.evaluate_value(ctx),
+            Some(ConstantValue::Boolean(value)) if value == op.is_and()
+        ) && logical_expr.left.value_type(ctx).is_boolean()
             && !logical_expr.right.may_have_side_effects(ctx)
         {
             ctx.drop_expression(&logical_expr.right);
@@ -48,7 +47,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        if let Some(lval) = logical_expr.left.evaluate_value_to_boolean(ctx) {
+        if let Some(lval) = Self::evaluate_visited_operand_to_boolean(&logical_expr.left, ctx) {
             // (TRUE || x) => TRUE (also, (3 || x) => 3)
             // (FALSE && x) => FALSE
             if lval == op.is_or() {
@@ -77,6 +76,24 @@ impl<'a> PeepholeOptimizations {
             // `a && true && b` => `a && b`
             ctx.replace_expression_with(&mut logical_expr.left, Self::take_logical_left);
         }
+    }
+
+    /// `ToBoolean` of the left operand of `&&` or `||`, which was visited before its parent.
+    ///
+    /// A visited `a && b && c` is still there because `a && b` has no known value, so only `c` can
+    /// decide it. Evaluating `a && b` again for each operand after it would take quadratic time.
+    fn evaluate_visited_operand_to_boolean(
+        operand: &Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<bool> {
+        if let Expression::LogicalExpression(e) = operand
+            && !e.operator.is_coalesce()
+            && matches!(e.left, Expression::LogicalExpression(_))
+            && !is_cjs_module_exports_hint(&e.right)
+        {
+            return e.right.evaluate_value_to_boolean(ctx).filter(|&v| v == e.operator.is_or());
+        }
+        operand.evaluate_value_to_boolean(ctx)
     }
 
     /// Try to fold a nullish coalesce `foo ?? bar`.
