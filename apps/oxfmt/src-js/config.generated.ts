@@ -107,17 +107,14 @@ export type TrailingCommaConfig = "all" | "es5" | "none";
  * Most options are the same as Prettier's options, but not all of them.
  * In addition, some options are our own extensions.
  *
- * `Languages` lists the languages whose own syntax an option affects.
- * Svelte and Astro are listed for JS options too, since `{}` expressions (and Astro's frontmatter) are their own syntax.
- *
- * Embedded code counts as its own language:
- * e.g. `semi` also applies to `<script>` in Vue and to JS code blocks in Markdown.
+ * `Languages` is about the code, wherever it is written:
+ * e.g. JS includes `<script>` in Vue and code blocks in Markdown.
  */
 export interface Oxfmtrc {
   /**
    * Include parentheses around a sole arrow function parameter.
    *
-   * - Languages: JS, JSX, TS, TSX, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: `"always"`
    */
   arrowParens?: ArrowParensConfig;
@@ -154,7 +151,7 @@ export interface Oxfmtrc {
   /**
    * Print spaces between brackets in object literals.
    *
-   * - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML
    * - Default: `true`
    */
   bracketSpacing?: boolean;
@@ -191,7 +188,7 @@ export interface Oxfmtrc {
    * When expressions wrap lines, print operators at the start of new lines (`"start"`)
    * or at the end of previous lines (`"end"`).
    *
-   * - Languages: JS, JSX, TS, TSX, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: `"end"`
    */
   experimentalOperatorPosition?: OperatorPositionConfig;
@@ -230,7 +227,7 @@ export interface Oxfmtrc {
    *
    * Pass `true` or an object to enable, `false` to disable.
    *
-   * - Languages: JS, JSX, TS, TSX, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: Disabled
    */
   jsdoc?: JsdocUserConfig;
@@ -249,7 +246,7 @@ export interface Oxfmtrc {
    * By default, formats objects as multi-line if there is a newline prior to the first property.
    * Authors can use this heuristic to contextually improve readability, though it has some downsides.
    *
-   * - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5
    * - Default: `"preserve"`
    */
   objectWrap?: ObjectWrapConfig;
@@ -289,14 +286,14 @@ export interface Oxfmtrc {
   /**
    * Change when properties in objects are quoted.
    *
-   * - Languages: JS, JSX, TS, TSX, JSON5, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON5
    * - Default: `"as-needed"`
    */
   quoteProps?: QuotePropsConfig;
   /**
    * Print semicolons at the ends of statements.
    *
-   * - Languages: JS, JSX, TS, TSX, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: `true`
    */
   semi?: boolean;
@@ -312,7 +309,7 @@ export interface Oxfmtrc {
    *
    * For JSX, you can set the `jsxSingleQuote` option.
    *
-   * - Languages: JS, JSX, TS, TSX, JSON5, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON5, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars
    * - Default: `false`
    * - Overrides `.editorconfig.quote_type`
    */
@@ -324,7 +321,7 @@ export interface Oxfmtrc {
    *
    * Pass `true` or an object to enable, `false` to disable.
    *
-   * - Languages: JS, JSX, TS, TSX, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: Disabled
    */
   sortImports?: SortImportsUserConfig;
@@ -377,7 +374,7 @@ export interface Oxfmtrc {
    *
    * A single-line array, for example, never gets trailing commas.
    *
-   * - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, SCSS, YAML, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, SCSS, YAML
    * - Default: `"all"`
    */
   trailingComma?: TrailingCommaConfig;
@@ -537,7 +534,7 @@ export interface FormatConfig {
   /**
    * Include parentheses around a sole arrow function parameter.
    *
-   * - Languages: JS, JSX, TS, TSX, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: `"always"`
    */
   arrowParens?: ArrowParensConfig;
@@ -566,7 +563,7 @@ export interface FormatConfig {
   /**
    * Print spaces between brackets in object literals.
    *
-   * - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML
    * - Default: `true`
    */
   bracketSpacing?: boolean;
@@ -603,7 +600,7 @@ export interface FormatConfig {
    * When expressions wrap lines, print operators at the start of new lines (`"start"`)
    * or at the end of previous lines (`"end"`).
    *
-   * - Languages: JS, JSX, TS, TSX, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: `"end"`
    */
   experimentalOperatorPosition?: OperatorPositionConfig;
@@ -634,7 +631,7 @@ export interface FormatConfig {
    *
    * Pass `true` or an object to enable, `false` to disable.
    *
-   * - Languages: JS, JSX, TS, TSX, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: Disabled
    */
   jsdoc?: JsdocUserConfig;
@@ -653,7 +650,7 @@ export interface FormatConfig {
    * By default, formats objects as multi-line if there is a newline prior to the first property.
    * Authors can use this heuristic to contextually improve readability, though it has some downsides.
    *
-   * - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5
    * - Default: `"preserve"`
    */
   objectWrap?: ObjectWrapConfig;
@@ -683,14 +680,14 @@ export interface FormatConfig {
   /**
    * Change when properties in objects are quoted.
    *
-   * - Languages: JS, JSX, TS, TSX, JSON5, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON5
    * - Default: `"as-needed"`
    */
   quoteProps?: QuotePropsConfig;
   /**
    * Print semicolons at the ends of statements.
    *
-   * - Languages: JS, JSX, TS, TSX, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: `true`
    */
   semi?: boolean;
@@ -706,7 +703,7 @@ export interface FormatConfig {
    *
    * For JSX, you can set the `jsxSingleQuote` option.
    *
-   * - Languages: JS, JSX, TS, TSX, JSON5, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON5, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars
    * - Default: `false`
    * - Overrides `.editorconfig.quote_type`
    */
@@ -718,7 +715,7 @@ export interface FormatConfig {
    *
    * Pass `true` or an object to enable, `false` to disable.
    *
-   * - Languages: JS, JSX, TS, TSX, Astro
+   * - Languages: JS, JSX, TS, TSX
    * - Default: Disabled
    */
   sortImports?: SortImportsUserConfig;
@@ -771,7 +768,7 @@ export interface FormatConfig {
    *
    * A single-line array, for example, never gets trailing commas.
    *
-   * - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, SCSS, YAML, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, SCSS, YAML
    * - Default: `"all"`
    */
   trailingComma?: TrailingCommaConfig;
