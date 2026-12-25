@@ -139,6 +139,7 @@ The line breaks around a comment are kept as written (`uniform-rule (comment lin
 Best effort, the comment's side of each token: it stays on its source side of every token.
 
 - A site keeps it where it can do so predictably, never at a MUST's expense
+  - A side may be given up for a simpler implementation where the shape is rare; a MUST may not, however rare
 - Every placement is one of two, which keeps it explainable:
   - Ours, placed by the rules here (the side kept, the line breaks, or the separator, opener and unit rules): a difference from Prettier is a divergence under (3),
     `uniform-rule (comment position kept)`, or the rule's name (`uniform-rule (comment line breaks kept)`, `uniform-rule (opener rule)`, `uniform-rule (unit rule)`)

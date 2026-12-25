@@ -182,12 +182,13 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeParameterInstantiation<'a>> {
         let is_arrow_function_vars = is_arrow_function_variable_type_argument(self);
 
         // Check if the first (and only) argument can be hugged.
-        // `f<T // c` + `>()`: a comment before the `>` needs the broken layout to stay in place.
+        // `f<T // c` + `>()`: a comment before the `>` needs the broken layout to stay in place, one ending a line before `T` too.
         let first_arg_can_be_hugged = params.len() == 1
             && params.first().is_some_and(|first_type| {
                 (matches!(first_type.as_ref(), TSType::TSNullKeyword(_))
                     || should_hug_single_type(&first_type, f))
                     && !f.comments().has_comment_in_range(first_type.span().end, self.span.end)
+                    && !f.comments().has_leading_own_line_comment(first_type.span().start)
             });
 
         let format_params = format_with(|f| {

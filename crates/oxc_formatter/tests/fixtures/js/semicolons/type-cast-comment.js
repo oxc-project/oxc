@@ -4,3 +4,8 @@
 ;/* 2 */ /** @type {{bar: string[]}} */ ({}).bar.forEach(doStuff)
 ;/* not a type cast comment */ ([])(token)
 ;/* don't need leading semicolon */ (foo)(token)
+;/** @type {T} */
+(a).b
+;/** @type {T} */
+
+(a).b

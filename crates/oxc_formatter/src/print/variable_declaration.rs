@@ -1,12 +1,10 @@
 use oxc_allocator::ArenaVec;
-use oxc_ast::ast::*;
+use oxc_ast::{Comment, ast::*};
 use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
 
 use crate::formatter::TopLevelSemicolons;
-use crate::print::semicolon::{
-    FormatContentWithSemicolon, semicolon_terminated_expression_content_end,
-};
+use crate::print::semicolon::{FormatContentWithSemicolon, right_edge_leaf_end};
 use crate::utils::assignment_like::AssignmentLike;
 use crate::{
     ast_nodes::{AstNode, AstNodes},
@@ -46,19 +44,14 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
         let declarations = self.declarations();
         let format_declarations = format_with(|f| {
             if semicolon {
-                let last_declarator = declarations.as_ref().last();
+                let last_declarator = declarations.iter().last();
                 let declarations_end = last_declarator.map_or(self.span().end, |d| d.span().end);
                 let content_end = last_declarator
-                    .and_then(|declarator| declarator.init.as_ref())
-                    .map_or(declarations_end, |init| {
-                        semicolon_terminated_expression_content_end(
-                            f,
-                            init,
-                            declarations_end,
-                            self.span().end,
-                            true,
-                        )
-                    });
+                    .as_ref()
+                    .and_then(|declarator| {
+                        declarator.init().map(|init| right_edge_leaf_end(&init, f))
+                    })
+                    .unwrap_or(declarations_end);
                 write!(
                     f,
                     FormatContentWithSemicolon::new(&declarations, content_end, self.span().end)
@@ -67,8 +60,34 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
                 write!(f, declarations);
             }
         });
-        write!(f, group(&format_args!(self.kind().as_str(), space(), format_declarations)));
+        let own_line = has_own_line_comment_after_keyword(&declarations, f);
+        write!(
+            f,
+            group(&format_args!(
+                self.kind().as_str(),
+                (!own_line).then_some(space()),
+                format_declarations
+            ))
+        );
     }
+}
+
+/// Whether an own-line comment follows the keyword of a declaration outside a `for` head.
+/// It keeps the break before it, so the declarators start on the next line (`var` + break + `/* c */` + break + `a = 1`):
+/// on the keyword's line, the next pass joins `a` to it.
+fn has_own_line_comment_after_keyword<'a>(
+    declarations: &AstNode<'_, 'a, ArenaVec<'a, VariableDeclarator<'a>>>,
+    f: &JsFormatter<'_, 'a>,
+) -> bool {
+    let is_for_head = matches!(declarations.parent(), AstNodes::VariableDeclaration(decl) if is_for_head_declaration(decl));
+    !is_for_head
+        && declarations.iter().next().is_some_and(|first| {
+            f.context()
+                .comments()
+                .comments_before(first.span().start)
+                .first()
+                .is_some_and(Comment::preceded_by_newline)
+        })
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, VariableDeclarator<'a>>> {
@@ -107,9 +126,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Variab
             };
         }
 
+        let own_line = has_own_line_comment_after_keyword(self, f);
         write!(
             f,
             indent(&format_once(|f| {
+                if own_line {
+                    write!(f, hard_line_break());
+                }
                 write!(f, first_declarator);
 
                 if length > 1 {

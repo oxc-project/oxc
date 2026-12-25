@@ -2,11 +2,11 @@ use std::ops::Deref;
 
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     Semicolons, TrailingSeparator,
-    ast_nodes::{AstNode, AstNodes},
+    ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         prelude::*,
         separated::FormatSeparatedIter,
@@ -27,7 +27,7 @@ use crate::{
     },
     utils::{
         assignment_like::AssignmentLike,
-        expression::is_member_expression_without_chain_wrappers,
+        expression::{expression_comments_start, is_member_expression_without_chain_wrappers},
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, format_content_without_comments_after,
         },
@@ -397,7 +397,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
 
                 // The head printed the comments before the keyword
                 let own_line_block = has_own_line_block(
-                    f.context().comments().comments_before(extends.span().start),
+                    f.context()
+                        .comments()
+                        .comments_before(expression_comments_start(extends.inner(), f)),
                 );
                 let format_extends = format_with(|f| {
                     write!(f, "extends");
@@ -509,9 +511,13 @@ fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>)
 
     let comments = f.comments();
 
+    let super_class_span = heritage.map(|heritage| {
+        let expression = &heritage.expression;
+        Span::new(expression_comments_start(expression, f), expression.span().end)
+    });
     // Without an id the span walk below sees nothing before the first heritage
-    let first_heritage = heritage
-        .map(|heritage| heritage.expression.span().start)
+    let first_heritage = super_class_span
+        .map(|span| span.start)
         .or_else(|| class.implements.first().map(|implements| implements.span().start));
     if class.id.is_none()
         && class.type_parameters.is_none()
@@ -522,7 +528,6 @@ fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>)
 
     let id_span = class.id.as_ref().map(GetSpan::span);
     let type_parameters_span = class.type_parameters.as_ref().map(|t| t.span);
-    let super_class_span = heritage.map(|heritage| heritage.expression.span());
     let super_type_arguments_span =
         heritage.and_then(|heritage| heritage.type_arguments.as_deref()).map(GetSpan::span);
     let implements_span = class.implements.first().map(GetSpan::span);
@@ -630,24 +635,30 @@ fn is_binary_keyword_key(key: &PropertyKey<'_>) -> bool {
     }
 }
 
-impl FormatClassElementWithSemicolon<'_, '_> {
+impl<'a> FormatClassElementWithSemicolon<'a, '_> {
     /// Where the element's content ends and its `;` takes over, for the kinds that take one:
     /// a property's value (the chain leaf, like an expression statement), type annotation or key,
     /// a bodyless method's signature, an index signature's type.
     /// A definite/optional marker may sit between it and the `;` (`z? /* e */;`);
     /// a comment there still ends up behind the semicolon like Prettier.
-    fn content_end(&self, f: &JsFormatter<'_, '_>) -> Option<u32> {
-        let (value, type_annotation, key) = match self.element.as_ref() {
-            ClassElement::PropertyDefinition(def) => (&def.value, &def.type_annotation, &def.key),
-            ClassElement::AccessorProperty(def) => (&def.value, &def.type_annotation, &def.key),
-            ClassElement::MethodDefinition(def) => return function_content_end(&def.value, f),
-            ClassElement::TSIndexSignature(def) => return Some(def.type_annotation.span.end),
-            ClassElement::StaticBlock(_) => return None,
+    fn content_end(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+        let (value_end, type_annotation, key) = match self.element.as_kind() {
+            AstNodeKind::PropertyDefinition(def) => (
+                def.value().map(|value| right_edge_leaf_end(&value, f)),
+                &def.inner().type_annotation,
+                &def.inner().key,
+            ),
+            AstNodeKind::AccessorProperty(def) => (
+                def.value().map(|value| right_edge_leaf_end(&value, f)),
+                &def.inner().type_annotation,
+                &def.inner().key,
+            ),
+            AstNodeKind::MethodDefinition(def) => return function_content_end(&def.value, f),
+            AstNodeKind::TSIndexSignature(def) => return Some(def.type_annotation.span.end),
+            _ => return None,
         };
         Some(
-            value
-                .as_ref()
-                .map(|value| right_edge_leaf_end(value, f))
+            value_end
                 .or_else(|| type_annotation.as_ref().map(|ta| ta.span.end))
                 .unwrap_or_else(|| key.span().end),
         )
@@ -672,7 +683,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
         // like a statement (`write_suppressed_statement`); the element's own `fmt` would print the `;` as content.
         let suppressed = f.comments().is_node_suppressed(span, || self.content_end(f));
         if !suppressed && !needs_semi {
-            return write!(f, element);
+            write!(f, element);
+            return;
         }
 
         if suppressed {
@@ -707,7 +719,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
                 trailing_comments_to_move_behind_semicolon(f, content_end, node_end)
             {
                 format_content_without_comments_after(element, content_end, f);
-                write!(f, [";", FormatTrailingComments::Comments(trailing_comments)]);
+                write!(f, ";");
+                write!(f, FormatTrailingComments::Comments(trailing_comments));
             } else {
                 write!(f, [FormatNodeWithoutTrailingComments(element), ";"]);
             }

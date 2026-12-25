@@ -1,8 +1,9 @@
-use oxc_ast::ast::Expression;
+use oxc_ast::{Comment, ast::Expression};
 use oxc_span::{GetSpan, Span};
 
 use crate::{
     Format,
+    ast_nodes::AstNode,
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _, trivia::format_leading_comments,
     },
@@ -48,27 +49,38 @@ where
 /// Writes `fallback` when there is nothing to hide (no comment from `child` to the end of `parent`),
 /// for a JSX child, which prints them inside its re-added parens (`AnyJsxTagWithChildren`),
 /// for a trailing suppression comment at the leaf, which stays visible to the node,
-/// and when the parent prints parens of its own (`parent_needs_parentheses`, a JSDoc cast):
-/// a comment past them moves on a second pass by the rules outside (`return !!(a & (b /* c */))`).
+/// for a JSDoc cast parent, and when the parent prints parens of its own (`parent_needs_parentheses`)
+/// with only block comments there: they stay inside those parens (`return !!(a & (b /* c */))`).
+/// A line comment there rides past the parent's `)` instead, so the outermost node ending at that run of `)` prints it
+/// and the same group breaks on every pass (`(a & (b | c // c` + break + `)) !== 1`).
 /// The walk per edge node is quadratic on a long chain holding a comment, none in practice.
 pub fn write_right_edge<'a>(
-    child: &Expression<'a>,
+    child: &AstNode<'_, 'a, Expression<'a>>,
     parent: Span,
     parent_needs_parentheses: impl FnOnce(&JsFormatter<'_, 'a>) -> bool,
     content: &impl Format<'a, JsFormatContext<'a>>,
     fallback: &impl Format<'a, JsFormatContext<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    if !child.is_jsx()
-        && f.comments().has_comment_in_range(child.span().start, parent.end)
-        && !parent_needs_parentheses(f)
-        && !is_cast_target(parent, f)
+    if child.is_jsx()
+        || !f.comments().has_comment_in_range(child.span().start, parent.end)
+        || is_cast_target(parent, f)
     {
-        let end = right_edge_leaf_end(child, f);
-        if !f.comments().has_trailing_suppression_comment(end) {
-            format_content_without_comments_after(content, end, f);
-            return;
-        }
+        return fallback.fmt(f);
+    }
+    let has_line_comment = |start: u32, f: &JsFormatter<'_, 'a>| {
+        f.comments().comments_in_range(start, parent.end).iter().any(Comment::is_line)
+    };
+    // Parens of the parent's own keep a block comment inside them: only a line comment rides past
+    let parens = parent_needs_parentheses(f);
+    if parens && !has_line_comment(child.span().start, f) {
+        return fallback.fmt(f);
+    }
+    let end = right_edge_leaf_end(child, f);
+    if (!parens || has_line_comment(end, f)) && !f.comments().has_trailing_suppression_comment(end)
+    {
+        format_content_without_comments_after(content, end, f);
+        return;
     }
     fallback.fmt(f);
 }

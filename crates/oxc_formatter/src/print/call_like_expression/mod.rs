@@ -1,14 +1,19 @@
 mod arguments;
 
 use oxc_ast::ast::*;
+use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::AstNode,
     formatter::prelude::*,
+    print::semicolon::kept_parens_content_end,
     utils::{
         call_expression::{callee_opener, is_test_call_expression},
+        format_node_without_trailing_comments::{
+            FormatNodeWithoutTrailingComments, format_content_without_comments_after,
+        },
         member_chain::MemberChain,
-        statement_body::FormatBeforeOpener,
+        statement_body::write_comments_before_opener,
         tailwindcss::tailwind_context_for_callee,
     },
     write,
@@ -47,7 +52,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CallExpression<'a>> {
                 write!(
                     f,
                     [
-                        FormatBeforeOpener(&callee, callee_opener(self)),
+                        FormatCalleeBeforeOpener(&callee, callee_opener(self)),
                         self.optional.then_some("?."),
                         type_arguments
                     ]
@@ -71,7 +76,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, NewExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, ["new", space()]);
         if let Some(type_arguments) = self.type_arguments() {
-            write!(f, [FormatBeforeOpener(&self.callee(), b'<'), type_arguments]);
+            write!(f, [FormatCalleeBeforeOpener(&self.callee(), b'<'), type_arguments]);
         } else {
             write!(f, [self.callee()]);
         }
@@ -89,5 +94,22 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ImportExpression<'a>> {
         // Use the same logic as CallExpression arguments formatting
         let arguments = self.arguments(f.allocator());
         write!(f, arguments);
+    }
+}
+
+/// A callee, then the comments before its `opener` (as `FormatBeforeOpener` does),
+/// bounded past a source pair the callee re-prints with block comments inside, which it prints there ([`kept_parens_content_end`]).
+struct FormatCalleeBeforeOpener<'a, 'b>(&'b AstNode<'b, 'a, Expression<'a>>, u8);
+
+impl<'a> Format<'a, JsFormatContext<'a>> for FormatCalleeBeforeOpener<'a, '_> {
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        let end = kept_parens_content_end(self.0, f);
+        if end == self.0.span().end {
+            // No kept pair to print comments in: as everywhere else (a cast target, a suppression comment)
+            write!(f, FormatNodeWithoutTrailingComments(self.0));
+        } else {
+            format_content_without_comments_after(self.0, end, f);
+        }
+        write_comments_before_opener(end, self.1, f);
     }
 }

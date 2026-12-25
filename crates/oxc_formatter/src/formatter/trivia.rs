@@ -128,8 +128,8 @@ pub enum FormatLeadingComments<'a> {
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         // NOTE: drops the break before an own-line comment, which FORMATTER_POLICY's line-break rule keeps (a low-priority bug, as Prettier):
-        // the line break BEFORE the first comment is never reproduced,
-        // so an own-line comment claimed mid-line inlines onto that line
+        // the line break BEFORE the first comment is not reproduced for a line comment,
+        // so an own-line one claimed mid-line inlines onto that line
         // ```js
         // const
         //   // c
@@ -141,6 +141,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         //   a = 1
         // ```
         // A `-next-line` directive keeps its target, the line after the comment is unchanged.
+        // (A declaration's keyword keeps both breaks itself, DIVERGENCES.md#declaration-keyword-comment-breaks.)
         // Not applicable here uniformly: a break before the comment changes semantics
         // at a no-line-terminator-here position (`return (` + break + `/** @type {X} */ (x))` -> `return` + break, ASI).
         fn format_leading_comments_impl<'a>(
@@ -152,15 +153,17 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
             let mut leading_comments_iter = comments.into_iter().peekable();
             while let Some(comment) = leading_comments_iter.next() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
+                let is_block = comment.is_block();
+                // One alone on its line stays so (the printer drops the break on an empty line).
+                // A line comment ends the line of what is before it instead, as in Prettier.
+                if is_block && comment.preceded_by_newline() && comment.followed_by_newline() {
+                    write!(f, hard_line_break());
+                }
                 write!(f, format_comment_text(comment));
 
                 let lines_after = f
                     .source_text()
                     .lines_after_skipping_terminators(comment.span.end, terminator_limit);
-                let is_block = matches!(
-                    comment.kind,
-                    CommentKind::SingleLineBlock | CommentKind::MultiLineBlock
-                );
                 match lines_after {
                     0 if is_block => {
                         let should_nestle =

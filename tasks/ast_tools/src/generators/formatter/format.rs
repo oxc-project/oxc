@@ -4,8 +4,7 @@
 //!
 //! - The node lists here decide which fragments of the `fmt` skeleton are EMITTED (comment-printing ownership, parentheses frames)
 //!   - they change the shape of the generated code, nothing else
-//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `leading_comments_start`)
-//!   - defaults cover the common case, overrides sit next to the node's `write` and need no regeneration
+//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`)
 //! - A suppressed node prints its whole span verbatim here (an expression-shaped one through `write_suppressed_expression`);
 //!   a node owning its terminator is decided before its own `fmt`, by its container
 //!   (`Statement`'s fmt, the class element and directive lists), so its `;` follows `semi`
@@ -106,9 +105,9 @@ impl Generator for FormatterFormatGenerator {
             use crate::{
                 formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, trivia::{format_leading_comments, format_trailing_comments}},
                 parentheses::NeedsParentheses,
-                ast_nodes::AstNode,
-                utils::{suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{TypeCast, classify_type_cast, format_type_cast_comment_node, format_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
-                print::{FormatWrite, semicolon::write_suppressed_statement},
+                ast_nodes::{AstNode, AstNodes},
+                utils::{expression::{LeftSide, left_edge_comments_start}, suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{BindingComment, TypeCast, classify_type_cast, format_type_cast_comment_node, format_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
+                print::{FormatWrite, semicolon::{write_comments_inside_source_parens, write_suppressed_statement}},
             };
 
             #impls
@@ -149,6 +148,27 @@ fn generate_struct_implementation(
         }
     });
 
+    // An expression claims the comments in the dropped parens at its left edge,
+    // and keeps one binding to what follows it inside the added parens; a type does neither
+    let (leading_comments_start, binding_comment, suppressed_binding_comment) =
+        if AST_NODE_NEEDS_PARENTHESES.contains(&struct_name) {
+            let outside = quote! { BindingComment::Outside };
+            (quote! { self.span().start }, outside.clone(), outside)
+        } else {
+            let node_ident = struct_def.ident();
+            (
+                quote! { left_edge_comments_start(&AstNodes::#node_ident(self), f) },
+                quote! {
+                    if needs_parentheses && LeftSide::of(&AstNodes::#node_ident(self), false).is_some() {
+                        BindingComment::LeftToChild
+                    } else {
+                        BindingComment::Inside
+                    }
+                },
+                quote! { BindingComment::Inside },
+            )
+        };
+
     let bare_open_paren = quote! {
         let needs_parentheses = self.needs_parentheses(f);
         if needs_parentheses {
@@ -174,22 +194,29 @@ fn generate_struct_implementation(
             // or the cast would rebind to them.
             quote! {
                 let needs_parentheses = self.needs_parentheses(f);
-                format_leading_comments_and_open_paren(self.span(), self.leading_comments_start(), needs_parentheses, f);
+                format_leading_comments_and_open_paren(self.span(), #leading_comments_start, needs_parentheses, #binding_comment, f);
             }
         }
     } else {
         quote! {}
     };
 
-    let needs_parentheses_after = if needs_parentheses {
-        quote! {
-            if needs_parentheses {
-                ")".fmt(f);
+    let close_paren = |comments_inside: Option<TokenStream>| {
+        needs_parentheses.then(|| {
+            quote! {
+                if needs_parentheses {
+                    #comments_inside
+                    ")".fmt(f);
+                }
             }
-        }
-    } else {
-        quote! {}
+        })
     };
+    let needs_parentheses_after = close_paren(None);
+    // A node re-printing its source pair keeps the comments inside it (see `write_comments_inside_source_parens`);
+    // a node owning all its comment printing is left to its `write`
+    let needs_parentheses_after_with_comments = close_paren((!do_not_print_comment).then(|| {
+        quote! { write_comments_inside_source_parens(self.span(), self.parent(), f); }
+    }));
 
     let fmt_implementation = {
         let write_call = quote! {
@@ -221,8 +248,8 @@ fn generate_struct_implementation(
                     if is_suppressed {
                         write_suppressed_expression(
                             self.span(),
-                            self.leading_comments_start(),
                             self.needs_parentheses(f),
+                            #suppressed_binding_comment,
                             f,
                         );
                         self.format_trailing_comments(f);
@@ -318,7 +345,7 @@ fn generate_struct_implementation(
                 #leading_comments
                 #needs_parentheses_before
                 #write_implementation
-                #needs_parentheses_after
+                #needs_parentheses_after_with_comments
                 #trailing_comments
             }
         }

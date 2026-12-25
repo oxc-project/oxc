@@ -191,7 +191,8 @@ pub fn is_parenthesized_in_source(
         AstNodes::DoWhileStatement(statement) => statement.test.span() == span,
         AstNodes::SwitchStatement(statement) => statement.discriminant.span() == span,
         AstNodes::WithStatement(statement) => statement.object.span() == span,
-        _ => false,
+        // An embedded expression's root, parsed inside the wrapper's parens (`root_wrapper`)
+        parent => f.context().is_embedded_root(parent),
     };
     pairs > usize::from(syntax_parens)
 }
@@ -609,8 +610,10 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, Function<'_>> {
             return true;
         }
 
-        matches!(parent, AstNodes::TaggedTemplateExpression(_))
-            || self.is_call_like_callee()
+        // Only for the style there: not where they would make a cast of the function
+        // (`/** @type {T} */ function () {}()`, DIVERGENCES.md#annotated-function-callee)
+        ((matches!(parent, AstNodes::TaggedTemplateExpression(_)) || self.is_call_like_callee())
+            && !f.comments().is_right_behind_type_cast_comment(self.span.start))
             || is_first_in_statement(
                 self.span,
                 parent,

@@ -11,10 +11,13 @@ use crate::{
         prelude::*,
         trivia::{FormatLeadingComments, FormatTrailingComments},
     },
-    parentheses::NeedsParentheses,
+    parentheses::{NeedsParentheses, is_parenthesized_in_source},
     print::host_pipe,
-    utils::format_node_without_trailing_comments::{
-        FormatNodeWithoutTrailingComments, write_right_edge,
+    utils::{
+        expression::left_edge_comments_start,
+        format_node_without_trailing_comments::{
+            FormatNodeWithoutTrailingComments, write_right_edge,
+        },
     },
     write,
 };
@@ -352,14 +355,29 @@ impl<'a> FormatConditionalLike<'a, '_> {
                     (conditional.test.span().end, conditional.consequent.span().start)
                 }
                 ConditionalLike::TSConditionalType(conditional) => {
+                    // Those before the keyword trail the check type; the ones after it lead the extends type
+                    // (`extends // a` + break + `// b` + break + `X`), in order, each keeping its line
+                    // (a line one before the keyword joins them: no line break may precede `extends`)
+                    let extends_type = conditional.extends_type();
+                    let check_type = conditional.check_type();
+                    if f.comments().has_trailing_suppression_comment(check_type.span().end) {
+                        // The suppressed check type prints with its comment and parens
+                        write!(f, check_type);
+                    } else {
+                        write!(f, FormatNodeWithoutTrailingComments(&check_type));
+                        let (before_keyword, _) =
+                            f.context().comments().split_at_token_before(extends_type.span().start);
+                        if !before_keyword.iter().any(Comment::is_line) {
+                            write!(f, FormatTrailingComments::Comments(before_keyword));
+                        }
+                    }
                     write!(
                         f,
                         [
-                            conditional.check_type(),
                             space(),
                             "extends",
                             space(),
-                            FormatNodeWithoutTrailingComments(&conditional.extends_type())
+                            FormatNodeWithoutTrailingComments(&extends_type)
                         ]
                     );
                     (conditional.extends_type.span().end, conditional.true_type.span().start)
@@ -371,7 +389,12 @@ impl<'a> FormatConditionalLike<'a, '_> {
 
         if layout.is_nested_alternate() {
             // The leading comment should not be printed in the the `align`
-            let start = self.conditional.span().start;
+            let start = match self.conditional {
+                ConditionalLike::ConditionalExpression(conditional) => {
+                    left_edge_comments_start(&AstNodes::ConditionalExpression(conditional), f)
+                }
+                ConditionalLike::TSConditionalType(conditional) => conditional.span.start,
+            };
             let comments = f.context().comments().comments_before(start);
             FormatLeadingComments::Comments(comments).fmt(f);
 
@@ -383,7 +406,15 @@ impl<'a> FormatConditionalLike<'a, '_> {
 
     /// Formats the consequent and alternate with proper formatting
     fn format_consequent_and_alternate<'f>(&self, f: &mut JsFormatter<'f, 'a>) {
-        write!(f, [soft_line_break_or_space(), "?", space()]);
+        let (consequent_start, alternate_start) = match self.conditional {
+            ConditionalLike::ConditionalExpression(conditional) => {
+                (conditional.consequent.span().start, conditional.alternate.span().start)
+            }
+            ConditionalLike::TSConditionalType(conditional) => {
+                (conditional.true_type.span().start, conditional.false_type.span().start)
+            }
+        };
+        write_operator("?", consequent_start, f);
 
         let format_consequent = format_with(|f| {
             let format_consequent_with_trailing_comments = format_with(|f| {
@@ -437,9 +468,28 @@ impl<'a> FormatConditionalLike<'a, '_> {
         let format_alternative = format_with(|f| match self.conditional {
             ConditionalLike::ConditionalExpression(conditional) => {
                 let alternate = conditional.alternate();
-                let fallback = FormatNodeWithoutTrailingComments(&alternate);
-                let parens = |f: &JsFormatter<'_, 'a>| conditional.needs_parentheses(f);
-                write_right_edge(&alternate, conditional.span, parens, &alternate, &fallback, f);
+                let parens = conditional.needs_parentheses(f);
+                // Re-printing its source pair, the conditional keeps the alternate's comments inside it
+                // (`a || (b ? c : (d /* c */))`); otherwise its trailing pass prints them after the whole conditional
+                let keeps_comments = parens
+                    && f.comments()
+                        .has_comment_in_range(alternate.span().start, conditional.span.end)
+                    && is_parenthesized_in_source(conditional.span, conditional.parent(), f);
+                let fallback = format_with(|f| {
+                    if keeps_comments {
+                        write!(f, alternate);
+                    } else {
+                        write!(f, FormatNodeWithoutTrailingComments(&alternate));
+                    }
+                });
+                write_right_edge(
+                    &alternate,
+                    conditional.span,
+                    |_| parens,
+                    &alternate,
+                    &fallback,
+                    f,
+                );
             }
             ConditionalLike::TSConditionalType(conditional) => {
                 write!(f, [FormatNodeWithoutTrailingComments(&conditional.false_type())]);
@@ -455,9 +505,37 @@ impl<'a> FormatConditionalLike<'a, '_> {
 
         write!(
             f,
-            [format_consequent, soft_line_break_or_space(), ":", space(), format_alternative]
+            [
+                format_consequent,
+                format_with(|f| write_operator(":", alternate_start, f)),
+                format_alternative
+            ]
         );
     }
+}
+
+/// Writes the `?` or `:` before the branch starting at `branch_start`, on its own line when the conditional breaks,
+/// with the comments alone on their lines before it in the source, which stay on that side:
+/// ```js
+/// a
+///   ? b
+///   // why c
+///   : c;
+/// ```
+/// A suppression comment among them still targets the branch.
+fn write_operator(operator: &'static str, branch_start: u32, f: &mut JsFormatter<'_, '_>) {
+    write!(f, soft_line_break_or_space());
+    let comments = f.context().comments();
+    let (before_operator, _) = comments.split_at_token_before(branch_start);
+    if before_operator.first().is_some_and(Comment::preceded_by_newline)
+        && before_operator.last().is_some_and(Comment::followed_by_newline)
+    {
+        if before_operator.iter().any(|comment| comments.is_suppression_comment(comment)) {
+            f.context_mut().comments_mut().mark_suppressed_after_operator(branch_start);
+        }
+        write!(f, FormatLeadingComments::Comments(before_operator));
+    }
+    write!(f, [token(operator), space()]);
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>> for ConditionalLike<'a, '_> {

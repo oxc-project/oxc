@@ -18,3 +18,24 @@ class A {
       .b;
   }
 }
+// In a member chain with a call too: the commented member starts the tail on its own line
+x = a
+/*e*/
+.b.call(1, 2);
+x = a
+// e
+.b
+// e2
+.c.d.call(1, 2);
+function f() {
+  return (
+    /*istanbul ignore start*/
+    _base
+    /*istanbul ignore end*/
+    .
+    /*istanbul ignore start*/
+    default
+    /*istanbul ignore end*/
+    .prototype.equals.call(jsonDiff, left, right)
+  );
+}

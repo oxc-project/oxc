@@ -13,9 +13,9 @@ class Cls {
   d = 4 /* keeps */
   /* own line */;
   e = 5;
-  // A comment inside the value's parentheses moves behind the added `;`
-  // even without a source `;`, like Prettier
-  f = (g = 6 /* moves */)
+  // A comment inside the value's kept parentheses stays inside them
+  // (DIVERGENCES.md#kept-paren-comment-position)
+  f = (g = 6 /* stays */)
 }
 
 // Under bare ASI a same-line comment sits past the member's span,

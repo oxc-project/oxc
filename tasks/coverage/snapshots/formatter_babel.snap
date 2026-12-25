@@ -2,14 +2,4 @@ commit: 3b0ad9e9
 
 formatter_babel Summary:
 AST Parsed     : 2386/2386 (100.00%)
-Positive Passed: 2381/2386 (99.79%)
-Mismatch: tasks/coverage/babel/packages/babel-parser/test/fixtures/comments/basic/class-method/input.js
-
-Mismatch: tasks/coverage/babel/packages/babel-parser/test/fixtures/comments/basic/class-private-method/input.js
-
-Mismatch: tasks/coverage/babel/packages/babel-parser/test/fixtures/comments/basic/function/input.js
-
-Mismatch: tasks/coverage/babel/packages/babel-parser/test/fixtures/comments/basic/object-method/input.js
-
-Mismatch: tasks/coverage/babel/packages/babel-parser/test/fixtures/comments/basic/sequence-expression/input.js
-
+Positive Passed: 2386/2386 (100.00%)

@@ -4,7 +4,7 @@ use oxc_ast::ast::{JSXAttributeItem, JSXAttributeValue, JSXElementName, JSXOpeni
 use oxc_span::GetSpan;
 
 use crate::{
-    ast_nodes::AstNode, formatter::prelude::*,
+    ast_nodes::AstNode, format_args, formatter::prelude::*,
     utils::tailwindcss::tailwind_context_for_jsx_attribute, write,
 };
 
@@ -73,6 +73,10 @@ fn string_literal_attribute_has_line_break(
         return None;
     };
 
+    if super::has_comment_line_before_value(string.span.start, f) {
+        return Some(true);
+    }
+
     if !string.value.contains(|c: char| matches!(c, '\n' | '\r')) {
         return Some(false);
     }
@@ -88,7 +92,15 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatOpeningElement<'a, '_> {
 
         let attributes = self.attributes();
 
-        let format_open = format_with(|f| write!(f, ["<", self.name(), self.type_arguments(),]));
+        let format_open = format_with(|f| {
+            write!(f, "<");
+            if f.comments().has_leading_own_line_comment(self.name.span().start) {
+                write!(f, indent(&format_args!(hard_line_break(), self.name())));
+            } else {
+                write!(f, self.name());
+            }
+            write!(f, self.type_arguments());
+        });
         let format_close = format_with(|f| write!(f, [self.is_self_closing.then_some("/"), ">"]));
 
         match layout {

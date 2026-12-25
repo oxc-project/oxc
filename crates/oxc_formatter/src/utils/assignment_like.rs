@@ -18,6 +18,7 @@ use crate::{
         is_line_ending_trailing_jsdoc_comment, type_alias_left_end,
     },
     utils::{
+        expression::{expression_comments_start, left_edge_leaf_start, write_delimited},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, write_member_name},
@@ -200,7 +201,15 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
                 // Handle computed properties
                 if property.key.is_computed() {
-                    write!(f, ["[", property.key(), "]"]);
+                    let key = property.key();
+                    write_delimited(
+                        "[",
+                        |f| left_edge_leaf_start(&key.as_kind().as_ast_nodes(), f),
+                        key.span().end,
+                        &key,
+                        "]",
+                        f,
+                    );
                     f.source_text().text_for(&property.key).width() + 2 < text_width_for_break
                 } else if property.shorthand {
                     let PropertyKey::StaticIdentifier(ident) = &property.key else {
@@ -230,7 +239,15 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
                 // Handle computed properties
                 if property.key.is_computed() {
-                    write!(f, ["[", property.key(), "]"]);
+                    let key = property.key();
+                    write_delimited(
+                        "[",
+                        |f| left_edge_leaf_start(&key.as_kind().as_ast_nodes(), f),
+                        key.span().end,
+                        &key,
+                        "]",
+                        f,
+                    );
                     f.source_text().text_for(&property.key).width() + 2 < text_width_for_break
                 } else {
                     let width = write_member_name(&property.key(), f);
@@ -243,7 +260,15 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     (f.options().indent_width.value() + MIN_OVERLAP_FOR_BREAK) as usize;
 
                 if property.name.is_computed() {
-                    write!(f, ["[", property.name(), "]"]);
+                    let name = property.name();
+                    write_delimited(
+                        "[",
+                        |f| left_edge_leaf_start(&name.as_kind().as_ast_nodes(), f),
+                        name.span().end,
+                        &name,
+                        "]",
+                        f,
+                    );
                     f.source_text().text_for(&property.name).width() + 2 < text_width_for_break
                 } else {
                     let width = write_member_name(&property.name(), f);
@@ -421,12 +446,15 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 .callee
                 .get_identifier_reference()
                 .is_some_and(|ident| ident.name == "require")
-            && !f.comments().has_leading_own_line_comment(call_expression.span.start)
+            && !self.right_has_leading_own_line_comment(f)
         {
             return AssignmentLikeLayout::NeverBreakAfterOperator;
         }
 
-        if self.should_break_left_hand_side(right_shape, left_may_break) {
+        // A comment on its own line breaks after the operator first (`should_break_after_operator`)
+        if self.should_break_left_hand_side(right_shape, left_may_break)
+            && !self.right_has_leading_own_line_comment(f)
+        {
             return AssignmentLikeLayout::BreakLeftHandSide;
         }
 
@@ -494,11 +522,24 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     /// Reads the unprinted view, so it runs after `write_left`.
     /// An alias-level union sees the same comment and hands its indent over (`alias_union_breaks_after_operator`).
     fn right_has_leading_alignable_block_comment(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        self.right_start().is_some_and(|right_start| {
+        self.right_comments_start(f).is_some_and(|right_start| {
             f.comments()
                 .comments_before_iter(right_start)
                 .any(|comment| is_alignable_block_comment(comment, f.source_text()))
         })
+    }
+
+    fn right_has_leading_own_line_comment(&self, f: &JsFormatter<'_, 'a>) -> bool {
+        self.right_comments_start(f)
+            .is_some_and(|start| f.comments().has_leading_own_line_comment(start))
+    }
+
+    /// [Self::right_start], past the comments in the dropped parens at the value's left edge, which lead it too.
+    fn right_comments_start(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+        match self.get_right_expression() {
+            Some(right) => Some(expression_comments_start(right.inner(), f)),
+            None => self.right_start(),
+        }
     }
 
     /// Start of the RHS: the value, the type annotation of a type alias.
@@ -748,7 +789,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
             }
         } else {
             // A pattern on the right side: only comments on their own line force the break
-            self.right_start().is_some_and(|start| comments.has_leading_own_line_comment(start))
+            self.right_has_leading_own_line_comment(f)
         }
     }
 
@@ -823,7 +864,7 @@ fn should_break_after_operator<'a>(
     }
 
     let comments = f.context().comments();
-    for comment in comments.comments_before_iter(right.span().start) {
+    for comment in comments.comments_before_iter(expression_comments_start(right.inner(), f)) {
         // Like Prettier's `hasLeadingOwnLineComment` (the same rule as the type-alias arms):
         // only a comment on its own line (followed by a newline) forces the break.
         if comment.followed_by_newline() {
