@@ -1,0 +1,114 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ function f() { throw 1; }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): JSDoc @throws declaration set to "never" but throw value found.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** @throws {never} */ function f() { throw 1; }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ const f = () => { while (true) throw 1; };
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ function f() { do { throw 1; } while (x); }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ function f(xs) { for (const x in xs) throw x; }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ function f(xs) { for (const x of xs) throw x; }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ function f(x) { with (x) { throw 1; } }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ function f() { if (x) {} else { throw 1; } }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:11]
+ 1 │ class C { /** Read */
+   ·           ───
+ 2 │  get prop() { throw 1; } }
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:13]
+ 1 │ const C = { /** Read */
+   ·             ───
+ 2 │  f() { throw 1; } };
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:11]
+ 1 │ class C { /** Read */ constructor() { throw 1; } }
+   ·           ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ const f = () => { try {} catch { throw 1; } };
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ function *f() { try {} finally { throw 1; } }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ function f() { label: for (;;) { if (cond) throw 1; } }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */
+   · ───
+ 2 │ const f = function() { switch (x) { case 1: throw 1; } };
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @throws declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** @exception */ function f() { throw 1; }
+   · ───
+   ╰────
+
+  ⚠ jsdoc(require-throws): Unexpected tag `@throws`
+   ╭─[require_throws.cjs:1:5]
+ 1 │ /** @throws */ function f() {}
+   ·     ───────
+   ╰────
+
+  ⚠ jsdoc(require-throws): Missing JSDoc @exception declaration.
+   ╭─[require_throws.cjs:1:1]
+ 1 │ /** Read */ function f() { throw 1; }
+   · ───
+   ╰────
