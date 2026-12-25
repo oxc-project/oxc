@@ -343,6 +343,15 @@ fn vec128_add_u32() {
 }
 
 #[test]
+fn vec128_add_u64() {
+    let Some(cpu) = simd_cpu() else { return };
+
+    let a: [u64; 2] = [u64::from(u32::MAX), u64::MAX];
+    let sum = Vec128::read_unaligned(&a, cpu).add_u64(Vec128::read_unaligned(&[1_u64, 2], cpu));
+    assert_eq!((sum.get_u64::<0>(), sum.get_u64::<1>()), (1 << 32, 1));
+}
+
+#[test]
 fn vec128_compare() {
     let Some(cpu) = simd_cpu() else { return };
 

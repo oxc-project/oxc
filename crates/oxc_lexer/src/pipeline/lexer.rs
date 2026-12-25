@@ -77,6 +77,7 @@ impl Lexer {
             src.len() >= n.saturating_add(PAD),
             "lexer: src must have >= {PAD} bytes of padding past len {n}"
         );
+        debug_assert!(src[n..n + PAD].iter().all(|b| *b == 0), "lexer: padding must be zeroed");
         let src = Source::new(src, n);
         // A script that hides itself from browsers without JavaScript starts with `<!--`.
         let html_comments = src.bytes().trim_ascii_start().starts_with(b"<!--");

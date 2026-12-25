@@ -16,11 +16,6 @@ impl<'a> Bitmap<'a> {
         Self(Cell::from_mut(blocks).as_slice_of_cells())
     }
 
-    /// For the kernels that read and write the blocks through it unchecked.
-    pub(super) fn as_ptr(self) -> *mut u64 {
-        self.0.as_ptr().cast::<u64>().cast_mut()
-    }
-
     /// The first count blocks, checked once, for code that reads or writes below count.
     #[inline(always)]
     pub(super) fn first(self, count: usize) -> Self {
