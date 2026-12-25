@@ -523,12 +523,22 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 _ => {}
             }
         } else {
+            let mut is_used = false;
             match stmt {
                 Statement::BlockStatement(_) => Self::try_optimize_block(stmt, ctx),
                 Statement::IfStatement(s) => {
                     Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                     Self::try_fold_if(stmt, ctx);
                     Self::try_minimize_if(stmt, ctx);
+                    // `if (a) b(); else c ? d() : e();` => `a ? b() : c ? d() : e()`
+                    // The nested conditional was a statement whose unused parts are gone. Checking
+                    // it again for every `else if` around it would take quadratic time.
+                    if let Statement::ExpressionStatement(s) = stmt
+                        && let Expression::ConditionalExpression(e) = &mut s.expression
+                        && matches!(e.alternate, Expression::ConditionalExpression(_))
+                    {
+                        is_used = !Self::remove_unused_expression(&mut e.consequent, ctx);
+                    }
                 }
                 Statement::WhileStatement(s) => {
                     Self::drop_trailing_jump_in_body(&mut s.body, Jump::Continue, ctx);
@@ -583,7 +593,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 Statement::ImportDeclaration(_) => Self::remove_unused_import_specifiers(stmt, ctx),
                 _ => {}
             }
-            Self::try_fold_expression_stmt(stmt, ctx);
+            if !is_used {
+                Self::try_fold_expression_stmt(stmt, ctx);
+            }
             if let Some(block) = Self::take_iife_block(stmt, ctx.current_scope_id(), ctx) {
                 ctx.replace_statement(stmt, block);
             }
