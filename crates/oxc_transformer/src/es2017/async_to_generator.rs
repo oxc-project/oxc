@@ -1062,10 +1062,14 @@ impl<'a> VisitJs<'a> for BindingMover<'a, '_> {
     fn visit_binding_identifier(&mut self, ident: &BindingIdentifier<'a>) {
         let symbol_id = ident.symbol_id();
         let current_scope_id = self.ctx.scoping().symbol_scope_id(symbol_id);
-        self.ctx.scoping_mut().move_binding_by_symbol_id(
-            current_scope_id,
-            self.target_scope_id,
-            symbol_id,
-        );
+        // Parameters with the same name share a symbol, which is already moved at the second one.
+        // It is a syntax error in a method, but not all callers stop at semantic errors.
+        if current_scope_id != self.target_scope_id {
+            self.ctx.scoping_mut().move_binding_by_symbol_id(
+                current_scope_id,
+                self.target_scope_id,
+                symbol_id,
+            );
+        }
     }
 }

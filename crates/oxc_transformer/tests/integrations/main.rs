@@ -6,6 +6,7 @@ mod needs_transform;
 mod node_ids;
 mod runtime_helpers;
 mod source_map;
+mod syntax_errors;
 mod targets;
 
 use std::path::Path;

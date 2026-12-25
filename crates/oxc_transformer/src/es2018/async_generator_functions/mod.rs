@@ -190,8 +190,8 @@ impl<'a> AsyncGeneratorFunctions<'a> {
                 return *func.r#async();
             }
         }
-        // `yield` can only appear in a function
-        unreachable!();
+        // `yield` can only appear in a function body, anywhere else is a syntax error
+        false
     }
 
     /// Transforms `await expr` expression to `yield awaitAsyncGenerator(expr)`.
