@@ -886,11 +886,17 @@ fn ts_comparison_parens_long_sequences() {
     let plain = format!("a{}, 0;\n", " + a".repeat(10_000));
     test_ts(&plain, &plain);
 
+    let plain_right = format!("0, a{};\n", " + a".repeat(10_000));
+    test_ts(&plain_right, &plain_right);
+
     let ambiguous = format!("(a < b), c > /d/{};\n", " && f()".repeat(10_000));
     test_ts(&ambiguous, &ambiguous);
 
     let union = format!("(a < b){};\n", " | c > /d/".repeat(10_000));
     test_ts(&union, &union);
+
+    let intersection = format!("(a < b){};\n", " & c > /d/".repeat(10_000));
+    test_ts(&intersection, &intersection);
 }
 
 #[test]

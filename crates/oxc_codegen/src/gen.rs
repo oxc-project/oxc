@@ -2713,7 +2713,7 @@ fn element_value<'a, 'b>(element: &'b ArrayExpressionElement<'a>) -> Option<&'b 
 /// which is not type syntax, and a `>` only before the first.
 /// It errs towards `true`, which only costs a pair of parentheses.
 pub fn has_angle(p: &Codegen, mut expr: &Expression<'_>, closing: bool) -> bool {
-    // Long operator chains lean left, so only the other operand recurses.
+    let mut stack: smallvec::SmallVec<[&Expression<'_>; 8]> = smallvec::SmallVec::new();
     loop {
         expr = match expr {
             // Source parentheses which hold comments are printed, so they end the search.
@@ -2723,25 +2723,27 @@ pub fn has_angle(p: &Codegen, mut expr: &Expression<'_>, closing: bool) -> bool 
                 &e.expression
             }
             Expression::BinaryExpression(e) if closing => {
-                if closes_type_arguments(p, e) || has_angle(p, &e.right, true) {
+                if closes_type_arguments(p, e) {
                     return true;
                 }
-                &e.left
+                stack.push(&e.left);
+                &e.right
             }
             Expression::BinaryExpression(e) => match e.operator {
                 BinaryOperator::LessThan => return true,
                 // `>` closes an inner list, and `|` and `&` join types.
                 BinaryOperator::GreaterThan => &e.left,
                 BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd => {
-                    if has_angle(p, &e.right, false) {
-                        return true;
-                    }
-                    &e.left
+                    stack.push(&e.left);
+                    &e.right
                 }
                 // Looser operators than `<` print it bare on their right.
                 operator if operator.precedence() < Precedence::Compare => &e.right,
                 // The rest parenthesize a `<` operand, or are not type syntax.
-                _ => return false,
+                _ => {
+                    let Some(next) = stack.pop() else { return false };
+                    next
+                }
             },
             Expression::LogicalExpression(e) => {
                 if closing {
@@ -2759,18 +2761,35 @@ pub fn has_angle(p: &Codegen, mut expr: &Expression<'_>, closing: bool) -> bool 
             }
             Expression::AssignmentExpression(e) if !closing => &e.right,
             Expression::YieldExpression(e) if !closing => {
-                let Some(argument) = &e.argument else { return false };
-                argument
+                if let Some(argument) = &e.argument {
+                    argument
+                } else {
+                    let Some(next) = stack.pop() else { return false };
+                    next
+                }
             }
             // `(x) => c` reads as a function type. `pife` arrows print inside parentheses.
             Expression::ArrowFunctionExpression(e) if !e.pife => {
-                let Some(body) = e.body.as_expression() else { return false };
-                body
+                if let Some(body) = e.body.as_expression() {
+                    body
+                } else {
+                    let Some(next) = stack.pop() else { return false };
+                    next
+                }
             }
             Expression::SequenceExpression(e) => {
-                return e.expressions.iter().any(|item| has_angle(p, item, closing));
+                if let Some((first, rest)) = e.expressions.split_first() {
+                    stack.extend(rest.iter().rev());
+                    first
+                } else {
+                    let Some(next) = stack.pop() else { return false };
+                    next
+                }
             }
-            _ => return false,
+            _ => {
+                let Some(next) = stack.pop() else { return false };
+                next
+            }
         };
     }
 }
