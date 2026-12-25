@@ -207,10 +207,9 @@ pub fn right_edge_leaf_end<'a>(
 }
 
 /// The position past the closing source paren of `node` when the node re-prints that pair (it needs parentheses)
-/// with the comments between `inner_end` (the end bounded below it) and that paren inside:
-/// same-line block ones on the line ([`block_comments_inside_source_parens`]), any other in a block ([`paren_block_start`]).
+/// with the comments between `inner_end` (the end bounded below it) and that paren inside ([`paren_block_start`]).
 /// `None` otherwise (a suppressed node prints its own).
-/// A line one in parens dropped inside the pair is not in it, and rides past the `)`: `(a & (b // c` + break + `)) !== 1`.
+/// Not for a line comment in a dropped pair nested in this one: see `write_right_edge`.
 /// `node` is followed by a `)` (a candidate of the walk).
 fn kept_source_parens_end<'a>(
     node: &AstNode<'_, 'a, Expression<'a>>,
@@ -315,8 +314,7 @@ fn block_comments_inside_source_parens<'a>(
         .then_some(comments)
 }
 
-/// The end of `node` past its source pair when it re-prints that pair with comments inside
-/// ([`block_comments_inside_source_parens`], [`paren_block_start`]),
+/// The end of `node` past its source pair when it re-prints that pair with comments inside ([`paren_block_start`]),
 /// its span's end otherwise: a site hiding the comments after a node hides from here, or the node cannot print them inside
 /// (a callee before its opener, `(a ? b : c /* c */)()`).
 pub fn kept_parens_content_end<'a>(
@@ -420,7 +418,7 @@ where
 
 /// Prints a statement when it is suppressed (`oxfmt-ignore` / `prettier-ignore`, leading or trailing comment)
 /// and returns whether it was: its leading comments, then the source text up to its content end,
-/// then the formatter's terminator like every other statement (`StatementTerminator`, the token-class table in AGENTS.md).
+/// then the formatter's terminator like every other statement (`StatementTerminator`).
 /// A statement without a terminator of its own prints its whole span.
 /// Any site printing a statement outside the generated `Statement` fmt (an `if` consequent before `else`)
 /// must call this first, or the generic verbatim path prints the source `;` regardless of `semi`.

@@ -101,7 +101,7 @@ Rules:
 - A divergence, recorded or chosen, is never "fixed" by following Prettier; a chosen one an admission reason covers is recorded instead
   - Chosen means an oxc commit, PR, or code comment stating the choice; a snapshot only shows the output was accepted
   - A change of a fixture-pinned output to Prettier's says in its PR or report why the old one was not chosen
-- `DIVERGENCES.md` holds entries only, opening with one back-reference to this section; `AGENTS.md` keeps policy translations and mechanism prose
+- `DIVERGENCES.md` holds entries only, opening with one back-reference to this section; `AGENTS.md` keeps policy translations, the module docs and rustdocs how it works
 
 ## Comment placement
 

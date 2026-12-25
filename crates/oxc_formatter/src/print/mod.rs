@@ -654,6 +654,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, EmptyStatement> {
 ///
 /// `verbatim` is set for a suppressed statement, whose printed form is the source text:
 /// that keeps source parens the reprint would drop, so a leading `(` is a hazard the AST checks below cannot see.
+///
+/// Decided from this statement alone, never from the output of the one before it:
+/// sound because no statement leaves its own trailing `;` (a suppressed one hands it back to the formatter),
+/// except a verbatim empty-statement body (`with (1) ;`, where the `;` is the body).
+/// There the guard re-parses as one extra `EmptyStatement`, which is inert and a fixpoint: accepted.
 fn expression_statement_needs_semicolon<'a>(
     stmt: &AstNode<'_, 'a, ExpressionStatement<'a>>,
     f: &JsFormatter<'_, 'a>,

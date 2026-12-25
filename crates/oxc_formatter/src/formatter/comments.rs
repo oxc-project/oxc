@@ -111,7 +111,7 @@
 //!   one left behind prints at a later pass's place, or is lost (the fixture tests compare the comments and fail)
 //! - What the cursor cannot tell a node is handed to it as a mark on its position
 //!   ([`Comments::mark_as_type_cast_node`], [`Comments::carry_suppression`]).
-//!   Each tells why it needs no clearing; only [`Comments::set_paren_block`] is set back, once the block is printed
+//!   These stay; only [`Comments::set_paren_block`] is set back, once the block is printed
 //!
 //! ## Lexical Byte Scans
 //! Some queries scan the source bytes between comments for a token (`)`, `;`, a keyword's first byte),
@@ -486,17 +486,8 @@ impl<'a> Comments<'a> {
 
     /// Returns the line comments that end before or at the given position.
     pub fn line_comments_before(&self, pos: u32) -> &'a [Comment] {
-        self.comments_before_while(pos, Comment::is_line)
-    }
-
-    /// The leading run of [`Self::comments_before_iter`] satisfying `predicate`, as a slice.
-    fn comments_before_while(
-        &self,
-        pos: u32,
-        predicate: impl Fn(&Comment) -> bool,
-    ) -> &'a [Comment] {
-        let index = self.comments_before_iter(pos).take_while(|c| predicate(c)).count();
-        &self.unprinted_comments()[..index]
+        let count = self.comments_before_iter(pos).take_while(|c| c.is_line()).count();
+        &self.unprinted_comments()[..count]
     }
 
     /// Returns comments that end at or after the given position.
@@ -1040,11 +1031,10 @@ impl<'a> Comments<'a> {
             return None;
         }
         let leading = self.comment_run_before(self.all_comments_before(span.start), span.start);
-        let trailing = self
-            .comment_run_before_closing_paren(self.all_comments_after(span.end), span.end)
-            .unwrap_or_default();
-        let breaks =
-            leading.iter().any(Comment::followed_by_newline) || trailing.iter().any(breaks_line);
+        let breaks = leading.iter().any(Comment::followed_by_newline)
+            || self
+                .comment_run_before_closing_paren(self.all_comments_after(span.end), span.end)
+                .is_some_and(|trailing| trailing.iter().any(breaks_line));
         breaks.then(|| leading.first().map_or(span.start, |comment| comment.span.start))
     }
 

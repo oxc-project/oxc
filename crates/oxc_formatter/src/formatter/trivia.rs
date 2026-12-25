@@ -30,7 +30,7 @@
 //! A downstream pass must exist to print a deferred comment:
 //! the next sibling's leading pass or the container's dangling pass.
 //!
-//! The rule for a trailing run and its terminator lives in AGENTS.md, "Moving behind a terminator (class 1)".
+//! The rule for a trailing run and its terminator: `trailing_comments_to_move_behind_semicolon` in `print/semicolon.rs`.
 //!
 //! ## Comment Formatting Implementation
 //!

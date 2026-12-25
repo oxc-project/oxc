@@ -276,6 +276,10 @@ pub fn is_member_expression_without_chain_wrappers(expression: &Expression<'_>) 
 /// Stops before one inside parens the output keeps ([left_edge_outer_end]),
 /// and before one that binds to what follows it (`Comments::is_binding_comment`).
 /// The span's start when there is no such comment.
+///
+/// For who prints them, a node's generated `fmt`. The same comments are asked for, and have to be the same, by
+/// a layout decided before the node prints ([expression_comments_start])
+/// and by a parent printing them before a token of its own ([outer_comments_end]).
 pub fn left_edge_comments_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> u32 {
     let start = node.span().start;
     let end = left_edge_outer_end(node, f);
@@ -359,11 +363,11 @@ pub fn own_kept_paren_comment_start<'a>(
 /// Where the inside of an expression's kept source parens starts when it prints as a block ([write_in_kept_parens]).
 /// `None` for JSX, which prints its parens itself, and for an object as an arrow's body, whose braces hug them.
 ///
-/// What a kept pair holds, here and in `block_comments_inside_source_parens`, is asked by all who print around it, to agree on it:
-/// - `kept_source_parens_end` and `kept_parens_content_end`: the content behind the pair ends there
-/// - [outer_comments_end]: what is left to print before the `(`
-///   (an operator's left operand, a conditional's branch, a `return`)
-/// - `write_in_kept_parens` and `write_comments_inside_source_parens`: print them
+/// A kept pair holds every comment in it: here in a block, or on the line when all are same-line block ones
+/// (`block_comments_inside_source_parens`, [own_kept_paren_comment_start]).
+/// Whoever prints or hides a comment around such a pair asks these, or what is built on them
+/// ([outer_comments_end] before the `(`, `kept_parens_content_end` behind the `)`), never the source:
+/// otherwise a comment prints on the other side of the paren.
 #[inline]
 pub fn paren_block_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> Option<u32> {
     // Asked for most expressions: inlined where the kind of the node is known
@@ -380,7 +384,6 @@ fn paren_block_start_beside_comment<'a>(
     span: Span,
     f: &JsFormatter<'_, 'a>,
 ) -> Option<u32> {
-    let is_function = matches!(node, AstNodes::Function(_) | AstNodes::ArrowFunctionExpression(_));
     if matches!(node, AstNodes::JSXElement(_) | AstNodes::JSXFragment(_))
         || matches!(node, AstNodes::ObjectExpression(object)
         if matches!(object.parent(), AstNodes::ArrowFunctionExpression(_)))
@@ -391,7 +394,8 @@ fn paren_block_start_beside_comment<'a>(
         node.needs_parentheses(f)
             && is_parenthesized_in_source(span, node.parent(), f)
             // A function called in place in a cast (`/** @type {T} */ ((() => a)())`) is no target of it
-            && (is_function || !is_cast_target(span, f))
+            && (matches!(node, AstNodes::Function(_) | AstNodes::ArrowFunctionExpression(_))
+                || !is_cast_target(span, f))
     })
 }
 
