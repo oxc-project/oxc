@@ -1,6 +1,11 @@
 use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 
-use crate::{PAD, options::LexOptions, token::kind_bytes, tokens::Tokens};
+use crate::{
+    PAD,
+    options::LexOptions,
+    token::{SPAN_SENTINELS, kind_bytes},
+    tokens::Tokens,
+};
 
 use crate::pipeline::{
     bitmap::SPARE_BLOCKS,
@@ -96,18 +101,14 @@ impl Lexer {
         let Tokens { kinds: out_kinds, spans: out_spans, lanes } = tokens;
         lanes.clear(cpu);
         state.begin(src.len(), &options, html_comments, cpu);
-        planes.ensure_capacity(src.block_count() + SPARE_BLOCKS, cpu);
-        classify(src, &options, planes.as_planes(cpu), cpu);
-
-        let (bitmaps, kinds) = planes.as_bitmaps_and_kinds(cpu);
+        let blocks = src.block_count() + SPARE_BLOCKS;
+        planes.ensure_capacity(blocks, cpu);
+        let (bitmaps, kinds) = planes.as_bitmaps_and_kinds(blocks, cpu);
+        classify(src, &options, &bitmaps, kinds, cpu);
         // SAFETY: zeroed is Eof, classify writes declared kinds or bytes in NOT_OUTPUT, and the stages
         // write only declared kinds.
-        let kinds = unsafe { Kinds::new(kinds) };
+        let kinds = unsafe { Kinds::new(kinds.as_flattened_mut()) };
         let lex = Lex { src, bitmaps: &bitmaps, kinds, options: &options };
-        if src.len() == 0 {
-            compress(lex, stage, out_kinds, out_spans, cpu);
-            return true;
-        }
         misc_pre(lex, state, lanes, cpu);
         carve(lex, state, lanes, cpu);
         coalesce(lex, state, lanes, batch, cpu);
@@ -119,8 +120,9 @@ impl Lexer {
             retain_code_whitespace(bitmaps.token_start, kinds, &mut lanes.irregular_whitespaces);
         }
         let count = compress(lex, stage, out_kinds, out_spans, cpu);
-        let (values, spans) = (kind_bytes(&out_kinds[..count]), &out_spans[..count]);
-        lanes_post(src.padded(), values, spans, src.len() as u32, lanes, batch, cpu);
+        let (kinds, spans) = (kind_bytes(out_kinds), &out_spans[..count]);
+        lanes_post(src.padded(), kinds, spans, src.len() as u32, lanes, batch, cpu);
+        out_kinds.truncate(count + SPAN_SENTINELS);
         if !state.unicode_leads.is_empty() {
             resolve_unicode_leads(lex, &state.unicode_leads, lanes, cpu);
         }

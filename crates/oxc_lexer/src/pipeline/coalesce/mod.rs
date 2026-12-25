@@ -31,32 +31,28 @@ pub fn coalesce(
     batch: &mut Batch,
     cpu: impl Cpu,
 ) {
-    let Lex { src, bitmaps, kinds, options } = lex;
+    let Lex { src, bitmaps, options, .. } = lex;
     let block_count = src.block_count();
-    let lex = Lex { kinds: kinds.first((block_count + 1) * 64), ..lex };
-    if src.len() < block_count * 64 {
-        // Classify clears these already; clearing here keeps kw_match inside the padding.
-        bitmaps.word.clear_range(src.len(), block_count * 64 - 1, cpu);
-    }
     state.disambiguate.restart(cpu);
     let Batch { masks: [numbers, operators, words], lists: [operator_list, word_list] } = batch;
     let mut before = [0; 2];
     // Where the last number ends, which may be in the next batch.
     let mut number_end = 0;
     for first in (0..block_count).step_by(KWB) {
-        let count = (block_count - first).min(KWB);
-        let rounded = count.next_multiple_of(VECTOR_BLOCKS);
+        let count = (block_count - first).min(KWB).next_multiple_of(VECTOR_BLOCKS);
+        let (numbers, operators) = (&mut numbers[..count], &mut operators[..count]);
+        let words = &mut words[..count];
         // Numbers first: they take their dots and signs, and start the word right after one (`3in`).
-        find_numbers(bitmaps, first, rounded, numbers, cpu);
-        number_end = glue_numbers(lex, lanes, &numbers[..count], first, number_end, cpu);
-        find_operators_and_words(bitmaps, first, rounded, &mut before, operators, words, cpu);
-        operator_list.fill(&operators[..count], first, cpu);
-        word_list.fill(&words[..count], first, cpu);
+        find_numbers(bitmaps, first, count, numbers, cpu);
+        number_end = glue_numbers(lex, lanes, numbers, first, number_end, cpu);
+        find_operators_and_words(bitmaps, first, count, &mut before, operators, words, cpu);
+        operator_list.fill(operators, first, cpu);
+        word_list.fill(words, first, cpu);
         if !operator_list.is_empty() {
             let disambiguate = &mut state.disambiguate;
             fuse_operators(lex, disambiguate, operator_list, cpu);
         }
-        // SAFETY: the masks only have bits inside the source.
+        // SAFETY: the masks only have bits inside the source, as classify clears the others.
         unsafe { kw_flush(options.ts, src, bitmaps.word, lex.kinds, word_list, cpu) };
     }
 }

@@ -2,10 +2,7 @@ use std::slice;
 
 use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
 
-use crate::pipeline::{
-    bitmap::{Bitmap, Bitmaps},
-    classify::Planes,
-};
+use crate::pipeline::bitmap::{Bitmap, Bitmaps};
 
 /// The planes which `classify` fills in and the later stages refine, in a single allocation.
 ///
@@ -82,57 +79,41 @@ impl OwnedPlanes {
         self.memory.len() / 2
     }
 
-    /// Get the planes, for `classify` to fill in.
+    /// Get the first `blocks` blocks of the bitmaps and of `kinds`.
     #[cpu_multiversion]
-    #[inline]
-    pub fn as_planes(&mut self, cpu: impl Cpu) -> Planes<'_> {
+    #[inline(always)]
+    pub fn as_bitmaps_and_kinds(
+        &mut self,
+        blocks: usize,
+        cpu: impl Cpu,
+    ) -> (Bitmaps<'_>, &mut [[u8; 64]]) {
         let capacity = self.block_capacity(cpu);
 
-        let (kinds, bitmaps) = self.memory.split_at_mut(capacity);
+        assert!(blocks <= capacity);
+        let memory = self.memory.as_mut_ptr();
 
-        // SAFETY: an `Aligned64Bytes` is a `[u8; 64]` with no padding, and any byte is valid
-        let kinds =
-            unsafe { slice::from_raw_parts_mut(kinds.as_mut_ptr().cast::<[u8; 64]>(), capacity) };
+        // SAFETY: `memory` starts with `capacity` elements of kinds, of which these are `blocks`.
+        // An `Aligned64Bytes` is a `[u8; 64]` with no padding, and any byte is valid.
+        let kinds = unsafe { slice::from_raw_parts_mut(memory.cast::<[u8; 64]>(), blocks) };
 
-        // `capacity` is half the length of `self.memory`, so `bitmaps` has at least `capacity`
-        // elements of 8 `u64`s each
-        debug_assert!(capacity <= bitmaps.len());
-
-        // SAFETY: an `Aligned64Bytes` is 64 bytes aligned on 64, so it holds 8 `u64`s,
-        // and any bits are a valid `u64`.
-        // `bitmaps` holds at least `capacity * 8` `u64`s (see above).
-        let words =
-            unsafe { slice::from_raw_parts_mut(bitmaps.as_mut_ptr().cast::<u64>(), capacity * 8) };
-
-        let (misc, words) = words.split_at_mut(capacity);
-        let (token_start, words) = words.split_at_mut(capacity);
-        let (word, words) = words.split_at_mut(capacity);
-        let (keyword_initial, words) = words.split_at_mut(capacity);
-        let (op_char, words) = words.split_at_mut(capacity);
-        let (digit_dot, words) = words.split_at_mut(capacity);
-        let (opener, _) = words.split_at_mut(capacity);
-
-        Planes { token_start, word, keyword_initial, op_char, digit_dot, misc, opener, kinds }
-    }
-
-    /// Get the bitmaps, and `kinds` as bytes, for the stages after `classify`.
-    #[cpu_multiversion]
-    #[inline]
-    pub fn as_bitmaps_and_kinds(&mut self, cpu: impl Cpu) -> (Bitmaps<'_>, &mut [u8]) {
-        let Planes { token_start, word, keyword_initial, op_char, digit_dot, misc, opener, kinds } =
-            self.as_planes(cpu);
-
-        let bitmaps = Bitmaps {
-            token_start: Bitmap::new(token_start),
-            word: Bitmap::new(word),
-            keyword_initial: Bitmap::new(keyword_initial),
-            op_char: Bitmap::new(op_char),
-            digit_dot: Bitmap::new(digit_dot),
-            misc: Bitmap::new(misc),
-            opener: Bitmap::new(opener),
+        // SAFETY: `capacity` more elements follow, which are 64 bytes aligned on 64, so they hold
+        // `capacity * 8` `u64`s, and any bits are a valid `u64`. Each `index` is below 7 and used
+        // once, so the slices of `blocks <= capacity` `u64`s are inside and don't overlap.
+        let bitmap = |index: usize| unsafe {
+            let first = memory.add(capacity).cast::<u64>().add(index * capacity);
+            Bitmap::new(slice::from_raw_parts_mut(first, blocks))
         };
 
-        (bitmaps, kinds.as_flattened_mut())
+        let bitmaps = Bitmaps {
+            misc: bitmap(0),
+            token_start: bitmap(1),
+            word: bitmap(2),
+            keyword_initial: bitmap(3),
+            op_char: bitmap(4),
+            digit_dot: bitmap(5),
+            opener: bitmap(6),
+        };
+        (bitmaps, kinds)
     }
 }
 
