@@ -472,16 +472,8 @@ impl<'a> IsolatedDeclarations<'a> {
 
         stmts.retain(move |&stmt| match stmt {
             Statement::FunctionDeclaration(func) => {
-                let name: Str<'a> = func
-                    .id
-                    .as_ref()
-                    .unwrap_or_else(|| {
-                        unreachable!(
-                            "Only export default function declaration is allowed to have no name"
-                        )
-                    })
-                    .name
-                    .into();
+                // Same as TypeScript, a name missing because of a syntax error is an empty name
+                let name = func.name().map_or(Str::empty(), Str::from);
 
                 if func.body.is_some() {
                     if last_function_name.as_ref().is_some_and(|last_name| *last_name == name) {
@@ -494,16 +486,7 @@ impl<'a> IsolatedDeclarations<'a> {
             }
             Statement::ExportDeclaration(decl) => {
                 if let Declaration::FunctionDeclaration(func) = &decl.declaration {
-                    let name: Str<'a> = func
-                        .id
-                        .as_ref()
-                        .unwrap_or_else(|| {
-                            unreachable!(
-                            "Only export default function declaration is allowed to have no name"
-                        )
-                        })
-                        .name
-                        .into();
+                    let name = func.name().map_or(Str::empty(), Str::from);
                     if func.body.is_some() {
                         if last_function_name.as_ref().is_some_and(|last_name| *last_name == name) {
                             return false;

@@ -87,4 +87,14 @@ export declare let state: Internal;`,
         + "}\n",
     );
   });
+
+  it("keeps functions with a missing name", () => {
+    const source = "export function () {}\nexport function <T>(a: T): void;\nexport function <T>(a: T) {}";
+    const result = isolatedDeclarationSync("test.ts", source);
+
+    expect(result.errors.length).toBeGreaterThan(0);
+    expect(result.code).toBe(
+      "export declare function();\nexport declare function<T>(a: T): void;\n",
+    );
+  });
 });
