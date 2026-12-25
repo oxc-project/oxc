@@ -183,3 +183,17 @@ source: crates/oxc_linter/src/tester.rs
    ·            ──
    ╰────
   help: Passing non-iterable values (null, undefined, numbers, booleans, etc.) will result in a runtime error because these values are not iterable.
+
+  ⚠ eslint(no-empty-pattern): Empty object binding pattern
+   ╭─[no_empty_pattern.tsx:1:14]
+ 1 │ function foo({} = ({})) {}
+   ·              ──
+   ╰────
+  help: Passing `null` or `undefined` will result in runtime error because `null` and `undefined` cannot be destructured.
+
+  ⚠ eslint(no-empty-pattern): Empty object binding pattern
+   ╭─[no_empty_pattern.tsx:1:2]
+ 1 │ ({} = ({ a: 1 })) => {}
+   ·  ──
+   ╰────
+  help: Passing `null` or `undefined` will result in runtime error because `null` and `undefined` cannot be destructured.
