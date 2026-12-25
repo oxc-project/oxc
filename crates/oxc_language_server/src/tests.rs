@@ -26,6 +26,7 @@ pub struct FakeToolBuilder {
     cache_uris: Option<Arc<Mutex<Vec<Uri>>>>,
     pub build_client_message: Vec<ClientMessage>,
     delays: FakeToolDelays,
+    diagnostics_on_save_only: bool,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -40,6 +41,7 @@ impl FakeToolBuilder {
             cache_uris: None,
             build_client_message: Vec::new(),
             delays: FakeToolDelays::default(),
+            diagnostics_on_save_only: false,
         }
     }
 
@@ -50,12 +52,20 @@ impl FakeToolBuilder {
     pub fn with_delays(self, delays: FakeToolDelays) -> Self {
         Self { delays, ..self }
     }
+
+    pub fn with_diagnostics_on_save_only(self) -> Self {
+        Self { diagnostics_on_save_only: true, ..self }
+    }
 }
 
 impl ToolBuilder for FakeToolBuilder {
     fn build(&self, _root_uri: &Uri, _options: serde_json::Value) -> ToolBuildResult {
         ToolBuildResult {
-            tool: Box::new(FakeTool { cache_uris: self.cache_uris.clone(), delays: self.delays }),
+            tool: Box::new(FakeTool {
+                cache_uris: self.cache_uris.clone(),
+                delays: self.delays,
+                diagnostics_on_save_only: self.diagnostics_on_save_only,
+            }),
             client_messages: self.build_client_message.clone(),
         }
     }
@@ -80,6 +90,7 @@ impl ToolBuilder for FakeToolBuilder {
 pub struct FakeTool {
     cache_uris: Option<Arc<Mutex<Vec<Uri>>>>,
     delays: FakeToolDelays,
+    diagnostics_on_save_only: bool,
 }
 
 pub const FAKE_COMMAND: &str = "fake.command";
@@ -248,6 +259,10 @@ impl Tool for FakeTool {
     fn run_diagnostic_on_save(&self, document: TextDocument) -> DiagnosticResult {
         // For this fake tool, we use the same logic as run_diagnostic
         self.run_diagnostic(document)
+    }
+
+    fn diagnostics_on_save_only(&self) -> bool {
+        self.diagnostics_on_save_only
     }
 
     fn remove_uri_cache(&self, uri: &Uri) {
@@ -653,6 +668,18 @@ fn diagnostic(id: i64, uri: &str) -> Request {
     Request::build("textDocument/diagnostic").id(id).params(json!(params)).finish()
 }
 
+fn diagnostic_with_previous_result_id(id: i64, uri: &str, previous_result_id: &str) -> Request {
+    let params = DocumentDiagnosticParams {
+        text_document: TextDocumentIdentifier { uri: Uri::from_str(uri).unwrap() },
+        identifier: None,
+        previous_result_id: Some(previous_result_id.to_string()),
+        work_done_progress_params: WorkDoneProgressParams::default(),
+        partial_result_params: PartialResultParams::default(),
+    };
+
+    Request::build("textDocument/diagnostic").id(id).params(json!(params)).finish()
+}
+
 fn create_workspace_manager() -> WorkerManager {
     WorkerManager::new(Arc::new(FakeToolBuilder::default()))
 }
@@ -688,11 +715,12 @@ mod test_suite {
             FAKE_COMMAND, FakeToolBuilder, InitializeRequestOptions, NESTED_WORKSPACE, TestServer,
             WORKSPACE, WORKSPACE_2, acknowledge_diagnostic_refresh, acknowledge_registrations,
             acknowledge_unregistrations, code_action, create_workspace_manager,
-            create_workspace_manager_with_builder, diagnostic, did_change,
-            did_change_configuration, did_change_watched_files, did_close, did_open, did_save,
-            execute_command_request, initialize_request, initialize_request_workspace_folders,
-            initialized_notification, response_to_configuration, shutdown_request,
-            test_configuration_request, workspace_folders_changed,
+            create_workspace_manager_with_builder, diagnostic, diagnostic_with_previous_result_id,
+            did_change, did_change_configuration, did_change_watched_files, did_close, did_open,
+            did_save, execute_command_request, initialize_request,
+            initialize_request_workspace_folders, initialized_notification,
+            response_to_configuration, shutdown_request, test_configuration_request,
+            workspace_folders_changed,
         },
     };
 
@@ -2189,6 +2217,132 @@ mod test_suite {
         );
 
         server.shutdown(4).await;
+    }
+
+    /// Tools with [`Tool::diagnostics_on_save_only`] (oxlint's `run: "onSave"`) must not
+    /// lint on every pull request: pull diagnostics clients request diagnostics after
+    /// every edit, so edits are answered with the cached report of the saved content.
+    /// Regression test for <https://github.com/oxc-project/oxc/issues/31566>
+    #[tokio::test]
+    async fn test_pull_mode_diagnostics_on_save_only_ignores_edits() {
+        let init_options = InitializeRequestOptions { pull_mode: true, ..Default::default() };
+        let linted_uris = Arc::new(Mutex::new(vec![]));
+
+        let mut server = TestServer::new_initialized(
+            |client| {
+                Backend::new(
+                    client,
+                    server_info(),
+                    create_workspace_manager_with_builder(
+                        FakeToolBuilder::new(DiagnosticMode::Pull)
+                            .with_cache_tracking(Arc::clone(&linted_uris))
+                            .with_diagnostics_on_save_only(),
+                    ),
+                )
+            },
+            initialize_request(init_options),
+        )
+        .await;
+
+        let file = format!("{WORKSPACE}/diagnostics.config");
+        server.send_request(did_open(&file, "saved text")).await;
+        // The user edits the document without saving it.
+        server.send_request(did_change(&file, "unsaved edit")).await;
+
+        // The client pulls diagnostics after the edit (like Zed does).
+        server.send_request(diagnostic(3, &file)).await;
+        let diagnostic_response = server.recv_response().await;
+        assert!(diagnostic_response.is_ok());
+        assert_eq!(diagnostic_response.id(), &Id::Number(3));
+
+        let report: serde_json::Value =
+            serde_json::from_value(diagnostic_response.result().unwrap().clone()).unwrap();
+
+        // The pull is answered with the diagnostics of the saved content, not the unsaved edit.
+        assert_eq!(report["kind"], "full");
+        assert_eq!(report["items"].as_array().unwrap().len(), 1);
+        assert_eq!(report["items"][0]["message"], "Fake diagnostic for content: <no content>");
+        // The result id allows the client to detect unchanged diagnostics later.
+        let result_id = report["resultId"].as_str().unwrap().to_string();
+        assert_ne!(result_id, "");
+
+        // The unsaved buffer was not linted, only the saved content was linted once.
+        assert_eq!(linted_uris.lock().unwrap().len(), 1);
+
+        // Pulling again without a save does not lint again either.
+        server.send_request(diagnostic(4, &file)).await;
+        let diagnostic_response = server.recv_response().await;
+        assert!(diagnostic_response.is_ok());
+        let report: serde_json::Value =
+            serde_json::from_value(diagnostic_response.result().unwrap().clone()).unwrap();
+        assert_eq!(report["kind"], "full");
+        assert_eq!(report["items"][0]["message"], "Fake diagnostic for content: <no content>");
+        assert_eq!(linted_uris.lock().unwrap().len(), 1);
+
+        // With the previous result id, the client gets an `unchanged` report.
+        server.send_request(diagnostic_with_previous_result_id(5, &file, &result_id)).await;
+        let diagnostic_response = server.recv_response().await;
+        assert!(diagnostic_response.is_ok());
+        let report: serde_json::Value =
+            serde_json::from_value(diagnostic_response.result().unwrap().clone()).unwrap();
+        assert_eq!(report["kind"], "unchanged");
+        assert_eq!(report["resultId"], result_id.as_str());
+        assert_eq!(linted_uris.lock().unwrap().len(), 1);
+
+        server.shutdown(6).await;
+    }
+
+    /// Tools with [`Tool::diagnostics_on_save_only`] (oxlint's `run: "onSave"`) recompute
+    /// diagnostics when the document is saved and tell the client to pull them again.
+    /// Regression test for <https://github.com/oxc-project/oxc/issues/31566>
+    #[tokio::test]
+    async fn test_pull_mode_diagnostics_on_save_only_lints_on_save() {
+        let init_options = InitializeRequestOptions { pull_mode: true, ..Default::default() };
+        let linted_uris = Arc::new(Mutex::new(vec![]));
+
+        let mut server = TestServer::new_initialized(
+            |client| {
+                Backend::new(
+                    client,
+                    server_info(),
+                    create_workspace_manager_with_builder(
+                        FakeToolBuilder::new(DiagnosticMode::Pull)
+                            .with_cache_tracking(Arc::clone(&linted_uris))
+                            .with_diagnostics_on_save_only(),
+                    ),
+                )
+            },
+            initialize_request(init_options),
+        )
+        .await;
+
+        let file = format!("{WORKSPACE}/diagnostics.config");
+        server.send_request(did_open(&file, "old text")).await;
+        server.send_request(did_change(&file, "new text")).await;
+
+        // Seed the cache with the diagnostics of the saved content.
+        server.send_request(diagnostic(3, &file)).await;
+        let diagnostic_response = server.recv_response().await;
+        assert!(diagnostic_response.is_ok());
+
+        // Saving recomputes the diagnostics from the saved content...
+        server.send_request(did_save(&file, "new text")).await;
+
+        // ...and the server asks the client to pull the new diagnostics.
+        acknowledge_diagnostic_refresh(&mut server).await;
+        // The saved content was linted in addition to the initial saved-content lint.
+        assert_eq!(linted_uris.lock().unwrap().len(), 2);
+
+        server.send_request(diagnostic(4, &file)).await;
+        let diagnostic_response = server.recv_response().await;
+        assert!(diagnostic_response.is_ok());
+
+        let report: serde_json::Value =
+            serde_json::from_value(diagnostic_response.result().unwrap().clone()).unwrap();
+        assert_eq!(report["kind"], "full");
+        assert_eq!(report["items"][0]["message"], "Fake diagnostic for content: new text");
+
+        server.shutdown(5).await;
     }
 
     // ── Single-file mode (no workspace folders / root URI on initialize) ──────
