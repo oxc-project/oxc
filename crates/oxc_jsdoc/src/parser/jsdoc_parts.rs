@@ -65,25 +65,15 @@ impl<'a> JSDocCommentPart<'a> {
     // ```
     // It may not be perfect for multiline, but for single line, which is probably the majority, it is enough.
     pub fn span_trimmed_first_line(&self) -> Span {
-        if self.raw.trim().is_empty() {
+        let start_trimmed = self.raw.trim_start();
+        if start_trimmed.is_empty() {
             return Span::empty(self.span.start);
         }
 
-        let base_len = self.raw.len();
-        if LineTerminatorSplitter::new(self.raw).nth(1).is_none() {
-            let trimmed_start_offset = base_len - self.raw.trim_start().len();
-            let trimmed_end_offset = base_len - self.raw.trim_end().len();
-
-            return Span::new(
-                self.span.start + u32::try_from(trimmed_start_offset).unwrap_or_default(),
-                self.span.end - u32::try_from(trimmed_end_offset).unwrap_or_default(),
-            );
-        }
-
-        let start_trimmed = self.raw.trim_start();
-        let trimmed_start_offset = base_len - start_trimmed.len();
+        let trimmed_start_offset = self.raw.len() - start_trimmed.len();
+        let first_line_end = start_trimmed.find(is_line_terminator).unwrap_or(start_trimmed.len());
         let trimmed_end_offset =
-            trimmed_start_offset + start_trimmed.find(is_line_terminator).unwrap_or(0);
+            trimmed_start_offset + start_trimmed[..first_line_end].trim_end().len();
         Span::new(
             self.span.start + u32::try_from(trimmed_start_offset).unwrap_or_default(),
             self.span.start + u32::try_from(trimmed_end_offset).unwrap_or_default(),
@@ -285,7 +275,12 @@ impl<'a> JSDocTagTypeNamePart<'a> {
     /// `.raw` may be like `[foo = var]`, so extract the name
     pub fn parsed(&self) -> &'a str {
         if self.optional {
-            let inner = self.raw.trim_start_matches('[').trim_end_matches(']').trim();
+            let inner = self
+                .raw
+                .strip_prefix('[')
+                .and_then(|s| s.strip_suffix(']'))
+                .unwrap_or(self.raw)
+                .trim();
             return inner.split_once('=').map_or(inner, |(v, _)| v.trim());
         }
 
@@ -400,6 +395,9 @@ mod test {
 ",
                 "* foo",
             ),
+            ("\nhello", "hello"),
+            ("\n  hello  ", "hello"),
+            (" c 3  \n", "c 3"),
         ] {
             let comment_part =
                 JSDocCommentPart::new(actual, Span::new(0, u32::try_from(actual.len()).unwrap()));
@@ -443,6 +441,8 @@ mod test {
             ("[ opt2 ]", "opt2"),
             ("[def1 = [ 1 ]]", "def1"),
             (r#"[def2 = "foo bar"]"#, "def2"),
+            ("[arr[]]", "arr[]"),
+            ("[arr[] = []]", "arr[]"),
         ] {
             // `Span` is not used in this test
             let type_name_part = JSDocTagTypeNamePart::new(actual, SPAN);
