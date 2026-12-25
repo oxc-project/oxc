@@ -32,6 +32,9 @@ use crate::{
 pub struct LoweringIndices {
     pub identifier_spans: IdentifierLocIndex,
     pub context_identifiers: FxHashSet<SymbolId>,
+    /// Context identifiers that are written from inside a nested function that
+    /// captures them (rather than only inside the binding's own function).
+    pub inner_fn_reassigned_identifiers: FxHashSet<SymbolId>,
     /// First non-class-descendant function scope inside the compiled function
     /// (including the root function itself) that declares a TS `this` parameter.
     pub first_ts_this_param_scope: Option<ScopeId>,
@@ -706,6 +709,12 @@ pub fn build_lowering_indices(
 
     visitor.index.function_ranges.sort_unstable_by_key(|&(start, _)| start);
 
+    let inner_fn_reassigned_identifiers = visitor
+        .binding_info
+        .iter()
+        .filter(|(_, info)| info.reassigned_by_inner_fn)
+        .map(|(&id, _)| id)
+        .collect();
     let context_identifiers = visitor
         .binding_info
         .into_iter()
@@ -718,6 +727,7 @@ pub fn build_lowering_indices(
     Ok(LoweringIndices {
         identifier_spans: visitor.index,
         context_identifiers,
+        inner_fn_reassigned_identifiers,
         first_ts_this_param_scope: visitor.first_ts_this_param_scope,
     })
 }

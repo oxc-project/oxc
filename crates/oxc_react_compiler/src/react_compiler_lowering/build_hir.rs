@@ -533,12 +533,13 @@ pub fn lower<'a>(
         validate_ts_this_parameter(scope, this_scope)?;
     }
 
-    // Unlike the TS implementation, we support updates to captured parameters.
+    // Unlike the TS implementation, we support updates to captured parameters,
+    // including one written inside its own function and only read by a closure.
     // A nested factory can return a closure that mutates its own parameter cell,
     // though: caching that factory call would retain the cell across renders.
     // Preserve the source until inference can model these fresh mutable cells.
     if env.output_mode != OutputMode::Lint
-        && indices.context_identifiers.iter().any(|&symbol| {
+        && indices.inner_fn_reassigned_identifiers.iter().any(|&symbol| {
             scope.binding_kind(symbol) == AstBindingKind::Param
                 && scope.symbol_scope(symbol) != scope_id
         })
