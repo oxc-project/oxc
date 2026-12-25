@@ -17,6 +17,7 @@ fn main() -> Result<(), String> {
 
     let partition_by_newline = args.contains("--partition_by_newline");
     let partition_by_comment = args.contains("--partition_by_comment");
+    let partition_by_side_effect = args.contains("--partition_by_side_effect");
     let sort_side_effects = args.contains("--sort_side_effects");
     let order = match args.opt_value_from_str::<_, String>("--order").ok().flatten().as_deref() {
         Some("desc") => SortOrder::Desc,
@@ -29,6 +30,7 @@ fn main() -> Result<(), String> {
         order,
         partition_by_newline,
         partition_by_comment,
+        partition_by_side_effect,
         sort_side_effects,
         ignore_case,
         newlines_between,
