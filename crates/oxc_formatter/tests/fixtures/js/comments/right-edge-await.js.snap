@@ -1,0 +1,50 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+async () => {
+  x = await (a /* c */);
+  await (a // c
+  );
+  x = b || await (a /* c */);
+  x = (await (a /* c */)).b;
+  x = await (a, b /* c */);
+  x = await /* c */ a;
+  x = [await (a // c
+  ), b];
+};
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+async () => {
+  x = await a; /* c */
+  await a; // c
+  x = b || (await a); /* c */
+  x = (await a /* c */).b;
+  x = await (a, b /* c */);
+  x = await /* c */ a;
+  x = [
+    await a, // c
+    b,
+  ];
+};
+
+-------------------
+{ printWidth: 100 }
+-------------------
+async () => {
+  x = await a; /* c */
+  await a; // c
+  x = b || (await a); /* c */
+  x = (await a /* c */).b;
+  x = await (a, b /* c */);
+  x = await /* c */ a;
+  x = [
+    await a, // c
+    b,
+  ];
+};
+
+===================== End =====================

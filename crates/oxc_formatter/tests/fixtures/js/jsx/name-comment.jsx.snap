@@ -1,0 +1,90 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// The name reads as one word
+x = <a.
+// c
+b />;
+x = <a:
+// c
+b c="1" />;
+x = <a. /* c */ b />;
+
+// Behind the `>` it would be text
+x = <a><b></b // c
+> d</a>;
+x = <a><b.c></b.
+// c
+c> d</a>;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// The name reads as one word
+x = (
+  <a.b
+  // c
+  />
+);
+x = (
+  <a:b
+    // c
+    c="1"
+  />
+);
+x = <a.b /* c */ />;
+
+// Behind the `>` it would be text
+x = (
+  <a>
+    <b></b // c
+    >{" "}
+    d
+  </a>
+);
+x = (
+  <a>
+    <b.c></b.c
+    // c
+    >{" "}
+    d
+  </a>
+);
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// The name reads as one word
+x = (
+  <a.b
+  // c
+  />
+);
+x = (
+  <a:b
+    // c
+    c="1"
+  />
+);
+x = <a.b /* c */ />;
+
+// Behind the `>` it would be text
+x = (
+  <a>
+    <b></b // c
+    >{" "}
+    d
+  </a>
+);
+x = (
+  <a>
+    <b.c></b.c
+    // c
+    >{" "}
+    d
+  </a>
+);
+
+===================== End =====================

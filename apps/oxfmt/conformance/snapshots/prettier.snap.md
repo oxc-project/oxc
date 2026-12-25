@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 901/999 | 90.19% | 1 | 12 | 23 | 1 |  | 61 |
+| javascript | 900/999 | 90.09% | 2 | 12 | 23 | 1 |  | 61 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 554/608 | 91.12% |  | 4 | 9 |  | 1 | 40 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -213,6 +213,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/jsx/comments/in-attributes.js (💥, 60.00%)
   - crates/oxc_formatter/DIVERGENCES.md#opener-own-line-comment
+- externals/prettier/jsx/comments/in-end-tag.js (💥, 97.39%)
+  - crates/oxc_formatter/DIVERGENCES.md#jsx-closing-tag-line-comment
 - externals/prettier/jsx/comments/in-opening-tag-name.js (💥, 66.67%)
   - crates/oxc_formatter/DIVERGENCES.md#opener-own-line-comment
 - externals/prettier/jsx/ignore/spread.js (💥, 90.48%)
@@ -255,7 +257,7 @@
   - ❓unclassified
 - externals/prettier/typescript/comments/before-body/before-body.ts (💥, 57.89%)
   - ❓unclassified
-- externals/prettier/typescript/comments/consistent-with-flow/19903.ts (💥, 58.33%)
+- externals/prettier/typescript/comments/consistent-with-flow/19903.ts (💥, 50.00%)
   - ❓unclassified
 - externals/prettier/typescript/comments/first-argument/first-argument.ts (💥, 81.16%)
   - ❓unclassified
@@ -287,7 +289,7 @@
   - ❓unclassified
 - externals/prettier/typescript/non-null/comments.ts (💥, 66.67%)
   - ❓unclassified
-- externals/prettier/typescript/prettier-ignore/mapped-types.ts (💥, 90.77%)
+- externals/prettier/typescript/prettier-ignore/mapped-types.ts (💥, 89.39%)
   - ❓unclassified
 - externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts (💥, 89.36%)
   - ❓unclassified
@@ -342,7 +344,6 @@
 ### Not idempotent
 
 - externals/prettier/typescript/method-chain/object/issue-17239.ts
-- externals/prettier/typescript/prettier-ignore/mapped-types.ts
 - externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts
 
 ### Error

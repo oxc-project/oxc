@@ -14,7 +14,7 @@ use crate::{
     utils::{
         call_expression::{is_angular_test_wrapper, is_test_call_expression},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
-        statement_body::write_comments_between_blocks,
+        statement_body::{write_comments_between_blocks, write_gap_before_annotation},
     },
     write,
 };
@@ -49,7 +49,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameters<'a>> {
         // They stay before the `(`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
         let comments = f.context().comments().comments_before(self.span.start);
         if comments.iter().any(|comment| comment.is_line() || comment.preceded_by_newline())
-            && !matches!(self.parent(), AstNodes::ArrowFunctionExpression(_))
+            // Without type parameters they lead the arrow
+            && !matches!(self.parent(), AstNodes::ArrowFunctionExpression(arrow) if arrow.type_parameters.is_none())
         {
             write_comments_between_blocks(comments, f);
             // A group of its own: the breaks around the comments do not break the parameters
@@ -152,9 +153,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameter<'a>> {
                 }
 
                 if let Some(type_ann) = self.type_annotation() {
-                    if f.comments().has_comment_before(type_ann.span().start) {
-                        write!(f, space());
-                    }
+                    write_gap_before_annotation(type_ann.span().start, f);
                     write!(f, type_ann);
                 }
             });

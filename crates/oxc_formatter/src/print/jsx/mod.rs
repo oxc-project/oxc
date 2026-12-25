@@ -8,7 +8,7 @@ pub mod opening_element;
 use child_list::{FormatChildrenResult, FormatJsxChildList, JsxChildListLayout};
 use element::AnyJsxTagWithChildren;
 use opening_element::FormatOpeningElement;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     Format,
@@ -16,13 +16,17 @@ use crate::{
     format_args,
     formatter::{
         prelude::*,
-        trivia::{DanglingIndentMode, FormatDanglingComments, FormatLeadingComments},
+        trivia::{
+            DanglingIndentMode, FormatDanglingComments, FormatLeadingComments,
+            FormatTrailingComments,
+        },
     },
     utils::{
         expression::{
             as_call_expression_without_chain_wrappers, expression_comments_start,
             outer_comments_end,
         },
+        format_node_without_trailing_comments::format_content_hiding_comments_after,
         tailwindcss::tailwind_context_for_jsx_attribute,
         typecast::is_inline_block,
     },
@@ -61,7 +65,13 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXClosingElement<'a>> {
             }
         });
 
-        write!(f, ["</", &format_name, ">",]);
+        // A line comment ends its line before the `>`: behind it, it would be text
+        let has_line_comment =
+            f.comments().comments_before(self.span.end).iter().any(Comment::is_line);
+        write!(f, ["</", &format_name]);
+        let comments = f.context().comments().comments_before(self.span.end);
+        write!(f, FormatTrailingComments::Comments(comments));
+        write!(f, [has_line_comment.then_some(line_suffix_boundary()), ">"]);
     }
 }
 
@@ -131,15 +141,24 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXClosingFragment> {
     }
 }
 
+/// Writes `a:b` or `a.b`, which reads as one word: the comments inside it trail it.
+fn write_tag_name<'a>(
+    span: Span,
+    name: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    format_content_hiding_comments_after(name, span.start, f);
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXNamespacedName<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.namespace(), ":", self.name()]);
+        write_tag_name(self.span, &format_args!(self.namespace(), ":", self.name()), f);
     }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXMemberExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.object(), ".", self.property()]);
+        write_tag_name(self.span, &format_args!(self.object(), ".", self.property()), f);
     }
 }
 

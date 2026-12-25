@@ -737,7 +737,7 @@ fn format_signature<'a, 'b>(
         let content = format_with(|f| {
             group(&format_args!(
                 arrow.r#async().then_some("async "),
-                arrow.type_parameters(),
+                arrow.type_parameters().as_ref().map(FormatNodeWithoutTrailingComments),
                 arrow.params(),
                 arrow.return_type().as_ref().map(FormatNodeWithoutTrailingComments),
             ))
