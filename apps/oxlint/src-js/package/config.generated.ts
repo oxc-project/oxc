@@ -6944,7 +6944,8 @@ export interface NoNull {
 export interface NoTypeofUndefined {
   /**
    * If set to `true`, also report `typeof x === "undefined"` when `x` may be a global
-   * variable that is not declared (commonly checked via `typeof foo === "undefined"`).
+   * variable that is not declared (commonly checked via `typeof foo === "undefined"`), or
+   * that is only declared with `declare`.
    */
   checkGlobalVariables?: boolean;
 }
