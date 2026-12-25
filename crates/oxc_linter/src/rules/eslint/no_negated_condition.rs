@@ -27,10 +27,10 @@ impl Rule for NoNegatedCondition {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::IfStatement(if_stmt) => {
-                run_on_if_statement(if_stmt, ctx);
+                run_on_if_statement(if_stmt, false, ctx);
             }
             AstKind::ConditionalExpression(conditional_expr) => {
-                run_on_conditional_expression(node, conditional_expr, ctx);
+                run_on_conditional_expression(node, conditional_expr, false, ctx);
             }
             _ => {}
         }
@@ -55,6 +55,11 @@ fn test() {
         "if (a !== b) {}",
         "if (a === b) {} else {}",
         "a ? b : c",
+        // ESLint core does not flag negated logical expressions (unlike unicorn/no-negated-condition)
+        "!a && !b ? x : y",
+        "!a || !b ? x : y",
+        "a != null && b != null ? x : y",
+        "if (!a || !b) { x(); } else { y(); }",
     ];
 
     let fail = vec![
