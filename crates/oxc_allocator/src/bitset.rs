@@ -97,6 +97,14 @@ impl<'alloc> BitSet<'alloc> {
         self.entries.fill(0);
     }
 
+    /// Returns the position of the first bit that is not set.
+    #[inline]
+    pub fn first_zero(&self) -> Option<usize> {
+        let index = self.entries.iter().position(|word| *word != usize::MAX)?;
+        let bit = index * USIZE_BITS + self.entries[index].trailing_ones() as usize;
+        (bit < self.max_bit_count).then_some(bit)
+    }
+
     /// Iterates over all enabled bits.
     ///
     /// Iterator element is the index of the `1` bit, type `usize`.
