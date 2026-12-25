@@ -182,6 +182,7 @@ pub fn run_peephole_pass<'a>(
         ctx.debug_assert_reference_counts_current(symbol_id);
     }
     let revisit_requested = ctx.state.take_revisit_requested();
+    let string_unlocks_published = crate::string_unlock::publish(program, ctx);
     let newly_dead = finish_pass(program, ctx, /* force_liveness_analysis */ false);
     debug_assert!(
         !newly_dead || revisit_requested,
@@ -189,7 +190,7 @@ pub fn run_peephole_pass<'a>(
     );
     debug_assert_pass_changes_clean(ctx);
 
-    PassOutcome { needs_another_pass: revisit_requested || newly_dead }
+    PassOutcome { needs_another_pass: revisit_requested || string_unlocks_published || newly_dead }
 }
 
 #[inline]

@@ -6,11 +6,14 @@ use oxc_ecmascript::{
 };
 use oxc_syntax::{
     keyword::is_reserved_keyword,
+    reference::ReferenceId,
     symbol::{SymbolFlags, SymbolId},
 };
 
 use crate::TraverseCtx;
-use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin};
+use crate::symbol_value::{
+    FreshValueKind, InitializedValue, ReferenceCounts, SymbolValue, ValueOrigin,
+};
 
 use super::{InlineFunction, PeepholeOptimizations};
 
@@ -499,10 +502,10 @@ impl<'a> PeepholeOptimizations {
             Some(InitializedValue::LocalAlias(name, source)) => {
                 ctx.replace_identifier_read(ident, *name, *source);
             }
-            Some(InitializedValue::Constant(constant))
-                if symbol_value.can_inline_initialized_constant(
-                    ctx.state.symbols.references(symbol_id),
-                    // A shorthand property keeps printing the name as its key.
+            Some(InitializedValue::Constant(constant)) => {
+                let references = ctx.state.symbols.references(symbol_id);
+                // A shorthand property keeps printing the name as its key.
+                let retained_name_len =
                     Self::retained_name_len(symbol_id, ident.name, ctx).map(|len| {
                         if shorthand {
                             0
@@ -515,15 +518,47 @@ impl<'a> PeepholeOptimizations {
                             );
                             len.saturating_sub(usize::from(needs_parens))
                         }
-                    }),
-                ) =>
-            {
-                let new_expr = ctx.value_to_expr(ident.span, constant.clone());
-                new_expr.set_node_id(ident.node_id());
-                ctx.replace_expression(expr, new_expr);
+                    });
+                let can_inline = symbol_value
+                    .can_inline_initialized_constant(references, retained_name_len)
+                    || Self::can_inline_unlocked_string_read(
+                        symbol_value,
+                        references,
+                        retained_name_len,
+                        reference_id,
+                        ctx,
+                    );
+                if can_inline {
+                    let new_expr = ctx.value_to_expr(ident.span, constant.clone());
+                    new_expr.set_node_id(ident.node_id());
+                    ctx.replace_expression(expr, new_expr);
+                }
             }
             _ => {}
         }
+    }
+
+    /// Whether this read was published as sitting at an "unlocking" site of a
+    /// multi-read string constant (see [`crate::string_unlock`]), so inlining
+    /// it is in budget even though the constant prints longer than
+    /// [`SymbolValue::can_inline_initialized_constant`] allows.
+    fn can_inline_unlocked_string_read(
+        symbol_value: &SymbolValue<'a>,
+        references: ReferenceCounts,
+        retained_name_len: Option<usize>,
+        reference_id: ReferenceId,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        // The analysis credits the removal of the declaration, which a
+        // retained name forbids, and re-checks every exclusion it required,
+        // in case a later pass changed the binding.
+        retained_name_len.is_none()
+            && !references.has_writes()
+            && !symbol_value.written
+            && !symbol_value.implicit_undefined
+            && !matches!(symbol_value.origin, ValueOrigin::IifeArgument)
+            && matches!(symbol_value.initialized_constant(), Some(ConstantValue::String(_)))
+            && ctx.state.symbols.is_string_unlock_read(reference_id)
     }
 
     /// For a binding whose declaration stays in the output whatever its

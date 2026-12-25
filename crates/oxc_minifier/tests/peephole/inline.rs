@@ -1503,3 +1503,96 @@ fn outer_arguments_binding_not_inlined_into_function() {
         &options,
     );
 }
+
+// https://github.com/oxc-project/oxc/issues/32223
+// Multi-read string constants inline at "unlocking" sites — computed member
+// keys, computed property keys and `typeof` comparisons — where the literal
+// unlocks a fold that a kept binding cannot reach. The binding must have no
+// other reads, and the growth stays within budget.
+#[test]
+fn inline_multi_read_string_constants_at_unlocking_sites() {
+    // The issue's reproduction: member keys, object-literal keys and `typeof`
+    // comparisons, all inlined and the bindings removed.
+    test_smallest(
+        "const K_ENUM = 'enumerable', K_VAL = 'value', T_STR = 'string', T_UNDEF = 'undefined';
+        export function check(desc) {
+            return typeof desc[K_VAL] === T_STR && desc[K_ENUM] === true && typeof desc !== T_UNDEF;
+        }
+        export function check2(desc) {
+            return typeof desc[K_VAL] === T_STR && typeof desc !== T_UNDEF;
+        }
+        export function make(v) { return { [K_ENUM]: true, [K_VAL]: v }; }",
+        "export function check(desc) { return typeof desc.value == 'string' && desc.enumerable === !0 && desc !== void 0; }
+        export function check2(desc) { return typeof desc.value == 'string' && desc !== void 0; }
+        export function make(v) { return { enumerable: !0, value: v }; }",
+    );
+    // `typeof x === K` against a string no `typeof` produces folds away.
+    test_smallest(
+        "const NOT_A_TYPE = 'notatype';
+        export function f(x) { return typeof x === NOT_A_TYPE; }
+        export function g(x) { return typeof x === NOT_A_TYPE; }",
+        "export function f(x) { return !1; }
+        export function g(x) { return !1; }",
+    );
+    // Class element keys unlock static keys.
+    test_smallest(
+        "const K = 'computed';
+        export class A { [K] = 1; }
+        export class B { [K]() {} }",
+        "export class A { computed = 1; }
+        export class B { computed() {} }",
+    );
+    // A read outside an unlocking site keeps the binding.
+    test_smallest(
+        "const K = 'enumerable';
+        export function f(o) { return o[K] + K; }",
+        "const K = 'enumerable';
+        export function f(o) { return o[K] + K; }",
+    );
+    // A shorthand value is not an unlocking site, and duplicates are out of
+    // budget for a long constant.
+    test_smallest(
+        "const K = 'aVeryLongIdentifierNameUsedAsAKey';
+        export function f(o) { return o[K]; }
+        export function g(o) { return o[K]; }",
+        "const K = 'aVeryLongIdentifierNameUsedAsAKey';
+        export function f(o) { return o[K]; }
+        export function g(o) { return o[K]; }",
+    );
+    // A member key must be a valid `IdentifierName` to unlock dot access.
+    test_smallest(
+        "const K = 'not an ident';
+        export function f(o) { return o[K]; }
+        export function g(o) { return o[K]; }",
+        "const K = 'not an ident';
+        export function f(o) { return o[K]; }
+        export function g(o) { return o[K]; }",
+    );
+    // `__proto__` as a data-property key sets the prototype, while the
+    // computed form does not, so the key read stays a binding.
+    test_smallest(
+        "const K = '__proto__';
+        export function make(x) { return { [K]: x }; }
+        export function read(o) { return o[K]; }",
+        "const K = '__proto__';
+        export function make(x) { return { [K]: x }; }
+        export function read(o) { return o[K]; }",
+    );
+    // Class keys whose static form is an early error stay computed.
+    test_smallest(
+        "const K = 'prototype';
+        export class A { static [K]() {} }
+        export class B { static [K]() {} }",
+        "const K = 'prototype';
+        export class A { static [K]() {} }
+        export class B { static [K]() {} }",
+    );
+    // A value that is not a `__proto__` data-property key unlocks normally.
+    test_smallest(
+        "const K = 'value';
+        export function make(x) { return { [K]: x }; }
+        export function read(o) { return o[K]; }",
+        "export function make(x) { return { value: x }; }
+        export function read(o) { return o.value; }",
+    );
+}

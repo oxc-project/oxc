@@ -1,12 +1,15 @@
 //! Minifier-owned symbol data, grouped by storage lifetime and density.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet};
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
-use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
+use oxc_syntax::{
+    reference::{ReferenceFlags, ReferenceId},
+    symbol::SymbolId,
+};
 
 use crate::{
     CompressOptions,
@@ -43,6 +46,11 @@ pub struct SymbolState<'a> {
     pub(crate) seen_references: BitSet<'a>,
     pub(crate) inline_functions: ArenaHashMap<'a, SymbolId, InlineFunction<'a>>,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
+    /// `ReferenceId`s of reads that a completed pass proved to sit at an
+    /// "unlocking" site (see [`crate::string_unlock`]) of a multi-read string
+    /// constant, so the next pass may inline them even though the constant
+    /// prints longer than the multi-read budget allows.
+    string_unlock_reads: FxHashSet<ReferenceId>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
 }
@@ -73,6 +81,7 @@ impl<'a> SymbolState<'a> {
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
             inline_functions: ArenaHashMap::new_in(allocator),
             object_reads: FxHashMap::default(),
+            string_unlock_reads: FxHashSet::default(),
             persistent: ArenaVec::from_iter_in(
                 scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),
                 &allocator,
@@ -144,6 +153,23 @@ impl<'a> SymbolState<'a> {
     #[inline]
     pub(crate) fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
         self.usage[symbol_id.index()].forget(flags)
+    }
+
+    /// Whether a read was published as sitting at an unlocking site of a
+    /// multi-read string constant by the previous pass's analysis.
+    #[inline]
+    pub(crate) fn is_string_unlock_read(&self, reference_id: ReferenceId) -> bool {
+        self.string_unlock_reads.contains(&reference_id)
+    }
+
+    /// Replace the published unlocking reads. Called once per completed pass.
+    pub(crate) fn replace_string_unlock_reads(&mut self, reads: FxHashSet<ReferenceId>) {
+        self.string_unlock_reads = reads;
+    }
+
+    /// Forget every published unlocking read.
+    pub(crate) fn clear_string_unlock_reads(&mut self) {
+        self.string_unlock_reads.clear();
     }
 
     pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {

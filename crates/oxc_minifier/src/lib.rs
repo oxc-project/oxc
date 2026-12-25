@@ -62,6 +62,7 @@ mod property_mangler;
 #[cfg(debug_assertions)]
 mod semantic_oracle;
 mod state;
+mod string_unlock;
 mod symbol_liveness;
 mod symbol_metadata;
 mod symbol_state;

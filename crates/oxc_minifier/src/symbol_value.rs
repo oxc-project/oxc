@@ -134,6 +134,12 @@ impl ReferenceCounts {
         self.reads > 1
     }
 
+    /// Number of reads still in the AST.
+    #[inline]
+    pub fn read_count(self) -> u32 {
+        self.reads
+    }
+
     #[inline]
     pub fn has_only_member_write_target_reads(self) -> bool {
         self.writes == 0 && self.reads == self.member_write_target_reads
@@ -224,7 +230,10 @@ impl<'a> SymbolValue<'a> {
     ///
     /// With multiple reads, only cheap numeric literals, strings with `len() <= 3`,
     /// booleans, `null`, and `undefined` can be inlined. Bindings with writes or an
-    /// implicit `undefined` cannot be inlined.
+    /// implicit `undefined` cannot be inlined. Multi-read string constants are the
+    /// one exception: reads at "unlocking" sites that a completed pass published
+    /// (see [`crate::string_unlock`]) inline outside this budget, because the
+    /// literal unlocks a structural fold at their use site.
     ///
     /// A declaration that stays in the output whatever its references, such as
     /// a module export or a Script global, gets no such exemption: every inlined
