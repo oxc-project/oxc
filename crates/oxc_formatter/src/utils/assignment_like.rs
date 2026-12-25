@@ -15,7 +15,7 @@ use crate::{
     },
     print::{
         BinaryLikeExpression, alias_union_breaks_after_operator, alias_union_owns_break, embed_hug,
-        is_line_ending_trailing_jsdoc_comment, type_alias_left_end,
+        is_line_ending_trailing_jsdoc_comment, type_alias_left_end, write_static,
     },
     utils::{
         expression::{LeftSide, expression_comments_start, outer_comments_end},
@@ -294,7 +294,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     write!(f, [accessibility.as_str(), space()]);
                 }
                 if property.r#static {
-                    write!(f, ["static", space()]);
+                    write_static(property.key.span().start, f);
                 }
                 if property.r#type == PropertyDefinitionType::TSAbstractPropertyDefinition {
                     write!(f, ["abstract", space()]);
@@ -325,7 +325,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     write!(f, [accessibility.as_str(), space()]);
                 }
                 if property.r#static {
-                    write!(f, ["static", space()]);
+                    write_static(property.key.span().start, f);
                 }
                 if property.r#type.is_abstract() {
                     write!(f, ["abstract", space()]);

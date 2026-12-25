@@ -119,6 +119,7 @@ pub fn classify_type_cast<'a>(span: Span, f: &JsFormatter<'_, 'a>) -> TypeCast<'
 
 /// Whether the node at `span` is a cast target (see [`TypeCast::Target`]), for layout decisions.
 /// Position-based (source only, no printed state), so every frame agrees, the target mid-format included.
+/// Printing makes no cast of a call's sole argument behind `f /** @type {T} */ (`, this takes it for one.
 pub fn is_cast_target(span: Span, f: &JsFormatter<'_, '_>) -> bool {
     cast_comments_start(span, f).is_some()
 }

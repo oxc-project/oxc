@@ -158,26 +158,14 @@ pub fn is_parenthesized_in_source(
     parent: &AstNodes<'_, '_>,
     f: &JsFormatter<'_, '_>,
 ) -> bool {
-    let bytes = f.source_text().as_str().as_bytes();
     let comments = f.context().comments();
-    // The last byte before `pos` that is neither whitespace nor in a comment
-    let before = |mut pos: u32| -> Option<u32> {
-        loop {
-            let i = bytes[..pos as usize].iter().rposition(|b| !b.is_ascii_whitespace())? as u32;
-            match comments.all_comments_before(pos).last() {
-                Some(comment) if comment.span.end > i => pos = comment.span.start,
-                _ => return Some(i),
-            }
-        }
-    };
     let (mut start, mut end) = (span.start, span.end);
     let mut pairs = 0;
-    while let Some(open) = before(start)
-        && bytes[open as usize] == b'('
+    while let Some(before) = comments.code_before(start).strip_suffix(b"(")
         && comments.is_followed_by_closing_paren(end)
     {
         pairs += 1;
-        start = open;
+        start = before.len() as u32;
         end = comments.position_after_character(end, b')');
     }
     // An argument list's own pair ends the call, a trailing comma keeps the walk before it (`f((a, b),)`)
@@ -1271,6 +1259,26 @@ fn is_first_in_statement(
         }
         _ => false,
     }
+}
+
+/// Whether a suppressed node keeps the parens around it, which its text does not have:
+/// where it starts a statement, an `export default` or an arrow's body with a token that starts something else there
+/// (`(function () {}())`, `(let[a])`, `() => ({}.a)`). A name starting like one keeps them too, which is harmless.
+#[cold]
+pub fn suppressed_node_keeps_parens(
+    span: Span,
+    parent: &AstNodes<'_, '_>,
+    f: &JsFormatter<'_, '_>,
+) -> bool {
+    let text = f.source_text().text_for(&span);
+    let mode = if text.starts_with('{') {
+        FirstInStatementMode::ExpressionStatementOrArrow
+    } else if ["async", "class", "function", "let"].iter().any(|token| text.starts_with(token)) {
+        FirstInStatementMode::ExpressionOrExportDefault
+    } else {
+        return false;
+    };
+    is_parenthesized_in_source(span, parent, f) && is_first_in_statement(span, parent, mode, f)
 }
 
 /// `node` is a statement an expression it holds starts: an expression statement,

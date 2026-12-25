@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 884/999 | 88.49% | 22 | 37 | 53 | 1 |  | 2 |
+| javascript | 883/999 | 88.39% | 22 | 38 | 53 | 1 |  | 2 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 547/604 | 90.56% |  | 20 | 25 |  | 7 | 5 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -78,6 +78,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/comments/binary-expressions-block-comments.js (💥💥, 80.85%)
   - crates/oxc_formatter/DIVERGENCES.md#mid-line-block-comment
+- externals/prettier/js/comments/dangling_for.js (💥💥, 20.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/comments/empty-statements.js (💥💥, 81.25%)
   - crates/oxc_formatter/DIVERGENCES.md#stray-semicolon-comment-blank-line
 - externals/prettier/js/comments/function-declaration.js (💥💥, 92.80%)
@@ -104,7 +106,7 @@
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/comments/while-like/if.js (💥, 98.00%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
-- externals/prettier/js/comments/while-like/switch.js (💥, 97.83%)
+- externals/prettier/js/comments/while-like/switch.js (💥, 82.22%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
 - externals/prettier/js/comments/while-like/while.js (💥, 97.62%)
   - crates/oxc_formatter/DIVERGENCES.md#kept-paren-comment-position
@@ -258,6 +260,7 @@
 
 ### Input variants differ
 
+- externals/prettier/js/comments/dangling_for.js (BOM)
 - externals/prettier/js/comments/trailing_space.js (BOM)
 - externals/prettier/js/shebang/shebang-newline.js (BOM)
 - externals/prettier/js/shebang/shebang.js (BOM)

@@ -100,6 +100,16 @@ switch (a) {
   { b }
 }
 
+switch (a) { // c
+  case 1: }
+switch (a) /* c */ { case 1: }
+switch (a) // c
+{ case 1: }
+switch (a)
+// c
+{ case 1: }
+switch (a /* c */) { case 1: }
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -212,6 +222,26 @@ switch (a) {
   }
 }
 
+switch (a) {
+  // c
+  case 1:
+}
+switch (a) /* c */ {
+  case 1:
+}
+switch (a) // c
+{
+  case 1:
+}
+switch (a)
+// c
+{
+  case 1:
+}
+switch (a /* c */) {
+  case 1:
+}
+
 -------------------
 { printWidth: 100 }
 -------------------
@@ -321,6 +351,26 @@ switch (a) {
   default: /* c */ {
     b;
   }
+}
+
+switch (a) {
+  // c
+  case 1:
+}
+switch (a) /* c */ {
+  case 1:
+}
+switch (a) // c
+{
+  case 1:
+}
+switch (a)
+// c
+{
+  case 1:
+}
+switch (a /* c */) {
+  case 1:
 }
 
 ===================== End =====================

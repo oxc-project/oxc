@@ -1,5 +1,6 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
+use oxc_span::GetSpan;
 
 use crate::{
     Format,
@@ -12,12 +13,14 @@ use crate::{
     },
     utils::{
         is_dropped_statement,
-        statement_body::{FormatStatementBody, write_node_with_terminator},
+        statement_body::{
+            FormatStatementBody, write_head_body_separator, write_node_with_terminator,
+        },
     },
     write,
 };
 
-use super::FormatWrite;
+use super::{FormatParenHeadExpression, FormatWrite};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, SwitchStatement<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
@@ -36,20 +39,13 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, SwitchStatement<'a>> {
                 cases.fmt(f);
             }
         });
-        write!(
-            f,
-            [
-                "switch",
-                space(),
-                "(",
-                group(&soft_block_indent(&discriminant)),
-                ")",
-                space(),
-                "{",
-                block_indent(&format_cases),
-                "}"
-            ]
-        );
+        // The comments behind the `)` are the block's
+        let block_start = f.comments().position_after_character(discriminant.span().end, b'{') - 1;
+        let format_discriminant =
+            FormatParenHeadExpression { expression: &discriminant, body_start: block_start };
+        write!(f, ["switch", space(), "(", group(&soft_block_indent(&format_discriminant)), ")"]);
+        write_head_body_separator(block_start, f);
+        write!(f, ["{", block_indent(&format_cases), "}"]);
     }
 }
 
