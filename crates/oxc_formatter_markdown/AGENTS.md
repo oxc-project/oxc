@@ -90,6 +90,8 @@ Where only the grammar differs (no indented code, other line starts), the printe
   - No embedded template in braces is formatted (`css`, `html`, ...): its formatter would lay lines out without those 2 columns. In an ESM block, it is
   - Known gap: in a footnote definition, a value's line of nothing but whitespace prints blank, as MDX takes no column of the container off it
 - Imports are not sorted: a comment moved to the start of an ESM block would make a paragraph of it
+- Tailwind classes are not sorted, in a tag or in JavaScript: `sortTailwindcss` is not for MDX.
+  In a code block and in an embedded template of an ESM block (`css`, ...), they are, as in `.md` and `.js`
 - JSX is no container to the parser: an element's children are indented, but never `mark_as_root`.
   They are not indented when one has to stay in the container's column (`needs_container_column`)
 - Between elements, expressions and the paragraphs next to them, no blank line stays none, one or more become one.

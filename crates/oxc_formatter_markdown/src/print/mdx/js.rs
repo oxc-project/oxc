@@ -13,8 +13,8 @@
 use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
-    DispatchRequest, DispatchResponse, Document, FormatElement, FormatOptions, FormatSession,
-    Group, InputKind, PrintWidth, SourceRun, Tag, map_labels,
+    DispatchRequest, DispatchResponse, Document, FormatElement, FormatOptions, Group, InputKind,
+    PrintWidth, SourceRun, Tag, map_labels,
 };
 use oxc_markdown_parser::{Span, ast::MdxExpression};
 
@@ -24,6 +24,8 @@ use super::{
 };
 
 /// Parent→child context for JavaScript dispatched from MDX: what the code is.
+///
+/// The dispatcher must not sort Tailwind classes in it: a tag's are not, and `one_line` would lose them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JsInMdx {
     /// `{a}` in text or between blocks.
@@ -108,16 +110,12 @@ impl<'a> Code<'a> {
         Some(Self { part, text: argument, start, runs })
     }
 
-    fn dispatch(
-        &self,
-        session: &FormatSession<'a>,
-        f: &MarkdownFormatter<'_, 'a>,
-    ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+    fn dispatch(&self, f: &MarkdownFormatter<'_, 'a>) -> Option<ArenaVec<'a, FormatElement<'a>>> {
         // MDX takes 2 columns off the lines of a template literal in braces, which a formatter of what it holds does not know of
         let session = if self.part == JsInMdx::Esm {
-            session.clone()
+            f.session().clone()
         } else {
-            session.without_embedded_languages()
+            f.session().without_embedded_languages()
         };
         let response = session.dispatch(DispatchRequest {
             language: "jsx",
@@ -143,10 +141,9 @@ impl<'a> Code<'a> {
     /// The whole expression.
     fn dispatch_in_braces(
         &self,
-        session: &FormatSession<'a>,
         f: &MarkdownFormatter<'_, 'a>,
     ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
-        let ir = self.dispatch(session, f)?;
+        let ir = self.dispatch(f)?;
         let open = if self.part == JsInMdx::Spread { "{..." } else { "{" };
         let mut elements = ArenaVec::with_capacity_in(ir.len() + 5, &f.allocator());
         elements.push(FormatElement::Tag(Tag::StartGroup(Group::new())));
@@ -180,7 +177,7 @@ pub fn format_lines<'a>(
     part: JsInMdx,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
-    Code::new(expression, part, f)?.dispatch_in_braces(f.session(), f)
+    Code::new(expression, part, f)?.dispatch_in_braces(f)
 }
 
 /// An expression on one line, formatted if it stays on it.
@@ -206,13 +203,10 @@ fn print_one_line<'a>(
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<&'a str> {
     let code = Code::new(expression, part, f)?;
-    // Printed here, so its Tailwind classes are sorted here too
-    let session = f.session().with_new_tailwind_scope();
-    let ir = code.dispatch_in_braces(&session, f)?;
+    let ir = code.dispatch_in_braces(f)?;
     let options = f.options().as_print_options().with_print_width(PrintWidth::new(u32::MAX));
-    let printed = Document::new(ir, session.take_sorted_tailwind_classes())
-        .print(code.text.len(), options)
-        .ok()?;
+    // No Tailwind classes: there are none in the IR (`JsInMdx`)
+    let printed = Document::new(ir, Vec::new()).print(code.text.len(), options).ok()?;
     let printed = printed.as_code();
     (!printed.contains(['\n', '\r'])).then(|| f.allocator().alloc_str(printed))
 }
@@ -220,8 +214,7 @@ fn print_one_line<'a>(
 /// `expression` prints as written: it still has to be one.
 pub fn check(expression: &MdxExpression<'_>, part: JsInMdx, f: &MarkdownFormatter<'_, '_>) {
     if let Some(code) = Code::new(expression, part, f) {
-        // Its classes do not print
-        code.dispatch(&f.session().with_new_tailwind_scope(), f);
+        code.dispatch(f);
     }
 }
 
@@ -239,7 +232,7 @@ pub fn write_esm(span: Span, f: &mut MarkdownFormatter<'_, '_>) {
     let text = f.context().slice(span);
     let runs = vec![source_run(0, span)];
     let code = Code { part: JsInMdx::Esm, text, start: 0, runs };
-    match code.dispatch(f.session(), f) {
+    match code.dispatch(f) {
         Some(ir) => f.write_elements(ir),
         None => write_verbatim(span, f),
     }
