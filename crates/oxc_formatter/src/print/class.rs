@@ -418,6 +418,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                 // After a superclass, those before the keyword lead it; the ones after it lead the first type
                 let (leading_comments, _) =
                     f.context().comments().split_at_token_before(implements[0].span().start);
+
                 if usize::from(super_class.is_some()) + implements.len() > 1 {
                     write!(
                         f,
@@ -672,8 +673,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
         // like a statement (`write_suppressed_statement`); the element's own `fmt` would print the `;` as content.
         let suppressed = f.comments().is_node_suppressed(span, || self.content_end(f));
         if !suppressed && !needs_semi {
-            write!(f, element);
-            return;
+            return write!(f, element);
         }
 
         if suppressed {
@@ -708,8 +708,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
                 trailing_comments_to_move_behind_semicolon(f, content_end, node_end)
             {
                 format_content_without_comments_after(element, content_end, f);
-                write!(f, ";");
-                write!(f, FormatTrailingComments::Comments(trailing_comments));
+                write!(f, [";", FormatTrailingComments::Comments(trailing_comments)]);
             } else {
                 write!(f, [FormatNodeWithoutTrailingComments(element), ";"]);
             }

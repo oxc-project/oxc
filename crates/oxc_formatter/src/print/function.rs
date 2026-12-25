@@ -21,8 +21,7 @@ use crate::{
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Function<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let content = FormatFunction::new(self);
-        write!(f, content);
+        FormatFunction::new(self).fmt(f);
     }
 }
 

@@ -403,8 +403,7 @@ where
         // So they are not printed before the semicolon.
         format_content_without_comments_after(self.content, self.content_end, f);
 
-        write!(f, semicolon);
-        write!(f, FormatTrailingComments::Comments(trailing_comments));
+        write!(f, [semicolon, FormatTrailingComments::Comments(trailing_comments)]);
     }
 }
 

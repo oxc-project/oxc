@@ -769,9 +769,9 @@ fn write_leading_comments_with_asi_guard<'a>(
     verbatim: bool,
     f: &mut JsFormatter<'_, 'a>,
 ) {
+    let start = stmt.span().start;
     let needs_semicolon = f.options().semicolons == Semicolons::AsNeeded
         && expression_statement_needs_semicolon(stmt, f, verbatim);
-    let start = stmt.span().start;
     let mut suppressed_start = None;
     let start = if verbatim {
         start
@@ -2450,10 +2450,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAssertion<'a>> {
             write!(f, ["<", group(&soft_block_indent(&self.type_annotation())), ">",]);
         });
 
-        let expression = self.expression();
         if break_after_cast {
             let format_cast = format_cast.memoized();
-            let format_expression = expression.memoized();
+            let format_expression = self.expression().memoized();
 
             write!(
                 f,
@@ -2471,7 +2470,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAssertion<'a>> {
                 ]]
             );
         } else {
-            write!(f, [format_cast, expression]);
+            write!(f, [format_cast, self.expression()]);
         }
     }
 }
@@ -2484,8 +2483,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSNonNullExpression<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInstantiationExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, self.expression());
-        write!(f, self.type_arguments());
+        write!(f, [self.expression(), self.type_arguments()]);
     }
 }
 

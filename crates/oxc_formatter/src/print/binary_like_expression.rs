@@ -588,7 +588,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                         || same_kind(right_ast_nodes)
                         || (*inside_parenthesis && logical_operator.is_some()));
 
-                match &left_kind {
+                match left_kind {
                     AstNodeKind::LogicalExpression(logical) => {
                         let comments = format_with(|f| logical.format_trailing_comments(f));
                         write_left_operand(&binary_like_expression, &comments, f);

@@ -136,7 +136,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
             let mut is_at_line_start = false;
             for (index, comment) in comments.iter().enumerate() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
-                let is_block = comment.is_block();
                 // A line of them stays so (the printer drops the break on an empty line).
                 // Where the language allows no break (`return`), whoever writes the keyword adds parens
                 if !is_at_line_start && f.comments().is_comment_line(&comments[index..]) {
@@ -147,6 +146,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                 let lines_after = f
                     .source_text()
                     .lines_after_skipping_terminators(comment.span.end, terminator_limit);
+                let is_block = comment.is_block();
                 let is_dropped =
                     lines_after > 0 && is_layout_break_dropped(comment, f.source_text());
                 is_at_line_start = true;
@@ -160,13 +160,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                         write!(f, [maybe_space(!should_nestle)]);
                     }
                     1 if is_block => {
-                        if f.lines_before(comment.span) > 0
-                            || f.comments().is_behind_own_line_comment(comment)
+                        if f.lines_before(comment.span) == 0
+                            && !f.comments().is_behind_own_line_comment(comment)
                         {
-                            write!(f, [hard_line_break()]);
-                        } else {
                             is_at_line_start = false;
                             write!(f, [soft_line_break_or_space()]);
+                        } else {
+                            write!(f, [hard_line_break()]);
                         }
                     }
                     0 | 1 => write!(f, [hard_line_break()]),

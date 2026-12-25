@@ -40,8 +40,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrowFunctionExpression<'a>> {
             assignment_layout: f.context_mut().take_arrow_assignment_layout(self.span()),
             ..FormatJsArrowFunctionExpressionOptions::default()
         };
-        let content = FormatJsArrowFunctionExpression::new_with_options(self, options);
-        write!(f, content);
+        FormatJsArrowFunctionExpression::new_with_options(self, options).fmt(f);
     }
 }
 
@@ -812,6 +811,7 @@ fn format_sequence_with_leading_comment<'a, 'b>(
     if !f.comments().has_comment_before(left_edge_leaf_start(&sequence_node, f)) {
         return None;
     }
+
     let is_suppressed = f.comments().is_suppressed(sequence_span.start);
 
     let format_sequence = format_with(move |f| {
