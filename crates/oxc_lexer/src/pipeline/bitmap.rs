@@ -157,6 +157,26 @@ impl<'a> Bitmap<'a> {
         }
     }
 
+    /// Clear the bits between a and b, and set bit b if asked. Without a branch on up to 3 blocks.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn clear_between(self, a: usize, b: usize, set_b: bool, _cpu: impl Cpu) {
+        debug_assert!(a < b);
+        let (first, last) = ((a + 1) >> 6, b >> 6);
+        let blocks = &self.0[..=last];
+        let head = blocks[first].get() & !(!0u64 << ((a + 1) & 63));
+        let tail = (blocks[last].get() & (!0u64 << (b & 63))) | (u64::from(set_b) << (b & 63));
+        // Some of these may be the same block. The last write to it is the right one.
+        blocks[first].set(head);
+        blocks[last.min(first + 1)].set(0);
+        blocks[last].set(if first == last { head | tail } else { tail });
+        if last > first + 2 {
+            for block in &blocks[first + 2..last] {
+                block.set(0);
+            }
+        }
+    }
+
     /// Clear bits a..=b, which are at most 65, without a branch.
     #[cpu_multiversion]
     #[inline(always)]
@@ -252,5 +272,31 @@ impl Bitmaps<'_> {
     pub(super) fn all(&self) -> [Bitmap<'_>; 7] {
         let Self { token_start, word, keyword_initial, op_char, digit_dot, misc, opener } = *self;
         [token_start, word, keyword_initial, op_char, digit_dot, misc, opener]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use oxc_simd::{Cpu, test_cpus};
+
+    use super::*;
+
+    #[test_cpus]
+    fn clear_between_leaves_other_bits(cpu: impl Cpu) {
+        for a in 0..64 {
+            for b in a + 1..320 {
+                for set_b in [false, true] {
+                    let mut blocks = [!0u64; 6];
+                    if set_b {
+                        blocks[b >> 6] &= !(1 << (b & 63));
+                    }
+                    Bitmap::new(&mut blocks).clear_between(a, b, set_b, cpu);
+                    for i in 0..384 {
+                        let is_set = blocks[i >> 6] & (1 << (i & 63)) != 0;
+                        assert_eq!(is_set, i <= a || i >= b, "bit {i} of {a}..{b}");
+                    }
+                }
+            }
+        }
     }
 }
