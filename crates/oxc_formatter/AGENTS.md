@@ -311,9 +311,7 @@ What a single comment between two tokens breaks is in `tests/comment_gaps.snap`:
 
 #### Changes what the code or a comment means
 
-- A suppression comment in the source parens around a whole call of a function (`(// prettier-ignore` + break + `function () {}())`) prints the call verbatim without them: invalid code, as in Prettier
-- A comment between `static` and `async`, `accessor` or `readonly` moves behind the second one. Ending its line it makes a field and a method of one method, as in Prettier:
-  `static` + break + `// c` + break + `async x() {}` -> `static async` + break + `// c` + break + `x() {}`
+- A type cast comment before the `(` of an `if` or a `while` becomes a cast where the test gets parens of its own (`if /** @type {T} */ (a = b)`)
 - A comment between a type cast comment and its `(` (`/** @type {T} */ /* d */ (a)`) loses the cast
 - A type cast comment on what is no cast becomes one in an argument list's gap (`a /** @type {T} */ (// c` + break + `b)`)
 - A bundler annotation before a statement's `;` (`b() /* @__PURE__ */;`) prints behind the `;`, and leads the next statement on the second pass, not a fixpoint

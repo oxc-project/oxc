@@ -222,6 +222,8 @@ pub fn write_comments_before_opener(start: u32, opener: u8, f: &mut JsFormatter<
     if !comments.is_empty() {
         let opener_start = f.context().comments().position_after_character(start, opener) - 1;
         f.context_mut().comments_mut().carry_suppression(comments, opener_start);
+        // The `(` of a list makes no cast
+        f.context_mut().comments_mut().mark_type_cast_comment_as_handled();
     }
 }
 
@@ -277,7 +279,8 @@ pub fn write_trailing_comments_before(
 /// [`write_trailing_comments_before`] for an already bounded run of pending `comments`
 /// (e.g. an array hole's before its `,`).
 ///
-/// Right after an opener (`(`, `[`) nothing precedes to trail, so every comment prints in place:
+/// Right after an opener (`(`, `[`), or before it in the source (`for /* c */ (;;)`), nothing precedes to trail,
+/// so every comment prints in place:
 /// same-line block comments glue to it (`for (/* c */;;)`, `[/* c */, a]`),
 /// and a same-line run ending in a line comment moves to its own line as a whole (the opener rule).
 #[must_use = "a riding line comment needs a line break right after the caller's token"]
@@ -285,8 +288,10 @@ pub fn write_trailing_comments<'a>(comments: &'a [Comment], f: &mut JsFormatter<
     let Some(first) = comments.first() else { return false };
     let same_line_count =
         comments.iter().take_while(|comment| !comment.preceded_by_newline()).count();
-    let after_opener =
-        matches!(f.source_text().previous_non_whitespace_byte(first.span.start), Some(b'(' | b'['));
+    let after_opener = match f.source_text().previous_non_whitespace_byte(first.span.start) {
+        Some(b'(' | b'[') => true,
+        _ => f.comments().word_before(first.span.start) == b"for",
+    };
     let (same_line, in_place) = if after_opener {
         if comments[..same_line_count].last().is_some_and(Comment::is_line) {
             write!(f, hard_line_break());

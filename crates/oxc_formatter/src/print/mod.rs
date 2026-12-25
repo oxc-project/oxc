@@ -39,6 +39,7 @@ pub use arrow_function_expression::{
 };
 pub use binary_like_expression::{BinaryLikeExpression, BinaryLikeOperator, should_flatten};
 pub use call_like_expression::write_call_tail;
+pub use class::write_static;
 pub use embedded::{
     FormatName, FormatRoot, check_root, host_js_string, host_markup, host_pipe, host_raw_text,
     object_prints_double_brace, root_wrapper, split_host_suffix,
@@ -853,8 +854,10 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, DoWhileStatement<'a>> {
             write!(f, group(&format_args!("do", FormatStatementBody::new(&body))));
         }
 
-        // Lexical scan for the keyword's first byte: the gap holds only trivia and `while`
-        let comments = f.context().comments().comments_before_character(body.span().end, b'w');
+        // The gap holds only trivia and `while`
+        let while_start = f.comments().position_after_character(body.span().end, b'w') - 1;
+        // Also an own-line one before the body's `;`, which that body leaves
+        let comments = f.context().comments().comments_before(while_start);
         if write_comments_between_blocks(comments, f) {
             if is_block_body {
                 write!(f, space());
@@ -877,9 +880,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, DoWhileStatement<'a>> {
         };
         let condition = FormatHeadCondition {
             expression: &test,
-            // Just past the `w` of the `while` keyword (the gap holds only trivia and `while`),
-            // whichever pass printed the comments before it (the body's or the split above)
-            comments_start: f.comments().position_after_character(body.span().end, b'w'),
+            comments_start: while_start,
             head_end: node_end,
         };
         let content = format_with(|f| {
@@ -890,7 +891,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, DoWhileStatement<'a>> {
 }
 
 /// The rightmost expression inside a statement head's parentheses
-/// (if/while/do-while test, for-in/for-of right, with object),
+/// (if/while/do-while test, switch discriminant, for-in/for-of right, with object),
 /// printed without its generic trailing pass so the head's `)` bounds its comments.
 /// Comments past the `)` are left pending for the statement body's leading pass.
 struct FormatParenHeadExpression<'a, 'b> {
@@ -1064,8 +1065,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForStatement<'a>> {
             // each slot owns the comments before its closing token, with or without a node to anchor on.
             // Lexical scans: each gap holds only trivia and `;`.
             if f.comments().has_comment_before(body.span().start) {
-                let mut cursor = f.comments().position_after_character(self.span().start, b'(');
-                cursor = write_for_head_slot(init.as_ref(), cursor, f);
+                // From the `for`: a comment before the `(` goes into the first slot
+                let mut cursor = write_for_head_slot(init.as_ref(), self.span().start, f);
                 if !is_headless {
                     write!(f, soft_line_break_or_space());
                 }

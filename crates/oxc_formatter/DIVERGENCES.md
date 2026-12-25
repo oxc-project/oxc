@@ -1073,6 +1073,7 @@ A union type claims the after-operator comments as its leading comments and plac
   - `externals/prettier/js/class-comment/superclass.js`
   - `externals/prettier/js/comments/between-head-and-body/between-head-and-body.js`
   - `externals/prettier/js/comments/between-head-and-body/empty-statement.js`
+  - `externals/prettier/js/comments/dangling_for.js`
   - `externals/prettier/js/comments/function-declaration.js`
   - `externals/prettier/js/comments/function/18146.js`
   - `externals/prettier/js/comments/function/between-parentheses-and-function-body.js`
@@ -1124,10 +1125,12 @@ function f() {
 The shapes, each pinned by its fixture:
 
 - Line and own-line comments before a body's `{` stay outside the braces; Prettier pulls them inside (function/arrow/method/class/try/catch/finally/interface/switch clauses), past the braces entirely (enum/namespace/module), into the catch parameter's parens, or hoists a labeled statement's comment above the label
+  - The same for a `switch`: Prettier moves a comment behind its `)`, or right behind its `{`, into the parens
   - `tests/fixtures/js/comments/head-body-blocks.js`, `tests/fixtures/js/comments/try-catch-finally-head.js`, `tests/fixtures/ts/comments/declaration-head-body.ts`, `tests/fixtures/ts/comments/method.ts`, `tests/fixtures/js/switch/clause-block-comment.js`
 - The same before an empty-statement body's `;`; Prettier pulls the comment backward inside the head's parens (`while (x /* c */);`) or hoists an own-line one onto the head line
   - `tests/fixtures/js/comments/empty-statement-head.js`
 - Comments in a classic for-head keep their slot between the `;`s; Prettier moves empty-slot comments backward across the `;`s onto the init, or forward out of the parens entirely when every slot is empty (`for (/*c*/;;)` -> `for (;;) /*c*/`)
+  - Ours moves one before the `(` into the first slot
   - `tests/fixtures/js/comments/for-head-slots.js`
 - Comments between a `}` and a following `else`/`catch`/`finally`/`while` keep their side of the keyword; Prettier pulls them into the next block (or past a do-while's whole `while (x);` head)
   - `tests/fixtures/js/comments/try-catch-finally-head.js`, `tests/fixtures/js/comments/do-while-head.js`
@@ -2627,6 +2630,53 @@ interface A {
 
 The `;` between type members is a separator, which a comment before it never crosses (AGENTS.md "Token classes").
 Prettier moves the comment only behind a method without a return type.
+
+## static-comment
+
+- Why: semantics
+- Pin: `tests/fixtures/ts/comments/static-comment.ts`
+
+```ts
+// input, ours
+class A {
+  static // c
+  async a() {}
+}
+
+// prettier
+class A {
+  static async // c
+  a() {}
+}
+```
+
+A comment right behind a member's `static` stays there.
+Prettier moves it behind the modifiers that follow. A line break behind the last one then makes it a member of its own: a field `async` and a method `a`.
+
+## suppressed-in-needed-parens
+
+- Why: semantics
+- Pin: `tests/fixtures/js/comments/suppressed-in-needed-parens.js`
+
+```js
+// input
+(// prettier-ignore
+function () {}  ());
+
+// ours
+(
+  // prettier-ignore
+  function () {}  ()
+);
+
+// prettier
+// prettier-ignore
+function () {}  ();
+```
+
+A suppressed expression prints as in the source, without the parens around it.
+Where it starts a statement, an `export default` or an arrow body with a `function`, a `class`, a `{` or a `let [`, which starts something else there,
+it keeps them: Prettier's output does not parse.
 
 ## member-suppression-target
 

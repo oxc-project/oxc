@@ -1,0 +1,28 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// The `(` is of the `require` or the `import`: no cast
+import a = require /** @type {T} */ ("b");
+let c: import /** @type {T} */ ("b").C;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// The `(` is of the `require` or the `import`: no cast
+import a = require(
+  /** @type {T} */ "b"
+);
+let c: import(/** @type {T} */ "b").C;
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// The `(` is of the `require` or the `import`: no cast
+import a = require(
+  /** @type {T} */ "b"
+);
+let c: import(/** @type {T} */ "b").C;
+
+===================== End =====================

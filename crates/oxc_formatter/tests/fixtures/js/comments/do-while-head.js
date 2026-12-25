@@ -16,3 +16,7 @@ do x();
 // a
 while (y);
 do {} while (x); // real trailing
+
+// An own-line one before the body's `;` stays before the ones behind it
+do a // b
+/* c */; /* d */ while (e);

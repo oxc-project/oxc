@@ -86,6 +86,18 @@ impl<'a> Format<'a, JsFormatContext<'a>>
     }
 }
 
+/// Writes a member's `static`, and the comments right behind it:
+/// behind the next modifier, one ending its line would make that modifier a member (`static async` + break + `a() {}`).
+pub fn write_static(name_start: u32, f: &mut JsFormatter<'_, '_>) {
+    write!(f, ["static", space()]);
+    let comments = f.context().comments().comments_before(name_start);
+    let count = comments
+        .iter()
+        .rposition(|comment| f.comments().word_before(comment.span.start) == b"static")
+        .map_or(0, |index| index + 1);
+    write!(f, FormatLeadingComments::Comments(&comments[..count]));
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, [self.decorators()]);
@@ -94,7 +106,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
             write!(f, [accessibility.as_str(), space()]);
         }
         if self.r#static {
-            write!(f, ["static", space()]);
+            write_static(self.key.span().start, f);
         }
         if self.r#type.is_abstract() {
             write!(f, ["abstract", space()]);
@@ -190,7 +202,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AccessorProperty<'a>> {
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSIndexSignature<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if self.r#static {
-            write!(f, ["static", space()]);
+            write_static(self.parameter.span.start, f);
         }
         if self.readonly {
             write!(f, ["readonly", space()]);

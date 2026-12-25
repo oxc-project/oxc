@@ -95,3 +95,13 @@ switch (a) {
   default: /* c */
   { b }
 }
+
+switch (a) { // c
+  case 1: }
+switch (a) /* c */ { case 1: }
+switch (a) // c
+{ case 1: }
+switch (a)
+// c
+{ case 1: }
+switch (a /* c */) { case 1: }

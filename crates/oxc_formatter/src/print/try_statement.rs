@@ -6,7 +6,7 @@ use crate::{
     formatter::{
         JsFormatter,
         prelude::*,
-        trivia::{FormatLeadingComments, FormatTrailingComments},
+        trivia::{FormatLeadingComments, FormatTrailingComments, format_leading_comments},
     },
     utils::typecast::breaks_line,
     write,
@@ -16,6 +16,7 @@ use super::FormatWrite;
 use crate::utils::{
     format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
     statement_body::{write_comments_between_blocks, write_head_body_separator},
+    suppressed::FormatSuppressedNode,
 };
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TryStatement<'a>> {
@@ -75,7 +76,24 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CatchClause<'a>> {
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CatchParameter<'a>> {
+    fn is_suppressed(&self, _f: &JsFormatter<'_, 'a>) -> bool {
+        // `write` prints it as written, inside the parens, which are not in the span
+        false
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
+        // Asked before the comments are printed
+        let is_suppressed = f.comments().is_span_suppressed(self.span());
+        let format_param = format_with(|f| {
+            if is_suppressed {
+                write!(
+                    f,
+                    [format_leading_comments(self.span()), FormatSuppressedNode(self.span())]
+                );
+            } else {
+                write!(f, [self.pattern(), self.type_annotation()]);
+            }
+        });
         write!(f, "(");
 
         let span = self.pattern.span();
@@ -94,8 +112,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CatchParameter<'a>> {
                 f,
                 soft_block_indent(&format_with(|f| {
                     write!(f, [FormatLeadingComments::Comments(leading_comments)]);
-                    write!(f, self.pattern());
-                    write!(f, self.type_annotation());
+                    write!(f, format_param);
                     // Re-queried after the cursor advanced:
                     // the pattern may have printed part of the earlier `trailing_comments` slice already
                     let remaining =
@@ -104,8 +121,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CatchParameter<'a>> {
                 }))
             );
         } else {
-            write!(f, self.pattern());
-            write!(f, self.type_annotation());
+            write!(f, format_param);
         }
 
         // Bound the trailing print at the `)`:

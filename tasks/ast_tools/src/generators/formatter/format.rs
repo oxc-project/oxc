@@ -105,7 +105,7 @@ impl Generator for FormatterFormatGenerator {
             ///@@line_break
             use crate::{
                 formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, prelude::format_with, trivia::{format_leading_comments, format_trailing_comments}},
-                parentheses::NeedsParentheses,
+                parentheses::{NeedsParentheses, suppressed_node_keeps_parens},
                 ast_nodes::{AstNode, AstNodes},
                 utils::{expression::write_in_kept_parens, suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{BindingComment, TypeCast, classify_type_cast, format_type_cast_comment_node, format_node_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
                 print::{FormatWrite, semicolon::{write_comments_inside_source_parens, write_suppressed_statement}},
@@ -240,6 +240,11 @@ fn generate_struct_implementation(
         ))
         .then(|| quote! { let is_suppressed = self.is_suppressed(f); });
 
+        // Not for a type, which starts no statement
+        let or_keeps_parens = (!AST_NODE_NEEDS_PARENTHESES.contains(&struct_name)).then(|| {
+            quote! { || suppressed_node_keeps_parens(self.span(), self.parent(), f) }
+        });
+
         // Expression-shaped nodes (formatter parens + own comment printing) hand the whole suppressed sequence to one owner,
         // so the cast-target decision is made once while every comment is still unprinted (see `write_suppressed_expression`).
         // A node that prints its own leading comments never runs its `write` when suppressed, so it takes the same path.
@@ -249,7 +254,7 @@ fn generate_struct_implementation(
                     if is_suppressed {
                         write_suppressed_expression(
                             self.span(),
-                            self.needs_parentheses(f),
+                            self.needs_parentheses(f) #or_keeps_parens,
                             #suppressed_binding_comment,
                             f,
                         );

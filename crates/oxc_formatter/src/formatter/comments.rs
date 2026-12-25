@@ -1314,10 +1314,40 @@ impl<'a> Comments<'a> {
     }
 
     /// Checks if a comment forms the type cast pattern:
-    /// a type cast comment immediately followed by an opening parenthesis.
+    /// a type cast comment immediately followed by an opening parenthesis of an expression.
     pub fn is_type_cast_comment_followed_by_paren(&self, comment: &Comment) -> bool {
         self.source_text.next_non_whitespace_byte_is(comment.span.end, b'(')
             && self.is_type_cast_comment(comment)
+            && !self.is_before_syntax_paren(comment)
+    }
+
+    /// Whether the `(` behind `comment` belongs to the token before it, not to an expression:
+    /// `if /** @type {T} */ (a)`, `import a = require /** @type {T} */ ("b")`, `a?. /** @type {T} */ (b)`.
+    /// The one of a call's arguments is not told from the source alone, see [`Self::mark_type_cast_comment_as_handled`].
+    #[cold]
+    fn is_before_syntax_paren(&self, comment: &Comment) -> bool {
+        matches!(
+            self.word_before(comment.span.start),
+            // The end of a `?.`
+            b"." | b"if" | b"import" | b"require" | b"switch" | b"while" | b"with"
+        )
+    }
+
+    /// The source up to the end of the code before `pos`, whitespace and comments in between left out.
+    pub(crate) fn code_before(&self, pos: u32) -> &'a [u8] {
+        self.source_text.bytes_range(0, self.comment_run_start(pos)).trim_ascii_end()
+    }
+
+    /// The name or keyword right before `pos`, whitespace and comments in between left out,
+    /// with the `.` or `#` of a member's name (`a.if`): empty behind any other token.
+    #[cold]
+    pub(crate) fn word_before(&self, pos: u32) -> &'a [u8] {
+        let code = self.code_before(pos);
+        let start = code
+            .iter()
+            .rposition(|&b| !is_identifier_byte(b) && !matches!(b, b'.' | b'#'))
+            .map_or(0, |index| index + 1);
+        &code[start..]
     }
 }
 
@@ -1326,6 +1356,12 @@ impl Comments<'_> {
     /// Marks the given span as a type cast node.
     pub fn mark_as_type_cast_node(&mut self, node: &impl GetSpan) {
         self.type_cast_node_span = node.span();
+        self.mark_type_cast_comment_as_handled();
+    }
+
+    /// Marks the last printed comment as handled: the `(` behind it is not an expression's, so it is no cast
+    /// (`f /** @type {T} */ (a)`).
+    pub fn mark_type_cast_comment_as_handled(&mut self) {
         self.last_handled_type_cast_comment = self.printed_count;
     }
 

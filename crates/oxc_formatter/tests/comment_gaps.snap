@@ -1,7 +1,7 @@
 ---
 source: crates/oxc_formatter/tests/comment_gaps.rs
 ---
-7399 inputs, 40 violations
+7399 inputs, 21 violations
 
 === input
 export /* c */
@@ -52,23 +52,6 @@ class A extends B {
 }
 
 === input
-if /** @type {T} */  ( a ) b; else c;
---- output
-if (/** @type {T} */ (a)) b;
-else c;
---- changes
-Count mismatch for 'TYPE_CAST(IdentifierReference(a))': 0 -> 1
-
-=== input
-if /** @type {T} */  ( a ) { } else { }
---- output
-if (/** @type {T} */ (a)) {
-} else {
-}
---- changes
-Count mismatch for 'TYPE_CAST(IdentifierReference(a))': 0 -> 1
-
-=== input
 for ( const /* c */
  a of b ) c;
 --- output
@@ -90,33 +73,6 @@ for (
 --- second pass
 for (const /* c */ a in b) {
 }
-
-=== input
-while /** @type {T} */  ( a ) b;
---- output
-while (/** @type {T} */ (a)) b;
---- changes
-Count mismatch for 'TYPE_CAST(IdentifierReference(a))': 0 -> 1
-
-=== input
-do a; while /** @type {T} */  ( b );
---- output
-do a;
-while (/** @type {T} */ (b));
---- changes
-Count mismatch for 'TYPE_CAST(IdentifierReference(b))': 0 -> 1
-
-=== input
-switch /** @type {T} */  ( a ) { case b: c; default: d }
---- output
-switch (/** @type {T} */ (a)) {
-  case b:
-    c;
-  default:
-    d;
-}
---- changes
-Count mismatch for 'TYPE_CAST(IdentifierReference(a))': 0 -> 1
 
 === input
 switch ( a ) { case b: c /* @__PURE__ */ ; default: d }
@@ -155,34 +111,6 @@ switch (a) {
 }
 
 === input
-try { } catch 
-// prettier-ignore
- ( a ) { } finally { }
---- output
-try {
-} catch
-// prettier-ignore
-a {
-} finally {
-}
---- changes
-Parse error found after formatting
-
-=== input
-try { } catch ( 
-// prettier-ignore
- a ) { } finally { }
---- output
-try {
-} catch
-// prettier-ignore
-a {
-} finally {
-}
---- changes
-Parse error found after formatting
-
-=== input
 x = function ( ) { return new. /* c */
 target };
 --- output
@@ -196,13 +124,6 @@ x = function () {
 };
 
 === input
-x = a?. /** @type {T} */ ( b );
---- output
-x = a?.(/** @type {T} */ (b));
---- changes
-Count mismatch for 'TYPE_CAST(IdentifierReference(b))': 0 -> 1
-
-=== input
 delete a.b /* @__PURE__ */ ; void a;
 --- output
 delete a.b; /* @__PURE__ */
@@ -211,97 +132,6 @@ void a;
 delete a.b;
 /* @__PURE__ */
 void a;
-
-=== input
-class A { static { a } * b( ) { } static /* c */
- async c( ) { } accessor d = e; }
---- output
-class A {
-  static {
-    a;
-  }
-  *b() {}
-  static async /* c */
-  c() {}
-  accessor d = e;
-}
---- changes
-Count mismatch for 'OBJECT_LIKE_KEYS(async)': 0 -> 1
-Count mismatch for 'PropertyDefinition': 0 -> 1
-
-=== input
-class A { static { a } * b( ) { } static 
-/* c */
- async c( ) { } accessor d = e; }
---- output
-class A {
-  static {
-    a;
-  }
-  *b() {}
-  static async
-  /* c */
-  c() {}
-  accessor d = e;
-}
---- changes
-Count mismatch for 'OBJECT_LIKE_KEYS(async)': 0 -> 1
-Count mismatch for 'PropertyDefinition': 0 -> 1
-
-=== input
-class A { static { a } * b( ) { } static // c
- async c( ) { } accessor d = e; }
---- output
-class A {
-  static {
-    a;
-  }
-  *b() {}
-  static async // c
-  c() {}
-  accessor d = e;
-}
---- changes
-Count mismatch for 'OBJECT_LIKE_KEYS(async)': 0 -> 1
-Count mismatch for 'PropertyDefinition': 0 -> 1
-
-=== input
-class A { static { a } * b( ) { } static 
-// c
- async c( ) { } accessor d = e; }
---- output
-class A {
-  static {
-    a;
-  }
-  *b() {}
-  static async
-  // c
-  c() {}
-  accessor d = e;
-}
---- changes
-Count mismatch for 'OBJECT_LIKE_KEYS(async)': 0 -> 1
-Count mismatch for 'PropertyDefinition': 0 -> 1
-
-=== input
-class A { static { a } * b( ) { } static 
-// prettier-ignore
- async c( ) { } accessor d = e; }
---- output
-class A {
-  static {
-    a;
-  }
-  *b() {}
-  static async
-  // prettier-ignore
-  c() {}
-  accessor d = e;
-}
---- changes
-Count mismatch for 'OBJECT_LIKE_KEYS(async)': 0 -> 1
-Count mismatch for 'PropertyDefinition': 0 -> 1
 
 === input
 function a( ) { return b || c /* @__PURE__ */ ; throw d, e }
@@ -383,15 +213,6 @@ abstract class A {
 }
 
 === input
-import a = require /** @type {T} */ ( "b" );
---- output
-import a = require(
-  /** @type {T} */ ("b")
-);
---- changes
-Parse error found after formatting
-
-=== input
 export /* c */
  = a;
 --- output
@@ -399,13 +220,6 @@ export = /* c */
 a;
 --- second pass
 export = /* c */ a;
-
-=== input
-type A = import /** @type {T} */ ( "b" ).C;
---- output
-type A = import(/** @type {T} */ ("b")).C;
---- changes
-Parse error found after formatting
 
 === input
 type A = ( B | C )[ /* c */
@@ -446,68 +260,6 @@ class A<B> extends C<D> implements E, F {
   static readonly b = c;
   override d(): E;
 }
-
-=== input
-class A< B > extends C< D > implements E, F { declare a?: B; static 
-/* c */
- readonly b = c; override d( ): E; }
---- output
-class A<B> extends C<D> implements E, F {
-  declare a?: B;
-  static readonly
-  /* c */
-  b = c;
-  override d(): E;
-}
---- changes
-Count mismatch for 'OBJECT_LIKE_KEYS(readonly)': 0 -> 1
-Count mismatch for 'PropertyDefinition': 2 -> 3
-
-=== input
-class A< B > extends C< D > implements E, F { declare a?: B; static // c
- readonly b = c; override d( ): E; }
---- output
-class A<B> extends C<D> implements E, F {
-  declare a?: B;
-  static readonly // c
-  b = c;
-  override d(): E;
-}
---- changes
-Count mismatch for 'OBJECT_LIKE_KEYS(readonly)': 0 -> 1
-Count mismatch for 'PropertyDefinition': 2 -> 3
-
-=== input
-class A< B > extends C< D > implements E, F { declare a?: B; static 
-// c
- readonly b = c; override d( ): E; }
---- output
-class A<B> extends C<D> implements E, F {
-  declare a?: B;
-  static readonly
-  // c
-  b = c;
-  override d(): E;
-}
---- changes
-Count mismatch for 'OBJECT_LIKE_KEYS(readonly)': 0 -> 1
-Count mismatch for 'PropertyDefinition': 2 -> 3
-
-=== input
-class A< B > extends C< D > implements E, F { declare a?: B; static 
-// prettier-ignore
- readonly b = c; override d( ): E; }
---- output
-class A<B> extends C<D> implements E, F {
-  declare a?: B;
-  static readonly
-  // prettier-ignore
-  b = c;
-  override d(): E;
-}
---- changes
-Count mismatch for 'OBJECT_LIKE_KEYS(readonly)': 0 -> 1
-Count mismatch for 'PropertyDefinition': 2 -> 3
 
 === input
 class A< B > extends C< D > implements E, F { declare a?: B; static readonly b = c /* @__PURE__ */ ; override d( ): E; }
