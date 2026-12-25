@@ -13,7 +13,7 @@ use oxc_cfg::{
     BasicBlockId, BlockNodeId, ControlFlowGraph, EdgeType, ErrorEdgeKind, Graph,
     graph::{
         Direction,
-        visit::{Control, DfsEvent, EdgeRef, depth_first_search},
+        visit::{Control, DfsEvent, EdgeRef, set_depth_first_search},
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -375,7 +375,7 @@ impl Rule for NoUselessAssignment {
         let mut cached_loop_liveness: Vec<Option<BitSet<'_>>> =
             std::iter::repeat_with(|| None).take(graph.node_count()).collect();
 
-        depth_first_search(
+        set_depth_first_search::<_, _, _, Control<()>, _>(
             graph,
             Some(ctx.nodes().cfg_id(ctx.nodes().get_node(NodeId::ROOT).id())),
             |e| match e {
@@ -851,7 +851,12 @@ impl NoUselessAssignment {
                 == Self::get_parent_variable_scope(ctx, scope_id_b)
     }
 
-    fn analyze_loop_recursive(
+    /// Traverse the blocks reachable from `node` (stopping at `loop_header_id`), collecting
+    /// the symbols that are live at the loop header.
+    ///
+    /// This is iterative to keep the stack usage constant: this traversal covers every
+    /// block reachable from the loop header, which grows with the size of the function.
+    fn analyze_loop(
         graph: &Graph,
         node: BlockNodeId,
         loop_header_id: BlockNodeId,
@@ -860,6 +865,66 @@ impl NoUselessAssignment {
         killed_on_path: &mut BitSet,
         visited: &mut BitSet,
     ) {
+        struct Frame {
+            /// `Normal`/`Jump`/`NewFunction`/`Backedge`/`Error` edge targets, excluding the
+            /// loop header, in edge iteration order.
+            targets: SmallVec<[BlockNodeId; 4]>,
+            /// Next index of `targets` to visit.
+            next_target: usize,
+            /// Bits killed by this block, undone when the block is left.
+            newly_killed: SmallVec<[usize; 8]>,
+        }
+
+        // Processes the block's operations and collects the targets to visit from it.
+        fn enter_block(
+            graph: &Graph,
+            loop_header_id: BlockNodeId,
+            target: BlockNodeId,
+            block_id: BasicBlockId,
+            cfg_ops: &CfgOps,
+            result_gen: &mut BitSet,
+            killed_on_path: &mut BitSet,
+        ) -> Frame {
+            let mut frame =
+                Frame { targets: SmallVec::new(), next_target: 0, newly_killed: SmallVec::new() };
+
+            for op in &cfg_ops[block_id] {
+                let compact_idx = op.compact_idx as usize;
+
+                if result_gen.has_bit(compact_idx) || killed_on_path.has_bit(compact_idx) {
+                    continue;
+                }
+
+                match op.op {
+                    Operation::Read => {
+                        result_gen.set_bit(compact_idx);
+                    }
+                    Operation::Write => {
+                        killed_on_path.set_bit(compact_idx);
+                        frame.newly_killed.push(compact_idx);
+                    }
+                }
+            }
+
+            for edge in graph.edges_directed(target, Direction::Outgoing) {
+                match edge.weight() {
+                    EdgeType::Normal
+                    | EdgeType::Jump
+                    | EdgeType::NewFunction
+                    | EdgeType::Backedge
+                    | EdgeType::Error(_) => {
+                        let edge_target = edge.target();
+                        if edge_target != loop_header_id {
+                            frame.targets.push(edge_target);
+                        }
+                    }
+                    EdgeType::Finalize | EdgeType::Join | EdgeType::Unreachable => {}
+                }
+            }
+
+            frame
+        }
+
         let block_id = *graph.node_weight(node).expect("expected a valid node id in graph");
 
         if visited.has_bit(block_id.index()) {
@@ -867,56 +932,53 @@ impl NoUselessAssignment {
         }
         visited.set_bit(block_id.index());
 
-        // Track bits we set in THIS block so we can undo them later
-        let mut newly_killed: SmallVec<[usize; 8]> = SmallVec::new();
+        let mut stack: SmallVec<[Frame; 8]> = SmallVec::new();
+        stack.push(enter_block(
+            graph,
+            loop_header_id,
+            node,
+            block_id,
+            cfg_ops,
+            result_gen,
+            killed_on_path,
+        ));
 
-        for op in &cfg_ops[block_id] {
-            let compact_idx = op.compact_idx as usize;
+        while let Some(frame) = stack.last_mut() {
+            // Advance to the next not-yet-visited target.
+            let mut next: Option<(BlockNodeId, BasicBlockId)> = None;
+            while frame.next_target < frame.targets.len() {
+                let target = frame.targets[frame.next_target];
+                frame.next_target += 1;
 
-            if result_gen.has_bit(compact_idx) || killed_on_path.has_bit(compact_idx) {
-                continue;
+                let target_block_id =
+                    *graph.node_weight(target).expect("expected a valid node id in graph");
+                if visited.has_bit(target_block_id.index()) {
+                    continue;
+                }
+                visited.set_bit(target_block_id.index());
+                next = Some((target, target_block_id));
+                break;
             }
 
-            match op.op {
-                Operation::Read => {
-                    result_gen.set_bit(compact_idx);
-                }
-                Operation::Write => {
-                    killed_on_path.set_bit(compact_idx);
-                    newly_killed.push(compact_idx);
+            if let Some((target, target_block_id)) = next {
+                // `frame` is not used past this point, so the stack is free to grow.
+                let child = enter_block(
+                    graph,
+                    loop_header_id,
+                    target,
+                    target_block_id,
+                    cfg_ops,
+                    result_gen,
+                    killed_on_path,
+                );
+                stack.push(child);
+            } else {
+                // BACKTRACK: Remove only the bits that this specific block call added
+                let frame = stack.pop().expect("stack is not empty");
+                for sym_idx in frame.newly_killed {
+                    killed_on_path.unset_bit(sym_idx);
                 }
             }
-        }
-
-        for edge in graph.edges_directed(node, Direction::Outgoing) {
-            match edge.weight() {
-                EdgeType::Normal
-                | EdgeType::Jump
-                | EdgeType::NewFunction
-                | EdgeType::Backedge
-                | EdgeType::Error(_) => {
-                    let target = edge.target();
-                    if target == loop_header_id {
-                        continue;
-                    }
-
-                    Self::analyze_loop_recursive(
-                        graph,
-                        target,
-                        loop_header_id,
-                        cfg_ops,
-                        result_gen,
-                        killed_on_path,
-                        visited,
-                    );
-                }
-                EdgeType::Finalize | EdgeType::Join | EdgeType::Unreachable => {}
-            }
-        }
-
-        // BACKTRACK: Remove only the bits that this specific block call added
-        for sym_idx in newly_killed {
-            killed_on_path.unset_bit(sym_idx);
         }
     }
 
@@ -940,7 +1002,7 @@ impl NoUselessAssignment {
         scratch_loop_visited.clear();
         scratch_loop_killed.clear();
 
-        Self::analyze_loop_recursive(
+        Self::analyze_loop(
             graph,
             loop_header,
             loop_header,
@@ -1981,4 +2043,39 @@ function useResource(unsafe: (resource: { readonly release: () => void }) => voi
 
     Tester::new(NoUselessAssignment::NAME, NoUselessAssignment::PLUGIN, pass, fail)
         .test_and_snapshot();
+}
+
+/// The rule's control flow graph traversals used to recurse once per basic block,
+/// overflowing the thread's stack on functions with many sequential control flow
+/// blocks (<https://github.com/oxc-project/oxc/issues/31130>). The traversals are
+/// iterative now, so linting this input must complete even on a small thread stack.
+#[test]
+fn test_many_sequential_control_flow_blocks_no_stack_overflow() {
+    use crate::tester::Tester;
+
+    const BLOCK_COUNT: usize = 4_000;
+
+    let source = std::iter::once(
+        "function f(a) {\n  let x = 0;\n  while (a()) { x = x + 1; }\n".to_string(),
+    )
+    .chain((0..BLOCK_COUNT).map(|i| format!("  if (a({i})) {{ a(x); }}\n")))
+    .chain(std::iter::once("  return x;\n}\nf(Math.random);\n".to_string()))
+    .collect::<String>();
+
+    // The default test thread stack is large enough to hide the bug, so lint on a
+    // thread with a deliberately small stack.
+    let handle = std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(move || {
+            Tester::new(
+                NoUselessAssignment::NAME,
+                NoUselessAssignment::PLUGIN,
+                vec![source],
+                vec![],
+            )
+            .test();
+        })
+        .expect("failed to spawn thread");
+
+    handle.join().expect("linting must not overflow the stack");
 }
