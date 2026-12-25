@@ -183,12 +183,18 @@ impl<'a> Bitmap<'a> {
     /// Clear the len < 64 bits from i on without a branch. Bit i's block needs one after it.
     #[cpu_multiversion]
     #[inline(always)]
-    pub(super) fn clear_len(self, i: usize, len: usize, _cpu: impl Cpu) {
+    pub(super) fn clear_len(self, i: usize, len: usize, cpu: impl Cpu) {
         debug_assert!(len < 64);
+        self.clear_mask(i, (1u64 << (len & 63)) - 1, cpu);
+    }
+
+    /// Clear the bits of mask, whose bit 0 is bit i. Bit i's block needs one after it.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn clear_mask(self, i: usize, mask: u64, _cpu: impl Cpu) {
         let blocks = &self.0[i >> 6..][..2];
-        let bits = (1u64 << (len & 63)) - 1;
-        blocks[0].set(blocks[0].get() & !(bits << (i & 63)));
-        blocks[1].set(blocks[1].get() & !((bits >> 1) >> (63 - (i & 63))));
+        blocks[0].set(blocks[0].get() & !(mask << (i & 63)));
+        blocks[1].set(blocks[1].get() & !((mask >> 1) >> (63 - (i & 63))));
     }
 
     /// Which of the 64 blocks from first on have a set bit: bit i for block first + i.

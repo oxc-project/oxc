@@ -36,7 +36,7 @@ use hyphens::jsx_glue_hyphens;
 use names::{
     jsx_name_end, jsx_name_repeats, jsx_skip_trivia, jsx_skip_trivia_fast, jsx_tag_names_equal,
 };
-use stops::{BRACED, Stops, TAG, TEXT, tag_stop_at};
+use stops::{BRACED, Stops, TAG, TEXT};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum JsxMode {
@@ -259,16 +259,62 @@ impl JsxCarve<'_> {
         let Lex { src, kinds, .. } = self.lex;
         let Bitmaps { token_start, op_char, .. } = self.bitmaps;
         while self.mode == JsxMode::Tag {
-            let s = tag_stop_at(src, kinds, stops.next::<TAG>(i, cpu), cpu);
-            if s >= src.len() {
+            if i >= src.len() {
                 return None;
             }
-            self.names(i, s, cpu);
-            let c = src[s];
-            i = match c {
-                b'"' | b'\'' => {
-                    lex_jsx_attribute_string(src, token_start, kinds, s, c, self.lanes, cpu)
+            // The stops in the 64 bytes from i on, bit 0 for i. Most tags end in there.
+            let (mut tag, braced) = stops.tag_window(i, cpu);
+            // The bytes of it which are in names.
+            let mut names = !0;
+            // Skip whole attributes up to a stop that takes more.
+            let (stop, s) = loop {
+                if tag == 0 {
+                    break (0, i + 64);
                 }
+                let at = tag.trailing_zeros() as usize;
+                let s = i + at;
+                let c = src[s];
+                // The = before the value isn't in a name either, but looks like a hyphen.
+                let from = !0 << at;
+                let value = from | (from >> u32::from(src[s - 1] == b'='));
+                let end = match c {
+                    b'"' | b'\'' => {
+                        lex_jsx_attribute_string(src, token_start, kinds, s, c, self.lanes, cpu)
+                    }
+                    b'{' => {
+                        let inner = braced & (!1 << at);
+                        let next = i + inner.trailing_zeros() as usize;
+                        if inner == 0 || src[next] != b'}' || self.html_close {
+                            names &= !value;
+                            break (c, s);
+                        }
+                        // Without a literal or a brace inside, an expression container needs no frame.
+                        next + 1
+                    }
+                    b'`' | b'}' => {
+                        // Only in a malformed tag.
+                        if c == b'`' {
+                            kinds.set(s, TokenKind::Invalid);
+                        }
+                        tag &= tag - 1;
+                        continue;
+                    }
+                    _ => {
+                        names &= !value;
+                        break (c, s);
+                    }
+                };
+                if end - i >= 64 {
+                    names &= !value;
+                    break (0, end);
+                }
+                let after = !0 << (end - i);
+                names &= !value | after;
+                tag &= after;
+            };
+            self.names(i, names, cpu);
+            i = match stop {
+                0 => s,
                 b'{' => {
                     self.open(JsxFrameKind::Container, s, 0);
                     s + 1
@@ -286,30 +332,22 @@ impl JsxCarve<'_> {
                     self.text_start = s + 1;
                     s + 1
                 }
-                b'<' => self.tag_less_than(s, cpu),
-                _ => s + 1,
+                _ => self.tag_less_than(s, cpu),
             };
         }
         Some(i)
     }
 
-    /// The names between a and b: keywords stay identifiers, and a hyphen is part of its name.
+    /// The names in the mask's bytes from i on: keywords stay identifiers, and hyphens are glued.
     #[cpu_multiversion]
     #[inline(always)]
-    fn names(&mut self, a: usize, b: usize, cpu: impl Cpu) {
-        let Lex { src, bitmaps, .. } = self.lex;
+    fn names(&mut self, i: usize, mask: u64, cpu: impl Cpu) {
         let Bitmaps { keyword_initial, op_char, .. } = self.bitmaps;
-        let len = b - a;
-        if len >= 64 {
-            keyword_initial.clear_range(a, b - 1, cpu);
-            jsx_glue_hyphens(src, bitmaps, a, b, cpu);
-            return;
-        }
-        keyword_initial.clear_len(a, len, cpu);
-        // Hyphens are operator characters. So is the = that nearly always ends the last name.
-        let equals = (u64::from(src[b - 1] == b'=') << len) >> 1;
-        if op_char.get64(a, cpu) & ((1u64 << len) - 1) & !equals != 0 {
-            jsx_glue_hyphens(src, bitmaps, a, b, cpu);
+        keyword_initial.clear_mask(i, mask, cpu);
+        // Hyphens are operator characters.
+        let hyphens = op_char.get64(i, cpu) & mask;
+        if hyphens != 0 {
+            jsx_glue_hyphens(self.lex.src, self.lex.bitmaps, i, hyphens, cpu);
         }
     }
 
@@ -370,11 +408,18 @@ impl JsxCarve<'_> {
             let start = self.text_start;
             if run_end > start {
                 // One text token for the run, its start byte cleared of everything coalesce reads.
-                token_start.set(start, cpu);
                 op_char.clear(start, cpu);
                 digit_dot.clear(start, cpu);
                 keyword_initial.clear(start, cpu);
-                mark_token(token_start, kinds, start, run_end, TokenKind::JsxText, cpu);
+                let len = run_end - start;
+                if len < 64 {
+                    kinds.set(start, TokenKind::JsxText);
+                    token_start.clear_len(start, len, cpu);
+                    token_start.set(start, cpu);
+                } else {
+                    token_start.set(start, cpu);
+                    mark_token(token_start, kinds, start, run_end, TokenKind::JsxText, cpu);
+                }
             }
             if s >= src.len() {
                 return None;
@@ -431,14 +476,26 @@ impl JsxCarve<'_> {
     #[inline(always)]
     fn close_tag(&mut self, stops: &mut Stops, s: usize, slash: usize, cpu: impl Cpu) -> usize {
         let Lex { src, kinds, .. } = self.lex;
-        let Bitmaps { token_start, word, op_char, .. } = self.bitmaps;
+        let Bitmaps { token_start, word, keyword_initial, op_char, .. } = self.bitmaps;
         // Carve the comments between the < and the /, since the carve resumes past the >.
         self.lex_comments(s + 1, slash, cpu);
-        let mut gt = stops.next::<TAG>(slash + 1, cpu);
-        if gt >= src.len() || src[gt] != b'>' {
-            gt = closing_tag_end(self.lex, slash + 1, self.lanes, cpu);
+        let mut name = slash + 1;
+        // Most closing tags are one word, or nothing.
+        let len = word.get64(name, cpu).trailing_ones() as usize;
+        let mut gt = name + len;
+        if len < 64 && src[gt] == b'>' {
+            keyword_initial.clear_len(name, len, cpu);
+        } else {
+            gt = stops.next::<TAG>(name, cpu);
+            if gt >= src.len() || src[gt] != b'>' {
+                gt = closing_tag_end(self.lex, name, self.lanes, cpu);
+            }
+            while gt - name >= 64 {
+                self.names(name, !0, cpu);
+                name += 64;
+            }
+            self.names(name, !(!0 << (gt - name)), cpu);
         }
-        self.names(slash + 1, gt, cpu);
         jsx_punct(kinds, op_char, s, TokenKind::JsxLt, cpu);
         if gt < src.len() {
             jsx_punct(kinds, op_char, gt, TokenKind::JsxTagEnd, cpu);
