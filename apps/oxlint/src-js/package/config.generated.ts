@@ -2972,7 +2972,7 @@ export interface EmptyTagsConfig {
 export interface NoBadBlocksConfig {
   /**
    * Tags which exempt a block from this rule. By default TypeScript directives,
-   * license tags, and bundler/Vite annotations are ignored.
+   * license tags, bundler/Vite annotations, and Solid compiler markers are ignored.
    */
   ignore?: string[];
   /**
