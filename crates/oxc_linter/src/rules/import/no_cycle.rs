@@ -314,6 +314,21 @@ impl NoCycle {
                         })
                         .map(|entry| entry.is_type),
                 )
+                .chain(
+                    parent
+                        .star_export_entries
+                        .iter()
+                        .filter(|entry| {
+                            entry
+                                .module_request
+                                .as_ref()
+                                .is_some_and(|module_request| module_request.name() == key)
+                        })
+                        // `export type * from "mod"` lands in `star_export_entries`, not
+                        // `indirect_export_entries`, and has no runtime effect like every
+                        // other type-only entry.
+                        .map(|entry| entry.is_type),
+                )
                 .peekable();
 
             if types.peek().is_some() && types.all(|is_type| is_type) {
@@ -411,6 +426,8 @@ fn test() {
         // (r#"import { bar } from "./flow-types-only-importing-multiple-types""#, None),
         // (r#"import { bar } from "./flow-typeof""#, None),
         (r#"import { foo } from "./typescript/ts-types-re-exporting-type";"#, None),
+        // `export type * from` is a type-only star re-export: no runtime edge with `ignoreTypes`.
+        (r#"import { foo } from "./typescript/ts-types-star-re-exporting-type";"#, None),
         (r"export function Foo() {}; export * as ns from './depth-zero'", None),
     ];
 
@@ -530,6 +547,10 @@ fn test() {
         ),
         (
             r#"import { foo } from "./typescript/ts-types-re-exporting-type";"#,
+            Some(json!([{"ignoreTypes":false}])),
+        ),
+        (
+            r#"import { foo } from "./typescript/ts-types-star-re-exporting-type";"#,
             Some(json!([{"ignoreTypes":false}])),
         ),
         (r"export function Foo() {}; export * from './depth-zero'", None),
