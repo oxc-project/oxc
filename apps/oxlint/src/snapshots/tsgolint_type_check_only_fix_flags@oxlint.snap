@@ -6,7 +6,7 @@ arguments: --type-check-only --fix-suggestions
 working directory: fixtures/cli/tsgolint_type_error
 ----------
 The `--type-check-only` option cannot be used with fix flags.
-Remove `--fix`, `--fix-suggestions`, and `--fix-dangerously`.
+Remove `--fix`, `--fix-suggestions`, `--fix-dangerously`, and `--fix-unused-disable-directives`.
 ----------
 CLI result: InvalidOptionTypeCheckOnlyWithFix
 ----------
@@ -16,7 +16,17 @@ arguments: --type-check-only --fix-dangerously
 working directory: fixtures/cli/tsgolint_type_error
 ----------
 The `--type-check-only` option cannot be used with fix flags.
-Remove `--fix`, `--fix-suggestions`, and `--fix-dangerously`.
+Remove `--fix`, `--fix-suggestions`, `--fix-dangerously`, and `--fix-unused-disable-directives`.
+----------
+CLI result: InvalidOptionTypeCheckOnlyWithFix
+----------
+
+########## 
+arguments: --type-check-only --fix-unused-disable-directives
+working directory: fixtures/cli/tsgolint_type_error
+----------
+The `--type-check-only` option cannot be used with fix flags.
+Remove `--fix`, `--fix-suggestions`, `--fix-dangerously`, and `--fix-unused-disable-directives`.
 ----------
 CLI result: InvalidOptionTypeCheckOnlyWithFix
 ----------
