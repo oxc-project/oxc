@@ -290,9 +290,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
                 self.this_var_stack.push(None);
                 self.super_methods_stack.push(FxIndexMap::default());
             }
+            // `super` outside of a method is a syntax error, and there is no method to add
+            // the `_superprop_*` functions to
             self.super_needs_transform_stack.push(
-                self.will_transform_async_function(arrow.r#async, false)
-                    || *self.super_needs_transform_stack.last(),
+                !self.super_methods_stack.is_exhausted()
+                    && (self.will_transform_async_function(arrow.r#async, false)
+                        || *self.super_needs_transform_stack.last()),
             );
         }
     }
