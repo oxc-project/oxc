@@ -143,29 +143,19 @@ impl Rule for NoDupeElseIf {
             .map(|expr| split_by_or(expr).into_iter().map(split_by_and).collect())
             .collect();
 
-        let mut current_node = node;
-        loop {
-            let parent_node = ctx.nodes().parent_node(current_node.id());
-            let AstKind::IfStatement(stmt) = parent_node.kind() else {
-                break;
-            };
-
-            if stmt.alternate.as_ref().is_none_or(|stmt| stmt.span() != current_node.kind().span())
-            {
+        let mut current_if_stmt = if_stmt;
+        while let AstKind::IfStatement(stmt) = ctx.nodes().parent_kind(current_if_stmt.node_id()) {
+            if !matches!(
+                &stmt.alternate,
+                Some(Statement::IfStatement(alternate)) if alternate.span == current_if_stmt.span
+            ) {
                 break;
             }
 
-            current_node = parent_node;
-
-            let current_or_operands: Alternatives<'_, '_> =
-                split_by_or(&stmt.test).into_iter().map(split_by_and).collect();
+            current_if_stmt = stmt;
 
             for or_operands in &mut list_to_check {
-                or_operands.retain(|or_operand| {
-                    !current_or_operands
-                        .iter()
-                        .any(|current_or_operand| is_subset(current_or_operand, or_operand))
-                });
+                or_operands.retain(|or_operand| !is_covered_by(or_operand, &stmt.test));
             }
 
             if list_to_check.iter().any(SmallVec::is_empty) {
@@ -213,8 +203,26 @@ fn split_by_logical_operator<'a, 'b>(
     result
 }
 
-fn is_subset<'a, 'b>(a: &'a [&'a Expression<'b>], b: &'a [&'a Expression<'b>]) -> bool {
-    a.iter().all(|expr_a| b.iter().any(|expr_b| is_equal(expr_a, expr_b)))
+/// Checks if one of the `||` operands of `test` is true whenever all of `and_operands` are true.
+fn is_covered_by(and_operands: &[&Expression<'_>], test: &Expression<'_>) -> bool {
+    match test {
+        Expression::LogicalExpression(expr) if expr.operator == LogicalOperator::Or => {
+            is_covered_by(and_operands, &expr.left) || is_covered_by(and_operands, &expr.right)
+        }
+        Expression::ParenthesizedExpression(expr) => is_covered_by(and_operands, &expr.expression),
+        _ => is_subset(test, and_operands),
+    }
+}
+
+/// Checks if all `&&` operands of `expr` are in `and_operands`.
+fn is_subset(expr: &Expression<'_>, and_operands: &[&Expression<'_>]) -> bool {
+    match expr {
+        Expression::LogicalExpression(expr) if expr.operator == LogicalOperator::And => {
+            is_subset(&expr.left, and_operands) && is_subset(&expr.right, and_operands)
+        }
+        Expression::ParenthesizedExpression(expr) => is_subset(&expr.expression, and_operands),
+        _ => and_operands.iter().any(|operand| is_equal(expr, operand)),
+    }
 }
 
 fn is_equal<'a, 'b>(a: &'a Expression<'b>, b: &'a Expression<'b>) -> bool {
