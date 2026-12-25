@@ -1,0 +1,255 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@outside}, \@outside, or `@outside`?
+   ╭─[escape_inline_tags.tsx:2:14]
+ 1 │ /**
+ 2 │  * @file Use @outside before `npm init @eslint/config`.
+   ·              ────────
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@outside}, \@outside, or `@outside`?
+   ╭─[escape_inline_tags.tsx:2:45]
+ 1 │ /**
+ 2 │  * @file Run `npm init @eslint/config` with @outside.
+   ·                                             ────────
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@eslint}, \@eslint, or `@eslint`?
+   ╭─[escape_inline_tags.tsx:2:24]
+ 1 │ /**
+ 2 │  * @file Run `npm init @eslint/config without a closing backtick.
+   ·                        ───────
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@eslint}, \@eslint, or `@eslint`?
+   ╭─[escape_inline_tags.tsx:2:29]
+ 1 │ /**
+ 2 │  * @file Literal \`npm init @eslint/config` text.
+   ·                             ───────
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@sth}, \@sth, or `@sth`?
+   ╭─[escape_inline_tags.tsx:2:21]
+ 1 │ /**
+ 2 │  * Some description @sth
+   ·                     ────
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@sth}, \@sth, or `@sth`?
+   ╭─[escape_inline_tags.tsx:2:17]
+ 1 │ /**
+ 2 │  * @param aName @sth
+   ·                 ────
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@tag}, \@tag, or `@tag`?
+   ╭─[escape_inline_tags.tsx:1:22]
+ 1 │ const v = 1; /** Use @tag, then @tagPrefix. */
+   ·                      ────
+   ╰────
+  help: Escape the inline reference to @tag.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@tagPrefix}, \@tagPrefix, or `@tagPrefix`?
+   ╭─[escape_inline_tags.tsx:1:33]
+ 1 │ const v = 1; /** Use @tag, then @tagPrefix. */
+   ·                                 ──────────
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@tag}, \@tag, or `@tag`?
+   ╭─[escape_inline_tags.tsx:2:8]
+ 1 │ /**
+ 2 │  * Use @tag.
+   ·        ────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @tag.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yearly}, \@yearly, or `@yearly`?
+   ╭─[escape_inline_tags.tsx:3:25]
+ 2 │  *
+ 3 │  * Whether to include a @yearly, @monthly etc text labels in the generated expression.
+   ·                         ───────
+ 4 │  */
+   ╰────
+  help: Escape the inline reference to @yearly.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@monthly}, \@monthly, or `@monthly`?
+   ╭─[escape_inline_tags.tsx:3:34]
+ 2 │  *
+ 3 │  * Whether to include a @yearly, @monthly etc text labels in the generated expression.
+   ·                                  ────────
+ 4 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yearly}, \@yearly, or `@yearly`?
+   ╭─[escape_inline_tags.tsx:3:25]
+ 2 │  * Some text
+ 3 │  * Whether to include a @yearly, @monthly etc text labels in the generated expression.
+   ·                         ───────
+ 4 │  */
+   ╰────
+  help: Escape the inline reference to @yearly.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@monthly}, \@monthly, or `@monthly`?
+   ╭─[escape_inline_tags.tsx:3:34]
+ 2 │  * Some text
+ 3 │  * Whether to include a @yearly, @monthly etc text labels in the generated expression.
+   ·                                  ────────
+ 4 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yearly}, \@yearly, or `@yearly`?
+   ╭─[escape_inline_tags.tsx:2:25]
+ 1 │ /**
+ 2 │  * Whether to include a @yearly, @yearly etc text labels in the generated expression.
+   ·                         ───────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @yearly.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yearly}, \@yearly, or `@yearly`?
+   ╭─[escape_inline_tags.tsx:2:34]
+ 1 │ /**
+ 2 │  * Whether to include a @yearly, @yearly etc text labels in the generated expression.
+   ·                                  ───────
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yearly}, \@yearly, or `@yearly`?
+   ╭─[escape_inline_tags.tsx:2:25]
+ 1 │ /**
+ 2 │  * Whether to include a @yearly,
+   ·                         ───────
+ 3 │  * or @yearly etc text labels in the generated expression.
+   ╰────
+  help: Escape the inline reference to @yearly.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yearly}, \@yearly, or `@yearly`?
+   ╭─[escape_inline_tags.tsx:3:7]
+ 2 │  * Whether to include a @yearly,
+ 3 │  * or @yearly etc text labels in the generated expression.
+   ·       ───────
+ 4 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yearly}, \@yearly, or `@yearly`?
+   ╭─[escape_inline_tags.tsx:2:25]
+ 1 │ /**
+ 2 │  * Whether to include a @yearly, @monthly etc text labels in the generated expression.
+   ·                         ───────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @yearly.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@sth}, \@sth, or `@sth`?
+   ╭─[escape_inline_tags.tsx:2:21]
+ 1 │ /**
+ 2 │  * Some description @sth
+   ·                     ────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @sth.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yearly}, \@yearly, or `@yearly`?
+   ╭─[escape_inline_tags.tsx:2:51]
+ 1 │ /**
+ 2 │  * @param includeNonStandard Whether to include a @yearly, @monthly etc text labels in the generated expression.
+   ·                                                   ───────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @yearly.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@monthly}, \@monthly, or `@monthly`?
+   ╭─[escape_inline_tags.tsx:2:60]
+ 1 │ /**
+ 2 │  * @param includeNonStandard Whether to include a @yearly, @monthly etc text labels in the generated expression.
+   ·                                                            ────────
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@scope}, \@scope, or `@scope`?
+   ╭─[escape_inline_tags.tsx:2:21]
+ 1 │ /**
+ 2 │  * Some description @scope and {@link @scope/pkg#Member}
+   ·                     ──────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @scope.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@scope}, \@scope, or `@scope`?
+   ╭─[escape_inline_tags.tsx:2:31]
+ 1 │ /**
+ 2 │  * Some description {@example @scope/pkg}
+   ·                               ──────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @scope.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@scope}, \@scope, or `@scope`?
+   ╭─[escape_inline_tags.tsx:2:28]
+ 1 │ /**
+ 2 │  * Some description {@link @scope/pkg#Member
+   ·                            ──────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @scope.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@scope}, \@scope, or `@scope`?
+   ╭─[escape_inline_tags.tsx:2:24]
+ 1 │ /**
+ 2 │  * Some description {@ @scope/pkg}
+   ·                        ──────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @scope.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yearly}, \@yearly, or `@yearly`?
+   ╭─[escape_inline_tags.tsx:2:51]
+ 1 │ /**
+ 2 │  * @param includeNonStandard Whether to include a @yearly, @monthly etc text labels in the generated expression.
+   ·                                                   ───────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @yearly.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@sth}, \@sth, or `@sth`?
+   ╭─[escape_inline_tags.tsx:2:17]
+ 1 │ /**
+ 2 │  * @param aName @sth
+   ·                 ────
+ 3 │  */
+   ╰────
+  help: Escape the inline reference to @sth.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@sth}, \@sth, or `@sth`?
+   ╭─[escape_inline_tags.tsx:2:17]
+ 1 │ /**
+ 2 │  * @param aName @sth
+   ·                 ────
+ 3 │  *   and @another
+   ╰────
+  help: Escape the inline reference to @sth.
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@another}, \@another, or `@another`?
+   ╭─[escape_inline_tags.tsx:3:10]
+ 2 │  * @param aName @sth
+ 3 │  *   and @another
+   ·          ────────
+ 4 │  * @param anotherName @yetAnother
+   ╰────
+
+  ⚠ jsdoc(escape-inline-tags): Unexpected inline JSDoc tag. Did you mean to use {@yetAnother}, \@yetAnother, or `@yetAnother`?
+   ╭─[escape_inline_tags.tsx:4:23]
+ 3 │  *   and @another
+ 4 │  * @param anotherName @yetAnother
+   ·                       ───────────
+ 5 │  */
+   ╰────
