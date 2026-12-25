@@ -35,11 +35,18 @@ pub fn parse_jest_fn_call<'a>(
 
     let resolved = resolve_to_jest_fn(call_expr, original)?;
     let name = resolved.original.unwrap_or(resolved.local);
+    let kind = JestFnKind::from(name);
+
+    // Ensure that we're at the "top" of the function call chain otherwise when
+    // parsing e.g. x().y.z(), we'll incorrectly find & parse "x()" even though
+    // the full chain is not a valid jest function call chain
+    if !matches!(kind, JestFnKind::Expect | JestFnKind::ExpectTypeOf) && is_inner_call(node, ctx) {
+        return None;
+    }
 
     // Avoid building a node chain for unknown bare calls in non-test files.
-    // The slow path would return:
-    //   `setTimeout(...)` -> `Some(GeneralJest { kind: Unknown, members: [] })`
-    //   `setTimeout(...).foo` -> `None`
+    // The slow path would return `Some(GeneralJest { kind: Unknown, members: [] })`
+    // for `setTimeout(...)`.
     //
     // Test files still need the slow path because unknown roots are rejected by
     // `is_valid_jest_call` / `is_valid_vitest_call`. For example, `setTimeout`
@@ -50,17 +57,9 @@ pub fn parse_jest_fn_call<'a>(
         && !ctx.frameworks().is_vitest()
         && matches!(callee, Expression::Identifier(_))
         && name != "each"
-        && JestFnKind::from(name) == JestFnKind::Unknown
+        && kind == JestFnKind::Unknown
         && !super::JEST_METHOD_NAMES.contains(&name)
     {
-        if matches!(
-            ctx.nodes().parent_kind(node.id()),
-            AstKind::CallExpression(_)
-                | AstKind::StaticMemberExpression(_)
-                | AstKind::ComputedMemberExpression(_)
-        ) {
-            return None;
-        }
         return Some(ParsedJestFnCall::GeneralJest(ParsedGeneralJestFnCall {
             kind: JestFnKind::Unknown,
             members: Vec::new(),
@@ -97,8 +96,6 @@ pub fn parse_jest_fn_call<'a>(
             return None;
         }
 
-        let kind = JestFnKind::from(name);
-
         // Reuse the chain allocation for the remaining members.
         let head = chain.remove(0);
         let members = chain;
@@ -114,18 +111,6 @@ pub fn parse_jest_fn_call<'a>(
                 ctx,
             };
             return parse_jest_expect_fn_call(options, matches!(kind, JestFnKind::ExpectTypeOf));
-        }
-
-        // Ensure that we're at the "top" of the function call chain otherwise when
-        // parsing e.g. x().y.z(), we'll incorrectly find & parse "x()" even though
-        // the full chain is not a valid jest function call chain
-        if matches!(
-            ctx.nodes().parent_kind(node.id()),
-            AstKind::CallExpression(_)
-                | AstKind::StaticMemberExpression(_)
-                | AstKind::ComputedMemberExpression(_)
-        ) {
-            return None;
         }
 
         if matches!(kind, JestFnKind::General(JestGeneralFnKind::Jest | JestGeneralFnKind::Vitest))
@@ -410,6 +395,18 @@ fn has_outer_assertion_call<'a, 'b>(mut node: &'b AstNode<'a>, ctx: &'b LintCont
         }
         node = parent;
     }
+}
+
+/// Whether the parent of a call is another call or a member access, e.g. `x()` in `x().y.z()`.
+///
+/// Only `expect` and `expectTypeOf` calls are parsed at such a position.
+pub fn is_inner_call(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
+    matches!(
+        ctx.nodes().parent_kind(node.id()),
+        AstKind::CallExpression(_)
+            | AstKind::StaticMemberExpression(_)
+            | AstKind::ComputedMemberExpression(_)
+    )
 }
 
 fn is_top_most_call_expr<'a, 'b>(node: &'b AstNode<'a>, ctx: &'b LintContext<'a>) -> bool {

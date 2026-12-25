@@ -7,9 +7,7 @@ use oxc_span::Span;
 
 use crate::{
     context::LintContext,
-    utils::{
-        JestFnKind, JestGeneralFnKind, ParsedJestFnCallNew, PossibleJestNode, parse_jest_fn_call,
-    },
+    utils::{JestFnKind, JestGeneralFnKind, PossibleJestNode, parse_general_jest_fn_call},
 };
 
 fn reorder_hooks(hook: (&str, Span), previous_hook: (&str, Span)) -> OxcDiagnostic {
@@ -133,8 +131,7 @@ pub fn run_once(ctx: &LintContext) {
         };
 
         let possible_jest_node = &PossibleJestNode { node, original: None };
-        let Some(ParsedJestFnCallNew::GeneralJest(jest_fn_call)) =
-            parse_jest_fn_call(call_expr, possible_jest_node, ctx)
+        let Some(jest_fn_call) = parse_general_jest_fn_call(call_expr, possible_jest_node, ctx)
         else {
             previous_hook_orders.remove(&node.scope_id());
             continue;

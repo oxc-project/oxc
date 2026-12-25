@@ -11,8 +11,8 @@ use crate::{
     context::LintContext,
     rule::DefaultRuleConfig,
     utils::{
-        JestFnKind, JestGeneralFnKind, ParsedGeneralJestFnCall, ParsedJestFnCallNew,
-        PossibleJestNode, collect_possible_jest_call_node, parse_jest_fn_call,
+        JestFnKind, JestGeneralFnKind, ParsedGeneralJestFnCall, PossibleJestNode,
+        collect_possible_jest_call_node, parse_general_jest_fn_call,
     },
 };
 
@@ -130,8 +130,8 @@ impl RequireTopLevelDescribeConfig {
             return;
         };
 
-        let Some(ParsedJestFnCallNew::GeneralJest(ParsedGeneralJestFnCall { kind, .. })) =
-            parse_jest_fn_call(call_expr, possible_jest_node, ctx)
+        let Some(ParsedGeneralJestFnCall { kind, .. }) =
+            parse_general_jest_fn_call(call_expr, possible_jest_node, ctx)
         else {
             return;
         };
