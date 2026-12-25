@@ -31,46 +31,53 @@ source: crates/oxc_linter/src/tester.rs
   help: Replace `'@vue/shared'` with `'vue'`.
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
-   ╭─[prefer_import_from_vue.tsx:1:25]
- 1 │ import { unknown } from '@vue/reactivity'
-   ·                         ─────────────────
+   ╭─[prefer_import_from_vue.tsx:1:8]
+ 1 │ import '@vue/shared'
+   ·        ─────────────
    ╰────
-  help: Replace `'@vue/reactivity'` with `'vue'`.
+  help: Replace `'@vue/shared'` with `'vue'`.
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
-   ╭─[prefer_import_from_vue.tsx:1:25]
- 1 │ import { unknown } from '@vue/runtime-dom'
-   ·                         ──────────────────
+   ╭─[prefer_import_from_vue.tsx:1:21]
+ 1 │ import unknown from '@vue/reactivity'
+   ·                     ─────────────────
    ╰────
-  help: Replace `'@vue/runtime-dom'` with `'vue'`.
+
+  ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
+   ╭─[prefer_import_from_vue.tsx:1:21]
+ 1 │ import unknown from '@vue/runtime-dom'
+   ·                     ──────────────────
+   ╰────
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
    ╭─[prefer_import_from_vue.tsx:1:22]
  1 │ import * as Foo from '@vue/reactivity'
    ·                      ─────────────────
    ╰────
-  help: Replace `'@vue/reactivity'` with `'vue'`.
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
    ╭─[prefer_import_from_vue.tsx:1:22]
  1 │ import * as Foo from '@vue/runtime-dom'
    ·                      ──────────────────
    ╰────
-  help: Replace `'@vue/runtime-dom'` with `'vue'`.
+
+  ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
+   ╭─[prefer_import_from_vue.tsx:1:44]
+ 1 │ import { normalizeClass, escapeHtml } from '@vue/shared'
+   ·                                            ─────────────
+   ╰────
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
    ╭─[prefer_import_from_vue.tsx:1:15]
  1 │ export * from '@vue/reactivity'
    ·               ─────────────────
    ╰────
-  help: Replace `'@vue/reactivity'` with `'vue'`.
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
    ╭─[prefer_import_from_vue.tsx:1:15]
  1 │ export * from '@vue/runtime-dom'
    ·               ──────────────────
    ╰────
-  help: Replace `'@vue/runtime-dom'` with `'vue'`.
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
    ╭─[prefer_import_from_vue.tsx:1:26]
@@ -87,29 +94,28 @@ source: crates/oxc_linter/src/tester.rs
   help: Replace `'@vue/runtime-dom'` with `'vue'`.
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
-   ╭─[prefer_import_from_vue.tsx:1:25]
- 1 │ export { unknown } from '@vue/reactivity'
-   ·                         ─────────────────
+   ╭─[prefer_import_from_vue.tsx:2:32]
+ 1 │ import { escapeHtml, isArray } from '@vue/shared'
+ 2 │ import { normalizeClass } from '@vue/shared'
+   ·                                ─────────────
+ 3 │ import { ref } from '@vue/runtime-core'
    ╰────
-  help: Replace `'@vue/reactivity'` with `'vue'`.
+  help: Replace `'@vue/shared'` with `'vue'`.
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
-   ╭─[prefer_import_from_vue.tsx:1:25]
- 1 │ export { unknown } from '@vue/runtime-dom'
-   ·                         ──────────────────
+   ╭─[prefer_import_from_vue.tsx:3:21]
+ 2 │ import { normalizeClass } from '@vue/shared'
+ 3 │ import { ref } from '@vue/runtime-core'
+   ·                     ───────────────────
+ 4 │ 
    ╰────
-  help: Replace `'@vue/runtime-dom'` with `'vue'`.
+  help: Replace `'@vue/runtime-core'` with `'vue'`.
 
   ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
-   ╭─[prefer_import_from_vue.tsx:1:21]
- 1 │ import unknown from '@vue/reactivity'
-   ·                     ─────────────────
+   ╭─[prefer_import_from_vue.tsx:2:48]
+ 1 │ <script setup>
+ 2 │                 import { normalizeClass } from '@vue/shared'
+   ·                                                ─────────────
+ 3 │             </script>
    ╰────
-  help: Replace `'@vue/reactivity'` with `'vue'`.
-
-  ⚠ vue(prefer-import-from-vue): Use imports from `vue` instead of `@vue/*`.
-   ╭─[prefer_import_from_vue.tsx:1:21]
- 1 │ import unknown from '@vue/runtime-dom'
-   ·                     ──────────────────
-   ╰────
-  help: Replace `'@vue/runtime-dom'` with `'vue'`.
+  help: Replace `'@vue/shared'` with `'vue'`.
