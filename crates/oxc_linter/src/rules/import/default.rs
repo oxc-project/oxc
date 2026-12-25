@@ -63,6 +63,9 @@ impl Rule for Default {
             };
 
             let specifier = import_entry.module_request.name();
+            if specifier.contains('?') {
+                continue;
+            }
             let Some(remote_module_record) = module_record.get_loaded_module(specifier) else {
                 continue;
             };
@@ -101,6 +104,8 @@ fn test() {
         r#"import bar, { baz } from "./default-export""#,
         r#"import crypto from "crypto""#,
         r#"import common from "./common""#,
+        r#"import Worker from "./named-exports?worker""#,
+        r#"import url from "./named-exports.js?url""#,
         // No longer valid syntax
         // r#"export bar from "./bar""#,
         // r#"export bar, { foo } from "./bar""#,
