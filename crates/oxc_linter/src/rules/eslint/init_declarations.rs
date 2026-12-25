@@ -132,13 +132,8 @@ impl Rule for InitDeclarations {
             let InitDeclarations(mode, config) = &self;
             let parent = ctx.nodes().parent_node(node.id());
             // support for TypeScript's declare variables
-            if mode == &AlwaysNever::Always {
-                if decl.declare {
-                    return;
-                }
-                if has_ambient_typescript_ancestor(node.id(), ctx.nodes()) {
-                    return;
-                }
+            if mode == &AlwaysNever::Always && decl.declare {
+                return;
             }
             let declaration_is_const = decl.kind.is_const();
             for v in &decl.declarations {
@@ -160,7 +155,10 @@ impl Rule for InitDeclarations {
                 };
 
                 match mode {
-                    AlwaysNever::Always if !is_initialized => {
+                    AlwaysNever::Always
+                        if !is_initialized
+                            && !has_ambient_typescript_ancestor(node.id(), ctx.nodes()) =>
+                    {
                         ctx.diagnostic(init_declarations_diagnostic(
                             v.span,
                             mode,

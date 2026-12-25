@@ -106,6 +106,7 @@ impl Rule for MaxNestedCalls {
                 {
                     depth += 1;
                 }
+                kind if kind.is_statement() => break,
                 _ => {}
             }
             child_span = ancestor.span();

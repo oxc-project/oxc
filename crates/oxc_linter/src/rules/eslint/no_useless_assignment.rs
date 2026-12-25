@@ -3,7 +3,7 @@ use smallvec::SmallVec;
 
 use oxc_allocator::{Allocator, BitSet, CloneIn};
 use oxc_ast::{
-    AstKind,
+    AstKind, AstType,
     ast::{
         AssignmentExpression, AssignmentTarget as AstAssignmentTarget, BindingPattern,
         ClassElement, Expression, VariableDeclarator,
@@ -123,6 +123,9 @@ pub type BlockOps = Vec<OpAtNode>;
 pub type CfgOps = IndexVec<BasicBlockId, BlockOps>;
 
 pub type CfgTraverseState<'a> = IndexVec<BasicBlockId, BitSet<'a>>;
+
+const DESTRUCTURING_TARGETS: &AstTypesBitset =
+    &AstTypesBitset::from_types(&[AstType::ArrayAssignmentTarget, AstType::ObjectAssignmentTarget]);
 
 struct TrackedSymbol {
     symbol_id: SymbolId,
@@ -697,6 +700,10 @@ impl NoUselessAssignment {
         ctx: &LintContext,
         symbol_id: SymbolId,
     ) -> SmallVec<[NodeId; 1]> {
+        if !ctx.nodes().contains_any(DESTRUCTURING_TARGETS) {
+            return SmallVec::new();
+        }
+
         let mut usages = SmallVec::<[DestructuringAssignmentUsage; 1]>::new();
         for reference in ctx.symbol_references(symbol_id).filter(|reference| reference.is_write()) {
             if let Some(assignment) = Self::get_enclosing_destructuring_assignment(ctx, reference)

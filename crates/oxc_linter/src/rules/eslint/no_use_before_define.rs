@@ -355,6 +355,9 @@ fn unresolved_initializer_reference_declaration_span(
     reference_node: &AstNode<'_>,
     ctx: &LintContext<'_>,
 ) -> Option<Span> {
+    // The scopes around the reference contain every declaration which the walk below can find.
+    ctx.scoping().find_binding(reference_node.scope_id(), identifier.name)?;
+
     let name = identifier.name.as_str();
     initializer_reference_declaration_span(reference_node, ctx, |pattern| {
         binding_pattern_name_span(pattern, name)

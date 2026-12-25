@@ -78,14 +78,14 @@ impl Rule for NewForBuiltins {
                 }
             }
             AstKind::CallExpression(call_expr) => {
+                let Some(builtin_name) = is_expr_global_builtin(&call_expr.callee, ctx) else {
+                    return;
+                };
+
                 // An optional chain can't be rewritten to a `new` expression, which can't be optional.
                 if call_uses_optional_chain(call_expr) {
                     return;
                 }
-
-                let Some(builtin_name) = is_expr_global_builtin(&call_expr.callee, ctx) else {
-                    return;
-                };
 
                 if ENFORCE_NEW_FOR_BUILTINS.contains(builtin_name) {
                     if builtin_name == "Object" {
