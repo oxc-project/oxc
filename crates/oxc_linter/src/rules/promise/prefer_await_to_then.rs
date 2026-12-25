@@ -161,6 +161,11 @@ fn test() {
             None,
         ),
         (
+            "import * as z from \"zod/mini\";
+            function foo() { z.catch(z.string(), \"\") }",
+            None,
+        ),
+        (
             "async function hi() { await thing().then() }",
             Some(serde_json::json!([{ "strict": false }])),
         ),
