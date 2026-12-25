@@ -14,6 +14,7 @@ use oxc_ast::{
 use oxc_semantic::{AstNode, ReferenceId, Semantic, SymbolId};
 use oxc_str::CompactStr;
 
+use crate::utils::jest::parse_jest_fn::is_inner_call;
 pub use crate::utils::jest::parse_jest_fn::{
     ExpectError, KnownMemberExpressionParentKind, KnownMemberExpressionProperty,
     MemberExpressionElement, ParsedExpectFnCall, ParsedGeneralJestFnCall,
@@ -128,6 +129,12 @@ pub fn is_type_of_jest_fn_call<'a>(
     ctx: &LintContext<'a>,
     kinds: &[JestFnKind],
 ) -> bool {
+    if !kinds.iter().any(|kind| matches!(kind, JestFnKind::Expect | JestFnKind::ExpectTypeOf))
+        && is_inner_call(possible_jest_node.node, ctx)
+    {
+        return false;
+    }
+
     let jest_fn_call = parse_jest_fn_call(call_expr, possible_jest_node, ctx);
     if let Some(jest_fn_call) = jest_fn_call {
         let kind = jest_fn_call.kind();
@@ -144,6 +151,10 @@ pub fn parse_general_jest_fn_call<'a>(
     possible_jest_node: &PossibleJestNode<'a, '_>,
     ctx: &LintContext<'a>,
 ) -> Option<ParsedGeneralJestFnCall<'a>> {
+    if is_inner_call(possible_jest_node.node, ctx) {
+        return None;
+    }
+
     let jest_fn_call = parse_jest_fn_call(call_expr, possible_jest_node, ctx)?;
 
     if let ParsedJestFnCallNew::GeneralJest(jest_fn_call) = jest_fn_call {
@@ -435,11 +446,15 @@ pub fn get_node_name<'a>(expr: &'a Expression<'a>) -> CompactStr {
     chain.join(".").into()
 }
 
+pub fn get_node_name_vec<'a>(expr: &'a Expression<'a>) -> SmallVec<[Cow<'a, str>; 4]> {
+    let mut chain = SmallVec::new();
+    extend_node_names(expr, &mut chain);
+    chain
+}
+
 // Keep non-UTF-8 segments as escaped Debug text.
 // Dropping them could make an unrelated property chain match a known Jest name.
-pub fn get_node_name_vec<'a>(expr: &'a Expression<'a>) -> SmallVec<[Cow<'a, str>; 4]> {
-    let mut chain: SmallVec<[Cow<'a, str>; 4]> = SmallVec::new();
-
+fn extend_node_names<'a>(expr: &'a Expression<'a>, chain: &mut SmallVec<[Cow<'a, str>; 4]>) {
     match expr {
         Expression::Identifier(ident) => chain.push(Cow::Borrowed(ident.name.as_str())),
         Expression::StringLiteral(string_literal) => {
@@ -458,25 +473,21 @@ pub fn get_node_name_vec<'a>(expr: &'a Expression<'a>) -> SmallVec<[Cow<'a, str>
             }
         }
         Expression::TaggedTemplateExpression(tagged_expr) => {
-            chain.extend(get_node_name_vec(&tagged_expr.tag));
+            extend_node_names(&tagged_expr.tag, chain);
         }
-        Expression::CallExpression(call_expr) => chain.extend(get_node_name_vec(&call_expr.callee)),
+        Expression::CallExpression(call_expr) => extend_node_names(&call_expr.callee, chain),
         match_member_expression!(Expression) => {
             let member_expr = expr.to_member_expression();
-            chain.extend(get_node_name_vec(member_expr.object()));
+            extend_node_names(member_expr.object(), chain);
             if let Some(name) = member_expr.static_property_name() {
                 chain.push(
                     name.as_str().map_or_else(|| Cow::Owned(format!("{name:?}")), Cow::Borrowed),
                 );
             }
         }
-        Expression::NewExpression(new_expr) => {
-            chain.extend(get_node_name_vec(&new_expr.callee));
-        }
+        Expression::NewExpression(new_expr) => extend_node_names(&new_expr.callee, chain),
         _ => {}
     }
-
-    chain
 }
 
 pub fn is_equality_matcher(matcher: &KnownMemberExpressionProperty) -> bool {

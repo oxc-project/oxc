@@ -8,8 +8,8 @@ use oxc_span::Span;
 use crate::{
     context::LintContext,
     utils::{
-        JestFnKind, JestGeneralFnKind, ParsedJestFnCallNew, PossibleJestNode,
-        collect_possible_jest_call_node, parse_jest_fn_call,
+        JestFnKind, JestGeneralFnKind, PossibleJestNode, collect_possible_jest_call_node,
+        parse_general_jest_fn_call,
     },
 };
 
@@ -119,9 +119,7 @@ fn run<'a>(
     let AstKind::CallExpression(call_expr) = node.kind() else {
         return;
     };
-    let Some(ParsedJestFnCallNew::GeneralJest(jest_fn_call)) =
-        parse_jest_fn_call(call_expr, possible_jest_node, ctx)
-    else {
+    let Some(jest_fn_call) = parse_general_jest_fn_call(call_expr, possible_jest_node, ctx) else {
         return;
     };
 

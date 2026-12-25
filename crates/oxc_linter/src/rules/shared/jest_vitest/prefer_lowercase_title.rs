@@ -12,9 +12,7 @@ use oxc_str::{CompactStr, JSChar, JSStr};
 use crate::{
     context::LintContext,
     rule::DefaultRuleConfig,
-    utils::{
-        JestFnKind, JestGeneralFnKind, ParsedJestFnCallNew, PossibleJestNode, parse_jest_fn_call,
-    },
+    utils::{JestFnKind, JestGeneralFnKind, PossibleJestNode, parse_general_jest_fn_call},
 };
 
 fn prefer_lowercase_title_diagnostic(title: JSStr<'_>, span: Span) -> OxcDiagnostic {
@@ -159,8 +157,7 @@ impl PreferLowercaseTitleConfig {
         else {
             return;
         };
-        let Some(ParsedJestFnCallNew::GeneralJest(jest_fn_call)) =
-            parse_jest_fn_call(call_expr, &possible_jest_node, ctx)
+        let Some(jest_fn_call) = parse_general_jest_fn_call(call_expr, &possible_jest_node, ctx)
         else {
             return;
         };
