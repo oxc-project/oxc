@@ -39,12 +39,17 @@ fn test() {
         ("expect(something).toStrictEqual(somethingElse);", None),
         ("a().toEqual('b')", None),
         ("expect(a);", None),
+        ("expect.poll(() => something).toStrictEqual(somethingElse);", None),
     ];
 
     let fail = vec![
         ("expect(something).toEqual(somethingElse);", None),
         ("expect(something).toEqual(somethingElse,);", None),
         ("expect(something)[\"toEqual\"](somethingElse);", None),
+        ("expect.poll(() => something).toEqual(somethingElse);", None),
+        ("expect.soft(something).toEqual(somethingElse);", None),
+        ("expect['element'](something).toEqual(somethingElse);", None),
+        ("expect.poll(() => something).not.toEqual(somethingElse);", None),
     ];
 
     let fix = vec![
