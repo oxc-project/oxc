@@ -9,7 +9,7 @@ use crate::{
 };
 
 fn require_throws_type_diagnostic(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Missing JSDoc `@throws` type.")
+    OxcDiagnostic::warn("@throws should have a type")
         .with_help("Add {type} to `@throws` tag.")
         .with_label(span)
 }
