@@ -3,10 +3,10 @@
 
 use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
+use oxc_traverse::BoundIdentifier;
 
 use crate::common::computed_key::{create_computed_key_temp_var, key_needs_temp_var};
 use crate::context::TraverseCtx;
-use crate::utils::class_binding::rebind_references_moved_out_of_class;
 
 use super::ClassProperties;
 
@@ -160,5 +160,22 @@ impl<'a> ClassProperties<'a> {
         // Extract assignment from computed key and insert before class
         let assignment = prop.key.take_in(ctx).into_expression();
         self.insert_before.push(assignment);
+    }
+}
+
+/// Rebind references to a class expression's own name in an expression which has moved out of the
+/// class, into the current scope. They now resolve to the outer binding of that name, if any.
+/// `var C = class C { [f(C)] = 1; }` -> `var C = (_f = f(C), class C { ... });`
+pub(super) fn rebind_references_moved_out_of_class<'a>(
+    expr: &Expression<'a>,
+    class_name: &BoundIdentifier<'a>,
+    ctx: &mut TraverseCtx<'a>,
+) {
+    let outer_symbol = ctx.scoping().find_binding(ctx.current_scope_id(), class_name.name);
+    // For a class declaration, both are the same binding
+    if let Some(outer_symbol) = outer_symbol
+        && outer_symbol != class_name.symbol_id
+    {
+        ctx.scoping.rebind_references_in_expression(expr, class_name.symbol_id, outer_symbol);
     }
 }
