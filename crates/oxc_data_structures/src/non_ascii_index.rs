@@ -208,6 +208,21 @@ impl NonAsciiIndex {
         state
     }
 
+    /// Advance `state`'s cursor to the range containing `utf8_offset`. `prev` is the last mark
+    /// returned by the cursor, or `trimmed_prefix` if none.
+    #[inline]
+    fn advance_range(&self, state: &mut RangeState, utf8_offset: u32, prev: u32) {
+        let (start, end) =
+            self.terminator_marks.advance_to(&mut state.terminator_marks, utf8_offset, prev);
+        state.start = start;
+        state.end = end.unwrap_or(u32::MAX);
+        let count = state.terminator_marks.index() - usize::from(end.is_some());
+        #[expect(clippy::cast_possible_truncation)] // `count <= marks.len() <= u32::MAX`
+        {
+            state.shift = self.trimmed_prefix + count as u32;
+        }
+    }
+
     /// Move `state` to the range containing `utf8_offset`.
     pub fn seek_range(&self, state: &mut RangeState, utf8_offset: u32) {
         let prefix = self.trimmed_prefix;
@@ -217,25 +232,14 @@ impl NonAsciiIndex {
             state.in_prefix = true;
             return;
         }
-        // Offsets with the same number of marks before them share a shift
-        let count = self.terminator_marks.rank(utf8_offset);
-        state.terminator_marks = self.terminator_marks.cursor_from(count.saturating_sub(1));
-        state.start = if count == 0 {
-            prefix
-        } else {
-            self.terminator_marks.next_at(&mut state.terminator_marks).unwrap_or(prefix)
-        };
-        state.end = self.terminator_marks.next_at(&mut state.terminator_marks).unwrap_or(u32::MAX);
-        #[expect(clippy::cast_possible_truncation)] // `count <= marks.len() <= u32::MAX`
-        {
-            state.shift = prefix + count as u32;
-        }
+        state.terminator_marks = self.terminator_marks.cursor_from(0);
+        self.advance_range(state, utf8_offset, prefix);
         state.in_prefix = false;
     }
 
     /// Move `state` to the range containing `utf8_offset`, which must be `>= state.end()`, unless
-    /// `state` is on the last range, in which case, no-op. Steps forward up to 8
-    /// ranges; otherwise, traverses via skip pointers.
+    /// `state` is on the last range, in which case, no-op. Steps forward up to 8 ranges; otherwise,
+    /// traverses via skip pointers.
     #[inline]
     pub fn seek_range_forward(&self, state: &mut RangeState, utf8_offset: u32) {
         const STEPS: usize = 8;
@@ -249,18 +253,7 @@ impl NonAsciiIndex {
             }
         }
         if state.end != u32::MAX {
-            let (start, end) = self.terminator_marks.advance_to(
-                &mut state.terminator_marks,
-                utf8_offset,
-                state.end,
-            );
-            state.start = start;
-            state.end = end.unwrap_or(u32::MAX);
-            let count = state.terminator_marks.index() - usize::from(end.is_some());
-            #[expect(clippy::cast_possible_truncation)] // `count <= marks.len() <= u32::MAX`
-            {
-                state.shift = self.trimmed_prefix + count as u32;
-            }
+            self.advance_range(state, utf8_offset, state.end);
         }
     }
 
