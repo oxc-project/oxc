@@ -21,3 +21,8 @@
   a; /* same-line */ ;
   b;
 }
+// DIVERGENCES.md#stray-semicolon-comment-blank-line
+foo; // first
+; // second
+
+bar;

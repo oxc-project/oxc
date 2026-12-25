@@ -13,6 +13,8 @@ interface A { a: string /* c */
 }
 type F1 = { a: string; /* c */ }
 type G = { a: string, /* c */ }
+// DIVERGENCES.md#member-separator-comment-side
+interface H { a() /* c */; b(): void /* c */; }
 
 ==================== Output ====================
 ------------------
@@ -36,6 +38,11 @@ interface A {
 }
 type F1 = { a: string /* c */ };
 type G = { a: string /* c */ };
+// DIVERGENCES.md#member-separator-comment-side
+interface H {
+  a() /* c */;
+  b(): void /* c */;
+}
 
 -------------------
 { printWidth: 100 }
@@ -58,5 +65,10 @@ interface A {
 }
 type F1 = { a: string /* c */ };
 type G = { a: string /* c */ };
+// DIVERGENCES.md#member-separator-comment-side
+interface H {
+  a() /* c */;
+  b(): void /* c */;
+}
 
 ===================== End =====================

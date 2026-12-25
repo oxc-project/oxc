@@ -10,3 +10,8 @@ interface Props {
   autoSelect?: "first" | "last" | "one" | ((item: OptionsItem[]) => OptionsItem) | false;
   wider?: "first" | "last" | "one" | "some" | "extra" | ((item: OptionsItem[]) => OptionsItem) | false;
 }
+
+// The same after a type parameter's `extends`
+type Constraint<
+  LongerLongerLongerLongerInnerType extends LongerLongerLongerLongerLongerLo | Other,
+> = 1;

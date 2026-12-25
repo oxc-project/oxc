@@ -37,3 +37,5 @@ interface Optional {
   a /* c */ ? /* d */ <T>(b): void;
   f /* prettier-ignore */ ?(a:  number): void;
 }
+interface Construct { new /* c */ (a); }
+let construct: new /* c */ (a: B) => D;

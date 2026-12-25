@@ -431,6 +431,12 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 
 ### Layout
 
+- Prettier's output is not followed yet, found by its conformance fixtures:
+  - an identifier `await` at the start of a statement has no parens (`(await)(1)`, prettier/prettier#20041)
+  - `Boolean?.(a || b)` is laid out as `Boolean(a || b)`, which Prettier excludes on purpose (prettier/prettier#18087)
+  - an instantiation expression has parens only where a binary operator needs them (`(make<T>) * y`, prettier/prettier#20351, prettier/prettier#20454)
+  - a cast callee of `new` that breaks does not take its own lines inside its parens (`new (a.b as P)()`, prettier/prettier#18507)
+  - an expression that breaks in a `test.each` table prints from column 0, as its cell is one raw text
 - A preserved object break decides the layout around it, so an object that does not fit is not a fixpoint (Prettier too):
   - in the last call of a member chain, the chain splits on the first pass and joins on the second (oxc#27185, which holds the options)
   - in the return type of a function with one parameter, the parameters do (oxc#26240)

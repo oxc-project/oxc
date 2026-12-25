@@ -50,6 +50,9 @@ of // two
 b);
 for (a // one
 in /* two */ b);
+// DIVERGENCES.md#member-line-comment-indent
+x = `long ${a // c
+.b} long`;
 
 ==================== Output ====================
 ------------------
@@ -106,6 +109,11 @@ for (a // one
   b);
 for (a // one
   in /* two */ b);
+// DIVERGENCES.md#member-line-comment-indent
+x = `long ${
+  a // c
+    .b
+} long`;
 
 -------------------
 { printWidth: 100 }
@@ -161,5 +169,10 @@ for (a // one
   b);
 for (a // one
   in /* two */ b);
+// DIVERGENCES.md#member-line-comment-indent
+x = `long ${
+  a // c
+    .b
+} long`;
 
 ===================== End =====================

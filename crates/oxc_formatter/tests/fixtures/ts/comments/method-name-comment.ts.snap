@@ -41,6 +41,8 @@ interface Optional {
   a /* c */ ? /* d */ <T>(b): void;
   f /* prettier-ignore */ ?(a:  number): void;
 }
+interface Construct { new /* c */ (a); }
+let construct: new /* c */ (a: B) => D;
 
 ==================== Output ====================
 ------------------
@@ -98,6 +100,10 @@ interface Optional {
   a /* c */? /* d */<T>(b): void;
   f /* prettier-ignore */?(a:  number): void;
 }
+interface Construct {
+  new /* c */(a);
+}
+let construct: new /* c */(a: B) => D;
 
 -------------------
 { printWidth: 100 }
@@ -154,5 +160,9 @@ interface Optional {
   a /* c */? /* d */<T>(b): void;
   f /* prettier-ignore */?(a:  number): void;
 }
+interface Construct {
+  new /* c */(a);
+}
+let construct: new /* c */(a: B) => D;
 
 ===================== End =====================

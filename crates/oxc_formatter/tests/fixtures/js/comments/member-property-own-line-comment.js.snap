@@ -43,6 +43,10 @@ function f() {
     .prototype.equals.call(jsonDiff, left, right)
   );
 }
+// DIVERGENCES.md#member-suppression-target
+x = a(  1 )
+  // prettier-ignore
+  .c;
 
 ==================== Output ====================
 ------------------
@@ -94,6 +98,11 @@ function f() {
       .prototype.equals.call(jsonDiff, left, right)
   );
 }
+// DIVERGENCES.md#member-suppression-target
+x =
+  a(1)
+    // prettier-ignore
+    .c;
 
 -------------------
 { printWidth: 100 }
@@ -144,5 +153,10 @@ function f() {
       .prototype.equals.call(jsonDiff, left, right)
   );
 }
+// DIVERGENCES.md#member-suppression-target
+x =
+  a(1)
+    // prettier-ignore
+    .c;
 
 ===================== End =====================

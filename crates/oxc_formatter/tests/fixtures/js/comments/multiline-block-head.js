@@ -3,14 +3,17 @@
 // multiline content).
 // Known divergence (DIVERGENCES.md#head-body-comment-relocation;
 // js/comments/between-head-and-body/between-head-and-body.js):
-// Prettier moves it onto its own line for while/do/else heads only, keeping it
-// inline everywhere else -- an internal inconsistency, one uniform rule instead.
+// Prettier moves it onto its own line for while/do/else heads,
+// and for if/for-in/for-of/with heads where it ends its line.
 while (x) /* one
 two */ {}
 do /*
 c */ {} while (y);
 if (x) {} else /* p
 q */ {}
+if (x) /* r
+s */
+{}
 
 // Inline everywhere else in both formatters (control)
 function f() /* a

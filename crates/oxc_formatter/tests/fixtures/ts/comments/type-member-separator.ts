@@ -9,3 +9,5 @@ interface A { a: string /* c */
 }
 type F1 = { a: string; /* c */ }
 type G = { a: string, /* c */ }
+// DIVERGENCES.md#member-separator-comment-side
+interface H { a() /* c */; b(): void /* c */; }
