@@ -8,6 +8,30 @@ source: crates/oxc_linter/src/tester.rs
    ·                                                             ─
    ╰────
 
+  ⚠ import(namespace): "lower" not found in imported namespace "reexporting-package".
+   ╭─[index.js:1:61]
+ 1 │ import * as pkg from 'reexporting-package'; console.log(pkg.lower);
+   ·                                                             ─────
+   ╰────
+
+  ⚠ import(namespace): "tan" not found in deeply imported namespace "pkg.math.trig".
+   ╭─[index.js:1:71]
+ 1 │ import * as pkg from 'reexporting-package'; console.log(pkg.math.trig.tan);
+   ·                                                                       ───
+   ╰────
+
+  ⚠ import(namespace): "tan" not found in deeply imported namespace "math.trig".
+   ╭─[index.js:1:67]
+ 1 │ import { math } from 'reexporting-package'; console.log(math.trig.tan);
+   ·                                                                   ───
+   ╰────
+
+  ⚠ import(namespace): "blue" not found in imported namespace "./colors.js".
+   ╭─[index.js:1:66]
+ 1 │ import { colors } from 'reexporting-package'; console.log(colors.blue);
+   ·                                                                  ────
+   ╰────
+
   ⚠ import(namespace): "\ud800" not found in imported namespace "./named-exports".
    ╭─[index.js:1:61]
  1 │ import * as names from './named-exports'; console.log(names['\uD800']);

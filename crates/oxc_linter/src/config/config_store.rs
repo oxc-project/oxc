@@ -134,6 +134,25 @@ impl Config {
         self.base.rules.len()
     }
 
+    /// Whether [`Self::apply_overrides`] can enable `rule` for any path.
+    fn can_enable_rule(&self, rule: &RuleEnum) -> bool {
+        let is_enabled = |(other, config): &(RuleEnum, RuleConfig)| {
+            other == rule && config.severity.is_warn_deny()
+        };
+        // An override that adds the rule's plugin also applies the root categories to it.
+        let is_in_enabled_category =
+            self.categories.get(&rule.category()).is_some_and(|severity| severity.is_warn_deny());
+        self.base.rules.iter().any(is_enabled)
+            || self.overrides.iter().any(|override_config| {
+                override_config.rules.builtin_rules.iter().any(is_enabled)
+                    || is_in_enabled_category
+                        && override_config.plugins.is_some_and(|plugins| {
+                            LintPlugins::try_from(rule.plugin_name())
+                                .is_ok_and(|plugin| plugins.contains(plugin))
+                        })
+            })
+    }
+
     /// Serializes the built configuration, including resolved categories and retained file metadata.
     ///
     /// # Panics
@@ -429,6 +448,13 @@ impl ConfigStore {
         Some(builtin_rules.len() + external_rules.len())
     }
 
+    /// Whether `rule` can be enabled for any path, by the root config, a nested config, or an
+    /// override in either.
+    pub(crate) fn can_enable_rule(&self, rule: &RuleEnum) -> bool {
+        self.base.can_enable_rule(rule)
+            || self.nested_configs.values().any(|config| config.can_enable_rule(rule))
+    }
+
     /// Whether type-aware linting is enabled in the root config.
     pub fn type_aware_enabled(&self) -> bool {
         self.base.base.config.options.type_aware.unwrap_or(false)
@@ -525,8 +551,8 @@ mod test {
         },
         rule::Rule,
         rules::{
-            EslintAccessorPairs, EslintCurly, EslintNoUnusedVars, ReactJsxFilenameExtension,
-            TypescriptNoExplicitAny, TypescriptNoMisusedPromises,
+            EslintAccessorPairs, EslintCurly, EslintNoUnusedVars, OxcNoBarrelFile,
+            ReactJsxFilenameExtension, TypescriptNoExplicitAny, TypescriptNoMisusedPromises,
         },
     };
 
@@ -1626,6 +1652,56 @@ mod test {
         .unwrap()
         .build(&mut external_plugin_store)
         .unwrap()
+    }
+
+    #[test]
+    fn test_can_enable_rule() {
+        let rule = RuleEnum::OxcNoBarrelFile(OxcNoBarrelFile::default());
+        let on = r#"{ "rules": { "oxc/no-barrel-file": "warn" } }"#;
+
+        for (config, expected) in [
+            ("{}", false),
+            (on, true),
+            (r#"{ "rules": { "oxc/no-barrel-file": "off" } }"#, false),
+            (r#"{ "categories": { "restriction": "warn" } }"#, true),
+            (r#"{ "plugins": ["import"], "categories": { "restriction": "warn" } }"#, false),
+            (
+                r#"{ "overrides": [{ "files": ["*.ts"], "rules": { "oxc/no-barrel-file": "error" } }] }"#,
+                true,
+            ),
+            (
+                r#"{ "overrides": [{ "files": ["*.ts"], "rules": { "oxc/no-barrel-file": "off" } }] }"#,
+                false,
+            ),
+            // The override adds the plugin, and the root category enables the rule in it.
+            (
+                r#"{
+                    "plugins": ["import"],
+                    "categories": { "restriction": "warn" },
+                    "overrides": [{ "files": ["*.ts"], "plugins": ["oxc"] }]
+                }"#,
+                true,
+            ),
+        ] {
+            let store = ConfigStore::new(
+                config_from_str_with_defaults(config),
+                FxHashMap::default(),
+                ExternalPluginStore::default(),
+            );
+            assert_eq!(store.can_enable_rule(&rule), expected, "{config}");
+            // `resolve` decides which rules run, so the two must agree.
+            let runs = ["a.js", "a.ts"].iter().any(|path| {
+                store.resolve(Path::new(path)).rules.iter().any(|(enabled, _)| *enabled == rule)
+            });
+            assert_eq!(runs, expected, "{config}");
+        }
+
+        let store = ConfigStore::new(
+            config_from_str_with_defaults("{}"),
+            FxHashMap::from_iter([(PathBuf::from("nested"), config_from_str_with_defaults(on))]),
+            ExternalPluginStore::default(),
+        );
+        assert!(store.can_enable_rule(&rule));
     }
 
     #[test]

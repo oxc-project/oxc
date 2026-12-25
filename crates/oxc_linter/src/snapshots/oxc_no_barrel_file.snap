@@ -19,3 +19,13 @@ source: crates/oxc_linter/src/tester.rs
   help: Consider importing directly from the specific modules instead of using `export *` or `import *`.
         Loading 10 modules may be slow for runtimes and bundlers.
   note: See: https://marvinh.dev/blog/speeding-up-javascript-ecosystem-part-7
+
+  ⚠ oxc(no-barrel-file): Barrel file detected, 9 modules are loaded which exceeds the threshold of 1.
+   ╭─[index.ts:1:15]
+ 1 │ export * from "reexporting-package";
+   ·               ──────────┬──────────
+   ·                         ╰── 8 modules
+   ╰────
+  help: Consider importing directly from the specific modules instead of using `export *` or `import *`.
+        Loading 9 modules may be slow for runtimes and bundlers.
+  note: See: https://marvinh.dev/blog/speeding-up-javascript-ecosystem-part-7

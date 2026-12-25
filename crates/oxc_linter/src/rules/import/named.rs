@@ -244,6 +244,8 @@ fn test() {
         "/*jsnext*/ import { createStore } from 'redux'",
         "/*jsnext*/ import { createStore } from 'redux'",
         "import { foo } from 'es6-module'",
+        // Reached through `export *` twice, and through an import that is exported
+        "import { client, upper, version } from 'reexporting-package'",
         "import { me, soGreat } from './narcissist'",
         "import { foo, bar, baz } from './re-export-default'",
         "import { common } from './re-export-default'",
@@ -298,6 +300,7 @@ fn test() {
         // jsnext
         // "/*jsnext*/ import { createSnorlax } from 'redux'",
         "import { baz } from 'es6-module'",
+        "import { lower, upper } from 'reexporting-package'",
         "import { foo, bar, bap } from './re-export-default'",
         "import { default as barDefault } from './re-export'",
         // export all

@@ -169,15 +169,19 @@ fn test() {
 
     let settings = Some(serde_json::json!([{"threshold": 1}]));
 
-    let fail = vec![(
-        r#"
+    let fail = vec![
+        (
+            r#"
 export * from "./deep/a.js";
 export * from "./deep/b.js";
 export * from "./deep/c.js";
 export * from "./deep/d.js";
         "#,
-        settings,
-    )];
+            settings.clone(),
+        ),
+        // Counts the files that the package only imports, like `client.js` and `request.js`.
+        (r#"export * from "reexporting-package";"#, settings),
+    ];
 
     Tester::new(NoBarrelFile::NAME, NoBarrelFile::PLUGIN, pass, fail)
         .change_rule_path("index.ts")
