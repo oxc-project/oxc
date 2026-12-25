@@ -41,7 +41,7 @@ pub struct FunctionReturnType<'a> {
     return_expression: Option<Option<Expression<'a>>>,
     value_bindings: Vec<Str<'a>>,
     type_bindings: Vec<Str<'a>>,
-    return_statement_count: u8,
+    return_statement_count: u32,
     scope_depth: u32,
 }
 
