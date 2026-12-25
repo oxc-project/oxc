@@ -403,13 +403,15 @@ impl NoShadow {
     }
 
     fn is_in_global_augmentation(ctx: &LintContext, symbol_id: SymbolId) -> bool {
-        let declaration_id = ctx.scoping().symbol_declaration(symbol_id);
-        ctx.nodes().ancestor_kinds(declaration_id).any(|ancestor_kind| match ancestor_kind {
-            AstKind::TSGlobalDeclaration(_) => true,
-            AstKind::TSNamespaceDeclaration(module) => {
-                module.declare && module.id.name.as_str() == "global"
+        let scoping = ctx.scoping();
+        scoping.scope_ancestors(scoping.symbol_scope_id(symbol_id)).any(|scope_id| {
+            match ctx.nodes().kind(scoping.get_node_id(scope_id)) {
+                AstKind::TSGlobalDeclaration(_) => true,
+                AstKind::TSNamespaceDeclaration(module) => {
+                    module.declare && module.id.name.as_str() == "global"
+                }
+                _ => false,
             }
-            _ => false,
         })
     }
 

@@ -4,6 +4,7 @@ use oxc_ast::{
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
+use oxc_semantic::{AstNodes, NodeId};
 use oxc_span::{GetSpan, Span};
 
 use crate::{AstNode, context::LintContext, rule::Rule};
@@ -79,6 +80,14 @@ impl Rule for NoUnsafeFinally {
         };
 
         let nodes = ctx.nodes();
+        if !ctx
+            .scoping()
+            .scope_ancestors(node.scope_id())
+            .any(|scope_id| is_finally_block(nodes, ctx.scoping().get_node_id(scope_id)))
+        {
+            return;
+        }
+
         let mut label_inside = false;
         for node_id in nodes.ancestor_ids(node.id()) {
             let ast_kind = nodes.kind(node_id);
@@ -96,12 +105,7 @@ impl Rule for NoUnsafeFinally {
             }
 
             // Finally Block
-            let parent_parent_kind = nodes.parent_kind(node_id);
-            if let AstKind::TryStatement(try_stmt) = parent_parent_kind
-                && let Some(try_block_stmt) = &try_stmt.finalizer
-                && let AstKind::BlockStatement(block_stmt) = ast_kind
-                && try_block_stmt.span == block_stmt.span
-            {
+            if is_finally_block(nodes, node_id) {
                 if label_name.is_some() && label_inside {
                     break;
                 }
@@ -110,6 +114,14 @@ impl Rule for NoUnsafeFinally {
             }
         }
     }
+}
+
+fn is_finally_block(nodes: &AstNodes, node_id: NodeId) -> bool {
+    matches!(
+        nodes.parent_kind(node_id),
+        AstKind::TryStatement(stmt)
+            if stmt.finalizer.as_ref().is_some_and(|finalizer| finalizer.node_id() == node_id)
+    )
 }
 
 #[derive(Debug, Clone, Copy)]

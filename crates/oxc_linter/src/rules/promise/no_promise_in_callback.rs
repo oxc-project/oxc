@@ -88,8 +88,11 @@ impl Rule for NoPromiseInCallback {
             return;
         }
 
-        let mut ancestors = ctx.nodes().ancestors(node.id());
-        if ancestors.any(|node| is_callback_function(node, ctx, self.0.exempt_declarations)) {
+        let mut enclosing_nodes = ctx
+            .scoping()
+            .scope_ancestors(node.scope_id())
+            .map(|scope_id| ctx.nodes().get_node(ctx.scoping().get_node_id(scope_id)));
+        if enclosing_nodes.any(|node| is_callback_function(node, ctx, self.0.exempt_declarations)) {
             ctx.diagnostic(no_promise_in_callback_diagnostic(call_expr.callee.span()));
         }
     }
@@ -190,6 +193,7 @@ fn test() {
                   ",
             Some(serde_json::json!([ { "exemptDeclarations": true, }, ])),
         ),
+        ("class A { m(@D(p.then(f)) err) {} }", None),
     ];
 
     let fail = vec![

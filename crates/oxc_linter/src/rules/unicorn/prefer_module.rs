@@ -90,10 +90,9 @@ impl Rule for PreferModule {
 }
 
 fn is_top_level_return(return_node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
-    ctx.nodes()
-        .ancestors(return_node.id())
-        .skip(1)
-        .all(|ancestor| !ancestor.kind().is_function_like())
+    ctx.scoping()
+        .scope_ancestors(return_node.scope_id())
+        .all(|scope_id| !ctx.scoping().scope_flags(scope_id).is_function())
 }
 
 #[test]
