@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RuleTester } from "../src-js/package/rule_tester.ts";
+import { ast } from "../src-js/plugins/source_code.ts";
 
 import type { Rule } from "../src-js/plugins.ts";
 
@@ -2186,6 +2187,78 @@ describe("RuleTester", () => {
             null,
           ]
         `);
+      });
+
+      it("reads `sourceType` and `ecmaFeatures` before and after AST deserialization", () => {
+        const observed: {
+          langSourceType: string;
+          parserSourceType: unknown;
+          globalReturn: boolean | undefined;
+          impliedStrict: boolean | undefined;
+          astBeforeWalk: unknown;
+          afterAstInit?: string;
+        }[] = [];
+
+        const inspectInCreateRule: Rule = {
+          create(context) {
+            const langSourceType = context.languageOptions.sourceType;
+            const parserSourceType = context.parserOptions.sourceType;
+            const { globalReturn, impliedStrict } =
+              context.languageOptions.parserOptions.ecmaFeatures ?? {};
+            const record: (typeof observed)[number] = {
+              langSourceType,
+              parserSourceType,
+              globalReturn,
+              impliedStrict,
+              astBeforeWalk: ast,
+            };
+            observed.push(record);
+            if (langSourceType === "commonjs") {
+              return {
+                Program() {
+                  record.afterAstInit = context.languageOptions.sourceType;
+                },
+              };
+            }
+            return {};
+          },
+        };
+
+        const tester = new RuleTester();
+        tester.run("inspect-source-type-in-create", inspectInCreateRule, {
+          valid: [
+            { code: "let x = 1;", languageOptions: { sourceType: "script" } },
+            { code: "export const x = 1;", languageOptions: { sourceType: "module" } },
+            { code: "return 1;", languageOptions: { sourceType: "commonjs" } },
+          ],
+          invalid: [],
+        });
+
+        expect(runCases()).toEqual([null, null, null]);
+        expect(observed).toEqual([
+          {
+            langSourceType: "script",
+            parserSourceType: "script",
+            globalReturn: false,
+            impliedStrict: false,
+            astBeforeWalk: null,
+          },
+          {
+            langSourceType: "module",
+            parserSourceType: "module",
+            globalReturn: false,
+            impliedStrict: true,
+            astBeforeWalk: null,
+          },
+          {
+            langSourceType: "commonjs",
+            parserSourceType: "commonjs",
+            globalReturn: true,
+            impliedStrict: false,
+            astBeforeWalk: null,
+            afterAstInit: "commonjs",
+          },
+        ]);
       });
     });
 

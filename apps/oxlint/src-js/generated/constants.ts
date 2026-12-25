@@ -119,3 +119,23 @@ export const COMMENT_DESERIALIZED_FLAG_OFFSET = 20;
  * Discriminant value for `CommentKind::Line`.
  */
 export const COMMENT_LINE_KIND = 0;
+
+/**
+ * Byte offset of `source_type.module_kind` field, relative to start of `Program`.
+ */
+export const MODULE_KIND_OFFSET = 145;
+
+/**
+ * Discriminant value for `ModuleKind::Script`.
+ */
+export const MODULE_KIND_SCRIPT = 0;
+
+/**
+ * Discriminant value for `ModuleKind::Module`.
+ */
+export const MODULE_KIND_MODULE = 1;
+
+/**
+ * Discriminant value for `ModuleKind::CommonJS`.
+ */
+export const MODULE_KIND_COMMONJS = 3;
