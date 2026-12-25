@@ -84,6 +84,10 @@ impl LintService {
         &self.runtime.directives_store
     }
 
+    pub(crate) fn linter(&self) -> &Linter {
+        &self.runtime.linter
+    }
+
     pub fn run_source(
         &self,
         file_system: &(dyn RuntimeFileSystem + Sync + Send),

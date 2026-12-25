@@ -2923,6 +2923,7 @@ dependencies = [
 name = "oxlint"
 version = "1.99.0"
 dependencies = [
+ "bitflags",
  "bpaf",
  "cow-utils",
  "ignore",
