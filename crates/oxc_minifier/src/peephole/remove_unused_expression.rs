@@ -649,6 +649,18 @@ impl<'a> PeepholeOptimizations {
                 });
                 return true;
             }
+            // `"" + (string + ...)` -> `string + ...`
+            if right_as_primitive.is_string() == Some(true)
+                && matches!(binary_expr.right, Expression::BinaryExpression(_))
+                && binary_expr.left.is_specific_string_literal("")
+            {
+                ctx.replace_expression_with(e, |old, ctx| {
+                    let Expression::BinaryExpression(old) = old else { unreachable!() };
+                    ctx.drop_expression(&old.left);
+                    old.unbox().right
+                });
+                return Self::fold_string_addition_chain(e, ctx);
+            }
             return true;
         }
 
