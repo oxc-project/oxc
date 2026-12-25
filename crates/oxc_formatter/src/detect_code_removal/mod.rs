@@ -1,12 +1,19 @@
+use std::collections::BTreeSet;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::Allocator;
 use oxc_ast::{AstKind, ast};
-use oxc_parser::{ParserReturn, Source};
+use oxc_formatter_core::SourceText;
+use oxc_parser::{ParseOptions, ParserReturn, Source};
 use oxc_semantic::{AstNode, Semantic, SemanticBuilder};
 use oxc_span::SourceType;
 
-use crate::parse_for_format;
+use crate::{
+    PARSE_OPTIONS,
+    formatter::{Comments, trivia::is_jsdoc_comment},
+    parse_for_format,
+};
 
 pub fn detect_code_removal(
     before_text: &str,
@@ -37,75 +44,11 @@ fn collect(code: &str, source_type: SourceType) -> StatsCollector {
 
     // Using semantic analysis here only to get parent node
     let semantic_ret = SemanticBuilder::new().with_build_nodes(true).build(&program);
-    collector.collect(&program, &semantic_ret.semantic)
+    collector.collect(&program, &semantic_ret.semantic).collect_type_casts(&program, &allocator)
 }
 
 /// Check if there's a difference (= code removal) between before and after formatting.
 fn diff(before: &StatsCollector, after: &StatsCollector) -> Option<String> {
-    // Simply counts differences in node counts.
-    // `debug_name()` which contains node type and its details is used as the key.
-    fn diff_counts(before: &Counter, after: &Counter) -> Option<Vec<String>> {
-        let mut errors = Vec::new();
-
-        let mut all_key_names: FxHashSet<_> = before.keys().collect();
-        all_key_names.extend(after.keys());
-
-        for key in all_key_names {
-            let before_count = before.get(key).copied().unwrap_or(0);
-            let after_count = after.get(key).copied().unwrap_or(0);
-
-            if before_count != after_count {
-                errors.push(format!("Count mismatch for '{key}': {before_count} -> {after_count}"));
-            }
-        }
-
-        (!errors.is_empty()).then_some(errors)
-    }
-
-    // Compare block comments by their count.
-    // We should check content but it is not straightforward,
-    // leading whitespaces inside block comment also removed and `*` is aligned.
-    fn diff_block_comments(before: &[String], after: &[String]) -> Option<String> {
-        let before_count = before.len();
-        let after_count = after.len();
-        (before_count != after_count)
-            .then_some(format!("BlockComment count mismatch: {before_count} -> {after_count}"))
-    }
-
-    // Compare line comments by their content.
-    // Count is not enough since line comments can be merged.
-    fn diff_line_comments(before: &[String], after: &[String]) -> Option<String> {
-        // Happy path!
-        if before == after {
-            return None;
-        }
-
-        // Sometimes, formatter trims trailing whitespaces.
-        // e.g.
-        // ```text
-        // // if extra whitespaces here ->
-        // ```
-        // (rustfmt also removes...)
-        // -> `if extra whitespaces here ->`
-        //
-        // Sometimes, line comments are merged.
-        // e.g.
-        // ```text
-        // for (x
-        // in //a
-        // y); //b
-        // ```
-        // -> `for (x in y); //a //b` = Comment: 2 -> 1
-        for bf in before {
-            if after.iter().any(|af| bf.trim_end() == af || af.contains(bf)) {
-                continue;
-            }
-            return Some(format!("LineComment mismatch: `{bf}` not found"));
-        }
-
-        None
-    }
-
     if before.has_parse_error {
         unreachable!("Do not expect to be called with code having parse error");
     }
@@ -113,10 +56,17 @@ fn diff(before: &StatsCollector, after: &StatsCollector) -> Option<String> {
         return Some("Parse error found after formatting".to_string());
     }
 
+    // Simply compares the counts per key.
+    // For a node, `debug_name()` which contains node type and its details is used as the key.
     let mut errors = Vec::new();
-    errors.extend(diff_block_comments(&before.block_comments, &after.block_comments));
-    errors.extend(diff_line_comments(&before.line_comments, &after.line_comments));
-    errors.extend(diff_counts(&before.node_counts, &after.node_counts).unwrap_or_default());
+    let keys: BTreeSet<_> = before.counts.keys().chain(after.counts.keys()).collect();
+    for key in keys {
+        let before_count = before.counts.get(key).copied().unwrap_or(0);
+        let after_count = after.counts.get(key).copied().unwrap_or(0);
+        if before_count != after_count {
+            errors.push(format!("Count mismatch for '{key}': {before_count} -> {after_count}"));
+        }
+    }
 
     (!errors.is_empty()).then_some(errors.join("\n"))
 }
@@ -126,22 +76,27 @@ type Counter = FxHashMap<String, usize>;
 #[derive(Debug, Default)]
 struct StatsCollector {
     has_parse_error: bool,
-    block_comments: Vec<String>,
-    line_comments: Vec<String>,
-    node_counts: Counter,
+    counts: Counter,
 }
 
 impl StatsCollector {
     #[must_use]
     fn collect<'a>(mut self, program: &ast::Program<'a>, semantic: &Semantic<'a>) -> Self {
         for comment in &program.comments {
-            // See `diff()` logic above for why content is needed
-            let content = comment.span.source_text(program.source_text).to_string();
-            if comment.is_block() {
-                self.block_comments.push(content);
+            // By content, as two comments can become one.
+            // Not in order: sorting imports moves the ones of an import with it.
+            let content = comment.span.source_text(program.source_text);
+            let key = if is_jsdoc_comment(comment) {
+                // The `jsdoc` option rewrites it, or removes an empty one, and the options are not known here
+                if content.bytes().all(|b| matches!(b, b'/' | b'*') || b.is_ascii_whitespace()) {
+                    continue;
+                }
+                "JSDOC_COMMENT".to_string()
             } else {
-                self.line_comments.push(content);
-            }
+                // The formatter trims the end of a line, and indents the lines of a block again
+                format!("COMMENT({})", content.split_whitespace().collect::<Vec<_>>().join(" "))
+            };
+            self.count(key);
         }
 
         for node in semantic.nodes().iter() {
@@ -149,6 +104,38 @@ impl StatsCollector {
         }
 
         self
+    }
+
+    /// What a type cast comment casts: the parenthesized expression behind it.
+    /// The formatter's parse has no parens, so this parses again, only a file that may have a cast.
+    /// e.g. `/** @type {T} */ (a).b` -> `/** @type {T} */ (a.b)`
+    /// = TYPE_CAST(IdentifierReference(a)) -> TYPE_CAST(StaticMemberExpression(b))
+    fn collect_type_casts(mut self, program: &ast::Program<'_>, allocator: &Allocator) -> Self {
+        let source_text = SourceText::new(program.source_text);
+        let comments = Comments::new(source_text, &program.comments, program.span.start, allocator);
+        if !comments.has_type_cast() {
+            return self;
+        }
+
+        let options = ParseOptions { preserve_parens: true, ..PARSE_OPTIONS };
+        let source = Source::from_str(program.source_text, program.source_type, allocator);
+        let ParserReturn { program, .. } = source.parse_with_options(options);
+        let semantic = SemanticBuilder::new().with_build_nodes(true).build(&program).semantic;
+        for node in semantic.nodes().iter() {
+            // Not the `(` of parameters or of a head
+            if let AstKind::ParenthesizedExpression(paren) = node.kind()
+                && comments.is_right_behind_type_cast_comment(paren.span.start)
+            {
+                let target = AstKind::from_expression(paren.expression.without_parentheses());
+                self.count(format!("TYPE_CAST({})", count_key(target)));
+            }
+        }
+
+        self
+    }
+
+    fn count(&mut self, key: String) {
+        *self.counts.entry(key).or_insert(0) += 1;
     }
 
     fn handle_node<'a>(&mut self, node: &AstNode<'a>, semantic: &Semantic<'a>) {
@@ -202,6 +189,18 @@ impl StatsCollector {
         let node_name = kind.debug_name().to_string();
         let parent_kind = semantic.nodes().parent_kind(node.id());
 
+        // What a `/* @__PURE__ */` or a `/* @__NO_SIDE_EFFECTS__ */` applies to.
+        // e.g. `(/* @__PURE__ */ a()).b()` -> `/* @__PURE__ */ a().b()` = PURE(CallExpression(a)) -> PURE(CallExpression(b))
+        if match kind {
+            AstKind::CallExpression(call) => call.pure,
+            AstKind::NewExpression(new) => new.pure,
+            AstKind::Function(function) => function.pure,
+            AstKind::ArrowFunctionExpression(arrow) => arrow.pure,
+            _ => false,
+        } {
+            self.count(format!("PURE({node_name})"));
+        }
+
         // Object-like keys can be formatted differently based on quote options.
         // e.g. `{ "key": value }` -> `{ key: value }`
         // Therefore, we should count their value instead of their node type.
@@ -213,6 +212,7 @@ impl StatsCollector {
                 | AstKind::AssignmentTargetPropertyProperty(_)
                 | AstKind::MethodDefinition(_)
                 | AstKind::PropertyDefinition(_)
+                | AstKind::AccessorProperty(_)
                 | AstKind::ImportAttribute(_)
                 | AstKind::TSPropertySignature(_)
                 | AstKind::TSMethodSignature(_)
@@ -226,7 +226,7 @@ impl StatsCollector {
                 if let Some(rest) = node_name.strip_prefix(prefix)
                     && let Some(value) = rest.strip_suffix(')')
                 {
-                    *self.node_counts.entry(format!("OBJECT_LIKE_KEYS({value})")).or_insert(0) += 1;
+                    self.count(format!("OBJECT_LIKE_KEYS({value})"));
                     return;
                 }
             }
@@ -267,49 +267,53 @@ impl StatsCollector {
             return;
         }
 
-        let count_key = match kind {
-            // `TemplateLiteral` content may change when formatted as embedded template (html, css, etc.).
-            // The number of quasis is already tracked via `TemplateElement` nodes,
-            // so we only need to count `TemplateLiteral` instances without content.
-            AstKind::TemplateLiteral(t) => {
-                format!("TEMPLATE_LITERAL({},{})", t.quasis.len(), t.expressions.len())
+        self.count(count_key(kind));
+    }
+}
+
+/// `debug_name()` of `kind`, without what formatting may change.
+fn count_key(kind: AstKind<'_>) -> String {
+    match kind {
+        // `TemplateLiteral` content may change when formatted as embedded template (html, css, etc.).
+        // The number of quasis is already tracked via `TemplateElement` nodes,
+        // so we only need to count `TemplateLiteral` instances without content.
+        AstKind::TemplateLiteral(t) => {
+            format!("TEMPLATE_LITERAL({},{})", t.quasis.len(), t.expressions.len())
+        }
+        // `JSXText` may contain redundant whitespaces.
+        // e.g. `<p>World    </p>` -> `<p>World </p>`
+        // Redundant whitespaces can be truncated even if they are inside.
+        // e.g. `<p>abc   :  def</p>` -> `<p>abc : def</p>`
+        AstKind::JSXText(t) if t.value != " " => {
+            format!("JSX_TEXT({})", t.value.split_whitespace().collect::<Vec<_>>().join(" "))
+        }
+        // When ParenthesizedExpression is removed, CallExpression(calee name) may be affected.
+        // e.g. `(a?.b)?.()` -> `a?.b?.()`
+        // CallExpression(<computed>) -> CallExpression(b)
+        AstKind::CallExpression(_) => "CALL_EXPRESSION".to_string(),
+        // Tailwind sorting may reorder and/or deduplicate space-separated words in string literals.
+        // Normalize by deduplicating and sorting to treat such cases as equivalent.
+        // e.g. `"w-fit mx-auto"` -> `"mx-auto w-fit"` (same after normalization)
+        // e.g. `"flex flex p-4"` -> `"flex p-4"` (same after normalization)
+        //
+        // NOTE: This normalization applies to ALL multi-word string literals,
+        // which means `"hello world"` and `"world hello"` would be treated as equivalent.
+        // However, the formatter does not reorder arbitrary string content,
+        // and Tailwind options (custom attributes/functions) are not available here,
+        // so this broad approach is acceptable for detecting code removal.
+        AstKind::StringLiteral(s) if let Some(value) = s.value.as_str() => {
+            let parts: Vec<_> = value.split_whitespace().collect();
+            if parts.len() > 1 {
+                // Deduplicate and sort
+                let unique: FxHashSet<_> = parts.into_iter().collect();
+                let mut sorted: Vec<_> = unique.into_iter().collect();
+                sorted.sort_unstable();
+                format!("SORTED_STRING({})", sorted.join(" "))
+            } else {
+                kind.debug_name().to_string()
             }
-            // `JSXText` may contain redundant whitespaces.
-            // e.g. `<p>World    </p>` -> `<p>World </p>`
-            // Redundant whitespaces can be truncated even if they are inside.
-            // e.g. `<p>abc   :  def</p>` -> `<p>abc : def</p>`
-            AstKind::JSXText(t) if t.value != " " => {
-                format!("JSX_TEXT({})", t.value.split_whitespace().collect::<Vec<_>>().join(" "))
-            }
-            // When ParenthesizedExpression is removed, CallExpression(calee name) may be affected.
-            // e.g. `(a?.b)?.()` -> `a?.b?.()`
-            // CallExpression(<computed>) -> CallExpression(b)
-            AstKind::CallExpression(_) => "CALL_EXPRESSION".to_string(),
-            // Tailwind sorting may reorder and/or deduplicate space-separated words in string literals.
-            // Normalize by deduplicating and sorting to treat such cases as equivalent.
-            // e.g. `"w-fit mx-auto"` -> `"mx-auto w-fit"` (same after normalization)
-            // e.g. `"flex flex p-4"` -> `"flex p-4"` (same after normalization)
-            //
-            // NOTE: This normalization applies to ALL multi-word string literals,
-            // which means `"hello world"` and `"world hello"` would be treated as equivalent.
-            // However, the formatter does not reorder arbitrary string content,
-            // and Tailwind options (custom attributes/functions) are not available here,
-            // so this broad approach is acceptable for detecting code removal.
-            AstKind::StringLiteral(s) if let Some(value) = s.value.as_str() => {
-                let parts: Vec<_> = value.split_whitespace().collect();
-                if parts.len() > 1 {
-                    // Deduplicate and sort
-                    let unique: FxHashSet<_> = parts.into_iter().collect();
-                    let mut sorted: Vec<_> = unique.into_iter().collect();
-                    sorted.sort_unstable();
-                    format!("SORTED_STRING({})", sorted.join(" "))
-                } else {
-                    node_name
-                }
-            }
-            _ => node_name,
-        };
-        *self.node_counts.entry(count_key).or_insert(0) += 1;
+        }
+        _ => kind.debug_name().to_string(),
     }
 }
 
@@ -323,6 +327,16 @@ mod tests {
             ("const a = 1;", "const b = 1;"),
             ("const a = 1; // variable a", "const a = 1;"),
             ("/* block comment */ const b = 2;", "const b = 2;"),
+            // Merged, or changed
+            ("a; // b\n// c", "a; // b // c"),
+            ("/* a */ /* a */ b", "/* a */ /* b */ b"),
+            // A cast lost, or made
+            ("x = /** @type {T} */ (a);", "x = /** @type {T} */ a;"),
+            ("x = /** @type {T} */ a.b;", "x = /** @type {T} */ (a).b;"),
+            ("x = /** @type {T} */ (a).b;", "x = /** @type {T} */ (a.b);"),
+            // An annotation without its target, or with another
+            ("x = /* @__PURE__ */ a();", "x = a /* @__PURE__ */();"),
+            ("(/* @__PURE__ */ a()).b();", "/* @__PURE__ */ a().b();"),
         ] {
             let source_type = SourceType::default().with_typescript(true).with_jsx(true);
 
@@ -353,7 +367,19 @@ mod tests {
             ("<div>{' '}</div>", "<div> </div>"),
             ("type T = | A;", "type T = A;"),
             ("type T = & A;", "type T = A;"),
+            (r#"class A { accessor "a" = b }"#, "class A { accessor a = b }"),
             ("(a);", "a;"),
+            // Trimmed, indented, rewritten by the `jsdoc` option, or moved with a sorted import
+            ("// a  \nb;", "// a\nb;"),
+            ("{\n/*\n  a\n*/\nb }", "{\n  /*\n    a\n  */\n  b;\n}"),
+            ("/** a */ b;", "/** A. */ b;"),
+            ("/** */ b;", "b;"),
+            // No cast
+            ("x = /** @type {T} */ a => b;", "x = /** @type {T} */ (a) => b;"),
+            // The cast of what formatting changes
+            (r#"clsx(/** @type {T} */ ("b a"))"#, r#"clsx(/** @type {T} */ ("a b"))"#),
+            ("x = /** @type {T} */ ((a?.b)?.());", "x = /** @type {T} */ (a?.b?.());"),
+            ("/* b */ import 'b'; /* a */ import 'a';", "/* a */ import 'a'; /* b */ import 'b';"),
             ("(a)();", "a();"),
             ("(a, (b, c));", "(a, b, c);"),
             ("(a?.b)?.c;", "a?.b?.c;"),

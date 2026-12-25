@@ -265,18 +265,19 @@ pub fn parse_for_format(mut source: Source<'_>) -> ParserReturn<'_> {
         source.set_source_type(source_type.with_jsx(true));
     }
 
-    let options = ParseOptions {
-        parse_regular_expression: false, // the formatter doesn't need regexes parsed
-        allow_return_outside_function: true, // accept all syntax the formatter may be handed
-        allow_v8_intrinsics: true,
-        preserve_parens: false, // MUST be false: the formatter panics otherwise
-        // The formatter does not use `Ident` hashes, but `detect_code_removal` runs semantic
-        // analysis on this AST, and semantic requires hashed `Ident`s.
-        enable_ident_hashes: cfg!(feature = "detect_code_removal"),
-        build_module_record: false,
-    };
-    source.parse_with_options(options)
+    source.parse_with_options(PARSE_OPTIONS)
 }
+
+const PARSE_OPTIONS: ParseOptions = ParseOptions {
+    parse_regular_expression: false, // the formatter doesn't need regexes parsed
+    allow_return_outside_function: true, // accept all syntax the formatter may be handed
+    allow_v8_intrinsics: true,
+    preserve_parens: false, // MUST be false: the formatter panics otherwise
+    // The formatter does not use `Ident` hashes, but `detect_code_removal` runs semantic
+    // analysis on this AST, and semantic requires hashed `Ident`s.
+    enable_ident_hashes: cfg!(feature = "detect_code_removal"),
+    build_module_record: false,
+};
 
 /// Parse `source` and promote the `Program` to the arena lifetime.
 ///
