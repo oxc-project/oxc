@@ -35,49 +35,55 @@ pub fn coalesce(
     let block_count = src.block_count();
     state.disambiguate.restart(cpu);
     let Batch { masks: [numbers, operators, words], lists: [operator_list, word_list] } = batch;
-    let mut before = [0; 2];
+    let (mut dot_before, mut op_before) = (0, 0);
     // Where the last number ends, which may be in the next batch.
     let mut number_end = 0;
     for first in (0..block_count).step_by(KWB) {
         let count = (block_count - first).min(KWB).next_multiple_of(VECTOR_BLOCKS);
         let (numbers, operators) = (&mut numbers[..count], &mut operators[..count]);
         let words = &mut words[..count];
-        // Numbers first: they take their dots and signs, and start the word right after one (`3in`).
-        find_numbers(bitmaps, first, count, numbers, cpu);
-        number_end = glue_numbers(lex, lanes, numbers, first, number_end, cpu);
-        find_operators_and_words(bitmaps, first, count, &mut before, operators, words, cpu);
-        operator_list.fill(operators, first, cpu);
+        find_numbers_and_words(bitmaps, first, count, &mut dot_before, numbers, words, cpu);
         word_list.fill(words, first, cpu);
+        // SAFETY: the masks only have bits inside the source, as classify clears the others, and the
+        // kinds have spare blocks.
+        unsafe { kw_flush(options.ts, src, bitmaps.word, lex.kinds, word_list, cpu) };
+        // Numbers before operators: they take their dots and signs.
+        number_end = glue_numbers(lex, lanes, numbers, first, number_end, cpu);
+        find_operators(bitmaps, first, count, &mut op_before, operators, cpu);
+        operator_list.fill(operators, first, cpu);
         if !operator_list.is_empty() {
             let disambiguate = &mut state.disambiguate;
             fuse_operators(lex, disambiguate, operator_list, cpu);
         }
-        // SAFETY: the masks only have bits inside the source, as classify clears the others.
-        unsafe { kw_flush(options.ts, src, bitmaps.word, lex.kinds, word_list, cpu) };
     }
 }
 
-/// LLVM vectorizes [`find_numbers`] and [`find_operators_and_words`] by this many blocks.
+/// LLVM vectorizes [`find_numbers_and_words`] and [`find_operators`] by this many blocks.
 pub(super) const VECTOR_BLOCKS: usize = 4;
 
 /// Find numbers that are more than digits: a bit at the leading dot or the last leading digit.
+/// Find possible keywords as well. `before` carries dots across calls.
 #[cpu_multiversion]
 #[inline(never)]
-fn find_numbers(
+fn find_numbers_and_words(
     bitmaps: &Bitmaps,
     first: usize,
     count: usize,
+    before: &mut u64,
     numbers: &mut [u64],
+    candidates: &mut [u64],
     _cpu: impl Cpu,
 ) {
-    let Bitmaps { token_start, word, digit_dot, .. } = *bitmaps;
+    let Bitmaps { token_start, word, keyword_initial, digit_dot, .. } = *bitmaps;
     let next = first + 1;
     // All as long, so that there are no more bounds checks.
     let (digit_dots, next_digit_dots) =
         (digit_dot.blocks(first, count), digit_dot.blocks(next, count));
     let (words, next_words) = (word.blocks(first, count), word.blocks(next, count));
     let starts = token_start.blocks(first, count);
-    let numbers = &mut numbers[..count];
+    let initials = keyword_initial.blocks(first, count);
+    let (numbers, candidates) = (&mut numbers[..count], &mut candidates[..count]);
+    let mut dot_before = *before;
     for i in 0..count {
         let (digit_dot, word, start) = (digit_dots[i].get(), words[i].get(), starts[i].get());
         let (next_digit_dot, next_word) = (next_digit_dots[i].get(), next_words[i].get());
@@ -89,88 +95,48 @@ fn find_numbers(
         let leading = digit & !digit.wrapping_add(digit & start);
         let last_leading = leading & !(digit >> 1);
         numbers[i] = (last_leading & more_after) | (start & dot & digit_after);
-    }
-}
 
-/// Find operator runs and possible keywords. `before` carries op chars and dots across calls.
-#[cpu_multiversion]
-#[inline(never)]
-fn find_operators_and_words(
-    bitmaps: &Bitmaps,
-    first: usize,
-    count: usize,
-    before: &mut [u64; 2],
-    operators: &mut [u64],
-    candidates: &mut [u64],
-    _cpu: impl Cpu,
-) {
-    let Bitmaps { token_start, word, keyword_initial, op_char, digit_dot, .. } = *bitmaps;
-    let next = first + 1;
-    let (words, next_words) = (word.blocks(first, count), word.blocks(next, count));
-    let (ops, next_ops) = (op_char.blocks(first, count), op_char.blocks(next, count));
-    let digit_dots = digit_dot.blocks(first, count);
-    let starts = token_start.blocks(first, count);
-    let initials = keyword_initial.blocks(first, count);
-    let (operators, candidates) = (&mut operators[..count], &mut candidates[..count]);
-    let [mut op_prev, mut dot_prev] = *before;
-    for i in 0..count {
-        let block = BlockMasks {
-            op_prev,
-            op: ops[i].get(),
-            op_next: next_ops[i].get(),
-            dot_prev,
-            dot: digit_dots[i].get() & !words[i].get(),
-            token_start: starts[i].get(),
-            word: words[i].get(),
-            word_next: next_words[i].get(),
-        };
-        (op_prev, dot_prev) = (block.op, block.dot);
-        candidates[i] = block.keyword_candidates(initials[i].get());
-        operators[i] = block.operator_run_starts();
-    }
-    *before = [op_prev, dot_prev];
-}
-
-/// One block's bitmap words, and its neighbours' where a run carries over.
-#[derive(Clone, Copy)]
-struct BlockMasks {
-    op_prev: u64,
-    op: u64,
-    op_next: u64,
-    dot_prev: u64,
-    dot: u64,
-    token_start: u64,
-    word: u64,
-    word_next: u64,
-}
-
-impl BlockMasks {
-    /// Token starts that can begin a keyword: a keyword initial, 2 to 10 word chars, not a member.
-    #[inline(always)]
-    fn keyword_candidates(self, keyword_initial: u64) -> u64 {
-        let Self { token_start, word, word_next, dot, dot_prev, .. } = self;
-        // The first dot of each dot run, and one ending the previous block.
-        let run_dot = dot & !((dot << 1) | (dot_prev >> 63));
-        let carried_dot = (dot_prev & !(dot_prev << 1)) >> 63;
-        let mut candidates = token_start
-            & word
-            & keyword_initial
-            & ((word >> 1) | (word_next << 63))
-            & !((run_dot << 1) | carried_dot);
+        // A name after a single dot is a member's. This is that dot, or the previous block's last.
+        let run_dot = dot & !((dot << 1) | (dot_before >> 63));
+        let carried_dot = (dot_before & !(dot_before << 1)) >> 63;
+        dot_before = dot;
+        // No keyword has fewer than 2 or more than 10 chars.
         let r2 = word & (word >> 1);
         let r4 = r2 & (r2 >> 2);
         let r8 = r4 & (r4 >> 4);
-        // No keyword is longer than ten chars.
-        candidates &= !(r8 & (r2 >> 8) & (word >> 10));
-        candidates
+        candidates[i] = start
+            & word
+            & initials[i].get()
+            & after(word, next_word)
+            & !((run_dot << 1) | carried_dot)
+            & !(r8 & (r2 >> 8) & (word >> 10));
     }
+    *before = dot_before;
+}
 
-    /// Token starts that begin a run of two or more operator chars.
-    #[inline(always)]
-    fn operator_run_starts(self) -> u64 {
-        let Self { token_start, op_prev, op, op_next, .. } = self;
-        op & !((op << 1) | (op_prev >> 63)) & ((op >> 1) | (op_next << 63)) & token_start
+/// Find the token starts that begin a run of two or more operator chars. `before` carries them.
+#[cpu_multiversion]
+#[inline(never)]
+fn find_operators(
+    bitmaps: &Bitmaps,
+    first: usize,
+    count: usize,
+    before: &mut u64,
+    operators: &mut [u64],
+    _cpu: impl Cpu,
+) {
+    let Bitmaps { token_start, op_char, .. } = *bitmaps;
+    let (ops, next_ops) = (op_char.blocks(first, count), op_char.blocks(first + 1, count));
+    let starts = token_start.blocks(first, count);
+    let operators = &mut operators[..count];
+    let mut op_before = *before;
+    for i in 0..count {
+        let (op, op_next) = (ops[i].get(), next_ops[i].get());
+        operators[i] =
+            op & !((op << 1) | (op_before >> 63)) & ((op >> 1) | (op_next << 63)) & starts[i].get();
+        op_before = op;
     }
+    *before = op_before;
 }
 
 /// Make a token of each number with a bit in the masks. Takes and returns the last number's end.
@@ -334,7 +300,7 @@ fn glue_number(lex: Lex, mut p: usize, whole: usize, lanes: &mut Lanes, cpu: imp
                 }
                 // This word may not be among the keyword candidates, see
                 // kw_match_word, so resolve any keyword kind inline (`3in` is `3`
-                // + KW_IN). Same inputs as kw_verify_batch: length from the
+                // + KW_IN). Same inputs as kw_flush: length from the
                 // word bitmap, no match right after a member `.` (a number
                 // ending in `.` is that dot-run's first dot).
                 if src[number_end - 1] != b'.' {
@@ -366,8 +332,8 @@ fn munch_walk(lex: Lex, mut pos: usize, disambiguate: &mut DisambiguateState, cp
         && src[pos] == b'>'
         && (next == b'>' || (next == b'=' && pos > 0 && !is_ws(src[pos - 1], cpu)))
     {
-        // Keyword kinds are final only below this batch.
-        let kw_final = ((pos >> 6) & !(KWB - 1)) << 6;
+        // Keyword kinds are final up to the end of this batch.
+        let kw_final = (((pos >> 6) & !(KWB - 1)) + KWB) << 6;
         // Only these `>`s stay split; the rest still munches, or `>>&&` would emit two `&`s.
         pos += disambiguate.gt_run_split(lex, kw_final, pos, end - pos, cpu);
     }

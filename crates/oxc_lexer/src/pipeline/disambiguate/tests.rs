@@ -228,6 +228,12 @@ pub(super) fn gt_run_split(code: &str, cpu: DynCpu) {
 }
 
 #[test_cpus]
+fn gt_run_splits_after_keyword_member_name(cpu: DynCpu) {
+    gt_run_split("y = z as x.any<A<T>>;", cpu);
+    gt_run_split("y = z satisfies x.null<A<T>>;", cpu);
+}
+
+#[test_cpus]
 fn jsx_element_type_argument_runs_never_reach_coalesce(cpu: DynCpu) {
     for code in [
         "const d = <div<A<B>>>x</div>;",

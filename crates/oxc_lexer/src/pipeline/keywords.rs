@@ -3,11 +3,9 @@ use std::hint;
 use constcat::concat_slices;
 
 use oxc_data_structures::str::const_str_eq;
-use oxc_simd::{
-    Avx2, BASELINE, Const, Cpu, DynCpu, Neon, Simd128, Vec128, cpu_multiversion, cpu_version,
-};
+use oxc_simd::{Cpu, CpuSimd, Vec128, cpu_multiversion};
 
-use crate::token::{KW_KIND_BASE, TokenKind};
+use crate::token::{KW_KIND_BASE, TokenKind, tk};
 
 const KWINIT_LO: [u8; 16] = [0, 1, 3, 3, 3, 1, 3, 3, 0, 3, 0, 0, 1, 0, 1, 1];
 const KWINIT_HI: [u8; 16] = [0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -44,29 +42,23 @@ impl KeywordDef {
         Self { word, kind }
     }
 
-    /// Get this keyword's text, zero-padded to 16 bytes, as 2 x `u64`s.
-    const fn padded(&self) -> [u64; 2] {
-        let mut text = [0; 2];
+    /// Get this keyword's text, zero-padded to 16 bytes.
+    const fn padded(&self) -> u128 {
+        let mut text = 0;
 
         let bytes = self.word.as_bytes();
         let mut i = 0;
         while i < bytes.len() {
-            text[i / 8] |= (bytes[i] as u64) << ((i % 8) * 8);
+            text |= (bytes[i] as u128) << (i * 8);
             i += 1;
         }
 
         text
     }
 
-    /// Get a keyword's JS slot (`is_ts == false`) or TS slot (`is_ts == true`), same as [`kw_match`] does.
-    #[cpu_multiversion]
-    const fn slot(&self, is_ts: bool, cpu: impl Cpu) -> usize {
-        let word = self.word.as_bytes();
-        if is_ts {
-            keyword_hash_ts(self.padded()[0], cpu)
-        } else {
-            keyword_hash_js(word[0] as u16 | ((word[1] as u16) << 8), word.len(), cpu)
-        }
+    /// Get this keyword's slot.
+    const fn slot(&self) -> usize {
+        keyword_slot(self.padded() as u64)
     }
 }
 
@@ -236,128 +228,68 @@ pub fn is_regex_keyword(kind: u8, _cpu: impl Cpu) -> bool {
 #[repr(C, align(32))]
 struct Aligned32<T>(T);
 
-/// Wrapper to align a table to 64 bytes, so a small table fills a single 64-byte cache line.
+/// Wrapper to align a table to 64 bytes, so it starts a cache line.
 #[repr(C, align(64))]
 struct Aligned64<T>(T);
 
-/// Wrapper to align a table to 128 bytes, so a table sits in a number of
-/// 128-byte cache lines (Apple M), or pairs of 64-byte cache lines (x86).
-#[repr(C, align(128))]
-struct Aligned128<T>(T);
+/// Number of slots.
+const SLOT_COUNT: usize = 512;
 
-/// Number of JS slots, as the JS hash is at most 63 + 16.
-const JS_SLOT_COUNT: usize = 80;
+/// Multiplier for the keyword hash. No two keywords have the same slot, or slots next to each other.
+const KW_MUL: u64 = 0x6617_4612_FCB8_72B3;
 
-/// Number of TS slots.
-const SLOT_COUNT: usize = 256;
+/// Get a word's slot from its first 8 bytes, with any bytes after the word zeroed.
+#[inline(always)]
+const fn keyword_slot(first_8: u64) -> usize {
+    (first_8.wrapping_mul(KW_MUL) >> 55) as usize
+}
 
-/// Multiplier for the JS keyword hash.
-const JS_MUL: u32 = 0x14D9_7F90;
+/// 16 bytes for each keyword, from its slot on, which holds 8 bytes.
+type Cells = Aligned64<[u64; SLOT_COUNT + 1]>;
 
-/// Multiplier for the TS keyword hash.
-const TS_MUL: u64 = 0x686A_C588_6DD9_FA39;
+/// The keywords' text, zero-padded to 16 bytes.
+static KW_TEXT: Cells = cells(false);
 
-/// JS keyword text by JS slot in 8-byte cells, which a keyword over 8 bytes runs past.
-static KW_TEXT_JS: Aligned64<[u64; JS_SLOT_COUNT + 1]> = {
-    let mut text = [0; JS_SLOT_COUNT + 1];
+/// Which bytes of the text to compare: `0xFF` for each byte of the keyword and the one after it.
+static KW_MASKS: Cells = cells(true);
 
-    let mut i = 0;
-    while i < KEYWORDS_JS.len() {
-        let kw = &KEYWORDS_JS[i];
-        if !matches!(kw.kind, TokenKind::Ident) {
-            let slot = kw.slot(false, Const);
-            let padded = kw.padded();
-            assert!(
-                text[slot] == 0 && (padded[1] == 0 || text[slot + 1] == 0),
-                "JS keywords overlap"
-            );
-            text[slot] = padded[0];
-            text[slot + 1] |= padded[1];
-        }
-        i += 1;
-    }
-
-    Aligned64(text)
-};
-
-/// Bit N is set if the JS keyword in the slot has a byte N.
-static KW_BITS_JS: Aligned64<[u32; JS_SLOT_COUNT]> = {
-    let mut bits = [0; JS_SLOT_COUNT];
-
-    let mut i = 0;
-    while i < KEYWORDS_JS.len() {
-        let kw = &KEYWORDS_JS[i];
-        if !matches!(kw.kind, TokenKind::Ident) {
-            bits[kw.slot(false, Const)] = (1 << kw.word.len()) - 1;
-        }
-        i += 1;
-    }
-
-    Aligned64(bits)
-};
-
-/// Byte N is 0xFF if the JS keyword in the slot has a byte N.
-static KW_MASKS_JS: Aligned64<[[u64; 2]; JS_SLOT_COUNT]> = {
-    let mut masks = [[0; 2]; JS_SLOT_COUNT];
-
-    let mut i = 0;
-    while i < KEYWORDS_JS.len() {
-        let kw = &KEYWORDS_JS[i];
-        if !matches!(kw.kind, TokenKind::Ident) {
-            let slot = kw.slot(false, Const);
-            let mut j = 0;
-            while j < kw.word.len() {
-                masks[slot][j / 8] |= 0xFF << ((j % 8) * 8);
-                j += 1;
-            }
-        }
-        i += 1;
-    }
-
-    Aligned64(masks)
-};
-
-/// Keyword text by TS slot, zero-padded to 16 bytes.
-static KW_TEXT_TS: Aligned64<[[u64; 2]; SLOT_COUNT]> = {
-    let mut text = [[0; 2]; SLOT_COUNT];
+/// Only called at compile time.
+const fn cells(masks: bool) -> Cells {
+    let mut cells = [0; SLOT_COUNT + 1];
+    let mut taken = [false; SLOT_COUNT + 1];
 
     let mut i = 0;
     while i < KEYWORDS_TS.len() {
         let kw = &KEYWORDS_TS[i];
         if !matches!(kw.kind, TokenKind::Ident) {
-            let slot = kw.slot(true, Const);
-            assert!(text[slot][0] == 0, "TS hash is not perfect");
-            text[slot] = kw.padded();
+            let slot = kw.slot();
+            assert!(!taken[slot] && !taken[slot + 1], "keywords overlap");
+            (taken[slot], taken[slot + 1]) = (true, true);
+            let bytes = if masks { (1 << (8 * (kw.word.len() + 1))) - 1 } else { kw.padded() };
+            cells[slot] = bytes as u64;
+            cells[slot + 1] = (bytes >> 64) as u64;
         }
         i += 1;
     }
 
-    Aligned64(text)
-};
+    Aligned64(cells)
+}
 
-/// [`TokenKind`] of each JS keyword, indexed by JS slot. Other slots are `Ident`.
-static KW_KINDS_JS: Aligned64<[TokenKind; JS_SLOT_COUNT]> =
-    Aligned64(kinds_table::<JS_SLOT_COUNT>(&KEYWORDS_JS, false));
+/// The [`TokenKind`] of the keyword in each slot, or `Ident`.
+pub(super) type KeywordKinds = [TokenKind; SLOT_COUNT];
 
-/// [`TokenKind`] of each JS or TS keyword, indexed by TS slot. Other slots are `Ident`.
-static KW_KINDS_TS: Aligned128<[TokenKind; SLOT_COUNT]> =
-    Aligned128(kinds_table::<SLOT_COUNT>(&KEYWORDS_TS, true));
+static KW_KINDS_JS: KeywordKinds = kinds_table(&KEYWORDS_JS);
+static KW_KINDS_TS: KeywordKinds = kinds_table(&KEYWORDS_TS);
 
-/// Build a table mapping JS slots (`is_ts == false`) or TS slots (`is_ts == true`) to [`TokenKind`]s
-/// for the keywords in `keywords`.
-///
-/// Keywords whose kind is `Ident` are skipped, so they don't overwrite the kind of another keyword
-/// with the same slot.
-///
 /// Only called at compile time.
-const fn kinds_table<const N: usize>(keywords: &[KeywordDef], is_ts: bool) -> [TokenKind; N] {
-    let mut kinds = [TokenKind::Ident; N];
+const fn kinds_table(keywords: &[KeywordDef]) -> KeywordKinds {
+    let mut kinds = [TokenKind::Ident; SLOT_COUNT];
 
     let mut i = 0;
     while i < keywords.len() {
         let kw = &keywords[i];
         if !matches!(kw.kind, TokenKind::Ident) {
-            kinds[kw.slot(is_ts, Const)] = kw.kind;
+            kinds[kw.slot()] = kw.kind;
         }
         i += 1;
     }
@@ -365,24 +297,16 @@ const fn kinds_table<const N: usize>(keywords: &[KeywordDef], is_ts: bool) -> [T
     kinds
 }
 
-/// Get a word's JS slot from its first 2 bytes and its length.
-#[cpu_multiversion]
+/// The table for [`kw_match`] and [`kw_match_simd`]. TS-only keywords are `Ident` in the JS one.
 #[inline(always)]
-const fn keyword_hash_js(first_2: u16, len: usize, _cpu: impl Cpu) -> usize {
-    ((first_2 as u32).wrapping_mul(JS_MUL) >> 26) as usize + len
-}
-
-/// Get a word's TS slot from its first 8 bytes, with any bytes after the word zeroed.
-#[cpu_multiversion]
-#[inline(always)]
-const fn keyword_hash_ts(first_8: u64, _cpu: impl Cpu) -> usize {
-    (first_8.wrapping_mul(TS_MUL) >> 56) as usize
+pub(super) fn keyword_kinds(is_ts: bool) -> &'static KeywordKinds {
+    if is_ts { &KW_KINDS_TS } else { &KW_KINDS_JS }
 }
 
 /// Check if the word of `len` bytes at `pos` in `src` is a keyword.
 ///
 /// Returns the keyword's [`TokenKind`], or `Ident` if it's not a keyword.
-/// If `ts` is `false`, TS-only keywords are not treated as keywords (`Ident`).
+/// If `is_ts` is `false`, TS-only keywords are not treated as keywords (`Ident`).
 ///
 /// The `len` bytes at `pos` must be word chars, otherwise the result may be wrong.
 ///
@@ -399,140 +323,64 @@ pub(super) fn kw_match_at(
     len: usize,
     cpu: impl Cpu,
 ) -> TokenKind {
-    let word = src[pos..pos + 16].try_into().unwrap();
-    if is_ts { kw_match::<true>(word, len, cpu) } else { kw_match::<false>(word, len, cpu) }
+    kw_match(src[pos..pos + 16].try_into().unwrap(), len, keyword_kinds(is_ts), cpu)
 }
 
 /// Check if the first len bytes of word are a keyword.
 ///
-/// Returns the keyword's [`TokenKind`], or `Ident` if it's not a keyword.
-/// If `IS_TS` is `false`, TS-only keywords are not treated as keywords (`Ident`).
+/// Returns the keyword's kind in `kinds`, or `Ident` if it's not a keyword.
 ///
 /// The first len bytes of word must be word chars, otherwise the result may be wrong.
 /// Word chars are never 0, which the comparison relies on to check the lengths are equal.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn kw_match<const IS_TS: bool>(word: &[u8; 16], len: usize, cpu: impl Cpu) -> TokenKind {
-    // No keyword is 16 bytes long, so the cap changes no match and keeps every slot in range.
-    let len = len.min(16);
-    let (slot, is_match) = if IS_TS {
-        match DynCpu::from(cpu) {
-            DynCpu::Avx2(cpu) => ts_match_avx2(word, len, cpu),
-            DynCpu::Neon(cpu) => ts_match_neon(word, len, cpu),
-            DynCpu::Simd128(cpu) => ts_match_simd128(word, len, cpu),
-            DynCpu::Generic(_) => ts_match_generic(word, len),
-        }
-    } else {
-        let slot = keyword_hash_js(u16::from_le_bytes([word[0], word[1]]), len, cpu);
-        let is_match = match DynCpu::from(cpu) {
-            DynCpu::Avx2(cpu) => js_match_avx2(word, slot, cpu),
-            DynCpu::Neon(cpu) => js_match_neon(word, slot, cpu),
-            DynCpu::Simd128(cpu) => js_match_simd128(word, slot, cpu),
-            DynCpu::Generic(_) => js_match_generic(word, slot),
-        };
-        (slot, is_match)
-    };
-
-    let kind = if IS_TS { KW_KINDS_TS.0[slot] } else { KW_KINDS_JS.0[slot] };
+pub(super) fn kw_match(
+    word: &[u8; 16],
+    len: usize,
+    kinds: &KeywordKinds,
+    _cpu: impl Cpu,
+) -> TokenKind {
+    // No keyword is 16 bytes long, so the cap changes no match.
+    let len_mask = LEN_MASK_WINDOW.0[16 - len.min(16)..].first_chunk::<16>().unwrap();
+    let ([lo, hi], [mask_lo, mask_hi]) = (halves(word), halves(len_mask));
+    let (lo, hi) = (lo & mask_lo, hi & mask_hi);
+    let slot = keyword_slot(lo);
+    let differs = ((lo ^ KW_TEXT.0[slot]) & KW_MASKS.0[slot])
+        | ((hi ^ KW_TEXT.0[slot + 1]) & KW_MASKS.0[slot + 1]);
     // Whether a candidate is a keyword is unpredictable, so tell LLVM to select without a branch.
-    // Without the hint, it branches to skip loading `kind` when there's no match.
-    hint::select_unpredictable(is_match, kind, TokenKind::Ident)
+    hint::select_unpredictable(differs == 0, kinds[slot], TokenKind::Ident)
 }
 
-// The JS slot grows with the length, so matching the keyword's own bytes also matches the length.
-#[cpu_version(Avx2)]
+/// The same for the word at the start of text, which goes on for as long as text_kinds has the kinds
+/// that classify gives word chars.
+#[cpu_multiversion]
 #[inline(always)]
-fn js_match_avx2(word: &[u8; 16], slot: usize, cpu: Avx2) -> bool {
-    let word = Vec128::read_unaligned(word, cpu);
-    let text = Vec128::read_unaligned(KW_TEXT_JS.0[slot..].first_chunk::<2>().unwrap(), cpu);
-    (!word.eq_u8(text).movemask() & KW_BITS_JS.0[slot]) == 0
-}
-
-#[cpu_version(Neon)]
-#[inline(always)]
-fn js_match_neon(word: &[u8; 16], slot: usize, cpu: Neon) -> bool {
-    let word = Vec128::read_unaligned(word, cpu);
-    let text = Vec128::read_unaligned(KW_TEXT_JS.0[slot..].first_chunk::<2>().unwrap(), cpu);
-    ((word ^ text) & Vec128::read_unaligned(&KW_MASKS_JS.0[slot], cpu)).is_zero()
-}
-
-#[cpu_version(Simd128)]
-#[inline(always)]
-fn js_match_simd128(word: &[u8; 16], slot: usize, cpu: Simd128) -> bool {
-    let word = Vec128::read_unaligned(word, cpu);
-    let text = Vec128::read_unaligned(KW_TEXT_JS.0[slot..].first_chunk::<2>().unwrap(), cpu);
-    ((word ^ text) & Vec128::read_unaligned(&KW_MASKS_JS.0[slot], cpu)).is_zero()
-}
-
-#[cpu_version(Generic)]
-#[inline(always)]
-fn js_match_generic(word: &[u8; 16], slot: usize) -> bool {
-    let [lo, hi] = halves(word);
-    let text = KW_TEXT_JS.0[slot..].first_chunk::<2>().unwrap();
-    let mask = &KW_MASKS_JS.0[slot];
-    let first_8 = (lo ^ text[0]) & mask[0];
-    let second_8 = (hi ^ text[1]) & mask[1];
-    (first_8 | second_8) == 0
-}
-
-// The masked word's first 8 bytes are the hash key, and all 16 are compared with the keyword.
-#[cpu_version(Avx2)]
-#[inline(always)]
-fn ts_match_avx2(word: &[u8; 16], len: usize, cpu: Avx2) -> (usize, bool) {
-    let word = Vec128::read_unaligned(word, cpu) & Vec128::read_unaligned(len_mask(len, cpu), cpu);
-    let slot = keyword_hash_ts(word.get_u64::<0>(), cpu);
-    (slot, word.all_eq_u8(Vec128::read_unaligned(&KW_TEXT_TS.0[slot], cpu)))
-}
-
-#[cpu_version(Neon)]
-#[inline(always)]
-fn ts_match_neon(word: &[u8; 16], len: usize, cpu: Neon) -> (usize, bool) {
-    let word = Vec128::read_unaligned(word, cpu) & Vec128::read_unaligned(len_mask(len, cpu), cpu);
-    let slot = keyword_hash_ts(word.get_u64::<0>(), cpu);
-    (slot, word.all_eq_u8(Vec128::read_unaligned(&KW_TEXT_TS.0[slot], cpu)))
-}
-
-#[cpu_version(Simd128)]
-#[inline(always)]
-fn ts_match_simd128(word: &[u8; 16], len: usize, cpu: Simd128) -> (usize, bool) {
-    let word = Vec128::read_unaligned(word, cpu) & Vec128::read_unaligned(len_mask(len, cpu), cpu);
-    let slot = keyword_hash_ts(word.get_u64::<0>(), cpu);
-    (slot, word.all_eq_u8(Vec128::read_unaligned(&KW_TEXT_TS.0[slot], cpu)))
-}
-
-#[cpu_version(Generic)]
-#[inline(always)]
-fn ts_match_generic(word: &[u8; 16], len: usize) -> (usize, bool) {
-    let cpu = BASELINE;
-
-    let ([lo, hi], [mask_lo, mask_hi]) = (halves(word), halves(len_mask(len, cpu)));
-    let masked_first_8 = lo & mask_lo;
-    let masked_second_8 = hi & mask_hi;
-    let slot = keyword_hash_ts(masked_first_8, cpu);
-    let text = &KW_TEXT_TS.0[slot];
-    (slot, ((masked_first_8 ^ text[0]) | (masked_second_8 ^ text[1])) == 0)
+pub(super) fn kw_match_simd(
+    text: &[u8; 16],
+    text_kinds: &[u8; 16],
+    kinds: &KeywordKinds,
+    cpu: impl CpuSimd,
+) -> TokenKind {
+    // Also takes in a keyword's kind, which is only ever at the start of a word.
+    let is_word = Vec128::read_unaligned(text_kinds, cpu).lt_i8(tk!(Number) as i8 + 1).opaque();
+    // Adding 1 to 8 bytes carries through the word they start with, so those it leaves set are after.
+    let after_word = is_word.add_u64(Vec128::read_unaligned(&[1_u64; 2], cpu));
+    // The byte after the word becomes 0, as it is in the table.
+    let word = is_word & Vec128::read_unaligned(text, cpu) & !after_word;
+    let slot = keyword_slot(word.get_u64::<0>());
+    let keyword = Vec128::read_unaligned(&[KW_TEXT.0[slot], KW_TEXT.0[slot + 1]], cpu);
+    let mask = Vec128::read_unaligned(&[KW_MASKS.0[slot], KW_MASKS.0[slot + 1]], cpu);
+    hint::select_unpredictable(((word ^ keyword) & mask).is_zero(), kinds[slot], TokenKind::Ident)
 }
 
 /// The 16 bytes as two little-endian u64s.
-#[cpu_version(Generic)]
 #[inline(always)]
 fn halves(bytes: &[u8; 16]) -> [u64; 2] {
     let (lo, hi) = bytes.split_at(8);
     [u64::from_le_bytes(lo.try_into().unwrap()), u64::from_le_bytes(hi.try_into().unwrap())]
 }
 
-/// Get 16 bytes which are a mask with the first `len` bytes set to `0xFF`, and the rest 0.
-///
-/// # Panics
-///
-/// Panics if `len` is greater than 16.
-#[cpu_multiversion]
-#[inline(always)]
-fn len_mask(len: usize, _cpu: impl Cpu) -> &'static [u8; 16] {
-    LEN_MASK_WINDOW.0[16 - len..].first_chunk::<16>().unwrap()
-}
-
-/// 16 x `0xFF` bytes followed by 16 x 0 bytes, for [`len_mask`].
+/// 16 x `0xFF` bytes followed by 16 x 0 bytes. 16 bytes from `16 - len` on mask `len` bytes.
 static LEN_MASK_WINDOW: Aligned32<[u8; 32]> = {
     let mut window = [0; 32];
 
@@ -547,7 +395,7 @@ static LEN_MASK_WINDOW: Aligned32<[u8; 32]> = {
 
 #[cfg(test)]
 mod tests {
-    use oxc_simd::test_cpus;
+    use oxc_simd::{DynCpu, test_cpus};
 
     use super::*;
 
@@ -561,8 +409,8 @@ mod tests {
         list.iter().filter(|kw| kw.kind != TokenKind::Ident)
     }
 
-    /// Run [`kw_match`] on `word`, followed by `after` (which is not part of the word),
-    /// with CPU feature set `cpu`.
+    /// Run [`kw_match`] and [`kw_match_simd`] on `word`, followed by `after` (which is not part of the
+    /// word), with CPU feature set `cpu`.
     #[cpu_multiversion]
     fn kw_match_str(word: &[u8], after: &[u8], is_ts: bool, cpu: impl Cpu) -> TokenKind {
         assert!((1..=16).contains(&word.len()));
@@ -572,11 +420,25 @@ mod tests {
         buf[word.len()..word.len() + after.len()].copy_from_slice(after);
 
         let window = buf.first_chunk::<16>().unwrap();
-        if is_ts {
-            kw_match::<true>(window, word.len(), cpu)
-        } else {
-            kw_match::<false>(window, word.len(), cpu)
+        let kinds = keyword_kinds(is_ts);
+        let kind = kw_match(window, word.len(), kinds, cpu);
+
+        // The word is what the kinds say it is, and another word may follow the byte after it.
+        for (first, after) in [(tk!(Ident), tk!(Ident)), (tk!(KwIf), tk!(Whitespace))] {
+            let mut text_kinds = [after; 48];
+            text_kinds[..word.len()].fill(tk!(Number));
+            text_kinds[0] = first;
+            text_kinds[word.len()] = tk!(PrivateIdent);
+            let text_kinds = text_kinds.first_chunk().unwrap();
+            let same = match DynCpu::from(cpu) {
+                DynCpu::Avx2(cpu) => kw_match_simd(window, text_kinds, kinds, cpu),
+                DynCpu::Neon(cpu) => kw_match_simd(window, text_kinds, kinds, cpu),
+                DynCpu::Simd128(cpu) => kw_match_simd(window, text_kinds, kinds, cpu),
+                DynCpu::Generic(_) => kind,
+            };
+            assert_eq!(same, kind);
         }
+        kind
     }
 
     #[test]
@@ -609,36 +471,10 @@ mod tests {
     #[test]
     fn test_keyword_lengths() {
         // `coalesce`'s candidate filter drops most words longer than 10 bytes,
-        // and the word length `kw_verify_batch` passes to `kw_match` is capped at 16
+        // and `kw_match` caps the length at 16
         for kw in keywords(&KEYWORDS_TS) {
             let word = kw.word;
             assert!((2..=10).contains(&word.len()), "keyword `{word}` length out of range");
-        }
-    }
-
-    #[test_cpus]
-    fn test_js_hash_is_perfect(cpu: impl Cpu) {
-        let mut used: [Option<&str>; JS_SLOT_COUNT] = [None; JS_SLOT_COUNT];
-        for kw in keywords(&KEYWORDS_JS) {
-            let word = kw.word;
-            let slot = kw.slot(false, cpu);
-            if let Some(other) = used[slot] {
-                panic!("JS hash is not perfect: `{word}` and `{other}` both hash to slot {slot}");
-            }
-            used[slot] = Some(word);
-        }
-    }
-
-    #[test_cpus]
-    fn test_ts_hash_is_perfect(cpu: impl Cpu) {
-        let mut used: [Option<&str>; SLOT_COUNT] = [None; SLOT_COUNT];
-        for kw in keywords(&KEYWORDS_TS) {
-            let word = kw.word;
-            let slot = kw.slot(true, cpu);
-            if let Some(other) = used[slot] {
-                panic!("TS hash is not perfect: `{word}` and `{other}` both hash to slot {slot}");
-            }
-            used[slot] = Some(word);
         }
     }
 
