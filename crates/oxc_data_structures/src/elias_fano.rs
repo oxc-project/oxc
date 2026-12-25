@@ -200,6 +200,10 @@ impl EliasFano {
     /// value, or this will panic or return a meaningless position.
     #[inline]
     fn select_zero(&self, index: usize) -> usize {
+        if index.is_multiple_of(SKIP_QUANTUM) {
+            return self.skip_pointers[index / SKIP_QUANTUM];
+        }
+
         self.upper_bits
             .select_zero_from(index % SKIP_QUANTUM, self.skip_pointers[index / SKIP_QUANTUM])
     }
@@ -209,6 +213,10 @@ impl EliasFano {
     /// will panic or return a meaningless position.
     #[inline]
     fn select_one(&self, index: usize) -> usize {
+        if index.is_multiple_of(SKIP_QUANTUM) {
+            return self.forward_pointers[index / SKIP_QUANTUM];
+        }
+
         self.upper_bits
             .select_one_from(index % SKIP_QUANTUM, self.forward_pointers[index / SKIP_QUANTUM])
     }
