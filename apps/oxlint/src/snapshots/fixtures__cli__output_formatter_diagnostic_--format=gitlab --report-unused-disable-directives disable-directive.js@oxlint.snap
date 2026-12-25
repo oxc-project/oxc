@@ -7,9 +7,9 @@ working directory: fixtures/cli/output_formatter_diagnostic
 ----------
 [
   {
-    "description": "Unused eslint-disable directive (no problems were reported).",
+    "description": "Unused eslint-disable directive (no problems were reported from no-debugger).",
     "check_name": "",
-    "fingerprint": "a96e9030c214757",
+    "fingerprint": "27d96ce60e3dda40",
     "severity": "major",
     "location": {
       "path": "apps/oxlint/disable-directive.js",
@@ -20,9 +20,9 @@ working directory: fixtures/cli/output_formatter_diagnostic
     }
   },
   {
-    "description": "Unused oxlint-disable directive (no problems were reported).",
+    "description": "Unused oxlint-disable directive (no problems were reported from no-debugger).",
     "check_name": "",
-    "fingerprint": "e8201dedf4e15d5",
+    "fingerprint": "fe354ed09c38ac02",
     "severity": "major",
     "location": {
       "path": "apps/oxlint/disable-directive.js",
@@ -33,9 +33,9 @@ working directory: fixtures/cli/output_formatter_diagnostic
     }
   },
   {
-    "description": "Unused oxlint-disable directive (no problems were reported).",
+    "description": "Unused oxlint-disable directive (no problems were reported from eslint/no-debugger).",
     "check_name": "",
-    "fingerprint": "6a6bf4bfe989dd08",
+    "fingerprint": "9f40d2cbdbd139f6",
     "severity": "major",
     "location": {
       "path": "apps/oxlint/disable-directive.js",
