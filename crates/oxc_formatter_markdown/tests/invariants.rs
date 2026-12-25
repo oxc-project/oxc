@@ -251,7 +251,7 @@ fn format_source(source: &str, options: MarkdownFormatOptions) -> Option<String>
 fn fingerprint_of(source: &str, variant: MarkdownVariant) -> Option<String> {
     let allocator = Allocator::default();
     let parsed = parse_for_format(&allocator, source, variant).ok()?;
-    Some(fingerprint::fingerprint(parsed.source, parsed.root))
+    Some(fingerprint::fingerprint(&parsed))
 }
 
 fn first_difference<'a>(before: &'a str, after: &'a str) -> (&'a str, &'a str) {
