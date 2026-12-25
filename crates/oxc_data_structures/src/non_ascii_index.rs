@@ -132,6 +132,13 @@ impl NonAsciiIndex {
         if utf8_offset < self.trimmed_prefix {
             return utf8_offset;
         }
+        // ASCII-only or in ASCII prefix block, no shift needed
+        if self.terminator_marks.is_empty()
+            || utf8_offset - self.trimmed_prefix <= self.first_non_ascii_start
+        {
+            return utf8_offset - self.trimmed_prefix;
+        }
+
         #[expect(clippy::cast_possible_truncation)] // `rank <= terminator_marks.len() <= u32::MAX`
         let shift = self.terminator_marks.rank(utf8_offset) as u32;
         utf8_offset - self.trimmed_prefix - shift
@@ -142,6 +149,11 @@ impl NonAsciiIndex {
     /// An offset between the two halves of a surrogate pair converts to the offset of the last byte
     /// of the 4-byte character.
     pub fn utf8_offset(&self, utf16_offset: u32) -> u32 {
+        // ASCII-only or in ASCII prefix block, no shift needed
+        if self.terminator_marks.is_empty() || utf16_offset <= self.first_non_ascii_start {
+            return utf16_offset.saturating_add(self.trimmed_prefix);
+        }
+
         // Mark `j` is on the byte with UTF-16 offset `terminator_marks[j] - 1 - prefix - j`.
         // That never decreases as `j` increases, so count the marks for which it is `<= utf16_offset`.
         let (mut low, mut high) = (0, self.terminator_marks.len());
