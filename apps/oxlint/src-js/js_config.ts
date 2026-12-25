@@ -58,6 +58,14 @@ function validateConfigExtends(root: object): void {
             `\`extends[${i}]\` must be a config object (strings/paths are not supported).`,
           );
         }
+        if (typeof (item as { then?: unknown }).then === "function") {
+          // `isObject` accepts a `Promise`, which would otherwise be silently
+          // turned into `{}` when the config is serialized, losing its contents.
+          throw new Error(
+            `\`extends[${i}]\` must be a config object, not a \`Promise\` `
+              + "(only the default export may be a `Promise`).",
+          );
+        }
 
         const itemPath = `${path}.extends[${i}]`;
         if (inStack.has(item)) {
