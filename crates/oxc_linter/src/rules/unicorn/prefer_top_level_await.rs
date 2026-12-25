@@ -77,16 +77,19 @@ impl Rule for PreferTopLevelAwait {
             return;
         };
 
-        if node.scope_id() != ctx.scoping().root_scope_id()
-            && ctx.nodes().ancestor_kinds(node.id()).any(|kind| {
-                matches!(
-                    kind,
-                    AstKind::FunctionBody(_)
-                        | AstKind::ArrowFunctionExpression(_)
-                        | AstKind::ClassBody(_)
-                )
-            })
-        {
+        let is_in_function_or_class_body =
+            ctx.scoping().scope_ancestors(node.scope_id()).any(|scope_id| {
+                match ctx.nodes().kind(ctx.scoping().get_node_id(scope_id)) {
+                    AstKind::Function(func) => func
+                        .body
+                        .as_ref()
+                        .is_some_and(|body| body.span.contains_inclusive(call_expr.span)),
+                    AstKind::ArrowFunctionExpression(_) => true,
+                    AstKind::Class(class) => class.body.span.contains_inclusive(call_expr.span),
+                    _ => false,
+                }
+            });
+        if is_in_function_or_class_body {
             return;
         }
 

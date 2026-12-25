@@ -113,9 +113,9 @@ impl Rule for MaxNestedCallbacks {
 
         if is_callback(node, ctx) {
             let depth = 1 + ctx
-                .semantic()
-                .nodes()
-                .ancestors(node.id())
+                .scoping()
+                .scope_ancestors(node.scope_id())
+                .map(|scope_id| ctx.nodes().get_node(ctx.scoping().get_node_id(scope_id)))
                 .filter(|node| is_callback(node, ctx))
                 .count() as u32;
             if depth > self.max {

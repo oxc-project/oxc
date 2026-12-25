@@ -205,8 +205,11 @@ impl Rule for NoNesting {
             return;
         }
 
-        let mut ancestors = ctx.nodes().ancestors(node.id());
-        if ancestors.any(|node| is_inside_promise(node, ctx)) {
+        let mut enclosing_nodes = ctx
+            .scoping()
+            .scope_ancestors(node.scope_id())
+            .map(|scope_id| ctx.nodes().get_node(ctx.scoping().get_node_id(scope_id)));
+        if enclosing_nodes.any(|node| is_inside_promise(node, ctx)) {
             match closest_promise_cb(node, ctx) {
                 Some(closest) => {
                     if can_safely_unnest(call_expr, closest, ctx) {

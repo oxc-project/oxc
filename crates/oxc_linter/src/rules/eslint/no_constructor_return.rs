@@ -1,10 +1,7 @@
-use oxc_ast::{
-    AstKind,
-    ast::{MethodDefinition, MethodDefinitionKind},
-};
+use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::NodeId;
+use oxc_semantic::{ScopeFlags, ScopeId};
 use oxc_span::Span;
 
 use crate::{AstNode, context::LintContext, rule::Rule};
@@ -57,30 +54,18 @@ impl Rule for NoConstructorReturn {
             return;
         }
 
-        if is_definitely_in_constructor(ctx, node.id()) {
+        if is_definitely_in_constructor(ctx, node.scope_id()) {
             ctx.diagnostic(no_constructor_return_diagnostic(ret.span));
         }
     }
 }
 
-fn is_constructor(node: &AstNode<'_>) -> bool {
-    matches!(
-        node.kind(),
-        AstKind::MethodDefinition(MethodDefinition { kind: MethodDefinitionKind::Constructor, .. })
-    )
-}
-
-fn is_definitely_in_constructor(ctx: &LintContext, node_id: NodeId) -> bool {
-    for ancestor_id in ctx.nodes().ancestor_ids(node_id) {
-        match ctx.nodes().kind(ancestor_id) {
-            AstKind::Function(_) => {
-                return is_constructor(ctx.nodes().parent_node(ancestor_id));
-            }
-            AstKind::ArrowFunctionExpression(_) => return false,
-            _ => {}
-        }
-    }
-    false
+fn is_definitely_in_constructor(ctx: &LintContext, scope_id: ScopeId) -> bool {
+    ctx.scoping()
+        .scope_ancestors(scope_id)
+        .map(|scope_id| ctx.scoping().scope_flags(scope_id))
+        .find(|flags| flags.is_function())
+        .is_some_and(ScopeFlags::is_constructor)
 }
 
 #[test]
