@@ -6,7 +6,7 @@ use std::{
     sync::Arc,
 };
 
-use rustc_hash::FxHashSet;
+use rustc_hash::FxHashMap;
 
 use oxc_str::CompactStr;
 
@@ -47,7 +47,7 @@ impl Borrow<Path> for VisitedModule {
 /// A builder for creating visitors that walk through the module graph
 pub struct ModuleGraphVisitorBuilder<'a, T> {
     max_depth: u32,
-    traversed: FxHashSet<VisitedModule>,
+    traversed: FxHashMap<VisitedModule, u32>,
     filter: Option<Box<FilterFn<'a>>>,
     event: Option<Box<EventFn<'a>>>,
     enter: Option<Box<EnterFn<'a>>>,
@@ -88,9 +88,9 @@ impl<'a, T> ModuleGraphVisitorBuilder<'a, T> {
         self
     }
 
-    /// Reuses a previous traversal's set, clearing its contents but retaining its capacity.
+    /// Reuses a previous traversal's map, clearing its contents but retaining its capacity.
     #[must_use]
-    pub fn reuse_traversed(mut self, mut traversed: FxHashSet<VisitedModule>) -> Self {
+    pub fn reuse_traversed(mut self, mut traversed: FxHashMap<VisitedModule, u32>) -> Self {
         traversed.clear();
         self.traversed = traversed;
         self
@@ -120,8 +120,12 @@ impl<'a, T> ModuleGraphVisitorBuilder<'a, T> {
         module: &ModuleRecord,
         visit: V,
     ) -> ModuleGraphVisitResult<T> {
-        let mut visitor =
-            ModuleGraphVisitor { traversed: self.traversed, depth: 0, max_depth: self.max_depth };
+        let mut visitor = ModuleGraphVisitor {
+            traversed: self.traversed,
+            depth: 0,
+            max_depth: self.max_depth,
+            depth_limited: self.max_depth != u32::MAX,
+        };
         let filter = self.filter.unwrap_or_else(|| Box::new(|_, _| true));
         let event = self.event.unwrap_or_else(|| Box::new(|_, _, _| {}));
         let enter = self.enter.unwrap_or_else(|| Box::new(|_, _| {}));
@@ -137,7 +141,7 @@ impl<T> Default for ModuleGraphVisitorBuilder<'_, T> {
     fn default() -> Self {
         Self {
             max_depth: u32::MAX,
-            traversed: FxHashSet::default(),
+            traversed: FxHashMap::default(),
             filter: None,
             event: None,
             enter: None,
@@ -149,7 +153,7 @@ impl<T> Default for ModuleGraphVisitorBuilder<'_, T> {
 
 pub struct ModuleGraphVisitResult<T> {
     pub result: T,
-    pub traversed: FxHashSet<VisitedModule>,
+    pub traversed: FxHashMap<VisitedModule, u32>,
     pub _max_depth: u32,
 }
 
@@ -161,9 +165,13 @@ impl<T> ModuleGraphVisitResult<T> {
 
 #[derive(Debug)]
 struct ModuleGraphVisitor {
-    traversed: FxHashSet<VisitedModule>,
+    /// Minimum depth each module has been visited at, with `u32::MAX` as the unlimited depth.
+    traversed: FxHashMap<VisitedModule, u32>,
     depth: u32,
     max_depth: u32,
+    /// Depth cuts only whole subtrees of a bounded walk, where a module can be worth
+    /// revisiting at a smaller depth; unlimited walks are complete on first visit.
+    depth_limited: bool,
 }
 
 impl ModuleGraphVisitor {
@@ -213,12 +221,14 @@ impl ModuleGraphVisitor {
         enter: &mut EnterMod,
         leave: &mut LeaveMod,
     ) -> VisitFoldWhile<T> {
+        // Too deep to expand this module's imports. Returning without folding an entry of it
+        // keeps the caller walking its siblings, instead of ending the whole walk here.
+        if self.depth > self.max_depth {
+            return accumulator;
+        }
+
         let entries = module_record.sorted_loaded_modules();
         for (key, weak_module_record) in entries.iter() {
-            if self.depth > self.max_depth {
-                return VisitFoldWhile::Stop(accumulator.into_inner());
-            }
-
             let loaded_module_record = weak_module_record.upgrade().unwrap();
 
             let pair = (key, &loaded_module_record);
@@ -227,11 +237,19 @@ impl ModuleGraphVisitor {
                 continue;
             }
 
-            let path = &loaded_module_record.resolved_absolute_path;
-            if self.traversed.contains(path.as_path()) {
+            let path = loaded_module_record.resolved_absolute_path.as_path();
+            // A module cut off by the depth limit on its first, deep visit must still be
+            // expanded when reached later at a smaller depth, where more of its subtree is
+            // inside the limit. Unlimited walks are complete on first visit, so one visit
+            // suffices there.
+            if self
+                .traversed
+                .get(path)
+                .is_some_and(|visited_at| !self.depth_limited || *visited_at <= self.depth)
+            {
                 continue;
             }
-            self.traversed.insert(VisitedModule(Arc::clone(&loaded_module_record)));
+            self.traversed.insert(VisitedModule(Arc::clone(&loaded_module_record)), self.depth);
 
             self.depth += 1;
 
@@ -273,9 +291,9 @@ fn test_reuse_traversed_clears_contents_and_retains_capacity() {
         .insert(CompactStr::from("./dependency.js"), Arc::downgrade(&dependency));
     dependency.write_loaded_modules().insert(CompactStr::from("./root.js"), Arc::downgrade(&root));
 
-    let mut traversed = FxHashSet::default();
+    let mut traversed = FxHashMap::default();
     traversed.reserve(16);
-    traversed.insert(VisitedModule(Arc::clone(&dependency)));
+    traversed.insert(VisitedModule(Arc::clone(&dependency)), u32::MAX);
     let capacity = traversed.capacity();
 
     for stop_early in [true, false, true, false] {

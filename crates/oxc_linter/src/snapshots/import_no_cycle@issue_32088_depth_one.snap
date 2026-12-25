@@ -1,0 +1,16 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/issue_32088/z.js:1:19]
+ 1 │ import { b } from './b.js';
+   ·                   ────────
+ 2 │ 
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./b.js (fixtures/import/cycles/issue_32088/b.js)
+           │         ⬇ imports
+           │    ./z.js (fixtures/import/cycles/issue_32088/z.js)
+           ╰─────────╯ imports the current file
