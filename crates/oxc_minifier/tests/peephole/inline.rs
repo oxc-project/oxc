@@ -856,6 +856,36 @@ fn readonly_var_stable_expressions() {
 }
 
 #[test]
+fn readonly_var_captured_primitives() {
+    test_smallest(
+        "var cwd = '/home/user/project'; it('simple path', function() { var input = cwd + '/src/index.ts'; check(input, cwd); });",
+        "var cwd = '/home/user/project'; it('simple path', function() { check(cwd + '/src/index.ts', cwd); });",
+    );
+    test_smallest(
+        "var max = 4294967295; use(max, () => { var last = max - 1; return () => last; });",
+        "var max = 4294967295; use(max, () => () => max - 1);",
+    );
+    let options = CompressOptions::smallest();
+    test_same_options(
+        "var cwd = 'long path'; use(cwd, function() { var input = cwd + '/src'; use(cwd => input); });",
+        &options,
+    );
+    test_same_options(
+        "var cwd = 'long path'; use(cwd, function() { var input = cwd + '/src'; use(() => input); }, value => cwd = value);",
+        &options,
+    );
+    test_same_options(
+        "observe(read); var cwd = 'long path'; function read() { var input = cwd + '/src'; return () => input; } use(cwd, read);",
+        &options,
+    );
+    test_same_options_source_type(
+        "function setup() { var cwd = 'long path'; with (obj) use(cwd, function() { var input = cwd + '/src'; use(() => input); }); }",
+        SourceType::cjs().with_script(true),
+        &options,
+    );
+}
+
+#[test]
 fn readonly_var_derived_array_limits() {
     test_smallest(
         "var max = 4294967295, last = max - 1, twice = last * 2; use(max, () => twice);",
