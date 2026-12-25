@@ -535,24 +535,43 @@ impl Rule for Extensions {
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        // Process require() calls
-        let AstKind::CallExpression(call_expr) = node.kind() else { return };
-        let Expression::Identifier(ident) = &call_expr.callee else { return };
-        if ident.name.as_str() != "require" {
-            return;
-        }
-        for argument in &call_expr.arguments {
-            if let Argument::StringLiteral(s) = argument
-                && let Some(source) = s.value.as_str()
-            {
+        match node.kind() {
+            // Process dynamic `import()` expressions
+            AstKind::ImportExpression(import_expr) => {
+                // Only string-literal sources are checked, mirroring
+                // eslint-plugin-import's `moduleVisitor`, which skips
+                // non-Literal (or non-string) module requests.
+                let Expression::StringLiteral(s) = &import_expr.source else { return };
+                let Some(source) = s.value.as_str() else { return };
                 self.process_import(
                     ctx,
                     source,
-                    call_expr.span,
-                    false, // require() is never a type import
-                    true,  // treat require as import for diagnostics
+                    import_expr.span,
+                    false, // dynamic imports are never type imports
+                    true,  // treat as import for diagnostics
                 );
             }
+            // Process require() calls
+            AstKind::CallExpression(call_expr) => {
+                let Expression::Identifier(ident) = &call_expr.callee else { return };
+                if ident.name.as_str() != "require" {
+                    return;
+                }
+                for argument in &call_expr.arguments {
+                    if let Argument::StringLiteral(s) = argument
+                        && let Some(source) = s.value.as_str()
+                    {
+                        self.process_import(
+                            ctx,
+                            source,
+                            call_expr.span,
+                            false, // require() is never a type import
+                            true,  // treat require as import for diagnostics
+                        );
+                    }
+                }
+            }
+            _ => {}
         }
     }
 
@@ -870,6 +889,15 @@ fn test() {
     let pass = vec![
         // A `require()` specifier with a lone surrogate is not checked.
         (r#"const foo = require("./foo\uD800");"#, Some(json!(["always"]))),
+        // Dynamic `import()` with a string-literal source is checked like a static import.
+        (r#"const lazy = import("./foo.js")"#, Some(json!(["always"]))),
+        (r#"const lazy = await import("./foo.js")"#, Some(json!(["always"]))),
+        (r#"const lazy = import("./foo")"#, Some(json!(["never"]))),
+        // An `import()` specifier with a lone surrogate is not checked.
+        (r#"import("./foo\uD800")"#, Some(json!(["always"]))),
+        // `import()` with a non-string-literal source is not checked.
+        (r"const lazy = import(someModule)", Some(json!(["always"]))),
+        ("const lazy = import(`./foo`)", Some(json!(["always"]))),
         // Default config: no extension requirements, unconfigured extensions are ignored
         (r#"import a from "@/a""#, None),
         (r#"import a from "a""#, None),
@@ -1362,6 +1390,10 @@ fn test() {
     ];
 
     let fail = vec![
+        // Dynamic `import()` with a string-literal source is checked like a static import.
+        (r#"const lazy = await import("./foo")"#, Some(json!(["always"]))),
+        (r#"import("./foo")"#, Some(json!(["always"]))),
+        (r#"import("./bar.js")"#, Some(json!(["never"]))),
         // NOTE: The test `import dot from "./file.with.dot"` with config ["always"] is omitted
         // because without module resolution, we cannot distinguish between:
         // 1. A valid `.dot` file extension (should pass)
