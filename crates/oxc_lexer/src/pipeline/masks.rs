@@ -1,6 +1,6 @@
 use std::hint::select_unpredictable;
 
-use oxc_simd::{Avx2, Cpu, DynCpu, Vec256, VecData128, VecData256, cpu_multiversion, cpu_version};
+use oxc_simd::{Avx2, Cpu, DynCpu, Vec256, VecData256, cpu_multiversion, cpu_version};
 
 use super::bitmap::nonzero_words;
 
@@ -23,15 +23,15 @@ impl Batch {
 pub(super) struct MaskList {
     /// The masks that have a set bit. `fill` writes 4 at once, so it needs room for 3 more.
     masks: [u64; LIST_MASKS + 3],
-    /// The position of the first bit of each of these.
-    bases: [u64; LIST_MASKS + 3],
-    /// The number of set bits.
-    count: usize,
+    /// The position of the first bit of each of these, one element later than the mask.
+    bases: [u64; LIST_MASKS + 4],
+    /// The number of masks.
+    len: usize,
 }
 
 impl MaskList {
     pub(super) const fn new() -> Self {
-        Self { masks: [0; LIST_MASKS + 3], bases: [0; LIST_MASKS + 3], count: 0 }
+        Self { masks: [0; LIST_MASKS + 3], bases: [0; LIST_MASKS + 4], len: 0 }
     }
 
     /// Replace the list by the set bits of masks, the first of which is for first * 64 on.
@@ -49,14 +49,13 @@ impl MaskList {
     /// Replace the list by the set bits of up to [`LIST_MASKS`] masks.
     #[inline(always)]
     pub(super) fn fill_from(&mut self, masks: impl Iterator<Item = u64>, first: usize) {
-        let (mut len, mut count) = (0, 0);
+        let mut len = 0;
         for (i, mask) in masks.enumerate() {
             self.masks[len % LIST_MASKS] = mask;
-            self.bases[len % LIST_MASKS] = ((first + i) * 64) as u64;
+            self.bases[len % LIST_MASKS + 1] = ((first + i) * 64) as u64;
             len += usize::from(mask != 0);
-            count += mask.count_ones() as usize;
         }
-        self.count = count;
+        self.len = len;
     }
 
     #[cpu_version(Avx2)]
@@ -66,41 +65,38 @@ impl MaskList {
         let base = (first * 64) as u64;
         let mut bases = Vec256::read_unaligned(&[base, base + 64, base + 128, base + 192], cpu);
         let step = Vec256::read_unaligned(&[256_u64; 4], cpu);
-        // The number of set bits, as 4 sums to add up.
-        let mut counts = Vec256::zero(cpu);
-        let nibble_counts = Vec256::splat_v128(NIBBLE_COUNTS.read(cpu));
         for quad in quads {
             let masks = Vec256::read_unaligned(quad, cpu);
-            let low = nibble_counts.shuffle_u8s(masks & 0x0f);
-            let high = nibble_counts.shuffle_u8s(masks.shr_u16::<4>() & 0x0f);
-            counts = counts.add_u32(low.add_u8(high).sum_u8s());
             let zeros = masks.zero_u64s();
             let order = Vec256::read(&NONZERO_FIRST[zeros as usize % 16], cpu);
             let slot = len % LIST_MASKS;
-            // Both arrays have 3 more elements than `LIST_MASKS`, so 4 from any slot on.
+            // The arrays have room for 4 more elements from any slot on.
             self.masks[slot..][..4].copy_from_slice(&masks.shuffle_u32s(order).to_u64s());
-            self.bases[slot..][..4].copy_from_slice(&bases.shuffle_u32s(order).to_u64s());
+            self.bases[slot + 1..][..4].copy_from_slice(&bases.shuffle_u32s(order).to_u64s());
             // The positions are under 4 GiB, so nothing carries into the upper halves.
             bases = bases.add_u32(step);
             len += 4 - zeros.count_ones() as usize;
         }
-        self.count = counts.to_u64s().iter().sum::<u64>() as usize;
+        self.len = len;
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.count == 0
+        self.len == 0
+    }
+
+    /// The number of positions.
+    pub(super) fn count(&self) -> usize {
+        self.masks[..self.len].iter().map(|mask| mask.count_ones() as usize).sum()
     }
 
     /// The positions in ascending order.
     #[inline(always)]
     pub(super) fn positions(&self) -> Positions<'_> {
-        Positions { list: self, left: self.count, at: 0, mask: self.masks[0], base: self.bases[0] }
+        // One element more than there are masks: the last mask loads the one after it, unused.
+        let (masks, bases) = (&self.masks[..=self.len], &self.bases[..=self.len]);
+        Positions { masks, bases, next: 1, mask: self.masks[0] }
     }
 }
-
-/// The number of set bits in each value of 4 bits.
-static NIBBLE_COUNTS: VecData128 =
-    VecData128::from_bytes([0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4]);
 
 /// For each set of zero `u64`s out of 4, the order of their `u32` halves which puts the others first.
 static NONZERO_FIRST: [VecData256; 16] = {
@@ -124,25 +120,12 @@ static NONZERO_FIRST: [VecData256; 16] = {
 };
 
 pub(super) struct Positions<'a> {
-    list: &'a MaskList,
-    /// How many positions are left.
-    left: usize,
-    /// The slot of the current mask.
-    at: usize,
+    masks: &'a [u64],
+    bases: &'a [u64],
+    /// The index of the mask after the current one, and of the current one's base.
+    next: usize,
     /// What is left of the current mask.
     mask: u64,
-    base: u64,
-}
-
-impl Positions<'_> {
-    /// The next 4 positions, if there are as many left.
-    #[inline(always)]
-    pub(super) fn next_four(&mut self) -> Option<[usize; 4]> {
-        if self.left < 4 {
-            return None;
-        }
-        Some([self.next()?, self.next()?, self.next()?, self.next()?])
-    }
 }
 
 impl Iterator for Positions<'_> {
@@ -150,16 +133,11 @@ impl Iterator for Positions<'_> {
 
     #[inline(always)]
     fn next(&mut self) -> Option<usize> {
-        self.left = self.left.checked_sub(1)?;
-        let position = self.base as usize + self.mask.trailing_zeros() as usize;
+        let (&next_mask, &base) = (self.masks.get(self.next)?, self.bases.get(self.next)?);
+        let position = base as usize + self.mask.trailing_zeros() as usize;
         let rest = self.mask & self.mask.wrapping_sub(1);
-        let next = self.at + 1;
-        // After the last mask this is any other one, which isn't used.
-        let slot = next % LIST_MASKS;
-        let (next_mask, next_base) = (self.list.masks[slot], self.list.bases[slot]);
-        self.at = select_unpredictable(rest == 0, next, self.at);
+        self.next = select_unpredictable(rest == 0, self.next + 1, self.next);
         self.mask = select_unpredictable(rest == 0, next_mask, rest);
-        self.base = select_unpredictable(rest == 0, next_base, self.base);
         Some(position)
     }
 }
@@ -196,6 +174,7 @@ mod tests {
                     .map(|i| i + 640)
                     .collect();
                 list.fill(&masks, 10, cpu);
+                assert_eq!(list.count(), expected.len());
                 assert_eq!(list.positions().collect::<Vec<_>>(), expected);
             }
         }
