@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 884/999 | 88.49% | 2 | 37 | 53 | 1 |  | 22 |
+| javascript | 884/999 | 88.49% | 22 | 37 | 53 | 1 |  | 2 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 547/604 | 90.56% |  | 20 | 25 |  | 7 | 5 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -23,46 +23,6 @@
 
 ### Differs from Prettier
 
-- externals/prettier/js/await-expression/await-with-parens.js (💥, 85.71%)
-  - ❓unclassified
-- externals/prettier/js/binary-expression/inline-object-array.js (💥💥, 99.26%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #0 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #1 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #10 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #11 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #12 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #13 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #14 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #15 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #16 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #17 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #2 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #3 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #4 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #5 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #6 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #7 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #8 (💥, 0.00%)
-  - ❓unclassified
-- externals/prettier/js/identifier/await/snippet: #9 (💥, 0.00%)
-  - ❓unclassified
 - externals/prettier/js/last-argument-expansion/dangling-comment-in-arrow-function.js (💥, 0.00%)
   - ❓unclassified
 - externals/prettier/js/test-declarations/jest-each.js (💥💥, 95.71%)
@@ -81,6 +41,10 @@
   - crates/oxc_formatter/DIVERGENCES.md#default-value-comment
 - externals/prettier/js/assignment-expression/comments/string.js (💥, 96.59%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
+- externals/prettier/js/await-expression/await-with-parens.js (💥, 85.71%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/binary-expression/inline-object-array.js (💥💥, 99.26%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
 - externals/prettier/js/binary-expression/mutiple-comments/17192.js (💥✨, 95.83%)
   - crates/oxc_formatter/DIVERGENCES.md#operator-position-comment-double-space
 - externals/prettier/js/call-expression/no-argument/no-arguments.js (💥, 61.54%)
@@ -172,6 +136,42 @@
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js (💥, 81.16%)
   - crates/oxc_formatter/DIVERGENCES.md#deferred-own-line-comment-stays-own-line
+- externals/prettier/js/identifier/await/snippet: #0 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #1 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #10 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #11 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #12 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #13 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #14 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #15 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #16 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #17 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #2 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #3 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #4 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #5 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #6 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #7 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #8 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
+- externals/prettier/js/identifier/await/snippet: #9 (💥, 0.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
 - externals/prettier/js/identifier/parentheses/let.js (💥💥, 92.73%)
   - crates/oxc_formatter/DIVERGENCES.md#start-token-no-double-parens
 - externals/prettier/js/if-statement/condition-break/boolean-expression.js (💥, 89.55%)

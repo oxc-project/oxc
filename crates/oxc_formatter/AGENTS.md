@@ -388,10 +388,22 @@ The second pass is one, unless said otherwise.
   - a block comment in `import a = require(/* c */ "a")` breaks its parens
   - a comment before a call's `!` does not break the member chain, as the same comment without the `!` does
 
+### Parentheses
+
+- An identifier `await` at the end of a longer left operand (`(!await) as X`, `(a + await) in b`) gets no parens
+  (DIVERGENCES.md#await-yield-identifier-parens): invalid code. The fix walks the right end of the operand, too much for code nobody writes
+
+### Semicolons
+
+- With `semi: false`, a `;` the next line needs is left out, which is invalid code or changes its meaning (Prettier too), after:
+  - a declaration without a body, before a `{ }`: it becomes the body
+    (`declare function f(): number;` + break + `{ g(); }`, an overload, `declare module "a";`)
+  - a `global;` statement in TS, before an identifier, a `{` or an `export`: it reads as a `declare global`
+  - a type ending in a JSDoc `?` (`let e: unknown?;`): a type error already, so not worth a fix
+
 ### Layout
 
 - Prettier's output is not followed yet, found by its conformance fixtures:
-  - an identifier `await` at the start of a statement has no parens (`(await)(1)`, prettier/prettier#20041)
   - `Boolean?.(a || b)` is laid out as `Boolean(a || b)`, which Prettier excludes on purpose (prettier/prettier#18087)
   - an instantiation expression has parens only where a binary operator needs them (`(make<T>) * y`, prettier/prettier#20351, prettier/prettier#20454)
   - a cast callee of `new` that breaks does not take its own lines inside its parens (`new (a.b as P)()`, prettier/prettier#18507)

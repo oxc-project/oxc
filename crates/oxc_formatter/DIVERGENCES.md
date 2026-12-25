@@ -1815,6 +1815,39 @@ so it rejects Prettier's output there.
 We keep the type in parens in those positions, as Prettier does for a function type in other ambiguous positions (a union member, an arrow function's return type).
 A function type without type parameters, a constructor type (`<new <T>() => T>f`) and a function type nested inside another type don't start with `<` and print as before.
 
+## await-yield-identifier-parens
+
+- Why: semantics (prettier/prettier#20041)
+- Pin: `tests/fixtures/ts/parenthesis/await-yield-identifier.ts`
+- Conformance:
+  - `externals/prettier/js/await-expression/await-with-parens.js`
+  - `externals/prettier/js/binary-expression/inline-object-array.js`
+  - `externals/prettier/js/identifier/await/*`
+
+```ts
+// input
+x = (await) as X;
+x = (await) in y;
+(await)(1);
+
+// ours
+x = (await) as X;
+x = (await) in y;
+await(1);
+
+// prettier
+x = await as X;
+x = await in y;
+(await)(1);
+```
+
+In a script, `await` and `yield` can be names.
+Right before `as`, `satisfies`, `in`, `instanceof` or `of` they always get parens:
+TypeScript reads a bare one there as an `await` / `yield` expression, so Prettier's output does not parse. Elsewhere we print none.
+Prettier adds them to an `await` that starts a statement, which is not safe:
+a `.js` or `.ts` file with no module syntax is parsed as a script, but may run as a module,
+where `await (async () => {})()` is valid and `(await)(async () => {})()` is not.
+
 ## export-default-leftmost-parens
 
 - Why: uniform-rule (same construct, same output: expression statement)

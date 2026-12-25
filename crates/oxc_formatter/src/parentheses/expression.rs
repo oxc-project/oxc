@@ -131,18 +131,19 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, IdentifierReference<'_>> {
                     _ => false,
                 }
             }
+            // DIVERGENCES.md#await-yield-identifier-parens: some only TypeScript needs, our parser does not
+            "await" | "yield" => match self.parent() {
+                AstNodes::TSAsExpression(_) | AstNodes::TSSatisfiesExpression(_) => true,
+                AstNodes::BinaryExpression(b) => {
+                    b.operator.is_keyword() && b.left.span() == self.span
+                }
+                AstNodes::ForOfStatement(s) => s.left.span() == self.span,
+                AstNodes::ForInStatement(s) => s.left.span() == self.span,
+                _ => false,
+            },
             name => {
-                matches!(
-                    name,
-                    "await"
-                        | "interface"
-                        | "module"
-                        | "using"
-                        | "yield"
-                        | "component"
-                        | "hook"
-                        | "type"
-                ) && needs_parens_in_cast_chain()
+                matches!(name, "interface" | "module" | "using" | "component" | "hook" | "type")
+                    && needs_parens_in_cast_chain()
             }
         }
     }
