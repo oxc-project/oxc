@@ -1,13 +1,31 @@
+use std::str::FromStr;
+
 use oxc_span::SourceType;
 use oxc_transformer::{ESTarget, EnvOptions, TransformOptions};
 
 use crate::{codegen, test};
 
 #[test]
+fn explicit_resource_management_target() {
+    // Explicit resource management is an ES2027 feature, so ES2026 and older targets lower it.
+    let source_text = "using x = acquire();";
+    let es2025 = TransformOptions::from(ESTarget::ES2025);
+    let es2026 = TransformOptions::from(ESTarget::ES2026);
+    assert_eq!(
+        test(source_text, &es2026),
+        test(source_text, &es2025),
+        "es2026 must lower `using` declarations like es2025"
+    );
+    let es2027 = TransformOptions::from(ESTarget::ES2027);
+    assert_eq!(test(source_text, &es2027), Ok(codegen(source_text, SourceType::mjs())));
+    assert!(ESTarget::from_str("es2027").is_ok());
+}
+
+#[test]
 fn baseline_targets() {
     // Use fixed dates and years for feature boundaries that change over time.
     for (query, target, source_text) in [
-        ("baseline newly available", ESTarget::ES2026, "using x = acquire();"),
+        ("baseline newly available", ESTarget::ES2027, "using x = acquire();"),
         ("baseline widely available on 2026-08-15", ESTarget::ES2025, "using x = acquire();"),
         ("baseline 2020", ESTarget::ES2021, "class C { static { foo(); } }"),
         ("baseline widely available on 2022-07-01", ESTarget::ES2020, "a ||= b;"),

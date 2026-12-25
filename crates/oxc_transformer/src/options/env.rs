@@ -9,7 +9,7 @@ use crate::{
     es2020::ES2020Options,
     es2021::ES2021Options,
     es2022::{ClassPropertiesOptions, ES2022Options},
-    es2026::ES2026Options,
+    es2027::ES2027Options,
     regexp::RegExpOptions,
 };
 
@@ -21,7 +21,7 @@ use oxc_compat::{ESFeature, EngineTargets};
 /// Feature toggles selected from target runtime support.
 ///
 /// Options are listed in evaluation order: syntax is lowered from the newest
-/// supported edition (ES2026) down to ES2015, then RegExp features.
+/// supported edition (ES2027) down to ES2015, then RegExp features.
 pub struct EnvOptions {
     /// Specify what module code is generated.
     ///
@@ -34,8 +34,8 @@ pub struct EnvOptions {
     /// supported. The `decorator.lower` option overrides this decision.
     pub standard_decorators: bool,
 
-    /// ES2026 transform options.
-    pub es2026: ES2026Options,
+    /// ES2027 transform options.
+    pub es2027: ES2027Options,
 
     /// ES2022 transform options.
     pub es2022: ES2022Options,
@@ -82,7 +82,7 @@ impl EnvOptions {
         Self {
             module: Module::default(),
             standard_decorators: true,
-            es2026: ES2026Options { explicit_resource_management: true },
+            es2027: ES2027Options { explicit_resource_management: true },
             es2022: ES2022Options {
                 class_static_block: true,
                 class_properties: Some(ClassPropertiesOptions::default()),
@@ -156,7 +156,7 @@ impl EnvOptions {
             // Gated by whether the program has decorators: see
             // `DecoratorOptions::transforms_decorators`.
             standard_decorators: _,
-            es2026: ES2026Options { explicit_resource_management },
+            es2027: ES2027Options { explicit_resource_management },
             es2022: ES2022Options { class_static_block, class_properties, top_level_await },
             es2021: ES2021Options { logical_assignment_operators },
             es2020:
@@ -249,8 +249,8 @@ impl From<EngineTargets> for EnvOptions {
         Self {
             module: Module::default(),
             standard_decorators: o.has_feature(StandardDecorators),
-            es2026: ES2026Options {
-                explicit_resource_management: o.has_feature(ES2026ExplicitResourceManagement),
+            es2027: ES2027Options {
+                explicit_resource_management: o.has_feature(ES2027ExplicitResourceManagement),
             },
             es2022: ES2022Options {
                 class_static_block: o.has_feature(ES2022ClassStaticBlock),

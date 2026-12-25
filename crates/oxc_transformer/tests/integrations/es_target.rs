@@ -28,6 +28,8 @@ fn es_target() {
         ("es2021", "{ await fetch('/'); }"), // test top-level await in block, should also error
         ("edge120", "using x = g();"),
         ("edge134", "using x = g();"),
+        ("es2026", "using x = g();"),
+        ("es2027", "using x = g();"),
     ];
 
     // Test no transformation for esnext.

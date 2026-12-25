@@ -1,6 +1,6 @@
 pub const PLUGINS: &[&str] = &[
     "babel-preset-env",
-    // ES2026
+    // ES2027
     "babel-plugin-transform-explicit-resource-management",
     // ES2024
     "babel-plugin-transform-unicode-sets-regex",
