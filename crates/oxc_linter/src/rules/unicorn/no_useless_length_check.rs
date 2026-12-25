@@ -21,7 +21,7 @@ use oxc_syntax::{
 
 use crate::{
     AstNode,
-    ast_util::{get_symbol_id_of_variable, variable_declaration_kind},
+    ast_util::{get_symbol_id_of_variable, outermost_paren_parent, variable_declaration_kind},
     context::LintContext,
     rule::Rule,
     utils::is_same_expression,
@@ -190,6 +190,13 @@ impl Rule for NoUselessLengthCheck {
         match node.kind() {
             AstKind::LogicalExpression(log_expr) => {
                 if ![LogicalOperator::And, LogicalOperator::Or].contains(&log_expr.operator) {
+                    return;
+                }
+                // The outermost expression of a chain checks all of its operands.
+                if let Some(parent) = outermost_paren_parent(node, ctx)
+                    && let AstKind::LogicalExpression(parent) = parent.kind()
+                    && parent.operator == log_expr.operator
+                {
                     return;
                 }
                 let mut flat_exprs = Vec::new();
