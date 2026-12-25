@@ -57,8 +57,8 @@ bold = { family = "JetBrainsMono Nerd Font", style = "Bold" }
 size = 13.0
 
 [colors.primary]
-background = '#1a1b26'
-foreground = '#c0caf5'
+background = "#1a1b26"
+foreground = "#c0caf5"
 
 [keyboard]
 bindings = [
@@ -95,8 +95,8 @@ bold = { family = "JetBrainsMono Nerd Font", style = "Bold" }
 size = 13.0
 
 [colors.primary]
-background = '#1a1b26'
-foreground = '#c0caf5'
+background = "#1a1b26"
+foreground = "#c0caf5"
 
 [keyboard]
 bindings = [
