@@ -60,7 +60,7 @@
 //!
 //! ### Dangling Comments
 //! **When**: Inside container nodes (objects, arrays, blocks) that are empty or have no children to attach comments to
-//! **How**: Query `comments_between()` to find comments within the container span when the container is empty
+//! **How**: Query `comments_before(container.span.end)` when the container is empty
 //! **Logic**: Format with appropriate indentation within the empty container
 //! ```javascript
 //! {
@@ -101,6 +101,17 @@
 //! a `write` asked after the node's leading comments are printed, a re-entered `fmt`)
 //! must instead ask the position-based queries (`all_comments_in_range` and friends),
 //! which read ALL comments and depend only on the source.
+//! While nothing in the node is printed or hidden yet, both see the comments inside its span.
+//!
+//! Whether the node prints the comments before it itself, or a parent has, is derived from the tree
+//! (`leading_comments` in `print/union_type.rs`), unless nothing prints between the question and the node.
+//!
+//! ### What a Printer Owes the Cursor
+//! - It claims every comment inside what it printed, or hides the rest on purpose ([`Comments::limit_comments_up_to`]):
+//!   one left behind prints at a later pass's place, or is lost (the fixture tests compare the comments and fail)
+//! - What the cursor cannot tell a node is handed to it as a mark on its position
+//!   ([`Comments::mark_as_type_cast_node`], [`Comments::carry_suppression`]).
+//!   Each tells why it needs no clearing; only [`Comments::set_paren_block`] is set back, once the block is printed
 //!
 //! ## Lexical Byte Scans
 //! Some queries scan the source bytes between comments for a token (`)`, `;`, a keyword's first byte),
@@ -265,6 +276,7 @@ impl<'a> Comments<'a> {
     /// b; // reads as `a = /* c */ b;`
     /// ```
     /// Decided here once, so that what prints it and what decides the layout around it never disagree.
+    /// Who counts lines in the source instead of asking the comment asks [`is_layout_break_dropped`] first.
     /// Copies only for a file having one.
     fn drop_layout_breaks(&self, code_start: u32, allocator: &'a Allocator) -> &'a [Comment] {
         let mut resolved: Option<ArenaVec<'a, Comment>> = None;
@@ -323,6 +335,7 @@ impl<'a> Comments<'a> {
     }
 
     /// Whether the node at `span`, being written, is in a block of its parens, which indents it already.
+    /// Every printer indenting its content inside its own parens asks, or the content is indented twice.
     #[inline]
     pub fn is_in_paren_block(&self, span: Span) -> bool {
         self.paren_block_span == span
@@ -427,6 +440,8 @@ impl<'a> Comments<'a> {
 
     /// Whether a comment of this statement or member was written as a `line_suffix` and may still wait for the end of the line:
     /// what prints a comment or a line's end then leaves it to the printer, which knows (`line_suffix_boundary`, `LineSuffix::apart`).
+    /// Never read it off the source or the written IR: a soft line in between may have broken,
+    /// and a scan of the IR does not see into interned or `best_fitting` content.
     pub fn comment_may_wait(&self) -> bool {
         self.comment_may_wait
     }
@@ -472,16 +487,6 @@ impl<'a> Comments<'a> {
     /// Returns the line comments that end before or at the given position.
     pub fn line_comments_before(&self, pos: u32) -> &'a [Comment] {
         self.comments_before_while(pos, Comment::is_line)
-    }
-
-    /// Returns comments that are on their own line and end before or at the given position,
-    /// up to a cast or an annotation for a bundler, which stays before its target.
-    pub fn own_line_comments_before(&self, pos: u32) -> &'a [Comment] {
-        self.comments_before_while(pos, |comment| {
-            comment.preceded_by_newline()
-                && !Self::is_annotation_comment(comment)
-                && !self.is_type_cast_comment(comment)
-        })
     }
 
     /// The leading run of [`Self::comments_before_iter`] satisfying `predicate`, as a slice.
@@ -981,6 +986,10 @@ impl<'a> Comments<'a> {
     }
 
     /// The unprinted comments before the expression at `span`, split at the `(` of its own source pair.
+    ///
+    /// Every path printing that pair keeps the second half inside, the one of a suppressed node too:
+    /// a `return` or a `throw` counts on it and adds no parens for them (`has_argument_leading_comments`),
+    /// so outside, one ending its line would end the statement.
     pub fn split_comments_at_own_paren(
         &self,
         span: Span,
@@ -1056,6 +1065,7 @@ impl<'a> Comments<'a> {
     /// [`Self::is_span_suppressed`], plus the shape a formatter-owned terminator adds: a trailing comment after the content
     /// when the source `;` sits on a later line (`foo() // prettier-ignore` + `;[].sort()`, the `semi: false` style).
     /// `content_end` is asked only for that shape (the span's last comment is a suppression comment).
+    /// The import sorter asks it too, so that an import printed as written is also a boundary to it.
     pub fn is_node_suppressed(
         &self,
         span: Span,

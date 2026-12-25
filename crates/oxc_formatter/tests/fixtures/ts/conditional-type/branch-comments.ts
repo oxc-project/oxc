@@ -29,3 +29,5 @@ type HugFromOwnLine = any extends B
    */
   ? B | C
   : D;
+type X = A extends B ? C : // prettier-ignore
+{a:  1};

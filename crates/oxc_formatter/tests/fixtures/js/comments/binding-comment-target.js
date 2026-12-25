@@ -77,3 +77,6 @@ x = {
   middleware: /** @type {NextHandleFunction} */
   (req, res, next) => { next(); },
 };
+// A suppression behind a `,` ending its line is for the element before it
+x = f(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  +  b, /* prettier-ignore */
+cccccccccccccccccccccccccccccccccccccccccccccccccc  +  d);

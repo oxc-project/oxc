@@ -301,9 +301,6 @@ fn left_edge_outer_end<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> 
     }
     let comments = f.context().comments();
     let leaf_start = left_edge_leaf_start(node, f);
-    if !comments.has_any_comment_in_range(start, leaf_start) {
-        return start;
-    }
     let allocator = f.allocator();
     let Some(last) = comments.all_comments_in_range(start, leaf_start).last() else {
         return start;
@@ -361,6 +358,12 @@ pub fn own_kept_paren_comment_start<'a>(
 
 /// Where the inside of an expression's kept source parens starts when it prints as a block ([write_in_kept_parens]).
 /// `None` for JSX, which prints its parens itself, and for an object as an arrow's body, whose braces hug them.
+///
+/// What a kept pair holds, here and in `block_comments_inside_source_parens`, is asked by all who print around it, to agree on it:
+/// - `kept_source_parens_end` and `kept_parens_content_end`: the content behind the pair ends there
+/// - [outer_comments_end]: what is left to print before the `(`
+///   (an operator's left operand, a conditional's branch, a `return`)
+/// - `write_in_kept_parens` and `write_comments_inside_source_parens`: print them
 #[inline]
 pub fn paren_block_start<'a>(node: &AstNodes<'_, 'a>, f: &JsFormatter<'_, 'a>) -> Option<u32> {
     // Asked for most expressions: inlined where the kind of the node is known
@@ -400,7 +403,7 @@ fn paren_block_start_beside_comment<'a>(
 ///   a || b
 /// ).d;
 /// ```
-/// A JSDoc comment types a function only from there.
+/// A JSDoc comment types a function only from inside them.
 pub fn write_in_kept_parens<'a>(
     node: &AstNodes<'_, 'a>,
     in_parens: bool,
@@ -452,6 +455,7 @@ pub fn outer_comments_end<'a>(
 
 /// [left_edge_leaf_start] of an expression, for the layout decisions made before it prints.
 /// Past a binding comment too: whichever side of a `(` it prints on, a second pass finds it before the leaf.
+/// Never ask from `span().start`: a comment in dropped parens would change the layout on the second pass only.
 pub fn expression_comments_start<'a>(
     expression: &AstNode<'_, 'a, Expression<'a>>,
     f: &JsFormatter<'_, 'a>,

@@ -35,3 +35,26 @@ export type F = /** Keep all comments. */
 'all'|
 /** Remove all comments. */
 'none';
+// Behind every other token of a type
+type G = typeof /* c */
+a;
+type H = B[/* c */
+C];
+type I = [/* c */
+B, C];
+type J = A</* c */
+B>;
+type K1 = B & /* c */
+C;
+type L = A extends /* c */
+B ? C : D;
+type M<T extends /* c */
+U = /* d */
+V> = () => /* e */
+T;
+x = <T> /* c */
+a;
+x = a satisfies /* c */
+B;
+import a = /* c */
+b.c;

@@ -122,6 +122,9 @@ else other()
 
 if (cond) stmt(   ) // prettier-ignore
 ; else other()
+function f() {
+  return a  +  b // prettier-ignore
+}
 
 ==================== Output ====================
 ------------------------------
@@ -248,6 +251,9 @@ else other();
 if (cond)
   stmt(   ); // prettier-ignore
 else other();
+function f() {
+  return a  +  b; // prettier-ignore
+}
 
 -------------------------------
 { printWidth: 100, semi: true }
@@ -373,6 +379,9 @@ else other();
 if (cond)
   stmt(   ); // prettier-ignore
 else other();
+function f() {
+  return a  +  b; // prettier-ignore
+}
 
 -------------------------------
 { printWidth: 80, semi: false }
@@ -498,6 +507,9 @@ else other()
 if (cond)
   stmt(   ) // prettier-ignore
 else other()
+function f() {
+  return a  +  b // prettier-ignore
+}
 
 --------------------------------
 { printWidth: 100, semi: false }
@@ -623,5 +635,8 @@ else other()
 if (cond)
   stmt(   ) // prettier-ignore
 else other()
+function f() {
+  return a  +  b // prettier-ignore
+}
 
 ===================== End =====================

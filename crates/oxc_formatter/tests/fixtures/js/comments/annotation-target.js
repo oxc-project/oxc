@@ -27,3 +27,14 @@ f(a, /* @__NO_SIDE_EFFECTS__ */
 a = b ? /* @__NO_SIDE_EFFECTS__ */
 () => {} : c;
 a = (/* @__NO_SIDE_EFFECTS__ */ function () {}, b);
+
+// A `return` starts it on its line, with the parens it keeps or the ones added to what it is for
+function g() {
+  return (
+/* c */ /* @__PURE__ */
+a() || b).c;
+  return (
+/* c */ /* @__PURE__ */
+a() % b * c) + d;
+}
+new (/* @__PURE__ */ a())();

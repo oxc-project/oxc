@@ -1709,7 +1709,7 @@ while a last-argument arrow prints the same under both.
   - `externals/prettier/typescript/class-comment/generic.ts`
   - `externals/prettier/typescript/comments/method_types.ts`
 
-A call's `(` and `<` are delimiters (see AGENTS.md "Head-body and operator gaps (class 3)"), so a comment between the callee and the opener stays on the callee side (except the callee cases AGENTS.md "Head-body and operator gaps (class 3)" lists).
+A call's `(` and `<` are delimiters (see AGENTS.md "Head-body and operator gaps (class 3)"), so a comment between the callee and the opener stays on the callee side.
 
 ```js
 // input

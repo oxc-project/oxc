@@ -41,6 +41,39 @@ b) {}
 class A extends /* c */
 B {}
 
+// And every other one
+x = a ^ /* c */
+b % /* d */
+c;
+x = a * /* c */
+b ** /* d */
+c;
+x = a - /* c */
+b + /* d */
+c;
+x = a ?? /* c */
+b;
+x = a < /* c */
+b;
+x += /* c */
+a === /* d */
+b;
+x = a instanceof /* c */
+B;
+x = [typeof /* c */
+a, delete /* c */
+a.b, a[/* c */
+b], `${/* c */
+a}`];
+x = [/* c */
+a, b];
+switch (a) { case /* c */
+b: c(); }
+for (/* c */
+a;;) {}
+export default /* c */
+a;
+
 // Behind a `(`, or a `,` for a cast
 new CssDependency(/** @type {Dependency} */
 dependency, /** @type {Dependency} */
@@ -94,3 +127,8 @@ switch (a) {
 }
 const is = 1, y = is /* oxfmt-ignore */
 foo(   a );
+// Nor behind what may end its statement there
+function* h() { yield /* c */
+a; }
+x = a++ /* c */
+b;

@@ -132,6 +132,38 @@ class {
 );
 // A comment before a cast stays in the pair too
 x = (/* c */ /** @type {T} */ (a) || b).c;
+
+// A block comment ending the line of the `(` needs no block, a line comment behind it does
+x = (/** @param {A} a */
+function (a) {})();
+x = (/** @param {A} a */
+// c
+function (a) {})();
+(/* c */ (a) => (b) => c)();
+
+// One binding to what starts the content stays with it
+x = (
+// c
+/* @__PURE__ */ a() || b).c;
+x = (
+// c
+(/* @__PURE__ */ a()) || b).c;
+
+// Before a tag's or a member's object, in the pair around the whole
+x = (// c
+`a`.b || a`b`).c;
+
+// A trailing suppression keeps the pair, and stays in it
+x = (a  ||  b // prettier-ignore
+).c;
+function f() {
+  return (a  +  b // prettier-ignore
+  );
+}
+// A line and a block comment in dropped parens, before parens that are kept
+x = ((
+// c
+/* d */ a) || b).c;
 // Several on a line of their own
 x = (
 /* a */ /** @param {A} b */

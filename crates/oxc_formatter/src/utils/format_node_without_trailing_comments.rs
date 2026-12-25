@@ -76,8 +76,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatExpressionWithoutTrailingComm
 /// for a trailing suppression comment at the leaf, which stays visible to the node,
 /// for a JSDoc cast parent, and when the parent prints parens of its own (`parent_needs_parentheses`)
 /// with only block comments there: they stay inside those parens (`return !!(a & (b /* c */))`).
-/// A line comment there rides past the parent's `)` instead, so the outermost node ending at that run of `)` prints it
-/// and the same group breaks on every pass (`(a & (b | c // c` + break + `)) !== 1`).
+/// A line comment in parens dropped there rides past the parent's `)` instead, so the outermost node ending at that run of `)` prints it
+/// and the same group breaks on every pass (`(a & (b // c` + break + `)) !== 1`).
 /// The walk per edge node is quadratic on a long chain holding a comment, none in practice.
 pub fn write_right_edge<'a>(
     child: &AstNode<'_, 'a, Expression<'a>>,

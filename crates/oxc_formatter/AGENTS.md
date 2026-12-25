@@ -119,7 +119,7 @@ the same code prints the same, whoever (or whatever) wrote it.
 
 - Reading one is safe only where the formatter never adds one itself, so it is the author's for sure:
   a template's content, a blank line, the breaks around a comment
-  (but the one behind a block comment in the middle of a line, FORMATTER_POLICY.md "Comment placement" E6: it is dropped before anything reads it, `drop_layout_breaks`)
+  (but the one behind a block comment in the middle of a line, FORMATTER_POLICY.md "Comment placement" E6)
   - Between the items of a list, only the blank line behind the `,` counts (DIVERGENCES.md#argument-blank-line-before-comma)
 - The break after the `{` of an object or a mapped type (`objectWrap: "preserve"`) and after a decorator are read for Prettier compatibility only.
   The formatter adds these too, so a second pass cannot tell its own from the author's: no new default of this kind, only an option
@@ -134,7 +134,12 @@ the same code prints the same, whoever (or whatever) wrote it.
 ## Comments
 
 Comments (and parentheses) are where a local fix has side effects; keep the rules below in view.
-The MUST rules, the best-effort position and the compat tables live in FORMATTER_POLICY.md "Comment placement"; this section is their JS/TSX translation.
+
+- What must hold, and what is best effort: FORMATTER_POLICY.md "Comment placement". This section is its JS/TSX translation
+- Where a comment differs from Prettier, with examples: DIVERGENCES.md
+- How it works: the module docs of `formatter/comments.rs` (the cursor, which query to ask), `formatter/trivia.rs` (leading, trailing, dangling)
+  and `utils/typecast.rs` (JSDoc casts), then the rustdoc of the function at hand
+
 To tell a bug from a placement: a comment lost, reordered, changing on a second pass, or losing what it binds to breaks a MUST.
 Everything below about which side of a token a comment prints on is best effort, unless the item names a binding or a fixpoint.
 Prettier's attachment artifacts that relocate a comment across tokens are divergences to pin, never rules to emulate (DIVERGENCES.md#array-hole-comments, DIVERGENCES.md#type-alias-trailing-comment-move).
@@ -142,63 +147,43 @@ Prettier's attachment artifacts that relocate a comment across tokens are diverg
 ### Vocabulary
 
 - Leading / trailing: the newline is the boundary, not the node's span.
-  Trailing is the same-line run after content; a comment preceded by a newline is leading for what follows (`formatter/trivia.rs` module doc)
+  Trailing is the same-line run after content; a comment preceded by a newline is leading for what follows
   - Never `Comment::position` APIs (e.g. `is_trailing()`): the parser sets it for codegen, not for formatter's requirement
 - Deferred: left unprinted on purpose for a later pass (the next sibling's leading pass or the container's dangling pass)
 - Claim: a pass prints a comment and advances the cursor past it
-- Hide: a pass makes comments invisible to a sub-printer (`limit_comments_up_to`) so a later pass can print them
+- Hide: a pass makes comments invisible to a sub-printer so a later pass can print them
+- Bind: a comment is for what is right behind it, so no `(` may come in between (a type cast, a bundler annotation, a suppression)
 - Suppression: only ever `prettier-ignore` / `oxfmt-ignore`
 
-### Mechanism
+### Around a token inside an expression or a type
 
-No attachment pass: the parser's sorted comment array is read through a cursor (`Comments`, `formatter/comments.rs`),
-each node's generated `fmt` prints its leading and trailing runs (`formatter/trivia.rs`), and a claimed comment is never considered again.
+A comment ending its line, around a token glued to what follows it:
 
-- The cursor is monotonic: a printer claims every comment inside what it printed, or hides it deliberately;
-  a comment left behind lands in a later pass's slot (moved) or is lost (the fixture fingerprint detects and fails)
-- Two query families:
-  - the cursor-based ones (`comments_before` and friends, the unprinted view) are for PRINTING
-  - the position-based ones (`all_comments_*`) are for LAYOUT DECISIONS
-- A decision evaluated more than once for a node (cached bodies, a re-entered `fmt`) must not depend on the cursor
-  - A range inside the node's own span (between its members, before its closer) reads the same in both views
-  - Whether the node prints a comment before it itself (no parent printed it first) is derived from the tree, not read off the cursor:
-    a parent starting after the comment prints it as its leading comment, kept parentheses print those outside them
-    (`leading_comments` in `print/union_type.rs`, a coupling to list below)
-  - Or the parent asks only when it prints nothing between its decision and the node's print, so both asks see the same cursor (a coupling to list below)
-- A parent hands a decision to a node by a position-keyed mark when the cursor cannot carry it (`mark_as_type_cast_node`, `carry_suppression`);
-  marks are never cleared, node starts are unique
-  - The one for a block of a node's kept parens is set only while the block prints (`set_paren_block`):
-    the node's `write` reads it instead of asking the source again, as a quiet node prints no block whatever comments are around it
+- Around a `.` (`a.b`, a type's or a namespace's `A.B`, `import.meta`): keeps its line, before the `.`
+- Behind a `...`: goes before it, except one binding to the operand
+- Behind a prefix `++` / `--`: in parens around the operand where that breaks, as behind a `yield` or a `return`
+- Inside a JSX tag's name (`a.b`, `a:b`), which reads as one word: behind it
 
-### Comments inside a small construct
+One that breaks no line is no reason for parens (`++/* c */ a`), except behind a unary operator (`!(/* c */ a)`), kept as in Prettier.
 
-A comment ending its line around a token glued to what follows it:
+A block comment ending its line stays on its side of any other token:
 
-- Around a `.` (a member expression, a type's or a namespace's `A.B`, `import.meta`): keeps its line, before the `.` (`write_dotted_right`)
-- Behind a `...`: goes before it, as in a JSX spread (`write_spread_token`), except one binding to the operand (`Comments::is_binding_comment`)
-- Behind a prefix `++` / `--`: in parens around the operand, which wrap what is on several lines, as behind a `yield` or a `return`.
-  One on the operand's own line adds none (`++/* c */ a`): a comment is no reason for parens, except behind a unary operator (`!(/* c */ a)`), kept as in Prettier
-- Inside a JSX tag's name (`a.b`, `a:b`), which reads as one word: behind it (`write_tag_name`)
+- Behind a `,`: whether the list breaks or not (DIVERGENCES.md#comma-comment-side).
+  A suppression too, though it targets the element before it ("Suppression").
+  The break behind it is kept only in an array of numbers that fills its lines, once that breaks
+- Behind an operator, a keyword or an opener that an operand follows: the break behind it is the layout's, and dropped
+  (FORMATTER_POLICY.md E6 with its exceptions, DIVERGENCES.md#mid-line-block-comment).
+  So ask the `Comment` whether it ends its line, never the source
 
-A block comment ending its line behind other tokens stays on its side of them:
+Around the `?` or `:` of a conditional that breaks, a comment on its own line, or behind an operator that starts its line, line and block alike:
+prints behind the operator, and keeps the break after it (DIVERGENCES.md#conditional-operator-own-line-comment).
 
-- Behind a `,`: stays behind it, whether the list breaks or not (DIVERGENCES.md#comma-comment-side).
-  Whoever writes the `,` of a list writes it (`write_comments_behind_comma`), the element's trailing pass leaves it.
-  A suppression too, though it targets the element before it ("Suppression")
-  In numbers that fill the lines it ends the fill (`ArrayLayout::Fill`), so it still ends its line once the array breaks: the only list that keeps that break
-- Behind an operator, a keyword or an opener an operand follows, `=`, `:`, `=>`, a binary operator, a `?` or `:` on the line of what is before it, `await`, `(`, ...:
-  the break behind it is dropped for all who read the comment, what prints it and what decides the layout around it alike
-  (`drop_layout_breaks`, DIVERGENCES.md#mid-line-block-comment). Ask the `Comment`, or `is_layout_break_dropped` when counting the lines in the source, never the source alone.
-  The token before it is guessed lexically, from its line (`ends_with_token_before_operand`)
+- Not on its own line before the operator: a parser attaches it to the test there (`/* istanbul ignore next */` loses the branch)
+- Only a bundler annotation or a type cast stays before it: it binds to nothing there, and would bind to the branch from behind
+- One at the end of the line of the test or the consequent stays there
 
-Around the `?` or `:` of a conditional that breaks, any comment on its own line, or behind an operator starting its line, prints behind the operator
-and keeps the break after it, line and block alike (`write_branch_comments`, DIVERGENCES.md#conditional-operator-own-line-comment).
-Never before the operator: a parser attaches it to the test there (`/* istanbul ignore next */` loses the branch).
-Only a pure annotation or a type cast stays before it: it binds to nothing there, and would bind to the branch from behind (`write_operator`)
-
-Behind a comment ending its line, the rest of an expression (`.b`, `[b]`, `(b)`, `<T>(b)`, a template) is indented, and the comment is no reason to break after the `=`
-(`write_tail_behind_opener_comments`, DIVERGENCES.md#member-line-comment-indent).
-A type behind a comment ending the line of its operator or keyword (`:`, `=>`, `is`, `keyof`, `extends`) is indented too (`write_behind_operator`), one level deeper than the `?` in a conditional type (a union indents itself, at the level of the `?`)
+Behind a comment ending its line, the rest of an expression (`.b`, `[b]`, `(b)`, a template) or of a type is indented,
+and the comment is no reason to break after the `=` (DIVERGENCES.md#member-line-comment-indent).
 
 ### Token classes
 
@@ -209,28 +194,21 @@ Three token classes decide a comment's freedom of movement:
 - (2) Separator and in-head terminator: list separators (`,`, interface / type literal members' `;` ⇄ `,`), the for-head's `;`s, a label's or a single-block case test's `:`.
   The comment stays on its side of the token (behind an interface / type literal member's when the source has none);
   crossing it would make the comment the next item's (`{ a: string /* c */; b: number }` -> `/* c */ b`);
-  only a same-line line comment before it rides its `line_suffix` past it (`for (a // c\n; b;)` -> `a; // c`, `foo // c\n: b();` -> `foo: // c` + break)
+  only a same-line line comment before it rides past it (`for (a // c\n; b;)` -> `a; // c`, `foo // c\n: b();` -> `foo: // c` + break)
 - (3) Delimiter: a body's `{` `}`, a head's `(` `)`, a call's argument `(` `)` and type argument `<` `>`, the `}`-to-keyword gap.
   User content: comments keep their side of it (FORMATTER_POLICY's best-effort position, applied here: "Head-body and operator gaps (class 3)")
 
 Redundant expression parens are not delimiters: the formatter drops them and re-derives parens by its own rules, so any paren in the output is formatter-owned.
-A comment leaves a source pair only because the pair is dropped (DIVERGENCES.md#paren-comment-fixpoint):
+A comment leaves a source pair only because the pair is dropped:
 
-- A comment inside a source pair the output keeps (decided from the AST: `needs_parentheses`, a unary's own, a JSDoc cast) stays inside it, at both edges
-  (DIVERGENCES.md#kept-paren-comment-position): same-line block comments inline (`block_comments_inside_source_parens`),
-  with a line or own-line one among them the pair prints as a block (`paren_block_start`, `write_in_kept_parens`)
-  - Not the parens around an object as an arrow's body, nor a type's: a line comment there rides past the `)`
-  - A parent claims only the ones outside (`outer_comments_end`). A `return` / `throw` adds no pair for those inside,
-    so every path that prints the pair must keep them there, the suppressed one too (`split_comments_at_own_paren`): outside, one ending its line ends the statement
-- A comment inside a dropped pair joins the content's trailing run, behind the terminator right after it
-- Parens re-printed only when the content breaks (group-fit):
-  - a `return` / `throw` argument's hold the comment when they break, and it goes behind the `;` when they fit (the statement prints both places)
-  - a JSX element's never hold a same-line block comment, it goes behind the terminator either way:
-    the statement printing the `;` is not the one printing the parens
-- Parens the formatter adds (no source pair) never take a comment in, except one binding to what follows it (next item)
-- The left edge: a comment inside a dropped pair leads the outermost node starting at that edge, outside the parens added to it
-  (`left_edge_comments_start`, DIVERGENCES.md#left-edge-paren-comment).
-  One that binds to what follows it (`Comments::is_binding_comment`: a pure annotation, a type cast, a suppression) stays right before it, inside the added parens
+- In a pair the output keeps, it stays inside, at both ends, in a block when it needs a line of its own (DIVERGENCES.md#kept-paren-comment-position)
+  - Not in the parens around an object as an arrow's body, nor a type's: a line comment there rides past the `)`
+- In a dropped pair, it goes with the content: behind it and its terminator at the right end (DIVERGENCES.md#paren-comment-fixpoint),
+  before the outermost node starting there at the left end (DIVERGENCES.md#left-edge-paren-comment)
+- In a pair printed only when the content breaks:
+  - a `return` / `throw` argument's hold it when they break, and it goes behind the `;` when they fit
+  - a JSX element's never hold a same-line block comment, it goes behind the terminator either way
+- Parens the formatter adds (no source pair) never take a comment in, except one binding to what follows it, which stays right before it
 
 ### Moving behind a terminator (class 1)
 
@@ -240,10 +218,6 @@ A same-line comment between the content and the source `;` prints after the `;`,
 An own-line comment defers to the next leading pass and crosses only already-printed terminators (`;`, and the `)` of dropped or re-printed parens).
 
 The only comment that stays before the `;` sits inside source parens that survive in the output ("Token classes" above).
-The content bound for the move is the right edge walk (`right_edge_leaf_end` in `print/semicolon.rs`), which stops at such a pair.
-
-Site specifics: return/throw's same-line-prefix dangling split (`ReturnAndThrowStatement`),
-and the single-statement-body escape for deferred own-line comments in `Comments::get_trailing_comments` (`if (1) foo\n// c\n;`).
 
 ### Head-body and operator gaps (class 3)
 
@@ -254,47 +228,32 @@ so a comment between a head and its body keeps its side of each, uniformly acros
 - same-line line comment keeps its line, forcing the `{` onto the next line (`while (x) // c` + break)
 - own-line comment keeps its own line
 - comments before a `}`-to-keyword gap (`else`/`catch`/`finally`/`while`) split at the keyword and keep their side
-- comments around a module's `with` / `assert` keep their side of the keyword (`write_with_clause_keyword`), for an import/export and an ambient module alike
+- comments around a module's `with` / `assert` keep their side of the keyword, for an import/export and an ambient module alike
 
-A call's callee-opener gap (callee to `?.`, `<` or `(`; `new`'s callee to `<`) follows the same policy (`FormatBeforeOpener` in `utils/statement_body.rs`, DIVERGENCES.md#callee-arguments-gap-comment),
-except the gap is not bounded at the `(` for the type arguments and `new`'s callee, nor for a chain's computed-member, call, or optional-call callee:
-they still claim comments across the `(` (`foo<T> // c` + break + `(a)` -> `foo<T>(a); // c`).
-Bounding them also moves a same-line comment right after the `(` own-line (`f<T>( // eslint-disable-line`), as the opener rule (FORMATTER_POLICY) does.
+The same policy holds for:
 
-The `as`/`satisfies` operator gap follows the same policy (`as_or_satisfies_expression.rs`, DIVERGENCES.md#binary-cast-own-line-comment), with two additions:
-
-- the pre-operator slot is grammar-bounded (no line terminator may precede the operator, a multiline comment's interior counts),
-  so once the expression's source parens are dropped, only same-line single-line block comments stay on the expression side;
-  everything else normalizes to the type side so the output re-parses
-- a block comment behind the operator is glued to the type, a multiline one too
-- a union type claims the after-operator comments itself, the same placement as after a type alias's `=` (`union_type.rs`);
-  the operator side breaks only for a riding line comment before the operator.
-  A suppressed union never runs that printer, so the cast site and `AssignmentLike` lay it out like any other type
-- an assignment-like's `=` / `:` (`AssignmentLike`): the left side's trailing run stops at the operator (comments past it are hidden while it prints);
-  a glued run ending in a line comment prints right after the operator (`operator_line_run`), a block-ending one leads the right-hand side;
-  a line-ending single-line block before the operator trails the left side;
-  with comments the left side deferred still pending, nothing glues (same as the cast site)
-
-Implemented by the `write_*` helpers in `utils/statement_body.rs` and `FormatParenHeadExpression` (`print/mod.rs`);
-their rustdocs cover how the head's generic trailing pass is kept from claiming the gap.
+- The gap between a callee and its `?.`, `<` or `(`, in a chain, with type arguments and for `new` too (DIVERGENCES.md#callee-arguments-gap-comment).
+  A line comment right behind the `(` gets its own line, by the opener rule (FORMATTER_POLICY), so a `-line` directive there loses its target
+- The gap around an `as` / `satisfies` (DIVERGENCES.md#binary-cast-own-line-comment)
+  and around the `=` / `:` of an assignment, a declarator or a property (DIVERGENCES.md#eol-comment-after-assign-colon),
+  but the operator starts no line: a line or an own-line comment before it goes behind it
 
 ### Suppression
 
 A suppression comment protects content; the token classes above still apply to what the node prints around it.
 
-- Target: a trailing suppression comment counts like a leading one for every node (`is_span_suppressed` in the generated `fmt`), and the outermost node ending there claims it.
+- Target: a trailing suppression comment counts like a leading one for every node, and the outermost node ending there claims it.
   The one exception to FORMATTER_POLICY's leading-only target, kept because Prettier honors it in JS/TS
   - Not a function's parameters or return type: behind them it is for what follows, the return type or the body.
-    Any one between a head and its body targets the body (`write_head_body_separator`)
+    Any one between a head and its body targets the body
 - Placement and target are separate questions: a suppression line comment ending the `=` line (or a property's `:` line) keeps its line (printed right after the operator) and targets the right-hand side
-- Statements, directives and class members: content verbatim, terminator per `semi` (`write_suppressed_statement`, `FormatClassElementWithSemicolon`, the directive list's fmt);
-  a node without a terminator of its own prints its whole span.
+- Statements, directives and class members: content verbatim, terminator per `semi`; a node without a terminator of its own prints its whole span.
   Prettier differs for some TS declarations (DIVERGENCES.md#suppressed-terminator-per-semi)
-  - A statement is decided before its own generated `fmt`, so leading and trailing comments take one path and a pre-`export` decorator is inside the ignored range (`statement_span`)
+  - A pre-`export` decorator is inside the ignored range
   - A `for` head declaration has no terminator of its own and stays verbatim
-- Expressions: `write_suppressed_expression` (`utils/suppressed.rs`) owns the whole sequence for expression-shaped nodes
-  (the generated `fmt` and the arrow sequence-body site call it before anything of the node is printed),
-  so a cast target keeps its source cast parens (`utils/typecast.rs`'s `write_suppressed_cast_target`) and in-paren comments print in place via the verbatim range
+- Expressions: verbatim with the comments inside, a cast target with its cast parens
+- A new site printing a statement or an expression without its generated `fmt` has to ask first
+  (`write_suppressed_statement`, `write_suppressed_expression`)
 
 Accepted edge (semantically inert, idempotent):
 the `semi: false` ASI guard is decided from the guarded statement alone, never from the previous statement's output.
@@ -307,10 +266,7 @@ except a verbatim empty-statement body (`with (1) ;`, that `;` IS the body, i.e.
 
 - A line comment rides a `line_suffix` and takes no width;
   an inline block comment takes width like any token, so it can change what fits
-- Whether a line comment still waits for the end of its line is the printer's to know: a soft line in between may have broken.
-  Never decide it by reading back the written IR (`interned` and `best_fitting` content hides from a flat scan) or from the source:
-  - Whoever writes one as a `line_suffix` leaves a mark (`Comments::set_comment_may_wait`), where a line certainly ends clears it
-  - What prints behind the mark states what to do if one waits: `LineSuffix::apart`, `LineSuffix::in_place`, `line_suffix_boundary().ends_line()`
+- Whether a line comment still waits for the end of its line is the printer's to know, never decided from the source or the written IR (`Comments::comment_may_wait`)
 - Where Prettier lets a comment switch the rule and we follow it, the sites are a compat table (FORMATTER_POLICY "Comment placement")
 
 Hugging (content glued to its opener, a union printed inline) is such a table.
@@ -333,49 +289,22 @@ A union that hugs (`{ ... } | null`), pinned in `tests/fixtures/ts/union/hug-com
   with a dropped `(` in between too (DIVERGENCES.md#union-hug-comment-before-dropped-paren)
 - a line-ending or multiline comment before the union stays before it, and keeps the hug
 
-### Couplings to keep in step
+### Decisions made at two places
 
-Each item pairs a decision with the site that acts on it, on purpose.
-No assert catches drift, so change both and pin the change in a fixture.
-The second line of each item is the drift symptom.
+One place decides, another prints accordingly, and few asserts catch a drift.
+The rustdoc of the function named here lists who has to agree: change all of them, and pin the change in a fixture.
 
-- kept source pairs: `paren_block_start` and `block_comments_inside_source_parens` (what a pair holds) ⇄ `kept_source_parens_end` (the right edge walk stops)
-  ⇄ `write_in_kept_parens` and `write_comments_inside_source_parens` (the generated `fmt` prints them)
-  ⇄ `outer_comments_end` (what is left to print before the `(`: an operator's left operand, a conditional's branch, a `return`)
-  ⇄ the printers indenting inside their own parens (a binary, a conditional, `as`, `await`), which leave it to the block;
-  a parent's own parens: `arrow_body_keeps_trailing_comment_inside_parens` ⇄ `write_trailing_comments_inside_parens`
-  - a comment silently lands elsewhere
-- right edge walk: `right_edge_leaf_end` (the content end above, `container_inlines`) ⇄ the printers leaving their right edge child's comments to the outermost trailing pass
-  (`write_right_edge` on a conditional's alternate, a binary's right operand and an arrow's expression body)
-  - a line comment in dropped parens breaks a group on the first pass only (not a fixpoint)
-- left edge walk: `left_edge_comments_start` (the generated `fmt` prints a node's leading comments up to there)
-  ⇄ `expression_comments_start` (a layout decided before the expression prints), never `span().start`
-  ⇄ `outer_comments_end` (a parent printing them in front of a token of its own: a unary, a JSX spread, an arrow)
-  - a comment in dropped parens changes the layout on the second pass only (not a fixpoint)
-- terminator set: `Comments::has_semicolon_or_closing_paren_in_range` (does the run move) ⇄ `lines_after_skipping_terminators` (deferred break measurement)
-  - a deferred comment's blank lines miscounted
-- suppressed content end: `suppressed_statement_content_end` ⇄ the reprint's `;` sites (`FormatContentWithSemicolon` / `OptionalSemicolon`);
-  same terminator, NOT the same content end (see its rustdoc)
-  - a suppressed statement's `;` differs from the reprint's
-- `is_node_suppressed`: the import sorter's partition test ⇄ the printer
-  - a suppressed import is a boundary to one and not the other
-- `limit_comments_up_to` after `has_trailing_suppression_comment`
-  - the node loses its suppression
-- any site printing a statement outside the generated `Statement` fmt (an `if` consequent before `else`) asks `write_suppressed_statement` first
-  - the generic verbatim path prints the source `;` regardless of `semi`
-- `AssignmentLike::right_start` (the node `carry_suppression` keys on) ⇄ the `span().start` that node's generated `fmt` asks `is_suppressed` with
-  - the right-hand side after `= // prettier-ignore` is reformatted
-- `union_prints_itself` (the layout arms of `AssignmentLike` and the cast site) ⇄ the union's generated `fmt` suppression check
-  - a suppressed union prints from column 0, its leading comment hoisted onto the operator's line
-- the union's leading comments derived from the tree (`leading_comments` in `print/union_type.rs`) ⇄ what its parents print before it
-  (their generated `fmt`'s leading pass, kept parentheses, `AssignmentLike`'s operator line run);
-  `TSUnionType::write` asserts in debug builds that the first member's comment is the one left to print
-  - a new parent that prints the comments before a union another way (no leading pass of its own, a claim of its own) fires the assertion
-- `alias_union_hugs` and `alias_union_breaks_after_operator` asked by `AssignmentLike::layout` ⇄ asked again by `TSUnionType::write`:
-  the layout returns `BreakAfterOperator` before asking when it prints the operator's line run, the only comments it prints in between
-  - the `=` is laid out for one answer and the union prints the other (hug or expand, who indents)
-- `Comments::is_quiet` (the generated `fmt` fast path) ⇄ the bound of `get_trailing_comments` (the parent's end), `is_span_suppressed`, `classify_type_cast`
-  - a comment near no other one is dropped or misplaced
+| Symptom                                                                       | Start at                                                                                                 |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| A comment in kept parens prints elsewhere, or their content is indented twice | `paren_block_start`, `Comments::is_in_paren_block`                                                       |
+| A comment in dropped parens changes the layout on one pass only               | `right_edge_leaf_end` (right end), `left_edge_comments_start` and `expression_comments_start` (left end) |
+| The blank lines around a deferred comment are miscounted                      | `lines_after_skipping_terminators`                                                                       |
+| A suppressed statement's `;` differs from a formatted one's                   | `suppressed_statement_content_end`, `write_suppressed_statement`                                         |
+| A suppressed node is formatted                                                | `Comments::limit_comments_up_to`, `AssignmentLike::right_start`                                          |
+| A suppressed import is sorted                                                 | `Comments::is_node_suppressed`                                                                           |
+| A union prints from column 0, or its `=` is laid out for another shape        | `union_prints_itself`, `alias_union_hugs`                                                                |
+| The debug assertion of `TSUnionType::write` fires                             | `leading_comments` in `print/union_type.rs`                                                              |
+| A comment near no other one is dropped or misplaced                           | `Comments::is_quiet`                                                                                     |
 
 ## Known issues
 
@@ -392,13 +321,10 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   `riding_line_comment` excludes a do-while's own body, not one nested in it
 - A second comment behind the `;` of a do-while's body (`do b // c` + break + `; // d` + break + `while (e)`) is indented as the body on the first pass only, not a fixpoint
 - Two comments around a member's `.` or `[` at an uncommon place, not a fixpoint:
-  `a // c` + break + `?.b?./* d */[c](e);`, an own-line one before `[` in an optional chain, one around the `.` of `import.meta`,
-  one before and one behind the `.` of `import("x").A`, or the `,` of a sequence (`for (a // c` + break + `, /* d */` + break + `b;;) {}`), which only changes its indent
-- A comment kept right behind the `(` of an arrow chain called at once (`(/* c */ (a) => (b) => c)()`) ends that line where the chain breaks,
-  so a second pass prints the parens as a block, not a fixpoint: the chain indents itself inside the parens, behind the comment
+  `a // c` + break + `?.b?./* d */[c](e);`, one before and one behind the `.` of `import.meta`, `import("x").A` or a namespace's name,
+  or the `,` of a sequence (`for (a // c` + break + `, /* d */` + break + `b;;) {}`), which only changes its indent
 - A block comment before the `)` of an expression kept in parens in a `for (;;)` slot or a `case` prints outside them (`for (;(x = y /* c */);)`)
 - A blank line before a comment in an argument's dropped parens (`f(a, (` + blank line + `/* c */ b))`) breaks the arguments on the first pass only, not a fixpoint
-- A line-ending block comment after a `<T>` assertion joins the type, not a fixpoint
 - A block comment on the line of a `for` head's `in` / `of` behind a break (`for (a` + break + `/* c */ of b)`) prints behind it
 - A comment between an import's or export's `}` and its `from` prints behind the `from` (`import { a } /* c */ from "a"` -> `import { a } from /* c */ "a"`),
   neither its source side nor Prettier's place (`{ a /* c */ }`)
@@ -408,6 +334,8 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A comment in the dropped parens at the right edge of a kept pair (`(a + (b` + break + `/* c */` + break + `)).d`) breaks the pair on the first pass only, not a fixpoint,
   and one behind a line comment there leaves the pair (`(a + (b // c` + break + `) /* d */).e`)
 - A pure annotation with a line comment behind it, in parens we add (`a ? /* @__PURE__ */ // c` + break + `b() ?? c : d`), prints them as a block on the second pass only, not a fixpoint
+- A binding comment behind another one, in dropped parens a `return`, `throw` or `yield` argument's kept pair starts with
+  (`return ((` + break + `/* c */ /* @__PURE__ */` + break + `a()) || b).c`), adds parens around the argument on the first pass only, not a fixpoint
 - With `semi: false`, the guard `;` goes between a pure annotation and the `(` of what it is for (`/* @__PURE__ */ (a || b)()`): it is lost
 - A suppression comment behind a `,` that ended its line targets the next element once the list fits on one line, not a fixpoint:
   `f(a  + 1, /* prettier-ignore */` + break + `b)` -> `f(a  + 1, /* prettier-ignore */ b)`
@@ -421,15 +349,17 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - A block comment on the line below a line comment that did not break the line (`import a, // c1` + break + `{ b /* c0 */, c } from "c"`, `A[ // c1`, `A & // c1`)
   waits behind it, moves behind the statement, and loses its indent on the second pass, not a fixpoint
 - A bundler annotation before a statement's `;` (`b() /* @__PURE__ */;`) prints behind the `;`, and leads the next statement on the second pass, not a fixpoint
-- An own-line or line comment beside another one, not a fixpoint: after a multiline block comment in a kept conditional test (`x = (/* c1` + break + `*/ a ? b : c) // c0` + break + `? d : e`),
-  before and behind the `from` of an import, before a `.` in a namespace's name
+  - With `semi: false`, a type cast comment there too (`a /** @type {T} */` + break + `;(b).c()`), where it was no cast
+- An own-line line comment before the `from` of a default import with another one behind it (`import a` + break + `// c` + break + `from /* d */ "a"`), not a fixpoint
 - A comment that changes the layout or its side, stable:
   - a line comment in the empty parameters of a last-argument function stops the hug, unlike in a first argument's (DIVERGENCES.md#first-argument-dangling-comment-hug)
   - a leading comment gives a `return` / `throw` assignment two pairs of parens (`return (` + break + `// c` + break + `(a = b)` + break + `);`)
   - a block comment before the `(` of a returned sequence, or between `?.` and an empty `()`, moves into the parens
-  - a block comment behind a mapped type's `:` moves back into the `[...]`
+  - a line comment behind a mapped type's `:` moves back into the `[...]`
+  - a block comment after a `<T>` assertion joins the type
+  - a block comment right behind the `(` of an arrow chain called at once (`(/* c */ (a) => (b) => c)()`) ends that line where the chain breaks
+  - a block comment behind the `as` of a `* as a` keeps the break behind it, unlike behind any other keyword
   - a block comment in `import a = require(/* c */ "a")` breaks its parens
-  - a line comment behind the last `implements` type leaves its line when the heritage breaks
   - a comment before a call's `!` does not break the member chain, as the same comment without the `!` does
 - A suppression comment ending the line of a JSX chain's `:` (`a ? <b /> : // prettier-ignore` + break + `<d   />`) targets the consequent
 - The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type,
@@ -439,7 +369,6 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - Two comments at one place inside a type, at uncommon places, not a fixpoint: `let a /* c */ // d` + break + `: B`,
   a block comment before the `)` of a kept union that breaks (`(A // c` + break + `| B /* d */)[]`), around the `(` of `import a = require(...)`
 - An own-line comment before the `)` of a kept type at the end of a statement (`type A = B & (C | D` + break + `// c` + break + `);`), or behind a suppressed one, loses its indent on the second pass, not a fixpoint
-- An own-line block comment before the type in a template literal type's `${` joins it on the second pass only
 - An own-line comment in the dropped parens at the left edge of a conditional type (`type A = (` + break + `// c` + break + `B) extends C ? D : E`)
   breaks the conditional on the first pass only, and one there in the added parens of an array's element (`((` + break + `// c` + break + `B | D) & C)[]`) stays glued to the `(`
 

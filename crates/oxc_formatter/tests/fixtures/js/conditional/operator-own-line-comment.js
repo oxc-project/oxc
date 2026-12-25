@@ -86,3 +86,8 @@ b, c) // d
 x = (a
 ) /* c */ ? (b
 ) /* d */ : d;
+// A blank line behind it is kept
+x = a ?
+// c
+
+b : d;

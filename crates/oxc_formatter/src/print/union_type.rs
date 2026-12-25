@@ -436,6 +436,9 @@ fn single_plain_member<'a, 'b>(union: &'b TSUnionType<'a>) -> Option<&'b TSType<
 
 /// Whether an alias-level union prints inline through the hug shortcut (`X | null`),
 /// with no break or indentation of its own.
+///
+/// This and [`alias_union_breaks_after_operator`] are asked by `AssignmentLike::layout` and again by `TSUnionType::write`,
+/// and must answer the same: no comment before the union may print in between.
 fn alias_union_hugs(union: &AstNode<'_, '_, TSUnionType<'_>>, f: &JsFormatter<'_, '_>) -> bool {
     if !should_hug_type(union, f) {
         return false;

@@ -35,6 +35,9 @@ if (a) b()
 // c
 ; // d
 else c();
+// One waiting for the end of the line, with another behind the `:`
+let f // c
+: /* d */ B;
 
 ==================== Output ====================
 ------------------
@@ -68,6 +71,9 @@ if (a) b();
 // c
 // d
 else c();
+// One waiting for the end of the line, with another behind the `:`
+let f: // c
+  /* d */ B;
 
 -------------------
 { printWidth: 100 }
@@ -100,5 +106,8 @@ if (a) b();
 // c
 // d
 else c();
+// One waiting for the end of the line, with another behind the `:`
+let f: // c
+  /* d */ B;
 
 ===================== End =====================

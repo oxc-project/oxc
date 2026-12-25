@@ -90,6 +90,11 @@ b, c) // d
 x = (a
 ) /* c */ ? (b
 ) /* d */ : d;
+// A blank line behind it is kept
+x = a ?
+// c
+
+b : d;
 
 ==================== Output ====================
 ------------------
@@ -189,6 +194,12 @@ x = a
   : d;
 // Behind a `)` that starts its line, dropped or not
 x = a /* c */ ? b /* d */ : d;
+// A blank line behind it is kept
+x = a
+  ? // c
+
+    b
+  : d;
 
 -------------------
 { printWidth: 100 }
@@ -287,5 +298,11 @@ x = a
   : d;
 // Behind a `)` that starts its line, dropped or not
 x = a /* c */ ? b /* d */ : d;
+// A blank line behind it is kept
+x = a
+  ? // c
+
+    b
+  : d;
 
 ===================== End =====================

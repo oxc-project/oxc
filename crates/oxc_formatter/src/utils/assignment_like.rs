@@ -554,6 +554,8 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     }
 
     /// Start of the RHS: the value, the type annotation of a type alias.
+    /// A suppression printed on the operator's line is marked for it (`Comments::carry_suppression`),
+    /// so it is the `span().start` the generated `fmt` of that node asks `is_suppressed` with.
     fn right_start(&self) -> Option<u32> {
         let span = match self {
             AssignmentLike::VariableDeclarator(declarator) => declarator.init.as_ref()?.span(),

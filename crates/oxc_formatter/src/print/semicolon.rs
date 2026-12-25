@@ -114,7 +114,7 @@ fn end_of_line_comments_behind_semicolon<'a>(
 /// not via `end_including_source_parens`: the walk has no `node_end` bound,
 /// and the cast's matching `)` is counted, not the last one in a window.
 /// It also stops at a suppressed node, which prints its comments as written,
-/// and at a node re-printing its source pair with only same-line block comments inside it,
+/// and at a node re-printing its source pair with comments inside it,
 /// which stay there ([`kept_source_parens_end`]): `x = a & (b | c /* c */);` keeps `c` inside `(b | c)`.
 pub fn right_edge_leaf_end<'a>(
     expr: &AstNode<'_, 'a, Expression<'a>>,
@@ -207,8 +207,10 @@ pub fn right_edge_leaf_end<'a>(
 }
 
 /// The position past the closing source paren of `node` when the node re-prints that pair (it needs parentheses)
-/// and only same-line block comments sit between `inner_end` (the end bounded below it) and that paren, so they stay inside;
-/// `None` otherwise (a line comment rides past the `)`, see [`block_comments_inside_source_parens`]; a suppressed node prints its own).
+/// with the comments between `inner_end` (the end bounded below it) and that paren inside:
+/// same-line block ones on the line ([`block_comments_inside_source_parens`]), any other in a block ([`paren_block_start`]).
+/// `None` otherwise (a suppressed node prints its own).
+/// A line one in parens dropped inside the pair is not in it, and rides past the `)`: `(a & (b // c` + break + `)) !== 1`.
 /// `node` is followed by a `)` (a candidate of the walk).
 fn kept_source_parens_end<'a>(
     node: &AstNode<'_, 'a, Expression<'a>>,
@@ -229,8 +231,7 @@ fn kept_source_parens_end<'a>(
     .then_some(close_end)
 }
 
-/// Whether a comment run is non-empty and holds only same-line block comments, the ones a kept pair keeps inside
-/// (a line or own-line one rides past the `)`).
+/// Whether a comment run is non-empty and holds only same-line block comments, which a kept pair keeps on the line.
 pub fn is_same_line_block_run(comments: &[Comment]) -> bool {
     !comments.is_empty() && !comments.iter().any(breaks_line)
 }
@@ -303,7 +304,7 @@ pub fn write_comments_before_closing_paren<'a>(
 /// the pair the node re-prints when it needs parentheses (`(a & (b | c /* c */)) !== 1` keeps `c` inside `(b | c)`).
 ///
 /// `None` when the source does not wrap the node (formatter-added parens never take a comment in: `a || b && c /* c */`),
-/// and for a run holding a line or own-line comment, which rides past the `)` (the trailing pass prints it).
+/// and for a run holding a line or own-line comment, with which the pair prints as a block ([`paren_block_start`]).
 fn block_comments_inside_source_parens<'a>(
     span: Span,
     parent: &AstNodes<'_, 'a>,
@@ -314,7 +315,8 @@ fn block_comments_inside_source_parens<'a>(
         .then_some(comments)
 }
 
-/// The end of `node` past its source pair when it re-prints that pair with block comments inside ([`block_comments_inside_source_parens`]),
+/// The end of `node` past its source pair when it re-prints that pair with comments inside
+/// ([`block_comments_inside_source_parens`], [`paren_block_start`]),
 /// its span's end otherwise: a site hiding the comments after a node hides from here, or the node cannot print them inside
 /// (a callee before its opener, `(a ? b : c /* c */)()`).
 pub fn kept_parens_content_end<'a>(

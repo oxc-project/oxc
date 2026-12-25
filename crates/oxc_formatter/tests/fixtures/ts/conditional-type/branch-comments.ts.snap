@@ -33,6 +33,8 @@ type HugFromOwnLine = any extends B
    */
   ? B | C
   : D;
+type X = A extends B ? C : // prettier-ignore
+{a:  1};
 
 ==================== Output ====================
 ------------------
@@ -69,6 +71,10 @@ type HugFromOwnLine = any extends B
      */
     B | C
   : D;
+type X = A extends B
+  ? C
+  : // prettier-ignore
+    {a:  1};
 
 -------------------
 { printWidth: 100 }
@@ -104,5 +110,9 @@ type HugFromOwnLine = any extends B
      */
     B | C
   : D;
+type X = A extends B
+  ? C
+  : // prettier-ignore
+    {a:  1};
 
 ===================== End =====================

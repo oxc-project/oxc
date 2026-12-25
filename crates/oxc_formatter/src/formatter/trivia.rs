@@ -73,7 +73,7 @@
 //! ```
 //!
 //! **Implementation**:
-//! 1. Calls `comments_between()` to find internal comments not owned by children
+//! 1. Calls `comments_before(container.span.end)` to find internal comments not owned by children
 //! 2. Applies indentation based on container type (block, soft, none)
 //!    — see [`DanglingIndentMode`] for which variant an empty container takes
 //! 3. Preserves comment relationships and spacing
