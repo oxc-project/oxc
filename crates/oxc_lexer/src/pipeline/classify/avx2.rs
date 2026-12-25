@@ -1,13 +1,15 @@
-use oxc_simd::{Avx2, Vec256, cpu_version};
+use oxc_simd::{Avx2, Vec256, VecData128, cpu_version};
 
 use crate::{
     options::LexOptions,
-    pipeline::find::{JSX_OPENERS, OPENERS},
+    pipeline::{
+        bitmap::Bitmaps,
+        find::{JSX_OPENERS, OPENERS},
+    },
     token::{OP_KIND_BASE, tk},
 };
 
 use super::{
-    Planes,
     luts::{MERGED_LUTS, VT_FF_MASK, WORD_HI_AVX2, WORD_LUTS},
     mask_tail,
 };
@@ -22,19 +24,24 @@ struct Luts {
     openers: Vec256<Avx2>,
 }
 
+/// The lookup tables which depend on an option, to pick without a branch.
+static KEYWORD_LUTS: [VecData128; 2] = [MERGED_LUTS.lo, MERGED_LUTS.lo_ts];
+static OPENER_LUTS: [VecData128; 2] = [OPENERS.lut, JSX_OPENERS.lut];
+
 #[cpu_version(Avx2)]
 #[inline(never)]
 pub(super) fn classify_avx2(
     options: &LexOptions,
     src: &[[u8; 64]],
     n: usize,
-    out: Planes,
+    bitmaps: &Bitmaps,
+    kinds: &mut [[u8; 64]],
     cpu: Avx2,
 ) {
     // The merged LUT variants differ only in the keyword-initial bits; the
     // selection happens once, outside the loop.
-    let merged_lo = if options.ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
-    let openers = if options.jsx { JSX_OPENERS.lut } else { OPENERS.lut };
+    let merged_lo = KEYWORD_LUTS[usize::from(options.ts)];
+    let openers = OPENER_LUTS[usize::from(options.jsx)];
     let luts = Luts {
         word_lo: !Vec256::splat_v128(WORD_LUTS.lo.read(cpu)),
         word_hi: !Vec256::splat_v128(WORD_HI_AVX2.read(cpu)),
@@ -44,18 +51,18 @@ pub(super) fn classify_avx2(
     };
 
     let blocks = n.div_ceil(64);
-    let (src, mut out) = (&src[..blocks], out.first(blocks));
+    let (src, kinds) = (&src[..blocks], &mut kinds[..blocks]);
+    let bitmaps = bitmaps.first(blocks);
     // The source starts with a token.
     let mut carry = (0, 0);
     for b in 0..blocks {
         let (src, _) = src[b].as_chunks::<32>();
-        let (kinds, _) = out.kinds[b].as_chunks_mut::<32>();
+        let (kinds, _) = kinds[b].as_chunks_mut::<32>();
         let low = classify_half(&src[0], &mut kinds[0], &luts, cpu);
         let high = classify_half(&src[1], &mut kinds[1], &luts, cpu);
-        write_block(&low, &high, b, &mut carry, &mut out, cpu);
+        write_block(&low, &high, b, &mut carry, &bitmaps, cpu);
     }
-    let Planes { token_start, word, keyword_initial, op_char, digit_dot, misc, opener, .. } = out;
-    mask_tail([token_start, word, keyword_initial, op_char, digit_dot, misc, opener], n);
+    mask_tail(&bitmaps, n, cpu);
 }
 
 /// Vectors for half a block, of which movemask reads the top bit of each byte.
@@ -106,22 +113,22 @@ fn write_block(
     high: &Half,
     b: usize,
     carry: &mut (u64, u64),
-    out: &mut Planes,
+    out: &Bitmaps,
     _cpu: Avx2,
 ) {
     let ws = mask64(low.ws, high.ws);
     let word = !(mask64(low.not_word_or_ws, high.not_word_or_ws) | ws);
     let not_op_keyword = mask64(low.not_op_keyword, high.not_op_keyword);
-    out.word[b] = word;
-    out.digit_dot[b] = !mask64(low.not_digit_dot, high.not_digit_dot);
-    out.keyword_initial[b] = word & !not_op_keyword;
-    out.op_char[b] = !(word | not_op_keyword);
-    out.misc[b] = mask64(low.misc, high.misc);
-    out.opener[b] = mask64(low.opener, high.opener);
+    out.word.set_block(b, word);
+    out.digit_dot.set_block(b, !mask64(low.not_digit_dot, high.not_digit_dot));
+    out.keyword_initial.set_block(b, word & !not_op_keyword);
+    out.op_char.set_block(b, !(word | not_op_keyword));
+    out.misc.set_block(b, mask64(low.misc, high.misc));
+    out.opener.set_block(b, mask64(low.opener, high.opener));
     let word_before = (word << 1) | carry.0;
     let ws_before = (ws << 1) | carry.1;
     *carry = (word >> 63, ws >> 63);
-    out.token_start[b] = !((ws & ws_before) | (word & word_before));
+    out.token_start.set_block(b, !((ws & ws_before) | (word & word_before)));
 }
 
 #[cpu_version(Avx2)]

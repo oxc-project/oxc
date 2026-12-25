@@ -14,35 +14,30 @@ const VALUE_KINDS: ByteSet<4> =
     ByteSet::new([tk!(Number), tk!(BigInt), tk!(IdentEscaped), tk!(PrivateIdentEscaped)]);
 
 /// Push the values of the number and escaped identifier tokens, and flag the invalid ones.
+///
+/// At least 63 `Eof`s follow the kinds of the tokens in `padded_kinds`.
 #[cpu_multiversion]
 #[inline(never)]
 pub fn lanes_post(
     src: &[u8],
-    kinds: &[u8],
+    padded_kinds: &[u8],
     spans: &[Span],
     src_len: u32,
     lanes: &mut Lanes,
     batch: &mut Batch,
     cpu: impl Cpu,
 ) {
-    let spans = &spans[..kinds.len()];
-    let (groups, rest) = kinds.as_chunks::<64>();
-    // The last kinds, padded with Eof, which is neither a value nor invalid.
-    let mut last = [tk!(Eof); 64];
-    last[..rest.len()].copy_from_slice(rest);
-    let group_count = kinds.len().div_ceil(64);
-    let Batch { masks: [masks, ..], lists: [found, _] } = batch;
+    // Eof is neither a value nor invalid, so the padding has no hits.
+    let kinds = &padded_kinds[..spans.len()];
+    let groups = &padded_kinds.as_chunks::<64>().0[..spans.len().div_ceil(64)];
+    let found = &mut batch.lists[0];
     // `tk!(Invalid)` is the byte-class default for stray/control bytes and
     // reaches the output as a 1-byte token. Track "any seen" alongside the
     // value sweep; localize cold.
     let mut any_invalid = false;
-    for first in (0..group_count).step_by(LIST_MASKS) {
-        let count = (group_count - first).min(LIST_MASKS);
-        for (i, mask) in masks[..count].iter_mut().enumerate() {
-            let group = groups.get(first + i).unwrap_or(&last);
-            *mask = hits64(group, &VALUE_KINDS, [tk!(Invalid)], cpu);
-        }
-        found.fill(&masks[..count], first, cpu);
+    for (i, groups) in groups.chunks(LIST_MASKS).enumerate() {
+        let hits = groups.iter().map(|group| hits64(group, &VALUE_KINDS, [tk!(Invalid)], cpu));
+        found.fill_from(hits, i * LIST_MASKS);
         let mut positions = found.positions();
         if let DynCpu::Avx2(cpu) = DynCpu::from(cpu) {
             while let Some(four) = positions.next_four() {

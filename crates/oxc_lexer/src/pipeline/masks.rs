@@ -2,6 +2,8 @@ use std::hint::select_unpredictable;
 
 use oxc_simd::{Avx2, Cpu, DynCpu, Vec256, VecData128, VecData256, cpu_multiversion, cpu_version};
 
+use super::bitmap::nonzero_words;
+
 /// The most masks a [`MaskList`] is made from: a power of 2, so an index needs no bounds check.
 pub(super) const LIST_MASKS: usize = 64;
 
@@ -33,29 +35,33 @@ impl MaskList {
     }
 
     /// Replace the list by the set bits of masks, the first of which is for first * 64 on.
+    /// The number of masks is a multiple of 4.
     #[cpu_multiversion]
     #[inline(always)]
     pub(super) fn fill(&mut self, masks: &[u64], first: usize, cpu: impl Cpu) {
-        debug_assert!(masks.len() <= LIST_MASKS);
-        self.count = 0;
-        let (mut done, mut len) = (0, 0);
+        debug_assert!(masks.len() <= LIST_MASKS && masks.len().is_multiple_of(4));
         if let DynCpu::Avx2(cpu) = DynCpu::from(cpu) {
-            let (quads, _) = masks.as_chunks::<4>();
-            done = quads.len() * 4;
-            len = self.fill_quads_avx2(quads, first, cpu);
+            return self.fill_avx2(masks.as_chunks::<4>().0, first, cpu);
         }
-        for (i, &mask) in masks.iter().enumerate().skip(done) {
+        self.fill_from(masks.iter().copied(), first);
+    }
+
+    /// Replace the list by the set bits of up to [`LIST_MASKS`] masks.
+    #[inline(always)]
+    pub(super) fn fill_from(&mut self, masks: impl Iterator<Item = u64>, first: usize) {
+        let (mut len, mut count) = (0, 0);
+        for (i, mask) in masks.enumerate() {
             self.masks[len % LIST_MASKS] = mask;
             self.bases[len % LIST_MASKS] = ((first + i) * 64) as u64;
             len += usize::from(mask != 0);
-            self.count += mask.count_ones() as usize;
+            count += mask.count_ones() as usize;
         }
+        self.count = count;
     }
 
-    /// Start the list with the masks of quads that have a set bit. Returns how many do.
     #[cpu_version(Avx2)]
     #[inline(always)]
-    fn fill_quads_avx2(&mut self, quads: &[[u64; 4]], first: usize, cpu: Avx2) -> usize {
+    fn fill_avx2(&mut self, quads: &[[u64; 4]], first: usize, cpu: Avx2) {
         let mut len = 0;
         let base = (first * 64) as u64;
         let mut bases = Vec256::read_unaligned(&[base, base + 64, base + 128, base + 192], cpu);
@@ -79,7 +85,6 @@ impl MaskList {
             len += 4 - zeros.count_ones() as usize;
         }
         self.count = counts.to_u64s().iter().sum::<u64>() as usize;
-        len
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -159,14 +164,14 @@ impl Iterator for Positions<'_> {
     }
 }
 
-/// Which of up to 64 masks have a set bit, as a bit per mask.
+/// Which of up to 64 masks, a multiple of 4, have a set bit, as a bit per mask.
 #[cpu_multiversion]
 #[inline(always)]
-pub(super) fn nonzero_masks(masks: &[u64], _cpu: impl Cpu) -> u64 {
-    debug_assert!(masks.len() <= 64);
+pub(super) fn nonzero_masks(masks: &[u64], cpu: impl Cpu) -> u64 {
+    debug_assert!(masks.len() <= 64 && masks.len().is_multiple_of(4));
     let mut out = 0;
-    for (i, mask) in masks.iter().enumerate() {
-        out |= u64::from(*mask != 0) << i;
+    for (i, quad) in masks.as_chunks::<4>().0.iter().enumerate() {
+        out |= nonzero_words(quad, cpu) << (4 * i);
     }
     out
 }
@@ -180,10 +185,9 @@ mod tests {
     #[test_cpus]
     fn positions_of_any_masks(cpu: impl Cpu) {
         let mut list = MaskList::new();
-        // Each set of zero masks out of 4, with a rest of up to 3 masks.
         for zeros in 0..16 {
-            for len in 4..8 {
-                let masks = [1 << 63, 0b101, u64::MAX, 1, 0, 0b110, 1 << 40];
+            for len in [4, 8] {
+                let masks = [1 << 63, 0b101, u64::MAX, 1, 0, 0b110, 1 << 40, 1];
                 let masks: Vec<u64> = (0..len)
                     .map(|i| if (zeros >> (i % 4)) & 1 == 0 { masks[i] } else { 0 })
                     .collect();

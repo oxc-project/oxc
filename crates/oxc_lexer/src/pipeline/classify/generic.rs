@@ -1,4 +1,4 @@
-use oxc_simd::{Const, cpu_version};
+use oxc_simd::{BASELINE, Const, cpu_version};
 
 use crate::{
     options::LexOptions,
@@ -6,6 +6,7 @@ use crate::{
 };
 
 use crate::pipeline::{
+    bitmap::Bitmaps,
     bytes::{is_digit, is_word, is_ws},
     find::{JSX_OPENERS, OPENERS},
     keywords::{is_kw_init, is_kw_init_ts},
@@ -13,7 +14,7 @@ use crate::pipeline::{
     operators::is_op_char,
 };
 
-use super::{Planes, mask_tail};
+use super::mask_tail;
 
 /// For each byte, the bitmaps it has a bit in, as one byte per bitmap that is 1 or 0.
 static BITMAPS_JS: [u64; 256] = bitmaps_of(false, false);
@@ -79,7 +80,13 @@ const fn kinds() -> [u8; 256] {
 
 #[cpu_version(Generic)]
 #[inline(never)]
-pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize, out: Planes) {
+pub(super) fn classify_generic(
+    options: &LexOptions,
+    src: &[[u8; 64]],
+    n: usize,
+    bitmaps: &Bitmaps,
+    kinds: &mut [[u8; 64]],
+) {
     let bitmaps_of = match (options.ts, options.jsx) {
         (false, false) => &BITMAPS_JS,
         (false, true) => &BITMAPS_JSX,
@@ -87,8 +94,9 @@ pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize,
         (true, true) => &BITMAPS_TSX,
     };
     let nb_ceil = n.div_ceil(64);
-    let (src, out) = (&src[..nb_ceil], out.first(nb_ceil));
-    let Planes {
+    let (src, kind) = (&src[..nb_ceil], &mut kinds[..nb_ceil]);
+    let bitmaps = bitmaps.first(nb_ceil);
+    let Bitmaps {
         token_start: st,
         word,
         keyword_initial: kwinit,
@@ -96,8 +104,7 @@ pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize,
         digit_dot,
         misc,
         opener,
-        kinds: kind,
-    } = out;
+    } = bitmaps;
     let mut cw: u64 = 0;
     let mut cs: u64 = 0;
     for b in 0..nb_ceil {
@@ -114,18 +121,18 @@ pub(super) fn classify_generic(options: &LexOptions, src: &[[u8; 64]], n: usize,
         let wprev = (mw << 1) | cw;
         let sprev = (ms << 1) | cs;
         // A byte starts a token unless it continues a whitespace or word run
-        st[b] = !((ms & sprev) | (mw & wprev));
+        st.set_block(b, !((ms & sprev) | (mw & wprev)));
         cw = mw >> 63;
         cs = ms >> 63;
-        word[b] = mw;
-        kwinit[b] = mkw;
-        opch[b] = mop;
-        digit_dot[b] = mdd;
-        misc[b] = mmi;
-        opener[b] = mon;
+        word.set_block(b, mw);
+        kwinit.set_block(b, mkw);
+        opch.set_block(b, mop);
+        digit_dot.set_block(b, mdd);
+        misc.set_block(b, mmi);
+        opener.set_block(b, mon);
     }
     // The last block is classified whole, padding included, like the vector kernels do.
-    mask_tail([st, word, kwinit, opch, digit_dot, misc, opener], n);
+    mask_tail(&bitmaps, n, BASELINE);
 }
 
 /// Transpose the 8x8 bytes of rows, so that byte p of row g becomes byte g of row p.

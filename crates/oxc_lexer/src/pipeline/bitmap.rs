@@ -1,10 +1,10 @@
 use std::cell::Cell;
 
-use oxc_simd::{Cpu, cpu_multiversion};
+use oxc_simd::{Cpu, DynCpu, Vec256, cpu_multiversion};
 
 use crate::pipeline::coalesce::VECTOR_BLOCKS;
 
-/// Spare blocks of each bitmap, the first one cleared, for `coalesce` to look past the source.
+/// Cleared blocks of each bitmap past the source, for loops that go by 4 blocks and look 1 ahead.
 pub(super) const SPARE_BLOCKS: usize = VECTOR_BLOCKS;
 
 /// One bit per source byte, a u64 per 64-byte block, shared by the stages that refine it.
@@ -31,6 +31,11 @@ impl<'a> Bitmap<'a> {
     #[inline(always)]
     pub(super) fn len(self) -> usize {
         self.0.len()
+    }
+
+    #[inline(always)]
+    pub(super) fn set_block(self, block_idx: usize, bits: u64) {
+        self.0[block_idx].set(bits);
     }
 
     #[cpu_multiversion]
@@ -174,11 +179,12 @@ impl<'a> Bitmap<'a> {
     /// Which of the 64 blocks from first on have a set bit: bit i for block first + i.
     #[cpu_multiversion]
     #[inline(always)]
-    pub(super) fn nonzero_blocks(self, first: usize, _cpu: impl Cpu) -> u64 {
-        let blocks = &self.0[first..self.0.len().min(first + 64)];
-        let mut out = 0u64;
-        for (i, block) in blocks.iter().enumerate() {
-            out |= u64::from(block.get() != 0) << i;
+    pub(super) fn nonzero_blocks(self, first: usize, cpu: impl Cpu) -> u64 {
+        // At most 3 blocks are left out, which are spare ones.
+        let (quads, _) = self.0[first..self.0.len().min(first + 64)].as_chunks::<4>();
+        let mut out = 0;
+        for (i, quad) in quads.iter().enumerate() {
+            out |= nonzero_words(&quad.each_ref().map(Cell::get), cpu) << (4 * i);
         }
         out
     }
@@ -198,6 +204,16 @@ fn clear_ends(first: &Cell<u64>, last: &Cell<u64>, a: usize, b: usize) {
     let to_b = !0u64 >> (63 - (b & 63));
     first.set(first.get() & !(from_a & if one_block { to_b } else { !0 }));
     last.set(last.get() & !(to_b & if one_block { from_a } else { !0 }));
+}
+
+/// Which of 4 words have a set bit, as a bit per word.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn nonzero_words(words: &[u64; 4], cpu: impl Cpu) -> u64 {
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(cpu) => u64::from(!Vec256::read_unaligned(words, cpu).zero_u64s() & 0xf),
+        _ => (0..4).map(|i| u64::from(words[i] != 0) << i).sum(),
+    }
 }
 
 /// The per-byte bitmaps classify fills in and the later stages refine.
@@ -230,5 +246,11 @@ impl Bitmaps<'_> {
             misc: self.misc.first(count),
             opener: self.opener.first(count),
         }
+    }
+
+    #[inline(always)]
+    pub(super) fn all(&self) -> [Bitmap<'_>; 7] {
+        let Self { token_start, word, keyword_initial, op_char, digit_dot, misc, opener } = *self;
+        [token_start, word, keyword_initial, op_char, digit_dot, misc, opener]
     }
 }
