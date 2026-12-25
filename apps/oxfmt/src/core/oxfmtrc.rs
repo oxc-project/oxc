@@ -72,6 +72,8 @@ pub struct OxfmtAssociationConfig {
 // ---
 
 // NOTE: All fields are typed as `Option` to distinguish between user-specified values and defaults.
+// NOTE: `Languages:` lists the languages whose own syntax the option affects.
+// Embedded code counts as its own language, so its host is not listed (e.g. `semi` for a Vue `<script>`).
 #[derive(Debug, Default, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FormatConfig {
@@ -115,7 +117,7 @@ pub struct FormatConfig {
     ///
     /// For JSX, you can set the `jsxSingleQuote` option.
     ///
-    /// - Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro
+    /// - Languages: JS, JSX, TS, TSX, JSON5, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro
     /// - Default: `false`
     /// - Overrides `.editorconfig.quote_type`
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -130,7 +132,7 @@ pub struct FormatConfig {
     pub jsx_single_quote: Option<bool>,
     /// Change when properties in objects are quoted.
     ///
-    /// - Languages: JS, JSX, TS, TSX
+    /// - Languages: JS, JSX, TS, TSX, JSON5, Svelte, Astro
     /// - Default: `"as-needed"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quote_props: Option<QuotePropsConfig>,
@@ -138,25 +140,25 @@ pub struct FormatConfig {
     ///
     /// A single-line array, for example, never gets trailing commas.
     ///
-    /// - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, CSS, Less, SCSS, YAML
+    /// - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, SCSS, YAML, Svelte, Astro
     /// - Default: `"all"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trailing_comma: Option<TrailingCommaConfig>,
     /// Print semicolons at the ends of statements.
     ///
-    /// - Languages: JS, JSX, TS, TSX
+    /// - Languages: JS, JSX, TS, TSX, Svelte, Astro
     /// - Default: `true`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub semi: Option<bool>,
     /// Include parentheses around a sole arrow function parameter.
     ///
-    /// - Languages: JS, JSX, TS, TSX
+    /// - Languages: JS, JSX, TS, TSX, Svelte, Astro
     /// - Default: `"always"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arrow_parens: Option<ArrowParensConfig>,
     /// Print spaces between brackets in object literals.
     ///
-    /// - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML
+    /// - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML, Svelte, Astro
     /// - Default: `true`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bracket_spacing: Option<bool>,
@@ -172,7 +174,7 @@ pub struct FormatConfig {
     /// By default, formats objects as multi-line if there is a newline prior to the first property.
     /// Authors can use this heuristic to contextually improve readability, though it has some downsides.
     ///
-    /// - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5
+    /// - Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, Svelte, Astro
     /// - Default: `"preserve"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub object_wrap: Option<ObjectWrapConfig>,
@@ -185,7 +187,7 @@ pub struct FormatConfig {
     /// When expressions wrap lines, print operators at the start of new lines (`"start"`)
     /// or at the end of previous lines (`"end"`).
     ///
-    /// - Languages: JS, JSX, TS, TSX
+    /// - Languages: JS, JSX, TS, TSX, Svelte, Astro
     /// - Default: `"end"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub experimental_operator_position: Option<OperatorPositionConfig>,
@@ -214,7 +216,7 @@ pub struct FormatConfig {
     /// For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
     /// (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
     ///
-    /// - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
+    /// - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, MJML, Handlebars, Svelte, Astro, Markdown, MDX
     /// - Default: `"auto"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embedded_language_formatting: Option<EmbeddedLanguageFormattingConfig>,
@@ -238,7 +240,7 @@ pub struct FormatConfig {
     /// Under `"jsx"`, where whitespace with a line break renders nothing, `"ignore"` can drop a rendered space:
     /// `<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.
     ///
-    /// - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
+    /// - Languages: HTML, Angular, Vue, MJML, Handlebars, Svelte, Astro
     /// - Default: `"css"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html_whitespace_sensitivity: Option<HtmlWhitespaceSensitivityConfig>,
@@ -266,7 +268,7 @@ pub struct FormatConfig {
     ///
     /// Pass `true` or an object to enable, `false` to disable.
     ///
-    /// - Languages: JS, JSX, TS, TSX
+    /// - Languages: JS, JSX, TS, TSX, Astro
     /// - Default: Disabled
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "experimentalSortImports")]
@@ -303,7 +305,7 @@ pub struct FormatConfig {
     ///
     /// Pass `true` or an object to enable, `false` to disable.
     ///
-    /// - Languages: JS, JSX, TS, TSX
+    /// - Languages: JS, JSX, TS, TSX, Svelte, Astro
     /// - Default: Disabled
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub jsdoc: Option<JsdocUserConfig>,

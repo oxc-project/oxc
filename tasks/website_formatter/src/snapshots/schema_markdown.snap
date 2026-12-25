@@ -19,7 +19,7 @@ type: `"always" | "avoid"`
 
 Include parentheses around a sole arrow function parameter.
 
-- Languages: JS, JSX, TS, TSX
+- Languages: JS, JSX, TS, TSX, Svelte, Astro
 - Default: `"always"`
 
 
@@ -143,7 +143,7 @@ type: `boolean`
 
 Print spaces between brackets in object literals.
 
-- Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML
+- Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML, Svelte, Astro
 - Default: `true`
 
 
@@ -166,7 +166,7 @@ For Svelte, `{}` expressions and block heads are Svelte's own syntax and are sti
 For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
 (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
 
-- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
+- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, MJML, Handlebars, Svelte, Astro, Markdown, MDX
 - Default: `"auto"`
 
 
@@ -192,7 +192,7 @@ type: `"start" | "end"`
 When expressions wrap lines, print operators at the start of new lines (`"start"`)
 or at the end of previous lines (`"end"`).
 
-- Languages: JS, JSX, TS, TSX
+- Languages: JS, JSX, TS, TSX, Svelte, Astro
 - Default: `"end"`
 
 
@@ -207,7 +207,7 @@ For Astro, it applies in every `astro.compressHTML` mode.
 Under `"jsx"`, where whitespace with a line break renders nothing, `"ignore"` can drop a rendered space:
 `<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.
 
-- Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
+- Languages: HTML, Angular, Vue, MJML, Handlebars, Svelte, Astro
 - Default: `"css"`
 
 
@@ -247,7 +247,7 @@ long lines are wrapped, and short comments are collapsed to single-line.
 
 Pass `true` or an object to enable, `false` to disable.
 
-- Languages: JS, JSX, TS, TSX
+- Languages: JS, JSX, TS, TSX, Svelte, Astro
 - Default: Disabled
 
 
@@ -395,7 +395,7 @@ How to wrap object literals when they could fit on one line or span multiple lin
 By default, formats objects as multi-line if there is a newline prior to the first property.
 Authors can use this heuristic to contextually improve readability, though it has some downsides.
 
-- Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5
+- Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, Svelte, Astro
 - Default: `"preserve"`
 
 
@@ -487,7 +487,7 @@ type: `"as-needed" | "consistent" | "preserve"`
 
 Change when properties in objects are quoted.
 
-- Languages: JS, JSX, TS, TSX
+- Languages: JS, JSX, TS, TSX, JSON5, Svelte, Astro
 - Default: `"as-needed"`
 
 
@@ -498,7 +498,7 @@ type: `boolean`
 
 Print semicolons at the ends of statements.
 
-- Languages: JS, JSX, TS, TSX
+- Languages: JS, JSX, TS, TSX, Svelte, Astro
 - Default: `true`
 
 
@@ -522,7 +522,7 @@ Use single quotes instead of double quotes.
 
 For JSX, you can set the `jsxSingleQuote` option.
 
-- Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro
+- Languages: JS, JSX, TS, TSX, JSON5, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro
 - Default: `false`
 - Overrides `.editorconfig.quote_type`
 
@@ -538,7 +538,7 @@ Uses a similar algorithm to [eslint-plugin-perfectionist/sort-imports](https://p
 
 Pass `true` or an object to enable, `false` to disable.
 
-- Languages: JS, JSX, TS, TSX
+- Languages: JS, JSX, TS, TSX, Astro
 - Default: Disabled
 
 
@@ -964,7 +964,7 @@ Print trailing commas wherever possible in multi-line comma-separated syntactic 
 
 A single-line array, for example, never gets trailing commas.
 
-- Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, CSS, Less, SCSS, YAML
+- Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, SCSS, YAML, Svelte, Astro
 - Default: `"all"`
 
 
