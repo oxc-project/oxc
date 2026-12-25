@@ -74,3 +74,24 @@ require((// c
 for (a in (
   // c
   b || c).d) {}
+// One binding to the start of the argument joins it in the added parens
+function g() {
+  return (/* @__PURE__ */
+    a() || b).c;
+  return (/* @__PURE__ */ /* c */
+    a() ? b : c)`x`;
+  return (/* @__PURE__ */
+    a()).c;
+}
+// Not one in front of another `(`: a break right behind the keyword would end the statement
+function h() {
+  return (/** @type {T} */
+  (a || b)).c;
+  throw (/* @__PURE__ */
+  (a() || b)).c;
+}
+// A pure annotation is for the call, not for the function in parens of its own
+new (/* @__PURE__ */ function () { a }())();
+new (/* @__PURE__ */ class { }.b())();
+new (/* @__PURE__ */ a())();
+(/* @__PURE__ */ function () { a }() || b).c;

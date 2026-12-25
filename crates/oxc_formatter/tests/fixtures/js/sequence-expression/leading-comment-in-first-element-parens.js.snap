@@ -43,11 +43,11 @@ for ((/* c */ a), b; ; );
 // (Prettier 3.9 prints it inside on its first pass and moves it out on the
 // second; DIVERGES: oxfmt prints that fixpoint directly,
 // see DIVERGENCES.md#paren-comment-fixpoint)
-/* c */ (a, b);
-/* c1 */ /* c2 */ (a, b);
+(/* c */ a, b);
+(/* c1 */ /* c2 */ a, b);
 // own line
 (a, b);
-const v = /* c */ (a, b);
+const v = (/* c */ a, b);
 
 // A comment on a later element stays with that element
 (a, /* c */ b);
@@ -76,11 +76,11 @@ for (/* c */ a, b; ;);
 // (Prettier 3.9 prints it inside on its first pass and moves it out on the
 // second; DIVERGES: oxfmt prints that fixpoint directly,
 // see DIVERGENCES.md#paren-comment-fixpoint)
-/* c */ (a, b);
-/* c1 */ /* c2 */ (a, b);
+(/* c */ a, b);
+(/* c1 */ /* c2 */ a, b);
 // own line
 (a, b);
-const v = /* c */ (a, b);
+const v = (/* c */ a, b);
 
 // A comment on a later element stays with that element
 (a, /* c */ b);

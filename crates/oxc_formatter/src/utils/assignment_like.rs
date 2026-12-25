@@ -10,7 +10,7 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         JsFormatter,
-        prelude::{FormatElements, format_once, line_suffix_boundary, *},
+        prelude::{FormatElements, format_once, *},
         trivia::{FormatTrailingComments, is_alignable_block_comment},
     },
     print::{
@@ -22,6 +22,7 @@ use crate::{
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
         object::{format_property_key, write_member_name},
+        statement_body::write_fluid_right,
         tailwindcss::{collapsed_class_list_width, tailwind_context_for_callee},
         typecast::is_cast_target,
     },
@@ -145,6 +146,42 @@ pub enum AssignmentLikeLayout {
     SuppressedInitializer,
 }
 
+/// The non-empty comment run ending an operator's line (`= // c`), a suppression among them kept for the right-hand side.
+pub fn write_operator_line_run<'a>(
+    run: &'a [Comment],
+    right_start: Option<u32>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    // Indented as the right-hand side: one behind a line comment of the left side starts a line
+    write!(f, indent(&FormatTrailingComments::Comments(run)));
+    if let Some(start) = right_start {
+        f.context_mut().comments_mut().carry_suppression(run, start);
+    }
+}
+
+/// The left side without its trailing comments ([`format_left_trailing_comments`]).
+/// In a group of its own before a comment: an object pattern leaves its breaks to the group around it
+/// (`ObjectPatternLayout::Inline`), which the comment expands (`const { a } // c` + break + `= b`).
+struct FormatLeftTarget<'b, T>(&'b T);
+
+impl<'a, T> Format<'a, JsFormatContext<'a>> for FormatLeftTarget<'_, T>
+where
+    T: Format<'a, JsFormatContext<'a>> + GetSpan,
+{
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        let target = FormatNodeWithoutTrailingComments(self.0);
+        let end = self.0.span().end;
+        let is_before_comment = f.comments().comments_after(end).first().is_some_and(|comment| {
+            f.source_text().all_bytes_match(end, comment.span.start, |b| b.is_ascii_whitespace())
+        });
+        if is_before_comment {
+            write!(f, group(&target));
+        } else {
+            write!(f, target);
+        }
+    }
+}
+
 /// The left side's trailing comments up to the operator (see DIVERGENCES.md#eol-comment-after-assign-colon).
 fn format_left_trailing_comments(start: u32, f: &mut JsFormatter<'_, '_>) {
     let end_of_line_comments = f.context().comments().end_of_line_comments_after(start);
@@ -170,13 +207,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
         match self {
             AssignmentLike::VariableDeclarator(declarator) => {
                 if declarator.init.is_some() {
-                    write!(
-                        f,
-                        [
-                            FormatNodeWithoutTrailingComments(&declarator.id()),
-                            declarator.type_annotation()
-                        ]
-                    );
+                    write!(f, [FormatLeftTarget(&declarator.id()), declarator.type_annotation()]);
                     format_left_trailing_comments(declarator.id.span().end, f);
                 } else {
                     write!(
@@ -191,7 +222,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 false
             }
             AssignmentLike::AssignmentExpression(assignment) => {
-                write!(f, [FormatNodeWithoutTrailingComments(&assignment.left()),]);
+                write!(f, FormatLeftTarget(&assignment.left()));
                 format_left_trailing_comments(assignment.left.span().end, f);
                 false
             }
@@ -453,6 +484,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
         // A comment on its own line breaks after the operator first (`should_break_after_operator`)
         if self.should_break_left_hand_side(right_shape, left_may_break)
+            && !has_line_comment_on_operator_line
             && !self.right_has_leading_own_line_comment(f)
         {
             return AssignmentLikeLayout::BreakLeftHandSide;
@@ -590,7 +622,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     }
 
     /// The comments glued after the operator up to a line comment ending its line (`= /* c */ // d`),
-    /// printed right after the operator (see `Comments::mark_suppressed_after_operator` for their suppression target).
+    /// printed right after the operator (see `Comments::carry_suppression` for their suppression target).
     /// Comments the left side deferred are still pending: nothing glues, all lead the right-hand side in order.
     fn operator_line_run(operator_end: u32, f: &JsFormatter<'_, 'a>) -> &'a [Comment] {
         if f.context().comments().has_comment_before(operator_end) {
@@ -1013,30 +1045,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
                 if layout != AssignmentLikeLayout::SuppressedInitializer {
                     self.write_operator(f);
                     if !operator_line_run.is_empty() {
-                        write!(f, [FormatTrailingComments::Comments(operator_line_run)]);
-                        if operator_line_run
-                            .iter()
-                            .any(|c| f.context().comments().is_suppression_comment(c))
-                            && let Some(start) = self.right_start()
-                        {
-                            f.context_mut().comments_mut().mark_suppressed_after_operator(start);
-                        }
+                        write_operator_line_run(operator_line_run, self.right_start(), f);
                     }
                 }
 
                 #[expect(clippy::match_same_arms)]
                 match layout {
                     AssignmentLikeLayout::Fluid => {
-                        let group_id = f.group_id("assignment_like");
-                        write!(
-                            f,
-                            [
-                                group(&indent(&soft_line_break_or_space()))
-                                    .with_group_id(Some(group_id)),
-                                line_suffix_boundary(),
-                                indent_if_group_breaks(&right, group_id)
-                            ]
-                        );
+                        write_fluid_right(&right, "assignment_like", f);
                     }
                     AssignmentLikeLayout::BreakAfterOperator => {
                         // NOTE: Prettier instead lets the comment flush past a fitting right-hand side (prettier#14617 family).

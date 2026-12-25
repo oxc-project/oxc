@@ -524,6 +524,20 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                             right.inner(),
                             f,
                         );
+                        // A line comment behind the left side ends the operator's line: the break above has to break
+                        // ```js
+                        // a = b + // c
+                        // d;
+                        // ```
+                        if f.comments().comment_may_wait()
+                            && f.options().operator_position.is_end()
+                            && f.comments().line_comment_of_may_wait(
+                                binary_like_expression.left().span().start,
+                            )
+                        {
+                            write!(f, line_suffix_boundary());
+                            f.context_mut().comments_mut().set_comment_may_wait(false);
+                        }
                     }
 
                     write!(f, format_right);
@@ -554,30 +568,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                 }
 
                 if should_group {
-                    // `left` side has printed before `right` side, so that trailing comments of `left` side has been printed,
-                    // so we need to find if there are any printed comments that are after the `left` side and it is line comment.
-                    // If so, it should break the line.
-                    // ```js
-                    // a = b + // comment
-                    // c
-                    // ```
-                    // // to
-                    // ```js
-                    // a =
-                    //     b || // Comment
-                    //     c;
-                    let should_break = f
-                        .comments()
-                        .printed_comments()
-                        .iter()
-                        .rev()
-                        .take_while(|comment| {
-                            binary_like_expression.left().span().end < comment.span.start
-                                && right.span().start > comment.span.end
-                        })
-                        .any(Comment::is_line);
-
-                    write!(f, [group(&operator_and_right_expression).should_expand(should_break)]);
+                    write!(f, [group(&operator_and_right_expression)]);
                 } else {
                     write!(f, [operator_and_right_expression]);
                 }

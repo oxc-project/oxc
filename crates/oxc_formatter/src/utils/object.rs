@@ -7,9 +7,11 @@ use oxc_syntax::identifier::is_identifier_name_patched;
 use crate::{
     Format,
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
-    formatter::{JsFormatter, JsFormatterExt as _, TailwindContextEntry},
+    formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, TailwindContextEntry},
     utils::{
         expression::{left_edge_leaf_start, write_delimited},
+        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+        statement_body::{FormatBeforeOpener, write_comments_before_opener},
         string::{FormatLiteralStringToken, StringLiteralParentKind},
         tailwindcss::{
             tailwind_context_for_class_list, tailwind_single_class_key,
@@ -23,12 +25,40 @@ pub fn format_property_key<'a>(
     key: &AstNode<'_, 'a, PropertyKey<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
+    let (type_parameters, params) = match key.parent() {
+        AstNodes::MethodDefinition(method) => (&method.value.type_parameters, &method.value.params),
+        AstNodes::ObjectMethodProperty(method) => {
+            (&method.value.type_parameters, &method.value.params)
+        }
+        AstNodes::TSMethodSignature(method) => (&method.type_parameters, &method.params),
+        _ => return write_property_key(key, key, f),
+    };
+    // The common case, no comment up to the `(`
+    if !f.comments().has_comment_before(params.span.start) {
+        return write_property_key(key, key, f);
+    }
+    if key.is_computed() {
+        write_property_key(key, &FormatBeforeOpener(key, b']'), f);
+    } else {
+        write_property_key(key, &FormatNodeWithoutTrailingComments(key), f);
+    }
+    // The comments before the `<` or `(` stay there, as a call's
+    let opener = if type_parameters.is_some() { b'<' } else { b'(' };
+    write_comments_before_opener(key.span().end, opener, f);
+}
+
+/// `name` is `key` as written when it is no string.
+fn write_property_key<'a>(
+    key: &AstNode<'_, 'a, PropertyKey<'a>>,
+    name: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
     if key.is_computed() {
         write_delimited(
             "[",
             |f| left_edge_leaf_start(&key.as_kind().as_ast_nodes(), f),
             key.span().end,
-            key,
+            name,
             "]",
             f,
         );
@@ -57,9 +87,10 @@ pub fn format_property_key<'a>(
             StringLiteralParentKind::Member
         };
 
+        string.format_leading_comments(f);
         FormatLiteralStringToken::new(text, /* jsx */ false, kind).fmt(f);
     } else {
-        write!(f, key);
+        write!(f, name);
     }
 }
 

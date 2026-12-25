@@ -60,7 +60,7 @@ pub enum Tag {
     EndEntry,
 
     /// Delay the printing of its content until the next line break
-    StartLineSuffix,
+    StartLineSuffix(LineSuffixMode),
     EndLineSuffix,
 
     /// Special semantic element marking the content with a label.
@@ -93,6 +93,17 @@ const _: () = assert!(
     "`Tag` exceeds 12 bytes or 4-byte alignment, `FormatElement` would exceed 16 bytes"
 );
 
+/// What a [Tag::StartLineSuffix] does where another line suffix already waits for the end of the line.
+/// Only the printer knows: it decides whether a soft line in between broke.
+#[derive(Debug, Copy, Clone, Default, Eq, PartialEq)]
+pub struct LineSuffixMode {
+    /// Behind a waiting one, it goes on a line of its own.
+    pub apart: bool,
+    /// With none waiting, it is no suffix: its content prints in place, and takes width.
+    /// `will_break` looks into it, the propagation of a hard line break to the groups around does not.
+    pub in_place: bool,
+}
+
 impl Tag {
     /// Returns `true` if `self` is any start tag.
     pub const fn is_start(&self) -> bool {
@@ -107,7 +118,7 @@ impl Tag {
                 | Tag::StartIndentIfGroupBreaks(_)
                 | Tag::StartFill
                 | Tag::StartEntry
-                | Tag::StartLineSuffix
+                | Tag::StartLineSuffix(_)
                 | Tag::StartLabelled(_)
                 | Tag::StartMarkAsRoot(_)
                 | Tag::StartHostFrame(_)
@@ -139,7 +150,7 @@ impl Tag {
             StartIndentIfGroupBreaks(_) | EndIndentIfGroupBreaks(_) => TagKind::IndentIfGroupBreaks,
             StartFill | EndFill => TagKind::Fill,
             StartEntry | EndEntry => TagKind::Entry,
-            StartLineSuffix | EndLineSuffix => TagKind::LineSuffix,
+            StartLineSuffix(_) | EndLineSuffix => TagKind::LineSuffix,
             StartLabelled(_) | EndLabelled => TagKind::Labelled,
             StartMarkAsRoot(_) | EndMarkAsRoot => TagKind::MarkAsRoot,
             StartHostFrame(_) | EndHostFrame => TagKind::HostFrame,

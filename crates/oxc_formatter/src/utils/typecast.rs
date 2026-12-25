@@ -30,17 +30,18 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     Format,
-    ast_nodes::AstNode,
+    ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::{
         JsFormatter,
-        comments::gap_segments,
+        comments::{Comments, gap_segments},
         prelude::*,
         trivia::{FormatLeadingComments, format_leading_comments, format_trailing_comments},
     },
     parentheses::NeedsParentheses,
     print::write_comments_before_closing_paren,
     utils::{
+        expression::{LeftSide, left_edge_comments_start, own_kept_paren_comment_start},
         format_node_without_trailing_comments::format_content_without_comments_after,
         suppressed::FormatSuppressedNode,
     },
@@ -325,8 +326,38 @@ pub enum BindingComment {
     Outside,
     /// Right after the `(`.
     Inside,
-    /// By the child expression the node starts with (see `LeftSide`), in the block the node may indent.
+    /// As [`Self::Inside`], but before the `(` for a pure annotation: it is for the call around a function
+    /// (`(/* @__PURE__ */ function () {}()).a` -> `/* @__PURE__ */ (function () {})().a`).
+    InsideUnlessPure,
+    /// By the child expression the node starts with (see `LeftSide`) or the node's `write`, in the block the node may indent.
     LeftToChild,
+}
+
+/// [`format_leading_comments_and_open_paren`] for a node's generated `fmt`.
+///
+/// Unlike a type (`BindingComment::Outside`), an expression claims the comments in the dropped parens at its left edge,
+/// and leaves a binding one to the child expression it starts with.
+pub fn format_node_leading_comments_and_open_paren<'a>(
+    node: &AstNodes<'_, 'a>,
+    needs_parentheses: bool,
+    binding_comment: BindingComment,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let (leading_comments_start, binding_comment) = if binding_comment == BindingComment::Outside {
+        (node.span().start, binding_comment)
+    } else if needs_parentheses && LeftSide::of(node, false).is_some() {
+        (left_edge_comments_start(node, f), BindingComment::LeftToChild)
+    } else {
+        (left_edge_comments_start(node, f), binding_comment)
+    };
+    format_leading_comments_and_open_paren(
+        node.span(),
+        leading_comments_start,
+        needs_parentheses,
+        binding_comment,
+        Some(node.parent()),
+        f,
+    );
 }
 
 /// Prints a node's leading comments and the formatter-added `(` in the correct order.
@@ -359,6 +390,7 @@ pub fn format_leading_comments_and_open_paren(
     leading_comments_start: u32,
     needs_parentheses: bool,
     binding_comment: BindingComment,
+    parent: Option<&AstNodes<'_, '_>>,
     f: &mut JsFormatter<'_, '_>,
 ) {
     let leading_span = Span::new(leading_comments_start, span.end);
@@ -378,10 +410,21 @@ pub fn format_leading_comments_and_open_paren(
         } else if binding_comment != BindingComment::Outside
             && let Some((rest, comment)) =
                 f.context().comments().split_binding_comment_before(span.start)
+            && !(binding_comment == BindingComment::InsideUnlessPure
+                && comment.iter().any(Comments::is_pure_comment))
         {
             write!(f, [FormatLeadingComments::Comments(rest), "("]);
-            if binding_comment == BindingComment::Inside {
+            if binding_comment != BindingComment::LeftToChild {
                 write!(f, FormatLeadingComments::Comments(comment));
+            }
+        } else if binding_comment != BindingComment::Outside
+            && let Some(parent) = parent
+            && let Some(start) = own_kept_paren_comment_start(span, parent, f)
+        {
+            let comments = f.context().comments();
+            write!(f, [FormatLeadingComments::Comments(comments.comments_before(start)), "("]);
+            if binding_comment != BindingComment::LeftToChild {
+                write!(f, format_leading_comments(span));
             }
         } else {
             write!(f, [format_leading_comments(leading_span), "("]);
@@ -389,6 +432,11 @@ pub fn format_leading_comments_and_open_paren(
     } else {
         write!(f, format_leading_comments(leading_span));
     }
+}
+
+/// A block comment on the line of the code after it (`(` + break + `/* c */ a || b)` too, as broken parens print it).
+pub fn is_inline_block(comment: &Comment) -> bool {
+    comment.is_block() && !comment.followed_by_newline()
 }
 
 /// Variant of [`format_leading_comments_and_open_paren`] for nodes

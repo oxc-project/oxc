@@ -25,6 +25,11 @@ use crate::{
 use super::{FormatWrite, parameters::has_only_simple_parameters};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrowFunctionExpression<'a>> {
+    fn binding_comment(&self) -> BindingComment {
+        // No call starts inside its own parens
+        BindingComment::InsideUnlessPure
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let options = FormatJsArrowFunctionExpressionOptions {
             // Handed over by `WithAssignmentLayout` when this arrow is the RHS of an assignment-like;
@@ -136,9 +141,11 @@ impl<'a, 'b> FormatJsArrowFunctionExpression<'a, 'b> {
                 // going to get broken anyways.
                 let arrow_expression = arrow.get_expression();
 
-                if let Some(Expression::SequenceExpression(sequence)) = arrow_expression {
+                if let Some(AstNodeKind::SequenceExpression(sequence)) =
+                    arrow.body().as_expression().map(|body| body.as_kind())
+                {
                     return if let Some(format_sequence) =
-                        format_sequence_with_leading_comment(sequence, &format_body, f)
+                        format_sequence_with_leading_comment(&sequence, &format_body, f)
                     {
                         write!(f, [group(&format_args!(formatted_signature, format_sequence))]);
                     } else {
@@ -579,9 +586,11 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
 
             // Ensure that the parens of sequence expressions end up on their own line if the
             // body breaks
-            if let Some(Expression::SequenceExpression(sequence)) = tail.get_expression() {
+            if let Some(AstNodeKind::SequenceExpression(sequence)) =
+                tail.body().as_expression().map(|body| body.as_kind())
+            {
                 if let Some(format_sequence) =
-                    format_sequence_with_leading_comment(sequence, &format_tail_body, f)
+                    format_sequence_with_leading_comment(&sequence, &format_tail_body, f)
                 {
                     write!(f, format_sequence);
                 } else {
@@ -782,21 +791,19 @@ fn format_signature<'a, 'b>(
 ///
 /// Handles `oxfmt-ignore` by preserving original source text when suppressed.
 fn format_sequence_with_leading_comment<'a, 'b>(
-    sequence: &SequenceExpression<'a>,
+    sequence: &'b AstNode<'b, 'a, SequenceExpression<'a>>,
     format_body: &'b impl Format<'a, JsFormatContext<'a>>,
     f: &JsFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, JsFormatContext<'a>> + 'b> {
     let sequence_span = sequence.span;
     // Comments inside the first element's dropped source parentheses lead the sequence
     // (see `left_edge_comments_start`), so they take this path too.
-    let sequence_node = AstNode::new(sequence, AstNodes::Dummy());
-    let sequence_node = AstNodes::SequenceExpression(&sequence_node);
+    let sequence_node = AstNodes::SequenceExpression(sequence);
     let leading_comments_start = left_edge_comments_start(&sequence_node, f);
     // (one binding to the first element included, which prints inside the parens)
     if !f.comments().has_comment_before(left_edge_leaf_start(&sequence_node, f)) {
         return None;
     }
-
     let is_suppressed = f.comments().is_suppressed(sequence_span.start);
 
     let format_sequence = format_with(move |f| {
@@ -810,6 +817,7 @@ fn format_sequence_with_leading_comment<'a, 'b>(
                 leading_comments_start,
                 true,
                 BindingComment::LeftToChild,
+                None,
                 f,
             );
             write!(f, format_body);

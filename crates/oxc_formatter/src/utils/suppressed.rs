@@ -57,7 +57,14 @@ pub fn write_suppressed_expression(
         return;
     }
 
-    format_leading_comments_and_open_paren(span, span.start, needs_parentheses, binding_comment, f);
+    format_leading_comments_and_open_paren(
+        span,
+        span.start,
+        needs_parentheses,
+        binding_comment,
+        None,
+        f,
+    );
     FormatSuppressedNode(span).fmt(f);
     if needs_parentheses {
         // The trailing run before a surviving source `)` prints inside the pair (the verbatim node is one line, no group breaks for it);

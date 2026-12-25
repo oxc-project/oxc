@@ -25,7 +25,7 @@ use crate::{
 
 use super::{
     function::function_content_end, import_declaration::module_source_end,
-    write_leading_comments_with_asi_guard,
+    return_or_throw_statement::yield_right_edge_argument, write_leading_comments_with_asi_guard,
 };
 
 pub struct OptionalSemicolon;
@@ -102,7 +102,7 @@ fn end_of_line_comments_behind_semicolon<'a>(
 /// (expression statements, export defaults, variable declarations, class property values, return arguments),
 /// and a JSX container's inline decision (`container_inlines`).
 /// The walk goes down the right edge, where nothing is printed after the leaf:
-/// assignment right-hand sides, arrow expression bodies (prettier#19930 family),
+/// assignment right-hand sides, arrow expression bodies (prettier#19930 family), `yield` arguments,
 /// conditional alternates and binary/logical right operands.
 /// Their printers leave the comments there to the outermost node's trailing pass
 /// (`write_right_edge`), so a line comment does not break their groups on the first pass only.
@@ -166,6 +166,10 @@ pub fn right_edge_leaf_end<'a>(
             {
                 conditional.alternate()
             }
+            AstNodeKind::YieldExpression(node) => match yield_right_edge_argument(node, f) {
+                Some(argument) => argument,
+                None => break,
+            },
             AstNodeKind::BinaryExpression(binary) if !binary.right.is_jsx() => binary.right(),
             AstNodeKind::LogicalExpression(logical)
                 if !logical.right.is_jsx()

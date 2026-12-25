@@ -65,15 +65,15 @@ impl<'buf, 'ast> JsFormatterExt<'buf, 'ast> for Formatter<'buf, 'ast, JsFormatCo
     }
 
     fn join_nodes_with_soft_line<'fmt>(&'fmt mut self) -> JoinNodesBuilder<'fmt, 'buf, 'ast, Line> {
-        JoinNodesBuilder::new(soft_line_break_or_space(), self)
+        JoinNodesBuilder::new(soft_line_break_or_space(), false, self)
     }
 
     fn join_nodes_with_hardline<'fmt>(&'fmt mut self) -> JoinNodesBuilder<'fmt, 'buf, 'ast, Line> {
-        JoinNodesBuilder::new(hard_line_break(), self)
+        JoinNodesBuilder::new(hard_line_break(), true, self)
     }
 
     fn join_nodes_with_space<'fmt>(&'fmt mut self) -> JoinNodesBuilder<'fmt, 'buf, 'ast, Space> {
-        JoinNodesBuilder::new(space(), self)
+        JoinNodesBuilder::new(space(), false, self)
     }
 
     fn speculate_will_break(

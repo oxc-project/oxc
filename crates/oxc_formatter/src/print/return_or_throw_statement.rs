@@ -7,15 +7,21 @@ use crate::{
     format_args,
     formatter::{
         prelude::*,
-        trivia::{DanglingIndentMode, FormatDanglingComments, FormatTrailingComments},
+        trivia::{
+            DanglingIndentMode, FormatDanglingComments, FormatTrailingComments,
+            write_behind_waiting_comment, write_line_comment_suffix,
+        },
     },
+    parentheses::NeedsParentheses,
     print::semicolon::{
         OptionalSemicolon, has_same_line_block_comments_before_paren, is_same_line_block_run,
         right_edge_leaf_end,
     },
     utils::{
-        expression::LeftSide,
-        format_node_without_trailing_comments::format_content_without_comments_after,
+        expression::{ExpressionLeftSide, LeftSide},
+        format_node_without_trailing_comments::{
+            format_content_without_comments_after, write_right_edge,
+        },
     },
     write,
 };
@@ -40,8 +46,30 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, YieldExpression<'a>> {
         write!(f, ["yield", self.delegate().then_some("*")]);
         if let Some(argument) = &self.argument() {
             let parens = argument_parens(argument, f);
-            write!(f, [space(), FormatAdjacentArgument { argument, parens }]);
+            let content = FormatAdjacentArgument { argument, parens };
+            write!(f, space());
+            if parens.leaves_comments_behind() {
+                let parens = |f: &JsFormatter<'_, 'a>| self.needs_parentheses(f);
+                write_right_edge(argument, self.span, parens, &content, &content, f);
+            } else {
+                write!(f, content);
+            }
         }
+    }
+}
+
+/// A `yield`'s argument the [`right_edge_leaf_end`] walk goes down to: not in the parens [`FormatAdjacentArgument`] keeps.
+pub fn yield_right_edge_argument<'b, 'a>(
+    node: &'b AstNode<'b, 'a, YieldExpression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> Option<AstNode<'b, 'a, Expression<'a>>> {
+    node.argument().filter(|argument| argument_parens(argument, f).leaves_comments_behind())
+}
+
+impl ArgumentParens {
+    /// Whether a `yield`'s comments at the argument's right edge print outside the parens
+    fn leaves_comments_behind(self) -> bool {
+        matches!(self, Self::None | Self::GroupFit)
     }
 }
 
@@ -158,17 +186,20 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ReturnAndThrowStatement<'a, '_> {
             write!(f, if_group_fits_on_line(&comments).with_group_id(Some(group_id)));
         }
 
-        if !dangling_comments.is_empty() {
-            write!(
-                f,
-                [
-                    space(),
-                    FormatDanglingComments::Comments {
-                        comments: dangling_comments,
-                        indent: DanglingIndentMode::None
-                    }
-                ]
-            );
+        if let Some(last) = dangling_comments.last() {
+            let comments = format_with(|f| {
+                let comments = FormatDanglingComments::Comments {
+                    comments: dangling_comments,
+                    indent: DanglingIndentMode::None,
+                };
+                write!(f, [space(), comments]);
+            });
+            // A line comment ends the line: the ones another pass prints go behind it
+            if last.is_line() {
+                write_line_comment_suffix(&comments, true, f);
+            } else {
+                write_behind_waiting_comment(&comments, f);
+            }
         }
     }
 }
@@ -184,9 +215,9 @@ enum ArgumentParens {
     None,
 }
 
-fn argument_parens(
-    argument: &AstNode<'_, '_, Expression<'_>>,
-    f: &JsFormatter<'_, '_>,
+fn argument_parens<'a>(
+    argument: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
 ) -> ArgumentParens {
     if !argument.is_jsx() && has_argument_leading_comments(argument, f) {
         ArgumentParens::Always
@@ -262,14 +293,47 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatAdjacentArgument<'a, '_> {
     }
 }
 
+/// Whether `comment` binds to the left side starting at `start` and prints on its line in the parens that one gets,
+/// so it puts no break behind the keyword:
+/// `return (/* @__PURE__ */` + break + `a() || b).c` -> `return (/* @__PURE__ */ a() || b).c`
+fn joins_added_parens<'a>(
+    argument: &AstNode<'_, 'a, Expression<'a>>,
+    comment: &Comment,
+    start: u32,
+    f: &JsFormatter<'_, 'a>,
+) -> bool {
+    comment.is_block()
+        && !comment.is_multiline_block()
+        && !comment.preceded_by_newline()
+        && comment.span.start >= argument.span().start
+        // It, or one after it. Not in front of another `(` (`(/** @type {T} */` + break + `(a || b)).c`): printed outside then
+        && f.comments().split_binding_comment_before(start).is_some_and(|(_, bound)| {
+            bound.first().is_some_and(|first| first.span.start <= comment.span.start)
+        })
+        // Gets lines of its own in the parens (`write_suppressed_expression`)
+        && !f.comments().is_suppressed(start)
+        && ExpressionLeftSide::from(*argument).iter(f.allocator()).any(|side| {
+            matches!(side, ExpressionLeftSide::Expression(side)
+                if side.span().start == start && side.needs_parentheses(f))
+        })
+}
+
 /// Tests if the passed in argument has any leading comments. This is the case if
 /// * the argument has any leading comment
 /// * the argument's left side has any leading comment.
 ///
 /// Traversing the left nodes is necessary in case the first node is parenthesized because
 /// parentheses will be removed (and be re-added by the return statement, but only if the argument breaks)
-fn has_argument_leading_comments(argument: &AstNode<Expression>, f: &JsFormatter<'_, '_>) -> bool {
+fn has_argument_leading_comments<'a>(
+    argument: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> bool {
     let comments = f.context().comments();
+    if !comments.has_comment_before(argument.span().end) {
+        return false;
+    }
+    // Not one ending right at it: a `yield` is asked before its own leading comments print
+    let behind_keyword = argument.parent().span().start + 1;
 
     // Comments inside type cast parens (e.g., `/** @type {X} */ (/* here */ expr)`) are handled
     // by `format_type_cast_comment_node` and should not trigger outer parenthesization.
@@ -279,11 +343,12 @@ fn has_argument_leading_comments(argument: &AstNode<Expression>, f: &JsFormatter
 
     for left_side in LeftSide::Expression(argument.inner()).iter() {
         let start = left_side.span().start;
-        let leading_comments = comments.comments_before(start);
+        let leading_comments = comments.comments_in_range(behind_keyword, start);
 
         if leading_comments.iter().any(|comment| {
             (comment.is_multiline_block() || comment.followed_by_newline())
                 && type_cast_comment_end.is_none_or(|end| comment.span.start < end)
+                && !joins_added_parens(argument, comment, start, f)
         }) {
             return true;
         }

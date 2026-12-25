@@ -24,7 +24,7 @@ a;
 ------------------------------
 // Before the guard, where a second pass finds it
 a;
-/* c */ (a || b).c;
+(/* c */ a || b).c;
 a;
 // c
 (a || b).c;
@@ -43,7 +43,7 @@ a;
 -------------------------------
 // Before the guard, where a second pass finds it
 a;
-/* c */ (a || b).c;
+(/* c */ a || b).c;
 a;
 // c
 (a || b).c;
@@ -62,7 +62,7 @@ a;
 -------------------------------
 // Before the guard, where a second pass finds it
 a
-/* c */ ;(a || b).c
+;(/* c */ a || b).c
 a
 // c
 ;(a || b).c
@@ -81,7 +81,7 @@ a
 --------------------------------
 // Before the guard, where a second pass finds it
 a
-/* c */ ;(a || b).c
+;(/* c */ a || b).c
 a
 // c
 ;(a || b).c

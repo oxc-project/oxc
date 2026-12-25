@@ -1,0 +1,41 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// DIVERGENCES.md#default-value-comment
+enum E { A = // c
+  1, B = // prettier-ignore
+  1   +2, C = (
+  // prettier-ignore
+  1   +2) }
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// DIVERGENCES.md#default-value-comment
+enum E {
+  A = // c
+    1,
+  B = // prettier-ignore
+    1   +2,
+  C =
+    // prettier-ignore
+    1   +2,
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// DIVERGENCES.md#default-value-comment
+enum E {
+  A = // c
+    1,
+  B = // prettier-ignore
+    1   +2,
+  C =
+    // prettier-ignore
+    1   +2,
+}
+
+===================== End =====================

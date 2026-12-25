@@ -1,4 +1,4 @@
-use crate::FormatElement;
+use crate::{FormatElement, LineMode};
 
 use super::call_stack::PrintElementArgs;
 
@@ -10,10 +10,15 @@ pub(super) struct LineSuffixes<'a> {
 
 impl<'a> LineSuffixes<'a> {
     /// Extends the line suffixes with `elements`, storing their call stack arguments with them.
-    pub(super) fn extend<I>(&mut self, args: PrintElementArgs, elements: I)
+    /// `apart`: behind a line break if others are pending.
+    pub(super) fn extend<I>(&mut self, args: PrintElementArgs, apart: bool, elements: I)
     where
         I: IntoIterator<Item = &'a FormatElement<'a>>,
     {
+        if apart && self.has_pending() {
+            const HARD_BREAK: &FormatElement = &FormatElement::Line(LineMode::Hard);
+            self.suffixes.push(LineSuffixEntry::Suffix(HARD_BREAK));
+        }
         self.suffixes.extend(elements.into_iter().map(LineSuffixEntry::Suffix));
         self.suffixes.push(LineSuffixEntry::Args(args));
     }

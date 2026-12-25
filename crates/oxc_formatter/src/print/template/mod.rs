@@ -22,7 +22,9 @@ use crate::{
     utils::{
         call_expression::is_test_each_pattern,
         expression::{expression_comments_start, is_member_expression_without_chain_wrappers},
-        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+        format_node_without_trailing_comments::{
+            FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
+        },
         tailwindcss::{
             tailwind_context_for_callee, tailwind_context_for_class_list,
             write_tailwind_template_element,
@@ -59,7 +61,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TaggedTemplateExpression<'a>> {
         if let Some(type_arguments) = self.type_arguments() {
             write!(f, [self.tag(), FormatNodeWithoutTrailingComments(&type_arguments)]);
         } else {
-            write!(f, [FormatNodeWithoutTrailingComments(&self.tag())]);
+            write!(f, FormatExpressionWithoutTrailingComments(&self.tag()));
         }
 
         let quasi = self.quasi();
@@ -392,7 +394,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTemplateExpression<'a, '_> {
                     // The template owns the trailing comments;
                     // the generic trailing comments printing is not `}`-aware and could claim a later `${...}`'s comments,
                     // or defer own-line ones to a leading pass that never runs inside a template, leaking them outside.
-                    FormatNodeWithoutTrailingComments(e).fmt(f);
+                    FormatExpressionWithoutTrailingComments(e).fmt(f);
                 }
                 // Print the skipped (non-JSX) or unclaimed (JSX) comments before the closing `}`.
                 // Scan from the expression's END, its own source may contain `}`.

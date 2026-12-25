@@ -126,6 +126,7 @@ pub struct CommentSnapshot {
     last_handled_type_cast_comment: usize,
     type_cast_node_span: Span,
     operator_suppressed_start: Option<u32>,
+    comment_may_wait: bool,
     view_limit: Option<usize>,
 }
 
@@ -146,8 +147,10 @@ pub struct Comments<'a> {
     /// Used to prevent duplicate processing of special TypeScript type cast comments.
     last_handled_type_cast_comment: usize,
     type_cast_node_span: Span,
-    /// See [`Self::mark_suppressed_after_operator`].
+    /// See [`Self::carry_suppression`].
     operator_suppressed_start: Option<u32>,
+    /// See [`Self::comment_may_wait`].
+    comment_may_wait: bool,
     /// Optional limit for the unprinted_comments view.
     ///
     /// When set, [`Self::unprinted_comments()`] will only return comments up to this index,
@@ -165,6 +168,7 @@ impl<'a> Comments<'a> {
             last_handled_type_cast_comment: 0,
             type_cast_node_span: Span::default(),
             operator_suppressed_start: None,
+            comment_may_wait: false,
             view_limit: None,
         }
     }
@@ -225,8 +229,14 @@ impl<'a> Comments<'a> {
     /// or the node loses its suppression.
     pub fn limit_comments_up_to(&mut self, end_pos: u32) -> Option<usize> {
         let original_limit = self.view_limit;
-        let limit_index = self.printed_count
-            + self.inner[self.printed_count..].partition_point(|c| c.span.start < end_pos);
+        let rest = &self.inner[self.printed_count..];
+        // Mostly asked with nothing pending before `end_pos`
+        let count = if rest.first().is_none_or(|c| c.span.start >= end_pos) {
+            0
+        } else {
+            rest.partition_point(|c| c.span.start < end_pos)
+        };
+        let limit_index = self.printed_count + count;
         // Only update if we're actually limiting the view, never widening an enclosing limit
         // (a nested node's end can be past where its ancestor hides from)
         if limit_index < self.view_limit.unwrap_or(self.inner.len()) {
@@ -255,8 +265,26 @@ impl<'a> Comments<'a> {
             last_handled_type_cast_comment: self.last_handled_type_cast_comment,
             type_cast_node_span: self.type_cast_node_span,
             operator_suppressed_start: self.operator_suppressed_start,
+            comment_may_wait: self.comment_may_wait,
             view_limit: self.view_limit,
         }
+    }
+
+    /// Whether a comment of this statement or member was written as a `line_suffix` and may still wait for the end of the line:
+    /// what prints a comment or a line's end then leaves it to the printer, which knows (`line_suffix_boundary`, `LineSuffix::apart`).
+    pub fn comment_may_wait(&self) -> bool {
+        self.comment_may_wait
+    }
+
+    /// [`Self::comment_may_wait`] for a line comment printed by the node starting at `start`, the last one printed:
+    /// one from further left ends the line of what is there, not this node's.
+    pub fn line_comment_of_may_wait(&self, start: u32) -> bool {
+        self.comment_may_wait && self.printed_line_comment_after(start).is_some()
+    }
+
+    /// Set by whoever writes one. Unset where a line certainly ends and it matters: a stale `true` is fine, the printer decides.
+    pub fn set_comment_may_wait(&mut self, may_wait: bool) {
+        self.comment_may_wait = may_wait;
     }
 
     /// Restores comment processing state from a previous snapshot.
@@ -268,6 +296,7 @@ impl<'a> Comments<'a> {
         self.last_handled_type_cast_comment = snapshot.last_handled_type_cast_comment;
         self.type_cast_node_span = snapshot.type_cast_node_span;
         self.operator_suppressed_start = snapshot.operator_suppressed_start;
+        self.comment_may_wait = snapshot.comment_may_wait;
         self.view_limit = snapshot.view_limit;
     }
 }
@@ -309,6 +338,10 @@ impl<'a> Comments<'a> {
     #[inline]
     pub fn comments_after(&self, pos: u32) -> &'a [Comment] {
         let comments = self.unprinted_comments();
+        // Mostly asked with nothing pending before `pos`
+        if comments.first().is_none_or(|c| c.span.end >= pos) {
+            return comments;
+        }
         &comments[comments.partition_point(|c| c.span.end < pos)..]
     }
 
@@ -575,7 +608,7 @@ impl<'a> Comments<'a> {
     }
 
     /// Checks if the node has a suppression comment:
-    /// an unprinted one before it, or the one its operator's line printed ([`Self::mark_suppressed_after_operator`]).
+    /// an unprinted one before it, or the one its operator's line printed ([`Self::carry_suppression`]).
     pub fn is_suppressed(&self, start: u32) -> bool {
         self.operator_suppressed_start == Some(start)
             || self.comments_before_iter(start).any(|comment| self.is_suppression_comment(comment))
@@ -589,12 +622,15 @@ impl<'a> Comments<'a> {
     /// - printed right after the operator for placement (it keeps its line)
     /// - and still targets the right-hand side
     ///
-    /// `AssignmentLike` marks the node it targets after printing the operator's comment run,
+    /// So does one printed before any other token (an opener, a conditional's `?`, a JSX spread's `...`).
+    /// Whoever prints `printed` before the token marks the node at `start` behind it,
     /// and the node's own `fmt` then takes the suppressed path.
-    /// The mark is never cleared: no ancestor shares the right-hand side's start (it follows the operator),
+    /// The mark is never cleared: no ancestor shares the node's start (it follows the token),
     /// its descendants are not visited after the verbatim print, and a re-format of the same node must answer the same.
-    pub fn mark_suppressed_after_operator(&mut self, start: u32) {
-        self.operator_suppressed_start = Some(start);
+    pub fn carry_suppression(&mut self, printed: &[Comment], start: u32) {
+        if printed.iter().any(|comment| self.is_suppression_comment(comment)) {
+            self.operator_suppressed_start = Some(start);
+        }
     }
 
     /// Checks if there is a trailing suppression comment on the same line.
@@ -764,6 +800,12 @@ impl<'a> Comments<'a> {
             _ => return false,
         }
         self.comment_run_before_closing_paren(self.all_comments_after(pos), pos).is_some()
+    }
+
+    /// Whether `character` is in the range, outside its comments (a lexical byte scan, see the module doc).
+    pub(crate) fn has_character_in_range(&self, start: u32, end: u32, character: u8) -> bool {
+        gap_segments(self.all_comments_in_range(start, end), start, end)
+            .any(|(from, to)| self.source_text.bytes_contain(from, to, character))
     }
 
     /// Position just past the first instance of `character` at or after `start`

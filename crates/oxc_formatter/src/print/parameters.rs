@@ -13,6 +13,7 @@ use crate::{
     options::{FormatTrailingCommas, TrailingSeparator},
     utils::{
         call_expression::{is_angular_test_wrapper, is_test_call_expression},
+        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         statement_body::write_comments_between_blocks,
     },
     write,
@@ -42,7 +43,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameters<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         // They stay before the `(`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
         let comments = f.context().comments().comments_before(self.span.start);
-        if comments.iter().any(Comment::preceded_by_newline)
+        if comments.iter().any(|comment| comment.is_line() || comment.preceded_by_newline())
             && !matches!(self.parent(), AstNodes::ArrowFunctionExpression(_))
         {
             write_comments_between_blocks(comments, f);
@@ -135,7 +136,12 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameter<'a>> {
                 if self.readonly {
                     write!(f, ["readonly", space()]);
                 }
-                write!(f, self.pattern());
+                if self.initializer.is_some() && self.type_annotation.is_none() {
+                    // Printed behind it (`write_with_default_value`)
+                    write!(f, FormatNodeWithoutTrailingComments(&self.pattern()));
+                } else {
+                    write!(f, self.pattern());
+                }
                 if self.optional {
                     write!(f, "?");
                 }

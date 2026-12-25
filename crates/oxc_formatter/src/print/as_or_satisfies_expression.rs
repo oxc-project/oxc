@@ -5,7 +5,8 @@ use crate::{
     ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::{prelude::*, trivia::FormatTrailingComments},
-    print::{FormatNodeWithoutTrailingComments, FormatWrite, union_prints_itself},
+    print::{FormatWrite, semicolon::kept_parens_content_end, union_prints_itself},
+    utils::format_node_without_trailing_comments::FormatExpressionWithoutTrailingComments,
     write,
 };
 
@@ -36,14 +37,14 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSSatisfiesExpression<'a>> {
 }
 
 fn format_as_or_satisfies_expression<'a>(
-    expression: &AstNode<'_, 'a, Expression>,
+    expression: &AstNode<'_, 'a, Expression<'a>>,
     type_annotation: &AstNode<'_, 'a, TSType>,
     is_callee_or_object: bool,
     operation: &'static str,
     f: &mut JsFormatter<'_, 'a>,
 ) {
     let format_inner = format_with(|f| {
-        let expression_end = expression.span().end;
+        let expression_end = kept_parens_content_end(expression, f);
         let type_start = type_annotation.span().start;
 
         // The operator gap's comment slots are grammar-defined:
@@ -108,7 +109,7 @@ fn format_as_or_satisfies_expression<'a>(
 
         // The non-glued rest stays unprinted and leads the type;
         // the expression must not claim the after-operator comments (it would pull them backward across the operator)
-        write!(f, [FormatNodeWithoutTrailingComments(expression)]);
+        write!(f, FormatExpressionWithoutTrailingComments(expression));
         if !has_suppression_comment {
             write!(f, [FormatTrailingComments::Comments(&comments[..pre_glued_count])]);
         }

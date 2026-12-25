@@ -302,7 +302,7 @@ fn get_split_index_of_head_and_tail_groups(
                 // `index - 1` is the last member of the group
                 index - 1
             });
-        // A member with an own-line comment before its `.` starts the tail, so it keeps its own line
+        // A member with an own-line or a line comment before its `.` starts the tail, so it keeps its own line
         // like outside a chain (DIVERGENCES.md#member-property-own-line-comment):
         // the head prints on one line, which would glue the comment to the object (`a/* c */` + break + `.b`)
         let member_end = rest[..member_end]
@@ -311,7 +311,7 @@ fn get_split_index_of_head_and_tail_groups(
                 member.as_non_computed_member().is_some_and(|(object, property_span, _)| {
                     f.comments()
                         .all_comments_in_range(object.span().end, property_span.start)
-                        .any(Comment::preceded_by_newline)
+                        .any(|comment| comment.is_line() || comment.preceded_by_newline())
                 })
             })
             .unwrap_or(member_end);
@@ -332,7 +332,11 @@ fn compute_remaining_groups<'a, 'b>(
         let span = member.span();
         let has_trailing_comment =
             f.comments().comments_after(span.end).first().is_some_and(|comment| {
-                f.source_text().bytes_range(span.end, comment.span.start).trim_ascii().is_empty()
+                // One behind the next `.` too, unless something follows it on its line: it prints before that `.`
+                let gap = f.source_text().bytes_range(span.end, comment.span.start).trim_ascii();
+                gap.is_empty()
+                    || (matches!(gap, b"." | b"?.")
+                        && (comment.is_line() || comment.preceded_by_newline()))
             });
 
         match member {
