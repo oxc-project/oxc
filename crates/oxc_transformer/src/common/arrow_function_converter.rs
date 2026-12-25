@@ -156,6 +156,8 @@ pub struct ArrowFunctionConverter<'a> {
     // Only using `FxIndexMap` for predictable iteration order to match Babel's output.
     super_methods_stack: NonEmptyStack<FxIndexMap<SuperMethodKey<'a>, SuperMethodInfo<'a>>>,
     super_needs_transform_stack: NonEmptyStack<bool>,
+    /// Number of [`PropertyDefinition`]s around the current node
+    property_definition_depth: u32,
 }
 
 impl ArrowFunctionConverter<'_> {
@@ -181,6 +183,7 @@ impl ArrowFunctionConverter<'_> {
             renamed_arguments_symbol_ids: FxHashSet::default(),
             super_methods_stack: NonEmptyStack::new(FxIndexMap::default()),
             super_needs_transform_stack: NonEmptyStack::new(false),
+            property_definition_depth: 0,
         }
     }
 }
@@ -286,7 +289,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
             self.arguments_needs_transform_stack
                 .push(previous || self.will_transform_async_function(arrow.r#async, false));
 
-            if Self::in_class_property_definition_value(ctx) {
+            if self.in_class_property_definition_value(ctx) {
                 self.this_var_stack.push(None);
                 self.super_methods_stack.push(FxIndexMap::default());
             }
@@ -306,7 +309,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         if self.is_async_only() {
-            if Self::in_class_property_definition_value(ctx) {
+            if self.in_class_property_definition_value(ctx) {
                 let this_var = self.this_var_stack.pop();
                 let super_methods = self.super_methods_stack.pop();
                 let scope_id = arrow.scope_id();
@@ -351,6 +354,22 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
         if self.is_async_only() {
             self.arguments_needs_transform_stack.pop();
         }
+    }
+
+    fn enter_property_definition(
+        &mut self,
+        _def: &mut PropertyDefinition<'a>,
+        _ctx: &mut TraverseCtx<'a>,
+    ) {
+        self.property_definition_depth += 1;
+    }
+
+    fn exit_property_definition(
+        &mut self,
+        _def: &mut PropertyDefinition<'a>,
+        _ctx: &mut TraverseCtx<'a>,
+    ) {
+        self.property_definition_depth -= 1;
     }
 
     fn enter_static_block(&mut self, _block: &mut StaticBlock<'a>, _ctx: &mut TraverseCtx<'a>) {
@@ -436,7 +455,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
                 // TODO: If the async arrow function without `this` or `super` usage, we can skip this step.
                 if self.is_async_only()
                     && self.will_transform_async_function(arrow.r#async, false)
-                    && Self::in_class_property_definition_value(ctx)
+                    && self.in_class_property_definition_value(ctx)
                 => {
                     // Inside class property definition value, since async arrow function will be
                     // converted to a generator function by `AsyncToGenerator` plugin, ensure
@@ -730,7 +749,10 @@ impl<'a> ArrowFunctionConverter<'a> {
 
     /// Check whether currently in a class property initializer.
     /// e.g. `x` in `class C { prop = [foo(x)]; }`
-    fn in_class_property_definition_value(ctx: &TraverseCtx<'a>) -> bool {
+    fn in_class_property_definition_value(&self, ctx: &TraverseCtx<'a>) -> bool {
+        if self.property_definition_depth == 0 {
+            return false;
+        }
         for ancestor in ctx.ancestors() {
             if ancestor.is_parent_of_statement() {
                 return false;
