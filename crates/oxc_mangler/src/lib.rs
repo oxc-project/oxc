@@ -642,17 +642,14 @@ struct SlotLiveness<'a, 's> {
 impl<'a> SlotLiveness<'a, '_> {
     /// The scopes that mention the binding. Scopes can repeat.
     fn used_scopes(&self, symbol_id: SymbolId) -> impl Iterator<Item = ScopeId> {
-        let Self { scoping, ast_nodes, has_redeclarations, .. } = *self;
+        let Self { scoping, ast_nodes, .. } = *self;
         let references = scoping.get_resolved_references(symbol_id).map(Reference::scope_id);
-        let redeclarations = has_redeclarations
-            .then(|| scoping.symbol_redeclarations(symbol_id).iter().skip(1))
-            .into_iter()
-            .flatten()
-            .map(|redeclaration| redeclaration.declaration);
-        // `var` is hoisted, so include the scope where it is declared
+        // `var` is hoisted, so include the scopes where it is declared
         // (for cases like `function foo() { { var x; let y; } }`).
-        let declarations = redeclarations.chain(iter::once(scoping.symbol_declaration(symbol_id)));
-        references.chain(declarations.map(|node_id| ast_nodes.get_node(node_id).scope_id()))
+        let declarations = scoping
+            .symbol_declarations(symbol_id)
+            .map(|node_id| ast_nodes.get_node(node_id).scope_id());
+        references.chain(declarations)
     }
 
     #[expect(clippy::inline_always, reason = "specialize ancestor checks for root slots")]
