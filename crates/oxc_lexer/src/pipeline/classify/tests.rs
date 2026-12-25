@@ -27,7 +27,7 @@ impl Output {
 
     fn bitmaps_and_kinds(&mut self) -> (Bitmaps<'_>, &mut [[u8; 64]]) {
         let [token_start, word, keyword_initial, op_char, digit_dot, misc, opener] =
-            self.bitmaps.each_mut().map(|bitmap| Bitmap::new(bitmap));
+            self.bitmaps.each_mut().map(|blocks| Bitmap::new(blocks));
         let bitmaps =
             Bitmaps { token_start, word, keyword_initial, op_char, digit_dot, misc, opener };
         (bitmaps, &mut self.kinds)
@@ -38,7 +38,9 @@ impl Output {
 fn classify_matches_generic(cpu: DynCpu) {
     let mut s = 0x9e37_79b9_7f4a_7c15u64;
     for case in 0..2000u32 {
-        let n = 1 + (xorshift(&mut s) % 300) as usize;
+        // The AVX2 kernel works in groups of 4096 bytes.
+        let max = if case < 20 { 10_000 } else { 300 };
+        let n = 1 + (xorshift(&mut s) % max) as usize;
         // Every byte value, so control chars and non-ASCII bytes are covered as well as ASCII
         let mut src: Vec<u8> = iter::repeat_with(|| xorshift(&mut s) as u8).take(n).collect();
         if case.is_multiple_of(2) {
@@ -53,7 +55,7 @@ fn classify_matches_generic(cpu: DynCpu) {
             let options = LexOptions { ts, jsx, ..LexOptions::default() };
             let (mut simd, mut generic) = (Output::new(blocks), Output::new(blocks));
             let (bitmaps, kinds) = simd.bitmaps_and_kinds();
-            classify(source, &options, &bitmaps, kinds, cpu);
+            classify(source, &options, &bitmaps, kinds, &mut [[[0; 8]; 64]; 5], cpu);
             let (padded, _) = source.padded().as_chunks::<64>();
             let (bitmaps, kinds) = generic.bitmaps_and_kinds();
             classify_generic(&options, padded, n, &bitmaps, kinds);

@@ -34,7 +34,7 @@ pub fn coalesce(
     let Lex { src, bitmaps, options, .. } = lex;
     let block_count = src.block_count();
     state.disambiguate.restart(cpu);
-    let Batch { masks: [numbers, operators, words], lists: [operator_list, word_list] } = batch;
+    let Batch { masks: [numbers, operators, words], lists: [operator_list, word_list], .. } = batch;
     let (mut dot_before, mut op_before) = (0, 0);
     // Where the last number ends, which may be in the next batch.
     let mut number_end = 0;
