@@ -398,6 +398,18 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
     }
 
     #[inline]
+    fn skip_expression(&self, expr: &Expression<'a>) -> bool {
+        match expr {
+            Expression::Identifier(_) => !self.common.needs_arguments_transform(),
+            Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::StringLiteral(_) => true,
+            _ => false,
+        }
+    }
+
+    #[inline]
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         if matches!(
             expr,
