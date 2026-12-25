@@ -47,6 +47,7 @@ declare_oxc_lint!(
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
+    /// <!-- prettier-ignore-start -->
     /// ```javascript
     /// foo = doSomething(), val;
     ///
@@ -73,6 +74,7 @@ declare_oxc_lint!(
     /// // Arrow function body needs double parentheses
     /// const fn = () => ((doSomething(), val));
     /// ```
+    /// <!-- prettier-ignore-end -->
     NoSequences,
     eslint,
     restriction,
