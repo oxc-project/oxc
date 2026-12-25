@@ -97,8 +97,9 @@ impl Walks {
     /// A new lex, or a new pass over it by a stage that sees other token kinds: the full walk
     /// starts over and the bounded walks get a new budget.
     #[cpu_multiversion]
-    pub(super) fn restart(&mut self, module: bool, cpu: impl Cpu) {
-        self.full.reset(module, cpu);
+    pub(super) fn restart(&mut self, _cpu: impl Cpu) {
+        // Past every token, so `full_to` resets the walk if it's ever asked for.
+        (self.full.walked_to, self.full.last_start) = (usize::MAX, usize::MAX);
         self.spent = 0;
     }
 

@@ -116,16 +116,10 @@ impl<'a> Stops<'a> {
     #[cpu_multiversion]
     #[inline(never)]
     fn fill(&mut self, chunk: usize, cpu: impl Cpu) {
-        let is_clear = self.chunk == usize::MAX;
         self.chunk = chunk;
         let first = chunk * CHUNK;
         let count = self.src.block_count().saturating_sub(first).min(CHUNK + 1);
-        if count <= CHUNK && !is_clear {
-            // The last chunk of the source, over an earlier one.
-            for stops in &mut self.stops {
-                stops[count..].fill(0);
-            }
-        }
+        // Stops an earlier chunk left past the source are fine: there, any position means none.
         let (blocks, _) = self.src.padded().as_chunks::<64>();
         let blocks = &blocks[first..first + count];
         let opener = self.bitmaps.opener.blocks(first, count);
