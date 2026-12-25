@@ -36,6 +36,7 @@ fn no_useless_undefined_diagnostic_spans(spans: Vec<Span>) -> OxcDiagnostic {
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct NoUselessUndefined {
     /// Whether to check for useless `undefined` in function call arguments.
+    /// Ignored in TypeScript files.
     check_arguments: bool,
     /// Whether to check for useless `undefined` in arrow function bodies.
     check_arrow_function_body: bool,
@@ -417,7 +418,7 @@ impl Rule for NoUselessUndefined {
                 }
             }
             AstKind::CallExpression(call_expr) => {
-                if !self.check_arguments {
+                if !self.check_arguments || ctx.source_type().is_typescript() {
                     return;
                 }
 
@@ -922,35 +923,8 @@ fn test() {
     ];
 
     let fail = vec![
-        (
-            r"
-        foo(
-            undefined,
-            bar,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        )
-        ",
-            None,
-        ),
         (r"function foo([bar = undefined] = []) {}", None),
-        (
-            r"
-            foo(
-                undefined,
-                bar,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-            )
-        ",
-            None,
-        ),
         ("function foo([bar = undefined] = []) {}", None),
-        ("foo(bar, undefined, undefined);", None),
         ("let a = undefined, b = 2;", None),
         (
             r"
@@ -998,11 +972,6 @@ fn test() {
         ",
             None,
         ),
-        ("foo.bind(undefined)", None),
-        ("bind(foo, undefined)", None),
-        ("foo.bind?.(bar, undefined)", None),
-        ("foo[bind](bar, undefined)", None),
-        ("foo.notBind(bar, undefined)", None),
     ];
 
     let fix = vec![
@@ -1019,22 +988,6 @@ fn test() {
         ("function* foo() {yield                 undefined;}", "function* foo() {yield;}", None),
         ("let a = undefined;", "let a;", None),
         ("let a = undefined, b = 2;", "let a, b = 2;", None),
-        ("foo(undefined);", "foo();", None),
-        ("foo(undefined, undefined);", "foo();", None),
-        ("foo(undefined,);", "foo();", None),
-        ("foo(undefined, undefined,);", "foo();", None),
-        ("foo(bar, undefined);", "foo(bar);", None),
-        ("foo(bar, undefined, undefined);", "foo(bar);", None),
-        ("foo(undefined, bar, undefined);", "foo(undefined, bar);", None),
-        ("foo(bar, undefined,);", "foo(bar,);", None),
-        ("foo(undefined, bar, undefined,);", "foo(undefined, bar,);", None),
-        ("foo(bar, undefined, undefined,);", "foo(bar,);", None),
-        ("foo(undefined, bar, undefined, undefined,);", "foo(undefined, bar,);", None),
-        (
-            "foo(undefined, bar, undefined, undefined, undefined, undefined,);",
-            "foo(undefined, bar,);",
-            None,
-        ),
         ("const {foo = undefined} = {};", "const {foo = undefined} = {};", None),
         ("const [foo = undefined] = [];", "const [foo = undefined] = [];", None),
         ("function foo(bar = undefined) {}", "function foo(bar = undefined) {}", None),
@@ -1112,24 +1065,99 @@ fn test_config_array_format() {
     ];
 
     Tester::new(NoUselessUndefined::NAME, NoUselessUndefined::PLUGIN, pass, fail)
+        .change_rule_path_extension("js")
         .expect_fix(fix)
         .test();
+}
+
+#[test]
+fn test_javascript_call_arguments() {
+    use crate::tester::Tester;
+
+    let fail = vec![
+        (
+            r"
+        foo(
+            undefined,
+            bar,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+        )
+        ",
+            None,
+        ),
+        ("foo(bar, undefined, undefined);", None),
+        ("foo.bind(undefined)", None),
+        ("bind(foo, undefined)", None),
+        ("foo.bind?.(bar, undefined)", None),
+        ("foo[bind](bar, undefined)", None),
+        ("foo.notBind(bar, undefined)", None),
+    ];
+    let fix = vec![
+        ("foo(undefined);", "foo();", None),
+        ("foo(undefined, undefined);", "foo();", None),
+        ("foo(undefined,);", "foo();", None),
+        ("foo(undefined, undefined,);", "foo();", None),
+        ("foo(bar, undefined);", "foo(bar);", None),
+        ("foo(bar, undefined, undefined);", "foo(bar);", None),
+        ("foo(undefined, bar, undefined);", "foo(undefined, bar);", None),
+        ("foo(bar, undefined,);", "foo(bar,);", None),
+        ("foo(undefined, bar, undefined,);", "foo(undefined, bar,);", None),
+        ("foo(bar, undefined, undefined,);", "foo(bar,);", None),
+        ("foo(undefined, bar, undefined, undefined,);", "foo(undefined, bar,);", None),
+        (
+            "foo(undefined, bar, undefined, undefined, undefined, undefined,);",
+            "foo(undefined, bar,);",
+            None,
+        ),
+    ];
+
+    Tester::new(NoUselessUndefined::NAME, NoUselessUndefined::PLUGIN, vec![], fail)
+        .change_rule_path_extension("js")
+        .expect_fix(fix)
+        .test();
+}
+
+#[test]
+fn test_typescript_call_arguments() {
+    use crate::tester::Tester;
+
+    let check_arguments_true = || Some(serde_json::json!([{ "checkArguments": true }]));
+    let pass = vec![
+        (
+            "declare const mock: { mockResolvedValue(v: unknown): void }; mock.mockResolvedValue(undefined);",
+            None,
+        ),
+        (
+            "declare const mock: { mockResolvedValue(v: unknown): void }; mock.mockResolvedValue(undefined);",
+            check_arguments_true(),
+        ),
+        ("foo(undefined);", None),
+        ("foo(undefined);", check_arguments_true()),
+        ("foo(bar, undefined, undefined);", None),
+        ("foo.bind(undefined);", None),
+        ("function run(name?: string) { return name; } run(undefined);", None),
+        ("function run(name?: string) { return name; } run(undefined);", check_arguments_true()),
+    ];
+
+    for ext in ["ts", "tsx"] {
+        Tester::new(NoUselessUndefined::NAME, NoUselessUndefined::PLUGIN, pass.clone(), vec![])
+            .change_rule_path_extension(ext)
+            .intentionally_allow_no_fix_tests()
+            .test();
+    }
 }
 
 #[test]
 fn test_issue_14368() {
     use crate::tester::Tester;
 
-    let pass = vec![
-        (
-            r"function run(name) { return name; } run(undefined);",
-            Some(serde_json::json!([{ "checkArguments": false }])),
-        ),
-        (
-            r"function run(name?: string) { return name; } run(undefined);",
-            Some(serde_json::json!([{ "checkArguments": false }])),
-        ),
-    ];
+    let pass = vec![(
+        r"function run(name) { return name; } run(undefined);",
+        Some(serde_json::json!([{ "checkArguments": false }])),
+    )];
     let fail = vec![(
         r"function run(name) { return name; } run(undefined);",
         Some(serde_json::json!([{ "checkArguments": true }])),
@@ -1141,6 +1169,7 @@ fn test_issue_14368() {
     )];
 
     Tester::new(NoUselessUndefined::NAME, NoUselessUndefined::PLUGIN, pass, fail)
+        .change_rule_path_extension("js")
         .expect_fix(fix)
         .test();
 }
@@ -1163,6 +1192,7 @@ fn test_trailing_arguments() {
         ("call?.(value, undefined, undefined);", "call?.(value);", None),
     ];
     Tester::new(NoUselessUndefined::NAME, NoUselessUndefined::PLUGIN, pass, fail)
+        .change_rule_path_extension("js")
         .expect_fix(fix)
         .test();
 }
