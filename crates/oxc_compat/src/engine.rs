@@ -1,8 +1,7 @@
-use std::{fmt::Display, str::FromStr, sync::OnceLock};
+use std::{fmt::Display, str::FromStr};
 
 use browserslist::Version;
 use cow_utils::CowUtils;
-use rustc_hash::FxHashMap;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Deserialize)]
@@ -39,15 +38,31 @@ impl Engine {
     /// * Invalid version
     pub fn parse_name_and_version(s: &str) -> Result<(Engine, Version), String> {
         let s = s.cow_to_ascii_lowercase();
-        for (name, engine) in engines() {
-            if let Some(v) = s.strip_prefix(name) {
-                return Version::from_str(v).map(|version| (*engine,version))
-                    .map_err(|_|
-                        String::from(r#"All version numbers must be in the format "X", "X.Y", or "X.Y.Z" where X, Y, and Z are non-negative integers."#),
-                    );
-            }
-        }
-        Err(format!("Invalid target '{s}'."))
+        let split_idx = s.find(|c: char| !(c.is_ascii_alphabetic() || c == '_')).unwrap_or(s.len());
+        let (name, v) = s.split_at(split_idx);
+        let engine = match name {
+            "chrome" => Self::Chrome,
+            "deno" => Self::Deno,
+            "edge" => Self::Edge,
+            "firefox" => Self::Firefox,
+            "hermes" => Self::Hermes,
+            "ie" => Self::Ie,
+            "ios" => Self::Ios,
+            "node" => Self::Node,
+            "opera" => Self::Opera,
+            "rhino" => Self::Rhino,
+            "safari" => Self::Safari,
+            "samsung" => Self::Samsung,
+            "electron" => Self::Electron,
+            "opera_mobile" => Self::OperaMobile,
+            "android" => Self::Android,
+            _ => return Err(format!("Invalid target '{s}'.")),
+        };
+        Version::from_str(v).map(|version| (engine, version)).map_err(|_| {
+            String::from(
+                r#"All version numbers must be in the format "X", "X.Y", or "X.Y.Z" where X, Y, and Z are non-negative integers."#,
+            )
+        })
     }
 }
 
@@ -100,29 +115,6 @@ impl Display for Engine {
     }
 }
 
-fn engines() -> &'static FxHashMap<&'static str, Engine> {
-    static ENGINES: OnceLock<FxHashMap<&'static str, Engine>> = OnceLock::new();
-    ENGINES.get_or_init(|| {
-        FxHashMap::from_iter([
-            ("chrome", Engine::Chrome),
-            ("deno", Engine::Deno),
-            ("edge", Engine::Edge),
-            ("firefox", Engine::Firefox),
-            ("hermes", Engine::Hermes),
-            ("ie", Engine::Ie),
-            ("ios", Engine::Ios),
-            ("node", Engine::Node),
-            ("opera", Engine::Opera),
-            ("rhino", Engine::Rhino),
-            ("safari", Engine::Safari),
-            ("samsung", Engine::Samsung),
-            ("electron", Engine::Electron),
-            ("opera_mobile", Engine::OperaMobile),
-            ("android", Engine::Android),
-        ])
-    })
-}
-
 #[test]
 fn test_displayed_value_is_parsable() {
     let engines = vec![
@@ -150,4 +142,27 @@ fn test_displayed_value_is_parsable() {
         }
         assert!(engine.to_string().parse::<Engine>().is_ok(), "\"{engine}\" should be parsable");
     }
+}
+
+#[test]
+fn test_parse_name_and_version() {
+    assert_eq!(Engine::parse_name_and_version("opera64"), Ok((Engine::Opera, Version(64, 0, 0))));
+    assert_eq!(
+        Engine::parse_name_and_version("opera_mobile64"),
+        Ok((Engine::OperaMobile, Version(64, 0, 0)))
+    );
+    assert_eq!(
+        Engine::parse_name_and_version("OPERA_MOBILE64.1"),
+        Ok((Engine::OperaMobile, Version(64, 1, 0)))
+    );
+    assert_eq!(
+        Engine::parse_name_and_version("chrome_foo"),
+        Err(String::from("Invalid target 'chrome_foo'."))
+    );
+    assert_eq!(
+        Engine::parse_name_and_version("chrome"),
+        Err(String::from(
+            r#"All version numbers must be in the format "X", "X.Y", or "X.Y.Z" where X, Y, and Z are non-negative integers."#
+        ))
+    );
 }
