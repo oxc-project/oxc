@@ -9,7 +9,7 @@ use oxc_span::GetSpan;
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
-        JsFormatter,
+        Comments, JsFormatter,
         prelude::{FormatElements, format_once, *},
         trivia::{FormatTrailingComments, is_alignable_block_comment},
     },
@@ -562,8 +562,14 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     }
 
     fn right_has_leading_own_line_comment(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        self.right_comments_start(f)
-            .is_some_and(|start| f.comments().has_leading_own_line_comment(start))
+        let comments = f.comments();
+        self.right_comments_start(f).is_some_and(|start| {
+            // One for a bundler joins its target
+            comments.comments_before_iter(start).any(|comment| {
+                comment.followed_by_newline()
+                    && (comment.preceded_by_newline() || !Comments::is_annotation_comment(comment))
+            })
+        })
     }
 
     /// [Self::right_start], past the comments in the dropped parens at the value's left edge, which lead it too.
@@ -899,7 +905,10 @@ fn should_break_after_operator<'a>(
     for comment in comments.comments_before_iter(expression_comments_start(right.inner(), f)) {
         // Like Prettier's `hasLeadingOwnLineComment` (the same rule as the type-alias arms):
         // only a comment on its own line (followed by a newline) forces the break.
-        if comment.followed_by_newline() {
+        // One for a bundler joins its target.
+        if comment.followed_by_newline()
+            && (comment.preceded_by_newline() || !Comments::is_annotation_comment(comment))
+        {
             return true;
         }
 

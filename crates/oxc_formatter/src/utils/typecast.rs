@@ -263,12 +263,10 @@ where
 /// so a plain verbatim range would print `/** @type {A} */ x`, silently breaking the cast.
 /// Leading comments print only up to the cast comment (`pending` ends with it, see [`TypeCast::Target`]);
 /// the in-paren comments (`(/* c */ x)`) print in place via the verbatim text, which also marks them.
-/// An empty `pending` (the cast comment printed by an ancestor) cannot reach here suppressed,
-/// and falls through regardless.
+/// `pending` is empty when an ancestor starting at the same position printed the cast comment
+/// (`/** @type {A} */ (/* prettier-ignore */ x).b`).
 pub fn write_suppressed_cast_target(span: Span, f: &mut JsFormatter<'_, '_>) -> bool {
-    if let Some((pending, verbatim_span)) = cast_target_parens(span, f)
-        && !pending.is_empty()
-    {
+    if let Some((pending, verbatim_span)) = cast_target_parens(span, f) {
         write!(f, [FormatLeadingComments::Comments(pending)]);
         FormatSuppressedNode(verbatim_span).fmt(f);
         true

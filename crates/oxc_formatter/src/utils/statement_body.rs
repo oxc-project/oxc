@@ -55,6 +55,7 @@ pub fn write_head_body_separator(body_start: u32, f: &mut JsFormatter<'_, '_>) {
     } else {
         write!(f, space());
     }
+    f.context_mut().comments_mut().carry_suppression(comments, body_start);
     FormatLeadingComments::Comments(comments).fmt(f);
 }
 

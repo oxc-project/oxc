@@ -40,6 +40,11 @@ pub fn get_this_param<'b, 'a>(
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameters<'a>> {
+    fn is_suppressed(&self, f: &JsFormatter<'_, 'a>) -> bool {
+        // A comment behind the `)` is for the return type or the body
+        f.comments().is_suppressed(self.span.start)
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         // They stay before the `(`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
         let comments = f.context().comments().comments_before(self.span.start);

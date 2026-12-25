@@ -23,8 +23,7 @@ use crate::{
             function_content_end, function_signature_end, should_group_function_parameters,
         },
         semicolon::{
-            OptionalSemicolon, kept_parens_content_end, right_edge_leaf_end,
-            trailing_comments_to_move_behind_semicolon,
+            OptionalSemicolon, right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
         },
     },
     utils::{
@@ -35,7 +34,7 @@ use crate::{
         },
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
-            format_content_without_comments_after,
+            format_content_hiding_comments_after, format_content_without_comments_after,
         },
         is_keyword_property_key,
         object::{format_property_key, should_preserve_quote},
@@ -137,7 +136,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
         );
 
         if let Some(body) = &value.body() {
-            write!(f, body);
+            write!(f, [space(), body]);
             return;
         }
 
@@ -385,29 +384,20 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                 let format_super = format_with(|f| {
                     let type_arguments = super_type_arguments;
 
-                    // Collect comments after the extends expression (and type arguments if present)
-                    // These comments need careful handling to preserve their association
-                    // with the extends clause rather than the class body
-                    let comments = if type_arguments.is_some() || !implements.is_empty() {
-                        &[]
-                    } else {
-                        f.context().comments().comments_in_range(
-                            kept_parens_content_end(&extends, f),
-                            body.span.start,
-                        )
-                    };
-
-                    // A line or an own-line comment prints before the body's `{` (`write_head_body_separator`)
-                    let leaves_comments_to_body = comments
-                        .iter()
-                        .any(|comment| comment.is_line() || comment.preceded_by_newline());
-
                     if type_arguments.is_some() {
                         // They stay before the `<`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
                         FormatCalleeBeforeOpener(&extends, b'<').fmt(f);
                     } else if implements.is_empty() {
                         FormatExpressionWithoutTrailingComments(&extends).fmt(f);
-                        if !leaves_comments_to_body {
+                        // A line or an own-line comment prints before the body's `{` (`write_head_body_separator`)
+                        let comments = f.context().comments().comments_before(body.span.start);
+                        if !comments
+                            .iter()
+                            .any(|comment| comment.is_line() || comment.preceded_by_newline())
+                        {
+                            f.context_mut()
+                                .comments_mut()
+                                .carry_suppression(comments, body.span.start);
                             FormatTrailingComments::Comments(comments).fmt(f);
                         }
                     } else {
@@ -770,8 +760,15 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
 
     group(&format_with(|f| {
         let format_parameters = params.memoized();
-        let format_return_type =
-            return_type.as_ref().map(FormatNodeWithoutTrailingComments).memoized();
+        let format_return_type = return_type
+            .as_ref()
+            .map(|return_type| {
+                // The ones behind it are for the body
+                format_with(|f| {
+                    format_content_hiding_comments_after(return_type, return_type.span.end, f);
+                })
+            })
+            .memoized();
 
         // Inspect early, in case the `return_type` is formatted before `parameters`
         // in `should_group_function_parameters`.

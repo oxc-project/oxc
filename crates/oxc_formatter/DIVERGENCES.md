@@ -1346,6 +1346,23 @@ A comment ending its line right behind their opener makes them a block, as Prett
 behind an attribute's `=` only one alone on its line does.
 Joined to the opener, a `-next-line` directive loses its target.
 
+## pure-annotation-parens
+
+- Why: semantics (verified with the oxc parser: the outer call is marked `pure`)
+- Pin: `tests/fixtures/js/comments/annotation-target.js`, `tests/fixtures/ts/comments/annotation-target.ts`
+
+```js
+// input, ours
+(/* @__PURE__ */ createStore()).subscribe(render);
+
+// prettier
+/* @__PURE__ */ createStore().subscribe(render);
+```
+
+A pure annotation applies to the outermost call starting behind it.
+The parens limit it to `createStore()`, without them a bundler may drop the subscription too.
+They stay only where a call or a tag follows them: `(/* @__PURE__ */ a()).b` prints as `/* @__PURE__ */ a().b`.
+
 ## argument-blank-line-before-comma
 
 - Why: uniform-rule (same construct, same output: array elements, import specifiers, type arguments)

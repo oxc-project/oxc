@@ -336,7 +336,12 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXAttribute<'a>> {
             }
 
             write!(f, "=");
-            if has_comment_line_before_value(value.span().start, f) {
+            let value_start = value.span().start;
+            // Behind a line comment before the `=`, the ones behind it start a line too
+            if has_comment_line_before_value(value_start, f)
+                || (f.comments().has_comment_before(value_start)
+                    && f.comments().line_comment_of_may_wait(self.span.start))
+            {
                 write!(f, indent(&format_args!(hard_line_break(), value)));
             } else {
                 write!(f, value);

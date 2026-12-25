@@ -126,7 +126,19 @@ pub fn format_content_without_comments_after<'a, T>(
     // Hiding a trailing suppression comment would silently reformat the suppressed content;
     // every caller must check (or route through `FormatNodeWithoutTrailingComments`, which does) before hiding.
     debug_assert!(!f.comments().has_trailing_suppression_comment(end));
+    format_content_hiding_comments_after(content, end, f);
+}
 
+/// [`format_content_without_comments_after`] where a suppression comment may be behind `end`:
+/// it is for another node (the one behind an operator, a function's body),
+/// or the caller handed it to the content (`Comments::carry_suppression`).
+pub fn format_content_hiding_comments_after<'a, T>(
+    content: &T,
+    end: u32,
+    f: &mut JsFormatter<'_, 'a>,
+) where
+    T: Format<'a, JsFormatContext<'a>>,
+{
     // Save the current comment view limit and temporarily restrict it
     // to hide comments that start at or after the end position.
     let previous_limit = f.context_mut().comments_mut().limit_comments_up_to(end);
