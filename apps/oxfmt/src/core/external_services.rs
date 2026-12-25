@@ -73,11 +73,11 @@ pub type JsFormatEmbeddedDocCb = ThreadsafeFunction<
 >;
 
 /// Type alias for Tailwind class processing callback.
-/// Takes (options, classes) and returns sorted array or null on error.
-/// The `filepath` is included in `options`.
+/// Takes (options, classes) and returns a sorted array, or a `{ ok: false, error }`
+/// payload as data when the sort failed (the `filepath` is included in `options`).
 pub type JsSortTailwindClassesCb = ThreadsafeFunction<
     FnArgs<(Value, Vec<String>)>, // Input: (options, classes)
-    Promise<Option<Vec<String>>>, // Return: promise of sorted array or null
+    Promise<Value>,               // Return: promise of the tagged sort result
     FnArgs<(Value, Vec<String>)>,
     Status,
     false,
@@ -220,7 +220,7 @@ impl ExternalServices {
             format_embedded_doc: Arc::new(|_, _: &str| {
                 Err("Dummy format_embedded_doc called".to_string())
             }),
-            sort_tailwindcss_classes: Arc::new(|_, _| vec![]),
+            sort_tailwindcss_classes: Arc::new(|_, classes| Ok(classes)),
         }
     }
 }
@@ -339,6 +339,30 @@ fn wrap_format_embedded_doc(
     })
 }
 
+/// The `{ ok, classes?, error? }` payload returned by the JS `sortTailwindClasses` callback.
+/// Recoverable failures (e.g. an unloadable Tailwind stylesheet) are passed as data
+/// instead of a rejected Promise, like [`parse_format_file_result`]'s `formatFile` payload.
+#[derive(serde::Deserialize)]
+struct SortTailwindClassesResult {
+    ok: bool,
+    classes: Option<Vec<String>>,
+    error: Option<String>,
+}
+
+fn parse_sort_tailwind_classes_result(result: Value) -> Result<Vec<String>, String> {
+    let result: SortTailwindClassesResult = serde_json::from_value(result)
+        .map_err(|_| "Tailwind class sorting returned an unexpected result".to_string())?;
+
+    if result.ok {
+        result.classes.ok_or_else(|| "Tailwind class sorting result missing `classes`".to_string())
+    } else {
+        Err(result
+            .error
+            .filter(|error| !error.is_empty())
+            .unwrap_or_else(|| "Tailwind class sorting failed".to_string()))
+    }
+}
+
 /// Wrap JS `sortTailwindClasses` callback as a normal Rust function.
 fn wrap_sort_tailwind_classes(
     cb_handle: Arc<RwLock<Option<JsSortTailwindClassesCb>>>,
@@ -347,18 +371,18 @@ fn wrap_sort_tailwind_classes(
         let guard = cb_handle.read().unwrap();
         let Some(cb) = guard.as_ref() else {
             // Return original classes if callback unavailable
-            return classes;
+            return Ok(classes);
         };
         let result = block_on(async {
-            let args = FnArgs::from((options.clone(), classes.clone()));
+            let args = FnArgs::from((options.clone(), classes));
             match cb.call_async(args).await {
                 Ok(promise) => match promise.await {
-                    Ok(Some(sorted)) => sorted,
-                    // JS side never rejects; it returns `null` on error instead.
+                    Ok(result) => parse_sort_tailwind_classes_result(result),
+                    // JS side never rejects; recoverable failures arrive as `{ ok: false, error }` data.
                     // `Err` here would only come from a napi-rs internal failure.
-                    Ok(None) | Err(_) => classes,
+                    Err(err) => Err(err.reason),
                 },
-                Err(_) => classes,
+                Err(err) => Err(err.reason),
             }
         });
         drop(guard);
@@ -368,9 +392,9 @@ fn wrap_sort_tailwind_classes(
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
-    use super::parse_format_file_result;
+    use super::{parse_format_file_result, parse_sort_tailwind_classes_result};
 
     #[test]
     fn parse_format_file_result_accepts_success_object() {
@@ -394,5 +418,33 @@ mod tests {
     fn parse_format_file_result_rejects_unexpected_shape() {
         let result = parse_format_file_result(json!("formatted"));
         assert_eq!(result, Err("File formatting returned an unexpected result".to_string()));
+    }
+
+    #[test]
+    fn parse_sort_tailwind_classes_result_accepts_success_object() {
+        let result =
+            parse_sort_tailwind_classes_result(json!({ "ok": true, "classes": ["a", "b"] }));
+        assert_eq!(result, Ok(vec!["a".to_string(), "b".to_string()]));
+    }
+
+    #[test]
+    fn parse_sort_tailwind_classes_result_preserves_error_message() {
+        let result = parse_sort_tailwind_classes_result(json!({ "ok": false, "error": "ENOENT" }));
+        assert_eq!(result, Err("ENOENT".to_string()));
+    }
+
+    #[test]
+    fn parse_sort_tailwind_classes_result_falls_back_for_empty_error() {
+        let result = parse_sort_tailwind_classes_result(json!({ "ok": false, "error": "" }));
+        assert_eq!(result, Err("Tailwind class sorting failed".to_string()));
+    }
+
+    #[test]
+    fn parse_sort_tailwind_classes_result_rejects_unexpected_shape() {
+        // The pre-fix shape: a bare sorted array (or `null`) silently passed as success data.
+        let null = parse_sort_tailwind_classes_result(Value::Null);
+        assert_eq!(null, Err("Tailwind class sorting returned an unexpected result".to_string()));
+        let bare = parse_sort_tailwind_classes_result(json!(["a"]));
+        assert_eq!(bare, Err("Tailwind class sorting returned an unexpected result".to_string()));
     }
 }

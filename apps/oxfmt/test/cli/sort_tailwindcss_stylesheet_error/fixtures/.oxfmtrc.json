@@ -1,0 +1,5 @@
+{
+  "sortTailwindcss": {
+    "stylesheet": "./styles/does-not-exist.css"
+  }
+}

@@ -1,7 +1,7 @@
 // napi-JS `oxfmt` API entry point
 
 import { formatFile, formatEmbeddedDoc, sortTailwindClasses } from "./libs/apis";
-import { toFormatFileResult, toNullable } from "./libs/napi-callbacks";
+import { toFormatFileResult, toNullable, toSortTailwindClassesResult } from "./libs/napi-callbacks";
 // Types are auto-generated from the JSON Schema.
 import type {
   Oxfmtrc,
@@ -89,6 +89,6 @@ export async function format(fileName: string, sourceText: string, options?: For
     options ?? {},
     (options, code) => toFormatFileResult(formatFile({ options, code })),
     (options, code) => toNullable(formatEmbeddedDoc({ options, code })),
-    (options, classes) => toNullable(sortTailwindClasses({ options, classes })),
+    (options, classes) => toSortTailwindClassesResult(sortTailwindClasses({ options, classes })),
   );
 }

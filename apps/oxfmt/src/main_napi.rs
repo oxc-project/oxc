@@ -45,7 +45,7 @@ pub async fn run_cli(
     #[napi(ts_arg_type = "(options: Record<string, any>, code: string) => Promise<string | null>")]
     format_embedded_doc_cb: JsFormatEmbeddedDocCb,
     #[napi(
-        ts_arg_type = "(options: Record<string, any>, classes: string[]) => Promise<string[] | null>"
+        ts_arg_type = "(options: Record<string, any>, classes: string[]) => Promise<{ ok: true; classes: string[]; } | { ok: false; error: string }>"
     )]
     sort_tailwindcss_classes_cb: JsSortTailwindClassesCb,
 ) -> (String, Option<u8>) {
@@ -148,7 +148,7 @@ pub async fn format(
     #[napi(ts_arg_type = "(options: Record<string, any>, code: string) => Promise<string | null>")]
     format_embedded_doc_cb: JsFormatEmbeddedDocCb,
     #[napi(
-        ts_arg_type = "(options: Record<string, any>, classes: string[]) => Promise<string[] | null>"
+        ts_arg_type = "(options: Record<string, any>, classes: string[]) => Promise<{ ok: true; classes: string[]; } | { ok: false; error: string }>"
     )]
     sort_tailwind_classes_cb: JsSortTailwindClassesCb,
 ) -> FormatResult {

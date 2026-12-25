@@ -20,9 +20,28 @@ export async function toFormatFileResult(run: Promise<string>): Promise<FormatFi
     .catch((err) => ({ ok: false as const, error: String(err) }));
 }
 
+export type SortTailwindClassesResult =
+  | { ok: true; classes: string[] }
+  | { ok: false; error: string };
+
+/**
+ * Wrap a `sortTailwindClasses`-shaped `Promise<string[]>` so it never rejects,
+ * preserving the error message.
+ *
+ * A stylesheet/config load failure must reach Rust as data (see `toFormatFileResult`);
+ * `null` would silently disable Tailwind sorting with zero diagnostics.
+ */
+export async function toSortTailwindClassesResult(
+  run: Promise<string[]>,
+): Promise<SortTailwindClassesResult> {
+  return run
+    .then((classes) => ({ ok: true as const, classes }))
+    .catch((err) => ({ ok: false as const, error: String(err) }));
+}
+
 /**
  * Wrap a best-effort formatter `Promise<T>` so it never rejects, discarding the error as `null`.
- * Used for embedded code / tailwind sorting, where Rust falls back to the original code on failure.
+ * Used for embedded code formatting, where Rust falls back to the original code on failure.
  */
 export async function toNullable<T>(run: Promise<T>): Promise<T | null> {
   return run.catch(() => null);

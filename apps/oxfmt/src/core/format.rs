@@ -10,6 +10,8 @@ use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_yaml::YamlFormatOptions;
 
 #[cfg(feature = "napi")]
+use super::embed::take_tailwind_sort_error;
+#[cfg(feature = "napi")]
 use super::options::{
     inject_filepath, inject_opt_in_plugin_payloads, inject_parser, inject_tailwind_plugin_payload,
     to_prettier,
@@ -17,6 +19,7 @@ use super::options::{
 #[cfg(feature = "napi")]
 use super::support::PrettierLanguage;
 use super::{
+    embed::TailwindSortErrorSink,
     embed::dispatcher::ResolvedDispatchConfig,
     options::{
         ValidatedOptions, to_oxc_formatter_graphql, to_oxc_formatter_json, to_oxc_formatter_toml,
@@ -126,7 +129,10 @@ impl SourceFormatter {
         // The parser checks that the source is valid UTF-8.
         if let FormatStrategy::Native(NativeLanguage::Js(source_type)) = strategy {
             source.set_source_type(source_type);
-            let (source_text, result) = self.format_js(source, &path, &config, validated);
+            let tailwind_sort_error = TailwindSortErrorSink::default();
+            let (source_text, result) =
+                self.format_js(source, &path, &config, validated, &tailwind_sort_error);
+            let result = attach_tailwind_sort_error(result, &tailwind_sort_error);
             return FormatResult::new(source_text, result, &config);
         }
 
@@ -140,6 +146,10 @@ impl SourceFormatter {
         let core = validated.core;
         // Roots with a session take options from their dispatch config,
         // others map them directly without building one.
+        let tailwind_sort_error = TailwindSortErrorSink::default();
+        let session_root = |dispatch_config: &Arc<ResolvedDispatchConfig>| {
+            self.root_session(allocator, dispatch_config, &tailwind_sort_error)
+        };
         let result = match strategy {
             FormatStrategy::Native(NativeLanguage::Js(_)) => {
                 unreachable!("JS/TS is formatted above")
@@ -165,7 +175,7 @@ impl SourceFormatter {
             FormatStrategy::Native(NativeLanguage::Css(variant)) => {
                 let dispatch_config =
                     ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
-                let session = self.root_session(allocator, &dispatch_config);
+                let session = session_root(&dispatch_config);
                 let options = dispatch_config.css_options(variant);
                 oxc_formatter_css::format_with_session(&session, source_text, options)
                     .and_then(print)
@@ -185,7 +195,7 @@ impl SourceFormatter {
             FormatStrategy::Native(NativeLanguage::Markdown) => {
                 let dispatch_config =
                     ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
-                let session = self.root_session(allocator, &dispatch_config);
+                let session = session_root(&dispatch_config);
                 let options = dispatch_config.markdown_options();
                 oxc_formatter_markdown::format_with_session(&session, source_text, options)
                     .and_then(print)
@@ -193,7 +203,7 @@ impl SourceFormatter {
             FormatStrategy::Native(NativeLanguage::Html(variant)) => {
                 let dispatch_config =
                     ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
-                let session = self.root_session(allocator, &dispatch_config);
+                let session = session_root(&dispatch_config);
                 let options = dispatch_config.htmlish_options(variant);
                 oxc_formatter_htmlish::format_with_session(&session, source_text, options)
                     .and_then(print)
@@ -207,6 +217,7 @@ impl SourceFormatter {
                 self.format_by_prettier(source_text, &path, language, &config)
             }
         };
+        let result = attach_tailwind_sort_error(result, &tailwind_sort_error);
 
         FormatResult::new(source_text, result, &config)
     }
@@ -218,11 +229,16 @@ impl SourceFormatter {
         &self,
         allocator: &'a Allocator,
         dispatch_config: &Arc<ResolvedDispatchConfig>,
+        tailwind_sort_error: &TailwindSortErrorSink,
     ) -> FormatSession<'a> {
         #[cfg(feature = "napi")]
-        let services = super::embed::services::for_root(self.external_services(), dispatch_config);
+        let services = super::embed::services::for_root(
+            self.external_services(),
+            dispatch_config,
+            tailwind_sort_error,
+        );
         #[cfg(not(feature = "napi"))]
-        let services = super::embed::services::for_root(dispatch_config);
+        let services = super::embed::services::for_root(dispatch_config, tailwind_sort_error);
         FormatSession::with_services(allocator, InputKind::PhysicalFile, services)
     }
 
@@ -235,12 +251,13 @@ impl SourceFormatter {
         path: &Path,
         config: &Arc<FormatConfig>,
         validated: Arc<ValidatedOptions>,
+        tailwind_sort_error: &TailwindSortErrorSink,
     ) -> (&'a str, Result<String, OxcDiagnostic>) {
         #[cfg(feature = "detect_code_removal")]
         let source_type = source.source_type();
 
         let dispatch_config = ResolvedDispatchConfig::for_root(Arc::clone(config), validated, path);
-        let session = self.root_session(source.allocator(), &dispatch_config);
+        let session = self.root_session(source.allocator(), &dispatch_config, tailwind_sort_error);
         let options = dispatch_config.js_options();
         let FormatReturn { source_text, mut result } =
             oxc_formatter::format_with_session(&session, source, options);
@@ -288,6 +305,35 @@ fn print<C: FormatContext>(formatted: Formatted<'_, C>) -> Result<String, OxcDia
         .print()
         .map(Printed::into_code)
         .map_err(|err| OxcDiagnostic::error(format!("Failed to print formatted code\n{err}")))
+}
+
+/// Attach a Tailwind class sorting failure recorded during formatting to the format result.
+///
+/// The formatted code keeps the unsorted classes, but the run must not pretend the sort
+/// succeeded: prettier-plugin-tailwindcss fails the file when its stylesheet cannot load,
+/// so a misconfigured `sortTailwindcss.stylesheet` reports an error instead of passing
+/// `--check` silently.
+#[cfg(feature = "napi")]
+fn attach_tailwind_sort_error(
+    result: Result<String, OxcDiagnostic>,
+    sort_error_sink: &TailwindSortErrorSink,
+) -> Result<String, OxcDiagnostic> {
+    match (result, take_tailwind_sort_error(sort_error_sink)) {
+        // The formatting error wins: its parse failure means the sort never ran
+        (result @ Err(_), _) | (result, None) => result,
+        (Ok(_), Some(err)) => Err(OxcDiagnostic::error(format!(
+            "Tailwind CSS class sorting failed; classes were left unsorted\n{err}"
+        ))),
+    }
+}
+
+/// The pure Rust build installs no Tailwind sorter, so no sort failure can be recorded.
+#[cfg(not(feature = "napi"))]
+fn attach_tailwind_sort_error(
+    result: Result<String, OxcDiagnostic>,
+    _sort_error_sink: &TailwindSortErrorSink,
+) -> Result<String, OxcDiagnostic> {
+    result
 }
 
 // ---

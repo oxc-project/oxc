@@ -17,6 +17,7 @@ use tracing::debug_span;
 #[cfg(feature = "napi")]
 use crate::core::ExternalServices;
 
+use super::TailwindSortErrorSink;
 use super::dispatcher::{ResolvedDispatchConfig, build_dispatcher};
 
 /// The pure build's default `SessionServices` for a root formatter run:
@@ -25,7 +26,10 @@ use super::dispatcher::{ResolvedDispatchConfig, build_dispatcher};
 /// which the adapter answers as `Err` (the string channel's "keep verbatim");
 /// no Prettier exists in this build, and no Tailwind sorter either.
 #[cfg(not(feature = "napi"))]
-pub fn for_root(dispatch_config: &Arc<ResolvedDispatchConfig>) -> SessionServices {
+pub fn for_root(
+    dispatch_config: &Arc<ResolvedDispatchConfig>,
+    _sort_error_sink: &TailwindSortErrorSink,
+) -> SessionServices {
     // A fence dispatcher and this root's dispatcher are the same fallback-less registry,
     // so the root's doubles as the fence adapter's.
     let dispatcher = build_dispatcher(Arc::clone(dispatch_config), None);
@@ -81,6 +85,7 @@ pub fn for_root(dispatch_config: &Arc<ResolvedDispatchConfig>) -> SessionService
 pub fn for_root(
     external_services: &ExternalServices,
     dispatch_config: &Arc<ResolvedDispatchConfig>,
+    sort_error_sink: &TailwindSortErrorSink,
 ) -> SessionServices {
     let needs_embedded = dispatch_config.is_embedded_formatting_enabled();
     // Built only when the off-gate passes: an off run's dispatcher, which formats no embedded part, takes no fallback.
@@ -96,9 +101,22 @@ pub fn for_root(
     let sorter = dispatch_config.is_tailwind_enabled().then(|| {
         let sort = Arc::clone(&external_services.sort_tailwindcss_classes);
         let dispatch_config = Arc::clone(dispatch_config);
+        let sort_error_sink = Arc::clone(sort_error_sink);
         Arc::new(move |classes: Vec<String>| {
-            debug_span!("oxfmt::external::sort_tailwind", classes_count = classes.len())
-                .in_scope(|| (sort)(dispatch_config.prettier_options(), classes))
+            debug_span!("oxfmt::external::sort_tailwind", classes_count = classes.len()).in_scope(
+                || {
+                    match (sort)(dispatch_config.prettier_options(), classes.clone()) {
+                        Ok(sorted) => sorted,
+                        // A failed sort prints the unsorted classes; the run reports the
+                        // recorded failure as a per-file error (prettier-plugin-tailwindcss
+                        // fails the file when the stylesheet cannot load, too).
+                        Err(err) => {
+                            super::record_tailwind_sort_error(&sort_error_sink, err);
+                            classes
+                        }
+                    }
+                },
+            )
         }) as TailwindSorter
     });
 

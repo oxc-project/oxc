@@ -1,6 +1,10 @@
 import Tinypool from "tinypool";
-import { toFormatFileResult, toNullable } from "../libs/napi-callbacks";
-import type { FormatFileResult } from "../libs/napi-callbacks";
+import {
+  toFormatFileResult,
+  toNullable,
+  toSortTailwindClassesResult,
+} from "../libs/napi-callbacks";
+import type { FormatFileResult, SortTailwindClassesResult } from "../libs/napi-callbacks";
 import type {
   FormatFileParam,
   FormatEmbeddedDocParam,
@@ -82,8 +86,8 @@ export function formatEmbeddedDoc(
 export function sortTailwindClasses(
   options: SortTailwindClassesArgs["options"],
   classes: string[],
-): Promise<string[] | null> {
-  return toNullable(
+): Promise<SortTailwindClassesResult> {
+  return toSortTailwindClassesResult(
     getPool().then((pool) =>
       pool.run({ classes, options } satisfies SortTailwindClassesArgs, {
         name: "sortTailwindClasses",
