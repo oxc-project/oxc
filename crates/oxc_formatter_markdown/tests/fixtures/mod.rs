@@ -66,7 +66,7 @@ impl FixtureFormatter for MarkdownHarness {
         let allocator = Allocator::default();
         let parsed =
             parse_for_format(&allocator, source, variant_of(path)).expect("source should parse");
-        fingerprint::fingerprint(parsed.source, parsed.root)
+        fingerprint::fingerprint(&parsed)
     }
 }
 

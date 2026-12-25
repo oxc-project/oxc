@@ -7,14 +7,16 @@
 //!
 //! Ignored, because formatting may change them:
 //! spans; the style facts this AST records and mdast does not (markers, fence chars, ATX vs setext,
-//! break kinds, indented vs fenced); text splitting and whitespace runs; which item makes a list loose
+//! break kinds, indented vs fenced); text splitting and runs of spaces, tabs and newlines; which item makes a list loose
 //! (Prettier's `massage-ast` drops `spread` / `isAligned` too, and collapses whitespace in labels and inline code).
 //!
 //! Compared, where Prettier's `massage-ast` looks away:
 //! - whether a list is tight. Rarely changed on purpose: a list after a heading in an item loses its blank line, as in Prettier
-//! - text content (decoded, whitespace collapsed): Prettier drops `text` nodes, which is where its escaping bugs hide
+//! - text content (decoded, whitespace collapsed, told apart from syntax): Prettier drops `text` nodes, which is where its escaping bugs hide
 //! - code block content: Prettier drops `code.value` because it formats the embedded language;
 //!   ours stays verbatim until embedding lands (then the content of dispatched languages gets exempted)
+//!
+//! Front matter is compared verbatim: nothing formats it without a dispatcher.
 //!
 //! Every entry is one line; nesting is indentation, so a mismatch reads as a diff.
 
@@ -22,18 +24,22 @@ use std::fmt::Write as _;
 
 use cow_utils::CowUtils;
 
+use oxc_formatter_markdown::ParsedMarkdown;
 use oxc_markdown_parser::{
     Segment, Span,
     ast::{
         Block, CodeBlockKind, Inline, LinkKind, ListItem, ListMarker, MdxExpression,
-        MdxJsxAttribute, MdxJsxAttributeValue, MdxJsxTag, ReferenceKind, Root, TableAlign,
+        MdxJsxAttribute, MdxJsxAttributeValue, MdxJsxTag, ReferenceKind, TableAlign,
     },
     decode, label, lexical,
 };
 
-pub fn fingerprint(source: &str, root: &Root<'_>) -> String {
-    let mut w = Walker { source, out: String::new(), depth: 0 };
-    w.blocks(&root.children);
+pub fn fingerprint(parsed: &ParsedMarkdown<'_>) -> String {
+    let mut w = Walker { source: parsed.source, out: String::new(), depth: 0 };
+    if let Some(front_matter) = &parsed.front_matter {
+        w.line(&format!("front-matter {:?}", front_matter.raw));
+    }
+    w.blocks(&parsed.root.children);
     w.out
 }
 
@@ -213,7 +219,10 @@ impl Walker<'_> {
 
     fn inline(&self, inline: &Inline<'_>, out: &mut String) {
         match inline {
-            Inline::Text(t) => out.push_str(&decode::decode(self.raw(t.span), true)),
+            // Escaped, so that text never reads as syntax: `\{a}` is not `<expression {a}>`
+            Inline::Text(t) => {
+                out.push_str(&decode::decode(self.raw(t.span), true).cow_replace('<', "<lt>"));
+            }
             Inline::SoftBreak(_) => out.push(' '),
             Inline::HardBreak(_) => out.push_str("<br>"),
             Inline::Emphasis(e) => {
@@ -241,7 +250,7 @@ impl Walker<'_> {
                 // Prettier's massage: `\n` inside inline code is a space (whitespace is content here)
                 let content =
                     Segment::join(self.source, &c.pieces).cow_replace('\n', " ").into_owned();
-                let _ = write!(out, "<code>{content}</code>");
+                opaque("code", &content, out);
             }
             Inline::Link(l) => {
                 out.push_str("<a ");
@@ -264,18 +273,19 @@ impl Walker<'_> {
             Inline::Autolink(a) => {
                 let _ = write!(out, "<autolink {}>", self.raw(a.span));
             }
+            // As text: it has no syntax of its own, and GitHub ends some elsewhere than our parser (`_a@b.c_`)
             Inline::AutolinkLiteral(a) => out.push_str(self.raw(a.span)),
-            Inline::HtmlInline(h) => out.push_str(&self.joined(&h.pieces)),
+            Inline::HtmlInline(h) => opaque("html", &self.joined(&h.pieces), out),
             Inline::FootnoteReference(r) => {
                 let _ = write!(out, "<sup [{}]>", label::normalize(self.raw(r.label)));
             }
-            Inline::MathSpan(m) => out.push_str(&self.joined(&m.pieces)),
-            Inline::WikiLink(w) => out.push_str(self.raw(w.span)),
-            Inline::Liquid(l) => out.push_str(&self.joined(&l.pieces)),
-            Inline::MdxExpression(n) => out.push_str(&self.code(n)),
+            Inline::MathSpan(m) => opaque("math", &self.joined(&m.pieces), out),
+            // Its runs of line breaks and tabs become one space, but for `proseWrap: preserve`
+            Inline::WikiLink(w) => opaque("wiki", &collapse_whitespace(self.raw(w.span)), out),
+            Inline::Liquid(l) => opaque("liquid", &self.joined(&l.pieces), out),
+            Inline::MdxExpression(n) => opaque("expression", &self.code(n), out),
             Inline::MdxDirectiveAttributes(n) => {
-                let attributes = visible(&Segment::join(self.source, &n.pieces));
-                let _ = write!(out, "<attributes {attributes}>");
+                opaque("attributes", &Segment::join(self.source, &n.pieces), out);
             }
             Inline::MdxJsx(j) => {
                 let _ = write!(out, "<mdx {}>", self.tag(&j.opening));
@@ -355,6 +365,11 @@ impl Walker<'_> {
     }
 }
 
+/// Syntax with no phrasing content of its own; whitespace in it is content.
+fn opaque(name: &str, content: &str, out: &mut String) {
+    let _ = write!(out, "<{name} {}>", visible(content));
+}
+
 /// Whitespace that is no formatter freedom, kept from `collapse_whitespace`.
 fn visible(s: &str) -> String {
     s.cow_replace(' ', "\u{2420}")
@@ -363,7 +378,8 @@ fn visible(s: &str) -> String {
         .into_owned()
 }
 
-/// Whitespace runs are a formatter freedom (`proseWrap`, indentation), their content is not.
+/// Runs of the formatter's word separators are its freedom (`proseWrap`, indentation);
+/// any other whitespace (U+00A0, U+3000) is content.
 fn collapse_whitespace(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
+    s.split([' ', '\t', '\n']).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
 }
