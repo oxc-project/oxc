@@ -40,7 +40,8 @@ pub fn lanes_post(
         found.fill_from(hits, i * LIST_MASKS);
         let mut positions = found.positions();
         if let DynCpu::Avx2(cpu) = DynCpu::from(cpu) {
-            while let Some(four) = positions.next_four() {
+            for _ in 0..found.count() / 4 {
+                let four = [(); 4].map(|()| positions.next().unwrap());
                 if four.map(|i| kinds[i]) == [tk!(Number); 4] {
                     lanes.push_four_numbers(src, four.map(|i| spans[i]), cpu);
                 } else {
