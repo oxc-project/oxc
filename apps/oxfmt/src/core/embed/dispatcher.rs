@@ -280,15 +280,20 @@ pub fn build_dispatcher(
                                         .is_some()),
                         );
                         let (root, embedded_in) = js_root_of(&request);
-                        // A block's program may hold imports to sort (not MDX's: `JsInMdx::Esm`)
-                        let options =
+                        let in_mdx = request.parent_context_as::<JsInMdx>().is_some();
+                        // A block's program may hold imports to sort
+                        let mut options =
                             if matches!(root, JsRoot::Program { layout: ProgramLayout::Bare, .. })
-                                && request.parent_context_as::<JsInMdx>().is_none()
+                                && !in_mdx
                             {
                                 dispatch_config.js_options()
                             } else {
                                 dispatch_config.js_fragment_options()
                             };
+                        if in_mdx {
+                            // Neither imports nor Tailwind classes (`JsInMdx`)
+                            options.sort_tailwindcss = None;
+                        }
                         oxc_formatter::format_to_ir(
                             session,
                             text,
@@ -681,6 +686,9 @@ fn format_native<'a>(
 mod tests {
     use std::sync::Arc;
 
+    #[cfg(feature = "napi")]
+    use cow_utils::CowUtils;
+
     use oxc_allocator::Allocator;
     use oxc_formatter_core::{
         CoreFormatOptions, DispatchRequest, DispatchResponse, FormatElement, FormatSession,
@@ -693,8 +701,12 @@ mod tests {
     use crate::core::{options::ValidatedOptions, oxfmtrc::FormatConfig};
 
     fn dispatch_config() -> Arc<ResolvedDispatchConfig> {
+        dispatch_config_of(FormatConfig::default())
+    }
+
+    fn dispatch_config_of(config: FormatConfig) -> Arc<ResolvedDispatchConfig> {
         Arc::new(ResolvedDispatchConfig::new(
-            Arc::new(FormatConfig::default()),
+            Arc::new(config),
             Arc::new(ValidatedOptions { core: CoreFormatOptions::default(), sort_imports: None }),
         ))
     }
@@ -1062,6 +1074,48 @@ a  =  1
 ";
         assert_eq!(format_mdx(source).as_deref(), Ok(expected));
         assert_eq!(format_mdx(expected).as_deref(), Ok(expected));
+    }
+
+    #[test]
+    #[cfg(feature = "napi")]
+    fn mdx_sorts_no_tailwind_classes() {
+        let config = serde_json::from_str(r#"{ "sortTailwindcss": true }"#).unwrap();
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config_of(config), None)),
+                tailwind_sorter: Some(Arc::new(|classes| {
+                    classes.iter().map(|_| "sorted".to_string()).collect()
+                })),
+                ..SessionServices::default()
+            },
+        );
+        let options = MarkdownFormatOptions { variant: MarkdownVariant::Mdx, ..Default::default() };
+        let source = "\
+export const a = <A className=\"b a\" />;
+export const b = css`
+  a {
+    @apply b embedded;
+  }
+`;
+
+<A className=\"b a\" c={<A className=\"b a\" />} />
+
+{<A className=\"b a\" />}
+
+text {<A className=\"b a\" />}
+
+```jsx
+<A className=\"b embedded\" />
+```
+";
+        let formatted = format_with_session(&session, source, options).unwrap();
+        assert_eq!(
+            formatted.print().unwrap().into_code(),
+            source.cow_replace("b embedded", "sorted")
+        );
     }
 
     /// Where MDX's `{}` end depends on JS: a syntax error is the file's, in what prints as written too.
