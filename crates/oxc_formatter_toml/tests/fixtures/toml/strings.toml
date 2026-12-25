@@ -20,3 +20,21 @@ y""", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21
 # Inside an inline table too
 in_inline_table = [{ x = """a
 b""" }, 1]
+
+# `'` becomes `"`
+plain = 'abc'
+empty = ''
+hash = '# not a comment'
+tab = 'a	b'
+in_table = { a = 'b' }
+# But not with a `\` or a `"` inside
+regex = '\d+'
+double_inside = 'say "hi"'
+mixed = ['a', '\d+']
+# Nor the other way
+single_inside = "it's"
+# Keys and multi-line strings are kept
+'key' = 1
+multi_literal_one_line = '''abc'''
+# prettier-ignore
+ignored = 'abc'

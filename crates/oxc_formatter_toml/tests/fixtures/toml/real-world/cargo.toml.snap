@@ -61,9 +61,9 @@ license = "MIT"
 [workspace.lints.rust]
 absolute_paths_not_starting_with_crate = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = [
-  'cfg(coverage)',
-  'cfg(coverage_nightly)',
-  'cfg(codspeed)',
+  "cfg(coverage)",
+  "cfg(coverage_nightly)",
+  "cfg(codspeed)",
 ] }
 
 [workspace.dependencies]
@@ -121,9 +121,9 @@ license = "MIT"
 [workspace.lints.rust]
 absolute_paths_not_starting_with_crate = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = [
-  'cfg(coverage)',
-  'cfg(coverage_nightly)',
-  'cfg(codspeed)',
+  "cfg(coverage)",
+  "cfg(coverage_nightly)",
+  "cfg(codspeed)",
 ] }
 
 [workspace.dependencies]
