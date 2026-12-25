@@ -384,7 +384,7 @@ fn paren_block_start_beside_comment<'a>(
     {
         return None;
     }
-    f.comments().paren_block_start(span, is_function).filter(|_| {
+    f.comments().paren_block_start(span).filter(|_| {
         node.needs_parentheses(f)
             && is_parenthesized_in_source(span, node.parent(), f)
             // A function called in place in a cast (`/** @type {T} */ ((() => a)())`) is no target of it

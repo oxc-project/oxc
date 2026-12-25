@@ -1024,8 +1024,8 @@ impl<'a> Comments<'a> {
 
     /// Where the inside of the source pair around the expression at `span` starts,
     /// when a comment in it needs a line of its own: the first comment, or the expression.
-    /// For a function, one ending its line does too (a JSDoc comment is above it), but not a pure annotation.
-    pub fn paren_block_start(&self, span: Span, is_function: bool) -> Option<u32> {
+    /// A block one on the line of the `(` does not end that line ([`Self::drop_layout_breaks`]).
+    pub fn paren_block_start(&self, span: Span) -> Option<u32> {
         // No parens of its own in `[// c` + break + `function () {}()]`
         if !self.is_followed_by_closing_paren(span.end) {
             return None;
@@ -1034,10 +1034,8 @@ impl<'a> Comments<'a> {
         let trailing = self
             .comment_run_before_closing_paren(self.all_comments_after(span.end), span.end)
             .unwrap_or_default();
-        let breaks = leading.iter().any(|comment| {
-            comment.followed_by_newline()
-                && (breaks_line(comment) || (is_function && !Self::is_pure_comment(comment)))
-        }) || trailing.iter().any(breaks_line);
+        let breaks =
+            leading.iter().any(Comment::followed_by_newline) || trailing.iter().any(breaks_line);
         breaks.then(|| leading.first().map_or(span.start, |comment| comment.span.start))
     }
 

@@ -132,3 +132,10 @@ class {
 );
 // A comment before a cast stays in the pair too
 x = (/* c */ /** @type {T} */ (a) || b).c;
+// Several on a line of their own
+x = (
+/* a */ /** @param {A} b */
+function (b) {})();
+x = (
+/* a */ /* b */
+c || d).e;
