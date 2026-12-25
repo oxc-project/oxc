@@ -99,6 +99,18 @@ fn operators_across_batches(cpu: DynCpu) {
     }
 }
 
+/// The four chars of `>>>=` are not all of the run.
+#[test_cpus]
+fn operator_after_longest_operator(cpu: DynCpu) {
+    use TokenKind::{Ident, MinusMinus, PlusPlus, URShiftEq};
+    for ts in [false, true] {
+        for (source, operator) in [("a>>>=++b", PlusPlus), ("a>>>=--b", MinusMinus)] {
+            let res = lex_with_cpu(source, LexOptions { ts, ..Default::default() }, cpu);
+            assert_eq!(res.kinds()[..res.token_count()], [Ident, URShiftEq, operator, Ident]);
+        }
+    }
+}
+
 /// Short template segments and substitutions are lexed from windows of 64 and 32 bytes.
 #[test_cpus]
 fn template_windows(cpu: DynCpu) {
