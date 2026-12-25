@@ -566,7 +566,8 @@ The shapes, each pinned by its fixture:
   - `tests/fixtures/js/comments/head-body-blocks.js`, `tests/fixtures/js/comments/try-catch-finally-head.js`, `tests/fixtures/ts/comments/declaration-head-body.ts`, `tests/fixtures/ts/comments/method.ts`, `tests/fixtures/js/switch/clause-block-comment.js`
 - The same before an empty-statement body's `;`; Prettier pulls the comment backward inside the head's parens (`while (x /* c */);`) or hoists an own-line one onto the head line
   - `tests/fixtures/js/comments/empty-statement-head.js`
-- Comments in a classic for-head keep their slot between the `;`s; Prettier moves empty-slot comments backward across the `;`s onto the init, or forward out of the parens entirely when every slot is empty (`for (/*c*/;;)` -> `for (;;) /*c*/`)
+- Comments in a classic for-head keep their slot between the `;`s; Prettier moves empty-slot comments backward across the `;`s onto the init, or forward out of the parens entirely when every slot is empty (`for (/*c*/;;)` -> `for (;;) /*c*/`).
+  With such a comment in the head, one before the `(` stays there too (`for /*a*/ (/*b*/;;)`)
   - `tests/fixtures/js/comments/for-head-slots.js`
 - Comments between a `}` and a following `else`/`catch`/`finally`/`while` keep their side of the keyword; Prettier pulls them into the next block (or past a do-while's whole `while (x);` head)
   - `tests/fixtures/js/comments/try-catch-finally-head.js`, `tests/fixtures/js/comments/do-while-head.js`

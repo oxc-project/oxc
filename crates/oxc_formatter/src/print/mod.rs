@@ -897,6 +897,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForStatement<'a>> {
         let body = self.body();
         // `for (;;)` prints without the slot separator spaces
         let is_headless = init.is_none() && test.is_none() && update.is_none();
+        let has_init = init.is_some();
+        let first_node_after_init = test.as_ref().or(update.as_ref()).map(GetSpan::span);
 
         let format_head = format_once(|f| {
             // Comments keep their side of the head's `;`s and its `)` (comments after the `)` lead the body);
@@ -937,12 +939,28 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ForStatement<'a>> {
                 write!(f, update);
             }
         });
+        let format_opener = format_once(|f| {
+            // Comments before the `(` lead the next node, unless other comments are in between:
+            // an empty slot prints its own ones first.
+            let comments = f.context().comments();
+            let before_paren = comments.comments_before_character(self.span().start, b'(');
+            let stays = !has_init && !before_paren.is_empty() && {
+                let head_start = comments.position_after_character(self.span().start, b'(');
+                match first_node_after_init {
+                    Some(node) => comments.has_comment_in_range(head_start, node.start),
+                    None => !comments.comments_before_character(head_start, b')').is_empty(),
+                }
+            };
+            if !stays || write_comments_between_blocks(before_paren, f) {
+                write!(f, space());
+            }
+            write!(f, "(");
+        });
         write!(
             f,
             group(&format_args!(
                 "for",
-                space(),
-                "(",
+                format_opener,
                 group(&soft_block_indent(&format_head)),
                 ")",
                 FormatStatementBody::new(&body)

@@ -35,3 +35,21 @@ for (/* a */ // b
 for (;
 /* a */ // b
 ;) {}
+
+// A comment before the `(` leads the next node, unless another comment is in between
+for /* a */ (;;) {}
+for /* a */ (; b; c) {}
+for /* a */ (;; /* b */ c) {}
+for /* a */ (/* b */ c;;) {}
+for /* a */ (;;) /* b */ {}
+for /* a */ (/* b */;;) {}
+for /* a */ (;/* b */;) {}
+for /* a */ (;;/* b */) /* c */ {}
+for /* a */ (/* b */; c;) {}
+for /* a */ (; // b
+c;) {}
+for // a
+(/* b */;;) {}
+for
+/* a */
+(/* b */;;) {}
