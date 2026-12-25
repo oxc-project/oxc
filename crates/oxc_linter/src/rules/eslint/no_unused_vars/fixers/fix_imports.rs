@@ -102,7 +102,14 @@ impl NoUnusedVars {
         } else {
             u32::from(after_import.starts_with(['\n', '\r']))
         };
-        span.end += trailing_line_break;
+        // Do not eat the terminator when the next statement is also an import.
+        // Adjacent import deletions would share a boundary and the fixer would
+        // drop every other edit (https://github.com/oxc-project/oxc/issues/26943).
+        let rest = &after_import[trailing_line_break as usize..];
+        let next_is_import = rest.trim_start_matches([' ', '\t']).starts_with("import");
+        if trailing_line_break > 0 && !next_is_import {
+            span.end += trailing_line_break;
+        }
 
         fixer.delete_range(span)
     }
