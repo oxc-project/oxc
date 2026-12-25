@@ -307,6 +307,8 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 
 ### Comments
 
+What a single comment between two tokens breaks is in `tests/comment_gaps.snap`: some of it prints invalid code.
+
 #### Changes what the code or a comment means
 
 - A suppression comment in the source parens around a whole call of a function (`(// prettier-ignore` + break + `function () {}())`) prints the call verbatim without them: invalid code, as in Prettier
@@ -432,3 +434,7 @@ cargo test -p oxc_formatter --test mod
 # Run a subset by module path (directory structure = module hierarchy)
 cargo test -p oxc_formatter fixtures::js::comments
 ```
+
+### Comment gaps
+
+See `tests/comment_gaps.rs`: add a template for a new syntax. A change only removes violations from its snapshot.
