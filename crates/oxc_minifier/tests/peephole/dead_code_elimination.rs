@@ -9,7 +9,11 @@ use oxc_parser::Source;
 use oxc_span::SourceType;
 
 #[track_caller]
-fn run(source_text: &str, source_type: SourceType, options: Option<CompressOptions>) -> String {
+pub(super) fn run(
+    source_text: &str,
+    source_type: SourceType,
+    options: Option<CompressOptions>,
+) -> String {
     run_with_iterations(source_text, source_type, options).0
 }
 
@@ -1171,6 +1175,32 @@ fn dce_remove_unused_class_identifier_heritage_under_assumptions() {
     test(
         "export var Base = class {}; export var Keep = class extends Base {}; var REMOVE = class extends Base {};",
         "export var Base = class {}; export var Keep = class extends Base {};",
+    );
+}
+
+#[test]
+fn dce_keeps_unused_class_whose_code_depends_on_strict_mode() {
+    let cjs = SourceType::cjs();
+    let kept = [
+        "let out; class A { static [(out = (function() { return this === undefined })(), 'k')] = 1 } g(out)",
+        "try { class A { [(() => { o.x = 2 })()] = 1 } } catch { g() }",
+        "try { class A { [undeclaredKey = 'k'] = 1 } } catch { g() }",
+        "class A extends h(() => { undeclared = 1 }) {}",
+        "class A { [g(() => { { function f() {} log.push(typeof f) } log.push(typeof f) })] = 1 }",
+        "var A = class { [g(function() { return this })] = 1 }",
+    ];
+    for source in kept {
+        let output = run(source, cjs, Some(CompressOptions::dce()));
+        assert!(output.contains("class"), "\nfor source\n{source}\ngot\n{output}");
+        let strict = format!("'use strict'; {source}");
+        let output = run(&strict, cjs, Some(CompressOptions::dce()));
+        assert!(!output.contains("class"), "\nfor source\n{strict}\ngot\n{output}");
+    }
+    test_source_type("class A extends foo() {}", "foo();", cjs);
+    test_source_type("class A { [foo(() => bar)] = 1 }", "foo(() => bar);", cjs);
+    test_same_source_type(
+        "g(function() { class A extends h(() => { undeclared = 1 }) {} });",
+        SourceType::script(),
     );
 }
 

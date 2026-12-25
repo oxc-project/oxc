@@ -4,17 +4,21 @@ use crate::{
     CompressOptionsUnused, TraverseCtx,
     generated::ancestor::Ancestor,
     symbol_value::{FreshValueKind, ValueOrigin},
+    traverse_context::as_direct_eval_call,
 };
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ast_visit::VisitJs;
+use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     ToPrimitive,
     side_effects::{MayHaveSideEffects, MayHaveSideEffectsContext},
 };
 use oxc_span::{GetSpan, Span};
-use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{
+    scope::{ScopeFlags, ScopeId},
+    symbol::SymbolId,
+};
 
 use super::PeepholeOptimizations;
 use super::fold_constants::is_cjs_module_exports_hint;
@@ -1088,9 +1092,12 @@ impl<'a> PeepholeOptimizations {
     /// How `remove_unused_class` treats an unused class. The classifier is
     /// the single source of truth for its bail-outs; the extraction loop in
     /// `remove_unused_class` keys off it.
+    ///
+    /// The current scope must be the one around the class, where the extracted
+    /// expressions would go.
     pub(crate) fn classify_class_removability(
         c: &Class<'a>,
-        ctx: &impl MayHaveSideEffectsContext<'a>,
+        ctx: &TraverseCtx<'a>,
     ) -> ClassRemovability {
         // Don't remove classes with decorators - they may have side effects.
         if !c.decorators.is_empty() {
@@ -1152,13 +1159,18 @@ impl<'a> PeepholeOptimizations {
             {
                 let mut visitor = PrivateNameDependency { body: &c.body, found: false };
                 visitor.visit_expression(expr);
-                if visitor.found {
+                if visitor.found || StrictModeDependency::is_lost_by_extracting(expr, ctx) {
                     return ClassRemovability::Keep;
                 }
                 extracts = true;
             }
         }
-        if c.heritage_expression().is_some_and(|e| e.may_have_side_effects(ctx)) {
+        if let Some(heritage) = c.heritage_expression()
+            && heritage.may_have_side_effects(ctx)
+        {
+            if StrictModeDependency::is_lost_by_extracting(heritage, ctx) {
+                return ClassRemovability::Keep;
+            }
             extracts = true;
         }
         if extracts { ClassRemovability::Extracts } else { ClassRemovability::RemovesClean }
@@ -1174,6 +1186,75 @@ impl<'a> VisitJs<'a> for PrivateNameDependency<'_, 'a> {
     fn visit_private_identifier(&mut self, id: &PrivateIdentifier<'a>) {
         self.found |= PeepholeOptimizations::declared_private_member_names(self.body)
             .any(|name| name == id.name);
+    }
+}
+
+/// Finds code that can behave differently in sloppy mode than in strict mode.
+///
+/// All parts of a class are strict mode code (<https://tc39.es/ecma262/#sec-strict-mode-code>), so
+/// an expression extracted into sloppy mode code changes mode. The differences are listed in
+/// <https://tc39.es/ecma262/#sec-strict-mode-of-ecmascript>.
+struct StrictModeDependency<'ctx, 'a> {
+    ctx: &'ctx TraverseCtx<'a>,
+    found: bool,
+}
+
+impl<'ctx, 'a> StrictModeDependency<'ctx, 'a> {
+    /// Whether moving `expr` out of a class into the current scope can change its behavior.
+    fn is_lost_by_extracting(expr: &Expression<'a>, ctx: &'ctx TraverseCtx<'a>) -> bool {
+        if ctx.current_scope_flags().is_strict_mode() {
+            return false;
+        }
+        let mut visitor = Self { ctx, found: false };
+        visitor.visit_expression(expr);
+        visitor.found
+    }
+}
+
+impl<'a> VisitJs<'a> for StrictModeDependency<'_, 'a> {
+    fn visit_expression(&mut self, it: &Expression<'a>) {
+        if !self.found {
+            walk_js::walk_expression(self, it);
+        }
+    }
+
+    // The mode of a non-arrow function affects its `this`, `super`, `arguments` and own name, and
+    // whether it is hoisted out of a block. Any function counts, to keep this check simple.
+    fn visit_function(&mut self, _it: &Function<'a>, _flags: ScopeFlags) {
+        self.found = true;
+    }
+
+    // Writing to a read-only property throws only in strict mode.
+    fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
+        if matches!(it, SimpleAssignmentTarget::AssignmentTargetIdentifier(_)) {
+            walk_js::walk_simple_assignment_target(self, it);
+        } else {
+            self.found = true;
+        }
+    }
+
+    // So does writing to an undeclared variable or a read-only global, which a `var` in a script
+    // can refer to.
+    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+        let scoping = self.ctx.scoping();
+        let reference = scoping.get_reference(it.reference_id());
+        self.found |= reference.is_write()
+            && reference.symbol_id().is_none_or(|symbol_id| {
+                self.ctx.source_type().is_script()
+                    && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id()
+            });
+    }
+
+    // So does deleting a non-configurable property.
+    fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
+        self.found |= it.operator.is_delete();
+        walk_js::walk_unary_expression(self, it);
+    }
+
+    // The code of a direct `eval` inherits strict mode.
+    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
+        self.found |= as_direct_eval_call(it).is_some();
+        walk_js::walk_call_expression(self, it);
     }
 }
 
