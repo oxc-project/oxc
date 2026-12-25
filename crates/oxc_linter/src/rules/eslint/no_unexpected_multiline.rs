@@ -72,6 +72,7 @@ declare_oxc_lint!(
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
+    /// <!-- oxfmt-ignore-start -->
     /// ```js
     /// var a = b
     /// (x || y).doSomething()
@@ -85,6 +86,7 @@ declare_oxc_lint!(
     ///	foo
     ///	/bar/g.test(baz)
     /// ```
+    /// <!-- oxfmt-ignore-end -->
     ///
     /// Examples of **correct** code for this rule:
     /// ```js

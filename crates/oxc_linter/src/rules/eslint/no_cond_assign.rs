@@ -52,12 +52,14 @@ declare_oxc_lint!(
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
+    /// <!-- oxfmt-ignore-start -->
     /// ```js
     /// // Check the user's job title
     /// if (user.jobTitle = "manager") {
     ///     // user.jobTitle is now incorrect
     /// }
     /// ```
+    /// <!-- oxfmt-ignore-end -->
     ///
     /// Examples of **correct** code for this rule:
     /// ```js

@@ -53,7 +53,7 @@ declare_oxc_lint!(
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
-    /// <!-- prettier-ignore-start -->
+    /// <!-- oxfmt-ignore-start -->
     /// ```javascript
     /// if (!key in object) {}
     ///
@@ -66,7 +66,7 @@ declare_oxc_lint!(
     ///
     /// if (!(obj instanceof Ctor)) {}
     /// ```
-    /// <!-- prettier-ignore-end -->
+    /// <!-- oxfmt-ignore-end -->
     NoUnsafeNegation,
     eslint,
     correctness,

@@ -141,6 +141,7 @@ declare_oxc_lint!(
     /// ```
     ///
     /// Examples of **correct** code for this rule with the default `always` option:
+    /// <!-- oxfmt-ignore-start -->
     /// ```js
     /// a = b
     /// a += b
@@ -150,6 +151,7 @@ declare_oxc_lint!(
     /// if (a) a = b
     /// a = (a || b) || c
     /// ```
+    /// <!-- oxfmt-ignore-end -->
     ///
     /// Examples of **incorrect** code for this rule with the `never` option:
     /// ```js
