@@ -40,7 +40,7 @@ declare_oxc_lint!(
     /// ```
     ///
     /// Examples of **correct** code for this rule:
-    /// <!-- prettier-ignore-start -->
+    /// <!-- oxfmt-ignore-start -->
     /// ```javascript
     /// var foo = 'a' + bar;
     ///
@@ -49,7 +49,7 @@ declare_oxc_lint!(
     ///     + 'b'
     ///     + 'c';
     /// ```
-    /// <!-- prettier-ignore-end -->
+    /// <!-- oxfmt-ignore-end -->
     NoUselessConcat,
     eslint,
     suspicious,

@@ -36,13 +36,13 @@ declare_oxc_lint!(
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
-    /// <!-- prettier-ignore-start -->
+    /// <!-- oxfmt-ignore-start -->
     /// ```javascript
     /// if (a == b == c) {
     ///  console.log("a, b, and c are the same");
     /// }
     /// ```
-    /// <!-- prettier-ignore-end -->
+    /// <!-- oxfmt-ignore-end -->
     ///
     /// Examples of **correct** code for this rule:
     /// ```javascript

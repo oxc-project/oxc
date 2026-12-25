@@ -35,14 +35,14 @@ declare_oxc_lint!(
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
-    /// <!-- prettier-ignore-start -->
+    /// <!-- oxfmt-ignore-start -->
     /// ```js
     /// import {} from 'foo';
     /// import foo, {} from 'foo';
     /// export {} from 'foo';
     /// export {};
     /// ```
-    /// <!-- prettier-ignore-end -->
+    /// <!-- oxfmt-ignore-end -->
     ///
     /// Examples of **correct** code for this rule:
     /// ```js

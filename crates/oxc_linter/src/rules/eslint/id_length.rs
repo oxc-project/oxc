@@ -125,7 +125,7 @@ declare_oxc_lint!(
     /// ```
     ///
     /// Examples of **correct** code for this rule:
-    /// <!-- prettier-ignore-start -->
+    /// <!-- oxfmt-ignore-start -->
     /// ```js
     /// /* id-length: "error" */     // default is minimum 2-chars ({ "min": 2 })
     ///
@@ -159,7 +159,7 @@ declare_oxc_lint!(
     /// const data = { "x": 1 };  // excused because of quotes
     /// data["y"] = 3;  // excused because of calculated property access
     /// ```
-    /// <!-- prettier-ignore-end -->
+    /// <!-- oxfmt-ignore-end -->
     IdLength,
     eslint,
     style,
