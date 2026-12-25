@@ -1372,3 +1372,9 @@ fn regexp_marked_pure_requests_another_pass() {
         2,
     );
 }
+
+#[test]
+fn unused_nested_string_concatenation_needs_one_pass() {
+    test_with_iterations("'x' + ('x' + ('x' + ('x' + a)))", "'' + a", 1);
+    test("'x' + ('x' + [a()])", "'' + [a()]");
+}

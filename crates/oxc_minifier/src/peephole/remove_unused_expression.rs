@@ -661,6 +661,15 @@ impl<'a> PeepholeOptimizations {
                 ctx.replace_expression(e, new_expr);
                 return true;
             }
+            // `"" + (string + ...)` -> `string + ...`
+            if right_as_primitive.is_string() == Some(true)
+                && matches!(binary_expr.right, Expression::BinaryExpression(_))
+                && binary_expr.left.is_specific_string_literal("")
+            {
+                let new_expr = binary_expr.right.take_in(ctx);
+                ctx.replace_expression(e, new_expr);
+                return Self::fold_string_addition_chain(e, ctx);
+            }
             return true;
         }
 
