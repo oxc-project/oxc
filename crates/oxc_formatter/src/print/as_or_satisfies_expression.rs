@@ -130,8 +130,10 @@ fn format_as_or_satisfies_expression<'a>(
         }
     });
 
+    let is_callee_or_object =
+        parent.is_member_object_span(span) || parent.is_call_like_callee_span(span);
     // The block of its parens indents it already (`write_in_kept_parens`)
-    if is_callee_or_object_context(span, parent) && !f.comments().is_in_paren_block(span) {
+    if is_callee_or_object && !f.comments().is_in_paren_block(span) {
         write!(
             f,
             [group(&soft_block_indent(&format_with(|f| {
@@ -142,13 +144,4 @@ fn format_as_or_satisfies_expression<'a>(
     } else {
         write!(f, [format_inner]);
     }
-}
-
-fn is_callee_or_object_context(span: Span, parent: &AstNodes<'_, '_>) -> bool {
-    parent.is_member_object_span(span)
-        // Or CallExpression callee (Not NewExpression, to align with Prettier)
-        // https://github.com/prettier/prettier/blob/fdfa6701767f5140a85902ecc9fb6444f5b4e3f8/src/language-js/print/cast-expression.js#L28-L33
-        // NOTE: We may revert this if resolved: https://github.com/prettier/prettier/issues/18406
-        // || parent.is_call_like_callee_span(span)
-        || matches!(parent, AstNodes::CallExpression(call) if call.callee.span() == span)
 }

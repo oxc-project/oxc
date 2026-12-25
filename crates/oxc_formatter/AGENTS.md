@@ -385,6 +385,9 @@ The second pass is one, unless said otherwise.
   - a block comment behind the `as` of a `* as a` keeps the break behind it, unlike behind any other keyword
   - a block comment in `import a = require(/* c */ "a")` breaks its parens
   - a comment before a call's `!` does not break the member chain, as the same comment without the `!` does
+- Against the opener rule (FORMATTER_POLICY.md "Comment placement"), a line comment right behind an opener does not get its own line:
+  - it moves out, as in Prettier: before the statement (`do a; while (// c` + break + `b)`), or behind it (`type A = B[// c` + break + `"c"]`)
+  - it stays glued to the opener: `(// c` + break + `A | B)[]`, `keyof (// c` + break + `A | B)`, a template literal type's `${`
 
 ### Parentheses
 
@@ -393,18 +396,20 @@ The second pass is one, unless said otherwise.
 
 ### Semicolons
 
-- With `semi: false`, a `;` the next line needs is left out, which is invalid code or changes its meaning (Prettier too), after:
+- Not worth a fix (about 100 lines, and no real file of the corpus has one):
+  with `semi: false`, a `;` the next line needs is left out, which is invalid code or changes its meaning (Prettier too), after:
   - a declaration without a body, before a `{ }`: it becomes the body
     (`declare function f(): number;` + break + `{ g(); }`, an overload, `declare module "a";`)
   - a `global;` statement in TS, before an identifier, a `{` or an `export`: it reads as a `declare global`
-  - a type ending in a JSDoc `?` (`let e: unknown?;`): a type error already, so not worth a fix
+  - a `let;` statement, before a name: it reads as a declaration
+  - a type ending in a JSDoc `?` (`let e: unknown?;`): a type error already
+  - a type named `abstract`, before a `new` (`type A = abstract;` + break + `new B()`)
 
 ### Layout
 
 - Prettier's output is not followed yet, found by its conformance fixtures:
   - `Boolean?.(a || b)` is laid out as `Boolean(a || b)`, which Prettier excludes on purpose (prettier/prettier#18087)
   - an instantiation expression has parens only where a binary operator needs them (`(make<T>) * y`, prettier/prettier#20351, prettier/prettier#20454)
-  - a cast callee of `new` that breaks does not take its own lines inside its parens (`new (a.b as P)()`, prettier/prettier#18507)
   - an expression that breaks in a `test.each` table prints from column 0, as its cell is one raw text
 - A preserved object break decides the layout around it, so an object that does not fit is not a fixpoint (Prettier too):
   - in the last call of a member chain, the chain splits on the first pass and joins on the second (oxc#27185, which holds the options)
