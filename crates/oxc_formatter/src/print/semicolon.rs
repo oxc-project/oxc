@@ -15,6 +15,7 @@ use crate::{
     parentheses::{NeedsParentheses, is_parenthesized_in_source},
     utils::{
         conditional::is_jsx_chain,
+        expression::function_paren_block_start,
         format_node_without_trailing_comments::format_content_without_comments_after,
         statement_span,
         suppressed::write_suppressed_content,
@@ -154,12 +155,10 @@ pub fn right_edge_leaf_end<'a>(
         let kind = leaf.as_kind().in_arena(allocator);
         let next = match kind {
             AstNodeKind::AssignmentExpression(assignment) => assignment.right(),
-            AstNodeKind::ArrowFunctionExpression(arrow) => {
-                match arrow_right_edge_body(arrow, f).and_then(|_| arrow.body().as_expression()) {
-                    Some(body) => body,
-                    None => break,
-                }
-            }
+            AstNodeKind::ArrowFunctionExpression(arrow) => match arrow_right_edge_body(arrow, f) {
+                Some(body) => body,
+                None => break,
+            },
             AstNodeKind::ConditionalExpression(conditional)
                 if in_conditional_chain
                     || !(f.context().source_type().is_jsx() && is_jsx_chain(conditional)) =>
@@ -225,7 +224,9 @@ fn kept_source_parens_end<'a>(
         return None;
     }
     let close_end = comments.position_after_character(span.end, b')');
-    is_same_line_block_run(comments.comments_in_range(inner_end, close_end)).then_some(close_end)
+    (is_same_line_block_run(comments.comments_in_range(inner_end, close_end))
+        || function_paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some())
+    .then_some(close_end)
 }
 
 /// Whether a comment run is non-empty and holds only same-line block comments, the ones a kept pair keeps inside
@@ -237,10 +238,10 @@ pub fn is_same_line_block_run(comments: &[Comment]) -> bool {
 
 /// An arrow's expression body the [`right_edge_leaf_end`] walk goes down to.
 pub fn arrow_right_edge_body<'b, 'a>(
-    arrow: &'b ArrowFunctionExpression<'a>,
+    arrow: &'b AstNode<'b, 'a, ArrowFunctionExpression<'a>>,
     f: &JsFormatter<'_, 'a>,
-) -> Option<&'b Expression<'a>> {
-    arrow.get_expression().filter(|body| {
+) -> Option<AstNode<'b, 'a, Expression<'a>>> {
+    arrow.body().as_expression().filter(|body| {
         !arrow_body_keeps_trailing_comment_inside_parens(body)
             || (body.is_jsx() && has_same_line_block_comments_before_paren(body.span().end, f))
     })
@@ -304,7 +305,7 @@ pub fn write_comments_before_closing_paren<'a>(
 ///
 /// `None` when the source does not wrap the node (formatter-added parens never take a comment in: `a || b && c /* c */`),
 /// and for a run holding a line or own-line comment, which rides past the `)` (the trailing pass prints it).
-pub fn block_comments_inside_source_parens<'a>(
+fn block_comments_inside_source_parens<'a>(
     span: Span,
     parent: &AstNodes<'_, 'a>,
     f: &JsFormatter<'_, 'a>,
@@ -322,8 +323,9 @@ pub fn kept_parens_content_end<'a>(
     f: &JsFormatter<'_, 'a>,
 ) -> u32 {
     let span = node.span();
-    if block_comments_inside_source_parens(span, node.parent(), f).is_some()
-        && node.needs_parentheses(f)
+    if (block_comments_inside_source_parens(span, node.parent(), f).is_some()
+        && node.needs_parentheses(f))
+        || function_paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some()
     {
         f.comments().position_after_character(span.end, b')')
     } else {

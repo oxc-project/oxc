@@ -119,6 +119,7 @@ the same code prints the same, whoever (or whatever) wrote it.
 
 - Reading one is safe only where the formatter never adds one itself, so it is the author's for sure:
   a template's content, a blank line, the breaks around a comment
+  - Between the items of a list, only the blank line behind the `,` counts (DIVERGENCES.md#argument-blank-line-before-comma)
 - The break after the `{` of an object or a mapped type (`objectWrap: "preserve"`) and after a decorator are read for Prettier compatibility only.
   The formatter adds these too, so a second pass cannot tell its own from the author's: no new default of this kind, only an option
 - A break read this way is printed again at the same place, and decides no other layout.
@@ -132,6 +133,8 @@ the same code prints the same, whoever (or whatever) wrote it.
 
 Comments (and parentheses) are where a local fix has side effects; keep the rules below in view.
 The MUST rules, the best-effort position and the compat tables live in FORMATTER_POLICY.md "Comment placement"; this section is their JS/TSX translation.
+To tell a bug from a placement: a comment lost, reordered, changing on a second pass, or losing what it binds to breaks a MUST.
+Everything below about which side of a token a comment prints on is best effort, unless the item names a binding or a fixpoint.
 Prettier's attachment artifacts that relocate a comment across tokens are divergences to pin, never rules to emulate (DIVERGENCES.md#array-hole-comments, DIVERGENCES.md#type-alias-trailing-comment-move).
 
 ### Vocabulary
@@ -172,6 +175,14 @@ A comment ending its line around a token glued to what follows it:
 - Behind a prefix `++` / `--`: in parens around the operand, which wrap what is on several lines, as behind a `yield` or a `return`.
   One on the operand's own line adds none (`++/* c */ a`): a comment is no reason for parens, except behind a unary operator (`!(/* c */ a)`), kept as in Prettier
 - Inside a JSX tag's name (`a.b`, `a:b`), which reads as one word: behind it (`write_tag_name`)
+
+A block comment ending its line behind other tokens:
+
+- Behind a `,`: stays behind it, whether the list breaks or not (DIVERGENCES.md#comma-comment-side).
+  Whoever writes the `,` of a list writes it (`write_comments_behind_comma`), the element's trailing pass leaves it.
+  A suppression too, though it targets the element before it ("Suppression")
+  In numbers that fill the lines it ends the fill (`ArrayLayout::Fill`), so it still ends its line once the array breaks: the only list that keeps that break
+- Behind a binary operator, `|`, `&`, `?` or `:` of a conditional: goes before the operator, as in Prettier
 
 ### Token classes
 
@@ -367,19 +378,45 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   `riding_line_comment` excludes a do-while's own body, not one nested in it
 - A second comment behind the `;` of a do-while's body (`do b // c` + break + `; // d` + break + `while (e)`) is indented as the body on the first pass only, not a fixpoint
 - Two comments around a member's `.` or `[` at an uncommon place, not a fixpoint: `return (a || b // c` + break + `) // d` + break + `.c;`,
-  `a // c` + break + `?.b?./* d */[c](e);`, an own-line one before `[` in an optional chain, one around the `.` of `import.meta`
+  `a // c` + break + `?.b?./* d */[c](e);`, an own-line one before `[` in an optional chain, one around the `.` of `import.meta`,
+  one before and one behind the `.` of `import("x").A`, or the `,` of a sequence (`for (a // c` + break + `, /* d */` + break + `b;;) {}`), which only changes its indent
 - A comment kept right behind the `(` of an arrow chain called at once (`(/* c */ (a) => (b) => c)()`) ends that line where the chain breaks,
-  so a second pass prints it before the `(`, not a fixpoint: the chain indents itself inside the parens, behind the comment
+  so a second pass prints the parens as a block, not a fixpoint: the chain indents itself inside the parens, behind the comment
 - A block comment before the `)` of an expression kept in parens in a `for (;;)` slot or a `case` prints outside them (`for (;(x = y /* c */);)`)
 - A blank line before a comment in an argument's dropped parens (`f(a, (` + blank line + `/* c */ b))`) breaks the arguments on the first pass only, not a fixpoint
-- A line comment on the `in` / `of` line of a `for` head (`for (a in // c` + break + `(b || c).d) {}`) moves past the parens on a second pass,
-  and a line-ending block comment after a `<T>` assertion joins the type: not a fixpoint
+- A line-ending block comment after a `<T>` assertion joins the type, not a fixpoint
+- A block comment on the line of a `for` head's `in` / `of` behind a break (`for (a` + break + `/* c */ of b)`) prints behind it
 - A comment between an import's or export's `}` and its `from` prints behind the `from` (`import { a } /* c */ from "a"` -> `import { a } from /* c */ "a"`),
   neither its source side nor Prettier's place (`{ a /* c */ }`)
 - A line comment right behind the `(` of a cast (`/** @type {T} */ (// c` + break + `a.b)()`) drops the cast's parens at some places
   (a callee or a member chain's head, a logical's right operand, an arrow's body), and one before that `(` everywhere: the cast is lost
+- A suppression comment behind a `,` that ended its line targets the next element once the list fits on one line, not a fixpoint:
+  `f(a  + 1, /* prettier-ignore */` + break + `b)` -> `f(a  + 1, /* prettier-ignore */ b)`
+- A suppression comment in the source parens around an expression, at uncommon places:
+  - before a function called in parens around the whole call (`(// prettier-ignore` + break + `function () {}())`), the call prints verbatim without parens: invalid code
+  - with `semi: false`, before the head of a chain (`;(// prettier-ignore` + break + `[a,   b]).c()`), it trails the guard `;`, where it suppresses nothing on the second pass
+  - before a default value's or an assignment's `=` (`[a,b] // prettier-ignore` + break + `= c`), it moves behind the `=` and is for the value on the second pass
+- An own-line comment at the end of a default value's dropped parens (`{ a = ( // c` + break + `b, c` + break + `// d` + break + `) }`) is indented as the value on the first pass only, not a fixpoint
+- The parens limiting a pure annotation (DIVERGENCES.md#pure-annotation-parens) are dropped where more parens are between it and its target
+  (`(/* @__PURE__ */ (a())).b()`), and around what is no call, member or name (`(/* @__PURE__ */ import("x")).then()`)
+- A line comment around a JSX attribute's `=` (`<a b= // c` + break + `"d" />`) moves behind the element, and past the parens added for it on a second pass, not a fixpoint
+- A block comment on the line below a line comment that did not break the line (`import a, // c1` + break + `{ b /* c0 */, c } from "c"`, `A[ // c1`, `A & // c1`)
+  waits behind it, moves behind the statement, and loses its indent on the second pass, not a fixpoint
+- A bundler annotation before a statement's `;` (`b() /* @__PURE__ */;`) prints behind the `;`, and leads the next statement on the second pass, not a fixpoint
+- A line-ending comment between a JSX `<` and the name (`<A` with `/* c */` + break before the `A`) breaks the attributes on the second pass only, not a fixpoint
+- An own-line or line comment beside another one, not a fixpoint: after a multiline block comment in a kept conditional test (`x = (/* c1` + break + `*/ a ? b : c) // c0` + break + `? d : e`),
+  before and behind the `from` of an import, before a `.` in a namespace's name, before the `)!` of an `as` expression
+- A comment ending the line of a function's `(` behind a binary operator (`a || (/** @param {T} b */` + break + `(b) => b)`) prints before the `(`, as for any operand:
+  a JSDoc comment there does not type the function anymore
+- A comment that changes the layout or its side, stable:
+  - a line comment in the empty parameters of a last-argument function stops the hug, unlike in a first argument's (DIVERGENCES.md#first-argument-dangling-comment-hug)
+  - a leading comment gives a `return` / `throw` assignment two pairs of parens (`return (` + break + `// c` + break + `(a = b)` + break + `);`)
+  - a block comment before the `(` of a returned sequence, or between `?.` and an empty `()`, moves into the parens
+  - a block comment behind a mapped type's `:` moves back into the `[...]`
+  - a block comment in `import a = require(/* c */ "a")` breaks its parens
+  - a line comment behind the last `implements` type leaves its line when the heritage breaks
+  - a comment before a call's `!` does not break the member chain, as the same comment without the `!` does
 - A suppression comment ending the line of a JSX chain's `:` (`a ? <b /> : // prettier-ignore` + break + `<d   />`) targets the consequent
-- A suppression line comment does not reach the right side of a `for` head (`for (a of // prettier-ignore` + break + `b(1,2)) {}`)
 - A line comment in an arrow's assignment body parens (`x = () => (a = b // c` + break + `);`) prints outside the kept parens and breaks after `=>` on the first pass only, not a fixpoint (Prettier is stable there):
   the right edge walk stops at that body (`arrow_body_keeps_trailing_comment_inside_parens`), which holds for block comments only
 - The right edge walk (`right_edge_leaf_end`) does not go into a TS `as` / `satisfies` type,
@@ -389,7 +426,6 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - Two comments at one place inside a type, at uncommon places, not a fixpoint: `let a /* c */ // d` + break + `: B`,
   a block comment before the `)` of a kept union that breaks (`(A // c` + break + `| B /* d */)[]`), around the `(` of `import a = require(...)`
 - An own-line block comment before the type in a template literal type's `${` joins it on the second pass only
-- A block comment at the right edge of a unary operator's operand that has parens of its own (`-(await (a /* c */))`, `!(b = (a /* c */))`) adds a second pair on the second pass
 - An own-line comment in the dropped parens at the left edge of a conditional type (`type A = (` + break + `// c` + break + `B) extends C ? D : E`)
   breaks the conditional on the first pass only, and one there in the added parens of an array's element (`((` + break + `// c` + break + `B | D) & C)[]`) stays glued to the `(`
 

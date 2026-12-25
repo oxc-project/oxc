@@ -31,6 +31,14 @@ while (a) var x = (1) // c
 ;
 if (a) (b(  1  )) // prettier-ignore
 ;
+for (;;) continue // c
+;
+for (;;) break // c
+;
+x: for (;;) continue x // c
+;
+for (;;) debugger // c
+;
 
 ==================== Output ====================
 ------------------------------
@@ -66,6 +74,10 @@ if (a) b(); // c
 if (a) x = b; // c
 while (a) var x = 1; // c
 if (a) (b(  1  )); // prettier-ignore
+for (;;) continue; // c
+for (;;) break; // c
+x: for (;;) continue x; // c
+for (;;) debugger; // c
 
 -------------------------------
 { printWidth: 100, semi: true }
@@ -100,6 +112,10 @@ if (a) b(); // c
 if (a) x = b; // c
 while (a) var x = 1; // c
 if (a) (b(  1  )); // prettier-ignore
+for (;;) continue; // c
+for (;;) break; // c
+x: for (;;) continue x; // c
+for (;;) debugger; // c
 
 -------------------------------
 { printWidth: 80, semi: false }
@@ -134,6 +150,10 @@ if (a) b() // c
 if (a) x = b // c
 while (a) var x = 1 // c
 if (a) (b(  1  )) // prettier-ignore
+for (;;) continue // c
+for (;;) break // c
+x: for (;;) continue x // c
+for (;;) debugger // c
 
 --------------------------------
 { printWidth: 100, semi: false }
@@ -168,5 +188,9 @@ if (a) b() // c
 if (a) x = b // c
 while (a) var x = 1 // c
 if (a) (b(  1  )) // prettier-ignore
+for (;;) continue // c
+for (;;) break // c
+x: for (;;) continue x // c
+for (;;) debugger // c
 
 ===================== End =====================

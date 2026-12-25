@@ -77,7 +77,8 @@ fn string_literal_attribute_has_line_break(
         return None;
     };
 
-    if super::has_comment_line_before_value(string.span.start, f) {
+    // It stays alone on its line, the value below it
+    if f.comments().starts_with_comment_line(string.span.start) {
         return Some(true);
     }
 

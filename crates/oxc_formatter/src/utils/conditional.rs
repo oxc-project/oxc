@@ -12,7 +12,7 @@ use crate::{
         trivia::{FormatLeadingComments, FormatTrailingComments},
     },
     parentheses::{NeedsParentheses, is_parenthesized_in_source},
-    print::host_pipe,
+    print::{host_pipe, semicolon::write_comments_inside_source_parens},
     utils::{
         expression::left_edge_comments_start,
         format_node_without_trailing_comments::{
@@ -643,6 +643,12 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatConditionalLike<'a, '_> {
             });
 
             format_tail_with_indent.fmt(f);
+
+            if let ConditionalLike::ConditionalExpression(conditional) = self.conditional
+                && conditional.needs_parentheses(f)
+            {
+                write_comments_inside_source_parens(self.span(), self.parent(), f);
+            }
 
             // Add a soft line break in front of the closing `)` in case it is the object of a member expression
             // ```text

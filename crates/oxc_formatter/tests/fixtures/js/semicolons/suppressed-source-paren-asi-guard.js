@@ -5,3 +5,9 @@ let x = 1;
 
 // prettier-ignore
 (sourceParen).sort();
+
+// Behind the source `(` it suppresses the expression, the parens are dropped
+(
+  // prettier-ignore
+  [1,   2]
+);

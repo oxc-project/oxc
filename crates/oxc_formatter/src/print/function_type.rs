@@ -78,9 +78,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMethodSignature<'a>> {
             }
         }
         format_property_key(&self.key(), f);
-        if self.optional() {
-            write!(f, "?");
-        }
 
         let format_inner = format_with(|f| {
             let type_parameters = self.type_parameters();
@@ -90,11 +87,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMethodSignature<'a>> {
             format_type_parameters.inspect(f);
             format_parameters.inspect(f);
 
-            let return_type = self.return_type();
-            let format_return_type = return_type
-                .as_ref()
-                .map(|return_type| format_with(move |f| write!(f, return_type)))
-                .memoized();
+            let format_return_type = self.return_type().memoized();
 
             let should_group_parameters = should_group_function_parameters(
                 self.type_parameters.as_deref(),

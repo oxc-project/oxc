@@ -98,10 +98,10 @@ const _: () = assert!(
 #[derive(Debug, Copy, Clone, Default, Eq, PartialEq)]
 pub struct LineSuffixMode {
     /// Behind a waiting one, it goes on a line of its own.
-    pub apart: bool,
+    pub(crate) apart: bool,
     /// With none waiting, it is no suffix: its content prints in place, and takes width.
     /// `will_break` looks into it, the propagation of a hard line break to the groups around does not.
-    pub in_place: bool,
+    pub(crate) in_place: bool,
 }
 
 impl Tag {

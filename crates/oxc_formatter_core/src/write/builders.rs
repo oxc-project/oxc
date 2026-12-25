@@ -401,14 +401,14 @@ pub struct LineSuffix<'a, 'ast, C> {
 }
 
 impl<C> LineSuffix<'_, '_, C> {
-    /// Goes on a line of its own behind a waiting line suffix ([LineSuffixMode::apart]).
+    /// Goes on a line of its own behind a waiting line suffix (`LineSuffixMode::apart`).
     #[must_use]
     pub fn apart(mut self) -> Self {
         self.mode.apart = true;
         self
     }
 
-    /// Prints in place with no line suffix waiting ([LineSuffixMode::in_place]).
+    /// Prints in place with no line suffix waiting (`LineSuffixMode::in_place`).
     #[must_use]
     pub fn in_place(mut self) -> Self {
         self.mode.in_place = true;

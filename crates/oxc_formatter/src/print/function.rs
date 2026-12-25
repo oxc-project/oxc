@@ -6,17 +6,16 @@ use super::{
     FormatWrite, arrow_function_expression::FunctionCacheMode, block_statement::is_empty_block,
 };
 use crate::{
-    ast_nodes::AstNode,
+    ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::prelude::*,
     print::semicolon::OptionalSemicolon,
     utils::{
+        expression::write_function_in_kept_parens,
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, format_content_hiding_comments_after,
         },
-        statement_body::{
-            FormatBeforeOpener, write_gap_before_annotation, write_head_body_separator,
-        },
+        statement_body::{FormatBeforeOpener, write_head_body_separator},
         typecast::BindingComment,
     },
     write,
@@ -29,7 +28,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Function<'a>> {
     }
 
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        FormatFunction::new(self).fmt(f);
+        let content = FormatFunction::new(self);
+        write_function_in_kept_parens(&AstNodes::Function(self), &content, f);
     }
 }
 
@@ -90,7 +90,6 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
             .return_type()
             .map(|return_type| {
                 let content = format_with(move |f| {
-                    write_gap_before_annotation(return_type.span.start, f);
                     // The ones behind it are for the body
                     format_content_hiding_comments_after(&return_type, return_type.span.end, f);
                 });

@@ -22,8 +22,8 @@ use crate::{
     },
     print::{
         semicolon::{
-            right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
-            write_suppressed_statement,
+            right_edge_leaf_end, suppressed_statement_content_end,
+            trailing_comments_to_move_behind_semicolon, write_suppressed_statement,
         },
         union_prints_itself,
     },
@@ -137,23 +137,11 @@ pub fn write_node_with_terminator<'a, T>(
 ///
 /// Returns whether it did.
 pub fn write_break_before_own_line_comment(start: u32, f: &mut JsFormatter<'_, '_>) -> bool {
-    let is_own_line = f
-        .comments()
-        .comments_before_iter(start)
-        .next()
-        .is_some_and(|comment| comment.preceded_by_newline() && comment.followed_by_newline());
+    let is_own_line = f.comments().starts_with_comment_line(start);
     if is_own_line {
         write!(f, hard_line_break());
     }
     is_own_line
-}
-
-/// [`write_break_before_own_line_comment`], or a space before any other comment:
-/// the gap before the type annotation of a parameter or a function.
-pub fn write_gap_before_annotation(start: u32, f: &mut JsFormatter<'_, '_>) {
-    if !write_break_before_own_line_comment(start, f) && f.comments().has_comment_before(start) {
-        write!(f, space());
-    }
 }
 
 /// Writes a space and `right` behind an operator or a keyword already written (`is`, an import's `=`),
@@ -365,6 +353,11 @@ impl<'a> FormatStatementBody<'a, '_> {
             AstNodeKind::VariableDeclaration(declaration) => {
                 let declarator = declaration.declarations().last()?;
                 declarator.init().map_or(declarator.span.end, |init| right_edge_leaf_end(&init, f))
+            }
+            AstNodeKind::BreakStatement(_)
+            | AstNodeKind::ContinueStatement(_)
+            | AstNodeKind::DebuggerStatement(_) => {
+                suppressed_statement_content_end(self.body.as_ref(), f)?
             }
             _ => return None,
         };

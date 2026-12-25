@@ -8,10 +8,17 @@ use crate::{
     formatter::{JsFormatContext, JsFormatter, prelude::*, trivia::FormatTrailingComments},
     options::FormatTrailingCommas,
     parentheses::NeedsParentheses,
-    print::{embed_hug, function::FormatContentWithCacheMode, semicolon::arrow_right_edge_body},
+    print::{
+        embed_hug,
+        function::FormatContentWithCacheMode,
+        semicolon::{arrow_right_edge_body, write_comments_inside_source_parens},
+    },
     utils::{
         assignment_like::AssignmentLikeLayout,
-        expression::{ExpressionLeftSide, left_edge_comments_start, left_edge_leaf_start},
+        expression::{
+            ExpressionLeftSide, function_paren_block_start, left_edge_comments_start,
+            left_edge_leaf_start, write_function_in_kept_parens,
+        },
         format_node_without_trailing_comments::{
             FormatNodeWithoutTrailingComments, write_right_edge,
         },
@@ -37,7 +44,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrowFunctionExpression<'a>> {
             assignment_layout: f.context_mut().take_arrow_assignment_layout(self.span()),
             ..FormatJsArrowFunctionExpressionOptions::default()
         };
-        FormatJsArrowFunctionExpression::new_with_options(self, options).fmt(f);
+        let content = FormatJsArrowFunctionExpression::new_with_options(self, options);
+        write_function_in_kept_parens(&AstNodes::ArrowFunctionExpression(self), &content, f);
     }
 }
 
@@ -424,7 +432,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         //        () => () =>
         //          a
         //      )();
-        let is_callee = self.head.is_call_like_callee();
+        // The block of its own parens indents it already (`write_function_in_kept_parens`)
+        let is_callee = self.head.is_call_like_callee()
+            && function_paren_block_start(&AstNodes::ArrowFunctionExpression(self.head), f)
+                .is_none();
 
         // With arrays, objects, sequence expressions, and block function bodies,
         // the opening brace gives a convenient boundary to insert a line break,
@@ -671,6 +682,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
             }
 
             if is_callee {
+                write_comments_inside_source_parens(self.head.span(), self.head.parent(), f);
                 write!(f, [if_group_breaks(&soft_line_break()).with_group_id(Some(group_id))]);
             }
         });
@@ -688,7 +700,7 @@ fn write_body<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     let content = FormatContentWithCacheMode::new(body.span(), body, cache_mode);
-    if let Some(expression) = arrow_right_edge_body(arrow, f).and_then(|_| body.as_expression()) {
+    if let Some(expression) = arrow_right_edge_body(arrow, f) {
         let parens = |f: &JsFormatter<'_, 'a>| arrow.needs_parentheses(f);
         write_right_edge(&expression, arrow.span, parens, &content, &content, f);
     } else {

@@ -132,8 +132,8 @@ function* h() {
 }
 function f({ a } = // c
   b) {}
-for (const a of b.c // c
-) {
+for (const a of // c
+  b.c) {
 }
 x = {
   [a /* c */] /* d */() {},
@@ -211,8 +211,8 @@ function* h() {
 }
 function f({ a } = // c
   b) {}
-for (const a of b.c // c
-) {
+for (const a of // c
+  b.c) {
 }
 x = {
   [a /* c */] /* d */() {},

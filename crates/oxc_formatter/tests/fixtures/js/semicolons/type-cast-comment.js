@@ -9,3 +9,6 @@
 ;/** @type {T} */
 
 (a).b
+;/** @type {string} */ (a.b) += c
+;/** @type {string} */ (a) = c
+;/** @type {string} */ (a)++

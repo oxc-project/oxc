@@ -32,9 +32,12 @@ call(
 call(editor /* comment */, () => {
   //
 });
-call(editor /* comment */, () => {
-  //
-});
+call(
+  editor, /* comment */
+  () => {
+    //
+  },
+);
 call(/* */ editor /* comment */, () => {
   //
 });
@@ -58,9 +61,12 @@ call(
 call(editor /* comment */, () => {
   //
 });
-call(editor /* comment */, () => {
-  //
-});
+call(
+  editor, /* comment */
+  () => {
+    //
+  },
+);
 call(/* */ editor /* comment */, () => {
   //
 });

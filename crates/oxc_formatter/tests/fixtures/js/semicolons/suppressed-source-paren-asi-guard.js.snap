@@ -10,6 +10,12 @@ let x = 1;
 // prettier-ignore
 (sourceParen).sort();
 
+// Behind the source `(` it suppresses the expression, the parens are dropped
+(
+  // prettier-ignore
+  [1,   2]
+);
+
 ==================== Output ====================
 ------------------------------
 { printWidth: 80, semi: true }
@@ -22,6 +28,10 @@ let x = 1;
 // prettier-ignore
 (sourceParen).sort();
 
+// Behind the source `(` it suppresses the expression, the parens are dropped
+// prettier-ignore
+[1,   2];
+
 -------------------------------
 { printWidth: 100, semi: true }
 -------------------------------
@@ -32,6 +42,10 @@ let x = 1;
 
 // prettier-ignore
 (sourceParen).sort();
+
+// Behind the source `(` it suppresses the expression, the parens are dropped
+// prettier-ignore
+[1,   2];
 
 -------------------------------
 { printWidth: 80, semi: false }
@@ -44,6 +58,10 @@ let x = 1
 // prettier-ignore
 ;(sourceParen).sort()
 
+// Behind the source `(` it suppresses the expression, the parens are dropped
+// prettier-ignore
+;[1,   2]
+
 --------------------------------
 { printWidth: 100, semi: false }
 --------------------------------
@@ -54,5 +72,9 @@ let x = 1
 
 // prettier-ignore
 ;(sourceParen).sort()
+
+// Behind the source `(` it suppresses the expression, the parens are dropped
+// prettier-ignore
+;[1,   2]
 
 ===================== End =====================

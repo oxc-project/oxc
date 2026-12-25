@@ -27,3 +27,11 @@ while (a) var x = (1) // c
 ;
 if (a) (b(  1  )) // prettier-ignore
 ;
+for (;;) continue // c
+;
+for (;;) break // c
+;
+x: for (;;) continue x // c
+;
+for (;;) debugger // c
+;

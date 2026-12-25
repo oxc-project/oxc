@@ -31,6 +31,16 @@ f<A, B> // c
 (a) // d
 .b();
 new A<T>;
+// On either side of the `?`
+class Optional {
+  a? /* c */ (b);
+  a /* c */ ?(b);
+}
+interface Optional {
+  a? /* c */ (b): void;
+  a /* c */ ? /* d */ <T>(b): void;
+  f /* prettier-ignore */ ?(a:  number): void;
+}
 
 ==================== Output ====================
 ------------------
@@ -54,7 +64,7 @@ declare function g // c
 const { a }
 // c
 : A = b;
-const { a: c }// c
+const { a: c } // c
 : A = b;
 function f<T> // c
 (a) {
@@ -78,6 +88,16 @@ f<A, B> // c
 (a) // d
   .b();
 new A<T>();
+// On either side of the `?`
+class Optional {
+  a? /* c */(b);
+  a /* c */?(b);
+}
+interface Optional {
+  a? /* c */(b): void;
+  a /* c */? /* d */<T>(b): void;
+  f /* prettier-ignore */?(a:  number): void;
+}
 
 -------------------
 { printWidth: 100 }
@@ -100,7 +120,7 @@ declare function g // c
 const { a }
 // c
 : A = b;
-const { a: c }// c
+const { a: c } // c
 : A = b;
 function f<T> // c
 (a) {
@@ -124,5 +144,15 @@ f<A, B> // c
 (a) // d
   .b();
 new A<T>();
+// On either side of the `?`
+class Optional {
+  a? /* c */(b);
+  a /* c */?(b);
+}
+interface Optional {
+  a? /* c */(b): void;
+  a /* c */? /* d */<T>(b): void;
+  f /* prettier-ignore */?(a:  number): void;
+}
 
 ===================== End =====================

@@ -68,8 +68,7 @@ asiParenOwnLine = (someValue
 )
 
 afterAsiParen();
-// ... uniformly for any dropped-paren body, object parens included
-// (the object's parens are re-printed on the statement's own terms)
+// ... uniformly for any dropped-paren body, not for an object's kept parens
 arrowObjectBody = () => ({ a } /* stays: the object's parens are kept */)
 arrowPlainBody = (a) => (b /* moves */)
 // ... including conditional bodies, whose parens are formatter-owned and

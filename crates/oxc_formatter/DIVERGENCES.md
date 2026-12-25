@@ -205,7 +205,8 @@ type T = (
 // ours (the verbatim range starts at the union's `|`)
 type T = (| Aaaa<X,Y>
   | Bbbb<X,Y> // prettier-ignore
-) & C;
+) &
+  C;
 
 // prettier
 type T = (
@@ -588,9 +589,10 @@ x =
 - Parens the formatter adds (no source pair) never take a comment in (`foo(x || a && b /* c */)` -> `foo(x || (a && b) /* c */)`)
 - The walk to the content end goes down the right edge (assignment right-hand sides, arrow expression bodies, conditional alternates, binary and logical right operands),
   stopping at a kept source pair holding only same-line block comments
-- An own-line comment in a nested conditional's dropped alternate parens is deferred to what follows, as without the parens (`a ? (b ? c : (d` + break + `// c` + break + `)) : e` -> `: // c` + break + `e`)
+- An own-line comment in a nested conditional's dropped alternate parens is deferred to what follows, as without the parens (`a ? (b ? c : (d` + break + `// c` + break + `)) : e` -> `// c` + break + `: e`)
 - A class member's same-line comment moves even when an own-line comment sits between it and the `;` (the pinned Prettier cancels the move on its first pass, then moves on its second, the `dmixed` pin); the own-line one defers to the next element, like statements
-- A comment inside a sequence's parenthesized first element leads the sequence, outside the formatter-added parens
+- A comment inside a sequence's parenthesized first element leads the sequence: a same-line block comment stays inside the sequence's parens (DIVERGENCES.md#kept-paren-comment-position),
+  a line or own-line one prints outside them
 
 ## kept-paren-comment-position
 
@@ -696,7 +698,7 @@ The cast still binds to `(d)` in both outputs.
 ## left-edge-paren-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/comments/left-edge-paren-comment.js`, `tests/fixtures/js/semicolons/left-edge-paren-comment-asi-guard.js`
+- Pin: `tests/fixtures/js/comments/left-edge-paren-comment.js`, `tests/fixtures/js/semicolons/left-edge-paren-comment-asi-guard.js`, `tests/fixtures/js/comments/function-paren-comment.js`
 - Conformance:
   - `externals/prettier/js/ignore/issue-11077.js`
   - `externals/prettier/js/ignore/issue-14404.js`
@@ -731,6 +733,21 @@ a second pass finds it there, as the source paren it was in is gone.
 A same-line block comment inside source parens the output keeps stays inside them (#kept-paren-comment-position), so `x` keeps it.
 An arrow body's sequence is the exception: its comments print before the parens the arrow prints (`() =>` + break + `/* c */ (a, b)`), as in Prettier.
 A line or an own-line one prints before the parens, or their `(` would end in a comment.
+
+The kept parens of a function are the other exception: every comment in them stays inside, in a block.
+A JSDoc comment types the function from there only: before the `(`, tsc loses its `@param`.
+Prettier does so for a function called in place, and moves the comment out for any other (`.call()`, an operand):
+
+```js
+// input (= ours)
+x = (
+  /** @param {number} a */
+  (a) => a
+).call(null, 1);
+
+// prettier
+x = /** @param {number} a */ ((a) => a).call(null, 1);
+```
 
 One that binds to what follows it (a pure annotation, a type cast, a suppression) stays inside the added parens:
 outside, it applies to the whole of them (`a()` is no longer pure, the suppression is lost on the next pass).
@@ -1036,7 +1053,9 @@ The shapes, each pinned by its fixture:
 - Comments around a module's `with` (`assert`) keep their side of the keyword, and one in its empty `{}` stays inside;
   Prettier moves them before the keyword (`"m" /* c */ with {}`), a line comment past the statement's `;`
   - `tests/fixtures/js/import-attributes/keyword-comments.js`, `tests/fixtures/ts/comments/declaration-head-body.ts`
-- A line comment inside a for-in/for-of head stays before the `)` (the head flushes it); Prettier moves it past the body's `{` and is not a fixpoint there (prettier/prettier#12880)
+- Comments around the `in` / `of` of a for-in/for-of head keep their side and their line
+  - `tests/fixtures/js/comments/for-in-of-operator.js`
+- A line comment behind the right side of a for-in/for-of head stays before the `)` (the head flushes it); Prettier moves it past the body's `{` and is not a fixpoint there (prettier/prettier#12880)
   - `tests/fixtures/js/comments/head-paren-line-comment.js`
 - A blank line between an own-line comment and a following `else` is preserved like any other leading position; Prettier collapses it
   - `tests/fixtures/ts/comments/if.ts`
@@ -1438,6 +1457,68 @@ A pure annotation applies to the outermost call starting behind it.
 The parens limit it to `createStore()`, without them a bundler may drop the subscription too.
 They stay only where a call or a tag follows them: `(/* @__PURE__ */ a()).b` prints as `/* @__PURE__ */ a().b`.
 
+## comma-comment-side
+
+- Why: uniform-rule (comment position kept)
+- Pin: `tests/fixtures/ts/comments/behind-comma.ts`
+- Conformance:
+  - `externals/prettier/js/array-exprssion/numbers-with-tricky-comments.js`
+  - `externals/prettier/js/destructuring-ignore/ignore.js`
+  - `externals/prettier/js/object-property-ignore/ignore.js`
+
+```js
+// input
+x = {
+  a: 1, /* about a */
+  b: 2, /* about b */
+};
+f(a, /* @__PURE__ */
+b());
+
+// ours
+x = {
+  a: 1, /* about a */
+  b: 2, /* about b */
+};
+f(a, /* @__PURE__ */ b());
+
+// prettier
+x = {
+  a: 1 /* about a */,
+  b: 2 /* about b */,
+};
+f(a /* @__PURE__ */, b());
+```
+
+A comment ending its line behind a `,` stays behind it, whatever it says and whether the list breaks or not.
+Prettier moves a block comment before the `,`: an annotation leaves its target.
+The comment does not break the list, as any other inline block comment.
+In an array of numbers that breaks and fills the lines, the comment ends its line there too:
+joined, it reads as the next number's on a second pass, which fills differently.
+
+## annotation-comment-space
+
+- Why: uniform-rule (same construct, same output: a parameter's and a variable's type annotation)
+- Pin: `tests/fixtures/ts/comments/before-annotation.ts`
+- Conformance:
+  - `externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts`
+
+```ts
+// input
+let a /* c */: B;
+type T = { a /* c */: B };
+
+// ours
+let a /* c */ : B;
+type T = { a /* c */ : B };
+
+// prettier
+let a /* c */ : B;
+type T = { a /* c */: B };
+```
+
+A block comment before a type annotation's `:` has a space on both sides, whatever the annotation is for.
+
 ## argument-blank-line-before-comma
 
 - Why: uniform-rule (same construct, same output: array elements, import specifiers, type arguments)
@@ -1535,10 +1616,11 @@ while a last-argument arrow prints the same under both.
 ## callee-arguments-gap-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/js/comments/line-comment-before-opener.js`, `tests/fixtures/js/comments/comment-in-every-gap.js`, `tests/fixtures/ts/comments/method-name-comment.ts`, `tests/fixtures/js/comments/parameters-own-line-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`, `tests/fixtures/ts/comments/class-heritage-type-arguments.ts`
+- Pin: `tests/fixtures/js/calls/callee-opener-comment.js`, `tests/fixtures/js/comments/line-comment-before-opener.js`, `tests/fixtures/js/comments/comment-in-every-gap.js`, `tests/fixtures/ts/comments/method-name-comment.ts`, `tests/fixtures/js/comments/parameters-own-line-comment.js`, `tests/fixtures/ts/calls/callee-opener-comment.ts`, `tests/fixtures/ts/comments/class-heritage-type-arguments.ts`, `tests/fixtures/ts/comments/before-annotation.ts`
 - Conformance:
   - `externals/prettier/js/last-argument-expansion/edge_case.js`
   - `externals/prettier/typescript/call/callee-comments.ts`
+  - `externals/prettier/typescript/class-comment/generic.ts`
 
 A call's `(` and `<` are delimiters (see AGENTS.md "Head-body and operator gaps (class 3)"), so a comment between the callee and the opener stays on the callee side (except the callee cases AGENTS.md "Head-body and operator gaps (class 3)" lists).
 
@@ -1578,6 +1660,7 @@ Before `<`, Prettier glues an own-line comment back onto the callee's line (`foo
 Before an optional call's `?.`, Prettier moves an own-line comment into the arguments as well; we keep it own-line.
 A suppression before the `<` keeps the type arguments as written.
 The type arguments of a superclass, an `implements` class and an `extends` interface follow the same rule (`class A extends B /* c */<C> {}`); Prettier moves a line-ending comment there behind them (`B<C> /* c */`).
+So does the type parameter list of a class or an interface, as a function's (`class A // c` + break + `<T> {}`); Prettier moves the comment behind it (`class A<T> // c`).
 
 ## instantiation-expression-parens
 

@@ -44,7 +44,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
         let declarations = self.declarations();
         let format_declarations = format_with(|f| {
             if semicolon {
-                let last_declarator = declarations.iter().last();
+                let last_declarator = declarations.last();
                 let declarations_end = last_declarator.map_or(self.span().end, |d| d.span().end);
                 let content_end = last_declarator
                     .as_ref()

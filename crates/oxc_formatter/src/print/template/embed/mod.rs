@@ -6,7 +6,6 @@ mod markdown;
 use oxc_allocator::{Allocator, ArenaStringBuilder, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_formatter_core::{FormatElement, NextText, map_text_in_ir};
-use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::{AstNode, AstNodes},
@@ -117,8 +116,7 @@ fn get_tag_name<'a>(expr: &'a Expression<'a>) -> Option<&'a str> {
 ///
 /// - `None`: not a target, or embedded languages are not formatted (`embeddedLanguageFormatting: off`),
 ///   the caller keeps the rule for verbatim templates
-/// - `Some(false)`: a line break between the tag and the quasi,
-///   or HTML without both leading and trailing whitespace (whitespace-sensitive)
+/// - `Some(false)`: HTML without both leading and trailing whitespace (whitespace-sensitive)
 /// - `Some(true)`: otherwise
 pub fn embed_hug(
     expr: &Expression<'_>,
@@ -131,14 +129,7 @@ pub fn embed_hug(
 
     let (language, template) = match expr {
         Expression::TaggedTemplateExpression(tagged) => {
-            let language = tagged_template_language(tagged)?;
-            // A line comment between the tag and the quasi already breaks the line: ``html // c\n`...` ``
-            if f.source_text()
-                .contains_newline_between(tagged.tag.span().end, tagged.quasi.span.start)
-            {
-                return Some(false);
-            }
-            (language, &tagged.quasi)
+            (tagged_template_language(tagged)?, &tagged.quasi)
         }
         Expression::TemplateLiteral(template) => {
             let language = if call.is_some_and(|call| is_graphql_callee(&call.callee)) {

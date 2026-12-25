@@ -225,6 +225,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
             WrapState::WrapOnBreak => {
                 let should_expand = should_expand(self.parent(), f);
                 let needs_parentheses = self.needs_parentheses(f);
+
                 let format_inner = format_with(|f| {
                     if !needs_parentheses {
                         write!(f, [if_group_breaks(&token("("))]);
