@@ -30,7 +30,7 @@
 //! A downstream pass must exist to print a deferred comment:
 //! the next sibling's leading pass or the container's dangling pass.
 //!
-//! The rule for a trailing run and its terminator lives in AGENTS.md, "Moving behind a terminator (class 1)".
+//! The rule for a trailing run and its terminator: `trailing_comments_to_move_behind_semicolon` in `print/semicolon.rs`.
 //!
 //! ## Comment Formatting Implementation
 //!
@@ -73,7 +73,7 @@
 //! ```
 //!
 //! **Implementation**:
-//! 1. Calls `comments_between()` to find internal comments not owned by children
+//! 1. Calls `comments_before(container.span.end)` to find internal comments not owned by children
 //! 2. Applies indentation based on container type (block, soft, none)
 //!    — see [`DanglingIndentMode`] for which variant an empty container takes
 //! 3. Preserves comment relationships and spacing
@@ -85,7 +85,7 @@ use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
 use crate::{JsLabels, format_args, write};
 
-use super::prelude::*;
+use super::{comments::is_layout_break_dropped, prelude::*};
 
 /// Returns true if both comments are alignable and immediately adjacent, with no characters between them.
 ///
@@ -127,36 +127,18 @@ pub enum FormatLeadingComments<'a> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // NOTE: drops the break before an own-line comment, which FORMATTER_POLICY's line-break rule keeps (a low-priority bug, as Prettier):
-        // the line break BEFORE the first comment is not reproduced for a line comment,
-        // so an own-line one claimed mid-line inlines onto that line
-        // ```js
-        // const
-        //   // c
-        //   a = 1
-        //
-        // // ->
-        //
-        // const // c
-        //   a = 1
-        // ```
-        // A `-next-line` directive keeps its target, the line after the comment is unchanged.
-        // (A declaration's keyword keeps both breaks itself, DIVERGENCES.md#declaration-keyword-comment-breaks.)
-        // Not applicable here uniformly: a break before the comment changes semantics
-        // at a no-line-terminator-here position (`return (` + break + `/** @type {X} */ (x))` -> `return` + break, ASI).
         fn format_leading_comments_impl<'a>(
-            comments: impl IntoIterator<Item = &'a Comment>,
+            comments: &'a [Comment],
             // The claiming node's start (see `lines_after_skipping_terminators`)
             terminator_limit: Option<u32>,
             f: &mut JsFormatter<'_, 'a>,
         ) {
-            let mut leading_comments_iter = comments.into_iter().peekable();
-            while let Some(comment) = leading_comments_iter.next() {
+            let mut is_at_line_start = false;
+            for (index, comment) in comments.iter().enumerate() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
-                let is_block = comment.is_block();
-                // One alone on its line stays so (the printer drops the break on an empty line).
-                // A line comment ends the line of what is before it instead, as in Prettier, unless its printer breaks there.
-                if is_block && comment.preceded_by_newline() && comment.followed_by_newline() {
+                // A line of them stays so (the printer drops the break on an empty line).
+                // Where the language allows no break (`return`), whoever writes the keyword adds parens
+                if !is_at_line_start && f.comments().is_comment_line(&comments[index..]) {
                     write!(f, hard_line_break());
                 }
                 write!(f, format_comment_text(comment));
@@ -164,21 +146,24 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                 let lines_after = f
                     .source_text()
                     .lines_after_skipping_terminators(comment.span.end, terminator_limit);
-                match lines_after {
+                let is_block = comment.is_block();
+                let is_dropped =
+                    lines_after > 0 && is_layout_break_dropped(comment, f.source_text());
+                is_at_line_start = true;
+                match if is_dropped { 0 } else { lines_after } {
                     0 if is_block => {
-                        let should_nestle =
-                            leading_comments_iter.peek().is_some_and(|next_comment| {
-                                should_nestle_adjacent_comments(
-                                    comment,
-                                    next_comment,
-                                    f.source_text(),
-                                )
-                            });
+                        is_at_line_start = false;
+                        let should_nestle = comments.get(index + 1).is_some_and(|next_comment| {
+                            should_nestle_adjacent_comments(comment, next_comment, f.source_text())
+                        });
 
                         write!(f, [maybe_space(!should_nestle)]);
                     }
                     1 if is_block => {
-                        if f.lines_before(comment.span) == 0 {
+                        if f.lines_before(comment.span) == 0
+                            && !f.comments().is_behind_own_line_comment(comment)
+                        {
+                            is_at_line_start = false;
                             write!(f, [soft_line_break_or_space()]);
                         } else {
                             write!(f, [hard_line_break()]);
@@ -229,12 +214,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatHoistedLeadingComments {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let hoist = {
             let comments = f.comments();
-            comments.has_leading_own_line_comment(self.0.start)
+            comments.has_line_or_own_line_comment(self.0.start)
                 && !comments
                     .comments_before_iter(self.0.start)
-                    // Type-cast comments are never hoisted, even when it ends its source line
+                    // Type-cast comments are never hoisted
                     // ```js
-                    // b || /** @type {string} */
+                    // b ||
+                    // /** @type {string} */
                     // (c)
                     // ```
                     .any(|comment| comments.is_type_cast_comment(comment))

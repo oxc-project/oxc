@@ -76,13 +76,16 @@ a = {
   ]: 1,
   [
     (
-    /* @__PURE__ */
-    f(),
-    g())
+      /* @__PURE__ */
+      f(), g()
+    )
   ]: 1,
   [
-    /* key */
-    (a + b) * c
+    (
+      /* key */
+      a + b
+    ) *
+    c
   ]: 1,
   [
     /* key 1 */
@@ -92,7 +95,7 @@ a = {
   [
     /* key */
     b /* behind the key */
-  ]: /* behind the bracket */ 1,
+  ] /* behind the bracket */: 1,
 };
 
 class A {
@@ -147,13 +150,16 @@ a = {
   ]: 1,
   [
     (
-    /* @__PURE__ */
-    f(),
-    g())
+      /* @__PURE__ */
+      f(), g()
+    )
   ]: 1,
   [
-    /* key */
-    (a + b) * c
+    (
+      /* key */
+      a + b
+    ) *
+    c
   ]: 1,
   [
     /* key 1 */
@@ -163,7 +169,7 @@ a = {
   [
     /* key */
     b /* behind the key */
-  ]: /* behind the bracket */ 1,
+  ] /* behind the bracket */: 1,
 };
 
 class A {

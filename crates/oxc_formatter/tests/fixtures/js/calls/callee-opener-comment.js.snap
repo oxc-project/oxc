@@ -36,65 +36,59 @@ a.b // c
 ------------------
 // DIVERGENCES.md#callee-arguments-gap-comment
 foo // c
-(a);
+  (a);
 foo /* c */(a);
 foo /* c */(a);
 foo
-// c
-(a);
+  // c
+  (a);
 foo
-/* c */
-(a);
+  /* c */
+  (a);
 foo
-/* c */ (a);
+  /* c */ (a);
 foo // c
-();
+  ();
 foo // c
-?.(a);
+  ?.(a);
 foo
-/* c */
-?.(a);
+  /* c */
+  ?.(a);
 foo /* c */?.(a);
-a
-  .b // c
+a.b // c
   (x);
 a.b /* c */(x);
-a
-  .b // c
-  (x)
-  .c(y);
+a.b // c
+  (x).c(y);
 
 -------------------
 { printWidth: 100 }
 -------------------
 // DIVERGENCES.md#callee-arguments-gap-comment
 foo // c
-(a);
+  (a);
 foo /* c */(a);
 foo /* c */(a);
 foo
-// c
-(a);
+  // c
+  (a);
 foo
-/* c */
-(a);
+  /* c */
+  (a);
 foo
-/* c */ (a);
+  /* c */ (a);
 foo // c
-();
+  ();
 foo // c
-?.(a);
+  ?.(a);
 foo
-/* c */
-?.(a);
+  /* c */
+  ?.(a);
 foo /* c */?.(a);
-a
-  .b // c
+a.b // c
   (x);
 a.b /* c */(x);
-a
-  .b // c
-  (x)
-  .c(y);
+a.b // c
+  (x).c(y);
 
 ===================== End =====================

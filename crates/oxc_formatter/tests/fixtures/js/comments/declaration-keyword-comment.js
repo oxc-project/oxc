@@ -1,4 +1,4 @@
-// DIVERGENCES.md#declaration-keyword-comment-breaks
+// DIVERGENCES.md#operator-own-line-comment
 // An own-line comment between the keyword and the first declarator keeps its line
 var
 /*istanbul ignore start*/
@@ -9,7 +9,7 @@ const
 /*c*/
 x = 1;
 
-// Unchanged
+// Behind the keyword on its line: a block one drops its break
 var /*c*/
   y = require("./y");
 var /*c*/ z = 1;
@@ -23,3 +23,9 @@ for (var /*c*/
 for (;;) var
 /*c*/
 v = 1;
+const
+// c
+u = 1;
+for (let
+// c
+t = 0;;) {}

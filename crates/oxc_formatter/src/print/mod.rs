@@ -81,9 +81,9 @@ use crate::{
         assignment_like::{AssignmentLike, write_operator_line_run},
         conditional::ConditionalLike,
         expression::{
-            ExpressionLeftSide, expression_comments_start, left_edge_comments_start,
-            left_edge_leaf_start, outer_comments_end, own_kept_paren_comment_start,
-            write_delimited,
+            ExpressionLeftSide, LeftSide, format_block_up_to, leaf_start_through_parens,
+            left_edge_leaf_start, may_have_left_edge_comment, outer_comments_end,
+            write_computed_key,
         },
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
@@ -96,14 +96,14 @@ use crate::{
         },
         statement_body::{
             FormatBeforeOpener, FormatStatementBody, has_line_ending_comment_before_type,
-            write_behind_operator, write_break_before_own_line_comment,
-            write_comments_between_blocks, write_fluid_right, write_head_body_separator,
-            write_node_with_terminator, write_node_with_trailing_comments_before,
-            write_trailing_comments_before,
+            write_behind_operator, write_comments_between_blocks, write_fluid_right,
+            write_head_body_separator, write_node_with_terminator,
+            write_node_with_trailing_comments_before, write_trailing_comments_before,
+            write_type_behind_operator,
         },
         string::{FormatLiteralStringToken, StringLiteralParentKind},
         tailwindcss::{tailwind_context_for_class_list, write_tailwind_string_literal},
-        typecast::{BindingComment, is_cast_target, is_inline_block},
+        typecast::{BindingComment, breaks_line, is_cast_target, is_inline_block},
     },
     write,
 };
@@ -207,11 +207,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Elision> {
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ObjectExpression<'a>> {
-    fn binding_comment(&self) -> BindingComment {
-        // No call starts inside its own parens
-        BindingComment::InsideUnlessPure
-    }
-
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if f.options().quote_properties.is_consistent() {
             let quote_needed = self
@@ -343,10 +338,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UpdateExpression<'a>> {
         if self.prefix() {
             write!(f, self.operator().as_str());
             let argument = self.argument();
-            let span = argument.span();
             // Behind a comment ending its line the operand is in parens where it breaks, as a `yield*`'s
             let start = if is_cast_target_expression(&argument) {
-                own_kept_paren_comment_start(span, argument.parent(), f).unwrap_or(span.start)
+                argument.span().start
             } else {
                 left_edge_leaf_start(&argument.as_kind().as_ast_nodes(), f)
             };
@@ -388,13 +382,18 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, UpdateExpression<'a>> {
 /// the argument must skip its own `needs_parentheses` and any paren-driven indent layout.
 /// Evaluated at several stages of the same node's formatting, hence the printed-state-independent comment queries.
 pub fn unary_argument_takes_comment_parens(
-    unary: &AstNode<'_, '_, UnaryExpression<'_>>,
+    unary: &UnaryExpression<'_>,
     f: &JsFormatter<'_, '_>,
 ) -> bool {
     let unary_span = unary.span();
     let comments = f.comments();
-    comments
-        .has_any_comment_in_range(unary_span.start, expression_comments_start(&unary.argument, f))
+    let argument = LeftSide::Expression(&unary.argument);
+    let argument_start = if may_have_left_edge_comment(argument.span().start, f) {
+        leaf_start_through_parens(argument.span().start, argument.iter(), comments)
+    } else {
+        argument.span().start
+    };
+    comments.has_any_comment_in_range(unary_span.start, argument_start)
         || comments.has_any_comment_in_range(unary.argument.span().end, unary_span.end)
 }
 
@@ -565,7 +564,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AwaitExpression<'a>> {
         let is_callee_or_object = self.parent().is_member_object_span(self.span)
             || self.parent().is_call_like_callee_span(self.span);
 
-        if !is_callee_or_object {
+        // The block of its parens indents it already (`write_in_kept_parens`)
+        if !is_callee_or_object || f.comments().is_in_paren_block(self.span) {
             write!(f, [format_inner]);
             return;
         }
@@ -648,6 +648,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, EmptyStatement> {
 ///
 /// `verbatim` is set for a suppressed statement, whose printed form is the source text:
 /// that keeps source parens the reprint would drop, so a leading `(` is a hazard the AST checks below cannot see.
+///
+/// Decided from this statement alone, never from the output of the one before it:
+/// sound because no statement leaves its own trailing `;` (a suppressed one hands it back to the formatter),
+/// except a verbatim empty-statement body (`with (1) ;`, where the `;` is the body).
+/// There the guard re-parses as one extra `EmptyStatement`, which is inert and a fixpoint: accepted.
 fn expression_statement_needs_semicolon<'a>(
     stmt: &AstNode<'_, 'a, ExpressionStatement<'a>>,
     f: &JsFormatter<'_, 'a>,
@@ -756,25 +761,46 @@ fn expression_statement_needs_semicolon<'a>(
 }
 
 /// Prints the statement's leading comments with the `semi: false` ASI guard spliced in
-/// before a trailing type cast comment: `;/** @type {string[]} */ ([]).forEach(...)`.
-/// `/** @type {string[]} */ ;([]).forEach(...)` form breaks type cast.
+/// before a type cast comment or a bundler annotation ending them: `;/** @type {string[]} */ ([]).forEach(...)`.
+/// Before the `;` (`/** @type {string[]} */ ;([]).forEach(...)`) it would be for nothing.
 /// For `verbatim`, see [`expression_statement_needs_semicolon`].
 fn write_leading_comments_with_asi_guard<'a>(
     stmt: &AstNode<'_, 'a, ExpressionStatement<'a>>,
     verbatim: bool,
     f: &mut JsFormatter<'_, 'a>,
 ) {
+    let start = stmt.span().start;
     let needs_semicolon = f.options().semicolons == Semicolons::AsNeeded
         && expression_statement_needs_semicolon(stmt, f, verbatim);
-    // The ones in the dropped parens at the left edge print before the guard too, where a second pass finds them
-    let start = if needs_semicolon && !verbatim {
-        left_edge_comments_start(&stmt.expression().as_kind().as_ast_nodes(), f)
+    let mut suppressed_start = None;
+    let start = if verbatim {
+        start
+    } else if needs_semicolon {
+        // The ones in the dropped parens at the left edge print before the guard too, where a second pass finds them,
+        // but those in what a suppression is for
+        let end = outer_comments_end(&stmt.expression(), f);
+        suppressed_start = f
+            .comments()
+            .comments_before_iter(end)
+            .find(|comment| f.comments().is_suppression_comment(comment))
+            .and_then(|suppression| {
+                LeftSide::Expression(&stmt.expression)
+                    .iter()
+                    .map(|side| side.span().start)
+                    .find(|start| *start >= suppression.span.end)
+            });
+        suppressed_start.map_or(end, |start| end.min(start))
+    } else if f.comments().split_binding_comment_before(start).is_some() {
+        // But the ones that go inside parens added to the expression
+        outer_comments_end(&stmt.expression(), f).min(start)
     } else {
-        stmt.span().start
+        start
     };
     let leading_comments = f.context().comments().comments_before(start);
     let split = if needs_semicolon
-        && leading_comments.last().is_some_and(|last| f.comments().is_type_cast_comment(last))
+        && leading_comments
+            .last()
+            .is_some_and(|last| f.comments().is_cast_or_annotation_comment(last))
     {
         leading_comments.len() - 1
     } else {
@@ -783,13 +809,14 @@ fn write_leading_comments_with_asi_guard<'a>(
     write!(f, FormatLeadingComments::CommentsOfNode(&leading_comments[..split], start));
     if needs_semicolon {
         write!(f, ";");
-        let expression_start = stmt.expression().span().start;
-        f.context_mut().comments_mut().carry_suppression(leading_comments, expression_start);
+        if let Some(start) = suppressed_start {
+            f.context_mut().comments_mut().carry_suppression(leading_comments, start);
+        }
     }
-    // The cast stays on the guard's line, which has to start with the `;`
-    if let Some(cast) = leading_comments.get(split) {
-        write!(f, FormatCommentBeforeContent::new(cast));
-        match f.source_text().lines_after(cast.span.end) {
+    // A cast or an annotation stays before its target, on the guard's line, which has to start with the `;`
+    if let Some(comment) = leading_comments.get(split) {
+        write!(f, FormatCommentBeforeContent::new(comment));
+        match f.source_text().lines_after(comment.span.end) {
             0 => write!(f, space()),
             1 => write!(f, hard_line_break()),
             _ => write!(f, empty_line()),
@@ -1014,7 +1041,11 @@ where
     };
     write!(f, ";");
     let cursor = f.comments().position_after_character(anchor, b';');
-    let end_of_line = f.context().comments().end_of_line_comments_after(cursor);
+    let comments = f.context().comments();
+    let mut end_of_line = comments.end_of_line_comments_after(cursor);
+    if end_of_line.iter().any(|comment| comments.is_cast_or_annotation_comment(comment)) {
+        end_of_line = &[];
+    }
     FormatTrailingComments::Comments(end_of_line).fmt(f);
     cursor
 }
@@ -1117,35 +1148,60 @@ fn write_for_in_of<'a>(
             if !before_operator.is_empty() {
                 write!(f, indent(&FormatTrailingComments::Comments(before_operator)));
             }
-            if before_operator.last().is_some_and(Comment::followed_by_newline) {
+            // One deferred by a break before it defers the ones behind it
+            if before_operator.iter().any(Comment::preceded_by_newline)
+                || before_operator.last().is_some_and(Comment::followed_by_newline)
+            {
                 write!(f, indent(&format_args!(hard_line_break(), operator)));
             } else {
                 write!(f, [space(), operator]);
             }
             write_right_with_leading_comments(right_start, right.span().start, &format_right, f);
         } else {
-            write!(f, [left, space(), operator, space(), format_right]);
+            if f.comments().has_comment_before(right.span().start) {
+                // The ones inside the parens of the right side are not the left one's
+                write!(f, FormatNodeWithoutTrailingComments(left));
+            } else {
+                write!(f, left);
+            }
+            write!(f, [space(), operator, space(), format_right]);
         }
         // Flushes a pending in-paren line comment before the `)`
         // (this head is ungrouped, so no break would flush it otherwise)
         write!(f, line_suffix_boundary());
     });
-    write!(
-        f,
-        group(&format_args!(
-            keyword,
-            space(),
-            format_with(|f| write_delimited(
-                "(",
-                |f| left_edge_leaf_start(&left.as_kind().as_ast_nodes(), f),
-                right.span().end,
-                &head,
-                ")",
-                f
-            )),
-            FormatStatementBody::new(body)
-        ))
-    );
+    let format_head = format_with(|f| {
+        let right_end = right.span().end;
+        let comments = f.context().comments();
+        // A comment on a line of its own in the head, or ending the line behind the `(` or the operator, breaks it at its parens:
+        // what is behind the break would be at the column of the body
+        let is_block = comments.has_comment_before(right_end) && {
+            let (before_operator, after_operator) =
+                comments.split_at_token_before(outer_comments_end(right, f));
+            let left_start = match left.as_ref() {
+                ForStatementLeft::VariableDeclaration(declaration) => {
+                    declaration.declarations.first().map_or(0, |first| first.span.start)
+                }
+                _ => left_edge_leaf_start(&left.as_kind().as_ast_nodes(), f),
+            };
+            after_operator.iter().any(breaks_line)
+                || before_operator
+                    .iter()
+                    .any(|c| c.span.start >= left.span().end && c.preceded_by_newline())
+                || comments.has_leading_own_line_comment(left_start)
+        };
+        if is_block {
+            let close_end = comments.end_including_source_parens(right_end, body.span().start);
+            let end = comments
+                .comments_in_range(right_end, close_end)
+                .last()
+                .map_or(right_end, |comment| comment.span.end);
+            write!(f, ["(", block_indent(&format_block_up_to(&head, end)), ")"]);
+        } else {
+            write!(f, ["(", head, ")"]);
+        }
+    });
+    write!(f, group(&format_args!(keyword, space(), format_head, FormatStatementBody::new(body))));
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, IfStatement<'a>> {
@@ -1373,7 +1429,7 @@ fn write_right_with_leading_comments<'a>(
     if !line_run.is_empty() {
         write_operator_line_run(line_run, Some(suppressed_start), f);
     }
-    if !line_run.is_empty() || rest.iter().any(|c| c.is_line() || c.preceded_by_newline()) {
+    if !line_run.is_empty() || rest.iter().any(breaks_line) {
         write!(f, indent(&format_args!(hard_line_break(), right)));
     } else if f.comments().comment_may_wait() {
         // A line comment of the left side ends the line if it still waits
@@ -1583,12 +1639,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
             // Enum member names behave like object property keys for `quoteProps`;
             // intercept them here (like `ImportAttribute`) so the generic `StringLiteral` writer stays context-free.
             if matches!(id.as_ref(), TSEnumMemberName::ComputedTemplateString(_)) {
-                write_delimited(
-                    "[",
+                write_computed_key(
                     |f| left_edge_leaf_start(&id.as_kind().as_ast_nodes(), f),
                     id.span().end,
+                    self.span.end,
                     &id,
-                    "]",
                     f,
                 );
             } else if let (
@@ -1623,14 +1678,12 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSEnumMember<'a>> {
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAnnotation<'a>> {
     fn write_before_leading_comments(&self, f: &mut JsFormatter<'_, 'a>) {
         // One alone on its line before the `:` stays there (`let a` + break + `// c` + break + `: B`), any other gets a space
-        if !write_break_before_own_line_comment(self.span.start, f)
-            && !matches!(
-                self.parent(),
-                AstNodes::TSFunctionType(_)
-                    | AstNodes::TSConstructorType(_)
-                    | AstNodes::TSTypePredicate(_)
-            )
-            && f.comments().has_comment_before(self.span.start)
+        if !matches!(
+            self.parent(),
+            AstNodes::TSFunctionType(_)
+                | AstNodes::TSConstructorType(_)
+                | AstNodes::TSTypePredicate(_)
+        ) && f.comments().has_comment_before(self.span.start)
         {
             write!(f, space());
         }
@@ -1639,7 +1692,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAnnotation<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         match self.parent() {
             AstNodes::TSFunctionType(_) | AstNodes::TSConstructorType(_) => {
-                write!(f, ["=>", space(), self.type_annotation()]);
+                write!(f, "=>");
+                write_type_behind_operator(&self.type_annotation(), f);
             }
             AstNodes::TSTypePredicate(_) => {
                 write!(f, [self.type_annotation()]);
@@ -1659,17 +1713,26 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAnnotation<'a>> {
                 {
                     write!(f, space());
                 }
-                // Line comment after the `:` drops the type to column 0 (`let v: // c` + `Foo`, Prettier too);
-                // a break + indent as after `=` would keep it under the name.
-                // See AGENTS.md "Known issues".
+                write!(f, ":");
                 let type_annotation = self.type_annotation();
-                if f.comments().has_comment_in_range(self.span.start, type_annotation.span().start)
+                // The common case
+                if !f.comments().has_comment_before(self.span.end) {
+                    write!(f, [space(), type_annotation]);
+                } else if has_line_ending_comment_before_type(&type_annotation, f)
+                    // One waiting for the end of the line, with another behind the `:`
+                    || (f.comments().comment_may_wait()
+                        && f.comments().has_comment_before(type_annotation.span().start))
+                {
+                    write_behind_operator(&type_annotation, true, f);
+                } else if f
+                    .comments()
+                    .has_comment_in_range(self.span.start, type_annotation.span().start)
                 {
                     // A group of its own, or an enclosing break (a member list's) puts a block comment after `:`
                     // on its own line: `a: /** c */ B` stays on one line when it fits
-                    write!(f, [":", space(), group(&type_annotation)]);
+                    write!(f, [space(), group(&type_annotation)]);
                 } else {
-                    write!(f, [":", space(), type_annotation]);
+                    write!(f, [space(), type_annotation]);
                 }
             }
         }
@@ -1696,7 +1759,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSParenthesizedType<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeOperator<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.operator().to_str(), space(), self.type_annotation()]);
+        write!(f, self.operator().to_str());
+        write_type_behind_operator(&self.type_annotation(), f);
     }
 }
 
@@ -1971,10 +2035,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInterfaceDeclaration<'a>> {
 
             // Those before the keyword trail the id; the ones after it lead the first type
             // (`extends // c` + break + `B`), so `B` still starts the line after an own-line one
-            let (before_keyword, after_keyword) =
+            let (before_keyword, _) =
                 f.context().comments().split_at_token_before(first_extend.span().start);
             write!(f, FormatTrailingComments::Comments(before_keyword));
-            let own_line_block = class::has_own_line_block(after_keyword);
 
             if extends.len() > 1 {
                 write!(
@@ -1987,13 +2050,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInterfaceDeclaration<'a>> {
                 );
             } else {
                 let format_extends = format_with(|f| {
-                    write!(f, "extends");
-                    if own_line_block {
-                        write!(f, hard_line_break());
-                    } else {
-                        write!(f, space());
-                    }
-                    write!(f, extends);
+                    write!(f, ["extends", space(), extends]);
                 });
                 if group_mode {
                     write!(f, [soft_line_break_or_space(), group(&format_extends)]);
@@ -2184,11 +2241,21 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypePredicate<'a>> {
         if self.asserts() {
             write!(f, ["asserts", space()]);
         }
-        write!(f, [self.parameter_name()]);
+        let name = self.parameter_name();
         if let Some(type_annotation) = self.type_annotation() {
+            // No line break may precede the `is`: the comments behind it stay there
+            let comments = f.context().comments();
+            if comments.has_comment_before(type_annotation.span.start) {
+                let end = comments.position_after_character(name.span().end, b'i') - 1;
+                format_content_hiding_comments_after(&name, end, f);
+            } else {
+                write!(f, name);
+            }
             write!(f, [space(), "is"]);
             let leads = has_line_ending_comment_before_type(&type_annotation.type_annotation, f);
             write_behind_operator(&type_annotation, leads, f);
+        } else {
+            write!(f, name);
         }
     }
 }
@@ -2303,13 +2370,13 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeLiteral<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInferType<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, ["infer ", self.type_parameter()]);
+        write!(f, ["infer", space(), self.type_parameter()]);
     }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeQuery<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, ["typeof ", self.expr_name(), self.type_arguments()]);
+        write!(f, ["typeof", space(), self.expr_name(), self.type_arguments()]);
     }
 }
 
@@ -2383,14 +2450,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAssertion<'a>> {
             write!(f, ["<", group(&soft_block_indent(&self.type_annotation())), ">",]);
         });
 
-        let expression = self.expression();
-        let format_expression = format_with(|f| {
-            write_break_before_own_line_comment(expression.span().start, f);
-            write!(f, expression);
-        });
         if break_after_cast {
             let format_cast = format_cast.memoized();
-            let format_expression = format_expression.memoized();
+            let format_expression = self.expression().memoized();
 
             write!(
                 f,
@@ -2408,7 +2470,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAssertion<'a>> {
                 ]]
             );
         } else {
-            write!(f, [format_cast, format_expression]);
+            write!(f, [format_cast, self.expression()]);
         }
     }
 }
@@ -2421,9 +2483,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSNonNullExpression<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSInstantiationExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, self.expression());
-        write_break_before_own_line_comment(self.type_arguments.span.start, f);
-        write!(f, self.type_arguments());
+        write!(f, [self.expression(), self.type_arguments()]);
     }
 }
 

@@ -31,3 +31,6 @@ if (a) b()
 // c
 ; // d
 else c();
+// One waiting for the end of the line, with another behind the `:`
+let f // c
+: /* d */ B;

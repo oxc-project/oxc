@@ -88,7 +88,7 @@ if (cond) stuff;
 /* comment*/
 else stuff;
 
-// DIVERGENCES.md#body-block-comment-break
+// DIVERGENCES.md#mid-line-block-comment
 do /* c */
 {} while (a);
 switch (a) {

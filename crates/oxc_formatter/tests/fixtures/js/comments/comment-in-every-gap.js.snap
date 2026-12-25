@@ -95,7 +95,8 @@ x = {
 export * as a
 // c
 from "a";
-export * as b from // c
+export * as b from
+// c
 "b";
 export * as c // c
 from "c";
@@ -132,12 +133,15 @@ function* h() {
 }
 function f({ a } = // c
   b) {}
-for (const a of // c
-  b.c) {
+for (
+  const a of // c
+    b.c
+) {
 }
 x = {
   [a /* c */] /* d */() {},
-  [a // c
+  [
+    a // c
   ]() {},
 };
 
@@ -174,7 +178,8 @@ x = {
 export * as a
 // c
 from "a";
-export * as b from // c
+export * as b from
+// c
 "b";
 export * as c // c
 from "c";
@@ -211,12 +216,15 @@ function* h() {
 }
 function f({ a } = // c
   b) {}
-for (const a of // c
-  b.c) {
+for (
+  const a of // c
+    b.c
+) {
 }
 x = {
   [a /* c */] /* d */() {},
-  [a // c
+  [
+    a // c
   ]() {},
 };
 

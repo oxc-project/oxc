@@ -88,8 +88,10 @@ x = // one
   b;
 import a from "a"; // one
 // two
-for (x of /* a */ // b
-  y); // c
+for (
+  x of /* a */ // b
+    y
+); // c
 x = b; // inner
 /* outer */ /* more */
 function g() {
@@ -104,9 +106,11 @@ import a from // one
 "b";
 import * as a from // one
 /* two */ "b";
-for (a // one
-  of // two
-  b);
+for (
+  a // one
+    of // two
+    b
+);
 for (a // one
   in /* two */ b);
 // DIVERGENCES.md#member-line-comment-indent
@@ -148,8 +152,10 @@ x = // one
   b;
 import a from "a"; // one
 // two
-for (x of /* a */ // b
-  y); // c
+for (
+  x of /* a */ // b
+    y
+); // c
 x = b; // inner
 /* outer */ /* more */
 function g() {
@@ -164,9 +170,11 @@ import a from // one
 "b";
 import * as a from // one
 /* two */ "b";
-for (a // one
-  of // two
-  b);
+for (
+  a // one
+    of // two
+    b
+);
 for (a // one
   in /* two */ b);
 // DIVERGENCES.md#member-line-comment-indent

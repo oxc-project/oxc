@@ -1,5 +1,5 @@
 use oxc_allocator::ArenaVec;
-use oxc_ast::{Comment, ast::*};
+use oxc_ast::ast::*;
 use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
 
@@ -60,34 +60,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
                 write!(f, declarations);
             }
         });
-        let own_line = has_own_line_comment_after_keyword(&declarations, f);
-        write!(
-            f,
-            group(&format_args!(
-                self.kind().as_str(),
-                (!own_line).then_some(space()),
-                format_declarations
-            ))
-        );
+        write!(f, group(&format_args!(self.kind().as_str(), space(), format_declarations)));
     }
-}
-
-/// Whether an own-line comment follows the keyword of a declaration outside a `for` head.
-/// It keeps the break before it, so the declarators start on the next line (`var` + break + `/* c */` + break + `a = 1`):
-/// on the keyword's line, the next pass joins `a` to it.
-fn has_own_line_comment_after_keyword<'a>(
-    declarations: &AstNode<'_, 'a, ArenaVec<'a, VariableDeclarator<'a>>>,
-    f: &JsFormatter<'_, 'a>,
-) -> bool {
-    let is_for_head = matches!(declarations.parent(), AstNodes::VariableDeclaration(decl) if is_for_head_declaration(decl));
-    !is_for_head
-        && declarations.iter().next().is_some_and(|first| {
-            f.context()
-                .comments()
-                .comments_before(first.span().start)
-                .first()
-                .is_some_and(Comment::preceded_by_newline)
-        })
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, VariableDeclarator<'a>>> {
@@ -126,13 +100,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Variab
             };
         }
 
-        let own_line = has_own_line_comment_after_keyword(self, f);
         write!(
             f,
             indent(&format_once(|f| {
-                if own_line {
-                    write!(f, hard_line_break());
-                }
                 write!(f, first_declarator);
 
                 if length > 1 {

@@ -47,6 +47,23 @@ B {}
 --(a /* c */);
 a /* c */--;
 
+// Around the `is` of a type predicate, before which no line may break
+function f(a): a /* c */ is B {}
+function f(a): asserts a is /* c */ B {}
+function f(a): asserts a {}
+function f(a): a is B {}
+
+// In the name behind an import type
+type A = import("a").B // c
+.C;
+type A = import("a").B.C;
+
+// Behind a `...`, one binding to the operand stays
+f(.../* @__PURE__ */
+a());
+f(...// prettier-ignore
+a  ||  b);
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -80,7 +97,7 @@ x = import
 
 // Behind a waiting line comment the parameters stay on their line
 function f(a): a is // c
-/* d */ B {}
+  /* d */ B {}
 
 // On its line it adds no parens, except behind a unary operator
 ++/* c */ a;
@@ -102,6 +119,26 @@ interface C
 );
 --a; /* c */
 a /* c */--;
+
+// Around the `is` of a type predicate, before which no line may break
+function f(a): a /* c */ is B {}
+function f(a): asserts a is /* c */ B {}
+function f(a): asserts a {}
+function f(a): a is B {}
+
+// In the name behind an import type
+type A = import("a").B // c
+  .C;
+type A = import("a").B.C;
+
+// Behind a `...`, one binding to the operand stays
+f(.../* @__PURE__ */ a());
+f(
+  ...(
+    // prettier-ignore
+    a  ||  b
+  ),
+);
 
 -------------------
 { printWidth: 100 }
@@ -135,7 +172,7 @@ x = import
 
 // Behind a waiting line comment the parameters stay on their line
 function f(a): a is // c
-/* d */ B {}
+  /* d */ B {}
 
 // On its line it adds no parens, except behind a unary operator
 ++/* c */ a;
@@ -157,5 +194,25 @@ interface C
 );
 --a; /* c */
 a /* c */--;
+
+// Around the `is` of a type predicate, before which no line may break
+function f(a): a /* c */ is B {}
+function f(a): asserts a is /* c */ B {}
+function f(a): asserts a {}
+function f(a): a is B {}
+
+// In the name behind an import type
+type A = import("a").B // c
+  .C;
+type A = import("a").B.C;
+
+// Behind a `...`, one binding to the operand stays
+f(.../* @__PURE__ */ a());
+f(
+  ...(
+    // prettier-ignore
+    a  ||  b
+  ),
+);
 
 ===================== End =====================

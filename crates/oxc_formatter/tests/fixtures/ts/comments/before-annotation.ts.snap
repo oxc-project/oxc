@@ -35,6 +35,9 @@ if (a) b()
 // c
 ; // d
 else c();
+// One waiting for the end of the line, with another behind the `:`
+let f // c
+: /* d */ B;
 
 ==================== Output ====================
 ------------------
@@ -47,7 +50,7 @@ let c
 /* c */
 : B;
 const { d } /* c */ : B = c;
-function f(this /* c */ : A, a /* c */ : B, b /* c */?: B) {}
+function f(this /* c */ : A, a /* c */ : B, b? /* c */ : B) {}
 const g = (a) /* c */ : R => a;
 type T = { a /* c */ : B; m() /* c */ : R; [k: string /* c */]: B };
 class C {
@@ -68,6 +71,9 @@ if (a) b();
 // c
 // d
 else c();
+// One waiting for the end of the line, with another behind the `:`
+let f: // c
+  /* d */ B;
 
 -------------------
 { printWidth: 100 }
@@ -79,7 +85,7 @@ let c
 /* c */
 : B;
 const { d } /* c */ : B = c;
-function f(this /* c */ : A, a /* c */ : B, b /* c */?: B) {}
+function f(this /* c */ : A, a /* c */ : B, b? /* c */ : B) {}
 const g = (a) /* c */ : R => a;
 type T = { a /* c */ : B; m() /* c */ : R; [k: string /* c */]: B };
 class C {
@@ -100,5 +106,8 @@ if (a) b();
 // c
 // d
 else c();
+// One waiting for the end of the line, with another behind the `:`
+let f: // c
+  /* d */ B;
 
 ===================== End =====================

@@ -12,3 +12,6 @@
 ;/** @type {string} */ (a.b) += c
 ;/** @type {string} */ (a) = c
 ;/** @type {string} */ (a)++
+// The guard goes before the comment, also with the `;` of the statement before
+a;
+/** @type {string} */ (b).c();

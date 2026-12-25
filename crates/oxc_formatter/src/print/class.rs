@@ -18,7 +18,6 @@ use crate::{
     parentheses::NeedsParentheses,
     print::{
         block_statement::is_empty_block,
-        call_like_expression::FormatCalleeBeforeOpener,
         function::{
             function_content_end, function_signature_end, should_group_function_parameters,
         },
@@ -28,19 +27,18 @@ use crate::{
     },
     utils::{
         assignment_like::AssignmentLike,
-        expression::{
-            expression_comments_start, is_member_expression_without_chain_wrappers,
-            outer_comments_end,
-        },
+        expression::{expression_comments_start, is_member_expression_without_chain_wrappers},
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
             format_content_hiding_comments_after, format_content_without_comments_after,
         },
         is_keyword_property_key,
-        object::{format_property_key, should_preserve_quote},
-        statement_body::{FormatBeforeOpener, write_head_body_separator},
+        object::{format_property_key, property_key_end, should_preserve_quote},
+        statement_body::{
+            FormatBeforeOpener, write_comments_before_opener, write_head_body_separator,
+        },
         suppressed::write_suppressed_content,
-        typecast::BindingComment,
+        typecast::breaks_line,
     },
     write,
 };
@@ -263,14 +261,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ClassHeritage<'a>> {
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Class<'a>> {
-    fn binding_comment(&self) -> BindingComment {
-        // No call starts inside its own parens
-        BindingComment::InsideUnlessPure
-    }
-
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if self.r#type == ClassType::ClassExpression
             && (!self.decorators.is_empty() && self.needs_parentheses(f))
+            // The block of its parens indents it already (`write_in_kept_parens`)
+            && !f.comments().is_in_paren_block(self.span)
         {
             write!(f, soft_block_indent(&FormatClass(self)));
         } else {
@@ -382,15 +377,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
 
                     if type_arguments.is_some() {
                         // They stay before the `<`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
-                        FormatCalleeBeforeOpener(&extends, b'<').fmt(f);
+                        FormatExpressionWithoutTrailingComments(&extends).fmt(f);
+                        write_comments_before_opener(extends.span().end, b'<', f);
                     } else if implements.is_empty() {
                         FormatExpressionWithoutTrailingComments(&extends).fmt(f);
                         // A line or an own-line comment prints before the body's `{` (`write_head_body_separator`)
                         let comments = f.context().comments().comments_before(body.span.start);
-                        if !comments
-                            .iter()
-                            .any(|comment| comment.is_line() || comment.preceded_by_newline())
-                        {
+                        if !comments.iter().any(breaks_line) {
                             f.context_mut()
                                 .comments_mut()
                                 .carry_suppression(comments, body.span.start);
@@ -410,18 +403,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     }
                 });
 
-                // The head printed the comments before the keyword
-                let own_line_block = has_own_line_block(
-                    f.context().comments().comments_before(outer_comments_end(&extends, f)),
-                );
                 let format_extends = format_with(|f| {
-                    write!(f, "extends");
-                    if own_line_block {
-                        write!(f, hard_line_break());
-                    } else {
-                        write!(f, space());
-                    }
-                    write!(f, format_super);
+                    write!(f, ["extends", space(), format_super]);
                 });
 
                 if group_mode {
@@ -433,9 +416,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
 
             if !implements.is_empty() {
                 // After a superclass, those before the keyword lead it; the ones after it lead the first type
-                let (leading_comments, after_keyword) =
+                let (leading_comments, _) =
                     f.context().comments().split_at_token_before(implements[0].span().start);
-                let own_line_block = has_own_line_block(after_keyword);
 
                 if usize::from(super_class.is_some()) + implements.len() > 1 {
                     write!(
@@ -452,14 +434,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     let format_inner = format_with(|f| {
                         write!(
                             f,
-                            [FormatLeadingComments::Comments(leading_comments), "implements"]
+                            [
+                                FormatLeadingComments::Comments(leading_comments),
+                                "implements",
+                                space(),
+                                implements
+                            ]
                         );
-                        if own_line_block {
-                            write!(f, hard_line_break());
-                        } else {
-                            write!(f, space());
-                        }
-                        write!(f, implements);
                     });
 
                     if group_mode {
@@ -527,9 +508,9 @@ fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>)
 
     let comments = f.comments();
 
-    let super_class_span = heritage.map(|heritage| {
-        let expression = &heritage.expression;
-        Span::new(expression_comments_start(expression, f), expression.span().end)
+    let super_class_span = class.heritage().map(|heritage| {
+        let expression = heritage.expression();
+        Span::new(expression_comments_start(&expression, f), expression.span().end)
     });
     // Without an id the span walk below sees nothing before the first heritage
     let first_heritage = super_class_span
@@ -634,13 +615,6 @@ impl<'a, 'b> FormatClassElementWithSemicolon<'a, 'b> {
 /// `in` or `instanceof` would continue the previous property's value as a binary operator.
 /// A string key may be printed unquoted, so it is checked by its value.
 /// See DIVERGENCES.md#string-binary-keyword-class-key
-/// An own-line block comment right after a heritage keyword keeps its line:
-/// inlined (`extends /* c */` + break), a second pass would glue the type to it.
-/// A `//` inlines (`extends // c` + break), as Prettier prints it, and stays put.
-pub fn has_own_line_block(after_keyword: &[Comment]) -> bool {
-    after_keyword.iter().any(|c| c.is_block() && c.preceded_by_newline())
-}
-
 fn is_binary_keyword_key(key: &PropertyKey<'_>) -> bool {
     match key {
         PropertyKey::StaticIdentifier(ident) => matches!(ident.name.as_str(), "in" | "instanceof"),
@@ -676,7 +650,7 @@ impl<'a> FormatClassElementWithSemicolon<'a, '_> {
         Some(
             value_end
                 .or_else(|| type_annotation.as_ref().map(|ta| ta.span.end))
-                .unwrap_or_else(|| key.span().end),
+                .unwrap_or_else(|| property_key_end(key, f)),
         )
     }
 }
@@ -699,8 +673,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
         // like a statement (`write_suppressed_statement`); the element's own `fmt` would print the `;` as content.
         let suppressed = f.comments().is_node_suppressed(span, || self.content_end(f));
         if !suppressed && !needs_semi {
-            write!(f, element);
-            return;
+            return write!(f, element);
         }
 
         if suppressed {
@@ -735,8 +708,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
                 trailing_comments_to_move_behind_semicolon(f, content_end, node_end)
             {
                 format_content_without_comments_after(element, content_end, f);
-                write!(f, ";");
-                write!(f, FormatTrailingComments::Comments(trailing_comments));
+                write!(f, [";", FormatTrailingComments::Comments(trailing_comments)]);
             } else {
                 write!(f, [FormatNodeWithoutTrailingComments(element), ";"]);
             }

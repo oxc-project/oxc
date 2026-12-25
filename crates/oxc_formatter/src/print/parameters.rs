@@ -15,6 +15,7 @@ use crate::{
         call_expression::{is_angular_test_wrapper, is_test_call_expression},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         statement_body::write_comments_between_blocks,
+        typecast::breaks_line,
     },
     write,
 };
@@ -48,7 +49,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameters<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         // They stay before the `(`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
         let comments = f.context().comments().comments_before(self.span.start);
-        if comments.iter().any(|comment| comment.is_line() || comment.preceded_by_newline())
+        if comments.iter().any(breaks_line)
             // Without type parameters they lead the arrow
             && !matches!(self.parent(), AstNodes::ArrowFunctionExpression(arrow) if arrow.type_parameters.is_none())
         {

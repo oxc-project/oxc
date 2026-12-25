@@ -6,3 +6,5 @@ const fn = (
 ).matchesGlob;
 (/* @__PURE__ */ f())!.g();
 (/* @__PURE__ */ f() as A).g();
+x = (// c
+a<T> || b).c;

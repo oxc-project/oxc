@@ -118,3 +118,6 @@ else other()
 
 if (cond) stmt(   ) // prettier-ignore
 ; else other()
+function f() {
+  return a  +  b // prettier-ignore
+}

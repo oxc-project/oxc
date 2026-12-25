@@ -8,9 +8,11 @@ use crate::{
     formatter::prelude::*,
     utils::{
         call_expression::{callee_opener, is_test_call_expression},
-        format_node_without_trailing_comments::FormatExpressionWithoutTrailingComments,
+        format_node_without_trailing_comments::{
+            FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
+        },
         member_chain::MemberChain,
-        statement_body::{FormatBeforeOpener, write_comments_before_opener},
+        statement_body::write_tail_behind_opener_comments,
         tailwindcss::tailwind_context_for_callee,
     },
     write,
@@ -45,8 +47,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CallExpression<'a>> {
             MemberChain::from_call_expression(self, f).fmt(f);
         } else {
             let format_inner = format_with(|f| {
-                write!(f, FormatCalleeBeforeOpener(&callee, callee_opener(self)));
-                write_call_tail(self, f);
+                let tail = format_with(|f| write_call_tail(self, f));
+                write_callee_and_tail(&callee, callee_opener(self), &tail, f);
             });
             if matches!(callee.as_ref(), Expression::CallExpression(_)) {
                 write!(f, [group(&format_inner)]);
@@ -71,19 +73,23 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, NewExpression<'a>> {
                 && (!self.arguments.is_empty()
                     || f.comments().has_character_in_range(end, self.span.end, b'('))
         };
+        let arguments = self.arguments();
         if let Some(type_arguments) = &type_arguments {
-            write!(f, FormatCalleeBeforeOpener(&self.callee(), b'<'));
-            if has_parens(type_arguments.span.end, f) {
-                write!(f, FormatBeforeOpener(type_arguments, b'('));
-            } else {
-                write!(f, type_arguments);
-            }
+            let tail = format_with(|f| {
+                if has_parens(type_arguments.span.end, f) {
+                    write!(f, FormatNodeWithoutTrailingComments(type_arguments));
+                    let end = type_arguments.span.end;
+                    write_tail_behind_opener_comments(end, b'(', &arguments, f);
+                } else {
+                    write!(f, [type_arguments, arguments]);
+                }
+            });
+            write_callee_and_tail(&self.callee(), b'<', &tail, f);
         } else if has_parens(self.callee.span().end, f) {
-            write!(f, FormatCalleeBeforeOpener(&self.callee(), b'('));
+            write_callee_and_tail(&self.callee(), b'(', &arguments, f);
         } else {
-            write!(f, self.callee());
+            write!(f, [self.callee(), arguments]);
         }
-        write!(f, self.arguments());
     }
 }
 
@@ -105,24 +111,27 @@ pub fn write_call_tail<'a>(
     call: &AstNode<'_, 'a, CallExpression<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    write!(
-        f,
-        [
-            call.optional().then_some("?."),
-            call.type_arguments().as_ref().map(|node| FormatBeforeOpener(node, b'(')),
-            call.arguments()
-        ]
-    );
+    write!(f, call.optional().then_some("?."));
+    let arguments = call.arguments();
+    if let Some(type_arguments) = &call.type_arguments() {
+        write!(f, FormatNodeWithoutTrailingComments(type_arguments));
+        write_tail_behind_opener_comments(type_arguments.span.end, b'(', &arguments, f);
+    } else {
+        write!(f, arguments);
+    }
 }
 
-/// A callee ([`FormatExpressionWithoutTrailingComments`]), then the comments before its `opener` (as `FormatBeforeOpener` does).
-pub struct FormatCalleeBeforeOpener<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'a>>, pub u8);
-
-impl<'a> Format<'a, JsFormatContext<'a>> for FormatCalleeBeforeOpener<'a, '_> {
-    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, FormatExpressionWithoutTrailingComments(self.0));
-        if f.comments().has_comment_before(self.0.parent().span().end) {
-            write_comments_before_opener(self.0.span().end, self.1, f);
-        }
+/// Writes a callee ([`FormatExpressionWithoutTrailingComments`]), then its `tail`, starting with `opener`, and the comments before it.
+pub fn write_callee_and_tail<'a>(
+    callee: &AstNode<'_, 'a, Expression<'a>>,
+    opener: u8,
+    tail: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    // The common case, no comment in the whole parent
+    if !f.comments().has_comment_before(callee.parent().span().end) {
+        return write!(f, [callee, tail]);
     }
+    write!(f, FormatExpressionWithoutTrailingComments(callee));
+    write_tail_behind_opener_comments(callee.span().end, opener, tail, f);
 }

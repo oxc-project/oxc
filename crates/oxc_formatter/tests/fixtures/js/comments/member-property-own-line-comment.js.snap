@@ -56,26 +56,20 @@ x = a(  1 )
 class A {
   #b;
   m() {
-    x =
-      a
-        // comment
-        .b;
-    x =
-      a
-        // comment
-        .#b;
-    return (
-      a
-        // comment
-        .#b
-    );
+    x = a
+      // comment
+      .b;
+    x = a
+      // comment
+      .#b;
+    return a
+      // comment
+      .#b;
   }
   n() {
-    return (
-      a
-        // comment
-        .b
-    );
+    return a
+      // comment
+      .b;
   }
 }
 // In a member chain with a call too: the commented member starts the tail on its own line
@@ -99,10 +93,9 @@ function f() {
   );
 }
 // DIVERGENCES.md#member-suppression-target
-x =
-  a(1)
-    // prettier-ignore
-    .c;
+x = a(1)
+  // prettier-ignore
+  .c;
 
 -------------------
 { printWidth: 100 }
@@ -111,26 +104,20 @@ x =
 class A {
   #b;
   m() {
-    x =
-      a
-        // comment
-        .b;
-    x =
-      a
-        // comment
-        .#b;
-    return (
-      a
-        // comment
-        .#b
-    );
+    x = a
+      // comment
+      .b;
+    x = a
+      // comment
+      .#b;
+    return a
+      // comment
+      .#b;
   }
   n() {
-    return (
-      a
-        // comment
-        .b
-    );
+    return a
+      // comment
+      .b;
   }
 }
 // In a member chain with a call too: the commented member starts the tail on its own line
@@ -154,9 +141,8 @@ function f() {
   );
 }
 // DIVERGENCES.md#member-suppression-target
-x =
-  a(1)
-    // prettier-ignore
-    .c;
+x = a(1)
+  // prettier-ignore
+  .c;
 
 ===================== End =====================

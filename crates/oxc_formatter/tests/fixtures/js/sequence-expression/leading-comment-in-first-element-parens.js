@@ -1,6 +1,6 @@
 // A comment inside the first element's dropped source parentheses leads the sequence:
 // a same-line block comment stays inside the parentheses the output keeps (DIVERGENCES.md#kept-paren-comment-position),
-// a line or own-line one prints outside them (DIVERGENCES.md#left-edge-paren-comment)
+// with a line or own-line one they print as a block
 ((/* c */ a), b);
 ((/* c1 */ /* c2 */ a), b);
 ((

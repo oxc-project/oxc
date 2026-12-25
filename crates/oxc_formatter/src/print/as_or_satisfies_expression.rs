@@ -90,7 +90,7 @@ fn format_as_or_satisfies_expression<'a>(
 
         let after_operator_comments = &comments[before_operator_count..];
         // The run still on the operator's line;
-        // a line-ending multiline block is promoted out of it (printed own-line above the type).
+        // a multiline block that keeps the break behind it (`Comments::new`) is promoted out of it (printed own-line above the type).
         // With unprinted pre-operator comments pending, nothing glues: everything leads the type in source order.
         let glued_count = if is_union || !pre_moved.is_empty() {
             0
@@ -130,7 +130,8 @@ fn format_as_or_satisfies_expression<'a>(
         }
     });
 
-    if is_callee_or_object_context(span, parent) {
+    // The block of its parens indents it already (`write_in_kept_parens`)
+    if is_callee_or_object_context(span, parent) && !f.comments().is_in_paren_block(span) {
         write!(
             f,
             [group(&soft_block_indent(&format_with(|f| {

@@ -45,9 +45,9 @@ const xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
     color: red;
   `);
 foo(css // comment
-`
-  color: red;
-`);
+  `
+    color: red;
+  `);
 foo(css`
   color: red;
 `);
@@ -76,9 +76,9 @@ const xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
   color: red;
 `);
 foo(css // comment
-`
-  color: red;
-`);
+  `
+    color: red;
+  `);
 foo(css`
   color: red;
 `);

@@ -81,13 +81,13 @@ interface J {
   (a): void;
 }
 x = f<T> // c
-(a, () => {
-  b;
-});
+  (a, () => {
+    b;
+  });
 new A<T> // c
-(b); // d
+  (b); // d
 f<A, B> // c
-(a) // d
+  (a) // d
   .b();
 new A<T>();
 // On either side of the `?`
@@ -141,13 +141,13 @@ interface J {
   (a): void;
 }
 x = f<T> // c
-(a, () => {
-  b;
-});
+  (a, () => {
+    b;
+  });
 new A<T> // c
-(b); // d
+  (b); // d
 f<A, B> // c
-(a) // d
+  (a) // d
   .b();
 new A<T>();
 // On either side of the `?`

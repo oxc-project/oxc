@@ -24,12 +24,9 @@ x = /* c */ function () { return 1; }();
 ------------------
 // DIVERGENCES.md#annotated-function-callee
 function a() {
-  return (
-    /** @type {Fn} */
-    function f(x) {
-      return x;
-    }(1)
-  );
+  return /** @type {Fn} */ function f(x) {
+    return x;
+  }(1);
 }
 x = /** @type {Fn} */ function () {
   return 1;
@@ -59,12 +56,9 @@ x = /* c */ (function () {
 -------------------
 // DIVERGENCES.md#annotated-function-callee
 function a() {
-  return (
-    /** @type {Fn} */
-    function f(x) {
-      return x;
-    }(1)
-  );
+  return /** @type {Fn} */ function f(x) {
+    return x;
+  }(1);
 }
 x = /** @type {Fn} */ function () {
   return 1;

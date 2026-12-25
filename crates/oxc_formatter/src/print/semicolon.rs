@@ -15,11 +15,11 @@ use crate::{
     parentheses::{NeedsParentheses, is_parenthesized_in_source},
     utils::{
         conditional::is_jsx_chain,
-        expression::function_paren_block_start,
+        expression::paren_block_start,
         format_node_without_trailing_comments::format_content_without_comments_after,
         statement_span,
         suppressed::write_suppressed_content,
-        typecast::{cast_target_end, is_cast_target},
+        typecast::{breaks_line, cast_target_end, is_cast_target},
     },
     write,
 };
@@ -114,7 +114,7 @@ fn end_of_line_comments_behind_semicolon<'a>(
 /// not via `end_including_source_parens`: the walk has no `node_end` bound,
 /// and the cast's matching `)` is counted, not the last one in a window.
 /// It also stops at a suppressed node, which prints its comments as written,
-/// and at a node re-printing its source pair with only same-line block comments inside it,
+/// and at a node re-printing its source pair with comments inside it,
 /// which stay there ([`kept_source_parens_end`]): `x = a & (b | c /* c */);` keeps `c` inside `(b | c)`.
 pub fn right_edge_leaf_end<'a>(
     expr: &AstNode<'_, 'a, Expression<'a>>,
@@ -199,7 +199,10 @@ pub fn right_edge_leaf_end<'a>(
         _ => leaf.span().end,
     });
     for node in candidates.iter().rev() {
-        if let Some(close_end) = kept_source_parens_end(node, end, f) {
+        // A suppressed node prints its own
+        if !comments.is_suppressed(node.span().start)
+            && let Some(close_end) = kept_source_parens_end(node, end, f)
+        {
             end = close_end;
         }
     }
@@ -207,9 +210,9 @@ pub fn right_edge_leaf_end<'a>(
 }
 
 /// The position past the closing source paren of `node` when the node re-prints that pair (it needs parentheses)
-/// and only same-line block comments sit between `inner_end` (the end bounded below it) and that paren, so they stay inside;
-/// `None` otherwise (a line comment rides past the `)`, see [`block_comments_inside_source_parens`]; a suppressed node prints its own).
-/// `node` is followed by a `)` (a candidate of the walk).
+/// with the comments between `inner_end` (the end bounded below it) and that paren inside ([`paren_block_start`]).
+/// `None` otherwise.
+/// Not for a line comment in a dropped pair nested in this one: see `write_right_edge`.
 fn kept_source_parens_end<'a>(
     node: &AstNode<'_, 'a, Expression<'a>>,
     inner_end: u32,
@@ -217,23 +220,18 @@ fn kept_source_parens_end<'a>(
 ) -> Option<u32> {
     let span = node.span();
     let comments = f.comments();
-    if comments.is_suppressed(span.start)
-        || !node.needs_parentheses(f)
-        || !is_parenthesized_in_source(span, node.parent(), f)
-    {
+    if !node.needs_parentheses(f) || !is_parenthesized_in_source(span, node.parent(), f) {
         return None;
     }
     let close_end = comments.position_after_character(span.end, b')');
     (is_same_line_block_run(comments.comments_in_range(inner_end, close_end))
-        || function_paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some())
+        || paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some())
     .then_some(close_end)
 }
 
-/// Whether a comment run is non-empty and holds only same-line block comments, the ones a kept pair keeps inside
-/// (a line or own-line one rides past the `)`).
+/// Whether a comment run is non-empty and holds only same-line block comments, which a kept pair keeps on the line.
 pub fn is_same_line_block_run(comments: &[Comment]) -> bool {
-    !comments.is_empty()
-        && comments.iter().all(|comment| comment.is_block() && !comment.preceded_by_newline())
+    !comments.is_empty() && !comments.iter().any(breaks_line)
 }
 
 /// An arrow's expression body the [`right_edge_leaf_end`] walk goes down to.
@@ -304,7 +302,7 @@ pub fn write_comments_before_closing_paren<'a>(
 /// the pair the node re-prints when it needs parentheses (`(a & (b | c /* c */)) !== 1` keeps `c` inside `(b | c)`).
 ///
 /// `None` when the source does not wrap the node (formatter-added parens never take a comment in: `a || b && c /* c */`),
-/// and for a run holding a line or own-line comment, which rides past the `)` (the trailing pass prints it).
+/// and for a run holding a line or own-line comment, with which the pair prints as a block ([`paren_block_start`]).
 fn block_comments_inside_source_parens<'a>(
     span: Span,
     parent: &AstNodes<'_, 'a>,
@@ -315,7 +313,7 @@ fn block_comments_inside_source_parens<'a>(
         .then_some(comments)
 }
 
-/// The end of `node` past its source pair when it re-prints that pair with block comments inside ([`block_comments_inside_source_parens`]),
+/// The end of `node` past its source pair when it re-prints that pair with comments inside ([`paren_block_start`]),
 /// its span's end otherwise: a site hiding the comments after a node hides from here, or the node cannot print them inside
 /// (a callee before its opener, `(a ? b : c /* c */)()`).
 pub fn kept_parens_content_end<'a>(
@@ -323,14 +321,11 @@ pub fn kept_parens_content_end<'a>(
     f: &JsFormatter<'_, 'a>,
 ) -> u32 {
     let span = node.span();
-    if (block_comments_inside_source_parens(span, node.parent(), f).is_some()
-        && node.needs_parentheses(f))
-        || function_paren_block_start(&node.as_kind().as_ast_nodes(), f).is_some()
-    {
-        f.comments().position_after_character(span.end, b')')
-    } else {
-        span.end
+    // Asked for every callee, object and cast operand with a comment around
+    if !f.comments().may_have_comment_beside(span) {
+        return span.end;
     }
+    kept_source_parens_end(node, span.end, f).unwrap_or(span.end)
 }
 
 /// The printing half of [`block_comments_inside_source_parens`], called by a node's generated `fmt` before its `)`.
@@ -339,7 +334,10 @@ pub fn write_comments_inside_source_parens<'a>(
     parent: &AstNodes<'_, 'a>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    if let Some(comments) = block_comments_inside_source_parens(span, parent, f) {
+    if let Some(comments) = block_comments_inside_source_parens(span, parent, f)
+        // Behind a line one in dropped parens at the right edge it goes with that: `(a + (b // c` + break + `) /* d */).e`
+        && !f.comments().has_comment_before(span.end)
+    {
         write!(f, FormatTrailingComments::Comments(comments));
     }
 }
@@ -405,14 +403,13 @@ where
         // So they are not printed before the semicolon.
         format_content_without_comments_after(self.content, self.content_end, f);
 
-        write!(f, semicolon);
-        write!(f, FormatTrailingComments::Comments(trailing_comments));
+        write!(f, [semicolon, FormatTrailingComments::Comments(trailing_comments)]);
     }
 }
 
 /// Prints a statement when it is suppressed (`oxfmt-ignore` / `prettier-ignore`, leading or trailing comment)
 /// and returns whether it was: its leading comments, then the source text up to its content end,
-/// then the formatter's terminator like every other statement (`StatementTerminator`, the token-class table in AGENTS.md).
+/// then the formatter's terminator like every other statement (`StatementTerminator`).
 /// A statement without a terminator of its own prints its whole span.
 /// Any site printing a statement outside the generated `Statement` fmt (an `if` consequent before `else`)
 /// must call this first, or the generic verbatim path prints the source `;` regardless of `semi`.

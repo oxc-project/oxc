@@ -18,7 +18,8 @@ const t2 = {
   // Comment
   Record<string, number>;
 
-// A line-ending multiline block is paragraph-like and breaks too, jsdoc re-indented
+// A multiline block on lines of its own keeps its breaks, jsdoc re-indented;
+// behind the operator it drops the one after it
 1 as
 /**
  * jsdoc
@@ -131,17 +132,16 @@ const t2 = {
   // Comment
   Record<string, number>;
 
-// A line-ending multiline block is paragraph-like and breaks too, jsdoc re-indented
+// A multiline block on lines of its own keeps its breaks, jsdoc re-indented;
+// behind the operator it drops the one after it
 1 as
   /**
    * jsdoc
    */
   Foo;
-1 satisfies
-  /*
+1 satisfies /*
 raw interior stays put
-*/
-  Foo;
+*/ Foo;
 
 // A glued line comment stays on the operator's line, the type breaks under it
 // (the pinned Prettier relocates it across the type and the semicolon)
@@ -253,17 +253,16 @@ const t2 = {
   // Comment
   Record<string, number>;
 
-// A line-ending multiline block is paragraph-like and breaks too, jsdoc re-indented
+// A multiline block on lines of its own keeps its breaks, jsdoc re-indented;
+// behind the operator it drops the one after it
 1 as
   /**
    * jsdoc
    */
   Foo;
-1 satisfies
-  /*
+1 satisfies /*
 raw interior stays put
-*/
-  Foo;
+*/ Foo;
 
 // A glued line comment stays on the operator's line, the type breaks under it
 // (the pinned Prettier relocates it across the type and the semicolon)

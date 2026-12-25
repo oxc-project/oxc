@@ -42,3 +42,20 @@ B {}
 (a as any);
 --(a /* c */);
 a /* c */--;
+
+// Around the `is` of a type predicate, before which no line may break
+function f(a): a /* c */ is B {}
+function f(a): asserts a is /* c */ B {}
+function f(a): asserts a {}
+function f(a): a is B {}
+
+// In the name behind an import type
+type A = import("a").B // c
+.C;
+type A = import("a").B.C;
+
+// Behind a `...`, one binding to the operand stays
+f(.../* @__PURE__ */
+a());
+f(...// prettier-ignore
+a  ||  b);

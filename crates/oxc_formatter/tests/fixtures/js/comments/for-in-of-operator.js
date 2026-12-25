@@ -41,3 +41,38 @@ of items) {}
 // One inside the dropped parens of the right side
 for (x of (// prettier-ignore
 source  (  )).items) {}
+
+// Inside the parens of the right side it stays there, the left side does not claim it
+for (const a of ( // c
+b, c)) {}
+for (a in (
+/* c */
+b, c)) {}
+// A suppressed right side keeps the ones in its parens
+for (a of /* prettier-ignore */ (// c
+b).c) {}
+// The head breaks at its parens for one breaking the line behind the keyword
+for (const x of // c
+foo.map((x) => { return x; })) { use(x); }
+for (const x of
+/** @type {T} */
+(b)) use(x);
+for (const x of /** @type {T} */ (// c
+b)) use(x);
+for (const x
+/* c */ of b) use(x);
+for (const x
+/* a */ /* b */ of xs) {}
+for (var
+// c
+a in b) {}
+for (var a
+// c
+of b) {}
+// The ones behind the right side stay in the head
+for (x of // c
+(a, b) // prettier-ignore
+) use(  x  );
+for (x of // c
+(a /* e */) // d
+) use(  x  );

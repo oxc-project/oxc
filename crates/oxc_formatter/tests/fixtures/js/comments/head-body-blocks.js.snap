@@ -92,7 +92,7 @@ if (cond) stuff;
 /* comment*/
 else stuff;
 
-// DIVERGENCES.md#body-block-comment-break
+// DIVERGENCES.md#mid-line-block-comment
 do /* c */
 {} while (a);
 switch (a) {
@@ -204,12 +204,10 @@ if (cond) stuff;
 /* comment*/
 else stuff;
 
-// DIVERGENCES.md#body-block-comment-break
-do /* c */
-{} while (a);
+// DIVERGENCES.md#mid-line-block-comment
+do /* c */ {} while (a);
 switch (a) {
-  default: /* c */
-  {
+  default: /* c */ {
     b;
   }
 }
@@ -317,12 +315,10 @@ if (cond) stuff;
 /* comment*/
 else stuff;
 
-// DIVERGENCES.md#body-block-comment-break
-do /* c */
-{} while (a);
+// DIVERGENCES.md#mid-line-block-comment
+do /* c */ {} while (a);
 switch (a) {
-  default: /* c */
-  {
+  default: /* c */ {
     b;
   }
 }

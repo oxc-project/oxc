@@ -19,12 +19,12 @@ use crate::{
     write,
 };
 
-use super::{FormatWrite, call_like_expression::FormatCalleeBeforeOpener};
+use super::{FormatWrite, call_like_expression::write_callee_and_tail};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ComputedMemberExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, FormatCalleeBeforeOpener(&self.object(), b'['));
-        FormatComputedMemberExpressionWithoutObject(self).fmt(f);
+        let tail = FormatComputedMemberExpressionWithoutObject(self);
+        write_callee_and_tail(&self.object(), b'[', &tail, f);
     }
 }
 
