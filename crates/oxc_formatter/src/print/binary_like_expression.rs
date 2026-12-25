@@ -156,20 +156,27 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
         matches!(self, Self::BinaryExpression(binary) if host_pipe::is_pipe(binary, f))
     }
 
-    fn should_inline_logical_expression(&self) -> bool {
+    fn should_inline_logical_expression(&self, f: &JsFormatter<'_, '_>) -> bool {
         let Self::LogicalExpression(logical) = self else {
             return false;
         };
-        Self::can_inline_logical_expr(logical)
+        Self::can_inline_logical_expr(logical, f)
     }
 
-    pub fn can_inline_logical_expr(logical: &LogicalExpression) -> bool {
-        match &logical.right {
+    /// Whether the right side stays on the operator's line, its `{` or `[` included.
+    /// Not behind a line comment ending that line: it would go behind the `{`, where a second pass takes it for the first property's.
+    pub fn can_inline_logical_expr(logical: &LogicalExpression, f: &JsFormatter<'_, '_>) -> bool {
+        let is_literal = match &logical.right {
             Expression::ObjectExpression(object) => !object.properties.is_empty(),
             Expression::ArrayExpression(array) => !array.elements.is_empty(),
-            Expression::JSXElement(_) | Expression::JSXFragment(_) => true,
+            Expression::JSXElement(_) | Expression::JSXFragment(_) => return true,
             _ => false,
-        }
+        };
+        is_literal
+            && !f
+                .comments()
+                .all_comments_in_range(logical.left.span().end, logical.right.span().start)
+                .any(|comment| comment.is_line() && !comment.preceded_by_newline())
     }
 
     /// This function checks whether the chain of logical/binary expressions **should not** be indented
@@ -293,7 +300,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLikeExpression<'a, '_> {
             );
         }
 
-        let inline_logical_expression = self.should_inline_logical_expression();
+        let inline_logical_expression = self.should_inline_logical_expression(f);
         let should_indent_if_inlines = should_indent_if_parent_inlines(self.parent());
 
         // is_inside_condition is always false here (we returned early if true)
@@ -304,7 +311,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLikeExpression<'a, '_> {
             && parts.iter().all(|part| match part {
                 BinaryLeftOrRightSide::Left { .. } => true,
                 BinaryLeftOrRightSide::Right { parent, .. } => {
-                    parent.should_inline_logical_expression()
+                    parent.should_inline_logical_expression(f)
                 }
             });
 
@@ -541,7 +548,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                     if binary_like_expression.is_pipe(f) {
                         return host_pipe::write_pipe(&right, f);
                     }
-                    if binary_like_expression.should_inline_logical_expression() {
+                    if binary_like_expression.should_inline_logical_expression(f) {
                         write!(f, [space(), binary_like_expression.operator(), space()]);
 
                         if !right.is_jsx()

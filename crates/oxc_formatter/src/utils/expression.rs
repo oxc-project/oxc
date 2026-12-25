@@ -565,26 +565,6 @@ pub fn has_comment_up_to_leaf(start: u32, f: &JsFormatter<'_, '_>) -> bool {
     f.comments().has_comment_before(start) || may_have_left_edge_comment(start, f)
 }
 
-/// Writes a `for` head's `inner` in its parens, which take no line break except for a comment ending its line right behind the `(`
-/// (`left_start`: [left_edge_leaf_start] of `inner`, which ends at `end`).
-pub fn write_for_head<'a>(
-    left_start: impl FnOnce(&JsFormatter<'_, 'a>) -> u32,
-    end: u32,
-    inner: &impl Format<'a, JsFormatContext<'a>>,
-    f: &mut JsFormatter<'_, 'a>,
-) {
-    // Not for a line comment at its end, which may be one of its operands'
-    if f.comments().has_comment_before(end)
-        && f.comments().has_leading_own_line_comment(left_start(f))
-    {
-        let comments = f.context().comments().comments_before_character(end, b')');
-        let end = comments.last().map_or(end, |comment| comment.span.end);
-        write!(f, ["(", block_indent(&format_block_up_to(inner, end)), ")"]);
-    } else {
-        write!(f, ["(", inner, ")"]);
-    }
-}
-
 /// Writes a computed `key`, ending at `end`, in its `[ ]`: as a block when a comment in it needs a line of its own.
 /// The ones behind the `]` are left.
 /// ```js
@@ -627,7 +607,7 @@ pub fn write_computed_key<'a>(
 }
 
 /// `content` without the comments behind `end`, then the own-line ones before it that it deferred.
-fn format_block_up_to<'a>(
+pub fn format_block_up_to<'a>(
     content: &impl Format<'a, JsFormatContext<'a>>,
     end: u32,
 ) -> impl Format<'a, JsFormatContext<'a>> {

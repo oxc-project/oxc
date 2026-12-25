@@ -147,9 +147,11 @@ b = (/* @__PURE__ */ require("aaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
 a = /* @__PURE__ */ f();
 /* c */ f().g();
 
-for (const a of
-  /* @__PURE__ */
-  f()) {
+for (
+  const a of
+    /* @__PURE__ */
+    f()
+) {
 }
 
 // For the function behind it
@@ -366,9 +368,11 @@ b = (/* @__PURE__ */ require("aaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
 a = /* @__PURE__ */ f();
 /* c */ f().g();
 
-for (const a of
-  /* @__PURE__ */
-  f()) {
+for (
+  const a of
+    /* @__PURE__ */
+    f()
+) {
 }
 
 // For the function behind it

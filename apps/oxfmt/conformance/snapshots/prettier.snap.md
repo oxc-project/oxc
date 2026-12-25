@@ -2,9 +2,9 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 887/999 | 88.79% | 2 | 35 | 52 | 1 |  | 22 |
+| javascript | 884/999 | 88.49% | 2 | 37 | 53 | 1 |  | 22 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
-| typescript | 549/604 | 90.89% |  | 18 | 25 |  | 7 | 5 |
+| typescript | 547/604 | 90.56% |  | 20 | 25 |  | 7 | 5 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
 | json | 169/169 | 100.00% |  |  |  |  |  |  |
 | json5 | 172/172 | 100.00% |  |  |  |  |  |  |
@@ -166,7 +166,7 @@
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
 - externals/prettier/js/export-default/parentheses/snippet: #9 (💥, 0.00%)
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
-- externals/prettier/js/for-of-statement/comments.js (💥, 63.89%)
+- externals/prettier/js/for-of-statement/comments.js (💥, 29.55%)
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/for-statement/9812-2.js (💥, 88.89%)
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
@@ -189,9 +189,11 @@
   - crates/oxc_formatter/DIVERGENCES.md#left-edge-paren-comment
 - externals/prettier/js/ignore/issue-14404.js (💥, 33.33%)
   - crates/oxc_formatter/DIVERGENCES.md#left-edge-paren-comment
-- externals/prettier/js/ignore/issue-9335.js (💥, 33.33%)
+- externals/prettier/js/ignore/issue-9335.js (💥, 57.14%)
   - crates/oxc_formatter/DIVERGENCES.md#heritage-keyword-comment
 - externals/prettier/js/ignore/semi/class-expression-decorator.js (💥💥, 70.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#left-edge-paren-comment
+- externals/prettier/js/ignore/semi/head-ignored.js (💥✨, 50.00%)
   - crates/oxc_formatter/DIVERGENCES.md#left-edge-paren-comment
 - externals/prettier/js/import-assertions/empty.js (💥, 71.43%)
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
@@ -201,10 +203,14 @@
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/import-attributes/keyword-detect.js (💥, 33.33%)
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
+- externals/prettier/js/import-statement/empty-import/empty-import.js (💥, 85.37%)
+  - crates/oxc_formatter/DIVERGENCES.md#operator-own-line-comment
 - externals/prettier/js/label/comment.js (💥, 58.82%)
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/last-argument-expansion/edge_case.js (💥, 94.89%)
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
+- externals/prettier/js/logical-expression/multiple-comments/17192.js (💥💥, 80.95%)
+  - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/method-chain/comment.js (💥, 91.80%)
   - crates/oxc_formatter/DIVERGENCES.md#return-member-comment-no-parens
 - externals/prettier/js/multiparser-comments/tagged.js (💥, 14.29%)
@@ -250,10 +256,6 @@
 - externals/prettier/misc/embedded-language-formatting/in-javascript/test.js (💥✨, 96.00%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unclosed-at-end
 
-### Not idempotent
-
-- externals/prettier/js/ignore/semi/head-ignored.js
-
 ### Input variants differ
 
 - externals/prettier/js/comments/trailing_space.js (BOM)
@@ -291,7 +293,7 @@
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
 - externals/prettier/typescript/call/callee-comments.ts (💥, 35.00%)
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
-- externals/prettier/typescript/class-comment/class-implements.ts (💥, 91.30%)
+- externals/prettier/typescript/class-comment/class-implements.ts (💥, 91.89%)
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
   - crates/oxc_formatter/DIVERGENCES.md#heritage-keyword-comment
 - externals/prettier/typescript/class-comment/declare.ts (💥, 72.00%)
@@ -319,6 +321,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - externals/prettier/typescript/export-default/function_as.ts (💥, 0.00%)
   - crates/oxc_formatter/DIVERGENCES.md#export-default-leftmost-parens
+- externals/prettier/typescript/import-export/empty-import.ts (💥, 85.37%)
+  - crates/oxc_formatter/DIVERGENCES.md#operator-own-line-comment
 - externals/prettier/typescript/import-type/long-module-name/long-module-name4.ts (💥, 91.53%)
   - crates/oxc_formatter/DIVERGENCES.md#type-own-line-comment
 - externals/prettier/typescript/instantiation-expression/export-default-class.ts (💥, 0.00%)
@@ -333,7 +337,7 @@
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/typescript/intersection/consistent-with-flow/intersection-parens.ts (💥, 97.67%)
   - crates/oxc_formatter/DIVERGENCES.md#type-alias-trailing-comment-move
-- externals/prettier/typescript/intersection/consistent-with-flow/single-member.ts (💥, 88.24%)
+- externals/prettier/typescript/intersection/consistent-with-flow/single-member.ts (💥, 85.44%)
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/typescript/intersection/intersection-parens.ts (💥💥✨, 99.29%)
   - crates/oxc_formatter/DIVERGENCES.md#type-alias-trailing-comment-move
@@ -366,6 +370,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#union-suppression-whole
 - externals/prettier/typescript/union/comments/18389.ts (💥, 85.00%)
   - crates/oxc_formatter/DIVERGENCES.md#mid-line-block-comment
+- externals/prettier/typescript/union/comments/18787.ts (💥, 94.34%)
+  - crates/oxc_formatter/DIVERGENCES.md#operator-own-line-comment
 - externals/prettier/typescript/union/consistent-with-flow/81-characters.ts (💥, 53.85%)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - externals/prettier/typescript/union/consistent-with-flow/comment.ts (💥, 87.50%)

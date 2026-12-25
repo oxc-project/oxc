@@ -125,19 +125,23 @@ pub fn is_cast_target(span: Span, f: &JsFormatter<'_, '_>) -> bool {
 
 /// Where the comments inside the parens of a cast target start, `None` for any other node ([`is_cast_target`]):
 /// behind the `(` of its outermost cast (`/** @type {A} */ (/** @type {B} */ (a))`), whose comment leads what the target starts.
+#[inline]
 pub fn cast_comments_start(span: Span, f: &JsFormatter<'_, '_>) -> Option<u32> {
-    let source = f.source_text();
+    // Asked for most expressions, most files have none
+    if f.comments().has_type_cast() { find_cast_comments_start(span, f) } else { None }
+}
+
+#[cold]
+fn find_cast_comments_start(span: Span, f: &JsFormatter<'_, '_>) -> Option<u32> {
     let comments = f.context().comments();
     // Every target closes with `)`, and is preceded by its `(`, by the `/` closing a comment, or by a line comment:
-    // the byte peeks reject most nodes before the comment lookups.
-    if !comments.is_followed_by_closing_paren(span.end) {
-        return None;
-    }
-    let may_be_behind_cast =
-        matches!(source.previous_non_whitespace_byte(span.start), Some(b'(' | b'/'))
-            || (source.has_line_terminator_before(span.start)
-                && comments.all_comments_before(span.start).last().is_some_and(Comment::is_line));
-    if !may_be_behind_cast {
+    // the bytes reject most nodes before the comment lookups
+    let is_behind_paren_or_block =
+        matches!(f.source_text().previous_non_whitespace_byte(span.start), Some(b'(' | b'/'));
+    if !comments.is_followed_by_closing_paren(span.end)
+        || (!is_behind_paren_or_block
+            && !comments.all_comments_before(span.start).last().is_some_and(Comment::is_line))
+    {
         return None;
     }
     // Walk back over the comments before the node, stopping at the first code byte.

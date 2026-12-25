@@ -127,35 +127,19 @@ pub enum FormatLeadingComments<'a> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // NOTE: drops the break before an own-line comment, which FORMATTER_POLICY's line-break rule keeps (a low-priority bug, as Prettier):
-        // the line break BEFORE the first comment is not reproduced for a line comment,
-        // so an own-line one claimed mid-line inlines onto that line
-        // ```js
-        // const
-        //   // c
-        //   a = 1
-        //
-        // // ->
-        //
-        // const // c
-        //   a = 1
-        // ```
-        // A `-next-line` directive keeps its target, the line after the comment is unchanged.
-        // (A declaration's keyword keeps both breaks itself, DIVERGENCES.md#declaration-keyword-comment-breaks.)
-        // Not applicable here uniformly: a break before the comment changes semantics
-        // at a no-line-terminator-here position (`return (` + break + `/** @type {X} */ (x))` -> `return` + break, ASI).
         fn format_leading_comments_impl<'a>(
             comments: &'a [Comment],
             // The claiming node's start (see `lines_after_skipping_terminators`)
             terminator_limit: Option<u32>,
             f: &mut JsFormatter<'_, 'a>,
         ) {
+            let mut is_at_line_start = false;
             for (index, comment) in comments.iter().enumerate() {
                 f.context_mut().comments_mut().increment_printed_count(comment);
                 let is_block = comment.is_block();
                 // A line of them stays so (the printer drops the break on an empty line).
-                // A line comment ends the line of what is before it instead, as in Prettier, unless its printer breaks there.
-                if is_block && f.comments().is_comment_line(&comments[index..]) {
+                // Where the language allows no break (`return`), whoever writes the keyword adds parens
+                if !is_at_line_start && f.comments().is_comment_line(&comments[index..]) {
                     write!(f, hard_line_break());
                 }
                 write!(f, format_comment_text(comment));
@@ -165,8 +149,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                     .lines_after_skipping_terminators(comment.span.end, terminator_limit);
                 let is_dropped =
                     lines_after > 0 && is_layout_break_dropped(comment, f.source_text());
+                is_at_line_start = true;
                 match if is_dropped { 0 } else { lines_after } {
                     0 if is_block => {
+                        is_at_line_start = false;
                         let should_nestle = comments.get(index + 1).is_some_and(|next_comment| {
                             should_nestle_adjacent_comments(comment, next_comment, f.source_text())
                         });
@@ -179,6 +165,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
                         {
                             write!(f, [hard_line_break()]);
                         } else {
+                            is_at_line_start = false;
                             write!(f, [soft_line_break_or_space()]);
                         }
                     }

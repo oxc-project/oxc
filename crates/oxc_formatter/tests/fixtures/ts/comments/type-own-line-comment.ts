@@ -129,3 +129,10 @@ C {}
 function f(a): a is /* a
 b */ // c
 B {}
+// No space is left before the break
+let h: typeof
+// c
+i;
+type J<K> = K extends infer
+// c
+L ? L : never;

@@ -248,6 +248,7 @@ Prettier moves the comment inside for `keyof`/type-operator operands while keepi
   - `externals/prettier/js/comments/array-and-object.js`
   - `externals/prettier/js/comments/assignment/variable-declarator.js`
   - `externals/prettier/js/comments/variable-declarator.js`
+  - `externals/prettier/js/logical-expression/multiple-comments/17192.js`
   - `externals/prettier/typescript/comments/type-literals.ts`
   - `externals/prettier/typescript/intersection/consistent-with-flow/single-member.ts`
   - `externals/prettier/typescript/property-signature/consistent-with-flow/union.ts`
@@ -313,6 +314,8 @@ Prettier treats the same shape differently:
 - simple-typed property signatures get it flushed past the member and its `;` separator
 
 A default value and an enum member's follow the same rule (#default-value-comment).
+So does one behind a `||`, `&&` or `??` before an object or an array (`a || // c` + break + `{ b: 1 }`), as before any other operand:
+Prettier flushes it behind the `{` (`a || { // c`), where its second pass takes it for the first property's.
 
 ## eol-suppression-after-assign-colon
 
@@ -687,33 +690,6 @@ Not the one around an object as an arrow's body, whose braces hug it: a line com
 Prettier keeps it inside only for a sequence or assignment as a declarator initializer, a `return` argument, an arrow body or an assignment's right-hand side (prettier#19263),
 and elsewhere moves it past the `)` (and the `;`), one `)` per pass where pairs nest (DIVERGENCES.md#paren-comment-fixpoint).
 
-## declaration-keyword-comment-breaks
-
-- Why: invariant
-- Pin: `tests/fixtures/js/comments/declaration-keyword-comment.js`
-
-```js
-// input
-var
-/*c*/
-a = require("./a");
-
-// ours
-var
-  /*c*/
-  a = require("./a");
-
-// prettier (first pass, then its second pass)
-var /*c*/
-  a = require("./a");
-var /*c*/ a = require("./a");
-```
-
-An own-line comment after a declaration's keyword keeps the break before it, so the declarators start on the next line.
-Prettier drops that break on its first pass and the break after it on its second, so its output is not a fixpoint.
-A tool reading lines sees another target too: `/* c8 ignore next */` covers the next line only when it is alone on its own.
-Not in a `for` head, whose declarations stay on the head's line.
-
 ## unary-cast-left-edge-parens
 
 - Why: invariant
@@ -745,6 +721,7 @@ The cast still binds to `(d)` in both outputs.
   - `externals/prettier/js/ignore/issue-11077.js`
   - `externals/prettier/js/ignore/issue-14404.js`
   - `externals/prettier/js/ignore/semi/class-expression-decorator.js`
+  - `externals/prettier/js/ignore/semi/head-ignored.js`
   - `externals/prettier/typescript/prettier-ignore/issue-14238.ts`
 
 ```js
@@ -831,31 +808,52 @@ it binds to nothing there, and moved behind it would make the call pure (esbuild
 ## operator-own-line-comment
 
 - Why: invariant
-- Pin: `tests/fixtures/js/comments/operator-own-line-comment.js`
+- Pin: `tests/fixtures/js/comments/operator-own-line-comment.js`, `tests/fixtures/js/comments/declaration-keyword-comment.js`
+- Conformance:
+  - `externals/prettier/js/import-statement/empty-import/empty-import.js`
+  - `externals/prettier/typescript/import-export/empty-import.ts`
+  - `externals/prettier/typescript/union/comments/18787.ts`
 
 ```js
 // input
 x = [...
 /* c */
 a];
+var
+/* c */
+b = 1;
+import {} from
+// c
+"d";
 
 // ours
 x = [
   /* c */
   ...a,
 ];
+var
+  /* c */
+  b = 1;
+import {} from
+// c
+"d";
 
 // prettier (first pass, then its second pass)
 x = [
   .../* c */
   a,
 ];
+var /* c */
+  b = 1;
+import {} from // c
+"d";
 x = [.../* c */ a];
+var /* c */ b = 1;
 ```
 
-A block comment alone on its line behind an operator or a keyword (a type annotation's `:`) keeps both breaks,
+A comment alone on its line behind an operator or a keyword keeps both breaks, a line and a block one alike,
 and one behind a `...` goes before it, as in a JSX spread.
-Prettier moves it to the operator's line, then its second pass joins the next line to it: not a fixpoint, and a `-next-line` target is lost.
+Prettier moves it to the operator's line, then its second pass joins the next line to a block one: not a fixpoint, and a target read by line (`-next-line`, `/* c8 ignore next */`) is lost.
 
 ## type-own-line-comment
 
@@ -1136,7 +1134,7 @@ The shapes, each pinned by its fixture:
 - Comments around a module's `with` (`assert`) keep their side of the keyword, and one in its empty `{}` stays inside;
   Prettier moves them before the keyword (`"m" /* c */ with {}`), a line comment past the statement's `;`
   - `tests/fixtures/js/import-attributes/keyword-comments.js`, `tests/fixtures/ts/comments/declaration-head-body.ts`
-- Comments around the `in` / `of` of a for-in/for-of head keep their side and their line
+- Comments around the `in` / `of` of a for-in/for-of head keep their side and their line. One on a line of its own, or ending the line behind the keyword, breaks the head at its parens
   - `tests/fixtures/js/comments/for-in-of-operator.js`
 - A line comment behind the right side of a for-in/for-of head stays before the `)` (the head flushes it); Prettier moves it past the body's `{` and is not a fixpoint there (prettier/prettier#12880)
   - `tests/fixtures/js/comments/head-paren-line-comment.js`
@@ -2221,7 +2219,8 @@ class Cast extends
 
 // ours
 class Named
-  extends // c
+  extends
+  // c
   B {}
 class Cast
   extends
@@ -2240,7 +2239,7 @@ class Cast
 Prettier's output moves an own-line comment after `extends` before the keyword in a named class (or one with type parameters), so the superclass no longer starts the line after it (a `-next-line` target lost);
 for an own-line block comment, a JSDoc cast here, its output is not a fixpoint (a second pass glues the cast onto the `extends` line).
 After a class's `implements` or an interface's `extends` its output keeps the comment there (`implements // c` + break + `B` at column 0), but a second pass moves it before the keyword: not a fixpoint either.
-Ours prints every heritage keyword as Prettier prints an anonymous class's `extends`: a comment after the keyword leads the first type, a `//` on the keyword's line (`extends // c` + break + `B`), a block comment on a line of its own.
+Ours keeps a comment after any heritage keyword there, before the first type, on a line of its own when it was (#operator-own-line-comment).
 Comments before the keyword trail the name or the type parameters, as Prettier prints them.
 
 ## with-object-binary-indent
@@ -2456,7 +2455,7 @@ type C<
 
 ## return-member-comment-no-parens
 
-- Why: uniform-rule (same construct, same output: `x = a` + break + `// c` + break + `.b()`; a comment is no reason for parens)
+- Why: uniform-rule (same construct, same output: `x = a` + break + `// c` + break + `.b()`; a comment is no reason for parens; prettier/prettier#2513)
 - Pin: `tests/fixtures/js/comments/return-member-own-line-comment.js`, `tests/fixtures/js/yield/issue-16197.js`
 - Conformance:
   - `externals/prettier/js/method-chain/comment.js`
@@ -2495,7 +2494,7 @@ A comment before the argument itself still does, as the break behind it would en
 
 ## sequence-indent-in-parens
 
-- Why: uniform-rule (same construct, same output: a sequence as an arrow's body, a `return`'s or a unary's argument)
+- Why: uniform-rule (same construct, same output: a sequence as an arrow's body, a `return`'s or a unary's argument; prettier/prettier#1749, prettier/prettier#2388)
 - Pin: `tests/fixtures/js/sequence-expression/indent-in-parens.js`, `tests/fixtures/js/sequence-expression/nested-sequence.js`
 
 ```js

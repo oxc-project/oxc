@@ -27,10 +27,7 @@ use crate::{
     },
     utils::{
         assignment_like::AssignmentLike,
-        expression::{
-            expression_comments_start, is_member_expression_without_chain_wrappers,
-            outer_comments_end,
-        },
+        expression::{expression_comments_start, is_member_expression_without_chain_wrappers},
         format_node_without_trailing_comments::{
             FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
             format_content_hiding_comments_after, format_content_without_comments_after,
@@ -406,18 +403,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     }
                 });
 
-                // The head printed the comments before the keyword
-                let own_line_block = has_own_line_block(
-                    f.context().comments().comments_before(outer_comments_end(&extends, f)),
-                );
                 let format_extends = format_with(|f| {
-                    write!(f, "extends");
-                    if own_line_block {
-                        write!(f, hard_line_break());
-                    } else {
-                        write!(f, space());
-                    }
-                    write!(f, format_super);
+                    write!(f, ["extends", space(), format_super]);
                 });
 
                 if group_mode {
@@ -429,10 +416,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
 
             if !implements.is_empty() {
                 // After a superclass, those before the keyword lead it; the ones after it lead the first type
-                let (leading_comments, after_keyword) =
+                let (leading_comments, _) =
                     f.context().comments().split_at_token_before(implements[0].span().start);
-                let own_line_block = has_own_line_block(after_keyword);
-
                 if usize::from(super_class.is_some()) + implements.len() > 1 {
                     write!(
                         f,
@@ -448,14 +433,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     let format_inner = format_with(|f| {
                         write!(
                             f,
-                            [FormatLeadingComments::Comments(leading_comments), "implements"]
+                            [
+                                FormatLeadingComments::Comments(leading_comments),
+                                "implements",
+                                space(),
+                                implements
+                            ]
                         );
-                        if own_line_block {
-                            write!(f, hard_line_break());
-                        } else {
-                            write!(f, space());
-                        }
-                        write!(f, implements);
                     });
 
                     if group_mode {
@@ -630,13 +614,6 @@ impl<'a, 'b> FormatClassElementWithSemicolon<'a, 'b> {
 /// `in` or `instanceof` would continue the previous property's value as a binary operator.
 /// A string key may be printed unquoted, so it is checked by its value.
 /// See DIVERGENCES.md#string-binary-keyword-class-key
-/// An own-line block comment right after a heritage keyword keeps its line:
-/// inlined (`extends /* c */` + break), a second pass would glue the type to it.
-/// A `//` inlines (`extends // c` + break), as Prettier prints it, and stays put.
-pub fn has_own_line_block(after_keyword: &[Comment]) -> bool {
-    after_keyword.iter().any(|c| c.is_block() && c.preceded_by_newline())
-}
-
 fn is_binary_keyword_key(key: &PropertyKey<'_>) -> bool {
     match key {
         PropertyKey::StaticIdentifier(ident) => matches!(ident.name.as_str(), "in" | "instanceof"),

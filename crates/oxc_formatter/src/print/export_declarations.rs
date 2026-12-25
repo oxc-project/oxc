@@ -242,7 +242,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExportSpecifier<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSExportAssignment<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, ["export = ", self.expression(), OptionalSemicolon]);
+        write!(f, ["export =", space(), self.expression(), OptionalSemicolon]);
     }
 }
 

@@ -7,7 +7,7 @@ use crate::{
     print::function::should_group_function_parameters,
     utils::{
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
-        object::format_property_key, statement_body::write_break_before_own_line_comment,
+        object::format_property_key,
     },
     write,
 };
@@ -145,15 +145,8 @@ pub fn format_grouped_parameters_with_return_type<'a>(
         let format_type_parameters =
             type_parameters.as_ref().map(FormatNodeWithoutTrailingComments).memoized();
         let format_parameters = params.memoized();
-        let format_return_type = return_type
-            .as_ref()
-            .map(|return_type| {
-                format_with(|f| {
-                    write_break_before_own_line_comment(return_type.span.start, f);
-                    write!(f, FormatNodeWithoutTrailingComments(return_type));
-                })
-            })
-            .memoized();
+        let format_return_type =
+            return_type.as_ref().map(FormatNodeWithoutTrailingComments).memoized();
 
         // Inspect early, in case the `return_type` is formatted before `parameters`
         // in `should_group_function_parameters`.

@@ -153,6 +153,8 @@ pub struct Comments<'a> {
     inner: &'a [Comment],
     /// Whether the file has a pure annotation: rare, asked before a lookup.
     has_pure_comment: bool,
+    /// Whether the file has a type cast comment followed by a `(`: as rare.
+    has_type_cast: bool,
     /// **Critical state field**: Tracks how many comments have been processed.
     ///
     /// This acts as a cursor dividing the comments array into two sections:
@@ -257,6 +259,7 @@ impl<'a> Comments<'a> {
             source_text,
             inner: comments,
             has_pure_comment: comments.iter().any(Self::is_pure_comment),
+            has_type_cast: false,
             printed_count: 0,
             last_handled_type_cast_comment: 0,
             type_cast_node_span: Span::default(),
@@ -265,6 +268,8 @@ impl<'a> Comments<'a> {
             comment_may_wait: false,
             view_limit: None,
         };
+        this.has_type_cast =
+            comments.iter().any(|comment| this.is_type_cast_comment_followed_by_paren(comment));
         this.inner = this.drop_layout_breaks(code_start, allocator);
         this
     }
@@ -859,7 +864,9 @@ impl<'a> Comments<'a> {
     pub fn is_comment_line(&self, comments: &[Comment]) -> bool {
         comments.first().is_some_and(|first| {
             first.preceded_by_newline()
-                && !self.end_of_line_run(comments, first.span.start).is_empty()
+                && (first.is_line()
+                    || first.followed_by_newline()
+                    || !self.end_of_line_run(comments, first.span.start).is_empty())
         })
     }
 
@@ -1214,11 +1221,11 @@ impl<'a> Comments<'a> {
             return false;
         }
 
-        let bytes = self.source_text.text_for(&comment.span).as_bytes();
-        for (i, &byte) in bytes.iter().enumerate() {
-            if byte == b'@'
-                && (matches_pattern_at(bytes, i, TYPE_PATTERN)
-                    || matches_pattern_at(bytes, i, SATISFIES_PATTERN))
+        let text = self.source_text.text_for(&comment.span);
+        let bytes = text.as_bytes();
+        for (i, _) in text.match_indices('@') {
+            if matches_pattern_at(bytes, i, TYPE_PATTERN)
+                || matches_pattern_at(bytes, i, SATISFIES_PATTERN)
             {
                 return true;
             }
@@ -1259,6 +1266,12 @@ impl<'a> Comments<'a> {
     /// (what follows it may become a call's callee once its parens move).
     pub fn is_pure_comment(comment: &Comment) -> bool {
         matches!(comment.content, CommentContent::Pure | CommentContent::PureNotApplied)
+    }
+
+    /// Whether any node of the file is in the parens of a type cast.
+    #[inline]
+    pub fn has_type_cast(&self) -> bool {
+        self.has_type_cast
     }
 
     /// Whether a pure annotation is right before `pos`, comments in between left out.

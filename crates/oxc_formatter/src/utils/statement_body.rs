@@ -142,19 +142,6 @@ pub fn write_node_with_terminator<'a, T>(
     }
 }
 
-/// Writes a line break when the first comment leading the node at `start` is alone on its line.
-/// `FormatLeadingComments` does so itself for a block comment,
-/// while a line comment ends the current line, except where this is called.
-///
-/// Returns whether it did.
-pub fn write_break_before_own_line_comment(start: u32, f: &mut JsFormatter<'_, '_>) -> bool {
-    let is_own_line = f.comments().starts_with_comment_line(start);
-    if is_own_line {
-        write!(f, hard_line_break());
-    }
-    is_own_line
-}
-
 /// Writes a space and `right` behind an operator or a keyword already written (`is`, an import's `=`),
 /// or, when a comment ending its line `leads` it, `right` indented, as behind an assignment's `=`:
 /// ```ts

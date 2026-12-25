@@ -130,3 +130,9 @@ f(() => { x; }, /* @__PURE__ */
 f(a,
 
 /* @__PURE__ */ b() && c || d);
+// The number behind a long comment stays with the others
+[
+  1,
+  // Step 2 of https://encoding.spec.whatwg.org/#index-big5-pointer: Use last pointer for U+2550, U+255E
+  2, 3, 5,
+];

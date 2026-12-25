@@ -318,7 +318,6 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   or the `,` of a sequence (`for (a // c` + break + `, /* d */` + break + `b;;) {}`), which only changes its indent
 - A block comment before the `)` of an expression kept in parens in a `for (;;)` slot or a `case` prints outside them (`for (;(x = y /* c */);)`)
 - A blank line before a comment in an argument's dropped parens (`f(a, (` + blank line + `/* c */ b))`) breaks the arguments on the first pass only, not a fixpoint
-- A block comment on the line of a `for` head's `in` / `of` behind a break (`for (a` + break + `/* c */ of b)`) prints behind it
 - A comment between an import's or export's `}` and its `from` prints behind the `from` (`import { a } /* c */ from "a"` -> `import { a } from /* c */ "a"`),
   neither its source side nor Prettier's place (`{ a /* c */ }`). So does a line comment behind a default or a `* as a`, with another one behind the `from`
 - A comment between a type cast comment and its `(` (`/** @type {T} */ /* d */ (a)`) loses the cast
@@ -330,12 +329,12 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   loses its target: only the one behind it goes inside
 - An annotation before the body of a label stays outside the parens added to what it is for (`label: /* @__PURE__ */ a() && b || c`)
 - A line comment in the dropped parens a call under a unary operator starts with (`x = !((// c` + break + `a)())`) breaks after the `=` on the second pass only, not a fixpoint
-- With `semi: false`, the guard `;` goes between a pure annotation and the `(` of what it is for (`/* @__PURE__ */ (a || b)()`): it is lost
 - A suppression comment behind a `,` that ended its line targets the next element once the list fits on one line, not a fixpoint:
   `f(a  + 1, /* prettier-ignore */` + break + `b)` -> `f(a  + 1, /* prettier-ignore */ b)`
 - A suppression comment in the source parens around an expression, at uncommon places:
   - before a function called in parens around the whole call (`(// prettier-ignore` + break + `function () {}())`), the call prints verbatim without parens: invalid code
-  - with `semi: false`, before the head of a chain (`;(// prettier-ignore` + break + `[a,   b]).c()`), it trails the guard `;`, where it suppresses nothing on the second pass
+  - behind a binary or logical operator, ending its line (`a || // prettier-ignore` + break + `b  (  )`), it suppresses nothing, as in Prettier
+  - around the first members or calls of a chain (`(// prettier-ignore` + break + `a.b(  c  )).d()`), it suppresses the head of the chain only, or nothing when that is in more parens
   - before a default value's or an assignment's `=` (`[a,b] // prettier-ignore` + break + `= c`), it moves behind the `=` and is for the value on the second pass
 - A suppression covers more, or less, than written once parens or a `|` are gone (the text itself is stable):
   - in dropped parens at the left end, all that then starts there (`((/* prettier-ignore */ a   +b) && c) || d` covers `&& c`, `let a: (` + break + `// prettier-ignore` + break + `A<B,C>) & D` the intersection)
@@ -348,11 +347,11 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
   waits behind it, moves behind the statement, and loses its indent on the second pass, not a fixpoint
 - A bundler annotation before a statement's `;` (`b() /* @__PURE__ */;`) prints behind the `;`, and leads the next statement on the second pass, not a fixpoint
   - With `semi: false`, a type cast comment there too (`a /** @type {T} */` + break + `;(b).c()`), where it was no cast
-- An own-line line comment before the `from` of a default import with another one behind it (`import a` + break + `// c` + break + `from /* d */ "a"`), not a fixpoint
+- A comment between `static` and `async`, `accessor` or `readonly` moves behind the second one. Ending its line there it changes the meaning (`static` + break + `// c` + break + `async x() {}`):
+  a field and a method on the second pass, as in Prettier
 - What follows a comment ending its line is not indented, unlike elsewhere (DIVERGENCES.md#member-line-comment-indent):
   type arguments in a heritage clause (`implements B` + break + `/* c */` + break + `<C>`) or of an instantiation expression, the expression of a `<A>` assertion, a template behind a block comment (`foo /* c */` + break + `` `x` ``)
 - A line break around a comment not kept, or added (FORMATTER_POLICY.md "Comment placement"):
-  - `export * as b from` + break + `// c` + break + `"b"` puts the comment behind the `from`
   - a suppression line comment behind an `as` before a union leaves the operator's line
   - a block comment behind a line comment before a call's `(` breaks (`(a // c` + break + `) /* d */ (b)`), and several on a line before a closer get a line each
   - a suppressed `if` consequent followed by an `else` takes its own line, as in Prettier
