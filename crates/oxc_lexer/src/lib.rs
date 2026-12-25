@@ -1,6 +1,3 @@
-// `oxc_lexer` does not support big endian at present
-#![cfg(target_endian = "little")]
-
 pub mod error;
 pub mod options;
 mod pipeline;

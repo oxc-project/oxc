@@ -2,8 +2,6 @@
 //! `LexOptions::ts`, JS mode must be unaffected, and the hash
 //! must separate the pairs that their first and last letters and length do not.
 
-#![cfg(target_endian = "little")]
-
 use oxc_lexer::{LexOptions, TokenKind, testing::lex_with_cpu};
 use oxc_simd::{DynCpu, test_cpus};
 

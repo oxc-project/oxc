@@ -5,7 +5,7 @@ use oxc_simd::{Neon, Simd128, Vec128, VecData128, cpu_version};
 /// Returns a `u64` where each of the 8 bytes is `0x80`
 /// where the byte in `x` equals `b`, and `0x00` where it does not.
 ///
-/// On a little-endian target, `trailing_zeros() >> 3` gives the offset of the first match.
+/// If `x` was loaded as little-endian, `trailing_zeros() >> 3` gives the offset of the first match.
 /// This is the SWAR counterpart of `Vec256::eq_u8` followed by `Vec256::movemask`.
 #[cpu_version(Generic)]
 #[inline(always)]
