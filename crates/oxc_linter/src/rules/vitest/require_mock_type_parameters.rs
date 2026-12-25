@@ -208,7 +208,7 @@ fn find_member_call_type_arguments(
         {
             return Some(
                 call_expr.type_arguments.is_some()
-                    || (member.is_name_equal("fn") && has_typed_implementation(call_expr)),
+                    || (member.is_name_equal("fn") && implementation_provides_type(call_expr)),
             );
         }
 
@@ -220,9 +220,12 @@ fn find_member_call_type_arguments(
 
 /// Whether `vi.fn(impl)` takes its type from `impl` without `any`: `fn<T>(impl?: T)` infers `T`
 /// from the implementation (#29165). A function whose parameters all have type annotations (or that
-/// takes none) gives a precise type, and so does any other value, which brings its own type; a
-/// function with an unannotated parameter would still give it `any`.
-fn has_typed_implementation(call_expr: &CallExpression<'_>) -> bool {
+/// takes none) gives a precise type. An unannotated parameter is `any`, also with a default value:
+/// the constraint of `T` types it before its initializer does.
+///
+/// Any other value counts as typed too. This is an approximation: without type information, a value
+/// that is itself `any` can't be told apart.
+fn implementation_provides_type(call_expr: &CallExpression<'_>) -> bool {
     let Some(implementation) = call_expr.arguments.first().and_then(Argument::as_expression) else {
         return false;
     };
@@ -230,8 +233,8 @@ fn has_typed_implementation(call_expr: &CallExpression<'_>) -> bool {
     let params = match implementation.without_parentheses() {
         Expression::ArrowFunctionExpression(arrow) => &arrow.params,
         Expression::FunctionExpression(func) => &func.params,
-        // `undefined` is no implementation: `T` falls back to `(...args: any[]) => any`.
-        Expression::Identifier(ident) if ident.name == "undefined" => return false,
+        // `undefined` and `void 0` are no implementation: nothing gives `T` a type of its own.
+        expr if expr.evaluate_to_undefined() => return false,
         _ => return true,
     };
     params.items.iter().all(|param| param.type_annotation.is_some())
@@ -272,6 +275,7 @@ fn test() {
         ("vi.fn((id: string) => id.length)", None, None, Some(PathBuf::from("test.ts"))),
         ("vi.fn((...args: string[]) => args.length)", None, None, Some(PathBuf::from("test.ts"))),
         ("vi.fn(function (a: number) { return a; })", None, None, Some(PathBuf::from("test.ts"))),
+        ("vi.fn((a: number = 1) => a)", None, None, Some(PathBuf::from("test.ts"))),
         ("vi.fn(realImplementation)", None, None, Some(PathBuf::from("test.ts"))),
         ("vi.fn(((a) => a) as Handler)", None, None, Some(PathBuf::from("test.ts"))),
         ("vi.fn(((a) => a) satisfies Handler)", None, None, Some(PathBuf::from("test.ts"))),
@@ -351,6 +355,10 @@ fn test() {
         ("vi.fn((...args) => args.length)", None, None, Some(PathBuf::from("test.ts"))),
         ("vi.fn(...impls)", None, None, Some(PathBuf::from("test.ts"))),
         ("vi.fn(undefined)", None, None, Some(PathBuf::from("test.ts"))),
+        ("vi.fn(void 0)", None, None, Some(PathBuf::from("test.ts"))),
+        ("vi.fn((void 0))", None, None, Some(PathBuf::from("test.ts"))),
+        ("vi.fn((a = 1) => a)", None, None, Some(PathBuf::from("test.ts"))),
+        ("vi.fn((a = 1, b: string) => b)", None, None, Some(PathBuf::from("test.ts"))),
         (
             r#"vi.importActual("./example.js")"#,
             Some(serde_json::json!([{ "checkImportFunctions": true }])),
