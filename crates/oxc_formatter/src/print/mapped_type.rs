@@ -7,6 +7,7 @@ use crate::{
         prelude::*,
         trivia::{DanglingIndentMode, FormatDanglingComments},
     },
+    options::ObjectWrap,
     print::semicolon::OptionalSemicolon,
     utils::suppressed::FormatSuppressedNode,
     write,
@@ -23,7 +24,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
         let key = self.key();
         let constraint = self.constraint();
         let name_type = self.name_type();
-        // Check if the user introduced a new line immediately after the opening brace.
+        // Under `objectWrap: preserve`, check if the user introduced a new line immediately after the opening brace.
         // For example, this would break:
         //   {
         //     readonly [A in B]: T}
@@ -32,8 +33,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
         //     [A in B]: T}
         // Because the break is not immediately after `{`.
         // `+ 1` skips the opening `{`.
-        let should_expand =
-            f.source_text().has_line_terminator_after_skipping_comments(self.span.start + 1);
+        let should_expand = f.options().object_wrap == ObjectWrap::Preserve
+            && f.source_text().has_line_terminator_after_skipping_comments(self.span.start + 1);
 
         let format_inner = format_with(|f| {
             // Comments between `{` and `[` are the mapped type's dangling comments, joined by hard line breaks.
