@@ -4,7 +4,7 @@
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | javascript | 883/999 | 88.39% | 22 | 38 | 53 | 1 |  | 2 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
-| typescript | 547/604 | 90.56% |  | 20 | 25 |  | 7 | 5 |
+| typescript | 548/604 | 90.73% |  | 20 | 25 |  | 7 | 4 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
 | json | 169/169 | 100.00% |  |  |  |  |  |  |
 | json5 | 172/172 | 100.00% |  |  |  |  |  |  |
@@ -270,8 +270,6 @@
 
 ### Differs from Prettier
 
-- externals/prettier/typescript/cast/18406.ts (💥, 84.21%)
-  - ❓unclassified
 - externals/prettier/typescript/comments/first-argument/first-argument.ts (💥, 82.35%)
   - ❓unclassified
 - externals/prettier/typescript/instantiation-expression/before-operator.ts (💥, 39.39%)
