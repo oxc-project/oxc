@@ -20,8 +20,7 @@ use crate::pipeline::bitmap::{Bitmap, Bitmaps};
 /// - [`misc_pre`] looks for the nonzero blocks of `misc` with vector loads
 ///   ([`Bitmap::nonzero_blocks`]).
 ///
-/// The other bitmaps are only read and written a `u64` at a time, so they only need to be
-/// aligned on 8.
+/// The other bitmaps may only be aligned on 8.
 ///
 /// [`classify`]: super::classify::classify
 /// [`compress`]: super::compress::compress

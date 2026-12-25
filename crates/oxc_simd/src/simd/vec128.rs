@@ -697,6 +697,29 @@ impl<C: CpuSimd> Vec128<C> {
         })
     }
 
+    /// Get the larger of each byte of this [`Vec128`] and of another [`Vec128`] or a `u8`.
+    #[inline(always)]
+    pub fn max_u8(self, other: impl Operand128<u8, C>) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                let other = other.into_vec128(self.cpu());
+                // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
+                // which includes SSE2
+                Self::new(unsafe { _mm_max_epu8(self.inner(), other.inner()) }, self.cpu())
+            }
+            Neon => {
+                let other = other.into_vec128(self.cpu());
+                // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
+                Self::new(unsafe { vmaxq_u8(self.inner(), other.inner()) }, self.cpu())
+            }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(u8x16_max(self.inner(), other.inner()), self.cpu())
+            }
+            _ => unused!(self, other)
+        })
+    }
+
     /// Add either another [`Vec128`] or a `u16` to every `u16` of this [`Vec128`],
     /// wrapping on overflow.
     #[inline(always)]

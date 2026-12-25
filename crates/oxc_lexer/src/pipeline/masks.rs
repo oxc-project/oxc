@@ -2,7 +2,7 @@ use std::hint::select_unpredictable;
 
 use oxc_simd::{Avx2, Cpu, DynCpu, Vec256, VecData256, cpu_multiversion, cpu_version};
 
-use super::bitmap::nonzero_words;
+use super::{bitmap::nonzero_words, classify::FactMasks};
 
 /// The most masks a [`MaskList`] is made from: a power of 2, so an index needs no bounds check.
 pub(super) const LIST_MASKS: usize = 64;
@@ -11,11 +11,17 @@ pub(super) const LIST_MASKS: usize = 64;
 pub(super) struct Batch {
     pub masks: [[u64; LIST_MASKS]; 3],
     pub lists: [MaskList; 2],
+    /// Only for the AVX2 kernel of `classify`.
+    pub facts: FactMasks,
 }
 
 impl Batch {
     pub(super) const fn new() -> Self {
-        Self { masks: [[0; LIST_MASKS]; 3], lists: [const { MaskList::new() }; 2] }
+        Self {
+            masks: [[0; LIST_MASKS]; 3],
+            lists: [const { MaskList::new() }; 2],
+            facts: [[[0; 8]; 64]; 5],
+        }
     }
 }
 

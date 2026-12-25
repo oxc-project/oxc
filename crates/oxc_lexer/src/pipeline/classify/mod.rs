@@ -17,6 +17,7 @@ mod simd128;
 #[cfg(test)]
 mod tests;
 
+pub(super) use avx2::FactMasks;
 use avx2::classify_avx2;
 use generic::classify_generic;
 use neon::classify_neon;
@@ -41,18 +42,20 @@ pub(super) fn classify(
     options: &LexOptions,
     bitmaps: &Bitmaps,
     kinds: &mut [[u8; 64]],
+    facts: &mut FactMasks,
     cpu: impl Cpu,
 ) {
+    let (blocks, _) = src.padded().as_chunks::<64>();
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(cpu) => classify_avx2(options, blocks, src.len(), bitmaps, kinds, facts, cpu),
+        DynCpu::Neon(cpu) => classify_neon(options, blocks, src.len(), bitmaps, kinds, cpu),
+        DynCpu::Simd128(cpu) => classify_simd128(options, blocks, src.len(), bitmaps, kinds, cpu),
+        DynCpu::Generic(_) => classify_generic(options, blocks, src.len(), bitmaps, kinds),
+    }
+    // The AVX2 kernel goes by 4 blocks, so it also writes to some of these.
     for bitmap in bitmaps.all() {
         for block in bitmap.blocks(src.block_count(), SPARE_BLOCKS) {
             block.set(0);
         }
-    }
-    let (blocks, _) = src.padded().as_chunks::<64>();
-    match DynCpu::from(cpu) {
-        DynCpu::Avx2(cpu) => classify_avx2(options, blocks, src.len(), bitmaps, kinds, cpu),
-        DynCpu::Neon(cpu) => classify_neon(options, blocks, src.len(), bitmaps, kinds, cpu),
-        DynCpu::Simd128(cpu) => classify_simd128(options, blocks, src.len(), bitmaps, kinds, cpu),
-        DynCpu::Generic(_) => classify_generic(options, blocks, src.len(), bitmaps, kinds),
     }
 }

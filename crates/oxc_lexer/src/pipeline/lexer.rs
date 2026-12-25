@@ -105,7 +105,7 @@ impl Lexer {
         let blocks = src.block_count() + SPARE_BLOCKS;
         planes.ensure_capacity(blocks, cpu);
         let (bitmaps, kinds) = planes.as_bitmaps_and_kinds(blocks, cpu);
-        classify(src, &options, &bitmaps, kinds, cpu);
+        classify(src, &options, &bitmaps, kinds, &mut batch.facts, cpu);
         // SAFETY: zeroed is Eof, classify writes declared kinds or bytes in NOT_OUTPUT, and the stages
         // write only declared kinds.
         let kinds = unsafe { Kinds::new(kinds.as_flattened_mut()) };
