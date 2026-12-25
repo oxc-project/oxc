@@ -55,6 +55,7 @@ fn test() {
         ("expect(fn).toBeCalled();", None),
         ("expect(fn).resolves.toBeCalled();", None),
         ("expect(fn).toHaveBeenCalled();", None),
+        ("expect(fn).toHaveBeenCalledOnce();", None),
     ];
 
     let mut fix = vec![
@@ -68,6 +69,12 @@ fn test() {
         (
             "expect(fn).toHaveBeenCalled();",
             "expect(fn).toHaveBeenCalledWith();",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "expect(fn).toHaveBeenCalledOnce();",
+            "expect(fn).toHaveBeenCalledExactlyOnceWith();",
             None,
             FixKind::Suggestion,
         ),
@@ -93,6 +100,7 @@ fn test() {
         ("expect(fn).toBeCalled();", None),
         ("expect(fn).resolves.toBeCalled();", None),
         ("expect(fn).toHaveBeenCalled();", None),
+        ("expect(fn).toHaveBeenCalledOnce();", None),
     ];
 
     let vitest_fix = vec![
@@ -106,6 +114,12 @@ fn test() {
         (
             "expect(fn).toHaveBeenCalled();",
             "expect(fn).toHaveBeenCalledWith();",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "expect(fn).toHaveBeenCalledOnce();",
+            "expect(fn).toHaveBeenCalledExactlyOnceWith();",
             None,
             FixKind::Suggestion,
         ),
