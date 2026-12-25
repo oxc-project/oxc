@@ -24,6 +24,11 @@ impl<'a, State> ReusableTraverseCtx<'a, State> {
         Self(TraverseCtx::new(state, scoping, allocator))
     }
 
+    /// Consume the context and return its `Scoping`.
+    pub fn into_scoping(self) -> Scoping {
+        self.0.scoping.into_scoping()
+    }
+
     /// Get a mutable reference to the user state.
     pub fn state_mut(&mut self) -> &mut State {
         &mut self.0.state

@@ -364,7 +364,7 @@ impl<'a> Normalize {
     /// So subsequent passes don't need to look up whether these variables are shadowed or not.
     fn try_compress_identifier(
         ident: &IdentifierReference<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         let name = ident.name.as_str();
         if !matches!(name, "undefined" | "Infinity" | "NaN")
@@ -375,6 +375,7 @@ impl<'a> Normalize {
         {
             return None;
         }
+        ctx.state.request_scoping_prune();
         Some(match name {
             "undefined" => Expression::new_void_0(ident.span, ctx),
             "Infinity" => Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx),
@@ -412,7 +413,7 @@ impl<'a> Normalize {
 
     fn fold_number_nan_to_nan(
         e: &StaticMemberExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         if e.property.name != "NaN" || !ctx.is_global_expr("Number", &e.object) {
             return None;
@@ -421,6 +422,7 @@ impl<'a> Normalize {
         if Self::is_unary_delete_ancestor(ctx.ancestors()) {
             return None;
         }
+        ctx.state.request_scoping_prune();
         Some(ctx.value_to_expr(e.object.span(), ConstantValue::Number(f64::NAN)))
     }
 

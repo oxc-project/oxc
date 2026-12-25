@@ -79,6 +79,51 @@ impl<'a> Compressor<'a> {
         scoping: Scoping,
         options: CompressOptions,
     ) -> u8 {
+        self.run_dead_code_elimination(program, scoping, options).1
+    }
+
+    /// Like [`Self::dead_code_elimination_with_scoping`], but returns the `Scoping` so that the
+    /// caller does not have to build it again.
+    ///
+    /// For JavaScript, the returned `Scoping` agrees with `program` on every binding, resolved
+    /// reference and unresolved reference, and on the parent and strictness of every scope.
+    /// TypeScript syntax has to be transformed first: a type or an enum that is left alone in a
+    /// block keeps its binding in the scope of the removed block. The returned `Scoping` differs
+    /// from a newly built one in these ways:
+    ///
+    /// - The entries of removed symbols, references and scopes stay in their tables, so
+    ///   `Scoping::symbol_ids` also yields symbols that are not bound in any scope.
+    /// - The declaration, span and redeclarations of a symbol can be those of a removed node, for
+    ///   example when an unreachable `var` with an initializer is replaced by a bare one.
+    /// - The references created here have `NodeId::DUMMY` as their `Reference::node_id`.
+    /// - The identifier in `export default (a)` does not have `ReferenceFlags::Type`.
+    /// - In `catch (e) { var e }`, a `var` that is kept only for its hoisting is bound to the
+    ///   enclosing `var` symbol, not to an unused catch parameter.
+    /// - Code that was in a removed class can become sloppy mode code, where the name of a function
+    ///   in a block is hoisted. References to that name outside the block keep the symbol they had.
+    ///
+    /// # Precondition
+    ///
+    /// `scoping` must agree with `program` as a newly built one does, on bindings, unresolved
+    /// references and scopes too. This is stricter than for [`Self::build_with_scoping`]: a run that
+    /// changes nothing returns `scoping` as it is, and debug builds panic if it is stale.
+    pub fn dead_code_elimination_returning_scoping(
+        self,
+        program: &mut Program<'a>,
+        scoping: Scoping,
+        options: CompressOptions,
+    ) -> Scoping {
+        let (mut ctx, _) = self.run_dead_code_elimination(program, scoping, options);
+        ctx.get_mut().prune_scoping(program);
+        ctx.into_scoping()
+    }
+
+    fn run_dead_code_elimination(
+        self,
+        program: &mut Program<'a>,
+        scoping: Scoping,
+        options: CompressOptions,
+    ) -> (ReusableTraverseCtx<'a>, u8) {
         let max_iterations = options.max_iterations;
         let state = MinifierState::new(
             program,
@@ -94,7 +139,8 @@ impl<'a> Compressor<'a> {
             remove_unnecessary_use_strict: false,
         };
         Normalize::new(normalize_options).build(program, &mut ctx);
-        Self::run_in_loop(max_iterations, program, &mut ctx)
+        let iterations = Self::run_in_loop(max_iterations, program, &mut ctx);
+        (ctx, iterations)
     }
 
     /// Fixed-point iteration loop for peephole optimizations.

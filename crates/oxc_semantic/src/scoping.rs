@@ -1177,6 +1177,27 @@ impl Scoping {
         });
     }
 
+    /// Keep only the bindings whose symbol satisfies `keep`, in every scope.
+    pub fn retain_bindings(&mut self, mut keep: impl FnMut(SymbolId) -> bool) {
+        self.cell.with_dependent_mut(|_allocator, cell| {
+            for bindings in &mut cell.bindings {
+                if !bindings.is_empty() {
+                    bindings.retain(|_, symbol_id| keep(*symbol_id));
+                }
+            }
+        });
+    }
+
+    /// Keep only the unresolved references that satisfy `keep`, and drop the names left with none.
+    pub fn retain_root_unresolved_references(&mut self, mut keep: impl FnMut(ReferenceId) -> bool) {
+        self.cell.with_dependent_mut(|_allocator, cell| {
+            cell.root_unresolved_references.retain(|_, reference_ids| {
+                reference_ids.retain(|&reference_id| keep(reference_id));
+                !reference_ids.is_empty()
+            });
+        });
+    }
+
     /// Move a binding from one scope to another.
     pub fn move_binding(&mut self, from: ScopeId, to: ScopeId, name: Ident<'_>) {
         self.cell.with_dependent_mut(|_allocator, cell| {

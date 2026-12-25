@@ -87,7 +87,9 @@ for the reasoning.
 - **Signal every change.** An in-place edit that keeps all subtrees (an operand
   swap or field flip) must call `ctx.notice_change()`. Without it, the loop can
   stop before the fixed point: optimizations are missed and `--twice` changes the
-  output.
+  output. A rewrite that deliberately requests no pass, but moves code to another
+  scope or removes an unresolved reference, must call
+  `ctx.state.request_scoping_prune()`.
 - **Drop what you discard, on every path.** Before a subtree is lost outside a
   `replace_*` helper, report it with `ctx.drop_expression`, `drop_statement`,
   `drop_variable_declarator`, `drop_switch_case` or `drop_class_element`. This
