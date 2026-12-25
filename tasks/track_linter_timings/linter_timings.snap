@@ -479,6 +479,7 @@ typescript/consistent-type-imports                      |   1969
 typescript/explicit-function-return-type                |   5917
 typescript/explicit-member-accessibility                |  10183
 typescript/explicit-module-boundary-types               |     63
+typescript/member-ordering                              |   1224
 typescript/method-signature-style                       |   2675
 typescript/no-confusing-non-null-assertion              |  14772
 typescript/no-duplicate-enum-values                     |     23

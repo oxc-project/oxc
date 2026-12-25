@@ -1,0 +1,864 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ typescript(member-ordering): Member constructor should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} constructor() {} }
+   ·                  ────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} x = 1; }
+   ·                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before all private instance field definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ class A { private x = 1; public y = 2; }
+   ·                          ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member n should be declared before all private instance method definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ class A { private m() {} protected n() {} public o() {} }
+   ·                          ────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member o should be declared before all private instance method definitions.
+   ╭─[member_ordering.tsx:1:43]
+ 1 │ class A { private m() {} protected n() {} public o() {} }
+   ·                                           ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance field definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { public y = 2; public static x = 1; }
+   ·                         ────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member q should be declared before all #private instance field definitions.
+   ╭─[member_ordering.tsx:1:19]
+ 1 │ class A { #p = 1; private q = 2; }
+   ·                   ──────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all static initialization definitions.
+   ╭─[member_ordering.tsx:1:22]
+ 1 │ class A { static { } x = 1; }
+   ·                      ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} get a() { return 1; } }
+   ·                  ─────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all public instance set definitions.
+   ╭─[member_ordering.tsx:1:23]
+ 1 │ class A { set a(v) {} get a() { return 1; } }
+   ·                       ─────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance accessor definitions.
+   ╭─[member_ordering.tsx:1:27]
+ 1 │ class A { accessor a = 1; x = 2; }
+   ·                           ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:24]
+ 1 │ class A { f = () => 1; x = 1; }
+   ·                        ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:45]
+ 1 │ class A { m(): void; m(a?: number): void {} x = 1; }
+   ·                                             ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public abstract method definitions.
+   ╭─[member_ordering.tsx:1:40]
+ 1 │ abstract class A { abstract m(): void; abstract x: number; }
+   ·                                        ───────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before all public abstract field definitions.
+   ╭─[member_ordering.tsx:1:60]
+ 1 │ abstract class A { abstract x: number; abstract m(): void; public y = 1; }
+   ·                                                            ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} readonly x = 1; }
+   ·                  ───────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public decorated method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { @dec() m() {} x = 1; }
+   ·                         ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member key should be declared before all public instance field definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { x = 1; [key: string]: number; }
+   ·                  ──────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ const A = class { m() {} x = 1; };
+   ·                          ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member constructor should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} constructor() {} z = 1; }
+   ·                  ────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member z should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:35]
+ 1 │ class A { m() {} constructor() {} z = 1; }
+   ·                                   ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ interface I { m(): void; a: string; }
+   ·                          ──────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all constructor definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ interface I { new (): I; a: string; (): void; }
+   ·                          ──────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member call should be declared before all constructor definitions.
+   ╭─[member_ordering.tsx:1:37]
+ 1 │ interface I { new (): I; a: string; (): void; }
+   ·                                     ─────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:23]
+ 1 │ type T = { m(): void; a: string };
+   ·                       ─────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ interface I { m(): void; a: string }
+   ·                          ─────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member m should be declared before all field definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ interface I { a: string; m(): void }
+   ·                          ─────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ interface I { b: string; a: string }
+   ·                          ─────────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member m should be declared before all field definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { x = 1; m() {} }
+   ·                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member n should be declared before all private method definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ class A { private m() {} public n() {} }
+   ·                          ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member b should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { a() {} b = 1; c() {} }
+   ·                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member c should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { a = 1; b() {} c = 2; d() {} }
+   ·                         ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member m2 should be declared before all static method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { static m() {} m2() {} }
+   ·                         ───────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member constructor should be declared before all field definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { x = 1; constructor() {} }
+   ·                  ────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all field definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { y = 2; @dec() x = 1; }
+   ·                  ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member r should be declared before all field definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { f = 2; readonly r = 1; }
+   ·                  ───────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member m should be declared before all field definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { x = 1; m() {} }
+   ·                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member m should be declared before all field definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ const A = class { x = 1; m() {} };
+   ·                          ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member m should be declared before member x.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { x = 1; m() {} }
+   ·                  ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member m should be declared before all static initialization definitions.
+   ╭─[member_ordering.tsx:1:22]
+ 1 │ class A { static { } m() {} }
+   ·                      ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { b = 1; a = 2; }
+   ·                  ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member B should be declared before member a.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { a = 1; B = 2; }
+   ·                  ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member A should be declared before member b.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { b = 1; A = 2; }
+   ·                  ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member b should be declared before member m.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { z = 1; m() {} b() {} }
+   ·                         ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member z should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} z = 1; a = 1; }
+   ·                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { m() {} z = 1; a = 1; }
+   ·                         ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member b should be declared before member c.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { a = 1; c = 2; b = 3; d = 4; }
+   ·                         ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member b should be declared before member c.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { c = 1; b = 2; a = 3; }
+   ·                  ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { c = 1; b = 2; a = 3; }
+   ·                         ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all #private instance field definitions.
+   ╭─[member_ordering.tsx:1:19]
+ 1 │ class A { #b = 1; a = this.#b; }
+   ·                   ────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { b = 1; a = class { x = this.b; }; }
+   ·                  ──────────────────────────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { b() {} a() {} }
+   ·                  ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member item2 should be declared before member item10.
+   ╭─[member_ordering.tsx:1:23]
+ 1 │ class A { item10 = 1; item2 = 2; }
+   ·                       ──────────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member Item2 should be declared before member item10.
+   ╭─[member_ordering.tsx:1:23]
+ 1 │ class A { item10 = 1; Item2 = 2; }
+   ·                       ──────────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all private instance field definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ class A { private b = 1; public a = 2; }
+   ·                          ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:36]
+ 1 │ class A { [k: string]: any; b = 1; a = 2; }
+   ·                                    ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:20]
+ 1 │ class A { 'b' = 1; a = 2; }
+   ·                    ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:20]
+ 1 │ class A { [b] = 1; a = 2; }
+   ·                    ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member constructor should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { a() {} constructor() {} }
+   ·                  ────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member constructor should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} constructor() {} z = 1; a = 2; }
+   ·                  ────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member z should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:35]
+ 1 │ class A { m() {} constructor() {} z = 1; a = 2; }
+   ·                                   ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:42]
+ 1 │ class A { m() {} constructor() {} z = 1; a = 2; }
+   ·                                          ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member b should be declared before all static initialization definitions.
+   ╭─[member_ordering.tsx:1:22]
+ 1 │ class A { static { } b = 1; a = 2; }
+   ·                      ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all static initialization definitions.
+   ╭─[member_ordering.tsx:1:29]
+ 1 │ class A { static { } b = 1; a = 2; }
+   ·                             ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared after all optional members.
+   ╭─[member_ordering.tsx:1:15]
+ 1 │ interface I { a: string; b?: string; }
+   ·               ──────────
+   ╰────
+  help: Group optional and required members according to `optionalityOrder`.
+
+  ⚠ typescript(member-ordering): Member a should be declared after all required members.
+   ╭─[member_ordering.tsx:1:15]
+ 1 │ interface I { a?: string; b: string; }
+   ·               ───────────
+   ╰────
+  help: Group optional and required members according to `optionalityOrder`.
+
+  ⚠ typescript(member-ordering): Member a should be declared after all required members.
+   ╭─[member_ordering.tsx:1:15]
+ 1 │ interface I { a?: string; b: string; c?: string; }
+   ·               ───────────
+   ╰────
+  help: Group optional and required members according to `optionalityOrder`.
+
+  ⚠ typescript(member-ordering): Member a should be declared after all optional members.
+   ╭─[member_ordering.tsx:1:15]
+ 1 │ interface I { a: string; b?: string; c: string; }
+   ·               ──────────
+   ╰────
+  help: Group optional and required members according to `optionalityOrder`.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ interface I { b: string; a: string; d?: string; c?: string }
+   ·                          ──────────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member c should be declared before member d.
+   ╭─[member_ordering.tsx:1:49]
+ 1 │ interface I { b: string; a: string; d?: string; c?: string }
+   ·                                                 ──────────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:27]
+ 1 │ interface I { b?: string; a?: string; }
+   ·                           ───────────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member a should be declared after all required members.
+   ╭─[member_ordering.tsx:1:12]
+ 1 │ type T = { a?: string; b: string }
+   ·            ───────────
+   ╰────
+  help: Group optional and required members according to `optionalityOrder`.
+
+  ⚠ typescript(member-ordering): Member a should be declared after all required members.
+   ╭─[member_ordering.tsx:1:11]
+ 1 │ class A { a?: string; b: string; }
+   ·           ───────────
+   ╰────
+  help: Group optional and required members according to `optionalityOrder`.
+
+  ⚠ typescript(member-ordering): Member m should be declared after all required members.
+   ╭─[member_ordering.tsx:1:11]
+ 1 │ class A { m?(): void; x: string; }
+   ·           ───────────
+   ╰────
+  help: Group optional and required members according to `optionalityOrder`.
+
+  ⚠ typescript(member-ordering): Member m should be declared after all required members.
+   ╭─[member_ordering.tsx:1:15]
+ 1 │ interface I { m?(): void; a: string; }
+   ·               ───────────
+   ╰────
+  help: Group optional and required members according to `optionalityOrder`.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { b = 1; a = 2; m() {} z() {} y() {} }
+   ·                  ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before member z.
+   ╭─[member_ordering.tsx:1:39]
+ 1 │ class A { b = 1; a = 2; m() {} z() {} y() {} }
+   ·                                       ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member b should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} b = 1; a = 2; c = 3; }
+   ·                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { m() {} b = 1; a = 2; c = 3; }
+   ·                         ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member c should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:32]
+ 1 │ class A { m() {} b = 1; a = 2; c = 3; }
+   ·                                ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member b.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { m() {} b = 1; a = 2; c = 3; }
+   ·                         ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member b should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} b = 1; a = 2; }
+   ·                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { m() {} b = 1; a = 2; }
+   ·                         ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member z should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} z = 1; a = 2; b = 3; }
+   ·                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { m() {} z = 1; a = 2; b = 3; }
+   ·                         ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member b should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:32]
+ 1 │ class A { m() {} z = 1; a = 2; b = 3; }
+   ·                                ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before member z.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { m() {} z = 1; a = 2; b = 3; }
+   ·                         ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member z should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} z = 1; y = 2; x = 3; w = 4; }
+   ·                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { m() {} z = 1; y = 2; x = 3; w = 4; }
+   ·                         ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:32]
+ 1 │ class A { m() {} z = 1; y = 2; x = 3; w = 4; }
+   ·                                ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member w should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:39]
+ 1 │ class A { m() {} z = 1; y = 2; x = 3; w = 4; }
+   ·                                       ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before member z.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { m() {} z = 1; y = 2; x = 3; w = 4; }
+   ·                         ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before member y.
+   ╭─[member_ordering.tsx:1:32]
+ 1 │ class A { m() {} z = 1; y = 2; x = 3; w = 4; }
+   ·                                ──────
+   ╰────
+  help: Sort the members in the configured alphabetical order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:45]
+ 1 │ class A { m(): void; m(x?: number): void {} x = 1; }
+   ·                                             ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before all public constructor definitions.
+   ╭─[member_ordering.tsx:1:45]
+ 1 │ class A { constructor(private x: number) {} y = 1; }
+   ·                                             ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before all protected abstract field definitions.
+   ╭─[member_ordering.tsx:1:41]
+ 1 │ class A { protected abstract x: number; public abstract y: number; }
+   ·                                         ──────────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member n should be declared before all protected abstract method definitions.
+   ╭─[member_ordering.tsx:1:50]
+ 1 │ abstract class A { protected abstract m(): void; public abstract n(): void; }
+   ·                                                  ──────────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public abstract method definitions.
+   ╭─[member_ordering.tsx:1:40]
+ 1 │ abstract class A { abstract m(): void; static x = 1; }
+   ·                                        ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public static method definitions.
+   ╭─[member_ordering.tsx:1:32]
+ 1 │ class A { public static m() {} public static x = 1; }
+   ·                                ────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member q should be declared before all #private static field definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ class A { static #p = 1; static q = 2; }
+   ·                          ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before all private static field definitions.
+   ╭─[member_ordering.tsx:1:33]
+ 1 │ class A { private static x = 1; public static y = 2; }
+   ·                                 ────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before all public instance field definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { x = 1; static y = 2; }
+   ·                  ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member constructor should be declared before all public instance accessor definitions.
+   ╭─[member_ordering.tsx:1:49]
+ 1 │ class A { accessor a = 1; get b() { return 1; } constructor() {} }
+   ·                                                 ────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} @dec() get a() { return 1; } }
+   ·                  ────────────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all public instance method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} @dec() private x = 1; }
+   ·                  ─────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member k2 should be declared before all readonly signature definitions.
+   ╭─[member_ordering.tsx:1:43]
+ 1 │ class A { readonly [key: string]: number; [k2: number]: string; }
+   ·                                           ─────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { public m() {} private x = 1; protected y = 2; }
+   ·                         ──────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member y should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:40]
+ 1 │ class A { public m() {} private x = 1; protected y = 2; }
+   ·                                        ────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all private field definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ class A { private y = 1; public x = 2; z = 3; }
+   ·                          ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member z should be declared before all private field definitions.
+   ╭─[member_ordering.tsx:1:40]
+ 1 │ class A { private y = 1; public x = 2; z = 3; }
+   ·                                        ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all private field definitions.
+   ╭─[member_ordering.tsx:1:26]
+ 1 │ class A { private y = 1; public x = 2; protected z = 3; }
+   ·                          ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all #private field definitions.
+   ╭─[member_ordering.tsx:1:19]
+ 1 │ class A { #y = 1; public x = 2; }
+   ·                   ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all #private method definitions.
+   ╭─[member_ordering.tsx:1:19]
+ 1 │ class A { #y() {} public x() {} }
+   ·                   ─────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member static block should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} static { } x = 1; }
+   ·                  ──────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:29]
+ 1 │ class A { m() {} static { } x = 1; }
+   ·                             ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all get definitions.
+   ╭─[member_ordering.tsx:1:33]
+ 1 │ class A { get a() { return 1; } x = 1; }
+   ·                                 ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all set definitions.
+   ╭─[member_ordering.tsx:1:23]
+ 1 │ class A { set a(v) {} x = 1; }
+   ·                       ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} get a() { return 1; } }
+   ·                  ─────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member a should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { m() {} static get a() { return 1; } }
+   ·                  ────────────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member x should be declared before all decorated accessor definitions.
+   ╭─[member_ordering.tsx:1:34]
+ 1 │ class A { @dec() accessor a = 1; x = 1; }
+   ·                                  ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member n should be declared before all decorated method definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { @dec() m() {} n() {} }
+   ·                         ──────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member m should be declared before all method definitions.
+   ╭─[member_ordering.tsx:1:18]
+ 1 │ class A { n() {} @dec() public m() {} }
+   ·                  ────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
+
+  ⚠ typescript(member-ordering): Member r should be declared before all decorated field definitions.
+   ╭─[member_ordering.tsx:1:25]
+ 1 │ class A { @dec() f = 2; @dec() readonly r = 1; }
+   ·                         ──────────────────────
+   ╰────
+  help: Reorder the members to match the configured member order.
