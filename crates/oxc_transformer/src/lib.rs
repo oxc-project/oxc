@@ -599,6 +599,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         def: &mut PropertyDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        self.common.enter_property_definition(def, ctx);
         self.decorator.enter_property_definition(def, ctx);
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_property_definition(def, ctx);
@@ -613,6 +614,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
     ) {
         self.decorator.exit_property_definition(def, ctx);
         self.x2_es2022.exit_property_definition(def, ctx);
+        self.common.exit_property_definition(def, ctx);
     }
 
     fn enter_accessor_property(
