@@ -577,12 +577,8 @@ impl Tool for ServerLinter {
         }
 
         // We only run the lint process when the code action is explicitly invoked and the file is not open in the editor.
-        let document_version = None;
-        let actions = self.get_code_actions_for_uri(
-            &uri,
-            Some(CodeActionTriggerKind::Invoked),
-            document_version,
-        );
+        let actions =
+            self.get_code_actions_for_uri(&uri, Some(CodeActionTriggerKind::Invoked), true, None);
 
         let Some(actions) = actions else {
             return Ok(None);
@@ -607,10 +603,18 @@ impl Tool for ServerLinter {
     }
 
     fn get_code_actions_or_commands(&self, params: CodeActionParams) -> Vec<CodeActionResponse> {
+        let fix_all_requested = params.context.only.as_ref().is_some_and(|only| {
+            only.iter().any(|kind| {
+                kind == &CodeActionKind::SourceFixAll
+                    || kind == &CODE_ACTION_KIND_SOURCE_FIX_ALL_OXC
+                    || kind == &CODE_ACTION_KIND_SOURCE_FIX_ALL_DANGEROUS_OXC
+            })
+        });
         let actions = self.get_code_actions_for_uri(
             &params.uri,
             params.context.trigger_kind,
-            params.document_version,
+            fix_all_requested,
+            params.document_text.as_deref(),
         );
 
         let Some(actions) = actions else {
@@ -760,18 +764,29 @@ impl ServerLinter {
         &self,
         uri: &Uri,
         trigger_kind: Option<CodeActionTriggerKind>,
-        document_version: Option<i32>,
+        fix_all_requested: bool,
+        content: Option<&str>,
     ) -> Option<Vec<LinterCodeAction>> {
         if let Some(cached_code_actions) = self.code_actions.pin().get(uri) {
-            Some(cached_code_actions.clone())
+            return Some(cached_code_actions.clone());
         }
-        // only run linting and generate code actions when the code action is explicitly invoked,
+        // only run linting and generate code actions on demand when the request allows it,
         // otherwise it will be too heavy to run linting on every file open or cursor move, which will cause performance issues and a bad user experience.
         // It is most likely that the client already sent a request, where we run the lint process and cache the code actions.
-        // So we only need to run the lint process when the code action is explicitly invoked and the file is not open in the editor.
-        else if trigger_kind == Some(CodeActionTriggerKind::Invoked) && document_version.is_none()
-        {
-            let _ = self.run_file(uri, None);
+        let is_invoked = trigger_kind == Some(CodeActionTriggerKind::Invoked);
+        // An open document's content was already sent by the client, so it can be linted on demand.
+        // This is required for `source.fixAll.oxc` on save: a save participant (e.g. EditorConfig
+        // adding a final newline) may change the document right before the code action request,
+        // which clears the cache in `textDocument/didChange` without linting in pull mode.
+        // https://github.com/oxc-project/oxc/issues/31599
+        let should_lint_on_demand = if content.is_some() {
+            is_invoked || fix_all_requested
+        } else {
+            // The document is not open in the editor, lint it from disk.
+            is_invoked
+        };
+        if should_lint_on_demand {
+            let _ = self.run_file(uri, content);
             self.code_actions.pin().get(uri).cloned()
         } else {
             None
@@ -1164,7 +1179,13 @@ mod test {
         range: Range,
         context: CodeActionContext,
     ) -> CodeActionParams {
-        CodeActionParams { uri: uri.clone(), range, context, document_version: None }
+        CodeActionParams {
+            uri: uri.clone(),
+            range,
+            context,
+            document_version: None,
+            document_text: None,
+        }
     }
 
     #[test]
@@ -1382,6 +1403,71 @@ mod test {
             code_actions.len(),
             3,
             "Invoked Context: Should return 3 code actions: 1 rule fix + 2 ignore actions, Even if the file was not linted before."
+        );
+    }
+
+    #[test]
+    fn test_code_action_fix_all_after_document_change() {
+        // Regression test for https://github.com/oxc-project/oxc/issues/31599
+        // A save participant (e.g. EditorConfig adding a final newline) may change the
+        // document right before `source.fixAll.oxc` is requested on save.
+        // `textDocument/didChange` clears the code action cache and, in pull mode, the
+        // document is only linted again on the next `textDocument/diagnostic` request,
+        // which the client sends after the code action. The fix all request must
+        // therefore lint the already received content of the open document on demand.
+        let tester = Tester::new("fixtures/lsp/issue_31599", json!({}));
+        let linter = tester.create_linter();
+        let range = Range::new(Position::new(0, 0), Position::new(u32::MAX, u32::MAX));
+        let uri = tester.get_file_uri("example.js");
+
+        // The client pulled the diagnostics of the open document before saving.
+        let _ = linter
+            .run_diagnostic(TextDocument {
+                uri: &uri,
+                version: Some(2),
+                language_id: LanguageId::default(),
+                text: Some("let greeting = 'Hello';\nexport { greeting };".into()),
+            })
+            .unwrap();
+
+        // `textDocument/didChange` (version 3, adds the final newline) clears the cache.
+        linter.remove_uri_cache(&uri);
+
+        // An automatic quickfix request must still not lint on demand,
+        // because automatic requests are also sent on every cursor move.
+        let code_actions = linter.get_code_actions_or_commands(CodeActionParams {
+            uri: uri.clone(),
+            range,
+            context: CodeActionContext {
+                only: Some(vec![CodeActionKind::QuickFix]),
+                trigger_kind: Some(CodeActionTriggerKind::Automatic),
+                ..Default::default()
+            },
+            document_version: Some(3),
+            document_text: Some("let greeting = 'Hello';\nexport { greeting };\n".into()),
+        });
+        assert_eq!(
+            code_actions.len(),
+            0,
+            "Automatic quickfix request: should not lint on demand, the cache is empty"
+        );
+
+        // `source.fixAll.oxc` on save with `triggerKind: Automatic`.
+        let code_actions = linter.get_code_actions_or_commands(CodeActionParams {
+            uri,
+            range,
+            context: CodeActionContext {
+                only: Some(vec![CODE_ACTION_KIND_SOURCE_FIX_ALL_OXC]),
+                trigger_kind: Some(CodeActionTriggerKind::Automatic),
+                ..Default::default()
+            },
+            document_version: Some(3),
+            document_text: Some("let greeting = 'Hello';\nexport { greeting };\n".into()),
+        });
+        assert_eq!(
+            code_actions.len(),
+            1,
+            "`source.fixAll.oxc` after a document change should lint the received content on demand and return the fix all action"
         );
     }
 
