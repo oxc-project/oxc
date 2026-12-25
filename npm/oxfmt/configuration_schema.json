@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Oxfmtrc",
-  "description": "Configuration options for Oxfmt.\n\nMost options are the same as Prettier's options, but not all of them.\nIn addition, some options are our own extensions.",
+  "description": "Configuration options for Oxfmt.\n\nMost options are the same as Prettier's options, but not all of them.\nIn addition, some options are our own extensions.\n\n`Languages` lists the languages whose own syntax an option affects.\nSvelte and Astro are listed for JS options too, since `{}` expressions (and Astro's frontmatter) are their own syntax.\n\nEmbedded code counts as its own language:\ne.g. `semi` also applies to `<script>` in Vue and to JS code blocks in Markdown.",
   "type": "object",
   "properties": {
     "arrowParens": {
@@ -113,12 +113,12 @@
       "markdownDescription": "How to wrap object literals when they could fit on one line or span multiple lines.\n\nBy default, formats objects as multi-line if there is a newline prior to the first property.\nAuthors can use this heuristic to contextually improve readability, though it has some downsides.\n\n- Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, Svelte, Astro\n- Default: `\"preserve\"`"
     },
     "overrides": {
-      "description": "File-specific overrides.\nWhen a file matches multiple overrides, the later override takes precedence (array order matters).\n\n- Default: `[]`",
+      "description": "File-specific overrides.\nWhen a file matches multiple overrides, the later override takes precedence (array order matters).\n\nEmbedded code uses the options of the file that contains it:\ne.g. an override for `*.css` does not apply to `<style>` in Vue.\n\n- Default: `[]`",
       "type": "array",
       "items": {
         "$ref": "#/definitions/OxfmtOverrideConfig"
       },
-      "markdownDescription": "File-specific overrides.\nWhen a file matches multiple overrides, the later override takes precedence (array order matters).\n\n- Default: `[]`"
+      "markdownDescription": "File-specific overrides.\nWhen a file matches multiple overrides, the later override takes precedence (array order matters).\n\nEmbedded code uses the options of the file that contains it:\ne.g. an override for `*.css` does not apply to `<style>` in Vue.\n\n- Default: `[]`"
     },
     "printWidth": {
       "description": "Specify the line length that the printer will wrap on.\n\nIf you don't want line wrapping when formatting Markdown, you can set the `proseWrap` option to disable it.\n\n- Languages: All\n- Default: `100`\n- Overrides `.editorconfig.max_line_length`",
@@ -1080,5 +1080,5 @@
       ]
     }
   },
-  "markdownDescription": "Configuration options for Oxfmt.\n\nMost options are the same as Prettier's options, but not all of them.\nIn addition, some options are our own extensions."
+  "markdownDescription": "Configuration options for Oxfmt.\n\nMost options are the same as Prettier's options, but not all of them.\nIn addition, some options are our own extensions.\n\n`Languages` lists the languages whose own syntax an option affects.\nSvelte and Astro are listed for JS options too, since `{}` expressions (and Astro's frontmatter) are their own syntax.\n\nEmbedded code counts as its own language:\ne.g. `semi` also applies to `<script>` in Vue and to JS code blocks in Markdown."
 }

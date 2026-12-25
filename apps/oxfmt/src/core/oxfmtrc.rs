@@ -12,6 +12,12 @@ use crate::core::{Language, utils};
 ///
 /// Most options are the same as Prettier's options, but not all of them.
 /// In addition, some options are our own extensions.
+///
+/// `Languages` lists the languages whose own syntax an option affects.
+/// Svelte and Astro are listed for JS options too, since `{}` expressions (and Astro's frontmatter) are their own syntax.
+///
+/// Embedded code counts as its own language:
+/// e.g. `semi` also applies to `<script>` in Vue and to JS code blocks in Markdown.
 #[derive(Debug, Default, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Oxfmtrc {
@@ -19,6 +25,9 @@ pub struct Oxfmtrc {
     pub format_config: FormatConfig,
     /// File-specific overrides.
     /// When a file matches multiple overrides, the later override takes precedence (array order matters).
+    ///
+    /// Embedded code uses the options of the file that contains it:
+    /// e.g. an override for `*.css` does not apply to `<style>` in Vue.
     ///
     /// - Default: `[]`
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -72,8 +81,8 @@ pub struct OxfmtAssociationConfig {
 // ---
 
 // NOTE: All fields are typed as `Option` to distinguish between user-specified values and defaults.
-// NOTE: `Languages:` lists the languages whose own syntax the option affects.
-// Embedded code counts as its own language, so its host is not listed (e.g. `semi` for a Vue `<script>`).
+// NOTE: `Languages:` lists a language when the option affects it even with `embeddedLanguageFormatting: "off"`.
+// How to read it is documented on `Oxfmtrc`.
 #[derive(Debug, Default, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FormatConfig {
