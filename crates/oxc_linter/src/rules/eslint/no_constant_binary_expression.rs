@@ -1,15 +1,16 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
+use smallvec::{SmallVec, smallvec};
 
 use oxc_ast::{AstKind, ast::*};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::{AssignmentOperator, BinaryOperator, LogicalOperator, UnaryOperator};
 
 use crate::{
     AstNode,
-    ast_util::{self, IsConstant},
+    ast_util::{self, IsConstant, is_logical_identity, outermost_paren_parent},
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
 };
@@ -121,25 +122,17 @@ impl Rule for NoConstantBinaryExpression {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::LogicalExpression(expr) => match expr.operator {
-                LogicalOperator::Or | LogicalOperator::And if expr.left.is_constant(true, ctx) => {
-                    ctx.diagnostic(constant_short_circuit(
-                        "truthiness",
-                        expr.operator.as_str(),
-                        expr.span,
-                    ));
-                }
-                LogicalOperator::Coalesce
-                    if Self::has_constant_nullishness(&expr.left, false, ctx) =>
-                {
+            AstKind::LogicalExpression(expr) => {
+                if !expr.operator.is_coalesce() {
+                    Self::check_short_circuit_chain(expr, node, ctx);
+                } else if Self::has_constant_nullishness(&expr.left, false, ctx) {
                     ctx.diagnostic(constant_short_circuit(
                         "nullishness",
                         expr.operator.as_str(),
                         expr.span,
                     ));
                 }
-                _ => {}
-            },
+            }
             AstKind::BinaryExpression(expr) => {
                 let left = &expr.left;
                 let right = &expr.right;
@@ -191,6 +184,60 @@ impl Rule for NoConstantBinaryExpression {
 }
 
 impl NoConstantBinaryExpression {
+    /// Report every `&&` or `||` in a chain like `a && b && c` whose left operand is constant.
+    ///
+    /// Each left operand contains all operands before it. Going through the chain once from the
+    /// inside avoids checking them again at every level.
+    fn check_short_circuit_chain<'a>(
+        outermost: &LogicalExpression<'a>,
+        node: &AstNode<'a>,
+        ctx: &LintContext<'a>,
+    ) {
+        let operator = outermost.operator;
+        if let Some(AstKind::LogicalExpression(parent)) =
+            outermost_paren_parent(node, ctx).map(AstNode::kind)
+            && parent.operator == operator
+            && parent.left.span().contains_inclusive(outermost.span)
+        {
+            return;
+        }
+
+        let mut chain: SmallVec<[&LogicalExpression<'a>; 4]> = smallvec![outermost];
+        let mut innermost_operand = &outermost.left;
+        while let Expression::LogicalExpression(expr) = innermost_operand.without_parentheses()
+            && expr.operator == operator
+        {
+            chain.push(expr);
+            innermost_operand = &expr.left;
+        }
+
+        let mut is_left_constant = innermost_operand.is_constant(true, ctx);
+        let mut is_left_short_circuit =
+            is_left_constant && is_logical_identity(operator, innermost_operand);
+        let mut constant_spans: SmallVec<[Span; 4]> = SmallVec::new();
+        while let Some(expr) = chain.pop() {
+            if is_left_constant {
+                constant_spans.push(expr.span);
+            }
+            if chain.is_empty() {
+                break;
+            }
+            let is_right_constant = expr.right.is_constant(true, ctx);
+            let is_right_short_circuit =
+                is_right_constant && is_logical_identity(operator, &expr.right);
+            is_left_constant = if is_right_constant {
+                is_left_constant || is_right_short_circuit
+            } else {
+                is_left_short_circuit
+            };
+            is_left_short_circuit |= is_right_short_circuit;
+        }
+
+        for span in constant_spans.into_iter().rev() {
+            ctx.diagnostic(constant_short_circuit("truthiness", operator.as_str(), span));
+        }
+    }
+
     fn is_static_literal<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> bool {
         match expr.get_inner_expression() {
             Expression::UnaryExpression(unary_expr)
@@ -787,6 +834,9 @@ fn test() {
             ("~1 > ~2", check_relational_comparisons.clone()),
             ("/a/ < /b/", check_relational_comparisons.clone()),
             ("/a/ >= /b/", check_relational_comparisons),
+            ("a && false && b && c", None),
+            ("a || (b || true) || c || d", None),
+            ("true && a && b && 0 && c && d", None),
         ]
         .into_iter()
         .map(Into::into),

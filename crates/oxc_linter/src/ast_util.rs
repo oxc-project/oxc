@@ -51,7 +51,7 @@ pub fn is_static_boolean<'a>(expr: &Expression<'a>, semantic: &Semantic<'a>) -> 
 }
 
 /// Checks if a branch node of `LogicalExpression` short circuits the whole condition
-fn is_logical_identity(op: LogicalOperator, expr: &Expression) -> bool {
+pub fn is_logical_identity(op: LogicalOperator, expr: &Expression) -> bool {
     match expr {
         expr if expr.is_literal() => {
             let boolean_value = expr.to_boolean(&WithoutGlobalReferenceInformation {});

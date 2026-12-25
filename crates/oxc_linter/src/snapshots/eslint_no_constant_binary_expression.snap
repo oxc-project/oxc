@@ -1702,3 +1702,52 @@ source: crates/oxc_linter/src/tester.rs
    · ──────────
    ╰────
   help: Both sides of the >= are literal values
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant truthiness on the left-hand side of a "&&" expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ a && false && b && c
+   · ────────────────────
+   ╰────
+  help: This expression always evaluates to the constant on the left-hand side
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant truthiness on the left-hand side of a "&&" expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ a && false && b && c
+   · ───────────────
+   ╰────
+  help: This expression always evaluates to the constant on the left-hand side
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant truthiness on the left-hand side of a "||" expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ a || (b || true) || c || d
+   · ──────────────────────────
+   ╰────
+  help: This expression always evaluates to the constant on the left-hand side
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant truthiness on the left-hand side of a "||" expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ a || (b || true) || c || d
+   · ─────────────────────
+   ╰────
+  help: This expression always evaluates to the constant on the left-hand side
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant truthiness on the left-hand side of a "&&" expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ true && a && b && 0 && c && d
+   · ─────────────────────────────
+   ╰────
+  help: This expression always evaluates to the constant on the left-hand side
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant truthiness on the left-hand side of a "&&" expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ true && a && b && 0 && c && d
+   · ────────────────────────
+   ╰────
+  help: This expression always evaluates to the constant on the left-hand side
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant truthiness on the left-hand side of a "&&" expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ true && a && b && 0 && c && d
+   · ─────────
+   ╰────
+  help: This expression always evaluates to the constant on the left-hand side
