@@ -1,0 +1,9 @@
+{
+  "jsPlugins": ["./plugin.ts"],
+  "categories": {
+    "correctness": "off"
+  },
+  "rules": {
+    "options-schema-unused-rules-plugin/ref-to-unused": ["error", {}]
+  }
+}
