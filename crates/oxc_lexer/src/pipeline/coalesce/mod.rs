@@ -275,9 +275,9 @@ fn fuse_operators(lex: Lex, disambiguate: &mut DisambiguateState, runs: &MaskLis
     let Bitmaps { token_start, op_char, .. } = *bitmaps;
     let operators = if options.ts { &OPERATORS_NOT_BRACKETS } else { &OPERATORS };
     for p in runs.positions() {
-        // How many chars there are, up to 4. Nearly every run is one operator.
-        let len = (!op_char.get64(p, cpu) | 0x10).trailing_zeros();
-        if let Some(kind) = operators.get(src.u32_at(p), len, cpu) {
+        // How many chars there are, up to 5, which no operator has. Nearly every run is one operator.
+        let len = (!op_char.get64(p, cpu) | 0x20).trailing_zeros();
+        if let Some(kind) = operators.get(src.u64_at(p), len, cpu) {
             kinds.set(p, kind);
             token_start.clear_len(p + 1, len as usize - 1, cpu);
         } else {
