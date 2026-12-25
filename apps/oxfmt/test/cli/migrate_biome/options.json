@@ -10,5 +10,7 @@
   { "cwd": "attribute_position", "args": ["--migrate", "biome"] },
   { "cwd": "ignore_patterns", "args": ["--migrate", "biome"] },
   { "cwd": "force_ignore", "args": ["--migrate", "biome"] },
-  { "cwd": "warn_overrides", "args": ["--migrate", "biome"] }
+  { "cwd": "warn_overrides", "args": ["--migrate", "biome"] },
+  { "cwd": "line_ending", "args": ["--migrate", "biome"] },
+  { "cwd": "line_ending_auto", "args": ["--migrate", "biome"] }
 ]
