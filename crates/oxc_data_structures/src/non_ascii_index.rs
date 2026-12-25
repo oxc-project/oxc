@@ -11,8 +11,6 @@ use crate::elias_fano::{Cursor, EliasFano};
 
 /// Size in bytes of block; used for skipping ASCII-only stretches.
 const BLOCK_SIZE: usize = 512;
-/// Size in bytes of the chunks which a non-ASCII block is processed in.
-const CHUNK_SIZE: usize = 32;
 
 /// Index of the non-ASCII characters of a string for UTF-8, UTF-16 offset conversions.
 #[derive(Debug, Clone, Default)]
@@ -20,7 +18,8 @@ pub struct NonAsciiIndex {
     /// Number of bytes trimmed off the start of the source text (e.g. BOM). Offsets are relative to
     /// untrimmed source.
     trimmed_prefix: u32,
-    /// Offset of the end of each counted continuation byte, including `trimmed_prefix`.
+    /// Offset of the end of each counted continuation byte, including `trimmed_prefix`. For more
+    /// information, see [`push_marks`].
     terminator_marks: EliasFano,
     /// Offset of the first non-ASCII byte, or the length of the source text if there isn't one.
     /// Relative to the start of the source text, not including `trimmed_prefix`.
@@ -28,6 +27,32 @@ pub struct NonAsciiIndex {
     /// Offset of the end of the last non-ASCII character, or 0 if there isn't one.
     /// Relative to the start of the source text, not including `trimmed_prefix`.
     last_non_ascii_end: u32,
+}
+
+/// Push the marks for the lead bytes in `word`, which is 8 bytes of the source text starting at
+/// `word_start`. The first byte is in the lowest 8 bits of `word` (little-endian).
+///
+/// A mark is the end offset of a counted continuation byte; there is one mark for the shift from a
+/// character's length in UTF-8 to UTF-16. 1 for 2-byte characters, and 2 for 3- or 4-byte
+/// characters (4-byte characters are 2 UTF-16 code units). For more information, see [this
+/// proof](https://gist.github.com/jeremy-code/5c5346e4854bf8be8f129e408bf084a8).
+#[inline]
+fn push_marks(terminator_marks: &mut Vec<u32>, word: u64, word_start: u32) {
+    // Lead non-ASCII UTF-8 bytes start with 0b11. Ignore the continuation bytes.
+    let mut leads = word & (word << 1) & 0x8080_8080_8080_8080;
+    // If lead UTF-8 byte starts with 0b111, the character is 3 or 4 bytes.
+    let third_bits = word << 2;
+
+    while leads != 0 {
+        let bit = leads.trailing_zeros();
+        let first_end = word_start + bit / 8 + 2; // Position after first continuation byte
+        terminator_marks.push(first_end);
+        if third_bits & (1 << bit) != 0 {
+            // Position after second continuation byte
+            terminator_marks.push(first_end + 1);
+        }
+        leads &= leads - 1; // Clear lowest set bit
+    }
 }
 
 impl NonAsciiIndex {
@@ -49,40 +74,30 @@ impl NonAsciiIndex {
         );
 
         let mut terminator_marks: Vec<u32> = Vec::new();
-        let mut buffer = [0u32; 2 * CHUNK_SIZE + 1];
 
         for (block_index, block) in bytes.chunks(BLOCK_SIZE).enumerate() {
             if block.is_ascii() {
                 continue;
             }
-            let block_start = block_index * BLOCK_SIZE;
 
-            let mut process_chunk = |slice: &[u8], start: usize| {
-                debug_assert!(slice.len() <= CHUNK_SIZE);
-                // Write marks for every byte into `buffer`, but only advance `count` for lead
-                // bytes. Each byte writes up to 2 marks, plus 1 spare for the second write.
-                let mut count = 0;
-                for (group_index, group) in slice.chunks(8).enumerate() {
-                    if group.is_ascii() {
-                        continue;
-                    }
-                    for (byte_index, &byte) in group.iter().enumerate() {
-                        let index = group_index * 8 + byte_index;
-                        // Lead bytes are `>= 0xC0`, continuation bytes are `0x80..=0xBF`. Mark the
-                        // first continuation byte, and the second if the char is 3 or 4 bytes.
-                        // Cannot truncate or overflow: see assertion above.
-                        #[expect(clippy::cast_possible_truncation)]
-                        let first_end = (start + index + 2) as u32 + trimmed_prefix;
-                        buffer[count] = first_end;
-                        buffer[count + 1] = first_end + 1;
-                        count += usize::from(byte >= 0xC0) + usize::from(byte >= 0xE0);
-                    }
-                }
-                terminator_marks.extend_from_slice(&buffer[..count]);
-            };
+            #[expect(clippy::cast_possible_truncation)] // Checked by assertion above
+            let block_start = (block_index * BLOCK_SIZE) as u32 + trimmed_prefix;
 
-            for (chunk_index, chunk) in block.chunks(CHUNK_SIZE).enumerate() {
-                process_chunk(chunk, block_start + chunk_index * CHUNK_SIZE);
+            let (words, tail) = block.as_chunks::<8>();
+
+            for (i, &word) in words.iter().enumerate() {
+                #[expect(clippy::cast_possible_truncation)]
+                let word_start = block_start + (i as u32) * 8;
+                push_marks(&mut terminator_marks, u64::from_le_bytes(word), word_start);
+            }
+
+            // Pad the last block of the file with zeros (NUL is ASCII) if it exists.
+            if !tail.is_empty() {
+                let mut last_word = [0u8; 8];
+                last_word[..tail.len()].copy_from_slice(tail);
+                #[expect(clippy::cast_possible_truncation)]
+                let word_start = block_start + (words.len() as u32) * 8;
+                push_marks(&mut terminator_marks, u64::from_le_bytes(last_word), word_start);
             }
         }
 
@@ -282,7 +297,7 @@ impl NonAsciiIndex {
 
 #[cfg(test)]
 mod tests {
-    use super::{BLOCK_SIZE, CHUNK_SIZE, NonAsciiIndex};
+    use super::{BLOCK_SIZE, NonAsciiIndex};
 
     #[expect(clippy::cast_possible_truncation)]
     fn expected_non_ascii_offsets(source: &str) -> (u32, u32) {
@@ -400,15 +415,6 @@ mod tests {
                     "a".repeat(BLOCK_SIZE - 1),
                     "b".repeat(BLOCK_SIZE - 1),
                     "c".repeat(BLOCK_SIZE - 1)
-                ),
-                0,
-            ),
-            (
-                &format!(
-                    "{}é{}é{}é",
-                    "a".repeat(CHUNK_SIZE - 1),
-                    "a".repeat(CHUNK_SIZE - 1),
-                    "a".repeat(CHUNK_SIZE - 1)
                 ),
                 0,
             ),
