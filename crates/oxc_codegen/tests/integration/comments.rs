@@ -170,6 +170,10 @@ fn test_comments_preserved_once_and_idempotent() {
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
         "type Ctor = abstract /* a */ // b\nnew () => object;",
+        "export declare /* fn */ function f(/* params */): void;",
+        "export declare /* a */ abstract /* b */ class C {}",
+        "export declare /* a */ const /* b */ enum E { X }",
+        r#"export declare /* module */ module "m" with { /* attrs */ } {}"#,
         r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
@@ -615,6 +619,24 @@ fn typescript_inline_type_comments() {
 
 #[test]
 fn typescript_declaration_comments() {
+    test_same("export declare /* keep */ function f(/* params */): void;\n");
+    test_same("export declare /* keep */ class C {}\n");
+    test_same("export abstract /* keep */ class A {}\n");
+    test(
+        "export declare /* first */ abstract /* second */ class B {}",
+        "export declare abstract /* first */ /* second */ class B {}\n",
+    );
+    test_same("export declare /* keep */ namespace N {\n\ttype T = string;\n}\n");
+    test_same("export declare /* keep */ enum E {\n\tX\n}\n");
+    test_same("export const /* keep */ enum F {\n\tX\n}\n");
+    test(
+        "export declare /* first */ const /* second */ enum G { X }",
+        "export declare const /* first */ /* second */ enum G {\n\tX\n}\n",
+    );
+    test_same("export declare /* keep */ interface I {}\n");
+    test_same("export declare /* keep */ type T = string;\n");
+    test_same("export declare /* keep */ module \"m\" {}\n");
+    test_same("export declare /* keep */ global {}\n");
     test_same("import /* before */ A /* after */ = B.C;\n");
     test_same("enum F {\n\tA /* live */ = 1\n}\n");
     test(

@@ -805,10 +805,10 @@ impl Gen for Function<'_> {
             }
             if self.r#async {
                 p.print_str("async ");
-                // A generator can have a line comment before `*`. It cannot go after `async`.
-                if !self.generator {
-                    p.print_dangling_comments_before_token(self.node_id());
-                }
+            }
+            // A generator can have a line comment before `*`. It cannot go after `async`.
+            if !self.generator {
+                p.print_dangling_comments_before_token(self.node_id());
             }
             p.print_str("function");
             if self.generator {
@@ -3008,6 +3008,7 @@ impl Gen for Class<'_> {
             if self.r#abstract {
                 p.print_str("abstract ");
             }
+            p.print_dangling_comments_before_token(self.node_id());
             p.print_str("class");
             if let Some(id) = &self.id {
                 p.print_hard_space();
@@ -4726,6 +4727,7 @@ impl Gen for TSExternalModuleDeclaration<'_> {
         if self.declare {
             p.print_str("declare ");
         }
+        p.print_dangling_comments_before_token(self.node_id());
         p.print_str("module");
         p.print_space_before_identifier();
         p.print_module_string(&self.id);
@@ -4786,6 +4788,7 @@ impl Gen for TSNamespaceDeclaration<'_> {
         if self.declare {
             p.print_str("declare ");
         }
+        p.print_dangling_comments_before_token(self.node_id());
         p.print_str(self.kind.as_str());
         p.print_space_before_identifier();
         p.print_with_inline_comments(&self.id, ctx);
@@ -4816,6 +4819,7 @@ impl Gen for TSGlobalDeclaration<'_> {
         if self.declare {
             p.print_str("declare ");
         }
+        p.print_dangling_comments_before_token(self.node_id());
         p.print_str("global");
         p.print_soft_space();
         self.body.print(p, ctx);
@@ -4875,6 +4879,7 @@ impl Gen for TSTypeAliasDeclaration<'_> {
         if self.declare {
             p.print_str("declare ");
         }
+        p.print_dangling_comments_before_token(self.node_id());
         p.print_str("type");
         p.print_space_before_identifier();
         p.print_with_inline_comments(&self.id, ctx);
@@ -4899,6 +4904,7 @@ impl Gen for TSInterfaceDeclaration<'_> {
         if self.declare {
             p.print_str("declare ");
         }
+        p.print_dangling_comments_before_token(self.node_id());
         p.print_str("interface");
         p.print_hard_space();
         p.print_with_inline_comments(&self.id, ctx);
@@ -4937,6 +4943,7 @@ impl Gen for TSEnumDeclaration<'_> {
         if self.r#const {
             p.print_str("const ");
         }
+        p.print_dangling_comments_before_token(self.node_id());
         p.print_str("enum ");
         p.print_with_inline_comments(&self.id, ctx);
         p.print_soft_space_after_comments();
