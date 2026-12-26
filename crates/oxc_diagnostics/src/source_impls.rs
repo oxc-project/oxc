@@ -47,6 +47,23 @@ impl<'a> SpanContents<'a> {
     }
 }
 
+/// Number of UTF-16 code units the UTF-8 encoded `bytes` decode to.
+///
+/// Reported columns are in UTF-16 code units, the unit ESLint, editors and the
+/// Language Server Protocol use, so this converts the bytes of a line that
+/// precede a position into that position's column.
+///
+/// Counts lead bytes instead of decoding, so `bytes` may start or end inside a
+/// character.
+pub fn utf16_len(bytes: &[u8]) -> usize {
+    if bytes.is_ascii() {
+        return bytes.len();
+    }
+    // One unit per character, which is one per non-continuation byte, plus a
+    // second for each 4-byte sequence: those encode as a surrogate pair.
+    bytes.iter().map(|&byte| usize::from(byte & 0xC0 != 0x80) + usize::from(byte >= 0xF0)).sum()
+}
+
 #[derive(Clone, Copy)]
 struct ContextLines {
     before: usize,
