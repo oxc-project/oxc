@@ -286,3 +286,31 @@ source: crates/oxc_linter/src/tester.rs
    ·                                      ─────────────────────
    ╰────
   help: Remove the fallthrough comment or add code that allows fallthrough (e.g. remove `break`).
+
+  ⚠ eslint(no-fallthrough): Expected a `break` statement before `case`.
+   ╭─[no_fallthrough.tsx:1:41]
+ 1 │ switch (x === 1 ? x : 2) { case 0: g(); case 1: g(); break; default: break; }
+   ·                                         ───────────────────
+   ╰────
+  help: Use a `break` statement to prevent fallthrough, or add a comment to indicate intentional fallthrough.
+
+  ⚠ eslint(no-fallthrough): Expected a `break` statement before `case`.
+   ╭─[no_fallthrough.tsx:1:32]
+ 1 │ switch (x || 2) { case 0: g(); case 1: g(); break; default: break; }
+   ·                                ───────────────────
+   ╰────
+  help: Use a `break` statement to prevent fallthrough, or add a comment to indicate intentional fallthrough.
+
+  ⚠ eslint(no-fallthrough): Expected a `break` statement before `case`.
+   ╭─[no_fallthrough.tsx:1:38]
+ 1 │ switch (a === b ? c : d) { case 1: ; case 2: ; case 3: ; }
+   ·                                      ─────────
+   ╰────
+  help: Use a `break` statement to prevent fallthrough, or add a comment to indicate intentional fallthrough.
+
+  ⚠ eslint(no-fallthrough): Expected a `break` statement before `case`.
+   ╭─[no_fallthrough.tsx:1:48]
+ 1 │ switch (a === b ? c : d) { case 1: ; case 2: ; case 3: ; }
+   ·                                                ─────────
+   ╰────
+  help: Use a `break` statement to prevent fallthrough, or add a comment to indicate intentional fallthrough.
