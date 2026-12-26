@@ -449,6 +449,8 @@ fn test_fold_sequence_expr() {
 fn test_logical_expression() {
     test("v = function(a) { a != null && a.b() }", "v = function(a) { a?.b() }");
     test("v = function(a) { a == null || a.b() }", "v = function(a) { a?.b() }");
+    test_same("function f(x) { x != null && (x.y?.z)[key()] }");
+    test_same("function f(x) { x == null || (x.y?.z)(arg()) }");
     test_same("a != null && a.b()"); // a may have a getter
     test_same("a == null || a.b()"); // a may have a getter
     test("v = function(a) { null != a && a.b() }", "v = function(a) { a?.b() }");
