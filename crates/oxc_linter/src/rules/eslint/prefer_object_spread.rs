@@ -175,17 +175,16 @@ fn fix_object_assign<'c, 'a: 'c>(
     let fixer = fixer.for_multifix();
     let mut rule_fixes = fixer.new_fix_with_capacity(2 + call_expr.arguments.len() * 5);
 
-    let parent_kind = ctx.nodes().parent_kind(node.id());
-    let needs_paren = !matches!(
-        parent_kind,
+    let needs_paren = match ctx.nodes().parent_kind(node.id()) {
+        AstKind::CallExpression(parent) => parent.callee.span() == call_expr.span,
         AstKind::VariableDeclarator(_)
-            | AstKind::ArrayExpression(_)
-            | AstKind::ReturnStatement(_)
-            | AstKind::CallExpression(_)
-            | AstKind::ObjectProperty(_)
-            | AstKind::ObjectMethodProperty(_)
-            | AstKind::AssignmentExpression(_)
-    );
+        | AstKind::ArrayExpression(_)
+        | AstKind::ReturnStatement(_)
+        | AstKind::ObjectProperty(_)
+        | AstKind::ObjectMethodProperty(_)
+        | AstKind::AssignmentExpression(_) => false,
+        _ => true,
+    };
 
     let Some(paren_offset) =
         ctx.find_next_token_within(call_expr.callee.span().end, call_expr.span.end, "(")
@@ -193,6 +192,10 @@ fn fix_object_assign<'c, 'a: 'c>(
         return fixer.noop();
     };
     let callee_left_paren_span = Span::sized(call_expr.callee.span().end + paren_offset, 1);
+    let prefix = Span::new(call_expr.span.start, callee_left_paren_span.end);
+    if ctx.has_comments_between(prefix) {
+        return fixer.noop();
+    }
 
     let (left, right) = if needs_paren {
         if could_be_asi_hazard(node, ctx) { (";({", "})") } else { ("({", "})") }
@@ -200,8 +203,7 @@ fn fix_object_assign<'c, 'a: 'c>(
         ("{", "}")
     };
 
-    rule_fixes
-        .push(fixer.replace(Span::new(call_expr.span.start, callee_left_paren_span.end), left));
+    rule_fixes.push(fixer.replace(prefix, left));
     rule_fixes.push(fixer.replace(Span::new(call_expr.span.end - 1, call_expr.span.end), right));
 
     for arg in &call_expr.arguments {
@@ -670,7 +672,7 @@ fn test() {
         ),
         (
             r"Object.assign/** comment with multi byte 😀 */({}, { '😀': '😀', '😆': '💪' })",
-            r"({ '😀': '😀', '😆': '💪'})",
+            r"Object.assign/** comment with multi byte 😀 */({}, { '😀': '😀', '😆': '💪' })",
             None,
             FixKind::All,
         ),
@@ -1187,6 +1189,10 @@ fn test() {
             None,
             FixKind::Fix,
         ),
+        ("Object.assign({})()", "({})()", None, FixKind::Fix),
+        ("run()\nObject.assign({})()", "run()\n;({})()", None, FixKind::Fix),
+        ("() => Object.assign({})()", "() => ({})()", None, FixKind::Fix),
+        ("Object/* keep */.assign({})", "Object/* keep */.assign({})", None, FixKind::Fix),
     ];
     Tester::new(PreferObjectSpread::NAME, PreferObjectSpread::PLUGIN, pass, fail)
         .expect_fix(fix)
