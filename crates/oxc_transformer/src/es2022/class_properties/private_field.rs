@@ -81,11 +81,9 @@ impl<'a> ClassProperties<'a> {
             match self.classes_stack.find_writable_private_prop(&field_expr.field) {
                 Some(prop) => prop,
                 _ => {
-                    // Early return for read-only error
-                    return self.create_sequence_with_read_only_error(
+                    return Self::create_read_only_target(
                         &field_expr.field.name,
                         object,
-                        None,
                         span,
                         ctx,
                     );
@@ -2263,6 +2261,27 @@ impl<'a> ClassProperties<'a> {
         )
     }
 
+    fn create_read_only_target(
+        private_name: &str,
+        object: Expression<'a>,
+        span: Span,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Expression<'a> {
+        // Evaluate the receiver now, but defer the error until destructuring
+        // writes the value, after iterator steps and default initializers.
+        let name = Str::from_strs_array_in(["#", private_name], ctx);
+        let name = Expression::new_string_literal(SPAN, name, None, ctx);
+        let args =
+            Expression::new_array_expression(SPAN, [ArrayExpressionElement::from(name)], ctx);
+        let args = ArenaVec::from_array_in(
+            [Argument::from(helper_load(Helper::ReadOnlyError, ctx)), Argument::from(args)],
+            ctx,
+        );
+        let setter = helper_call_expr(Helper::ToSetter, args, ctx);
+        let target = Expression::new_sequence_expression(SPAN, [object, setter], ctx);
+        Self::create_underscore_member_expression(target, span, ctx)
+    }
+
     /// `_toSetter(_classPrivateFieldSet2, [_prop, object])._`
     #[expect(clippy::unused_self)]
     fn create_to_setter_for_private_field_set(
@@ -2462,14 +2481,8 @@ impl<'a> ClassProperties<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let Some(prop_binding) = prop_binding else {
-            // `_writeOnlyError("#method")`
-            return self.create_sequence_with_read_only_error(
-                private_name,
-                object,
-                Some(value),
-                span,
-                ctx,
-            );
+            let error = self.create_throw_error(Helper::ReadOnlyError, private_name, ctx);
+            return Expression::new_sequence_expression(span, [object, value, error], ctx);
         };
         let prop_ident = prop_binding.create_read_expression(ctx);
         if let Some(class_binding) = class_binding {
@@ -2513,30 +2526,6 @@ impl<'a> ClassProperties<'a> {
         let message = Str::from_strs_array_in(["#", private_name], ctx);
         let message = Expression::new_string_literal(SPAN, message, None, ctx);
         helper_call_expr(helper, ArenaVec::from_value_in(Argument::from(message), ctx), ctx)
-    }
-
-    /// `object, value, _readOnlyError("#method")`
-    fn create_sequence_with_read_only_error(
-        &self,
-        private_name: &str,
-        object: Expression<'a>,
-        value: Option<Expression<'a>>,
-        span: Span,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Expression<'a> {
-        let has_value = value.is_some();
-        let error = self.create_throw_error(Helper::ReadOnlyError, private_name, ctx);
-        let expressions = if let Some(value) = value {
-            ArenaVec::from_array_in([object, value, error], ctx)
-        } else {
-            ArenaVec::from_array_in([object, error], ctx)
-        };
-        let expr = Expression::new_sequence_expression(span, expressions, ctx);
-        if has_value {
-            expr
-        } else {
-            Expression::from(Self::create_underscore_member_expr(expr, span, ctx))
-        }
     }
 
     /// `object, _writeOnlyError("#method")`
