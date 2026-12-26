@@ -1553,6 +1553,15 @@ fn test_call_expressions() {
     test("Uint32Array.of()", false);
     test("Uint8Array.of()", false);
     test("Uint8ClampedArray.of()", false);
+    test("Uint8Array.of(1, 2n)", true);
+    test("Float32Array.of(Symbol())", true);
+    test("Uint8Array.of([Symbol()])", true);
+    test("Int16Array.of(1, '2', false)", false);
+    test("BigInt64Array.of(1)", true);
+    test("BigUint64Array.of(1n, null)", true);
+    test("BigInt64Array.of('1.5')", true);
+    test("BigUint64Array.of(1n, '2', true)", false);
+    test("Array.of(1n, 2)", false);
 
     // `String.prototype` methods folded at build time, on a string literal.
     test("'a'.replaceAll('a', 1)", false);
