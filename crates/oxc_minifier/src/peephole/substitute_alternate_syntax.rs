@@ -233,7 +233,19 @@ impl<'a> PeepholeOptimizations {
         arrow_expr: &mut ArrowFunctionExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if let Some(body) = arrow_expr.get_function_body_mut()
+        if let ArrowFunctionBody::UnaryExpression(unary) = &mut arrow_expr.body
+            && unary.operator == UnaryOperator::Void
+        {
+            let span = unary.span;
+            arrow_expr.body = if unary.argument.is_number_0() {
+                ArrowFunctionBody::new_function_body(span, [], [], ctx)
+            } else {
+                let value = unary.argument.take_in(ctx);
+                let stmt = Statement::new_expression_statement(value.span(), value, ctx);
+                ArrowFunctionBody::new_function_body(span, [], [stmt], ctx)
+            };
+            ctx.notice_change();
+        } else if let Some(body) = arrow_expr.get_function_body_mut()
             && body.directives.is_empty()
             && body.statements.len() == 1
             && let Statement::ReturnStatement(return_statement) = &mut body.statements[0]
