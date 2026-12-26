@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use oxc_ast::{
     AstKind,
-    ast::{TSFunctionType, TSType},
+    ast::{FunctionType, TSFunctionType, TSType},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -183,6 +183,12 @@ impl Rule for MaxParams {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::Function(function) => {
+                // `TSEmptyBodyFunctionExpression` is a class method without a body, i.e. an
+                // abstract method or an overload signature. Neither ESLint core `max-params`
+                // nor `@typescript-eslint/max-params` visits these nodes, so skip them.
+                if matches!(function.r#type, FunctionType::TSEmptyBodyFunctionExpression) {
+                    return;
+                }
                 if !function.is_declaration() & !function.is_expression() {
                     return;
                 }
@@ -345,6 +351,19 @@ fn test() {
         ("type Foo = (a: number, b: number, ...rest: number[]) => void;", None),
         ("function foo(this: void, a, b, ...rest) {}", None),
         ("type Foo = (this: void, a: number, b: number, ...rest: number[]) => void;", None),
+        (
+            "export abstract class A { abstract f(a: 1, b: 1, c: 1, d: 1, e: 1): void; }",
+            Some(serde_json::json!([{ "max": 4 }])),
+        ),
+        (
+            "
+              class B {
+                f(a: number, b: number, c: number, d: number, e: number): void;
+                f(...args: any[]): void {}
+              }
+                    ",
+            Some(serde_json::json!([{ "max": 4 }])),
+        ),
     ];
 
     let fail = vec![
