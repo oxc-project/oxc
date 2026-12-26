@@ -261,6 +261,7 @@ jsdoc/require-property-description                      |      7
 jsdoc/require-property-name                             |      7
 jsdoc/require-property-type                             |      7
 jsdoc/require-returns                                   |      7
+jsdoc/require-returns-check                             |  16812
 jsdoc/require-returns-description                       |  16812
 jsdoc/require-returns-type                              |  16812
 jsdoc/require-template-description                      |      7
