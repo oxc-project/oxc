@@ -2372,6 +2372,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             FormalParameterKind::ArrowFormalParameters
                 | FormalParameterKind::UniqueFormalParameters
         ) || self.strict_mode()
+            || (self.source_type.is_typescript() && it.kind != FormalParameterKind::Signature)
             || !it.is_simple_parameter_list()
         {
             excludes |= SymbolFlags::FunctionScopedVariable;
