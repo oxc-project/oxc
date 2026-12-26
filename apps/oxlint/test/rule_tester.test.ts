@@ -1,8 +1,13 @@
+import esquery from "esquery";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import visitorKeys from "../src-js/generated/keys.ts";
+import { ancestors } from "../src-js/generated/walk.js";
 import { RuleTester } from "../src-js/package/rule_tester.ts";
 import { ast } from "../src-js/plugins/source_code.ts";
+import { typeAssertIs } from "../src-js/utils/asserts.ts";
 
-import type { Rule } from "../src-js/plugins.ts";
+import type { Node as EsqueryNode } from "estree";
+import type { Rule, Visitor } from "../src-js/plugins.ts";
 
 /**
  * Test case.
@@ -4105,6 +4110,141 @@ describe("RuleTester", () => {
         ],
       });
       expect(runCases()).toEqual([null]);
+    });
+  });
+
+  describe("compiled ESQuery descendant and relational edge cases", () => {
+    it("evaluates fallback combinators on descendant ancestors with non-empty `ancestors` and handles overflowing bounds", () => {
+      const overflowDigits = "9".repeat(320);
+      const matched: string[] = [];
+
+      const descendantRule: Rule = {
+        create() {
+          return {
+            "VariableDeclarator:nth-child(2) Identifier"(node) {
+              if ("name" in node && typeof node.name === "string") {
+                matched.push(`nth:${node.name}`);
+              }
+            },
+            "ExpressionStatement + IfStatement ReturnStatement"() {
+              matched.push("adj:return");
+            },
+            "IfStatement:last-child ReturnStatement"() {
+              matched.push("last:return");
+            },
+            [`Literal[value<${overflowDigits}]`](node) {
+              if ("value" in node && typeof node.value === "number") {
+                matched.push(`inf:${node.value}`);
+              }
+            },
+          };
+        },
+      };
+
+      const tester = new RuleTester();
+      tester.run("descendant-fallback-ancestry", descendantRule, {
+        valid: ["const a = 1, b = second;\nfunction f(cond) { first(); if (cond) return 5; }\n"],
+        invalid: [],
+      });
+
+      expect(runCases()).toEqual([null]);
+      expect(matched).toEqual([
+        "inf:1",
+        "nth:b",
+        "nth:second",
+        "adj:return",
+        "last:return",
+        "inf:5",
+      ]);
+    });
+
+    it("matches `esquery.matches` across multi-segment fields, classes, literals, and `:has` combinations", () => {
+      const paritySelectors = [
+        "VariableDeclaration .declarations.init",
+        "CallExpression[optional=false]",
+        "CallExpression[optional!=true]",
+        "Identifier[name=true]",
+        "Literal[value=42]",
+        "Literal[value!=0]",
+        "Literal[value='null']",
+        "Literal[value!=type(string)]",
+        "CallExpression[arguments.length>=2]",
+        "CallExpression[arguments.length<=1]",
+        "CallExpression[arguments.length=2]",
+        "Identifier[name>'a']",
+        "CallExpression[optional>=false]",
+        "CallExpression[missing.b.c.d='x']",
+        "*[optional=false]",
+        "FunctionDeclaration:has(ReturnStatement, ThrowStatement)",
+        "FunctionDeclaration:has(:matches(ReturnStatement, [async=false]):not(ThrowStatement))",
+        "CallExpression:matches([callee.name='first'], [callee.name='setTimeout']):not([optional=true], ThrowStatement)",
+        "callexpression > Identifier",
+        "Identifier:not(UnknownNode)",
+        "MetaProperty > Identifier:not(:expression)",
+        "VariableDeclarator > :pattern[name='a']",
+        "VariableDeclaration:declaration[kind='const']",
+        "BlockStatement > :statement:not(:declaration)",
+        "Program :function[async=false]",
+        "Program:has(TemplateElement[value.cooked=null])",
+        "ArrayExpression:has(Literal[value='/abc/gi'])",
+        "VariableDeclaration ~ FunctionDeclaration",
+        "VariableDeclarator:first-child",
+      ];
+
+      const actualBySelector = new Map<string, string[]>();
+      const expectedBySelector = new Map<string, string[]>();
+      const parsedSelectors = paritySelectors.map((raw) => {
+        actualBySelector.set(raw, []);
+        expectedBySelector.set(raw, []);
+        return { raw, parsed: esquery.parse(raw) };
+      });
+
+      const esqueryAncestors: unknown = ancestors;
+      typeAssertIs<EsqueryNode[]>(esqueryAncestors);
+
+      const parityRule: Rule = {
+        create() {
+          const visitor: Visitor = {
+            "*"(node) {
+              const key = `${node.type}:${node.start}:${node.end}`;
+              const esqNode: unknown = node;
+              typeAssertIs<EsqueryNode>(esqNode);
+              for (const { raw, parsed } of parsedSelectors) {
+                if (esquery.matches(esqNode, parsed, esqueryAncestors, { visitorKeys })) {
+                  expectedBySelector.get(raw)?.push(key);
+                }
+              }
+            },
+          };
+          for (const raw of paritySelectors) {
+            visitor[raw] = (node) => {
+              actualBySelector.get(raw)?.push(`${node.type}:${node.start}:${node.end}`);
+            };
+          }
+          return visitor;
+        },
+      };
+
+      const tester = new RuleTester();
+      tester.run("esquery-oracle-parity", parityRule, {
+        valid: [
+          `
+          const a = 1, b = second;
+          const arr = [1, , /abc/gi, null];
+          const tagged = tag\`hi \\unicode\`;
+          function f(lhs = 42) {
+            if (new.target) return 5;
+            assert.strictEqual(a, 1);
+            setTimeout(fn, 100);
+            first();
+          }
+          `,
+        ],
+        invalid: [],
+      });
+
+      expect(runCases()).toEqual([null]);
+      expect(Object.fromEntries(actualBySelector)).toEqual(Object.fromEntries(expectedBySelector));
     });
   });
 });

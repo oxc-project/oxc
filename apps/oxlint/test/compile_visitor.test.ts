@@ -861,4 +861,243 @@ describe("compile visitor", () => {
       expect(finalizeCompiledVisitor()).toBe(VISITOR_EMPTY);
     });
   });
+
+  describe("compiled ESQuery selector matching", () => {
+    interface MockAstNode extends Node {
+      type: string;
+      parent: MockAstNode | null;
+      [key: string]: unknown;
+    }
+
+    function getNonLeafEnter(typeName: string): VisitFn {
+      const typeId = NODE_TYPE_IDS_MAP.get(typeName);
+      if (typeId === undefined) throw new Error(`Unknown node type: ${typeName}`);
+      const entry = compiledVisitor[typeId];
+      if (entry === null || typeof entry === "function" || entry.enter === null) {
+        throw new Error(`Expected non-leaf enter visitor for ${typeName}`);
+      }
+      return entry.enter;
+    }
+
+    it("compiles attribute operators, type coercion, regexp, typeof, and deep paths", () => {
+      const hitEq = vi.fn();
+      const hitNe = vi.fn();
+      const hitLt = vi.fn();
+      const hitRegex = vi.fn();
+      const hitType = vi.fn();
+      const hitDeep = vi.fn();
+      const hitExists = vi.fn();
+      const hitCoerceNum = vi.fn();
+      const hitNull = vi.fn();
+
+      addVisitorToCompiled({
+        "CallExpression[callee.object.name='assert'][callee.property.name='strictEqual']": hitEq,
+        "CallExpression[callee.name!='allowed']": hitNe,
+        "CallExpression[arguments.length<2]": hitLt,
+        "CallExpression[callee.name=/^set(Timeout|Interval)$/]": hitRegex,
+        "CallExpression[arguments.0.value=type(number)]": hitType,
+        "CallExpression[a.b.c.d='deep']": hitDeep,
+        "CallExpression[optional]": hitExists,
+        "CallExpression[arguments.length='1']": hitCoerceNum,
+        "CallExpression[extra=null]": hitNull,
+      });
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+
+      const enter = getNonLeafEnter("CallExpression");
+
+      const assertCall = {
+        type: "CallExpression",
+        callee: {
+          type: "MemberExpression",
+          object: { type: "Identifier", name: "assert", ...SPAN },
+          property: { type: "Identifier", name: "strictEqual", ...SPAN },
+          computed: false,
+          optional: false,
+          ...SPAN,
+        },
+        arguments: [{ type: "Literal", value: 42, ...SPAN }],
+        optional: false,
+        extra: null,
+        a: { b: { c: { d: "deep" } } },
+        parent: null,
+        ...SPAN,
+      };
+
+      enter(assertCall);
+      expect(hitEq).toHaveBeenCalledTimes(1);
+      expect(hitNe).toHaveBeenCalledTimes(1);
+      expect(hitLt).toHaveBeenCalledTimes(1);
+      expect(hitRegex).not.toHaveBeenCalled();
+      expect(hitType).toHaveBeenCalledTimes(1);
+      expect(hitDeep).toHaveBeenCalledTimes(1);
+      expect(hitExists).toHaveBeenCalledTimes(1);
+      expect(hitCoerceNum).toHaveBeenCalledTimes(1);
+      expect(hitNull).toHaveBeenCalledTimes(1);
+
+      const timerCall = {
+        type: "CallExpression",
+        callee: { type: "Identifier", name: "setTimeout", ...SPAN },
+        arguments: [
+          { type: "Identifier", name: "fn", ...SPAN },
+          { type: "Literal", value: 100, ...SPAN },
+        ],
+        parent: null,
+        ...SPAN,
+      };
+      enter(timerCall);
+      expect(hitRegex).toHaveBeenCalledWith(timerCall);
+      expect(hitLt).toHaveBeenCalledTimes(1);
+      expect(hitNull).toHaveBeenCalledTimes(1);
+    });
+
+    it("compiles child, descendant, field, :not, and context-free :has selectors via parent links", () => {
+      const hitChildField = vi.fn();
+      const hitDescendant = vi.fn();
+      const hitHas = vi.fn();
+
+      addVisitorToCompiled({
+        "VariableDeclarator > Identifier.init:not([name='ignored'])": hitChildField,
+        "FunctionDeclaration Identifier[name='inner']": hitDescendant,
+        "VariableDeclaration:has(CallExpression[callee.name='require'])": hitHas,
+      });
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+
+      const fnDecl: MockAstNode = {
+        type: "FunctionDeclaration",
+        id: null,
+        params: [],
+        body: null,
+        parent: null,
+        ...SPAN,
+      };
+      const varDecl: MockAstNode = {
+        type: "VariableDeclaration",
+        kind: "const",
+        declarations: [],
+        parent: fnDecl,
+        ...SPAN,
+      };
+      const lhsId: MockAstNode = { type: "Identifier", name: "lhs", parent: null, ...SPAN };
+      const declarator: MockAstNode = {
+        type: "VariableDeclarator",
+        id: lhsId,
+        init: null,
+        parent: varDecl,
+        ...SPAN,
+      };
+      lhsId.parent = declarator;
+      const rhsIdent: MockAstNode = {
+        type: "Identifier",
+        name: "inner",
+        parent: declarator,
+        ...SPAN,
+      };
+      declarator.init = rhsIdent;
+      varDecl.declarations = [declarator];
+
+      const identEnter = getNonLeafEnter("Identifier");
+      identEnter(rhsIdent);
+      expect(hitChildField).toHaveBeenCalledWith(rhsIdent);
+      expect(hitDescendant).toHaveBeenCalledWith(rhsIdent);
+
+      identEnter(lhsId);
+      expect(hitChildField).toHaveBeenCalledTimes(1);
+
+      const reqCallee: MockAstNode = { type: "Identifier", name: "require", parent: null, ...SPAN };
+      const reqCall: MockAstNode = {
+        type: "CallExpression",
+        callee: reqCallee,
+        arguments: [],
+        typeArguments: null,
+        parent: declarator,
+        ...SPAN,
+      };
+      reqCallee.parent = reqCall;
+      declarator.init = reqCall;
+
+      const varEnter = getNonLeafEnter("VariableDeclaration");
+      varEnter(varDecl);
+      expect(hitHas).toHaveBeenCalledWith(varDecl);
+    });
+
+    it("preserves ESQuery parity for context-sensitive :has, sibling/nth-child fallbacks, and null/undefined coercion", () => {
+      const hitHasChild = vi.fn();
+      const hitHasScopedDesc = vi.fn();
+      const hitAdjacent = vi.fn();
+      const hitNthChild = vi.fn();
+      const hitUndefStr = vi.fn();
+      const hitRegexNotEq = vi.fn();
+
+      addVisitorToCompiled({
+        "VariableDeclaration:has(> VariableDeclarator[init.name='second'])": hitHasChild,
+        // `FunctionDeclaration` is ABOVE `VariableDeclaration`, so `:has(FunctionDeclaration Identifier)` must NOT match
+        "VariableDeclaration:has(FunctionDeclaration Identifier)": hitHasScopedDesc,
+        "VariableDeclarator + VariableDeclarator": hitAdjacent,
+        "VariableDeclarator:nth-child(2)": hitNthChild,
+        "Identifier[missingProp='undefined']": hitUndefStr,
+        "Identifier[missingProp!=/^foo$/]": hitRegexNotEq,
+      });
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+
+      const fnDecl: MockAstNode = {
+        type: "FunctionDeclaration",
+        id: null,
+        params: [],
+        body: null,
+        parent: null,
+        ...SPAN,
+      };
+      const varDecl: MockAstNode = {
+        type: "VariableDeclaration",
+        kind: "const",
+        declarations: [],
+        parent: fnDecl,
+        ...SPAN,
+      };
+      const d1Id: MockAstNode = { type: "Identifier", name: "a", parent: null, ...SPAN };
+      const d1Init: MockAstNode = { type: "Identifier", name: "first", parent: null, ...SPAN };
+      const d1: MockAstNode = {
+        type: "VariableDeclarator",
+        id: d1Id,
+        init: d1Init,
+        parent: varDecl,
+        ...SPAN,
+      };
+      d1Id.parent = d1;
+      d1Init.parent = d1;
+
+      const d2Id: MockAstNode = { type: "Identifier", name: "b", parent: null, ...SPAN };
+      const d2Init: MockAstNode = { type: "Identifier", name: "second", parent: null, ...SPAN };
+      const d2: MockAstNode = {
+        type: "VariableDeclarator",
+        id: d2Id,
+        init: d2Init,
+        parent: varDecl,
+        ...SPAN,
+      };
+      d2Id.parent = d2;
+      d2Init.parent = d2;
+
+      varDecl.declarations = [d1, d2];
+
+      const varEnter = getNonLeafEnter("VariableDeclaration");
+      varEnter(varDecl);
+      expect(hitHasChild).toHaveBeenCalledTimes(1);
+      expect(hitHasScopedDesc).not.toHaveBeenCalled();
+
+      const declEnter = getNonLeafEnter("VariableDeclarator");
+      declEnter(d1);
+      expect(hitAdjacent).not.toHaveBeenCalled();
+      expect(hitNthChild).not.toHaveBeenCalled();
+
+      declEnter(d2);
+      expect(hitAdjacent).toHaveBeenCalledWith(d2);
+      expect(hitNthChild).toHaveBeenCalledWith(d2);
+
+      const identEnter = getNonLeafEnter("Identifier");
+      identEnter(d1Id);
+      expect(hitUndefStr).toHaveBeenCalledTimes(1);
+      expect(hitRegexNotEq).toHaveBeenCalledTimes(1);
+    });
+  });
 });

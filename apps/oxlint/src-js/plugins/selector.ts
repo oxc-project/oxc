@@ -156,8 +156,9 @@ function attributeCount(specificity: number): number {
   return (specificity >> ATTRIBUTE_COUNT_SHIFT) & ATTRIBUTE_COUNT_MAX;
 }
 
-// Checks a node whose ancestors are ancestors.slice(depth), without creating that slice
-type Matcher = (node: ESTreeNode, depth: number) => boolean;
+// Checks whether an AST node matches a compiled selector.
+// Optional `depth` parameter retains call-site compatibility with `(node, 0)` callers.
+type Matcher = (node: ESTreeNode, depth?: number) => boolean;
 
 // Parsed selector.
 interface Selector {
@@ -175,7 +176,8 @@ interface Selector {
   specificity: number;
 }
 
-// Cache of parsed `Selector`s.
+// Bounded cache of parsed `Selector`s.
+const MAX_CACHED_SELECTORS = 4096;
 const cache: Map<string, Selector> = new Map([]);
 
 const EMPTY_TYPE_IDS_ARRAY: NodeTypeId[] = [];
@@ -203,6 +205,7 @@ export function parseSelector(key: string): Selector {
   selector.typeIds = analyzeSelector(esquerySelector, selector);
 
   // Store in cache for next time
+  if (cache.size >= MAX_CACHED_SELECTORS) cache.clear();
   cache.set(key, selector);
 
   return selector;
@@ -363,118 +366,28 @@ function analyzeSelector(
 export function wrapVisitFnWithSelectorMatch(visitFn: VisitFn, matcher: Matcher): VisitFn {
   return (node: Node) => {
     typeAssertIs<ESTreeNode>(node);
-    if (matcher(node, 0)) visitFn(node);
+    if (matcher(node)) visitFn(node);
   };
 }
 
 const EMPTY_ANCESTRY: EsqueryNode[] = [];
+const VISITOR_KEYS: Readonly<Record<string, readonly string[] | undefined>> = visitorKeys;
 
-const TYPE_NAMES_BY_LOWERCASE = new Map(
-  Array.from(NODE_TYPE_IDS_MAP.keys(), (name) => [name.toLowerCase(), name]),
-);
-
-function compileMatcher(selector: EsquerySelector): Matcher {
-  switch (selector.type) {
-    case "wildcard":
-      return () => true;
-
-    case "identifier": {
-      // esquery matches types case-insensitively, and nodes of unknown types are never walked
-      const typeName = TYPE_NAMES_BY_LOWERCASE.get(selector.value.toLowerCase());
-      return typeName === undefined ? () => false : (node) => node.type === typeName;
-    }
-
-    case "field": {
-      const path = selector.name.split(".");
-      return (node, depth) => isInPath(node, ancestors[depth + path.length - 1], path, 0);
-    }
-
-    case "matches": {
-      const matchers = selector.selectors.map(compileMatcher);
-      return (node, depth) => {
-        for (let i = 0; i < matchers.length; i++) {
-          if (matchers[i](node, depth)) return true;
-        }
-        return false;
-      };
-    }
-
-    case "not": {
-      const matches = compileMatcher({ ...selector, type: "matches" });
-      return (node, depth) => !matches(node, depth);
-    }
-
-    case "compound": {
-      const matchers = selector.selectors
-        .toSorted((a, b) => Number(isExpensive(a)) - Number(isExpensive(b)))
-        .map(compileMatcher);
-      return (node, depth) => {
-        for (let i = 0; i < matchers.length; i++) {
-          if (!matchers[i](node, depth)) return false;
-        }
-        return true;
-      };
-    }
-
-    case "child": {
-      const [left, right] = [selector.left, selector.right].map(compileMatcher);
-      return (node, depth) =>
-        depth < ancestors.length && right(node, depth) && left(ancestors[depth], depth + 1);
-    }
-
-    case "descendant": {
-      const [left, right] = [selector.left, selector.right].map(compileMatcher);
-      return (node, depth) => {
-        if (!right(node, depth)) return false;
-        for (let i = depth; i < ancestors.length; i++) {
-          if (left(ancestors[i], i + 1)) return true;
-        }
-        return false;
-      };
-    }
-
-    case "class":
-      return (node) => {
-        typeAssertIs<EsqueryNode>(node);
-        return matchesSelectorClass(selector.name, node, EMPTY_ANCESTRY);
-      };
-
-    case "attribute":
-    case "has":
-      // esquery ignores ancestry for these, so an empty array avoids slicing
-      return (node) => {
-        typeAssertIs<EsqueryNode>(node);
-        return esqueryMatches(node, selector, EMPTY_ANCESTRY, ESQUERY_OPTIONS);
-      };
-
-    default:
-      return (node, depth) => {
-        const ancestry = depth === 0 ? ancestors : ancestors.slice(depth);
-        typeAssertIs<EsqueryNode>(node);
-        typeAssertIs<EsqueryNode[]>(ancestry);
-        return esqueryMatches(node, selector, ancestry, ESQUERY_OPTIONS);
-      };
+const TYPE_NAMES_BY_LOWERCASE = new Map<string, string>();
+for (const [name, typeId] of NODE_TYPE_IDS_MAP) {
+  if (typeId < NODE_TYPES_COUNT) {
+    TYPE_NAMES_BY_LOWERCASE.set(name.toLowerCase(), name);
   }
 }
 
-function isExpensive(selector: EsquerySelector): boolean {
-  switch (selector.type) {
-    case "child":
-    case "descendant":
-    case "sibling":
-    case "adjacent":
-    case "nth-child":
-    case "nth-last-child":
-    case "field":
-    case "has":
-      return true;
-    case "matches":
-    case "not":
-    case "compound":
-      return selector.selectors.some(isExpensive);
-    default:
-      return false;
+function getPath(node: unknown, path: string[]): unknown {
+  let cur: unknown = node;
+  for (let i = 0; i < path.length; i++) {
+    if (cur == null) return cur;
+    typeAssertIs<Record<string, unknown>>(cur);
+    cur = cur[path[i]];
   }
+  return cur;
 }
 
 // Copied from esquery's inPath
@@ -493,4 +406,339 @@ function isInPath(node: ESTreeNode, ancestor: unknown, path: string[], fromIndex
     current = field;
   }
   return node === current;
+}
+
+function matchField(node: ESTreeNode, path: string[]): boolean {
+  let anc: ESTreeNode | null = node;
+  for (let i = 0; i < path.length; i++) {
+    anc = anc.parent;
+    if (anc == null) return false;
+  }
+  return isInPath(node, anc, path, 0);
+}
+
+function matchAncestor(node: ESTreeNode, matcher: Matcher): boolean {
+  for (let p: ESTreeNode | null = node.parent; p != null; p = p.parent) {
+    if (matcher(p)) return true;
+  }
+  return false;
+}
+
+function isAstNode(value: unknown): value is ESTreeNode {
+  return (
+    value !== null && typeof value === "object" && "type" in value && typeof value.type === "string"
+  );
+}
+
+function matchHasSimple(root: ESTreeNode, matcher: Matcher): boolean {
+  const stack: ESTreeNode[] = [root];
+  for (let cur = stack.pop(); cur !== undefined; cur = stack.pop()) {
+    if (matcher(cur)) return true;
+    const keys = VISITOR_KEYS[cur.type];
+    if (keys === undefined) throw new Error(`Unknown node type: ${cur.type}`);
+    const record: unknown = cur;
+    typeAssertIs<Record<string, unknown>>(record);
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const child = record[keys[i]];
+      if (child == null) continue;
+      if (Array.isArray(child)) {
+        for (let j = child.length - 1; j >= 0; j--) {
+          const elem: unknown = child[j];
+          if (isAstNode(elem)) stack.push(elem);
+        }
+      } else if (isAstNode(child)) {
+        stack.push(child);
+      }
+    }
+  }
+  return false;
+}
+
+function isContextFreeSelector(sel: EsquerySelector): boolean {
+  switch (sel.type) {
+    case "wildcard":
+    case "identifier":
+    case "class":
+    case "attribute":
+      return true;
+    case "matches":
+    case "not":
+    case "compound":
+      return sel.selectors.every(isContextFreeSelector);
+    default:
+      return false;
+  }
+}
+
+function esqueryHas(node: ESTreeNode, sel: EsquerySelector): boolean {
+  typeAssertIs<EsqueryNode>(node);
+  return esqueryMatches(node, sel, EMPTY_ANCESTRY, ESQUERY_OPTIONS);
+}
+
+function esqueryRoot(node: ESTreeNode, sel: EsquerySelector): boolean {
+  if (ancestors.length === 0 && node.parent != null) {
+    return esqueryNonRoot(node, sel);
+  }
+  const ancestry: unknown = ancestors;
+  typeAssertIs<EsqueryNode>(node);
+  typeAssertIs<EsqueryNode[]>(ancestry);
+  return esqueryMatches(node, sel, ancestry, ESQUERY_OPTIONS);
+}
+
+function esqueryNonRoot(node: ESTreeNode, sel: EsquerySelector): boolean {
+  const ancestry: EsqueryNode[] = [];
+  for (let p: ESTreeNode | null = node.parent; p != null; p = p.parent) {
+    typeAssertIs<EsqueryNode>(p);
+    ancestry.push(p);
+  }
+  typeAssertIs<EsqueryNode>(node);
+  return esqueryMatches(node, sel, ancestry, ESQUERY_OPTIONS);
+}
+
+const RUNTIME_HELPERS = {
+  getPath,
+  matchField,
+  matchAncestor,
+  matchHasSimple,
+  esqueryHas,
+  esqueryRoot,
+  esqueryNonRoot,
+};
+
+function selectorCost(selector: EsquerySelector): number {
+  switch (selector.type) {
+    case "wildcard":
+    case "identifier":
+    case "class":
+      return 0;
+    case "attribute":
+      return 1;
+    case "field":
+    case "nth-child":
+    case "nth-last-child":
+      return 2;
+    case "child":
+      return 3;
+    case "descendant":
+    case "sibling":
+    case "adjacent":
+      return 4;
+    case "has":
+      return 5;
+    case "matches":
+    case "not":
+    case "compound": {
+      let max = 0;
+      for (let i = 0; i < selector.selectors.length; i++) {
+        const cost = selectorCost(selector.selectors[i]);
+        if (cost > max) max = cost;
+      }
+      return max;
+    }
+    default:
+      return 4;
+  }
+}
+
+/**
+ * Compile an `EsquerySelector` tree into a single flat JS function `(node) => boolean`.
+ *
+ * Attribute lookups, comparisons, compound/matches logic, and `.parent` hops are inlined directly,
+ * avoiding intermediate string allocations and `esquery.matches` fallbacks on common AST selectors.
+ */
+function compileMatcher(rootSelector: EsquerySelector, isRoot = true): Matcher {
+  let tempCount = 0;
+  const temps: string[] = [];
+  const ctxValues: unknown[] = [];
+
+  function allocTemp(): string {
+    const name = `_t${tempCount++}`;
+    temps.push(name);
+    return name;
+  }
+
+  function addCtx(val: unknown): string {
+    const idx = ctxValues.length;
+    ctxValues.push(val);
+    return `c[${idx}]`;
+  }
+
+  function emitPath(nodeVar: string, parts: string[]): string {
+    if (parts.length === 1) {
+      return `${nodeVar}[${JSON.stringify(parts[0])}]`;
+    }
+    if (parts.length === 2) {
+      const t = allocTemp();
+      return `((${t}=${nodeVar}[${JSON.stringify(parts[0])}])==null?${t}:${t}[${JSON.stringify(parts[1])}])`;
+    }
+    if (parts.length === 3) {
+      const t = allocTemp();
+      return `((${t}=${nodeVar}[${JSON.stringify(parts[0])}])==null?${t}:(${t}=${t}[${JSON.stringify(parts[1])}])==null?${t}:${t}[${JSON.stringify(parts[2])}])`;
+    }
+    const pRef = addCtx(parts);
+    return `rt.getPath(${nodeVar},${pRef})`;
+  }
+
+  function emitAttribute(
+    sel: Extract<EsquerySelector, { type: "attribute" }>,
+    nodeVar: string,
+  ): string {
+    const parts = String(sel.name).split(".");
+    const valExpr = emitPath(nodeVar, parts);
+    const op = sel.operator;
+    if (op === undefined) {
+      return `(${valExpr}!=null)`;
+    }
+    const valNode = sel.value;
+    if (valNode === undefined) {
+      throw new Error(`Missing selector value for operator: ${String(op)}`);
+    }
+    if (op === "=" || op === "!=") {
+      const valType: string = valNode.type;
+      if (valNode.type === "regexp") {
+        const reRef = addCtx(valNode.value);
+        if (op === "=") {
+          const v = allocTemp();
+          return `((${v}=${valExpr}),typeof ${v}==="string"&&${reRef}.test(${v}))`;
+        }
+        return `(!${reRef}.test(${valExpr}))`;
+      }
+      if (valNode.type === "type") {
+        const expected = JSON.stringify(valNode.value);
+        return `(typeof ${valExpr}${op === "=" ? "===" : "!=="}${expected})`;
+      }
+      if (valNode.type === "literal") {
+        const raw: unknown = valNode.value;
+        const v = allocTemp();
+        let eq: string;
+        if (typeof raw === "string") {
+          const strLit = JSON.stringify(raw);
+          eq = `((${v}=${valExpr}),typeof ${v}==="string"?${v}===${strLit}:${v}===void 0?${raw === "undefined"}:${v}===null?${raw === "null"}:\`\${${v}}\`===${strLit})`;
+        } else if (typeof raw === "number") {
+          if (Number.isNaN(raw)) {
+            eq = `((${v}=${valExpr}),Number.isNaN(${v})||(${v}!=null&&\`\${${v}}\`==="NaN"))`;
+          } else {
+            const strLit = JSON.stringify(`${raw}`);
+            eq = `((${v}=${valExpr}),typeof ${v}==="number"?${v}===${raw}:${v}==null?false:\`\${${v}}\`===${strLit})`;
+          }
+        } else if (typeof raw === "boolean") {
+          const strLit = JSON.stringify(`${raw}`);
+          eq = `((${v}=${valExpr}),typeof ${v}==="boolean"?${v}===${raw}:${v}==null?false:\`\${${v}}\`===${strLit})`;
+        } else if (raw === null) {
+          eq = `((${v}=${valExpr}),${v}===null?true:${v}===void 0?false:\`\${${v}}\`==="null")`;
+        } else {
+          throw new Error(`Unsupported selector literal type: ${typeof raw}`);
+        }
+        return op === "=" ? eq : `(!${eq})`;
+      }
+      throw new Error(`Unknown selector value type: ${valType}`);
+    }
+    if (op === "<=" || op === "<" || op === ">" || op === ">=") {
+      const rhsRaw: unknown = valNode.value;
+      const rhs =
+        (typeof rhsRaw === "number" && Number.isFinite(rhsRaw))
+        || typeof rhsRaw === "string"
+        || typeof rhsRaw === "boolean"
+          ? JSON.stringify(rhsRaw)
+          : addCtx(rhsRaw);
+      return `(${valExpr}${op}${rhs})`;
+    }
+    throw new Error(`Unknown operator: ${String(op)}`);
+  }
+
+  function emitClass(name: string, nodeVar: string): string {
+    switch (name.toLowerCase()) {
+      case "statement":
+        return `(${nodeVar}.type.endsWith("Statement")||${nodeVar}.type.endsWith("Declaration"))`;
+      case "declaration":
+        return `${nodeVar}.type.endsWith("Declaration")`;
+      case "function":
+        return `(${nodeVar}.type==="FunctionDeclaration"||${nodeVar}.type==="FunctionExpression"||${nodeVar}.type==="ArrowFunctionExpression")`;
+      case "expression":
+        return `(${nodeVar}.type.endsWith("Expression")||${nodeVar}.type.endsWith("Literal")||(${nodeVar}.type==="Identifier"&&${nodeVar}.parent?.type!=="MetaProperty")||${nodeVar}.type==="MetaProperty")`;
+      case "pattern":
+        return `(${nodeVar}.type.endsWith("Pattern")||${nodeVar}.type.endsWith("Expression")||${nodeVar}.type.endsWith("Literal")||(${nodeVar}.type==="Identifier"&&${nodeVar}.parent?.type!=="MetaProperty")||${nodeVar}.type==="MetaProperty")`;
+      default:
+        // Invalid class name is reported by `analyzeSelector` right after `compileMatcher`
+        return "false";
+    }
+  }
+
+  function emit(sel: EsquerySelector, nodeVar: string, isRoot: boolean): string {
+    switch (sel.type) {
+      case "wildcard":
+        return "true";
+      case "identifier": {
+        const typeName = TYPE_NAMES_BY_LOWERCASE.get(sel.value.toLowerCase());
+        return typeName === undefined ? "false" : `(${nodeVar}.type===${JSON.stringify(typeName)})`;
+      }
+      case "class":
+        return emitClass(sel.name, nodeVar);
+      case "attribute":
+        return emitAttribute(sel, nodeVar);
+      case "field": {
+        const path = sel.name.split(".");
+        if (path.length === 1) {
+          const p = allocTemp();
+          const f = allocTemp();
+          return `((${p}=${nodeVar}.parent)!=null&&((${f}=${p}[${JSON.stringify(path[0])}])===${nodeVar}||(Array.isArray(${f})&&${f}.includes(${nodeVar}))))`;
+        }
+        const pathRef = addCtx(path);
+        return `rt.matchField(${nodeVar},${pathRef})`;
+      }
+      case "matches": {
+        if (sel.selectors.length === 0) return "false";
+        if (sel.selectors.length === 1) return emit(sel.selectors[0], nodeVar, isRoot);
+        return `(${sel.selectors.map((s) => emit(s, nodeVar, isRoot)).join("||")})`;
+      }
+      case "not": {
+        if (sel.selectors.length === 0) return "true";
+        return `!(${sel.selectors.map((s) => emit(s, nodeVar, isRoot)).join("||")})`;
+      }
+      case "compound": {
+        if (sel.selectors.length === 0) return "true";
+        const sorted = sel.selectors.toSorted((a, b) => selectorCost(a) - selectorCost(b));
+        return `(${sorted.map((s) => emit(s, nodeVar, isRoot)).join("&&")})`;
+      }
+      case "child": {
+        const p = allocTemp();
+        const right = emit(sel.right, nodeVar, isRoot);
+        const left = emit(sel.left, p, false);
+        return `(${right}&&(${p}=${nodeVar}.parent)!=null&&${left})`;
+      }
+      case "descendant": {
+        const right = emit(sel.right, nodeVar, isRoot);
+        const leftFn = compileMatcher(sel.left, false);
+        const fnRef = addCtx(leftFn);
+        return `(${right}&&rt.matchAncestor(${nodeVar},${fnRef}))`;
+      }
+      case "has": {
+        if (sel.selectors.length === 0) return "false";
+        if (sel.selectors.every(isContextFreeSelector)) {
+          const innerSelector: EsquerySelector =
+            sel.selectors.length === 1
+              ? sel.selectors[0]
+              : { type: "matches", selectors: sel.selectors };
+          const innerMatcher = compileMatcher(innerSelector, false);
+          const fnRef = addCtx(innerMatcher);
+          return `rt.matchHasSimple(${nodeVar},${fnRef})`;
+        }
+        const selRef = addCtx(sel);
+        return `rt.esqueryHas(${nodeVar},${selRef})`;
+      }
+      default: {
+        const selRef = addCtx(sel);
+        return isRoot
+          ? `rt.esqueryRoot(${nodeVar},${selRef})`
+          : `rt.esqueryNonRoot(${nodeVar},${selRef})`;
+      }
+    }
+  }
+
+  const expr = emit(rootSelector, "node", isRoot);
+  const varDecl = temps.length > 0 ? `var ${temps.join(",")};` : "";
+  // oxlint-disable-next-line typescript-eslint/no-implied-eval
+  const factory: unknown = new Function("rt", "c", `return (node)=>{${varDecl}return ${expr};};`);
+  typeAssertIs<(rt: typeof RUNTIME_HELPERS, c: unknown[]) => Matcher>(factory);
+  return factory(RUNTIME_HELPERS, ctxValues);
 }
