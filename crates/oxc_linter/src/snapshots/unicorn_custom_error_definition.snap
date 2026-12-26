@@ -200,14 +200,14 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[custom_error_definition.tsx:1:9]
  1 │ exports.fooError = class FooError extends Error {
    ·         ────────
- 2 │             constructor(error) {
+ 2 │             constructor(error, options) {
    ╰────
 
   ⚠ unicorn(custom-error-definition): Exported error name should match error class
    ╭─[custom_error_definition.tsx:1:9]
  1 │ exports.fooError = (class FooError extends Error {
    ·         ────────
- 2 │             constructor(error) {
+ 2 │             constructor(error, options) {
    ╰────
 
   ⚠ unicorn(custom-error-definition): The `name` property should be set to `FooError`.
@@ -281,4 +281,76 @@ source: crates/oxc_linter/src/tester.rs
  2 │             name: string;
    ·             ─────────────
  3 │         }
+   ╰────
+
+  ⚠ unicorn(custom-error-definition): Error constructors should use a non-rest parameter named `options`.
+   ╭─[custom_error_definition.tsx:2:13]
+ 1 │ class CustomError extends Error {
+ 2 │             constructor(message, details) {
+   ·             ───────────
+ 3 │                 super(message);
+   ╰────
+
+  ⚠ unicorn(custom-error-definition): Do not pass the error message to `super()` when the class defines a `message` accessor.
+   ╭─[custom_error_definition.tsx:3:17]
+ 2 │             constructor(message, options) {
+ 3 │                 super(message, options);
+   ·                 ────────────────────────
+ 4 │                 this.name = 'CustomError';
+   ╰────
+
+  ⚠ unicorn(custom-error-definition): Error constructors should accept an `options` parameter.
+   ╭─[custom_error_definition.tsx:2:25]
+ 1 │ class FooError extends Error {
+ 2 │             constructor(message) {
+   ·                         ───────
+ 3 │                 super(message);
+   ╰────
+
+  ⚠ unicorn(custom-error-definition): Error constructors should use a non-rest parameter named `options`.
+   ╭─[custom_error_definition.tsx:3:13]
+ 2 │             name = 'FooError';
+ 3 │             constructor(message, ...options) { super(message, ...options); }
+   ·             ───────────
+ 4 │         }
+   ╰────
+
+  ⚠ unicorn(custom-error-definition): Pass the error message to `super()` as the first argument.
+   ╭─[custom_error_definition.tsx:3:45]
+ 2 │             name = 'FooError';
+ 3 │             constructor(message, options) { super(undefined, options); }
+   ·                                             ─────────────────────────
+ 4 │         }
+   ╰────
+
+  ⚠ unicorn(custom-error-definition): Pass `options` to `super()` as the second argument.
+   ╭─[custom_error_definition.tsx:3:45]
+ 2 │             name = 'FooError';
+ 3 │             constructor(message, options) { super(message, { cause: other }); }
+   ·                                             ────────────────────────────────
+ 4 │         }
+   ╰────
+
+  ⚠ unicorn(custom-error-definition): Pass `options` to `super()` as the second argument.
+   ╭─[custom_error_definition.tsx:3:36]
+ 2 │             name = 'FooError';
+ 3 │             constructor(options) { super(options); }
+   ·                                    ──────────────
+ 4 │         }
+   ╰────
+
+  ⚠ unicorn(custom-error-definition): Do not assign to `this.message` when the class defines a `message` getter without a setter.
+   ╭─[custom_error_definition.tsx:3:38]
+ 2 │             name = 'FooError';
+ 3 │             constructor() { super(); this.message = 'Failed'; }
+   ·                                      ────────────────────────
+ 4 │             get message() { return 'Custom message'; }
+   ╰────
+
+  ⚠ unicorn(custom-error-definition): Do not pass the error message to `super()` when the class defines a `message` accessor.
+   ╭─[custom_error_definition.tsx:3:29]
+ 2 │             name = 'FooError';
+ 3 │             constructor() { super('Failed'); }
+   ·                             ────────────────
+ 4 │             set message(value) { this.text = value; }
    ╰────
