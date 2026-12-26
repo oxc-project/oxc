@@ -5,7 +5,7 @@ use rustc_hash::FxHashMap;
 
 use super::FunctionKind;
 use crate::{
-    ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
+    Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
     lexer::Kind,
     modifiers::{Modifier, ModifierKind, Modifiers},
 };
@@ -695,7 +695,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let reserved_ctx = self.ctx;
         let modifiers =
             if self.is_ts { self.eat_modifiers_before_declaration() } else { Modifiers::empty() };
-        self.ctx = self.ctx.union_ambient_if(modifiers.contains_declare());
+        if modifiers.contains_declare() {
+            self.ctx = self.ctx.union(Context::Ambient).and_await(false);
+        }
 
         let declaration = self.parse_declaration(decl_start, &modifiers, decorators);
         self.ctx = reserved_ctx;
