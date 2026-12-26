@@ -2389,9 +2389,28 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.leave_node(kind);
     }
 
+    fn visit_sequence_expression(&mut self, it: &SequenceExpression<'a>) {
+        let kind = AstKind::SequenceExpression(self.alloc(it));
+        self.enter_node(kind);
+        self.visit_span(&it.span);
+        // Only the last expression can supply the object in `(sideEffect(), obj).x = 1`.
+        if let Some((last, prefix)) = it.expressions.split_last() {
+            let saved_flags = self.current_reference_flags;
+            self.current_reference_flags -= ReferenceFlags::MemberWriteTarget;
+            for expr in prefix {
+                self.visit_expression(expr);
+            }
+            self.current_reference_flags = saved_flags;
+            self.visit_expression(last);
+        }
+        self.leave_node(kind);
+    }
+
     fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
         let kind = AstKind::UnaryExpression(self.alloc(it));
         self.enter_node(kind);
+        // A unary expression never returns its operand as an object.
+        self.current_reference_flags -= ReferenceFlags::MemberWriteTarget;
         // `delete a.foo` — the argument is in a property-write context.
         // Set Write so `visit_member_expression` can detect it and mark MemberWriteTarget.
         // Only for member expressions — `delete x` (bare identifier in sloppy mode)

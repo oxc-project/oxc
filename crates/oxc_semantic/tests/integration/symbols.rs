@@ -56,6 +56,7 @@ fn test_delete_member_write_target() {
         "delete a?.b.c",
         "delete a.b?.c",
         "delete (a.b)",
+        "delete (mark(), a)?.b",
     ] {
         let source = format!("const a = {{}}; {code};");
         let source: &'static str = Box::leak(source.into_boxed_str());
@@ -67,6 +68,11 @@ fn test_delete_member_write_target() {
             scoping.get_resolved_references(symbol).map(oxc_semantic::Reference::flags).collect();
         assert_eq!(flags, vec![ReferenceFlags::Read | ReferenceFlags::MemberWriteTarget], "{code}");
     }
+
+    SemanticTester::js("let mark; delete (mark(), null)?.x; delete (void mark())?.x;")
+        .has_some_symbol("mark")
+        .has_number_of_references_where(2, |reference| reference.flags() == ReferenceFlags::Read)
+        .test();
 
     // Bare `delete` is not a property modification.
     SemanticTester::js("let x; delete x;")
