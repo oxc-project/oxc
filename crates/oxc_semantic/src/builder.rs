@@ -150,6 +150,10 @@ impl Default for SemanticBuilder<'_> {
 impl<'a> SemanticBuilder<'a> {
     /// Create a new semantic builder with default settings.
     pub fn new() -> Self {
+        Self::new_with_node_store(AstNodeStore::default())
+    }
+
+    fn new_with_node_store(node_store: AstNodeStore<'a>) -> Self {
         let scoping = Scoping::default();
         let current_scope_id = scoping.root_scope_id();
 
@@ -162,7 +166,7 @@ impl<'a> SemanticBuilder<'a> {
             ambient_depth: 0,
             current_scope_id,
             module_instance_state_cache: FxHashMap::default(),
-            node_store: AstNodeStore::default(),
+            node_store,
             hoisting_variables: FxHashMap::default(),
             catch_body_scope_id: None,
             scoping,
@@ -196,7 +200,7 @@ impl<'a> SemanticBuilder<'a> {
     /// [`Compiler`]: https://docs.rs/oxc/latest/oxc/struct.Compiler.html
     #[must_use]
     pub fn new_compiler() -> Self {
-        Self::new().with_build_nodes(false).with_check_syntax_error(true)
+        Self::new().with_check_syntax_error(true)
     }
 
     /// Create a builder configured for the **linter**.
@@ -212,8 +216,7 @@ impl<'a> SemanticBuilder<'a> {
     /// instead.
     #[must_use]
     pub fn new_linter() -> Self {
-        Self::new()
-            .with_build_nodes(true)
+        Self::new_with_node_store(AstNodeStore::full())
             .with_cfg(true)
             .with_class_table(true)
             .with_check_syntax_error(true)
