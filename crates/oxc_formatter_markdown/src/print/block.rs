@@ -18,7 +18,7 @@ use crate::{context::MarkdownFormatContext, options::ProseWrap};
 
 use super::{
     MarkdownFormatter, blockquote, code, format_with, inline, join_pieces, line_shape, link, list,
-    table, with_depth, write_indented_lines, write_lines, write_verbatim,
+    mdx, table, with_depth, write_indented_lines, write_lines, write_verbatim,
 };
 
 /// What contains the blocks being written; the gap policy depends on it.
@@ -36,12 +36,25 @@ pub enum Parent {
     Container {
         top_level: bool,
     },
+    /// An MDX element.
+    /// `loose`: the list item's it is in, whose own the children's blank lines are (the parser reads tags one by one):
+    /// one more would make a tight item loose, and a loose one could be tight without them.
+    /// `None` also where the item has other children: the blank line before one keeps it loose.
+    Element {
+        top_level: bool,
+        loose: Option<bool>,
+    },
 }
 
 impl Parent {
     /// No prefix / indent above: the root, or a `top_level` container.
-    const fn is_top_level(self) -> bool {
-        matches!(self, Self::Root | Self::Container { top_level: true })
+    pub const fn is_top_level(self) -> bool {
+        matches!(
+            self,
+            Self::Root
+                | Self::Container { top_level: true }
+                | Self::Element { top_level: true, .. }
+        )
     }
 }
 
@@ -89,7 +102,11 @@ fn write_gap(
     parent: Parent,
     f: &mut MarkdownFormatter<'_, '_>,
 ) {
-    super::write_gap(double_gap(siblings, index, parent, f), f);
+    if mdx::is_ignored(siblings, index, f) {
+        mdx::write_ignored_gap(siblings, index, parent, f);
+    } else {
+        super::write_gap(double_gap(siblings, index, parent, f), f);
+    }
 }
 
 /// Whether `siblings[index]` gets a blank line before it.
@@ -124,6 +141,10 @@ pub fn double_gap(
         return !after_definition && !multi_line;
     }
 
+    if let Some(blank) = mdx::double_gap(previous, node, adjacent, parent) {
+        return blank;
+    }
+
     // A nested list after a paragraph / code / HTML block keeps its blank line
     if matches!(node, Block::List(_))
         && matches!(parent, Parent::ListItem { .. })
@@ -136,6 +157,7 @@ pub fn double_gap(
     let is_sibling_node = matches!((previous, node), (Block::Definition(_), Block::Definition(_)));
     let in_tight_list_item = match parent {
         Parent::ListItem { loose, .. } => matches!(node, Block::List(_)) || !loose,
+        Parent::Element { loose, .. } => loose == Some(false),
         _ => false,
     };
     let prev_is_ignore = ignore_kind(previous, f) == Some(IgnoreKind::Next);
@@ -169,18 +191,25 @@ enum IgnoreKind {
     End,
 }
 
-/// `<!-- prettier-ignore -->` / `<!-- oxfmt-ignore -->` and their `-start` / `-end` forms as a whole HTML block.
-/// Asked several times per block, so it bails on the first byte before joining anything.
-fn ignore_kind(block: &Block<'_>, f: &MarkdownFormatter<'_, '_>) -> Option<IgnoreKind> {
-    let Block::HtmlBlock(html) = block else { return None };
-
+/// The text of an HTML block that is one comment.
+fn html_comment<'a>(html: &HtmlBlock<'_>, f: &MarkdownFormatter<'_, 'a>) -> Option<&'a str> {
     let source = f.context().source_text().as_str();
     let (first, last) = (html.lines.first()?, html.lines.last()?);
     if !first.span.slice(source).starts_with("<!--") || !last.span.slice(source).ends_with("-->") {
         return None;
     }
     let value = join_pieces(&html.lines, f);
-    let inner = value.strip_circumfix("<!--", "-->")?.trim();
+    Some(value.strip_circumfix("<!--", "-->")?.trim())
+}
+
+/// `<!-- prettier-ignore -->` / `<!-- oxfmt-ignore -->` and their `-start` / `-end` forms as a whole HTML block, or an MDX `{/* … */}`.
+/// Asked several times per block, so it bails on the first byte before joining anything.
+fn ignore_kind(block: &Block<'_>, f: &MarkdownFormatter<'_, '_>) -> Option<IgnoreKind> {
+    let inner = match block {
+        Block::HtmlBlock(html) => html_comment(html, f)?,
+        Block::MdxExpression(expression) => mdx::comment(expression, f)?,
+        _ => return None,
+    };
     if is_suppression_marker(inner) {
         return Some(IgnoreKind::Next);
     }
@@ -223,9 +252,14 @@ pub fn write_block<'a>(
     f: &mut MarkdownFormatter<'_, 'a>,
 ) {
     if is_ignored(siblings, index, f) {
-        write_verbatim(block.span(), f);
+        if f.context().is_mdx() {
+            mdx::write_ignored(block, parent, f);
+        } else {
+            write_verbatim(block.span(), f);
+        }
         return;
     }
+    mdx::write_space_before_esm(block, parent, f);
     match block {
         Block::Paragraph(p) => {
             let parent = inline::InlineParent {
@@ -244,7 +278,7 @@ pub fn write_block<'a>(
             let is_last_in_root = parent == Parent::Root && index + 1 == siblings.len();
             write_html_block(h, is_last_in_root, f);
         }
-        Block::Blockquote(q) => blockquote::write_blockquote(q, f),
+        Block::Blockquote(q) => mdx::in_quote(q, f, |f| blockquote::write_blockquote(q, f)),
         Block::List(l) => list::write_list(l, siblings, index, f),
         Block::Definition(d) => link::write_definition(d, f),
         Block::MathBlock(m) => write_math_block(m, f),
@@ -262,22 +296,25 @@ pub fn write_block<'a>(
                 blank_between(before, closing.start)
             });
             write_verbatim(d.opening, f);
-            if !d.children.is_empty() {
-                super::write_gap(after_opening, f);
-                let inner = Parent::Container { top_level: parent.is_top_level() };
-                write_blocks(&d.children, inner, f);
-            }
-            if let Some(closing) = d.closing {
-                super::write_gap(before_closing, f);
-                write_verbatim(closing, f);
-            }
+            mdx::write_directive_body(d, parent, f, |f| {
+                if !d.children.is_empty() {
+                    super::write_gap(after_opening, f);
+                    let inner = Parent::Container { top_level: parent.is_top_level() };
+                    write_blocks(&d.children, inner, f);
+                }
+                if let Some(closing) = d.closing {
+                    super::write_gap(before_closing, f);
+                    write_verbatim(closing, f);
+                }
+            });
         }
         Block::Table(t) => table::write_table(t, f),
-        Block::FootnoteDefinition(d) => write_footnote_definition(d, f),
-        // MDX stays verbatim
-        Block::MdxEsm(_) | Block::MdxExpression(_) | Block::MdxJsx(_) => {
-            write_verbatim(block.span(), f);
+        Block::FootnoteDefinition(d) => {
+            mdx::in_footnote(d, f, |f| write_footnote_definition(d, f));
         }
+        Block::MdxEsm(_) => write_verbatim(block.span(), f),
+        Block::MdxExpression(expression) => mdx::write_expression(expression, f),
+        Block::MdxJsx(element) => mdx::write_element(element, siblings, index, parent, f),
     }
 }
 

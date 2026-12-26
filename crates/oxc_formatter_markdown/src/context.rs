@@ -3,12 +3,15 @@ use std::cell::{Cell, RefCell};
 use oxc_formatter_core::{FormatContext, SourceText};
 use oxc_markdown_parser::{Constructs, Span};
 
-use crate::options::MarkdownFormatOptions;
+use crate::{
+    options::{MarkdownFormatOptions, MarkdownVariant},
+    print::MdxState,
+};
 
 /// Formatting context for Markdown.
 pub struct MarkdownFormatContext<'a> {
     options: MarkdownFormatOptions,
-    /// The grammar the source is read by, for the questions about printed lines.
+    /// The variant's grammar, for the questions about printed lines.
     constructs: Constructs,
     source_text: SourceText<'a>,
     /// Every logical blank line, in source order (`ParserReturn::blanks`).
@@ -34,7 +37,7 @@ pub struct MarkdownFormatContext<'a> {
     /// its fence must avoid them.
     code_span_literal_runs: RefCell<Vec<(u32, u64)>>,
     /// The current phrasing content's opaque source spans
-    /// (code spans, HTML, autolinks, math, liquid, wiki links, link labels and titles),
+    /// (code spans, HTML, autolinks, math, liquid, wiki links, link labels and titles, MDX tags and expressions),
     /// in source order; `true` marks code spans. Wrapping never cuts inside one.
     /// Both tables are refilled by every `inline::collect_phrasing`.
     opaque_spans: RefCell<Vec<(Span, bool)>>,
@@ -42,6 +45,7 @@ pub struct MarkdownFormatContext<'a> {
     literal_markers: Cell<bool>,
     /// Embedded in a JS template literal: code fences use `~`.
     in_js_template: bool,
+    mdx: MdxState,
 }
 
 /// Whether text is printed as written, newlines included.
@@ -49,7 +53,8 @@ pub struct MarkdownFormatContext<'a> {
 pub enum Raw {
     #[default]
     No,
-    /// Inside a paragraph where wrapping could form a wiki link (`[[` ... `]]` across texts).
+    /// In a paragraph whose lines have to stay: wrapping could form a wiki link (`[[` ... `]]` across texts),
+    /// or it has an MDX tag or expression over several lines.
     Text,
     /// On a dialect shape line, where emphasis markers stay as written too.
     Line,
@@ -73,7 +78,7 @@ impl<'a> MarkdownFormatContext<'a> {
     ) -> Self {
         Self {
             options,
-            constructs: Constructs::markdown(),
+            constructs: options.variant.constructs(),
             source_text: SourceText::new(source_code),
             blanks,
             lists: RefCell::new(Vec::new()),
@@ -85,6 +90,7 @@ impl<'a> MarkdownFormatContext<'a> {
             opaque_spans: RefCell::new(Vec::new()),
             literal_markers: Cell::new(false),
             in_js_template,
+            mdx: MdxState::default(),
         }
     }
 
@@ -145,6 +151,15 @@ impl<'a> MarkdownFormatContext<'a> {
 
     pub fn literal_markers(&self) -> &Cell<bool> {
         &self.literal_markers
+    }
+
+    pub fn mdx(&self) -> &MdxState {
+        &self.mdx
+    }
+
+    /// Whether the source is MDX.
+    pub fn is_mdx(&self) -> bool {
+        self.options.variant == MarkdownVariant::Mdx
     }
 
     pub fn in_js_template(&self) -> bool {

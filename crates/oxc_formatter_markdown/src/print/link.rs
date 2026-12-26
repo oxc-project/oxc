@@ -21,7 +21,7 @@ use crate::{context::MarkdownFormatContext, options::ProseWrap, print::Mark};
 use super::{
     MarkdownFormatter, format_with,
     inline::{InlineParent, collect_inlines},
-    join_pieces,
+    join_pieces, mdx,
     parts::Parts,
     text as words, with_depth,
 };
@@ -119,6 +119,10 @@ fn collect_raw_children<'a>(
         match child {
             Inline::SoftBreak(_) => {
                 words::push_whitespace(true, &cx, parts, f);
+            }
+            // Whitespace can be part of a JavaScript string in it
+            _ if f.context().is_mdx() && !matches!(child, Inline::Text(_)) => {
+                parts.push_lines(mdx::container_lines(child.span(), f));
             }
             _ => words::push_text(f.context().slice(child.span()), cx, parts, f),
         }

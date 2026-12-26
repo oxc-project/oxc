@@ -1,0 +1,5 @@
+[
+  { "jsxSingleQuote": true },
+  { "bracketSameLine": true },
+  { "singleAttributePerLine": true }
+]

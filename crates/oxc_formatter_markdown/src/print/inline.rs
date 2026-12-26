@@ -26,7 +26,7 @@ use super::{
         is_line_shape_start, line_above, line_from, line_opens_block, line_or_prefix_opens_block,
         line_shape, printed_line_at, printed_line_opens_block, source_line_at,
     },
-    link,
+    link, mdx,
     parts::{Parts, Sep},
     text as words, with_depth,
 };
@@ -49,6 +49,8 @@ pub struct InlineParent {
     pub first_in_document: bool,
     /// The paragraph follows a task list checkbox on its line: its first line is not a line start.
     pub after_checkbox: bool,
+    /// The children are an MDX element's.
+    pub element: bool,
 }
 
 /// Paragraph or heading content as one fill.
@@ -76,12 +78,20 @@ pub fn collect_phrasing<'a>(
             &mut f.context().code_span_literal_runs().borrow_mut(),
             f,
         );
-        parent.paragraph && wiki_link_risk(children, &opaque, f)
+        if f.context().is_mdx() {
+            mdx::start_phrasing(children, f);
+            mdx::has_multi_line(children)
+        } else {
+            parent.paragraph && wiki_link_risk(children, &opaque, f)
+        }
     };
     let collect = |initial: Raw, f: &mut MarkdownFormatter<'_, 'a>| {
         let mut parts = Parts::new(f.allocator(), f.context().source_text().as_str());
         f.context().raw_text().set(initial);
         collect_inlines(children, parent, &mut parts, f);
+        if parent.paragraph {
+            mdx::push_space_after(children, &mut parts, f);
+        }
         f.context().raw_text().set(Raw::No);
         parts
     };
@@ -162,7 +172,14 @@ fn collect_opaque_spans<'a>(children: &'a [Inline<'a>], out: &mut Vec<(Span, boo
             | Inline::MathSpan(_)
             | Inline::Liquid(_)
             | Inline::WikiLink(_)
+            | Inline::MdxExpression(_)
+            | Inline::MdxDirectiveAttributes(_)
             | Inline::FootnoteReference(_) => out.push((child.span(), false)),
+            Inline::MdxJsx(element) => {
+                out.push((element.opening.span, false));
+                collect_opaque_spans(&element.children, out);
+                out.extend(element.closing.map(|span| (span, false)));
+            }
             Inline::Emphasis(e) => collect_opaque_spans(&e.children, out),
             Inline::Strong(s) => collect_opaque_spans(&s.children, out),
             Inline::Strikethrough(s) => collect_opaque_spans(&s.children, out),
@@ -256,8 +273,9 @@ pub fn collect_inlines<'a>(
     f: &mut MarkdownFormatter<'_, 'a>,
 ) {
     let last = children.len().wrapping_sub(1);
+    let always = f.options().prose_wrap == ProseWrap::Always;
     // Raw text is switched per source line:
-    // every line when wiki links are at risk, else the lines starting with a dialect shape.
+    // every line of a paragraph printed as written (`collect_phrasing`), else the lines starting with a dialect shape.
     // Nested content (emphasis, links) inherits the line's setting through the context
     // and switches it at its own line breaks; only a paragraph's first line is a first line.
     let raw_paragraph = f.context().raw_text().get() != Raw::No;
@@ -293,6 +311,7 @@ pub fn collect_inlines<'a>(
         if !matches!(child, Inline::SoftBreak(_) | Inline::HardBreak(_)) {
             last_break_kept = false;
         }
+        let mut escape_start = false;
         // After a kept line break, a line that would open a block at column 0 stays paragraph text
         // behind four spaces (indented code cannot interrupt a paragraph)
         if after_kept_break
@@ -302,7 +321,12 @@ pub fn collect_inlines<'a>(
             )
             && printed_line_opens_block(children, i, &break_kept, f)
         {
-            parts.push_str("    ");
+            // MDX has no indented code: a line of text is escaped instead
+            if f.context().constructs().code_indented {
+                parts.push_str("    ");
+            } else {
+                escape_start = matches!(child, Inline::Text(_));
+            }
         }
         match child {
             Inline::Text(t) => {
@@ -315,6 +339,21 @@ pub fn collect_inlines<'a>(
                     if i == last {
                         raw = raw.trim_end_matches(HTML_WHITESPACE);
                     }
+                }
+                // A paragraph's first line that opens a block
+                // (the rest of a paragraph a definition was split from) is escaped: `\- x`, `1\. x`
+                let first_line_opens = i == 0
+                    && parent.paragraph
+                    && !parent.after_checkbox
+                    && (f.context().is_mdx() || f.context().raw_text().get() == Raw::No)
+                    && (line_opens_block(
+                        f.context().constructs(),
+                        source_line_at(children, t.span.start, f).1,
+                        false,
+                    ) || (parent.first_in_document
+                        && (raw.starts_with("---") || raw.starts_with("+++"))));
+                if first_line_opens || escape_start {
+                    raw = escape_block_start(raw, parts);
                 }
                 if f.context().raw_text().get() != Raw::No {
                     // A line ending with `\` would be a hard break
@@ -343,35 +382,18 @@ pub fn collect_inlines<'a>(
                 };
                 let has_cjk =
                     *sentence_has_cjk.get_or_insert_with(|| sentence_has_cjk_at(children, i));
-                // A paragraph's first line that opens a block
-                // (the rest of a paragraph a definition was split from) is escaped: `\- x`, `1\. x`
-                if i == 0
-                    && parent.paragraph
-                    && !parent.after_checkbox
-                    && (line_opens_block(
-                        f.context().constructs(),
-                        source_line_at(children, t.span.start, f).1,
-                        false,
-                    ) || (parent.first_in_document
-                        && (raw.starts_with("---") || raw.starts_with("+++"))))
-                {
-                    raw = escape_block_start(raw, parts);
-                }
                 let autolink_stretch = autolink_stretch(children, i, raw);
                 // A text never spans a line, so only `always` breaks its whitespace
                 // and reads the words a break would put at a line start
-                let always = f.options().prose_wrap == ProseWrap::Always;
                 let cx = words::TextContext {
                     autolink_stretch,
                     first_of_delimiter: parent.delimiter.filter(|_| i == 0),
                     last_of_delimiter: parent.delimiter.filter(|_| i == last),
                     edge_prev,
                     edge_next,
-                    after_soft_break: matches!(
-                        children.get(i.wrapping_sub(1)),
-                        Some(Inline::SoftBreak(_))
-                    ),
-                    after_liquid: follows_liquid(children, i),
+                    after_soft_break: !escape_start
+                        && matches!(children.get(i.wrapping_sub(1)), Some(Inline::SoftBreak(_))),
+                    after_tag: always && follows_tag(children, i, parent, parts),
                     before_soft_break: matches!(children.get(i + 1), Some(Inline::SoftBreak(_))),
                     last_on_line: matches!(
                         children.get(i + 1),
@@ -389,10 +411,14 @@ pub fn collect_inlines<'a>(
                 words::push_text(raw, cx, parts, f);
             }
             // A soft break at a paragraph edge (a task checkbox followed by a newline) is stripped
-            Inline::SoftBreak(_) if parent.paragraph && (i == 0 || i == last) => {}
+            Inline::SoftBreak(_) if parent.paragraph && (i == 0 || i == last) => {
+                f.context().raw_text().set(raw_line(i + 1, f));
+            }
             Inline::SoftBreak(_) => {
                 let next_raw = raw_line(i + 1, f);
-                let keep = f.context().raw_text().get() != Raw::No || next_raw != Raw::No;
+                let keep = f.context().raw_text().get() != Raw::No
+                    || next_raw != Raw::No
+                    || mdx::is_between_elements(children, i);
                 f.context().raw_text().set(next_raw);
                 last_break_kept = keep;
                 if keep {
@@ -403,7 +429,7 @@ pub fn collect_inlines<'a>(
                         *sentence_has_cjk.get_or_insert_with(|| sentence_has_cjk_at(children, i));
                     let cx = words::TextContext {
                         next_word: next_word_of(children, i, parent, f),
-                        after_liquid: follows_liquid(children, i),
+                        after_tag: always && follows_tag(children, i, parent, parts),
                         // Only the CJK rules look back (a trailing `\` was escaped by the text),
                         // and `preserve` keeps the break anyway
                         prev_word: if has_cjk && f.options().prose_wrap != ProseWrap::Preserve {
@@ -473,19 +499,25 @@ pub fn collect_inlines<'a>(
             }
             Inline::Link(l) => {
                 link::collect_link(l, parts, f);
-                // A title keeps its newlines (a label's are collapsed): as after an opaque node
-                if let LinkKind::Inline { title: Some(title), .. } = &l.kind
-                    && let (Some(first), Some(last)) = (title.first(), title.last())
-                    && let Some(risky) =
-                        tail_line_risky(children, first.span.start, last.span.end, None, f)
-                {
-                    f.context().raw_text().set(raw_for(risky));
+                if let LinkKind::Inline { title: Some(title), .. } = &l.kind {
+                    mdx::keep_line(l.span, f);
+                    // A title keeps its newlines (a label's are collapsed): as after an opaque node
+                    if let (Some(first), Some(last)) = (title.first(), title.last())
+                        && let Some(risky) =
+                            tail_line_risky(children, first.span.start, last.span.end, None, f)
+                    {
+                        f.context().raw_text().set(raw_for(risky));
+                    }
                 }
             }
+            Inline::MdxJsx(element) => mdx::collect_element(element, parts, f),
+            Inline::MdxExpression(expression) => mdx::collect_expression(expression, parts, f),
             // Opaque to delimiter pairing (an image's alt text too: it is printed as written)
             _ => {
                 let start = parts.len();
-                let raw = f.context().slice(child.span());
+                let span = child.span();
+                let raw = f.context().slice(span);
+                mdx::keep_line(span, f);
                 // A code span joins its lines: no newline in its printed text
                 let mut code_span_joined = false;
                 // The last line of a multi-line code span as printed (its fence is recomputed)
@@ -518,6 +550,10 @@ pub fn collect_inlines<'a>(
                     Inline::Liquid(l) => {
                         parts.push_lines(join_pieces(&l.pieces, f));
                     }
+                    // What the whitespace in it means is the directive's to say
+                    Inline::MdxDirectiveAttributes(a) => {
+                        parts.push_lines(join_pieces(&a.pieces, f));
+                    }
                     // Printed as written: remark-math trims math spans, but the match may be accidental
                     Inline::MathSpan(m) => {
                         parts.push_lines(join_pieces(&m.pieces, f));
@@ -530,13 +566,8 @@ pub fn collect_inlines<'a>(
                 // what follows on that line may be cut by wrapping (`$$\n$$ text`: `$$` alone opens math),
                 // so such a line stays as written.
                 if !code_span_joined
-                    && let Some(risky) = tail_line_risky(
-                        children,
-                        child.span().start,
-                        child.span().end,
-                        code_span_tail,
-                        f,
-                    )
+                    && let Some(risky) =
+                        tail_line_risky(children, span.start, span.end, code_span_tail, f)
                 {
                     f.context().raw_text().set(raw_for(risky));
                 }
@@ -630,14 +661,16 @@ fn next_word_of<'a>(
     parent: InlineParent,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<words::NextWord<'a>> {
-    let next = children.get(i + 1)?;
+    let Some(next) = children.get(i + 1) else {
+        return mdx::closing_tag_word(parent, f);
+    };
     if matches!(next, Inline::SoftBreak(_) | Inline::HardBreak(_)) {
         return None;
     }
     // The word runs across nodes (`[^1]:` is a footnote reference and a text);
     // a code span's fence is recomputed, so the line is taken as it prints
     let line: &'a str = arena_cow_str(&printed_line_at(children, i + 1, f).text, f);
-    let word = first_word(line)?;
+    let word = mdx::first_word(next).or_else(|| first_word(line))?;
     // A text's leading run after a soft break is escaped inside emphasis
     // (as `push_text` decides: a space before it, and after it the text's next character or the node edge)
     let in_sentence = matches!(next, Inline::Text(_));
@@ -669,7 +702,7 @@ fn first_word(line: &str) -> Option<&str> {
 }
 
 /// The character right before (`before`) or after the text at `i`, as it will be printed:
-/// a space for a line break, the neighbor node's edge character, the enclosing emphasis marker;
+/// a space for a line break, the neighbor node's edge character, the enclosing emphasis marker or tag;
 /// `None` at the edge of a paragraph.
 fn edge_char<'a>(
     children: &'a [Inline<'a>],
@@ -689,6 +722,7 @@ fn edge_char<'a>(
             if before { raw.chars().next_back() } else { raw.chars().next() }
         }
         // A paragraph edge is a boundary, whitespace to the flanking rules
+        None if parent.element => Some(if before { '>' } else { '<' }),
         None => parent.delimiter.map_or(Some(' '), |m| Some(char::from(m))),
     }
 }
@@ -733,8 +767,10 @@ fn autolink_stretch(children: &[Inline<'_>], i: usize, raw: &str) -> usize {
     }
 }
 
-fn follows_liquid(children: &[Inline<'_>], i: usize) -> bool {
+/// Node `i` follows a tag no line may break after (`TextContext::after_tag`).
+fn follows_tag(children: &[Inline<'_>], i: usize, parent: InlineParent, parts: &Parts<'_>) -> bool {
     matches!(children.get(i.wrapping_sub(1)), Some(Inline::Liquid(_)))
+        || mdx::follows_tag(children, i, parent, parts)
 }
 
 /// Pushes the `\` that keeps a text from opening a block (`\- x`, `1\. x`); returns what is left of it.
