@@ -1789,7 +1789,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_signature_parameters(
         &mut self,
     ) -> (Option<ArenaBox<'a, TSThisParameter<'a>>>, ArenaBox<'a, FormalParameters<'a>>) {
-        self.context_remove(Context::Await, |parser| {
+        self.context_remove(Context::Await | Context::Yield, |parser| {
             parser
                 .parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature)
         })
