@@ -507,6 +507,11 @@ fn minify_heritage_and_mapped_space() {
 
 #[test]
 fn ts_as_expression_in_binary_expr() {
+    test_same("const result = (value as T) < limit;\n");
+    test_same("const result = (value satisfies T) < limit;\n");
+    for source in ["(value as T) < limit", "(value satisfies A | B) < limit"] {
+        test_idempotency_options(source, &CodegenOptions::minify());
+    }
     test_same("const result = (value as T) | mask;\n");
     test_same("const result = (value as T) & mask;\n");
     test_idempotency("key in (that as object)");
