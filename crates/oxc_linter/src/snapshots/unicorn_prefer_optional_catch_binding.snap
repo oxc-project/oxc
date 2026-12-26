@@ -110,28 +110,35 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ unicorn(prefer-optional-catch-binding): Prefer omitting the catch binding parameter if it is unused
    ╭─[prefer_optional_catch_binding.tsx:1:15]
- 1 │ try {} catch ({}) {}
-   ·               ──
+ 1 │ try {} catch (e: unknown) {}
+   ·               ─
    ╰────
   help: Delete this code.
 
   ⚠ unicorn(prefer-optional-catch-binding): Prefer omitting the catch binding parameter if it is unused
    ╭─[prefer_optional_catch_binding.tsx:1:15]
- 1 │ try {} catch ({message}) {}
-   ·               ─────────
+ 1 │ try {} catch (error) { (0, eval)('1'); }
+   ·               ─────
    ╰────
   help: Delete this code.
 
   ⚠ unicorn(prefer-optional-catch-binding): Prefer omitting the catch binding parameter if it is unused
    ╭─[prefer_optional_catch_binding.tsx:1:15]
- 1 │ try {} catch ({message: notUsedMessage}) {}
-   ·               ─────────────────────────
+ 1 │ try {} catch (error) { eval?.('1'); }
+   ·               ─────
    ╰────
   help: Delete this code.
 
   ⚠ unicorn(prefer-optional-catch-binding): Prefer omitting the catch binding parameter if it is unused
-   ╭─[prefer_optional_catch_binding.tsx:1:15]
- 1 │ try {} catch ({cause: {message}}) {}
-   ·               ──────────────────
+   ╭─[prefer_optional_catch_binding.tsx:1:27]
+ 1 │ try { eval('1'); } catch (error) {} finally { eval('1'); }
+   ·                           ─────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(prefer-optional-catch-binding): Prefer omitting the catch binding parameter if it is unused
+   ╭─[prefer_optional_catch_binding.tsx:1:38]
+ 1 │ try {} catch (outer) { try {} catch (inner) {} eval('outer'); }
+   ·                                      ─────
    ╰────
   help: Delete this code.
