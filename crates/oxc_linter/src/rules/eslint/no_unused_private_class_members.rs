@@ -499,6 +499,9 @@ fn type_receiver(ctx: &LintContext<'_>, ty: &TSType<'_>) -> Option<Receiver> {
 }
 
 fn is_read(member_expr: &AstNode<'_>, semantic: &Semantic<'_>) -> bool {
+    if matches!(member_expr.kind(), AstKind::PrivateInExpression(_)) {
+        return true;
+    }
     if !member_expr.kind().is_member_expression_kind() {
         return false;
     }
@@ -523,6 +526,10 @@ fn is_read(member_expr: &AstNode<'_>, semantic: &Semantic<'_>) -> bool {
 
     let span = member_expr.span();
     match parent.kind() {
+        // Accessing a private field checks the receiver's brand even when the value is discarded.
+        AstKind::ExpressionStatement(_) => {
+            matches!(member_expr.kind(), AstKind::PrivateFieldExpression(_))
+        }
         AstKind::AssignmentExpression(assign_expr) => {
             assign_expr.operator != AssignmentOperator::Assign
                 && is_value_context(semantic.nodes().parent_node(parent.id()), parent, semantic)
@@ -572,7 +579,12 @@ fn is_value_context(parent: &AstNode, child: &AstNode, semantic: &Semantic<'_>) 
         | AstKind::WhileStatement(_)
         | AstKind::DoWhileStatement(_)
         | AstKind::AwaitExpression(_)
+        | AstKind::YieldExpression(_)
+        | AstKind::TaggedTemplateExpression(_)
         | AstKind::SequenceExpression(_) => true,
+        AstKind::ForStatement(stmt) => {
+            stmt.test.as_ref().is_some_and(|test| test.span().contains_inclusive(child.span()))
+        }
         AstKind::FormalParameter(p) => {
             p.initializer.as_ref().is_some_and(|init| init.span().contains_inclusive(child.span()))
         }
@@ -839,6 +851,11 @@ fn test() {
         }",
         "class C { #x; m() { return class { #y; n(o) { return o.#x + this.#y; } }; } }",
         "class C { #m() {} run(o) { return class { go() { o.#m(); } }; } }",
+        "class Token { #brand; static isToken(value) { return #brand in value; } }",
+        "class Token { #brand; static assert(value) { value.#brand; } }",
+        "class Stream { #items; *values() { yield* this.#items; } }",
+        "class Query { #sql; run() { this.#sql`select 1`; } }",
+        "class Worker { #running; run() { for (; this.#running;) tick(); } }",
     ];
 
     let mut fail = vec![
