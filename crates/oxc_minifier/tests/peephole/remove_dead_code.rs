@@ -655,3 +655,308 @@ fn non_redeclared_pure_function_still_folds() {
         &default_options(),
     );
 }
+
+#[test]
+fn test_keep_var_annex_b_function_declarations() {
+    let script = SourceType::cjs().with_script(true);
+    let options = CompressOptions::smallest();
+
+    // Direct function declaration in dead `if` branch
+    test_options_source_type(
+        "function t() { if (true) function f() {} else function g() {} return g; } console.log(t());",
+        "function t() { var g; return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Braced function declaration in dead `if` branch
+    test_options_source_type(
+        "function t() { if (false) { function g() {} } return g; } console.log(t());",
+        "function t() { var g; return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Unused Annex B function in dead branch is dropped when unused removal is enabled
+    test_options_source_type(
+        "function t() { if (false) { function g() {} } } console.log(t());",
+        "function t() {} console.log(t());",
+        script,
+        &options,
+    );
+
+    // Dead `for` loop body
+    test_options_source_type(
+        "function t() { for (; false;) { function g() {} } return g; } console.log(t());",
+        "function t() { var g; return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Dead `try {} catch` body
+    test_options_source_type(
+        "function t() { try {} catch { function g() {} } return g; } console.log(t());",
+        "function t() { try {} catch { var g; } return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Dead statement after `return`
+    test_options_source_type(
+        "function t() { return g; { function g() {} } } console.log(t());",
+        "function t() { return g; var g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Dead `switch` case
+    test_options_source_type(
+        "function t() { switch (1) { case 1: break; case 2: { function g() {} } } return g; } console.log(t());",
+        "function t() { var g; return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // A function inside a function in the dead condition is not hoisted out of it
+    test_options_source_type(
+        "function t() { if (false) while (foo(function () { { function g() {} } return g; })) bar(); return typeof g; } console.log(t());",
+        "function t() { return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // The hoisted `var` must not land next to a `let` of the live branch
+    test_options_source_type(
+        "function t() { if (true) { let g = foo(); bar(g, g); } else { function g() {} } return g; } console.log(t());",
+        "function t() { var g; { let g = foo(); bar(g, g); } return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Strict mode: no Annex B hoisting
+    test_options_source_type(
+        "\"use strict\"; function t() { if (false) { function g() {} } return g; } console.log(t());",
+        "\"use strict\"; function t() { return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // ES module (implicitly strict): no Annex B hoisting
+    test_options_source_type(
+        "export function t() { if (false) { function g() {} } return g; }",
+        "export function t() { return g; }",
+        SourceType::mjs(),
+        &options,
+    );
+
+    // Async and generator functions do not get Annex B `var` hoisting
+    test_options_source_type(
+        "function t() { if (false) { async function g() {} } return g; } console.log(t());",
+        "function t() { return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { function* g() {} } return g; } console.log(t());",
+        "function t() { return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Blocked by lexical declaration in enclosing block (must not emit `var g` which would be a SyntaxError)
+    test_options_source_type(
+        "function t() { { let g = foo(); if (false) { function g() {} } console.log(g); } return typeof g; } console.log(t());",
+        "function t() { { let g = foo(); console.log(g); } return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Blocked by lexical declaration inside the dead branch itself
+    test_options_source_type(
+        "function t() { if (false) { let g = 1; { function g() {} } } return typeof g; } console.log(t());",
+        "function t() { return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Blocked by lexical declaration in the enclosing function scope
+    test_options_source_type(
+        "function t() { let g = foo(); if (false) { function g() {} } return g; } console.log(t());",
+        "function t() { return foo(); } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Simple `catch (e)` does not block Annex B hoisting, whereas destructured `catch ({ e })` does
+    test_options_source_type(
+        "function t() { try { foo(); } catch (e) { if (false) { function e() {} } } return e; } console.log(t());",
+        "function t() { try { foo(); } catch (e) { var e; } return e; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { try { foo(); } catch (e) { console.log(e); if (false) { function e() {} } } return e; } console.log(t());",
+        "function t() { try { foo(); } catch (e) { console.log(e); var e; } return e; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { try { foo(); } catch ({ e }) { if (false) { function e() {} } } return typeof e; } console.log(t());",
+        "function t() { try { foo(); } catch ({ e }) {} return typeof e; } console.log(t());",
+        script,
+        &options,
+    );
+}
+
+#[test]
+fn test_keep_var_annex_b_function_conflicts() {
+    let script = SourceType::cjs().with_script(true);
+    let options = CompressOptions::smallest();
+
+    // A `var` next to the live function, `async function` or `let` is a syntax error. Nested
+    // dead functions declare the name once.
+    test_options_source_type(
+        "function t() { { function g() { return 1; } if (false) { function g() {} } console.log(g()); } return g; } console.log(t());",
+        "function t() { { function g() { return 1; } console.log(g()); } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { { function g() { return 1; } if (false) function g() {} console.log(g()); } return g; } console.log(t());",
+        "function t() { { function g() { return 1; } console.log(g()); } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { var g; { function g() { return 1; } if (false) { function g() {} } console.log(g()); } return g; } console.log(t());",
+        "function t() { var g; { function g() { return 1; } console.log(g()); } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { { async function g() {} if (false) { function g() {} } console.log(g, g); } return typeof g; } console.log(t());",
+        "function t() { { async function g() {} console.log(g, g); } return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { for (let g = foo(), h = bar(g, g); false;) if (bar()) function g() {} return typeof g; } console.log(t());",
+        "function t() { { let g = foo(); bar(g, g); } return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { function g() {} { function g() {} } } return g; } console.log(t());",
+        "function t() { var g; return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { var g; { function g() { return 1; } if (false) function g() {} console.log(g()); } return g; } console.log(t());",
+        "function t() { var g; { function g() { return 1; } console.log(g()); } return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Another function of the name can block the hoist, or hoists the name itself. A `var` could
+    // then change which function wins, or be invalid next to a labeled function.
+    test_options_source_type(
+        "function t() { if (true) { l: function g() { return 5; } } else { function g() { return 6; } } return g; } console.log(t());",
+        "function t() { l: function g() { return 5; } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { { if (false) { function g() { return 5; } } { l: function g() { return 6; } } console.log(g); } } t();",
+        "function t() { { l: function g() { return 6; } console.log(g); } } t();",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (true) function g() { return 6; } else function h() {} if (true) function g() { return 8; } return g() + typeof h; } console.log(t());",
+        "function t() { function g() { return 6; } function g() { return 8; } return g() + typeof h; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { async function g() {} if (foo()) function g() {} } return typeof g; } console.log(t());",
+        "function t() { return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { if (foo()) function g() {} function* g() {} } return typeof g; } console.log(t());",
+        "function t() { return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { function g() {} } g = 3; if (foo()) { function g() { return 7; } } return g; } console.log(t());",
+        "function t() { if (g = 3, foo()) { function g() { return 7; } } return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // `if (x) function g() {}` shares its symbol with the live function of the block around it.
+    test_options_source_type(
+        "function t() { if (foo()) { function g() { return 1; } return g; if (foo()) function g() { return 2; } else { function g() { return 3; } } } return g; } console.log(t());",
+        "function t() { if (foo()) { function g() { return 1; } return g; } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (foo()) { async function g() {} return [g, g]; if (foo()) function g() {} { function g() {} } } return g; } console.log(t());",
+        "function t() { if (foo()) { async function g() {} return [g, g]; } return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { async function g() {} if (foo()) function g() {} { function g() {} } } return typeof g; } console.log(t());",
+        "function t() { return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Assignments to a `catch` parameter must not be merged into the `var`.
+    test_options_source_type(
+        "function t() { try { foo(); } catch (e) { if (false) { function e() {} } e = 5; e = foo(); console.log(e, e); } return typeof e; } console.log(t());",
+        "function t() { try { foo(); } catch (e) { e = 5, e = foo(), console.log(e, e); } return typeof e; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { try { foo(); } catch (e) { if (false) { function e() {} } for (e of [1, 2]) foo(); } return typeof e; } console.log(t());",
+        "function t() { try { foo(); } catch (e) { for (e of [1, 2]) foo(); } return typeof e; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Direct `eval` could declare the name itself.
+    test_options_source_type(
+        "function t() { if (true) { let x = foo(); eval('x'); } else { function g() {} } return typeof g; } console.log(t());",
+        "function t() { { let x = foo(); eval('x'); } return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Parameters and `arguments` already declare the name. With parameter expressions, a `var`
+    // would be a separate binding that `h` does not see.
+    test_options_source_type(
+        "function t(g = 1, h = () => g) { if (false) { function g() {} } g = 2; return h(); } console.log(t());",
+        "function t(g = 1, h = () => g) { return g = 2, h(); } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t({ g } = { g: 1 }, h = () => g) { if (false) function g() {} g = 2; return h(); } console.log(t());",
+        "function t({ g } = { g: 1 }, h = () => g) { return g = 2, h(); } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { function arguments() {} } return arguments.length; } console.log(t(4));",
+        "function t() { return arguments.length; } console.log(t(4));",
+        script,
+        &options,
+    );
+}

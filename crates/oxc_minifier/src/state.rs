@@ -1,4 +1,4 @@
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
 use oxc_ast::ast::{Comment, Program, VariableDeclaration};
@@ -132,6 +132,10 @@ pub struct MinifierState<'a> {
     /// Source semantics, compression options, and pipeline selection fixed for
     /// the lifetime of this run.
     config: CompressionConfig,
+    /// Removed sloppy-mode lexical bindings still block Annex B hoisting.
+    pub(crate) removed_lexicals: FxHashSet<(ScopeId, Ident<'a>)>,
+    /// The functions in each `var` scope and its blocks, built when `KeepVar` first needs them.
+    pub(crate) functions_by_var_scope: Option<FxHashMap<ScopeId, Vec<SymbolId>>>,
 
     comment_moves: Option<Vec<(NodeId, NodeId)>>,
     pub(crate) preserved_comments: PreservedComments,
@@ -197,6 +201,8 @@ impl<'a> MinifierState<'a> {
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
+            removed_lexicals: FxHashSet::default(),
+            functions_by_var_scope: None,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             placement_function_scopes: ArenaVec::new_in(&allocator),
