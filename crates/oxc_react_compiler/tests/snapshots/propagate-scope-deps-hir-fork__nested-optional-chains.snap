@@ -6,10 +6,10 @@ import { c as _c } from "react/compiler-runtime";
 // @enablePropagateDepsInHIR
 import { identity } from "shared-runtime";
 /**
-* identity(...)?.toString() is the outer optional, and prop?.value is the inner
-* one.
-* Note that prop?.
-*/
+ * identity(...)?.toString() is the outer optional, and prop?.value is the inner
+ * one.
+ * Note that prop?.
+ */
 function useFoo(t0) {
 	const $ = _c(15);
 	const { prop1, prop2, prop3, prop4, prop5, prop6 } = t0;

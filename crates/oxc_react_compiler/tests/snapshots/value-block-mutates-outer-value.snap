@@ -4,13 +4,13 @@ input_file: crates/oxc_react_compiler/fixtures/value-block-mutates-outer-value.t
 ---
 import { makeArray, useHook } from "shared-runtime";
 /**
-* Here, the cond ? [...] : defaultList value block produces two
-* new values (each with its own scope):
-*   $0 = ["text"]
-*   $1 = { text: $0 }
-* The same value block also mutates customList, so it must be
-* merged with the scope producing customList
-*/
+ * Here, the cond ? [...] : defaultList value block produces two
+ * new values (each with its own scope):
+ *   $0 = ["text"]
+ *   $1 = { text: $0 }
+ * The same value block also mutates customList, so it must be
+ * merged with the scope producing customList
+ */
 function Foo(t0) {
 	const { defaultList, cond } = t0;
 	const comparator = _temp;
