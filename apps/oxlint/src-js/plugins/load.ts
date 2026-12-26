@@ -156,8 +156,7 @@ export async function loadPlugin(
  * @throws {TypeError} If one of plugin's rules is malformed, or its `createOnce` method returns invalid visitor
  * @throws {TypeError} If `plugin.meta.name` is not a string
  *
- * Registration is atomic - if any rule fails to register, rules registered before it are
- * removed again, so either all of the plugin's rules are registered, or none are.
+ * Registration is atomic - either all of the plugin's rules are registered, or none are.
  */
 export function registerPlugin(
   plugin: Plugin,
@@ -185,153 +184,152 @@ export function registerPlugin(
   const ruleNames = Object.keys(rules);
   const ruleNamesLen = ruleNames.length;
 
-  try {
-    for (let i = 0; i < ruleNamesLen; i++) {
-      const ruleName = ruleNames[i],
-        rule = rules[ruleName];
+  // Collect the rules here, and add them to `registeredRules` only once all are valid, so the JS-side rule table
+  // stays in sync with the Rust side, which does not register the plugin at all if this function throws
+  const newRules: RuleDetails[] = [];
 
-      const fullRuleName = `${pluginName}/${ruleName}`;
+  for (let i = 0; i < ruleNamesLen; i++) {
+    const ruleName = ruleNames[i],
+      rule = rules[ruleName];
 
-      // Validate `rule.meta` and convert to vars with standardized shape
-      let isFixable = false,
-        hasSuggestions = false,
-        messages: Record<string, string> | null = null,
-        defaultOptions: Readonly<Options> = DEFAULT_OPTIONS,
-        schemaValidator: SchemaValidator | false | null = null;
-      const ruleMeta = rule.meta;
-      if (ruleMeta != null) {
-        if (typeof ruleMeta !== "object") throw new TypeError("Invalid `rule.meta`");
+    const fullRuleName = `${pluginName}/${ruleName}`;
 
-        const { fixable } = ruleMeta;
-        if (fixable != null) {
-          // `true` and `false` aren't valid values for `meta.fixable`, but we accept them for
-          // backward compatibility with some ESLint plugins
-          if (
-            fixable !== "code"
-            && fixable !== "whitespace"
-            && fixable !== true
-            && fixable !== false
-          ) {
-            throw new TypeError("Invalid `rule.meta.fixable`");
-          }
-          isFixable = (fixable as "code" | "whitespace" | true | false) !== false;
+    // Validate `rule.meta` and convert to vars with standardized shape
+    let isFixable = false,
+      hasSuggestions = false,
+      messages: Record<string, string> | null = null,
+      defaultOptions: Readonly<Options> = DEFAULT_OPTIONS,
+      schemaValidator: SchemaValidator | false | null = null;
+    const ruleMeta = rule.meta;
+    if (ruleMeta != null) {
+      if (typeof ruleMeta !== "object") throw new TypeError("Invalid `rule.meta`");
+
+      const { fixable } = ruleMeta;
+      if (fixable != null) {
+        // `true` and `false` aren't valid values for `meta.fixable`, but we accept them for
+        // backward compatibility with some ESLint plugins
+        if (
+          fixable !== "code"
+          && fixable !== "whitespace"
+          && fixable !== true
+          && fixable !== false
+        ) {
+          throw new TypeError("Invalid `rule.meta.fixable`");
+        }
+        isFixable = (fixable as "code" | "whitespace" | true | false) !== false;
+      }
+
+      const inputHasSuggestions = ruleMeta.hasSuggestions;
+      if (inputHasSuggestions === true) {
+        hasSuggestions = true;
+      } else if (inputHasSuggestions != null && inputHasSuggestions !== false) {
+        throw new TypeError("Invalid `rule.meta.hasSuggestions`");
+      }
+
+      // If `schema` provided, compile schema to validator for applying schema defaults to options
+      schemaValidator = compileSchema(ruleMeta.schema);
+
+      // Get default options
+      const inputDefaultOptions = ruleMeta.defaultOptions;
+      if (inputDefaultOptions != null) {
+        if (!Array.isArray(inputDefaultOptions)) {
+          throw new TypeError("`rule.meta.defaultOptions` must be an array if provided");
         }
 
-        const inputHasSuggestions = ruleMeta.hasSuggestions;
-        if (inputHasSuggestions === true) {
-          hasSuggestions = true;
-        } else if (inputHasSuggestions != null && inputHasSuggestions !== false) {
-          throw new TypeError("Invalid `rule.meta.hasSuggestions`");
-        }
+        // ESLint treats empty `defaultOptions` the same as no `defaultOptions`,
+        // and does not validate against schema
+        if (inputDefaultOptions.length !== 0) {
+          defaultOptions = conformDefaultOptions(inputDefaultOptions);
 
-        // If `schema` provided, compile schema to validator for applying schema defaults to options
-        schemaValidator = compileSchema(ruleMeta.schema);
-
-        // Get default options
-        const inputDefaultOptions = ruleMeta.defaultOptions;
-        if (inputDefaultOptions != null) {
-          if (!Array.isArray(inputDefaultOptions)) {
-            throw new TypeError("`rule.meta.defaultOptions` must be an array if provided");
+          // Validate default options against schema, if schema was provided.
+          // This also applies any defaults from schema.
+          // `schemaValidator` can mutate original `rule.meta.defaultOptions` object in place,
+          // but that's what ESLint does, so it's OK.
+          if (schemaValidator === null) {
+            throw new Error(
+              `Rule ${fullRuleName}:\n`
+                + "Rules which accept options must provide a schema as `rule.meta.schema`, "
+                + "or disable schema validation with `rule.meta.schema: false` (not recommended).",
+            );
+          }
+          // Note: `defaultOptions` is not frozen yet
+          if (schemaValidator !== false) {
+            schemaValidator(defaultOptions as Writable<typeof defaultOptions>, fullRuleName);
           }
 
-          // ESLint treats empty `defaultOptions` the same as no `defaultOptions`,
-          // and does not validate against schema
-          if (inputDefaultOptions.length !== 0) {
-            defaultOptions = conformDefaultOptions(inputDefaultOptions);
-
-            // Validate default options against schema, if schema was provided.
-            // This also applies any defaults from schema.
-            // `schemaValidator` can mutate original `rule.meta.defaultOptions` object in place,
-            // but that's what ESLint does, so it's OK.
-            if (schemaValidator === null) {
-              throw new Error(
-                `Rule ${fullRuleName}:\n`
-                  + "Rules which accept options must provide a schema as `rule.meta.schema`, "
-                  + "or disable schema validation with `rule.meta.schema: false` (not recommended).",
-              );
-            }
-            // Note: `defaultOptions` is not frozen yet
-            if (schemaValidator !== false) {
-              schemaValidator(defaultOptions as Writable<typeof defaultOptions>, fullRuleName);
-            }
-
-            deepFreezeJsonArray(defaultOptions as Writable<typeof defaultOptions>);
-          }
-        }
-
-        // Extract messages for messageId support
-        const inputMessages = ruleMeta.messages;
-        if (inputMessages != null) {
-          if (typeof inputMessages !== "object") {
-            throw new TypeError("`rule.meta.messages` must be an object if provided");
-          }
-          messages = inputMessages;
+          deepFreezeJsonArray(defaultOptions as Writable<typeof defaultOptions>);
         }
       }
 
-      // Create `RuleDetails` object for rule.
-      const ruleDetails: RuleDetails = {
-        rule: rule as CreateRule, // Could also be `CreateOnceRule`, but just to satisfy type checker
-        context: null!, // Filled in below
-        isFixable,
-        hasSuggestions,
-        messages,
-        defaultOptions,
-        optionsSchemaValidator: schemaValidator,
-        ruleIndex: 0,
-        visitor: null,
-        beforeHook: null,
-        afterHook: null,
-      };
-
-      // Create `Context` object for rule. This will be re-used for every file.
-      const context = createContext(ruleDetails);
-      (ruleDetails as Writable<RuleDetails>).context = context;
-
-      if ("createOnce" in rule) {
-        // TODO: Compile visitor object to array here, instead of repeating compilation on each file
-        const visitorWithHooks = rule.createOnce(context) as SetNullable<
-          VisitorWithHooks,
-          "before" | "after"
-        >;
-        if (typeof visitorWithHooks !== "object" || visitorWithHooks === null) {
-          throw new TypeError("`createOnce` must return an object");
+      // Extract messages for messageId support
+      const inputMessages = ruleMeta.messages;
+      if (inputMessages != null) {
+        if (typeof inputMessages !== "object") {
+          throw new TypeError("`rule.meta.messages` must be an object if provided");
         }
-
-        let { before: beforeHook, after: afterHook, ...visitor } = visitorWithHooks;
-        beforeHook = conformHookFn(beforeHook, "before");
-        afterHook = conformHookFn(afterHook, "after");
-
-        // If empty visitor, make this rule never run by substituting a `before` hook which always returns `false`.
-        // This means the original `before` hook won't run either.
-        //
-        // Reason for doing this is:
-        // In future, we may do a check on Rust side whether AST contains any nodes which rules act on,
-        // and if not, skip calling into JS entirely. In that case, the `before` hook won't get called.
-        // We can't emulate that behavior exactly, but we can at least emulate it in this simple case,
-        // and prevent users defining rules with *only* a `before` hook, which they expect to run on every file.
-        if (Object.keys(visitor).length === 0) {
-          beforeHook = neverRunBeforeHook;
-          afterHook = null;
-        }
-
-        (ruleDetails as unknown as Writable<CreateOnceRuleDetails>).visitor = visitor;
-        (ruleDetails as unknown as Writable<CreateOnceRuleDetails>).beforeHook = beforeHook;
-        (ruleDetails as unknown as Writable<CreateOnceRuleDetails>).afterHook = afterHook;
+        messages = inputMessages;
       }
-
-      // Set `id` property on `Context` object.
-      // Do this after calling `createOnce` - `createOnce` should not have access to `id` property.
-      Object.defineProperty(ruleDetails.context, "id", { value: fullRuleName });
-
-      registeredRules.push(ruleDetails);
     }
-  } catch (err) {
-    // Roll back the rules registered so far, so the JS-side rule table stays in sync with
-    // the Rust side, which does not register the plugin at all if this throws.
-    registeredRules.length = offset;
-    throw err;
+
+    // Create `RuleDetails` object for rule.
+    const ruleDetails: RuleDetails = {
+      rule: rule as CreateRule, // Could also be `CreateOnceRule`, but just to satisfy type checker
+      context: null!, // Filled in below
+      isFixable,
+      hasSuggestions,
+      messages,
+      defaultOptions,
+      optionsSchemaValidator: schemaValidator,
+      ruleIndex: 0,
+      visitor: null,
+      beforeHook: null,
+      afterHook: null,
+    };
+
+    // Create `Context` object for rule. This will be re-used for every file.
+    const context = createContext(ruleDetails);
+    (ruleDetails as Writable<RuleDetails>).context = context;
+
+    if ("createOnce" in rule) {
+      // TODO: Compile visitor object to array here, instead of repeating compilation on each file
+      const visitorWithHooks = rule.createOnce(context) as SetNullable<
+        VisitorWithHooks,
+        "before" | "after"
+      >;
+      if (typeof visitorWithHooks !== "object" || visitorWithHooks === null) {
+        throw new TypeError("`createOnce` must return an object");
+      }
+
+      let { before: beforeHook, after: afterHook, ...visitor } = visitorWithHooks;
+      beforeHook = conformHookFn(beforeHook, "before");
+      afterHook = conformHookFn(afterHook, "after");
+
+      // If empty visitor, make this rule never run by substituting a `before` hook which always returns `false`.
+      // This means the original `before` hook won't run either.
+      //
+      // Reason for doing this is:
+      // In future, we may do a check on Rust side whether AST contains any nodes which rules act on,
+      // and if not, skip calling into JS entirely. In that case, the `before` hook won't get called.
+      // We can't emulate that behavior exactly, but we can at least emulate it in this simple case,
+      // and prevent users defining rules with *only* a `before` hook, which they expect to run on every file.
+      if (Object.keys(visitor).length === 0) {
+        beforeHook = neverRunBeforeHook;
+        afterHook = null;
+      }
+
+      (ruleDetails as unknown as Writable<CreateOnceRuleDetails>).visitor = visitor;
+      (ruleDetails as unknown as Writable<CreateOnceRuleDetails>).beforeHook = beforeHook;
+      (ruleDetails as unknown as Writable<CreateOnceRuleDetails>).afterHook = afterHook;
+    }
+
+    // Set `id` property on `Context` object.
+    // Do this after calling `createOnce` - `createOnce` should not have access to `id` property.
+    Object.defineProperty(ruleDetails.context, "id", { value: fullRuleName });
+
+    newRules.push(ruleDetails);
   }
+
+  registeredRules.push(...newRules);
 
   registeredPluginNames.add(pluginName);
 
