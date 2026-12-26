@@ -5,6 +5,7 @@ use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_syntax::{
     operator::{AssignmentOperator, LogicalOperator},
+    reference::ReferenceId,
     scope::{ScopeFlags, ScopeId},
     symbol::{SymbolFlags, SymbolId},
 };
@@ -117,36 +118,56 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
 }
 
 impl<'a> TypeScriptNamespace<'a> {
+    fn namespace_alias<'s>(
+        stmt: &'s mut Statement<'a>,
+    ) -> Option<(&'s mut TSImportEqualsDeclaration<'a>, ReferenceId)> {
+        let import = match stmt {
+            Statement::ExportDeclaration(export) => {
+                let Declaration::TSImportEqualsDeclaration(import) = &mut export.declaration else {
+                    return None;
+                };
+                import
+            }
+            Statement::TSImportEqualsDeclaration(import) => import,
+            _ => return None,
+        };
+        let root = match &import.module_reference {
+            TSModuleReference::IdentifierReference(ident) => ident,
+            TSModuleReference::QualifiedName(name) => name.left.get_identifier_reference()?,
+            TSModuleReference::ExternalModuleReference(_) => return None,
+        };
+        let id = root.reference_id();
+        Some((import, id))
+    }
+
     // Resolve aliases before lowering nested namespaces. An exported alias can refer to
     // a later import, and lowering it would introduce both a read and a property assignment.
     fn mark_type_only_aliases(stmts: &mut [Statement<'a>], ctx: &mut TraverseCtx<'a>) {
         let scoping = ctx.scoping_mut();
+        let root_flags =
+            |id| scoping.get_reference(id).symbol_id().map(|id| scoping.symbol_flags(id));
+        // A namespace can merge with a class or another namespace that emits a value.
+        let is_type_only = |flags: SymbolFlags| {
+            !flags.is_value() && (flags.is_namespace_module() || flags.is_type_import())
+        };
+
+        // Only build the dependency map if an alias can start an erasure chain.
+        if !stmts
+            .iter_mut()
+            .filter_map(Self::namespace_alias)
+            .any(|(_, id)| root_flags(id).is_some_and(is_type_only))
+        {
+            return;
+        }
+
         let mut erased = Vec::new();
         let mut pending = FxHashMap::default();
-        for stmt in stmts {
-            let decl = match stmt {
-                Statement::ExportDeclaration(export) => &mut export.declaration,
-                Statement::TSImportEqualsDeclaration(_) => stmt.to_declaration_mut(),
-                _ => continue,
-            };
-            let Declaration::TSImportEqualsDeclaration(import) = decl else { continue };
-            let root = match &import.module_reference {
-                TSModuleReference::IdentifierReference(ident) => ident,
-                TSModuleReference::QualifiedName(name) => {
-                    let Some(ident) = name.left.get_identifier_reference() else { continue };
-                    ident
-                }
-                TSModuleReference::ExternalModuleReference(_) => continue,
-            };
-            let Some(symbol_id) = scoping.get_reference(root.reference_id()).symbol_id() else {
-                continue;
-            };
-            // A namespace can merge with a class or another namespace that emits a value.
-            let flags = scoping.symbol_flags(symbol_id);
-            if !flags.is_value() && (flags.is_namespace_module() || flags.is_type_import()) {
+        for (import, id) in stmts.iter_mut().filter_map(Self::namespace_alias) {
+            let Some(flags) = root_flags(id) else { continue };
+            if is_type_only(flags) {
                 erased.push(import);
             } else if flags.is_import() {
-                pending.insert(root.reference_id(), import);
+                pending.insert(id, import);
             }
         }
 
