@@ -13,6 +13,7 @@ use crate::{
 };
 
 mod annotations;
+mod block_functions;
 mod class;
 mod diagnostics;
 mod r#enum;
@@ -68,6 +69,7 @@ pub struct TypeScript<'a> {
     parameter_properties_starts: Vec<(ScopeId, usize)>,
     /// See [`Self::computed_key_marker`].
     computed_key_marker: Option<BoundIdentifier<'a>>,
+    block_functions: Option<Box<block_functions::BlockFunctions<'a>>>,
     /// Enclosing private declarations that direct eval could reference by string.
     eval_private_names: PrivateNames<'a>,
 }
@@ -92,6 +94,7 @@ impl<'a> TypeScript<'a> {
             parameter_properties: Vec::new(),
             parameter_properties_starts: Vec::new(),
             computed_key_marker: None,
+            block_functions: None,
             eval_private_names: PrivateNames::default(),
         }
     }
@@ -121,6 +124,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         self.annotations.exit_program(program, ctx);
         self.module.exit_program(program, ctx);
         ctx.scoping.delete_typescript_bindings();
+        if let Some(functions) = self.block_functions.take() {
+            functions.hoist(ctx);
+        }
     }
 
     fn enter_arrow_function_expression(
@@ -137,6 +143,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         self.annotations.enter_variable_declarator(decl, ctx);
+        if let Some(functions) = &self.block_functions {
+            functions.update_bindings(&decl.id);
+        }
     }
 
     fn enter_call_expression(&mut self, expr: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -352,6 +361,20 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
 
     fn enter_declaration(&mut self, node: &mut Declaration<'a>, ctx: &mut TraverseCtx<'a>) {
         self.module.enter_declaration(node, ctx);
+        if let Declaration::FunctionDeclaration(func) = node
+            && let Some(id) = &func.id
+        {
+            if ctx.current_scope_id() == ctx.current_hoist_scope_id() {
+                if let Some(functions) = &self.block_functions {
+                    functions.update_bindings(id);
+                }
+            } else if !ctx.current_scope_flags().is_strict_mode()
+                && !func.r#async
+                && !func.generator
+            {
+                self.block_functions.get_or_insert_default().record(id, ctx);
+            }
+        }
     }
 
     fn enter_import_declaration(
