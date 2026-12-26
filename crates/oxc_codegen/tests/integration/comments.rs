@@ -2174,6 +2174,7 @@ fn test_block_comment_indentation() {
 
 #[test]
 fn test_block_comment_line_terminators() {
+    test("/* a…b—c\u{2028}d…e\u{2029}f */", "/* a…b—c\nd…e\nf */");
     for separator in ["\u{2028}", "\u{2029}", "\n", "\r", "\r\n"] {
         let source = format!("function f(){{return (/* first{separator}second */ {{}});}}");
         test(&source, "function f() {\n\treturn (/* first\nsecond */ {});\n}\n");

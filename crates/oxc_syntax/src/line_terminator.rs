@@ -80,8 +80,9 @@ impl<'a> Iterator for LineTerminatorSplitter<'a> {
             return None;
         }
 
-        for (index, &byte) in self.text.as_bytes().iter().enumerate() {
-            match byte {
+        let bytes = self.text.as_bytes();
+        for index in memchr::memchr3_iter(b'\n', b'\r', LS_OR_PS_FIRST_BYTE, bytes) {
+            match bytes[index] {
                 b'\n' => {
                     // SAFETY: Byte at `index` is `\n`, so `index` and `index + 1` are both UTF-8 char boundaries.
                     // Therefore, slices up to `index` and from `index + 1` are both valid `&str`s.
