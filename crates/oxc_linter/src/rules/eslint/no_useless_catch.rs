@@ -74,7 +74,7 @@ impl Rule for NoUselessCatch {
         let Some(Statement::ThrowStatement(throw_stmt)) = catch_clause.body.body.first() else {
             return;
         };
-        let Expression::Identifier(throw_ident) = &throw_stmt.argument else {
+        let Expression::Identifier(throw_ident) = throw_stmt.argument.without_parentheses() else {
             return;
         };
         if binding_ident.name == throw_ident.name {
@@ -176,6 +176,13 @@ fn test() {
           throw new Error('foo');
         }
       ",
+        "
+        try {
+          foo();
+        } catch (err) {
+          throw (bar);
+        }
+      ",
     ];
 
     let fail = vec![
@@ -220,6 +227,29 @@ fn test() {
           } catch (e) {
             throw e;
           }
+        }
+      ",
+        "
+        try {
+          foo();
+        } catch (err) {
+          throw (err);
+        }
+      ",
+        "
+        try {
+          foo();
+        } catch (err) {
+          throw ((err));
+        }
+      ",
+        "
+        try {
+          foo();
+        } catch (err) {
+          throw (err);
+        } finally {
+          foo();
         }
       ",
     ];
