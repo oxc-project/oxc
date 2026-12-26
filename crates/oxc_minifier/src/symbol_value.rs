@@ -115,6 +115,11 @@ impl ReferenceCounts {
     }
 
     #[inline]
+    pub fn has_reference_count(self, count: usize) -> bool {
+        self.live as usize == count
+    }
+
+    #[inline]
     pub fn has_reads(self) -> bool {
         self.reads > 0
     }

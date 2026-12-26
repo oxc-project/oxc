@@ -1,12 +1,14 @@
 //! Multi-use helper inlining. Normalize previews calls before any replacements.
 //! Each peephole pass validates declarations and revisits calls in source order.
 //! A site can shrink on its own, or share the saving from removing a declaration
-//! if every read was priced.
+//! if every read was priced. Temporary promotion also changes the caller's
+//! statement list, so it needs a separate check.
 
 mod analysis;
 mod arguments;
 mod cost;
 mod substitute;
+mod temporaries;
 
 use oxc_allocator::{ArenaHashMap, ArenaHashSet, ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
@@ -128,6 +130,7 @@ struct InlineCost {
     only_method_calls: bool,
     growth: usize,
     inline_all: bool,
+    needs_temps: bool,
     shadowed: Option<SymbolId>,
 }
 
@@ -458,6 +461,7 @@ impl<'a> InlineFunction<'a> {
                 plan.identity = Identity::Safe;
             }
             let cost = &mut plan.cost;
+            cost.needs_temps = false;
             if cost.method_calls != 0 {
                 cost.only_method_calls =
                     cost.method_calls == scoping.get_resolved_reference_ids(symbol).len();
@@ -546,6 +550,16 @@ impl<'a> InlineFunction<'a> {
         };
         let arguments = params.plan_arguments(call, ctx, stable_argument_cost)?;
         if arguments.stored != 0 {
+            if plan.availability == Availability::Ready
+                && shadowed.is_none()
+                && ctx.current_scope_flags().is_function()
+                && ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()
+                && ctx.options().unused != CompressOptionsUnused::Keep
+            {
+                ctx.state.body_frames.last_mut().needs_inline_temps = true;
+                let plan = ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap();
+                plan.cost.needs_temps = true;
+            }
             return None;
         }
         let identity =
