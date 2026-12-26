@@ -621,6 +621,16 @@ fn test_remove_unused_uninitialized_module_var_expression() {
 
 #[test]
 fn test_fold_call_expression() {
+    test(
+        "export function f(foo) { Uint8Array.of(foo); BigInt64Array.of(foo); }",
+        "export function f(foo) {}",
+    );
+    test_same("Uint8Array.of(foo())");
+    test_same("Uint8Array.of(1n)");
+    test_same("BigInt64Array.of(1)");
+    test_same("BigUint64Array.of('invalid')");
+    test("Int32Array.of(1, 2)", "");
+    test("BigInt64Array.of(1n, '2')", "");
     test_same("foo()");
     test("/* @__PURE__ */ foo()", "");
     test("/* @__PURE__ */ foo(a)", "a");
