@@ -1,7 +1,6 @@
 use std::collections::hash_map::Entry;
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use smallvec::SmallVec;
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
@@ -63,41 +62,36 @@ impl<'a> BlockFunctions<'a> {
 
     // Wait for type-only declarations to be erased before looking up outer bindings.
     pub(super) fn hoist(&self, scope: ScopeId, ctx: &mut TraverseCtx<'a>) {
-        let mut changes = SmallVec::<[(ReferenceId, SymbolId); 4]>::new();
+        let scoping = ctx.scoping_mut();
         for (&name, &symbol) in &self.bindings {
-            let scoping = ctx.scoping();
             let block = scoping.symbol_scope_id(symbol);
-            if let Some(existing) = scoping.get_binding(scope, name) {
-                ctx.scoping_mut().prepend_symbol_declaration(existing, symbol);
-                ctx.scoping_mut().remove_binding(block, name);
+            let existing = scoping.get_binding(scope, name);
+            if let Some(existing) = existing {
+                scoping.prepend_symbol_declaration(existing, symbol);
+                scoping.remove_binding(block, name);
             } else {
-                let outer = scoping.find_binding(scope, name);
-                let resolved = outer.map_or(&[][..], |id| scoping.get_resolved_reference_ids(id));
-                let unresolved = scoping
-                    .root_unresolved_references()
-                    .get(name.as_str())
-                    .map_or(&[][..], |ids| ids.as_slice());
-                for &reference in resolved.iter().chain(unresolved) {
-                    if !self.parameters.contains(&reference)
-                        && visible_from(scoping, scope, name, reference)
-                    {
-                        changes.push((reference, symbol));
-                    }
-                }
-                ctx.scoping_mut().move_binding_by_symbol_id(block, scope, symbol);
+                scoping.move_binding_by_symbol_id(block, scope, symbol);
             }
             // Moving the block binding can expose an intervening lexical declaration.
-            let scoping = ctx.scoping();
             if let Some(target) = scoping.find_binding(block, name)
                 && target != symbol
             {
-                changes.extend(
-                    scoping.get_resolved_reference_ids(symbol).iter().map(|&id| (id, target)),
-                );
+                scoping.rebind_references(Some(symbol), target, |_, _| true);
             }
-            for (reference, target) in changes.drain(..) {
-                ctx.rebind_reference(reference, name, target);
+            if existing.is_some() {
+                continue;
             }
+
+            let visible = |scoping: &Scoping, reference| {
+                !self.parameters.contains(&reference)
+                    && visible_from(scoping, scope, name, reference)
+            };
+            if let Some(parent) = scoping.scope_parent_id(scope)
+                && let Some(outer) = scoping.find_binding(parent, name)
+            {
+                scoping.rebind_references(Some(outer), symbol, visible);
+            }
+            scoping.rebind_references(None, symbol, visible);
         }
     }
 }
