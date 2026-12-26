@@ -265,11 +265,6 @@ impl Rule for ConstructorSuper {
                 }
             }
             SuperClassType::Valid => {
-                if super_call_counts.is_empty() {
-                    ctx.diagnostic(missing_super_all(constructor.span));
-                    return;
-                }
-
                 let path_results =
                     Self::analyze_super_paths(cfg, constructor_block_id, &super_call_counts);
 
@@ -285,31 +280,15 @@ impl Rule for ConstructorSuper {
                         }
                     }
                 } else {
-                    // Check if super() was called on any path (once or multiple times)
-                    let has_super_on_any_path = path_results
-                        .iter()
-                        .any(|r| matches!(r, PathResult::CalledOnce | PathResult::CalledMultiple));
-
-                    // Check if super() is missing on some paths
-                    let some_missing =
-                        path_results.iter().any(|r| matches!(r, PathResult::NoSuper));
-
-                    // Check if ALL paths exit early (no normal completion)
-                    let all_paths_exit =
-                        path_results.iter().all(|r| matches!(r, PathResult::ExitedWithoutSuper));
-
-                    // Check for duplicate super() calls
-                    let has_duplicate =
-                        path_results.iter().any(|r| matches!(r, PathResult::CalledMultiple));
-
-                    if !has_super_on_any_path && all_paths_exit {
-                        // super() was never called and all paths exit early (like "return; super();")
+                    if super_call_counts.is_empty()
+                        && path_results.iter().all(|r| matches!(r, PathResult::NoSuper))
+                    {
                         ctx.diagnostic(missing_super_all(constructor.span));
-                    } else if some_missing {
-                        // super() was called on some paths but missing on others
+                    } else if path_results.contains(&PathResult::NoSuper) {
                         ctx.diagnostic(missing_super_some(constructor.span));
                     }
 
+                    let has_duplicate = path_results.contains(&PathResult::CalledMultiple);
                     if has_duplicate && super_call_spans.len() > 1 {
                         let mut sorted_spans = super_call_spans;
                         sorted_spans.sort_unstable_by_key(|s| s.start);
@@ -524,7 +503,7 @@ impl ConstructorSuper {
             let block_super_count = super_call_counts.get(&block_id).copied().unwrap_or(0);
             let state_after_block = current_state.add_super_calls(block_super_count);
 
-            let has_exit = block.instructions().iter().any(|inst| {
+            let exit = block.instructions().iter().find(|inst| {
                 matches!(
                     inst.kind,
                     oxc_cfg::InstructionKind::Return(_)
@@ -533,22 +512,31 @@ impl ConstructorSuper {
                 )
             });
 
-            if has_exit {
-                let is_acceptable_exit = block.instructions().iter().any(|inst| {
-                    matches!(
-                        inst.kind,
-                        oxc_cfg::InstructionKind::Throw
-                            | oxc_cfg::InstructionKind::Return(
-                                oxc_cfg::ReturnInstructionKind::NotImplicitUndefined
-                            )
-                    )
-                });
+            if let Some(inst) = exit {
+                let is_acceptable_exit = matches!(
+                    inst.kind,
+                    oxc_cfg::InstructionKind::Throw
+                        | oxc_cfg::InstructionKind::Return(
+                            oxc_cfg::ReturnInstructionKind::NotImplicitUndefined
+                        )
+                );
                 exit_results.push((state_after_block, is_acceptable_exit));
-                // Exit blocks are terminal - don't propagate to successors
-                continue;
             }
 
             for edge in cfg.graph.edges_directed(block_id, Direction::Outgoing) {
+                // A throw can be caught, and a finally block can override either exit.
+                if let Some(inst) = exit
+                    && !matches!(
+                        (&inst.kind, edge.weight()),
+                        (_, EdgeType::Finalize)
+                            | (
+                                oxc_cfg::InstructionKind::Throw,
+                                EdgeType::Error(oxc_cfg::ErrorEdgeKind::Explicit)
+                            )
+                    )
+                {
+                    continue;
+                }
                 let target = edge.target();
 
                 match edge.weight() {
@@ -657,7 +645,9 @@ impl ConstructorSuper {
                 }
                 SuperCallState::Mixed => {
                     path_results.push(PathResult::CalledOnce);
-                    path_results.push(PathResult::NoSuper);
+                    if !is_acceptable_exit {
+                        path_results.push(PathResult::NoSuper);
+                    }
                 }
             }
         }
@@ -901,6 +891,10 @@ fn test() {
         "class A extends B { constructor() { super(); try { throw new Error(); } catch (e) {} } }",
         // super() in finally always executes
         "class A extends B { constructor() { try { mayThrow(); } catch (e) {} finally { super(); } } }",
+        "class Cached extends Base { constructor(id) { return cache.get(id); } }",
+        "class Cached extends Base { constructor(id) { if (cache.has(id)) return cache.get(id); throw Error(); } }",
+        "class A extends B { constructor() { if (a) super(); return {}; } }",
+        "class A extends B { constructor() { throw new Error(); } }",
     ];
 
     let fail = vec![
@@ -1009,6 +1003,11 @@ fn test() {
                 } while (condition);
             }
         }",
+        "class Cached extends Base { constructor(id) { if (cache.has(id)) return cache.get(id); } }",
+        "class A extends B { constructor() { if (a) super(); return; } }",
+        "class A extends B { constructor() { return; } }",
+        "class A extends B { constructor() { try { throw Error(); } catch {} } }",
+        "class A extends B { constructor() { try { return {}; } finally { return; } } }",
     ];
 
     Tester::new(ConstructorSuper::NAME, ConstructorSuper::PLUGIN, pass, fail).test_and_snapshot();
