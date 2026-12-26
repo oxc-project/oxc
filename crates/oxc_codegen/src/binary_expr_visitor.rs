@@ -268,9 +268,11 @@ impl<'a> BinaryExpressionVisitor<'a> {
                 };
                 self.right_precedence = lower_precedence;
             }
-            BinaryishOperator::Binary(BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd) => {
-                // Without parentheses, `|` or `&` becomes part of the type in
-                // `(value as Type) | other` or `(value satisfies Type) & other`.
+            BinaryishOperator::Binary(
+                BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd | BinaryOperator::LessThan,
+            ) => {
+                // Without parentheses, `|`, `&` and `<` can start a union, intersection
+                // or type argument list in the preceding type.
                 if matches!(
                     e.left(),
                     Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
