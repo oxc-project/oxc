@@ -18,7 +18,7 @@ use oxc_cfg::{
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_ecmascript::IsSimpleParameterList;
 use oxc_span::{SourceType, Span};
-use oxc_str::Ident;
+use oxc_str::{CompactStr, Ident};
 #[cfg(feature = "cfg")]
 use oxc_syntax::node::NodeId;
 use oxc_syntax::{
@@ -116,6 +116,9 @@ pub struct SemanticBuilder<'a> {
     /// Should enum member values be evaluated?
     enum_eval: bool,
 
+    /// String values of `const` bindings seen during traversal, used when `enum_eval` is enabled.
+    const_string_values: FxHashMap<SymbolId, CompactStr>,
+
     /// Should additional syntax checks be performed?
     ///
     /// See: [`crate::checker::check`]
@@ -173,6 +176,7 @@ impl<'a> SemanticBuilder<'a> {
             stats: None,
             excess_capacity: 0.0,
             enum_eval: false,
+            const_string_values: FxHashMap::default(),
             check_syntax_error: false,
             #[cfg(feature = "cfg")]
             cfg: None,
@@ -2921,7 +2925,12 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         // Evaluate enum member values after all members are bound
         if self.enum_eval {
             let is_ambient = self.in_ambient_context();
-            crate::ts_enum::eval::evaluate_enum_members(decl, is_ambient, &mut self.scoping);
+            crate::ts_enum::eval::evaluate_enum_members(
+                decl,
+                is_ambient,
+                &self.const_string_values,
+                &mut self.scoping,
+            );
         }
         self.leave_node(kind);
         self.leave_ambient_context(decl.declare);
@@ -3083,6 +3092,25 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.visit_span(&it.span);
         self.visit_variable_declarators(&it.declarations);
+        if self.enum_eval && !self.in_ambient_context() && it.kind.is_const() {
+            for decl in &it.declarations {
+                if decl.type_annotation.is_some() {
+                    continue;
+                }
+                let BindingPattern::BindingIdentifier(id) = &decl.id else {
+                    continue;
+                };
+                let Some(symbol_id) = id.symbol_id.get() else {
+                    continue;
+                };
+                let Some(init) = &decl.init else {
+                    continue;
+                };
+                if let Some(value) = self.eval_const_string_init(init) {
+                    self.const_string_values.insert(symbol_id, value);
+                }
+            }
+        }
         self.leave_node(kind);
         self.leave_ambient_context(it.declare);
     }
@@ -3110,6 +3138,26 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.visit_span(&it.span);
         self.visit_export_default_declaration_kind(&it.declaration);
         self.leave_node(kind);
+    }
+}
+
+impl SemanticBuilder<'_> {
+    fn eval_const_string_init(&self, expr: &Expression<'_>) -> Option<CompactStr> {
+        match expr.without_parentheses() {
+            Expression::StringLiteral(lit) => Some(CompactStr::from(lit.value.as_str()?)),
+            Expression::TemplateLiteral(lit) => {
+                Some(CompactStr::from(lit.single_quasi()?.as_str()?))
+            }
+            Expression::Identifier(ident) => {
+                let symbol_id = ident
+                    .reference_id
+                    .get()
+                    .and_then(|ref_id| self.scoping.get_reference(ref_id).symbol_id())
+                    .or_else(|| self.scoping.find_binding(self.current_scope_id, ident.name))?;
+                self.const_string_values.get(&symbol_id).cloned()
+            }
+            _ => None,
+        }
     }
 }
 

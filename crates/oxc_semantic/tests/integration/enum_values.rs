@@ -274,3 +274,23 @@ fn surrogate_member_string_kind() {
         assert!(scoping.is_string_enum_member(scope, member.id.static_name()));
     }
 }
+
+#[test]
+fn const_string_variable_initializer() {
+    let source = r#"const o = "o"; const p = o; enum E { A = o, B = p, C = 1 }"#;
+    assert_eq!(get_enum_member_value(source, "A"), Some(ConstantValue::String("o".into())));
+    assert_eq!(get_enum_member_value(source, "B"), Some(ConstantValue::String("o".into())));
+    assert_eq!(get_enum_member_value(source, "C"), Some(ConstantValue::Number(1.0)));
+
+    // Non-const, typed, shadowed, or template-with-expression bindings are not folded.
+    assert_eq!(get_enum_member_value(r#"let o = "o"; enum E { A = o }"#, "A"), None);
+    assert_eq!(get_enum_member_value(r#"const o: string = "o"; enum E { A = o }"#, "A"), None);
+    assert_eq!(
+        get_enum_member_value(r#"const o = "outer"; { let o = "inner"; enum E { A = o } }"#, "A"),
+        None
+    );
+    assert_eq!(
+        get_enum_member_value(r#"const o = "o"; enum E { o = 1 } enum E { A = o }"#, "A"),
+        Some(ConstantValue::Number(1.0))
+    );
+}
