@@ -242,9 +242,12 @@ impl<'a> TypeScriptNamespace<'a> {
                                     ctx.state.error(namespace_exporting_non_const(decl.span));
                                 });
                             }
-                            let stmts =
-                                Self::handle_variable_declaration(var_decl, &uid_binding, ctx);
-                            new_stmts.extend(stmts);
+                            Self::handle_variable_declaration(
+                                var_decl,
+                                &uid_binding,
+                                &mut new_stmts,
+                                ctx,
+                            );
                         }
                         Declaration::TSExternalModuleDeclaration(module_decl) => {
                             Self::handle_external(&module_decl, ctx);
@@ -472,8 +475,9 @@ impl<'a> TypeScriptNamespace<'a> {
     fn handle_variable_declaration(
         mut var_decl: ArenaBox<'a, VariableDeclaration<'a>>,
         binding: &BoundIdentifier<'a>,
+        statements: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaVec<'a, Statement<'a>> {
+    ) {
         let is_all_binding_identifier =
             var_decl.declarations.iter().all(|declaration| declaration.id.is_binding_identifier());
 
@@ -503,31 +507,37 @@ impl<'a> TypeScriptNamespace<'a> {
                     });
                 }
             });
-            return ArenaVec::from_value_in(Statement::VariableDeclaration(var_decl), ctx);
+            statements.push(Statement::VariableDeclaration(var_decl));
+            return;
         }
 
-        // Now we have pattern in declarators
-        // `export const [a] = 1` transforms to `const [a] = 1; N.a = a`
-        let mut assignments = ArenaVec::new_in(ctx);
-        var_decl.bound_names(&mut |id| {
-            assignments.push(Self::create_assignment_statement(
-                binding,
-                &BoundIdentifier::from_binding_ident(id),
+        // A later initializer can read an earlier binding through the namespace.
+        // Publish each destructuring declaration before evaluating the next one.
+        statements.reserve(var_decl.declarations.len() * 2);
+        for declarator in var_decl.declarations.take_in(ctx) {
+            let mut assignments = ArenaVec::new_in(ctx);
+            declarator.id.bound_names(&mut |id| {
+                assignments.push(Self::create_assignment_statement(
+                    binding,
+                    &BoundIdentifier::from_binding_ident(id),
+                    ctx,
+                ));
+            });
+            statements.push(Statement::new_variable_declaration(
+                declarator.span,
+                var_decl.kind,
+                [declarator],
+                false,
                 ctx,
             ));
-        });
-
-        ArenaVec::from_array_in(
-            [
-                Statement::VariableDeclaration(var_decl),
-                Statement::new_expression_statement(
+            if !assignments.is_empty() {
+                statements.push(Statement::new_expression_statement(
                     SPAN,
                     Expression::new_sequence_expression(SPAN, assignments, ctx),
                     ctx,
-                ),
-            ],
-            ctx,
-        )
+                ));
+            }
+        }
     }
 
     /// Check the namespace binding identifier if it is a redeclaration
