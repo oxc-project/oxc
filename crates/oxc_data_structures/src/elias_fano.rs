@@ -12,7 +12,7 @@ use crate::bit_vec::{BitVec, WORD_BITS, select_in_word};
 
 /// Distance between pointers or stride. Described in Vigna 2012 as quantum `q`. Lower values make
 /// `select` and `rank` faster, but use more memory.
-const SKIP_QUANTUM: usize = 256;
+pub const SKIP_QUANTUM: usize = 256;
 
 /// Max number of lower bits stored per value, `ℓ`. Ensures `1 << lower_bit_count` is valid.
 const MAX_LOWER_BIT_COUNT: u32 = u32::BITS - 1;
