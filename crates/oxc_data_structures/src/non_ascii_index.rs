@@ -9,7 +9,7 @@
 //! - UTF-8 to UTF-16: `utf16 = utf8 - prefix - utf8_to_utf16_deltas.rank(utf8)`.
 //! - UTF-16 to UTF-8: binary search over `utf8_to_utf16_deltas.select`.
 
-use crate::elias_fano::{Cursor, EliasFano};
+use crate::elias_fano::{Cursor, EliasFano, SKIP_QUANTUM};
 
 /// Size in bytes of block; used for skipping ASCII-only stretches.
 const BLOCK_SIZE: usize = 512;
@@ -172,25 +172,46 @@ impl NonAsciiIndex {
             return utf16_offset.saturating_add(self.trimmed_prefix);
         }
 
-        // Delta `j` is on the byte with UTF-16 offset `utf8_to_utf16_deltas[j] - 1 - prefix - j`.
-        // That never decreases as `j` increases, so count the deltas for which it is `<= utf16_offset`.
-        let (mut low, mut high) = (0, self.utf8_to_utf16_deltas.len());
-        while low < high {
-            let mid = low + (high - low) / 2;
-            #[expect(clippy::cast_possible_truncation)]
-            // `mid < utf8_to_utf16_deltas.len() <= u32::MAX`
-            let utf16_at_delta =
-                self.utf8_to_utf16_deltas.select(mid) - 1 - self.trimmed_prefix - mid as u32;
-            if utf16_at_delta <= utf16_offset {
-                low = mid + 1;
+        #[expect(clippy::cast_possible_truncation)]
+        // `index <= utf8_to_utf16_deltas.len() <= u32::MAX`
+        let utf16_offset_at =
+            |delta: u32, index: usize| delta - 1 - self.trimmed_prefix - (index as u32);
+
+        // Delta `i` is on the byte with UTF-16 offset `utf8_to_utf16_deltas[i] - 1 - prefix - i`.
+        // That never decreases as `i` increases, so count the deltas for which it is `<=
+        // utf16_offset` using forward pointers (O(1) access).
+        let (mut low_block, mut high_block) =
+            (0, self.utf8_to_utf16_deltas.len().div_ceil(SKIP_QUANTUM));
+        while low_block < high_block {
+            let mid_block = low_block + (high_block - low_block) / 2;
+            let index = mid_block * SKIP_QUANTUM;
+            let current_utf16_offset =
+                utf16_offset_at(self.utf8_to_utf16_deltas.select(index), index);
+
+            if current_utf16_offset == utf16_offset {
+                return utf16_offset
+                    .saturating_add(self.trimmed_prefix)
+                    .saturating_add(index as u32);
+            } else if current_utf16_offset < utf16_offset {
+                low_block = mid_block + 1;
             } else {
-                high = mid;
+                high_block = mid_block;
             }
         }
+        // Minimum index has been found via forward pointers; walk forward at most SKIP_QUANTUM
+        // times.
+        let mut index = low_block.saturating_sub(1) * SKIP_QUANTUM;
+        let mut cursor = self.utf8_to_utf16_deltas.cursor_from(index);
+        while let Some(delta) = self.utf8_to_utf16_deltas.next_at(&mut cursor) {
+            if utf16_offset_at(delta, index) > utf16_offset {
+                break;
+            }
+            index += 1;
+        }
         #[expect(clippy::cast_possible_truncation)]
-        // `low <= utf8_to_utf16_deltas.len() <= u32::MAX`
+        // `index <= utf8_to_utf16_deltas.len() <= u32::MAX`
         // Use `saturating_add`, so offset past the end of the text won't overflow
-        utf16_offset.saturating_add(self.trimmed_prefix).saturating_add(low as u32)
+        utf16_offset.saturating_add(self.trimmed_prefix).saturating_add(index as u32)
     }
 }
 
