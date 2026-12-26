@@ -737,16 +737,38 @@ impl<'a> PeepholeOptimizations {
             && scoping.get_resolved_reference_ids(symbol).len() == 1
     }
 
-    /// Merge a single assignment into a matching uninitialized declarator of the
-    /// variable declaration that immediately precedes it in `result`.
+    fn is_known_primitive_value_type(value_type: ValueType) -> bool {
+        matches!(
+            value_type,
+            ValueType::Undefined
+                | ValueType::Null
+                | ValueType::Number
+                | ValueType::BigInt
+                | ValueType::String
+                | ValueType::Boolean
+        )
+    }
+
+    fn expression_references_symbol(
+        expr: &Expression<'a>,
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let mut finder = SymbolReferenceFinder { symbol_id, ctx, found: false };
+        finder.visit_expression(expr);
+        finder.found
+    }
+
+    /// Merge a single assignment into a matching declarator of the variable
+    /// declaration that immediately precedes it in `result`.
+    ///
+    /// Handles plain `=` into an uninitialized declarator and `+=` with a safe
+    /// string-valued right-hand side into an initialized last declarator.
     fn merge_assignment_to_declaration(
         assign_expr: &mut AssignmentExpression<'a>,
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
-        if assign_expr.operator != AssignmentOperator::Assign {
-            return false;
-        }
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &assign_expr.left else {
             return false;
         };
@@ -754,6 +776,57 @@ impl<'a> PeepholeOptimizations {
             return false;
         };
         if !matches!(&var_decl.kind, VariableDeclarationKind::Var | VariableDeclarationKind::Let) {
+            return false;
+        }
+        if assign_expr.operator == AssignmentOperator::Addition {
+            if ctx.is_tree_shake_only() {
+                return false;
+            }
+            let Some(target_symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+            else {
+                return false;
+            };
+            let Some(decl) = var_decl.declarations.last_mut() else { return false };
+            let BindingPattern::BindingIdentifier(kind) = &decl.id else { return false };
+            if kind.symbol_id() != target_symbol
+                || Self::collapsible_local(id, ctx) != Some(target_symbol)
+            {
+                return false;
+            }
+            let flags = ctx.scoping().symbol_flags(target_symbol);
+            if !(flags.is_variable() || flags.is_function())
+                || flags.is_const_variable()
+                || flags.is_import()
+            {
+                return false;
+            }
+            let Some(init) = decl.init.as_ref() else { return false };
+            if !Self::is_known_primitive_value_type(init.value_type(ctx)) {
+                return false;
+            }
+            let right = &assign_expr.right;
+            if !right.value_type(ctx).is_string()
+                || right.may_have_side_effects(ctx)
+                || Self::expression_references_symbol(right, target_symbol, ctx)
+            {
+                return false;
+            }
+            let init = decl.init.take().unwrap();
+            let right = assign_expr.right.take_in(ctx);
+            let span = init
+                .span()
+                .merge_within(right.span(), assign_expr.span)
+                .unwrap_or(assign_expr.span);
+            decl.init = Some(Expression::new_binary_expression(
+                span,
+                init,
+                BinaryOperator::Addition,
+                right,
+                ctx,
+            ));
+            return true;
+        }
+        if assign_expr.operator != AssignmentOperator::Assign {
             return false;
         }
         let declaration_kind = var_decl.kind;
@@ -2246,6 +2319,23 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
             self.visit_expr(expr)?;
         }
         ControlFlow::Continue(())
+    }
+}
+
+struct SymbolReferenceFinder<'a, 'b> {
+    symbol_id: SymbolId,
+    ctx: &'b TraverseCtx<'a>,
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for SymbolReferenceFinder<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        if !self.found
+            && self.ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+                == Some(self.symbol_id)
+        {
+            self.found = true;
+        }
     }
 }
 
