@@ -38,7 +38,7 @@ import {
   PREC_PREFIX,
 } from "./precedence.ts";
 import { printDirectivesAndStatements } from "./statement.ts";
-import { printString } from "./string.ts";
+import { escapeTemplateRaw, printString } from "./string.ts";
 import { throwUnknownNode } from "./types.ts";
 
 import type { State } from "../state.ts";
@@ -236,7 +236,7 @@ function printTSType(node: ESTree.TSTupleElement | ESTree.TSQualifiedName, state
           printTSType(types[i - 1], state);
           writeNoLast(state, "}");
         }
-        writeNoLast(state, quasis[i].value.raw);
+        writeNoLast(state, escapeTemplateRaw(quasis[i].value.raw, false));
       }
       write(state, "`", CAT_OTHER);
       break;
@@ -1431,7 +1431,7 @@ function printTSEnumMember(node: ESTree.TSEnumMember, state: State): void {
     if (id.type === "TemplateLiteral") {
       markMapAtStartOffset(state, 1, id.quasis[0].start, id.quasis[0].end, id.quasis[0]);
       writeNoLast(state, "[`");
-      writeNoLast(state, id.quasis[0].value.raw);
+      writeNoLast(state, escapeTemplateRaw(id.quasis[0].value.raw, false));
       write(state, "`", CAT_OTHER);
     } else {
       write(state, "[", CAT_OTHER);

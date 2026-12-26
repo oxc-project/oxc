@@ -1382,6 +1382,27 @@ fn html_comments() {
 }
 
 #[test]
+fn ascii_control_characters() {
+    for byte in (1..=0x1F).chain([0x7F]) {
+        if matches!(byte, 8..=13) {
+            continue;
+        }
+        let escape = format!("\\x{byte:02X}");
+        let source = format!("f('{escape}', `{}`);", char::from(byte));
+        test(&source, &format!("f(\"{escape}\", `{escape}`);\n"));
+        test_minify(&source, &format!("f(`{escape}`,`{escape}`);"));
+    }
+    test("f('a\\x01b\\x7fc', '\\t');", "f(\"a\\x01b\\x7Fc\", \"\\t\");\n");
+    test_minify("f('a\\x01b\\x7fc', '\\t');", "f(`a\\x01b\\x7Fc`,`\t`);");
+    test("'\x01\\\x7F';", "\"\\x01\\x7F\";\n");
+    test("`\x001${x}\x08\x0B\x0C\t\n`;", "`\\x001${x}\\b\\v\\f\t\n`;\n");
+    test_minify("`\\\x01${x}\\\\\x1E`;", r"`\x01${x}\\\x1E`;");
+    test_ascii("`é\x1E</script>`;", "`\\u00E9\\x1E<\\/script>`;\n");
+    test_same("String.raw`\x01${x}\x7F`;\n");
+    test_minify_same("tag`\x1E${x}\x7F`;");
+}
+
+#[test]
 fn template_literal_dollar_escapes() {
     for (source, expected) in [
         (r"`\$`;", r"`$`;"),

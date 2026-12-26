@@ -19,7 +19,7 @@ use oxc_syntax::{
     precedence::GetPrecedence,
 };
 
-use crate::TraverseCtx;
+use crate::{TraverseCtx, literal_size};
 
 use super::PeepholeOptimizations;
 
@@ -1136,7 +1136,9 @@ impl<'a> PeepholeOptimizations {
                     continue;
                 }
                 let Some(cooked) = quasi.value.cooked else { continue };
-                if !Self::is_escaped_template_literal_shorter(cooked, quasi.value.raw.len()) {
+                let raw = quasi.value.raw.as_bytes();
+                let printed_len = raw.len() + literal_size::control_escape_overhead(raw, true);
+                if !Self::is_escaped_template_literal_shorter(cooked, printed_len) {
                     continue;
                 }
                 let raw = Self::escape_string_for_template_literal(cooked);

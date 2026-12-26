@@ -1787,6 +1787,9 @@ fn string_values_with_lone_surrogates_join_templates() {
 
 #[test]
 fn test_unescape_dynamic_template_literals() {
+    fold("`${x}\x1B[39m\\n`", "`${x}\\x1B[39m\n`");
+    fold("`${x}\x001\\n`", "`${x}\\x001\n`");
+    fold("`${x}\x01\\n`", "`${x}\\x01\n`");
     fold(r"`${window.foo}\u{1F680}`", "`${window.foo}🚀`");
     fold(r"`\u0061${x}\x62${y}\u{1F680}`", "`a${x}b${y}🚀`");
     fold(r"`${x}\uD83D\uDE80`", "`${x}🚀`");
