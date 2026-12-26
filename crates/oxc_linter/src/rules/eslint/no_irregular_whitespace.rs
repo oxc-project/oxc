@@ -8,7 +8,8 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_syntax::{
-    identifier::is_irregular_whitespace, line_terminator::is_irregular_line_terminator,
+    identifier::{FF, VT, is_irregular_whitespace},
+    line_terminator::is_irregular_line_terminator,
 };
 
 use crate::{
@@ -112,6 +113,10 @@ fn is_lint_irregular_whitespace(c: char) -> bool {
 fn report_irregular_whitespace_in_span(ctx: &LintContext, source_text: &str, span: Span) {
     let start = span.start as usize;
     let slice = &source_text[start..span.end as usize];
+    // Vertical tab and form feed are the only irregular ASCII characters.
+    if slice.is_ascii() && memchr::memchr2(VT as u8, FF as u8, slice.as_bytes()).is_none() {
+        return;
+    }
     for (i, c) in slice.char_indices() {
         if is_lint_irregular_whitespace(c) {
             #[expect(clippy::cast_possible_truncation)]
@@ -485,6 +490,9 @@ fn test() {
         vec![
             ("export const ZERO_SPACE = String.fromCharCode(0x200b) // '​'", None),
             ("#!/usr/bin/env​node", None),
+            ("// before\x0bafter", None),
+            ("/* before\x0cafter */", None),
+            ("// café\u{a0}text", None),
         ],
     )
     .test();
