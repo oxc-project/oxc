@@ -6,14 +6,16 @@ use oxc_syntax::class::ClassId;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 pub use base54::base54;
-use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet};
+use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet, CloneIn};
 use oxc_ast::{
     AstKind,
     ast::{Declaration, ImportDeclarationSpecifier, Program, Statement},
 };
 use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
-use oxc_semantic::{AstNodes, ScopeId, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
+use oxc_semantic::{
+    AstNodes, Reference, ScopeId, Scoping, Semantic, SemanticBuilder, Stats, SymbolId,
+};
 use oxc_span::SourceType;
 use oxc_str::{ArenaIdentHashSet, CompactStr, Ident, static_ident};
 
@@ -218,9 +220,10 @@ pub struct ManglerReturn {
 /// the symbols has a common alive scope and the color of the node is the slot.
 /// This mangler uses a greedy algorithm to assign symbols to slots to achieve that.
 /// In other words, it assigns symbols to the first slot that does not live in the liveness of the symbol.
+/// Top-level symbols go last, so that functions can start from the first slots.
 /// For the example above, each symbol is assigned to the following slots:
-/// - slot 0: `top_level_a`
-/// - slot 1: `top_level_b`, `foo_a`, `bar_a`
+/// - slot 0: `top_level_a`, `foo_a`, `bar_a`
+/// - slot 1: `top_level_b`
 /// - slot 2: `foo`
 /// - slot 3: `bar`
 pub struct Mangler<'t> {
@@ -637,11 +640,16 @@ struct SlotLiveness<'a, 's> {
 }
 
 impl<'a> SlotLiveness<'a, '_> {
-    fn root_slot(&self, symbol_id: SymbolId) -> Option<BitSet<'a>> {
-        let root = self.scoping.root_scope_id();
-        let mut live = None;
-        self.mark(symbol_id, &mut live, root, None, |used| used == root);
-        live
+    /// The scopes that mention the binding. Scopes can repeat.
+    fn used_scopes(&self, symbol_id: SymbolId) -> impl Iterator<Item = ScopeId> {
+        let Self { scoping, ast_nodes, .. } = *self;
+        let references = scoping.get_resolved_references(symbol_id).map(Reference::scope_id);
+        // `var` is hoisted, so include the scopes where it is declared
+        // (for cases like `function foo() { { var x; let y; } }`).
+        let declarations = scoping
+            .symbol_declarations(symbol_id)
+            .map(|node_id| ast_nodes.get_node(node_id).scope_id());
+        references.chain(declarations)
     }
 
     #[expect(clippy::inline_always, reason = "specialize ancestor checks for root slots")]
@@ -706,6 +714,8 @@ impl<'a> SlotAssignment<'a> {
     /// when none are free. `slot_liveness[slot]` records the scopes a slot passes through live so
     /// descendant scopes can tell what's free. Invariant on the result: two symbols sharing a slot
     /// never have overlapping live ranges, so giving them one name is always safe.
+    ///
+    /// The top level is left for last, see [`Self::assign_top_level`].
     fn compute(
         allocator: &'a Allocator,
         scoping: &'a Scoping,
@@ -746,11 +756,13 @@ impl<'a> SlotAssignment<'a> {
         let root_bindings =
             if constraints.top_level { scoping.get_bindings(root).len() } else { 0 };
         let max_bindings = root_bindings.max(max_nested_bindings);
-        let slot_capacity = max_bindings.min(max_nested_bindings.saturating_mul(2));
-        let mut deferred_root_slots = ArenaVec::new_in(&allocator);
+        // The top level chooses after everything inside it. Functions can then start from the first
+        // slots, whichever imports they use: `(x) => show(x)` and `(x) => hide(x)` get the same
+        // parameter name, which gzip compresses better.
+        let mut top_level_bindings = ArenaVec::new_in(&allocator);
         let mut tmp_bindings = ArenaVec::with_capacity_in(max_bindings, &allocator);
         let mut slot_liveness =
-            ArenaVec::<Option<BitSet>>::with_capacity_in(slot_capacity, &allocator);
+            ArenaVec::<Option<BitSet>>::with_capacity_in(max_nested_bindings, &allocator);
 
         // Walk down the scope tree and assign a slot number for each symbol. Doing it as a scope
         // walk (rather than a flat symbol loop) generates better code.
@@ -782,24 +794,14 @@ impl<'a> SlotAssignment<'a> {
             }
             tmp_bindings.sort_unstable();
 
-            if tmp_bindings.len() > base54::FIRST_BASE
-                && slot_liveness.len().max(deferred_root_slots.len()) < base54::FIRST_BASE
-            {
-                Self::prefer_locals_for_early_slots(&mut tmp_bindings, scope_id, scoping);
+            if is_root {
+                top_level_bindings = tmp_bindings;
+                tmp_bindings = ArenaVec::with_capacity_in(max_nested_bindings, &allocator);
+                continue;
             }
 
-            if is_root {
-                for (slot, &symbol_id) in (0..).zip(&tmp_bindings) {
-                    slots[symbol_id.index()] = slot;
-                }
-                if tmp_bindings.len() > slot_capacity {
-                    deferred_root_slots = tmp_bindings;
-                    tmp_bindings = ArenaVec::with_capacity_in(max_nested_bindings, &allocator);
-                } else {
-                    slot_liveness
-                        .extend(tmp_bindings.iter().map(|&symbol| liveness.root_slot(symbol)));
-                }
-                continue;
+            if tmp_bindings.len() > base54::FIRST_BASE && slot_liveness.len() < base54::FIRST_BASE {
+                Self::prefer_locals_for_early_slots(&mut tmp_bindings, scope_id, scoping);
             }
 
             let mark_descendants = ancestor_of[scope_id.index()].is_some();
@@ -829,10 +831,7 @@ impl<'a> SlotAssignment<'a> {
                     let live = if next_slot < slot_liveness.len() {
                         &mut slot_liveness[next_slot]
                     } else {
-                        let Some(&root_symbol) = deferred_root_slots.get(next_slot) else {
-                            break slot_liveness.push_mut(None);
-                        };
-                        slot_liveness.push_mut(liveness.root_slot(root_symbol))
+                        break slot_liveness.push_mut(None);
                     };
                     if live.as_ref().is_none_or(|bits| !bits.has_bit(scope_id.index())) {
                         break live;
@@ -846,9 +845,8 @@ impl<'a> SlotAssignment<'a> {
                 let assigned_slot = next_slot as Slot;
                 slots[symbol_id.index()] = assigned_slot;
                 if mark_descendants {
-                    liveness.mark(symbol_id, live, scope_id, catch_body_scope_id, move |used| {
-                        ancestors[used.index()] == Some(scope_id)
-                    });
+                    let is_ancestor = |used: ScopeId| ancestors[used.index()] == Some(scope_id);
+                    liveness.mark(symbol_id, live, scope_id, catch_body_scope_id, is_ancestor);
                 }
                 next_slot += 1;
             }
@@ -873,11 +871,128 @@ impl<'a> SlotAssignment<'a> {
             }
         }
 
-        Self {
-            slots,
-            total_slots: deferred_root_slots.len().max(slot_liveness.len()),
-            eval_reserved_names,
+        let mut assignment = Self { slots, total_slots: slot_liveness.len(), eval_reserved_names };
+        assignment.assign_top_level(&liveness, &top_level_bindings);
+        assignment
+    }
+
+    /// Give each top-level binding the first slot that is free in every function using it. All
+    /// other bindings must have their slots already.
+    ///
+    /// `bindings` must be in declaration order.
+    #[expect(clippy::cast_possible_truncation, reason = "at most one slot per SymbolId")]
+    fn assign_top_level(&mut self, liveness: &SlotLiveness<'a, '_>, bindings: &[SymbolId]) {
+        if bindings.is_empty() {
+            return;
         }
+
+        // Without slots from functions, there is nothing to share.
+        if self.total_slots > 0 {
+            let SlotLiveness { allocator, scoping, .. } = *liveness;
+
+            // The most referenced bindings choose first. The first slots are shared with the most
+            // other bindings, so they are the most likely to get short names.
+            let busyness_rank = |&symbol_id: &SymbolId| {
+                let n_references = scoping.get_resolved_reference_ids(symbol_id).len();
+                (std::cmp::Reverse(n_references), symbol_id)
+            };
+            let mut busy = ArenaVec::from_iter_in(bindings.iter().map(busyness_rank), &allocator);
+            if busy.len() > base54::FIRST_BASE {
+                busy.select_nth_unstable(base54::FIRST_BASE);
+                busy.truncate(base54::FIRST_BASE);
+            }
+            busy.sort_unstable();
+
+            // No two bindings share a rank, so the others are exactly those that rank after the last
+            // busy one. Leaving them in declaration order skips sorting them, and compresses slightly
+            // better in larger files, because neighbours get similar names (`ee`, `te`, `ne`).
+            let last_busy = *busy.last().expect("`bindings` is not empty");
+            let others = bindings.iter().filter(|symbol_id| busyness_rank(symbol_id) > last_busy);
+
+            let mut taken = BitSet::new_in(self.total_slots, allocator);
+            // `taken`, and the slots that the current binding has to avoid.
+            let mut unavailable = BitSet::new_in(self.total_slots, allocator);
+            // The slots to avoid for a binding used in each scope, indexed by `ScopeId`. A scope
+            // stays `None` until `shadowing_slots` first needs it, as most files only need some.
+            let mut scope_slots_cache =
+                ArenaVec::from_iter_in(iter::repeat_n(None, scoping.scopes_len()), &allocator);
+
+            for &symbol_id in busy.iter().map(|(_, symbol_id)| symbol_id).chain(others) {
+                let mut free_slot = taken.first_zero();
+                if free_slot.is_none() {
+                    // Nothing is left to share, so the remaining bindings all need a new slot.
+                    break;
+                }
+
+                unavailable.clear();
+                unavailable.union(&taken);
+                for scope_id in liveness.used_scopes(symbol_id) {
+                    unavailable.union(self.shadowing_slots(
+                        liveness,
+                        scope_id,
+                        &mut scope_slots_cache,
+                    ));
+                    free_slot = unavailable.first_zero();
+                    if free_slot.is_none() {
+                        break;
+                    }
+                }
+
+                if let Some(slot) = free_slot {
+                    taken.set_bit(slot);
+                    self.slots[symbol_id.index()] = slot as Slot;
+                }
+            }
+        }
+
+        // Add a slot for each binding that found none, in declaration order as well.
+        for &symbol_id in bindings {
+            let slot = &mut self.slots[symbol_id.index()];
+            if *slot == SLOT_UNASSIGNED {
+                *slot = self.total_slots as Slot;
+                self.total_slots += 1;
+            }
+        }
+    }
+
+    /// The slots that a top-level binding used in this scope must avoid: those of the bindings in
+    /// the scope and in its ancestors below the root.
+    ///
+    /// For `k` in `const k = 1; (a) => (b) => b + k`, those are the slots of `b` and `a`. `a`
+    /// counts although its function does not mention `k`: it would still hide `k` from `b + k`.
+    ///
+    /// Many top-level bindings are used in the same scopes, so `cache` keeps the set of each scope.
+    fn shadowing_slots(
+        &self,
+        liveness: &SlotLiveness<'a, '_>,
+        scope_id: ScopeId,
+        cache: &mut [Option<&'a BitSet<'a>>],
+    ) -> &'a BitSet<'a> {
+        if let Some(cached) = cache[scope_id.index()] {
+            return cached;
+        }
+
+        let SlotLiveness { allocator, scoping, .. } = *liveness;
+        let slots = if let Some(parent_id) = scoping.scope_parent_id(scope_id) {
+            let parent_slots = self.shadowing_slots(liveness, parent_id, cache);
+            let bindings = scoping.get_bindings(scope_id);
+            if bindings.is_empty() {
+                parent_slots
+            } else {
+                let mut slots = parent_slots.clone_in(allocator);
+                for symbol_id in bindings.values() {
+                    let slot = self.slots[symbol_id.index()];
+                    if slot != SLOT_UNASSIGNED {
+                        slots.set_bit(slot as usize);
+                    }
+                }
+                allocator.alloc(slots)
+            }
+        } else {
+            allocator.alloc(BitSet::new_in(self.total_slots, allocator))
+        };
+        cache[scope_id.index()] = Some(slots);
+        slots
     }
 
     fn prefer_locals_for_early_slots(

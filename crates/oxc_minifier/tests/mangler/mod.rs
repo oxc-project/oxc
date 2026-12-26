@@ -536,6 +536,51 @@ fn wide_scope_leaves_the_first_slot_free_for_sibling_parameters() {
 }
 
 #[test]
+fn most_referenced_top_level_binding_shares_a_slot_first() {
+    let options = MangleOptions::default();
+
+    // The function uses neither binding, so the one that chooses first shares its parameter's name.
+    test(
+        "const cold = 1, hot = 2; use(cold, hot, hot); use((param) => param); export {};",
+        "const t = 1, e = 2; use(t, e, e); use((e) => e); export {};",
+        &options,
+    );
+
+    // Names that are not shared with a function are in declaration order.
+    test(
+        "const cold = 1, hot = 2; use(cold, hot, hot); export {};",
+        "const e = 1, t = 2; use(e, t, t); export {};",
+        &options,
+    );
+
+    // So are all but the 54 most referenced, even if shared: `warm` is used more than `cold`.
+    let list = |name, len| (0..len).map(|i| format!("{name}{i}")).collect::<Vec<_>>().join(",");
+    let (hot, params) = (list("hot", 54), list("param", 56));
+    let source = format!(
+        "let cold, warm, {hot}; use(cold, warm, warm, {hot}, {hot}, {hot}); use(({params}) => param0); export {{}};"
+    );
+    let mangled = mangle(&source, &MangleOptions { debug: true, ..options });
+    assert!(mangled.starts_with("let slot_54, slot_55, slot_0,"), "{mangled}");
+}
+
+#[test]
+fn hoisted_top_level_var_avoids_names_of_enclosing_blocks() {
+    // `{ let e; { var e } }` is a `SyntaxError`, even when the `var` is never referenced.
+    let options = MangleOptions::default();
+    test(
+        "{ let local = f(); { var hoisted = 1; } use(local); } export {};",
+        "{ let e = f(); { var t = 1; } use(e); } export {};",
+        &options,
+    );
+
+    test(
+        "var hoisted; { let local = f(); { var hoisted; } use(local); } export {};",
+        "var t; { let e = f(); { var t; } use(e); } export {};",
+        &options,
+    );
+}
+
+#[test]
 fn reused_slot_becomes_live_in_a_nested_scope() {
     // A sibling can reuse the local's slot. Its captured parameter then needs
     // that slot in the arrow, but the next sibling is free to reuse it again.
@@ -560,11 +605,11 @@ fn reused_slot_becomes_live_in_a_nested_scope() {
              left => left + second,
              right => right + first
          ];",
-        "let slot_0, slot_1, slot_2, slot_3;
+        "let slot_2, slot_1, slot_0, slot_3;
          export const callbacks = [
-             slot_1 => slot_2 => slot_1 + slot_2 + slot_0,
+             slot_0 => slot_1 => slot_0 + slot_1 + slot_2,
              slot_0 => slot_0 + slot_1,
-             slot_1 => slot_1 + slot_0
+             slot_0 => slot_0 + slot_2
          ];",
         &MangleOptions { debug: true, ..MangleOptions::default() },
     );
@@ -572,9 +617,9 @@ fn reused_slot_becomes_live_in_a_nested_scope() {
         "try { fail(); } catch (err) { var hoisted = 1; }
          { var hoisted; let local; use(local); }
          var other, last; export {};",
-        "try { fail(); } catch (slot_1) { var slot_0 = 1; }
-         { var slot_0; let slot_1; use(slot_1); }
-         var slot_1, slot_2; export {};",
+        "try { fail(); } catch (slot_0) { var slot_1 = 1; }
+         { var slot_1; let slot_0; use(slot_0); }
+         var slot_0, slot_2; export {};",
         &MangleOptions { debug: true, ..MangleOptions::default() },
     );
 }
