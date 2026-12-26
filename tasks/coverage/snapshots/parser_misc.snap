@@ -810,6 +810,22 @@ Negative Passed: 380/380 (100.00%)
    ╰────
 
   × Decorators are not valid here.
+    ╭─[misc/fail/decorated-constructor-overloads.ts:12:15]
+ 11 │ class C {
+ 12 │   constructor(@dec x: number);
+    ·               ────
+ 13 │   constructor(@dec x: number) {}
+    ╰────
+
+  × Decorators are not valid here.
+    ╭─[misc/fail/decorated-constructor-overloads.ts:14:10]
+ 13 │   constructor(@dec x: number) {}
+ 14 │   method(@dec ...args: number[]): void;
+    ·          ────
+ 15 │   method(@dec ...args: number[]) {}
+    ╰────
+
+  × Decorators are not valid here.
    ╭─[misc/fail/decorated-constructor.js:2:3]
  1 │ class A {
  2 │   @dec constructor() {}
