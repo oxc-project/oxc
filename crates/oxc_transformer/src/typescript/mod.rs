@@ -1,3 +1,5 @@
+use rustc_hash::FxHashMap;
+
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
@@ -6,7 +8,6 @@ use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::scope::ScopeId;
 use oxc_traverse::{BoundIdentifier, Traverse};
-use rustc_hash::FxHashMap;
 
 use crate::{
     common::class_lowering::ClassLowering, context::TraverseCtx, decorator::DecoratorMode,

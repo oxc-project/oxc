@@ -1,13 +1,14 @@
 use std::collections::hash_map::Entry;
 
+use rustc_hash::{FxHashMap, FxHashSet};
+use smallvec::SmallVec;
+
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::IsSimpleParameterList;
 use oxc_semantic::{ReferenceId, ScopeId, Scoping, SymbolId};
 use oxc_str::Ident;
 use oxc_traverse::Ancestor;
-use rustc_hash::{FxHashMap, FxHashSet};
-use smallvec::SmallVec;
 
 use crate::context::TraverseCtx;
 
