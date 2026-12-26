@@ -248,9 +248,10 @@ impl OxlintRules {
                         });
                     }
                 } else {
-                    // Plugin name is not a built-in plugin. If external plugins are enabled,
-                    // try to resolve it as an external JS plugin; otherwise ignore it.
-                    if external_plugin_store.is_enabled() {
+                    // Probe `tsrs-lint` lazily once when a config uses a non-built-in rule;
+                    // missing-plugin errors stay gated on `is_enabled()` (JS plugins enabled).
+                    external_plugin_store.discover_tsgolint_rules_once();
+                    if external_plugin_store.is_enabled() || !external_plugin_store.is_empty() {
                         match external_plugin_store.lookup_rule_id(plugin_name, rule_name) {
                             Ok(external_rule_id) => {
                                 let options_id = external_plugin_store
@@ -264,12 +265,13 @@ impl OxlintRules {
                                     })
                                     .or_insert((options_id, severity));
                             }
-                            Err(e) => {
+                            Err(e) if external_plugin_store.is_enabled() => {
                                 let error = OverrideRulesError::ExternalRuleLookup(e);
                                 if !errors.contains(&error) {
                                     errors.push(error);
                                 }
                             }
+                            Err(_) => {}
                         }
                     }
                 }

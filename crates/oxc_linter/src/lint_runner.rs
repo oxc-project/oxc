@@ -221,10 +221,11 @@ impl LintRunnerBuilder {
     /// # Errors
     /// Returns an error if the type-aware linter fails to initialize.
     pub fn build(self) -> Result<LintRunner, String> {
+        let mut regular_linter = self.regular_linter;
         let type_aware_linter = if self.type_aware_enabled {
             match TsGoLintState::try_new(
                 self.lint_service_options.cwd(),
-                self.regular_linter.config.clone(),
+                regular_linter.config.clone(),
                 self.fix_kind,
             ) {
                 Ok(state) => Some(
@@ -242,8 +243,9 @@ impl LintRunnerBuilder {
         };
 
         let cwd = self.lint_service_options.cwd().to_path_buf();
-        let regular_pass_writes_files = self.regular_linter.options().fix.is_some();
-        let lint_service = LintService::new(self.regular_linter, self.lint_service_options);
+        let regular_pass_writes_files = regular_linter.options().fix.is_some();
+        regular_linter = regular_linter.with_type_aware(type_aware_linter.is_some());
+        let lint_service = LintService::new(regular_linter, self.lint_service_options);
 
         Ok(LintRunner {
             lint_service,
