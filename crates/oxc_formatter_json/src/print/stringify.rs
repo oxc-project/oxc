@@ -124,12 +124,13 @@ fn write_object<'a>(object: &ObjectExpression<'a>, f: &mut JsonFormatter<'_, 'a>
     }
 
     write_hard_broken_entries(f, object.properties.len(), |i, f| match &object.properties[i] {
-        ObjectPropertyKind::ObjectProperty(prop) => {
+        ObjectPropertyKind::ObjectProperty(prop) if !prop.shorthand => {
             write_object_key(&prop.key, f);
             write!(f, [":", space()]);
             FmtJsonStringifyValue { expression: &prop.value }.fmt(f);
         }
-        property @ (ObjectPropertyKind::MethodProperty(_)
+        property @ (ObjectPropertyKind::ObjectProperty(_)
+        | ObjectPropertyKind::MethodProperty(_)
         | ObjectPropertyKind::SpreadProperty(_)) => {
             write!(f, FormatInvalidJson(property.span()));
         }
