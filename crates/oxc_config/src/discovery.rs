@@ -113,24 +113,26 @@ impl ConfigDiscovery {
     /// Find the unique config file directly inside `dir`.
     ///
     /// Most directories have no config, so it first checks each supported name,
-    /// and lists `dir` only when one exists.
-    /// Entry names are then matched exactly,
-    /// so a differently cased name on a case-insensitive file system is not a config.
+    /// and returns `Ok(None)` when none of them is a file.
+    /// Symlinks are followed, so a symlinked config is recognized.
+    /// Directories and dangling symlinks are skipped.
     ///
-    /// In Vite+ mode the first name that exists wins without listing `dir`, the same as in Vite.
+    /// For standalone Oxlint and Oxfmt, it then lists `dir` and matches the entry names exactly,
+    /// so a differently cased name on a case-insensitive file system is not a config.
+    /// Returns `Ok(None)` when `dir` can't be listed;
+    /// the caller can decide whether that warrants a diagnostic.
+    ///
+    /// In Vite+ mode (see [`ConfigDiscovery::vite_plus`]), the first name that is a file wins,
+    /// the same as in Vite, and the file system decides whether its case matters.
+    /// `dir` is not listed, so the config is found even when listing `dir` is denied.
     /// `vp run` treats every entry of a listed directory as an input of a cached task,
     /// so listing the workspace root to find its config would invalidate the task
     /// whenever any file or directory is added there.
     ///
-    /// Symlinks are followed, so a symlinked config is recognized.
-    /// Directories and dangling symlinks are skipped.
-    ///
-    /// Returns `Ok(None)` when `dir` is unreadable;
-    /// the caller can decide whether that warrants a diagnostic.
-    ///
     /// # Errors
-    /// Returns [`ConfigConflict`] when more than one supported config file is found directly inside `dir`.
-    /// In Vite+ mode (see [`ConfigDiscovery::vite_plus`]), the first one in Vite's order wins instead.
+    /// For standalone Oxlint and Oxfmt, returns [`ConfigConflict`]
+    /// when more than one supported config file is found directly inside `dir`.
+    /// Vite+ mode never returns it.
     pub fn find_unique_config(
         &self,
         dir: &Path,
