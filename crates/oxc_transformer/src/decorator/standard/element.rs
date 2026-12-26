@@ -861,10 +861,16 @@ impl<'a> ClassDecoratorTables<'a> {
         prop: &ArenaBox<'a, PropertyDefinition<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if !prop.decorators.is_empty()
-            && let Some(key) = prop.key.as_expression()
-            && !key_needs_temp_var(key, ctx)
-        {
+        if prop.decorators.is_empty() {
+            return;
+        }
+        // The constructor takes string keys, and expression keys which don't need a temp var.
+        // Numeric keys are expressions here, because `coerce_decorated_keys` converted them.
+        let is_moved = match &prop.key {
+            PropertyKey::StaticStringLiteral(_) => true,
+            key => key.as_expression().is_some_and(|key| !key_needs_temp_var(key, ctx)),
+        };
+        if is_moved {
             let key = StandardDecoratorState::decorator_key_expr(&prop.key, ctx);
             self.element(prop.address()).instance_key = Some(key);
         }
