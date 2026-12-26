@@ -80,13 +80,13 @@ pub struct Runtime {
     resolver: Option<Resolver>,
 
     /// Pool of allocators for parsing and linting.
-    allocator_pool: AllocatorPool,
+    allocator_pool: Arc<AllocatorPool>,
 
     /// Separate pool of fixed-size allocators for copying AST before JS transfer.
     /// Only created when using the copy-to-fixed-allocator approach
     /// (both import plugin and JS plugins enabled).
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-    js_allocator_pool: Option<AllocatorPool>,
+    js_allocator_pool: Option<Arc<AllocatorPool>>,
 
     /// The module graph keyed by module paths. It is looked up when populating `loaded_modules`.
     /// The values are module records of sections (check the docs of `ProcessedModule.section_module_records`)
@@ -484,18 +484,18 @@ impl Runtime {
         let (allocator_pool, js_allocator_pool) = if linter.has_external_linter() {
             if options.cross_module {
                 (
-                    AllocatorPool::new(thread_count),
-                    Some(AllocatorPool::new_fixed_size(thread_count)),
+                    Arc::new(AllocatorPool::new(thread_count)),
+                    Some(shared_fixed_size_pool(thread_count)),
                 )
             } else {
-                (AllocatorPool::new_fixed_size(thread_count), None)
+                (shared_fixed_size_pool(thread_count), None)
             }
         } else {
-            (AllocatorPool::new(thread_count), None)
+            (Arc::new(AllocatorPool::new(thread_count)), None)
         };
 
         #[cfg(not(all(target_pointer_width = "64", target_endian = "little")))]
-        let allocator_pool = AllocatorPool::new(thread_count);
+        let allocator_pool = Arc::new(AllocatorPool::new(thread_count));
 
         let resolver = options.cross_module.then(|| Self::get_resolver(options.tsconfig));
 
@@ -517,7 +517,7 @@ impl Runtime {
     /// Get [`AllocatorPool`] for copying ASTs to fixed-size allocators, if one is required.
     fn js_allocator_pool(&self) -> Option<&AllocatorPool> {
         #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-        let pool = self.js_allocator_pool.as_ref();
+        let pool = self.js_allocator_pool.as_deref();
 
         #[cfg(not(all(target_pointer_width = "64", target_endian = "little")))]
         let pool = None;
@@ -1530,6 +1530,71 @@ impl Runtime {
                 .collect();
         }
         Ok((ResolvedModuleRecord { module_record, resolved_module_requests }, semantic, tokens))
+    }
+}
+
+/// Get a fixed-size allocator pool, reusing the last one created if no `Runtime` holds it any more.
+///
+/// Each fixed-size allocator's buffer is sent to JS once, then reused. A new pool per `Runtime`
+/// (one per `lint()` call when oxlint runs in-process for many packages) sends JS a new 2 GiB buffer
+/// on every call, and V8 runs a full GC each time to release the previous one.
+///
+/// JS caches buffers by allocator ID, and every pool numbers its allocators from 0. So only the
+/// most recently created pool is reused: a newer pool's buffers may have replaced an older pool's
+/// in JS's cache, while Rust still considers the older pool's buffers sent.
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+fn shared_fixed_size_pool(thread_count: usize) -> Arc<AllocatorPool> {
+    use std::sync::Mutex;
+
+    static POOL: Mutex<Option<(usize, Arc<AllocatorPool>)>> = Mutex::new(None);
+    let mut shared = POOL.lock().unwrap();
+    if let Some((count, pool)) = &*shared
+        && *count == thread_count
+        && Arc::strong_count(pool) == 1
+    {
+        return Arc::clone(pool);
+    }
+    let pool = Arc::new(AllocatorPool::new_fixed_size(thread_count));
+    *shared = Some((thread_count, Arc::clone(&pool)));
+    pool
+}
+
+#[cfg(all(
+    test,
+    target_pointer_width = "64",
+    target_endian = "little",
+    not(target_os = "windows")
+))]
+mod shared_fixed_size_pool_tests {
+    use std::sync::Arc;
+
+    use super::shared_fixed_size_pool;
+
+    #[test]
+    fn reuses_only_the_newest_idle_pool() {
+        // Sequential runs reuse one pool
+        let first = shared_fixed_size_pool(2);
+        let first_ptr = Arc::as_ptr(&first);
+        drop(first);
+        let second = shared_fixed_size_pool(2);
+        assert_eq!(Arc::as_ptr(&second), first_ptr);
+
+        // A pool still in use is not shared with a concurrent run
+        let concurrent = shared_fixed_size_pool(2);
+        assert!(!Arc::ptr_eq(&second, &concurrent));
+
+        // Once the older pool is dropped, it is not reused, because the newer pool may have
+        // replaced its buffers in JS. The newer pool is reused once it is idle.
+        let concurrent_ptr = Arc::as_ptr(&concurrent);
+        drop(second);
+        drop(concurrent);
+        let third = shared_fixed_size_pool(2);
+        assert_eq!(Arc::as_ptr(&third), concurrent_ptr);
+
+        // A different thread count gets a new pool
+        drop(third);
+        let other = shared_fixed_size_pool(3);
+        assert_ne!(Arc::as_ptr(&other), concurrent_ptr);
     }
 }
 
