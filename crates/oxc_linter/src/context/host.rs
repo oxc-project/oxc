@@ -13,10 +13,7 @@ use oxc_span::SourceType;
 
 use crate::{
     AllowWarnDeny, FrameworkFlags,
-    config::{
-        LintConfig, LintPlugins, OxlintEnv, OxlintGlobals, OxlintSettings,
-        plugins::plugin_display_name,
-    },
+    config::{LintConfig, LintPlugins, OxlintEnv, OxlintGlobals, OxlintSettings},
     disable_directives::{
         DisableDirectives, DisableDirectivesBuilder, create_unused_directives_messages,
     },
@@ -201,8 +198,6 @@ impl<'a> ContextHost<'a> {
         options: LintOptions,
         config: Arc<LintConfig>,
     ) -> Self {
-        const DIAGNOSTICS_INITIAL_CAPACITY: usize = 16;
-
         assert!(
             !sub_hosts.is_empty(),
             "ContextHost requires at least one ContextSubHost to be analyzed"
@@ -215,7 +210,7 @@ impl<'a> ContextHost<'a> {
             sub_hosts,
             allocator,
             current_sub_host_index: Cell::new(0),
-            diagnostics: RefCell::new(Vec::with_capacity(DIAGNOSTICS_INITIAL_CAPACITY)),
+            diagnostics: RefCell::default(),
             fix: options.fix,
             file_path,
             file_extension,
@@ -439,14 +434,10 @@ impl<'a> ContextHost<'a> {
 
     /// Creates a new [`LintContext`] for a specific rule.
     pub fn spawn(self: Rc<Self>, rule: &RuleEnum, severity: AllowWarnDeny) -> LintContext<'a> {
-        let rule_name = rule.name();
-        let plugin_name = rule.plugin_name();
-
         LintContext {
             parent: self,
-            current_rule_name: rule_name,
-            current_plugin_name: plugin_name,
-            current_plugin_display_name: plugin_display_name(plugin_name),
+            current_rule_name: rule.name(),
+            current_plugin_name: rule.plugin_name(),
             #[cfg(debug_assertions)]
             current_rule_fix_capabilities: rule.fix(),
             severity: severity.into(),
@@ -488,7 +479,6 @@ impl<'a> ContextHost<'a> {
             parent: Rc::clone(&self),
             current_rule_name: "",
             current_plugin_name: "eslint",
-            current_plugin_display_name: "eslint",
             #[cfg(debug_assertions)]
             current_rule_fix_capabilities: crate::rule::RuleFixMeta::None,
             severity: oxc_diagnostics::Severity::Warning,

@@ -15,7 +15,7 @@ use oxc_span::Span;
 use crate::rule::RuleFixMeta;
 use crate::{
     FrameworkFlags, ModuleRecord, OxlintEnv, OxlintGlobals, OxlintSettings, WEBSITE_BASE_RULES_URL,
-    config::GlobalValue,
+    config::{GlobalValue, plugins::plugin_display_name},
     disable_directives::DisableDirectives,
     fixer::{Fix, FixKind, Message, PossibleFixes, RuleFix, RuleFixer},
     frameworks::FrameworkOptions,
@@ -36,11 +36,6 @@ pub struct LintContext<'a> {
     parent: Rc<ContextHost<'a>>,
     /// Name of the plugin this rule belongs to. Example: `eslint`, `unicorn`, `react`
     current_plugin_name: &'static str,
-    /// Display name of the plugin shown in diagnostic output. Examples:
-    /// - `react`, for `react` plugin,
-    /// - `typescript`, for `typescript` plugin,
-    /// - `jsx-a11y`, for `jsx_a11y` plugin.
-    current_plugin_display_name: &'static str,
     /// Kebab-cased name of the current rule being linted. Example: `no-unused-vars`, `no-undef`.
     current_rule_name: &'static str,
     /// Capabilities of the current rule to fix issues. Indicates whether:
@@ -269,7 +264,7 @@ impl<'a> LintContext<'a> {
         }
         message.error = message
             .error
-            .with_error_code(self.current_plugin_display_name, self.current_rule_name)
+            .with_error_code(plugin_display_name(self.current_plugin_name), self.current_rule_name)
             .with_url(format!(
                 "{}/{}/{}.html",
                 WEBSITE_BASE_RULES_URL, self.current_plugin_name, self.current_rule_name
