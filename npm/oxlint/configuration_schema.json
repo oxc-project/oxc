@@ -2180,6 +2180,14 @@
       },
       "additionalProperties": false
     },
+    "DescriptionStyle": {
+      "type": "string",
+      "enum": [
+        "body",
+        "tag",
+        "any"
+      ]
+    },
     "Destructure": {
       "oneOf": [
         {
@@ -3797,6 +3805,26 @@
                 }
               ],
               "maxItems": 3,
+              "minItems": 2
+            }
+          ]
+        },
+        "jsdoc/require-description": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/RequireDescriptionConfig"
+                }
+              ],
+              "maxItems": 2,
               "minItems": 2
             }
           ]
@@ -12400,6 +12428,30 @@
       },
       "additionalProperties": false
     },
+    "JSDocContext": {
+      "description": "An entry of `contexts`: an AST node type such as `ClassDeclaration`, `any`,\nor an object with an optional `context` and `comment` selector.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "comment": {
+              "description": "A selector on the JSDoc comment. Not supported: entries with it never match.",
+              "type": "string",
+              "markdownDescription": "A selector on the JSDoc comment. Not supported: entries with it never match."
+            },
+            "context": {
+              "description": "The AST node type. Defaults to `any`.",
+              "type": "string",
+              "markdownDescription": "The AST node type. Defaults to `any`."
+            }
+          }
+        }
+      ],
+      "markdownDescription": "An entry of `contexts`: an AST node type such as `ClassDeclaration`, `any`,\nor an object with an optional `context` and `comment` selector."
+    },
     "JSDocPluginSettings": {
       "type": "object",
       "properties": {
@@ -12408,6 +12460,14 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
+        },
+        "contexts": {
+          "description": "Default `contexts` for rules that accept a `contexts` option and leave it unset.\nOnly for `require-description` rule",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JSDocContext"
+          },
+          "markdownDescription": "Default `contexts` for rules that accept a `contexts` option and leave it unset.\nOnly for `require-description` rule"
         },
         "exemptDestructuredRootsFromChecks": {
           "description": "Only for `require-param-type` and `require-param-description` rule",
@@ -18839,6 +18899,60 @@
       "enum": [
         "allow-with-description"
       ]
+    },
+    "RequireDescriptionConfig": {
+      "type": "object",
+      "properties": {
+        "checkConstructors": {
+          "description": "Whether to check JSDoc blocks of class constructors.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to check JSDoc blocks of class constructors."
+        },
+        "checkGetters": {
+          "description": "Whether to check JSDoc blocks of getters.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to check JSDoc blocks of getters."
+        },
+        "checkSetters": {
+          "description": "Whether to check JSDoc blocks of setters.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to check JSDoc blocks of setters."
+        },
+        "contexts": {
+          "description": "The node types whose JSDoc blocks are checked, such as `ClassDeclaration`.\nUse `any` to check every JSDoc block.\nEach entry may also be an object with a `context` property.\n\nDefaults to `settings.jsdoc.contexts`, then to `ArrowFunctionExpression`,\n`FunctionDeclaration`, `FunctionExpression` and `TSDeclareFunction`.\n\nOnly plain node type names are supported. Entries with a `comment` selector\nand compound AST selectors never match.",
+          "default": null,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JSDocContext"
+          },
+          "markdownDescription": "The node types whose JSDoc blocks are checked, such as `ClassDeclaration`.\nUse `any` to check every JSDoc block.\nEach entry may also be an object with a `context` property.\n\nDefaults to `settings.jsdoc.contexts`, then to `ArrowFunctionExpression`,\n`FunctionDeclaration`, `FunctionExpression` and `TSDeclareFunction`.\n\nOnly plain node type names are supported. Entries with a `comment` selector\nand compound AST selectors never match."
+        },
+        "descriptionStyle": {
+          "description": "Whether a block description (`body`), a `@description` tag (`tag`),\nor either of them (`any`) satisfies the rule.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/DescriptionStyle"
+            }
+          ],
+          "markdownDescription": "Whether a block description (`body`), a `@description` tag (`tag`),\nor either of them (`any`) satisfies the rule."
+        },
+        "exemptedBy": {
+          "description": "Tags whose presence exempts the JSDoc block from the rule.",
+          "default": [
+            "inheritDoc",
+            "inheritdoc"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Tags whose presence exempts the JSDoc block from the rule."
+        }
+      },
+      "additionalProperties": false
     },
     "RequireDirectExport": {
       "type": "object",
