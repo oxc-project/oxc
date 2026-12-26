@@ -144,6 +144,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.token = self.lexer.next_token();
     }
 
+    /// Consume `.` or `?.` when an identifier name usually follows.
+    #[inline]
+    pub(crate) fn advance_after_dot(&mut self) {
+        debug_assert!(matches!(self.cur_kind(), Kind::Dot | Kind::QuestionDot));
+        self.prev_token_end = self.token.end();
+        self.token = self.lexer.next_token_after_dot();
+    }
+
     /// Move to the next `JSXChild`
     /// Checks if the current token is escaped if it is a keyword
     pub(crate) fn advance_for_jsx_child(&mut self) {
