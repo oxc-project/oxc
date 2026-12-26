@@ -1,3 +1,5 @@
+use rustc_hash::FxHashMap;
+
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
@@ -13,6 +15,7 @@ use crate::{
 };
 
 mod annotations;
+mod block_functions;
 mod class;
 mod diagnostics;
 mod r#enum;
@@ -22,6 +25,7 @@ mod options;
 mod rewrite_extensions;
 
 use annotations::TypeScriptAnnotations;
+use block_functions::BlockFunctions;
 use r#enum::TypeScriptEnum;
 use module::TypeScriptModule;
 use namespace::TypeScriptNamespace;
@@ -68,6 +72,7 @@ pub struct TypeScript<'a> {
     parameter_properties_starts: Vec<(ScopeId, usize)>,
     /// See [`Self::computed_key_marker`].
     computed_key_marker: Option<BoundIdentifier<'a>>,
+    block_functions: FxHashMap<ScopeId, BlockFunctions<'a>>,
     /// Enclosing private declarations that direct eval could reference by string.
     eval_private_names: PrivateNames<'a>,
 }
@@ -92,6 +97,7 @@ impl<'a> TypeScript<'a> {
             parameter_properties: Vec::new(),
             parameter_properties_starts: Vec::new(),
             computed_key_marker: None,
+            block_functions: FxHashMap::default(),
             eval_private_names: PrivateNames::default(),
         }
     }
@@ -121,6 +127,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         self.annotations.exit_program(program, ctx);
         self.module.exit_program(program, ctx);
         ctx.scoping.delete_typescript_bindings();
+        for (scope, functions) in &self.block_functions {
+            functions.hoist(*scope, ctx);
+        }
     }
 
     fn enter_arrow_function_expression(
@@ -352,6 +361,18 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
 
     fn enter_declaration(&mut self, node: &mut Declaration<'a>, ctx: &mut TraverseCtx<'a>) {
         self.module.enter_declaration(node, ctx);
+        if let Declaration::FunctionDeclaration(func) = node
+            && !func.r#async
+            && !func.generator
+            && ctx.current_scope_id() != ctx.current_hoist_scope_id()
+            && !ctx.current_scope_flags().is_strict_mode()
+            && let Some(id) = &func.id
+        {
+            self.block_functions
+                .entry(ctx.current_hoist_scope_id())
+                .or_insert_with(|| BlockFunctions::new(ctx))
+                .record(id, ctx);
+        }
     }
 
     fn enter_import_declaration(
