@@ -408,28 +408,15 @@ fn test_rotate_associative_operators() {
         "function f(a, b, c) { return (a ?? b) ?? c }",
     );
 
-    test(
-        "function f(a, b, c) { return a | (b | c) }",
-        "function f(a, b, c) { return (a | b) | c }",
-    );
-    test(
-        "function f(a, b, c) { return a() | (b | c) }",
-        "function f(a, b, c) { return (a() | b) | c }",
-    );
-    test(
-        "function f(a, b, c) { return a | (b() | c) }",
-        "function f(a, b, c) { return (a | b()) | c }",
-    );
-    // c() will not be executed when `a | b` throws an error
+    test_same("function f(a, b, c) { return a | (b | c) }");
+    test_same("function f(a, b, c) { return a() | (b | c) }");
+    test_same("function f(a, b, c) { return a | (b() | c) }");
     test_same("function f(a, b, c) { return a | (b | c()) }");
-    test(
-        "function f(a, b, c) { return a & (b & c) }",
-        "function f(a, b, c) { return (a & b) & c }",
-    );
-    test(
-        "function f(a, b, c) { return a ^ (b ^ c) }",
-        "function f(a, b, c) { return (a ^ b) ^ c }",
-    );
+    test_same("function f(a, b, c) { return a & (b & c) }");
+    test_same("function f(a, b, c) { return a ^ (b ^ c) }");
+    test_same("function f(a, b) { return a | (b | 0) }");
+    test_same("function f(a) { return 1n | (2 | a) }");
+    test("function f(a) { return 1 | (2 | a) }", "function f(a) { return 3 | a }");
 
     // avoid rotation to prevent precision loss
     // also multiplication is not associative due to floating point precision
@@ -440,13 +427,14 @@ fn test_rotate_associative_operators() {
     test_same("function f(a, b, c) { return a % (b % c) }");
     test_same("function f(a, b, c) { return a ** (b ** c) }");
 
-    test("function f(a, b, c) { return a * (b % c) }", "function f(a, b, c) { return b % c * a }");
+    test_same("function f(a, b, c) { return a * (b % c) }");
     test_same("function f(a, b, c) { return a() * (b % c) }"); // a may update b / c
     test_same("function f(a, b, c) { return a * (b() % c) }"); // b may update b / c
     test_same("function f(a, b, c) { return a * (b % c()) }"); // c may update b / c
-    test("function f(a, b, c) { return a * (b / c) }", "function f(a, b, c) { return b / c * a }");
-    test("function f(a, b, c) { return a * (b * c) }", "function f(a, b, c) { return b * c * a }");
+    test_same("function f(a, b, c) { return a * (b / c) }");
+    test_same("function f(a, b, c) { return a * (b * c) }");
 
+    test("function f(b, c) { return 2 * (b / c) }", "function f(b, c) { return b / c * 2 }");
     test_same("function f(a, b, c, d) { return a * b * (c / d) }");
     test_same("function f(a, b, c, d) { return (a + b) * (c % d) }");
     // Don't swap if left has division (already high precedence)
