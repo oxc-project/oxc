@@ -1,11 +1,16 @@
 //! Expand a detached template. Move each argument on its final use and mint
 //! fresh semantic references for all other identifiers in the new subtree.
 
+use std::cell::Cell;
+
 use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuild};
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_span::{GetSpanMut, Span};
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::{
+    scope::{ScopeFlags, ScopeId},
+    symbol::SymbolId,
+};
 
 use super::{Access, InlineFunction, Operand, Parameters, PeepholeOptimizations, Source};
 use crate::TraverseCtx;
@@ -36,11 +41,11 @@ impl<'a> InlineFunction<'a> {
     }
 }
 
-struct Substitute<'b, 'a> {
-    args: &'b mut [Argument<'a>],
-    reads: std::slice::Iter<'a, Operand<'a>>,
-    span: Span,
-    ctx: &'b mut TraverseCtx<'a>,
+pub(super) struct Substitute<'b, 'a> {
+    pub(super) args: &'b mut [Argument<'a>],
+    pub(super) reads: std::slice::Iter<'a, Operand<'a>>,
+    pub(super) span: Span,
+    pub(super) ctx: &'b mut TraverseCtx<'a>,
 }
 
 impl<'a> Substitute<'_, 'a> {
@@ -69,11 +74,41 @@ impl<'a> Substitute<'_, 'a> {
 }
 
 impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
+    fn enter_scope(&mut self, flags: ScopeFlags, slot: &Cell<Option<ScopeId>>) {
+        let scope = self.ctx.create_child_scope_of_current(flags);
+        slot.set(Some(scope));
+        self.ctx.set_current_scope_id(scope);
+    }
+
+    fn leave_scope(&mut self) {
+        let parent = self.ctx.scoping().scope_parent_id(self.ctx.current_scope_id()).unwrap();
+        self.ctx.set_current_scope_id(parent);
+    }
+
+    fn visit_statement(&mut self, stmt: &mut Statement<'a>) {
+        stmt.set_node_id(self.ctx.ast.node_id());
+        *stmt.span_mut() = self.span;
+        walk_js_mut::walk_statement(self, stmt);
+    }
+
+    fn visit_block_statement(&mut self, block: &mut BlockStatement<'a>) {
+        block.set_node_id(self.ctx.ast.node_id());
+        block.span = self.span;
+        walk_js_mut::walk_block_statement(self, block);
+    }
+
+    fn visit_catch_clause(&mut self, clause: &mut CatchClause<'a>) {
+        clause.set_node_id(self.ctx.ast.node_id());
+        clause.span = self.span;
+        walk_js_mut::walk_catch_clause(self, clause);
+    }
+
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         if let Expression::Identifier(id) = expr {
             let read = self.reads.next().unwrap();
             let index = match read.source {
                 Source::Argument(index) => index,
+                Source::ArgumentTarget(..) => unreachable!(),
                 Source::Global(name) => {
                     *expr = self.ctx.new_read_identifier(self.span, name, None);
                     return;
@@ -115,8 +150,19 @@ impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
     fn visit_simple_assignment_target(&mut self, target: &mut SimpleAssignmentTarget<'a>) {
         match target {
             SimpleAssignmentTarget::AssignmentTargetIdentifier(id) => {
-                let Source::Capture(symbol, access) = self.reads.next().unwrap().source else {
-                    unreachable!()
+                let (symbol, access) = match self.reads.next().unwrap().source {
+                    Source::Capture(symbol, access) => (symbol, access),
+                    Source::ArgumentTarget(index, access) => {
+                        let Argument::Identifier(arg) = &self.args[index] else { unreachable!() };
+                        let symbol = self
+                            .ctx
+                            .scoping()
+                            .get_reference(arg.reference_id())
+                            .symbol_id()
+                            .unwrap();
+                        (symbol, access)
+                    }
+                    _ => unreachable!(),
                 };
                 self.restore_capture(id, symbol, access);
             }

@@ -657,6 +657,100 @@ fn statement_cost() {
 }
 
 #[test]
+fn control_flow() {
+    test_smallest(
+        "export function run(a,b,c){attempt(a);attempt(b);function attempt(x){try{c(x)}catch{}}}",
+        "export function run(a,b,c){try{c(a)}catch{}try{c(b)}catch{}}",
+    );
+    test_smallest(
+        "export function run(a,b){function check(x){if(!x)throw x}check(a);check(b)}",
+        "export function run(a,b){if(!a)throw a;if(!b)throw b}",
+    );
+    test_smallest(
+        "export function run(a,b,c,d){function h(x){while(c(x))d(x)}h(a);h(b)}",
+        "export function run(a,b,c,d){for(;c(a);)d(a);for(;c(b);)d(b)}",
+    );
+    test_smallest(
+        "export function run(a,b,c){function attempt(x){try{c(x)}catch{}}attempt(a);attempt(b)}",
+        "export function run(a,b,c){try{c(a)}catch{}try{c(b)}catch{}}",
+    );
+    test_smallest(
+        "export function run(a,b){function fail(x){throw x}fail(a);fail(b)}",
+        "export function run(a,b){throw a}",
+    );
+    test_smallest(
+        "export function run(a,b){function check(x){if(!x)throw x}check(a());check(b())}",
+        "export function run(a,b){function check(x){if(!x)throw x}check(a()),check(b())}",
+    );
+    test_smallest(
+        "export function run(a,b){function check(x){if(!x)throw x}check(a);check(b);return check}",
+        "export function run(a,b){function check(x){if(!x)throw x}return check(a),check(b),check}",
+    );
+}
+
+#[test]
+fn parameter_writes() {
+    test_smallest(
+        "export function run(a,b,c){function h(x){while(x--)c(x)}h(a);h(b)}",
+        "export function run(a,b,c){for(;a--;)c(a);for(;b--;)c(b)}",
+    );
+    test_smallest(
+        "export function run(a,b,c){function h(x){c(x++)}h(a);h(b)}",
+        "export function run(a,b,c){c(a++),c(b++)}",
+    );
+    test_smallest(
+        "export function run(a,b,c){function h(x){while(x--)c(x)}h(a);h(b);return a}",
+        "export function run(a,b,c){function h(x){for(;x--;)c(x)}return h(a),h(b),a}",
+    );
+    test_smallest(
+        "export function run(a,c){function h(x){while(x--)c(x)}h(a);h(a)}",
+        "export function run(a,c){function h(x){for(;x--;)c(x)}h(a),h(a)}",
+    );
+}
+
+#[test]
+fn local() {
+    test_smallest(
+        "export function run(a,b,c,d){function h(x){let t=c(x);d(t,t)}h(a);h(b)}",
+        "export function run(a,b,c,d){a=c(a),d(a,a),b=c(b),d(b,b)}",
+    );
+    test_smallest(
+        "export function run(a,b,c,d){function h(x){x=c(x);d(x,x)}h(a);h(b)}",
+        "export function run(a,b,c,d){a=c(a),d(a,a),b=c(b),d(b,b)}",
+    );
+    test_smallest(
+        "export function run(a,b,c,d){function h(x){let t=c(x);d(t,t,x)}h(a);h(b)}",
+        "export function run(a,b,c,d){function h(x){let t=c(x);d(t,t,x)}h(a),h(b)}",
+    );
+    test_smallest(
+        "export function run(a,b,c,d){function h(x){let t=c(x);d(t,t)}h(a);h(b);return a}",
+        "export function run(a,b,c,d){function h(x){let t=c(x);d(t,t)}return h(a),h(b),a}",
+    );
+}
+
+#[test]
+fn statement_prefix() {
+    test_smallest(
+        "export function run(a,b){function fail(x){throw x}return [fail(a),fail(b)]}",
+        "export function run(a,b){throw a}",
+    );
+    test_smallest(
+        "export function run(a,b,c){function h(x){c(x++)}return [h(a),h(b)]}",
+        "export function run(a,b,c){return [void c(a++),void c(b++)]}",
+    );
+    test_smallest(
+        "export function run(a,b){function check(x){if(!x)throw x}return check(a),check(b),1}",
+        "export function run(a,b){if(!a)throw a;if(!b)throw b;return 1}",
+    );
+    test_same_smallest(
+        "export function run(a,b,c){function fail(x){throw x}return [c(),fail(a),fail(b)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b,c){function fail(x){throw x}return [fail(a),c(),fail(b)]}",
+    );
+}
+
+#[test]
 fn nested_costs() {
     test_smallest(
         "export function run(a,b){function h(x){return x*x}for(let id of a)use(h(b),id);return h(b)}",
@@ -670,6 +764,23 @@ fn nested_costs() {
         "export function run(table){const get=t=>t?table[t]:undefined;return [t=>{const v=get(t);return v?v.label:t},t=>{const v=get(t);return v?.gender}]}",
         "export function run(table){let get=t=>t?table[t]:void 0;return [t=>{let v=get(t);return v?v.label:t},t=>get(t)?.gender]}",
     );
+}
+
+#[test]
+fn return_after_write() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x++}return [h(a),h(b)]}",
+        "export function run(a,b){return [a++,b++]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return ++x}return [h(a),h(b)]}",
+        "export function run(a,b){return [++a,++b]}",
+    );
+    test_smallest(
+        "export function run(a,b,c){function h(x){let t=c(x);return t+t}return [h(a),h(b)]}",
+        "export function run(a,b,c){return [(a=c(a))+a,(b=c(b))+b]}",
+    );
+    test_same_smallest("export function run(a,b){function h(x){return x++}return [h(a),h(b),a]}");
 }
 
 #[test]
