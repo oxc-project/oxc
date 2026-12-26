@@ -635,6 +635,7 @@ fn arrow() {
 #[test]
 fn conditional() {
     test_minify("a ? b : c", "a?b:c;");
+    test_minify("a ? (b ? async(x) : y => z) : w;", "a?b?async(x):y=>z:w;");
     test_minify("a ? (b, c) : (d, e)", "a?(b,c):(d,e);");
     test_minify("a ? b : c ? b : c", "a?b:c?b:c;");
     test_minify("(a ? b : c) ? b : c", "(a?b:c)?b:c;");
