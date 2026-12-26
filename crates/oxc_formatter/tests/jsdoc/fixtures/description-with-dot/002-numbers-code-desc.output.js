@@ -2,12 +2,12 @@
  * The script uses two heuristics to determine whether the keyboard is being
  * used:
  *
- * 1. A keydown event occurred lorem ipsum dolor sit amet, consectetur adipiscing
- *    elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
- *    Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut
- *    aliqimmediately before a focus event;
- * 2. A focus evenlorem ipsum dolor sit amet, consectetur adipiscing elit, sed do
- *    eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
+ * 1. A keydown event occurred lorem ipsum dolor sit amet, consectetur
+ *    adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore
+ *    magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
+ *    laboris nisi ut aliqimmediately before a focus event;
+ * 2. A focus evenlorem ipsum dolor sit amet, consectetur adipiscing elit, sed
+ *    do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad
  *    minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliqt
  *    happened on an element which requires keyboard interaction (e.g., a text
  *    field);

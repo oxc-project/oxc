@@ -64,9 +64,9 @@ const a = 1;
  * - Static methods
  * - A method with 10 overload signatures. Wow!
  *
- *   - Only the implementation signature has a doc comment. TypeDoc automatically
- *     copies the comment from the implementation signature to each of the visible
- *     signatures if they don't have one.
+ *   - Only the implementation signature has a doc comment. TypeDoc
+ *     automatically copies the comment from the implementation signature to
+ *     each of the visible signatures if they don't have one.
  *
  * A promise with a `cancel` method.
  */

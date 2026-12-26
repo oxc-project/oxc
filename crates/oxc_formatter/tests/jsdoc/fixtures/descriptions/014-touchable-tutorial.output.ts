@@ -12,9 +12,9 @@
  *
  * - When a touch was activated (typically you highlight)
  * - When a touch was deactivated (typically you unhighlight)
- * - When a touch was "pressed" - a touch ended while still within the geometry of
- *   the element, and no other element (like scroller) has "stolen" touch lock
- *   ("responder") (Typically you bounce the element).
+ * - When a touch was "pressed" - a touch ended while still within the geometry
+ *   of the element, and no other element (like scroller) has "stolen" touch
+ *   lock ("responder") (Typically you bounce the element).
  *
  * A good tap interaction isn't as simple as you might think. There should be a
  * slight delay before showing a highlight when starting a touch. If a
@@ -83,7 +83,8 @@
  *   },
  * ```
  *
- * - There are more advanced methods you can implement (see documentation below):
+ * - There are more advanced methods you can implement (see documentation
+ *   below):
  *
  * ```js
  *   touchableGetHighlightDelayMS: function() {

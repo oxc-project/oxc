@@ -430,3 +430,19 @@ so `[list=[` is `spec:name:unpaired-brackets` and the tag keeps no name and no d
 
 **oxfmt behavior**: the `*` prefixes are stripped and the lines are kept as written.
 Pinned by `main/031-multiline-default-value`.
+
+## 16. A list item wraps past the configured width
+
+**Severity**: Low, the marker pushes the first line past `printWidth`.
+
+**Example**: At `printWidth: 120`, the first bullet in
+[oxc-project/oxc#27366](https://github.com/oxc-project/oxc/issues/27366#issuecomment-7929968096)
+takes 121 columns with its ` * - ` prefix. The last word, `the`, fits on the next line.
+
+**Root cause**: The paragraph uses the whole line width before the list marker is added.
+
+**oxfmt behavior**: Reserve the outer indent and marker width when wrapping the first
+paragraph and the equivalent padding on subsequent paragraphs.
+Pinned by `descriptions/048-list-marker-width`, `descriptions/006-hit-rect`,
+`descriptions/010-numbered-list-long`, `descriptions/014-touchable-tutorial` and
+`description-with-dot/002-numbers-code-desc`.
