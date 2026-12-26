@@ -7,12 +7,19 @@ import {
   NODE_TYPE_IDS_MAP,
 } from "../src-js/generated/type_ids.ts";
 import {
+  activeVisitorMask0,
+  activeVisitorMask1,
+  activeVisitorMask2,
+  activeVisitorMask3,
+  activeVisitorMask4,
+  activeVisitorMask5,
   addVisitorToCompiled,
   compiledVisitor,
   finalizeCompiledVisitor,
   recordRuleVisitor,
   recordSkippedRuleVisitor,
   resetCompiledVisitor,
+  tryComputeStaticNodeTypeMask,
   VISITOR_CFG,
   VISITOR_EMPTY,
   VISITOR_NOT_EMPTY,
@@ -1062,6 +1069,78 @@ describe("compile visitor", () => {
       expect(() => recordSkippedRuleVisitor(malformedOnce)).not.toThrow();
       expect(finalizeCompiledVisitor()).toBe(VISITOR_EMPTY);
       resetCompiledVisitor();
+    });
+
+    it("computes per-file active ESTree node type masks and excludes skipped rules", () => {
+      const getActiveMasks = () => [
+        activeVisitorMask0,
+        activeVisitorMask1,
+        activeVisitorMask2,
+        activeVisitorMask3,
+        activeVisitorMask4,
+        activeVisitorMask5,
+      ];
+      const hasTypeBit = (masks: number[], typeId: number) =>
+        (masks[typeId >> 5] & (1 << (typeId & 31))) !== 0;
+
+      const ruleA = makeCreateRuleDetails();
+      const ruleB = makeCreateRuleDetails();
+
+      // File 1: both `EmptyStatement` and `Program` active
+      recordRuleVisitor({ EmptyStatement: vi.fn() }, ruleA);
+      recordRuleVisitor({ Program: vi.fn() }, ruleB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      const sharedArray = compiledVisitor;
+      let masks = getActiveMasks();
+      expect(hasTypeBit(masks, EMPTY_STMT_TYPE_ID)).toBe(true);
+      expect(hasTypeBit(masks, PROGRAM_TYPE_ID)).toBe(true);
+      expect(hasTypeBit(masks, IDENTIFIER_TYPE_ID)).toBe(false);
+      resetCompiledVisitor();
+      expect(getActiveMasks()).toEqual([0, 0, 0, 0, 0, 0]);
+
+      // File 2: `ruleB` returns `{}` — plan stays shared, but `PROGRAM_TYPE_ID` bit is NOT set in active mask
+      recordRuleVisitor({ EmptyStatement: vi.fn() }, ruleA);
+      recordRuleVisitor({}, ruleB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      expect(compiledVisitor).toBe(sharedArray);
+      masks = getActiveMasks();
+      expect(hasTypeBit(masks, EMPTY_STMT_TYPE_ID)).toBe(true);
+      expect(hasTypeBit(masks, PROGRAM_TYPE_ID)).toBe(false);
+      resetCompiledVisitor();
+
+      // Wildcard `*` and attribute-only selectors set all 192 bits (`0xffffffff`)
+      addVisitorToCompiled({ "*": vi.fn() });
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      expect(getActiveMasks()).toEqual([
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+      ]);
+      resetCompiledVisitor();
+    });
+
+    it("precomputes static `createOnce` node masks and returns `null` for malformed visitors", () => {
+      const validRule = makeCreateOnceRuleDetails({
+        EmptyStatement: vi.fn(),
+        ":matches(Identifier, JSXIdentifier)": vi.fn(),
+      });
+      const masks = tryComputeStaticNodeTypeMask(validRule)!;
+      expect(masks).not.toBeNull();
+      expect((masks[EMPTY_STMT_TYPE_ID >> 5] & (1 << (EMPTY_STMT_TYPE_ID & 31))) !== 0).toBe(true);
+      expect((masks[IDENTIFIER_TYPE_ID >> 5] & (1 << (IDENTIFIER_TYPE_ID & 31))) !== 0).toBe(true);
+      expect(
+        (masks[JSX_IDENTIFIER_TYPE_ID >> 5] & (1 << (JSX_IDENTIFIER_TYPE_ID & 31))) !== 0,
+      ).toBe(true);
+      expect((masks[PROGRAM_TYPE_ID >> 5] & (1 << (PROGRAM_TYPE_ID & 31))) !== 0).toBe(false);
+      // Reuses cached `staticShape`
+      expect(validRule.staticShape).toBeDefined();
+
+      const cfgRule = makeCreateOnceRuleDetails({ onCodePathStart: vi.fn() });
+      expect(tryComputeStaticNodeTypeMask(cfgRule)).toEqual([
+        0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+      ]);
+
+      const malformedRule = makeCreateOnceRuleDetails({ Program: 123 as any });
+      expect(tryComputeStaticNodeTypeMask(malformedRule)).toBeNull();
+      expect(malformedRule.staticShape).toBeUndefined();
     });
   });
 });

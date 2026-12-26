@@ -12,20 +12,21 @@ use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::{
     ast::{
         Argument, ArrowFunctionBody, ArrowFunctionExpression, AssignmentOperator, AssignmentTarget,
-        BindingIdentifier, BindingPattern, Expression, Function, IdentifierName, LogicalExpression,
-        LogicalOperator, ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
-        ObjectPropertyKind, Program, PropertyKey, Statement, VariableDeclarationKind,
-        VariableDeclarator,
+        BindingIdentifier, BindingPattern, CallExpression, Expression, Function, IdentifierName,
+        LogicalExpression, LogicalOperator, NewExpression, ObjectExpression, ObjectMethodKind,
+        ObjectMethodProperty, ObjectProperty, ObjectPropertyKind, Program, PropertyKey, Statement,
+        StringLiteral, VariableDeclarationKind, VariableDeclarator,
     },
     builder::DummyAstBuilder,
 };
-use oxc_ast_visit::{VisitMut, walk_mut};
-use oxc_span::SPAN;
+use oxc_ast_visit::{Visit, VisitMut, walk, walk_mut};
+use oxc_parser::Source;
+use oxc_span::{SPAN, SourceType as OxcSourceType};
 use oxc_str::{Ident, format_ident, static_ident};
 use oxc_syntax::scope::ScopeFlags;
 
 use crate::{
-    ALLOCATOR_CRATE_PATH, Generator, NAPI_PARSER_PACKAGE_PATH, OXLINT_APP_PATH,
+    ALLOCATOR_CRATE_PATH, Generator, LINTER_CRATE_PATH, NAPI_PARSER_PACKAGE_PATH, OXLINT_APP_PATH,
     codegen::{Codegen, DeriveId},
     derives::estree::{
         get_fieldless_variant_value, get_struct_field_name, is_ts_field, should_flatten_field,
@@ -100,6 +101,14 @@ impl Generator for RawTransferGenerator {
         let consts = get_constants(schema);
 
         let deserializers = generate_deserializers(consts, schema, codegen);
+        let oxlint_deser_path = format!("{OXLINT_APP_PATH}/src-js/generated/deserialize.js");
+        let oxlint_deser_code = &deserializers
+            .iter()
+            .find(|(path, _)| path == &oxlint_deser_path)
+            .expect("missing oxlint deserialize.js output")
+            .1;
+        let estree_mask_rust =
+            generate_estree_node_type_mask_rust(oxlint_deser_code, schema, codegen);
 
         let (constants_js, constants_rust) = generate_constants(consts);
 
@@ -121,6 +130,10 @@ impl Generator for RawTransferGenerator {
             Output::Rust {
                 path: format!("{ALLOCATOR_CRATE_PATH}/src/generated/fixed_size_constants.rs"),
                 tokens: constants_rust,
+            },
+            Output::Rust {
+                path: format!("{LINTER_CRATE_PATH}/src/generated/estree_node_type_mask.rs"),
+                tokens: estree_mask_rust,
             },
         ]);
 
@@ -1865,6 +1878,15 @@ struct Constants {
     is_jsx_pos: u32,
     /// Offset within buffer of `bool` indicating if source text has BOM
     has_bom_pos: u32,
+    /// Offset within buffer of `bool` indicating if exact per-file ESTree node mask is populated
+    has_node_mask_pos: u32,
+    /// Offsets within buffer of the 6 `u32` words of the 192-bit ESTree node mask
+    node_mask_0_pos: u32,
+    node_mask_1_pos: u32,
+    node_mask_2_pos: u32,
+    node_mask_3_pos: u32,
+    node_mask_4_pos: u32,
+    node_mask_5_pos: u32,
     /// Offset within buffer of `u32` containing position of lexer `Token`s
     tokens_offset_pos: u32,
     /// Offset within buffer of `u32` containing number of lexer `Token`s
@@ -1915,6 +1937,13 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         is_ts_pos,
         is_jsx_pos,
         has_bom_pos,
+        has_node_mask_pos,
+        node_mask_0_pos,
+        node_mask_1_pos,
+        node_mask_2_pos,
+        node_mask_3_pos,
+        node_mask_4_pos,
+        node_mask_5_pos,
         tokens_offset_pos,
         tokens_len_pos,
         program_offset,
@@ -1938,6 +1967,12 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
     let data_pointer_pos_32 = data_pointer_pos / 4;
     let tokens_offset_pos_32 = tokens_offset_pos / 4;
     let tokens_len_pos_32 = tokens_len_pos / 4;
+    let node_mask_0_pos_32 = node_mask_0_pos / 4;
+    let node_mask_1_pos_32 = node_mask_1_pos / 4;
+    let node_mask_2_pos_32 = node_mask_2_pos / 4;
+    let node_mask_3_pos_32 = node_mask_3_pos / 4;
+    let node_mask_4_pos_32 = node_mask_4_pos / 4;
+    let node_mask_5_pos_32 = node_mask_5_pos / 4;
 
     // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block
     let committed_start_pointer_pos =
@@ -2005,6 +2040,21 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
          * Byte offset of the `has_bom` flag within the buffer.
          */
         export const HAS_BOM_FLAG_POS = {has_bom_pos};
+
+        /**
+         * Byte offset of the `has_node_mask` flag within the buffer.
+         */
+        export const HAS_NODE_MASK_FLAG_POS = {has_node_mask_pos};
+
+        /**
+         * `Int32Array` indices of the 6 x `u32` words of the 192-bit ESTree node type mask.
+         */
+        export const NODE_MASK_0_POS_32 = {node_mask_0_pos_32};
+        export const NODE_MASK_1_POS_32 = {node_mask_1_pos_32};
+        export const NODE_MASK_2_POS_32 = {node_mask_2_pos_32};
+        export const NODE_MASK_3_POS_32 = {node_mask_3_pos_32};
+        export const NODE_MASK_4_POS_32 = {node_mask_4_pos_32};
+        export const NODE_MASK_5_POS_32 = {node_mask_5_pos_32};
 
         /**
          * Byte offset of the tokens offset within the buffer, divided by 4 (for `Int32Array` indexing).
@@ -2181,6 +2231,20 @@ fn get_constants(schema: &Schema) -> Constants {
     let is_ts_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_ts").offset_64();
     let is_jsx_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_jsx").offset_64();
     let has_bom_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("has_bom").offset_64();
+    let has_node_mask_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("has_node_mask").offset_64();
+    let node_mask_0_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("node_mask_0").offset_64();
+    let node_mask_1_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("node_mask_1").offset_64();
+    let node_mask_2_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("node_mask_2").offset_64();
+    let node_mask_3_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("node_mask_3").offset_64();
+    let node_mask_4_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("node_mask_4").offset_64();
+    let node_mask_5_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("node_mask_5").offset_64();
     let tokens_offset_pos =
         raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_offset").offset_64();
     let tokens_len_pos =
@@ -2235,6 +2299,13 @@ fn get_constants(schema: &Schema) -> Constants {
         is_ts_pos,
         is_jsx_pos,
         has_bom_pos,
+        has_node_mask_pos,
+        node_mask_0_pos,
+        node_mask_1_pos,
+        node_mask_2_pos,
+        node_mask_3_pos,
+        node_mask_4_pos,
+        node_mask_5_pos,
         tokens_offset_pos,
         tokens_len_pos,
         first_non_ascii_offset_pos,
@@ -2627,5 +2698,250 @@ impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
 
     fn visit_binding_identifier(&mut self, ident: &mut BindingIdentifier<'a>) {
         assert!(!ident.name.starts_with("node$"), "`{}` clashes with temp vars", ident.name);
+    }
+}
+
+/// Generate `crates/oxc_linter/src/generated/estree_node_type_mask.rs` mapping each `oxc_ast::AstType`
+/// (`0..=AST_TYPE_MAX`) to its 192-bit ESTree node type mask (`[u32; 6]`).
+fn generate_estree_node_type_mask_rust(
+    oxlint_deser_js: &str,
+    schema: &Schema,
+    codegen: &Codegen,
+) -> TokenStream {
+    use rustc_hash::FxHashMap;
+
+    #[derive(Default)]
+    struct DeserFnInfo {
+        direct_types: Vec<String>,
+        dynamic_type_helpers: Vec<String>,
+        callees: Vec<String>,
+        all_strings: Vec<String>,
+    }
+
+    struct DeserFnCollector {
+        info: DeserFnInfo,
+    }
+
+    impl<'a> Visit<'a> for DeserFnCollector {
+        fn visit_new_expression(&mut self, expr: &NewExpression<'a>) {
+            if let Expression::Identifier(ident) = &expr.callee
+                && ident.name == "AstNode"
+                && let Some(first_arg) = expr.arguments.first()
+            {
+                match first_arg {
+                    Argument::StringLiteral(lit) => {
+                        if let Some(s) = lit.value.as_str() {
+                            self.info.direct_types.push(s.to_owned());
+                        }
+                    }
+                    Argument::CallExpression(call) => {
+                        if let Expression::Identifier(helper_ident) = &call.callee {
+                            self.info.dynamic_type_helpers.push(helper_ident.name.to_string());
+                        }
+                    }
+                    _ => panic!("Unexpected `new AstNode(...)` argument in generated deserializer"),
+                }
+            }
+            walk::walk_new_expression(self, expr);
+        }
+
+        fn visit_call_expression(&mut self, expr: &CallExpression<'a>) {
+            if let Expression::Identifier(ident) = &expr.callee
+                && ident.name.starts_with("deserialize")
+            {
+                self.info.callees.push(ident.name.to_string());
+            }
+            walk::walk_call_expression(self, expr);
+        }
+
+        fn visit_string_literal(&mut self, lit: &StringLiteral<'a>) {
+            if let Some(s) = lit.value.as_str() {
+                self.info.all_strings.push(s.to_owned());
+            }
+        }
+    }
+
+    fn collect_reachable_estree_types(
+        fn_name: &str,
+        root_struct_name: &str,
+        fn_infos: &FxHashMap<String, DeserFnInfo>,
+        ast_type_names: &FxHashSet<&str>,
+        estree_name_to_id: &FxHashMap<&str, u32>,
+        visited: &mut FxHashSet<String>,
+        out_ids: &mut Vec<u32>,
+    ) {
+        if !visited.insert(fn_name.to_string()) {
+            return;
+        }
+        let Some(info) = fn_infos.get(fn_name) else {
+            return;
+        };
+        for name in &info.direct_types {
+            let id = *estree_name_to_id
+                .get(name.as_str())
+                .unwrap_or_else(|| panic!("Unknown ESTree node type `{name}` in `{fn_name}`"));
+            out_ids.push(id);
+        }
+        for helper in &info.dynamic_type_helpers {
+            let helper_info = fn_infos
+                .get(helper)
+                .unwrap_or_else(|| panic!("Missing dynamic type helper `{helper}`"));
+            for s in &helper_info.all_strings {
+                if let Some(&id) = estree_name_to_id.get(s.as_str()) {
+                    out_ids.push(id);
+                }
+            }
+        }
+        for callee in &info.callees {
+            let callee_plain = callee.strip_prefix("deserialize").unwrap_or("");
+            if callee_plain != root_struct_name && !ast_type_names.contains(callee_plain) {
+                collect_reachable_estree_types(
+                    callee,
+                    root_struct_name,
+                    fn_infos,
+                    ast_type_names,
+                    estree_name_to_id,
+                    visited,
+                    out_ids,
+                );
+            }
+        }
+    }
+
+    let sorted_estree_nodes = super::estree_visit::get_sorted_estree_nodes(codegen);
+    assert!(
+        sorted_estree_nodes.len() <= 192,
+        "ESTree node count ({}) exceeds 192-bit mask capacity",
+        sorted_estree_nodes.len()
+    );
+    let estree_name_to_id: FxHashMap<&str, u32> = sorted_estree_nodes
+        .iter_enumerated()
+        .map(|(id, node)| (node.name.as_str(), id.raw()))
+        .collect();
+
+    let ast_type_structs: Vec<&str> =
+        schema.structs().filter(|s| s.kind.has_kind).map(Def::name).collect();
+    assert!(ast_type_structs.len() <= 256, "AstType count exceeds 256");
+    let ast_type_names: FxHashSet<&str> = ast_type_structs.iter().copied().collect();
+
+    let allocator = Allocator::default();
+    let parsed = Source::from_str(oxlint_deser_js, OxcSourceType::mjs(), &allocator).parse();
+    assert!(parsed.diagnostics.is_empty(), "Failed to parse generated oxlint deserialize.js");
+
+    let mut fn_infos: FxHashMap<String, DeserFnInfo> = FxHashMap::default();
+    for stmt in &parsed.program.body {
+        if let Statement::VariableDeclaration(var_decl) = stmt {
+            for declarator in &var_decl.declarations {
+                if let BindingPattern::BindingIdentifier(ident) = &declarator.id
+                    && ident.name.starts_with("deserialize")
+                    && let Some(init) = &declarator.init
+                {
+                    let mut collector = DeserFnCollector { info: DeserFnInfo::default() };
+                    collector.visit_expression(init);
+                    fn_infos.insert(ident.name.to_string(), collector.info);
+                }
+            }
+        }
+    }
+
+    let mut covered_estree_mask = [0u32; 6];
+    let mut table_entries = TokenStream::new();
+    for idx in 0..256usize {
+        let mut mask = [0u32; 6];
+        if let Some(&struct_name) = ast_type_structs.get(idx) {
+            let fn_name = format!("deserialize{struct_name}");
+            if !fn_infos.contains_key(&fn_name) {
+                assert!(
+                    matches!(struct_name, "Hashbang" | "FormalParameterRest"),
+                    "Missing `{fn_name}` in generated oxlint deserializer for `AstType::{struct_name}`",
+                );
+            }
+            let mut visited = FxHashSet::default();
+            let mut ids = Vec::new();
+            collect_reachable_estree_types(
+                &fn_name,
+                struct_name,
+                &fn_infos,
+                &ast_type_names,
+                &estree_name_to_id,
+                &mut visited,
+                &mut ids,
+            );
+            for id in ids {
+                mask[(id >> 5) as usize] |= 1u32 << (id & 31);
+                covered_estree_mask[(id >> 5) as usize] |= 1u32 << (id & 31);
+            }
+        }
+        let [m0, m1, m2, m3, m4, m5] = mask;
+        table_entries.extend(quote! {
+            [#m0, #m1, #m2, #m3, #m4, #m5],
+        });
+    }
+
+    // Verify that every ESTree node type (except parenthesized nodes stripped by Oxlint's deserializer)
+    // is produced by at least one `AstType`.
+    for (id, node) in sorted_estree_nodes.iter_enumerated() {
+        let raw_id = id.raw();
+        let is_covered =
+            (covered_estree_mask[(raw_id >> 5) as usize] & (1u32 << (raw_id & 31))) != 0;
+        if !is_covered {
+            assert!(
+                matches!(node.name.as_str(), "ParenthesizedExpression" | "TSParenthesizedType"),
+                "ESTree node type `{}` (id={raw_id}) is not produced by any `AstType` in `AST_TYPE_TO_ESTREE_MASK`",
+                node.name,
+            );
+        }
+    }
+
+    quote! {
+        //! Lookup table mapping `oxc_ast::AstType` to a 192-bit ESTree node type mask.
+        //!
+        //! Auto-generated from the raw transfer deserializer and ESTree visitor node IDs.
+
+        //!@@line_break
+        #![expect(clippy::unreadable_literal)]
+
+        ///@@line_break
+        use oxc_semantic::AstTypesBitset;
+
+        ///@@line_break
+        /// 192-bit mask representing presence of ESTree node types (`0..NODE_TYPES_COUNT`).
+        pub type EstreeNodeTypeMask = [u32; 6];
+
+        ///@@line_break
+        /// Lookup table mapping `oxc_ast::AstType as u8` to its corresponding ESTree node type bit(s).
+        pub static AST_TYPE_TO_ESTREE_MASK: [EstreeNodeTypeMask; 256] = [
+            #table_entries
+        ];
+
+        ///@@line_break
+        /// Convert `Semantic`'s precomputed [`AstTypesBitset`] into an [`EstreeNodeTypeMask`] in `O(popcount)`.
+        #[inline]
+        pub fn compute_estree_node_type_mask(bitset: &AstTypesBitset) -> EstreeNodeTypeMask {
+            let mut mask = [0u32; 6];
+            for ast_type in bitset {
+                let entry = &AST_TYPE_TO_ESTREE_MASK[ast_type as usize];
+                mask[0] |= entry[0];
+                mask[1] |= entry[1];
+                mask[2] |= entry[2];
+                mask[3] |= entry[3];
+                mask[4] |= entry[4];
+                mask[5] |= entry[5];
+            }
+            mask
+        }
+
+        ///@@line_break
+        /// Return `true` if two 192-bit ESTree node type masks share any bit.
+        #[inline]
+        pub const fn masks_intersect(a: &EstreeNodeTypeMask, b: &EstreeNodeTypeMask) -> bool {
+            ((a[0] & b[0])
+                | (a[1] & b[1])
+                | (a[2] & b[2])
+                | (a[3] & b[3])
+                | (a[4] & b[4])
+                | (a[5] & b[5]))
+                != 0
+        }
     }
 }

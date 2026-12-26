@@ -299,8 +299,15 @@ fn parse_source(source: Source<'_>, options: &ParserOptions) -> RawTransferMetad
         tokens_len,
         first_non_ascii_offset,
         last_non_ascii_char_end_offset,
+        node_mask_0: u32::MAX,
+        node_mask_1: u32::MAX,
+        node_mask_2: u32::MAX,
+        node_mask_3: u32::MAX,
+        node_mask_4: u32::MAX,
+        node_mask_5: u32::MAX,
         is_ts: source_type.is_typescript(),
         is_jsx: source_type.is_jsx(),
         has_bom,
+        has_node_mask: false,
     }
 }

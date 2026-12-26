@@ -72,6 +72,8 @@ pub mod rules;
 pub mod table;
 
 mod generated {
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    pub mod estree_node_type_mask;
     mod rule_runner_impls;
     pub mod rules_enum;
 }
@@ -547,6 +549,19 @@ impl Linter {
             return;
         }
 
+        let file_node_mask = generated::estree_node_type_mask::compute_estree_node_type_mask(
+            ctx_host.semantic().nodes().node_kinds_set(),
+        );
+        if rule_timing_store.is_none()
+            && external_rules.iter().all(|&(rule_id, _, _)| {
+                self.config.rule_static_node_mask(rule_id).is_some_and(|rule_mask| {
+                    !generated::estree_node_type_mask::masks_intersect(&rule_mask, &file_node_mask)
+                })
+            })
+        {
+            return;
+        }
+
         let ctx_host = Rc::get_mut(ctx_host).unwrap();
 
         // We need a `&mut Program` here, but `Semantic` only contains a `&Program`, along with `&` references
@@ -592,6 +607,7 @@ impl Linter {
                 path,
                 ctx_host,
                 program,
+                file_node_mask,
                 js_allocator_pool,
                 rule_timing_store,
             );
@@ -615,6 +631,7 @@ impl Linter {
             ctx_host,
             program,
             tokens,
+            file_node_mask,
             allocator,
             rule_timing_store,
         );
@@ -639,12 +656,14 @@ impl Linter {
     /// allocator before passing to JS plugins. This allows using standard allocators for
     /// parsing/linting while still supporting JS plugin raw transfer.
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    #[expect(clippy::too_many_arguments)]
     fn clone_into_fixed_size_allocator_and_run_external_rules(
         &self,
         external_rules: &[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)],
         path: &Path,
         ctx_host: &ContextHost<'_>,
         original_program: &mut Program<'_>,
+        file_node_mask: [u32; 6],
         js_allocator_pool: &AllocatorPool,
         rule_timing_store: Option<&RuleTimingStore>,
     ) {
@@ -709,6 +728,7 @@ impl Linter {
             ctx_host,
             program,
             tokens,
+            file_node_mask,
             js_allocator,
             rule_timing_store,
         );
@@ -722,6 +742,7 @@ impl Linter {
     /// This is the common code path shared by both `run_external_rules` and
     /// `clone_into_fixed_size_allocator_and_run_external_rules`.
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    #[expect(clippy::too_many_arguments)]
     fn convert_and_call_external_linter(
         &self,
         external_rules: &[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)],
@@ -729,6 +750,7 @@ impl Linter {
         ctx_host: &ContextHost<'_>,
         program: &mut Program<'_>,
         tokens: &mut [Token],
+        file_node_mask: [u32; 6],
         allocator: &Allocator,
         rule_timing_store: Option<&RuleTimingStore>,
     ) {
@@ -818,9 +840,16 @@ impl Linter {
             tokens_len,
             first_non_ascii_offset,
             last_non_ascii_char_end_offset,
+            node_mask_0: file_node_mask[0],
+            node_mask_1: file_node_mask[1],
+            node_mask_2: file_node_mask[2],
+            node_mask_3: file_node_mask[3],
+            node_mask_4: file_node_mask[4],
+            node_mask_5: file_node_mask[5],
             is_ts,
             is_jsx,
             has_bom,
+            has_node_mask: true,
         };
         // `RawTransferMetadata` is at offset `ACTIVE_SIZE` in the block, immediately before the `ChunkFooter`.
         // SAFETY: `Allocator` was created by `FixedSizeAllocator`, so it's a fixed-size allocator,
@@ -1019,5 +1048,127 @@ impl Linter {
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
     fn duration_from_millis(duration_ms: f64) -> Option<Duration> {
         Duration::try_from_secs_f64(duration_ms / 1000.0).ok()
+    }
+}
+
+#[cfg(all(test, target_pointer_width = "64", target_endian = "little"))]
+mod tests {
+    use std::{
+        path::{Path, PathBuf},
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+    };
+
+    use oxc_allocator::{Allocator, AllocatorPool};
+    use oxc_ast::AstType;
+    use oxc_parser::{ParseOptions, Source};
+    use oxc_semantic::SemanticBuilder;
+    use oxc_span::SourceType;
+    use rustc_hash::FxHashMap;
+
+    use crate::{
+        ConfigStore, ConfigStoreBuilder, ContextSubHost, ContextSubHostOptions, ExternalLinter,
+        ExternalPluginStore, LintFileOutput, LintOptions, Linter, LoadPluginResult, ModuleRecord,
+        Oxlintrc, RuleTimingStore, generated::estree_node_type_mask::AST_TYPE_TO_ESTREE_MASK,
+    };
+
+    #[test]
+    fn skips_external_linter_when_static_node_mask_does_not_intersect_file() {
+        let debugger_mask = AST_TYPE_TO_ESTREE_MASK[AstType::DebuggerStatement as usize];
+        assert!(debugger_mask.iter().any(|&w| w != 0));
+
+        let lint_file_calls = Arc::new(AtomicUsize::new(0));
+        let calls_for_cb = Arc::clone(&lint_file_calls);
+        let external_linter = ExternalLinter::new(
+            Arc::new(Box::new(move |_, _, _, _| {
+                Ok(LoadPluginResult {
+                    name: "mock-plugin".to_string(),
+                    offset: 0,
+                    rule_names: vec!["no-debugger-once".to_string()],
+                    rule_node_masks: vec![Some(debugger_mask)],
+                })
+            })),
+            Arc::new(Box::new(|_| Ok(()))),
+            Arc::new(Box::new(move |_, _, _, _, _, _, _, _| {
+                calls_for_cb.fetch_add(1, Ordering::SeqCst);
+                Ok(LintFileOutput::default())
+            })),
+            Arc::new(Box::new(|_| Ok(()))),
+            Arc::new(Box::new(|_| Ok(()))),
+        );
+
+        let plugin_file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs");
+        let oxlintrc: Oxlintrc = serde_json::from_value(serde_json::json!({
+            "jsPlugins": [{ "name": "mock-plugin", "specifier": plugin_file }],
+            "categories": { "correctness": "off" },
+            "rules": { "mock-plugin/no-debugger-once": "error" }
+        }))
+        .unwrap();
+
+        let mut external_plugin_store = ExternalPluginStore::default();
+        let base_config = ConfigStoreBuilder::from_oxlintrc(
+            true,
+            oxlintrc,
+            Some(&external_linter),
+            &mut external_plugin_store,
+            None,
+        )
+        .unwrap()
+        .build(&mut external_plugin_store)
+        .unwrap();
+        let config_store =
+            ConfigStore::new(base_config, FxHashMap::default(), external_plugin_store);
+
+        let linter = Linter::new(LintOptions::default(), config_store, Some(external_linter));
+        let js_allocator_pool = AllocatorPool::new_fixed_size(1);
+
+        let run_source = |source_text: &str, timing_store: Option<&RuleTimingStore>| {
+            let allocator = Allocator::default();
+            let path = Path::new("test.js");
+            let parser_ret =
+                Source::from_str(source_text, SourceType::mjs(), &allocator).parse_with_options(
+                    ParseOptions { build_module_record: true, ..ParseOptions::default() },
+                );
+            let semantic = SemanticBuilder::new_linter().build(&parser_ret.program).semantic;
+            let module_record = Arc::new(ModuleRecord::new(
+                path,
+                parser_ret.module_record.as_ref().unwrap(),
+                &semantic,
+            ));
+            let sub_host =
+                ContextSubHost::new(semantic, module_record, 0, ContextSubHostOptions::default());
+            if let Some(store) = timing_store {
+                let _ = linter.run_with_disable_directives::<true>(
+                    path,
+                    vec![sub_host],
+                    &allocator,
+                    Some(&js_allocator_pool),
+                    Some(store),
+                );
+            } else {
+                let _ = linter.run_with_disable_directives::<false>(
+                    path,
+                    vec![sub_host],
+                    &allocator,
+                    Some(&js_allocator_pool),
+                    None,
+                );
+            }
+        };
+
+        // File without `DebuggerStatement`: Rust skips FixedSizeAllocator transfer and FFI call entirely
+        run_source("const x = 1;\n", None);
+        assert_eq!(lint_file_calls.load(Ordering::SeqCst), 0);
+
+        // File with `DebuggerStatement`: mask intersects, so `lint_file` is invoked
+        run_source("debugger;\n", None);
+        assert_eq!(lint_file_calls.load(Ordering::SeqCst), 1);
+
+        // When `--debug timings` is enabled (`RuleTimingStore` present), `lint_file` still runs
+        let timing_store = RuleTimingStore::new();
+        run_source("const x = 1;\n", Some(&timing_store));
+        assert_eq!(lint_file_calls.load(Ordering::SeqCst), 2);
     }
 }

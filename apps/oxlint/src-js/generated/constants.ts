@@ -14,7 +14,7 @@ export const BUFFER_SIZE = 2147483584;
  * Size of the active data region in bytes - the region where source text and AST live
  * (`BUFFER_SIZE` minus `RawTransferMetadata`).
  */
-export const ACTIVE_SIZE = 2147483560;
+export const ACTIVE_SIZE = 2147483536;
 
 /**
  * Number of bytes which must be free after the source text in the buffer.
@@ -45,7 +45,7 @@ export const COMMITTED_START_POINTER_POS = 2147483616;
 /**
  * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const DATA_POINTER_POS_32 = 536870890;
+export const DATA_POINTER_POS_32 = 536870884;
 
 /**
  * Byte offset of the `is_ts` flag within the buffer.
@@ -63,14 +63,29 @@ export const IS_JSX_FLAG_POS = 2147483581;
 export const HAS_BOM_FLAG_POS = 2147483582;
 
 /**
+ * Byte offset of the `has_node_mask` flag within the buffer.
+ */
+export const HAS_NODE_MASK_FLAG_POS = 2147483583;
+
+/**
+ * `Int32Array` indices of the 6 x `u32` words of the 192-bit ESTree node type mask.
+ */
+export const NODE_MASK_0_POS_32 = 536870889;
+export const NODE_MASK_1_POS_32 = 536870890;
+export const NODE_MASK_2_POS_32 = 536870891;
+export const NODE_MASK_3_POS_32 = 536870892;
+export const NODE_MASK_4_POS_32 = 536870893;
+export const NODE_MASK_5_POS_32 = 536870894;
+
+/**
  * Byte offset of the tokens offset within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const TOKENS_OFFSET_POS_32 = 536870891;
+export const TOKENS_OFFSET_POS_32 = 536870885;
 
 /**
  * Byte offset of the tokens length within the buffer, divided by 4 (for `Int32Array` indexing).
  */
-export const TOKENS_LEN_POS_32 = 536870892;
+export const TOKENS_LEN_POS_32 = 536870886;
 
 /**
  * Byte offset of the `program` field, relative to start of `RawTransferData`.

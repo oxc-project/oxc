@@ -496,6 +496,15 @@ impl ConfigStore {
         self.external_plugin_store.resolve_plugin_rule_names(external_rule_id)
     }
 
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    #[inline]
+    pub(crate) fn rule_static_node_mask(
+        &self,
+        external_rule_id: ExternalRuleId,
+    ) -> Option<[u32; 6]> {
+        self.external_plugin_store.rule_static_node_mask(external_rule_id)
+    }
+
     pub fn external_plugin_store(&self) -> &ExternalPluginStore {
         &self.external_plugin_store
     }

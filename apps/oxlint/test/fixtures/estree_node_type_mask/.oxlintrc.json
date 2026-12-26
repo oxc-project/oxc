@@ -1,0 +1,8 @@
+{
+  "jsPlugins": ["./plugin.ts"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "mask-plugin/create-once-debugger": "error",
+    "mask-plugin/create-ts-jsx": "error"
+  }
+}
