@@ -26,13 +26,15 @@ fn max_nested_callbacks_diagnostic(num: u32, max: u32, span: Span) -> OxcDiagnos
 pub struct MaxNestedCallbacks {
     /// The `max` enforces a maximum depth that callbacks can be nested.
     max: u32,
+    /// Count callbacks passed to constructors such as `new Promise(callback)`.
+    check_constructor_call_callbacks: bool,
 }
 
 const DEFAULT_MAX_NESTED_CALLBACKS: u32 = 10;
 
 impl Default for MaxNestedCallbacks {
     fn default() -> Self {
-        Self { max: DEFAULT_MAX_NESTED_CALLBACKS }
+        Self { max: DEFAULT_MAX_NESTED_CALLBACKS, check_constructor_call_callbacks: false }
     }
 }
 
@@ -111,12 +113,12 @@ impl Rule for MaxNestedCallbacks {
             _ => return,
         }
 
-        if is_callback(node, ctx) {
+        if self.is_callback(node, ctx) {
             let depth = 1 + ctx
                 .semantic()
                 .nodes()
                 .ancestors(node.id())
-                .filter(|node| is_callback(node, ctx))
+                .filter(|node| self.is_callback(node, ctx))
                 .count() as u32;
             if depth > self.max {
                 ctx.diagnostic(max_nested_callbacks_diagnostic(depth, self.max, node.span()));
@@ -131,19 +133,27 @@ impl Rule for MaxNestedCallbacks {
             .and_then(serde_json::Number::as_u64)
             .and_then(|v| u32::try_from(v).ok())
         {
-            Ok(Self { max })
+            Ok(Self { max, ..Self::default() })
         } else {
             DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
         }
     }
 }
 
-fn is_callback<'a>(node: &AstNode<'a>, semantic: &Semantic<'a>) -> bool {
-    is_function_node(node)
-        && matches!(
-            iter_outer_expressions(semantic.nodes(), node.id()).next(),
-            Some(AstKind::CallExpression(_))
-        )
+impl MaxNestedCallbacks {
+    fn is_callback<'a>(&self, node: &AstNode<'a>, semantic: &Semantic<'a>) -> bool {
+        if !is_function_node(node) {
+            return false;
+        }
+        let callee = match iter_outer_expressions(semantic.nodes(), node.id()).next() {
+            Some(AstKind::CallExpression(call)) => &call.callee,
+            Some(AstKind::NewExpression(new)) if self.check_constructor_call_callbacks => {
+                &new.callee
+            }
+            _ => return false,
+        };
+        !callee.span().contains_inclusive(node.span())
+    }
 }
 
 #[test]
@@ -159,6 +169,8 @@ fn test() {
 
     let nested_10 = nested_functions(10);
     let nested_11 = nested_functions(11);
+    let check_constructors =
+        Some(serde_json::json!([{ "max": 1, "checkConstructorCallCallbacks": true }]));
 
     let pass = vec![
         ("foo(function() { bar(thing, function(data) {}); });", Some(serde_json::json!([3]))),
@@ -173,6 +185,14 @@ fn test() {
             "foo(function() { bar(thing, function(data) {}); });",
             Some(serde_json::json!([{ "max": 3 }])),
         ),
+        ("(() => foo(() => {}))()", Some(serde_json::json!([1]))),
+        ("new Promise(() => foo(() => {}))", Some(serde_json::json!([1]))),
+        (
+            "foo(() => new Promise(function() {}))",
+            Some(serde_json::json!([{ "max": 1, "checkConstructorCallCallbacks": false }])),
+        ),
+        ("new (function() { foo(() => {}); })()", check_constructors.clone()),
+        ("new A(() => {}, () => {})", check_constructors.clone()),
     ];
 
     let fail = vec![
@@ -198,6 +218,9 @@ fn test() {
             "foo(function() { bar(thing, function(data) { baz(function() {}); }); });",
             Some(serde_json::json!([{ "max": 2 }])),
         ),
+        ("new Promise(() => foo(() => {}))", check_constructors.clone()),
+        ("foo(() => new Promise(function() {}))", check_constructors.clone()),
+        ("new A(() => new B(() => {}))", check_constructors),
     ];
 
     Tester::new(MaxNestedCallbacks::NAME, MaxNestedCallbacks::PLUGIN, pass, fail)
