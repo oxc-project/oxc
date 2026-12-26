@@ -493,7 +493,12 @@ impl<'a> ClassProperties<'a> {
                                 | Ancestor::ArrowFunctionExpressionBody(_)
                         )
                     })
-                    .any(|ancestor| matches!(ancestor, Ancestor::FormalParameterInitializer(_)))
+                    .any(|ancestor| {
+                        matches!(
+                            ancestor,
+                            Ancestor::FormalParametersItems(_) | Ancestor::FormalParametersRest(_)
+                        )
+                    })
             {
                 // Keep receiver temporaries local to each parameter evaluation, including
                 // recursive calls from getters. The assignment is transformed in the IIFE.
