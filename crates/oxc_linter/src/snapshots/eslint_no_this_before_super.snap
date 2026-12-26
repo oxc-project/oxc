@@ -217,3 +217,73 @@ source: crates/oxc_linter/src/tester.rs
  10 │             }
     ╰────
   help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { class C { [this.key] = 1; } super(); } }
+   ·                     ──────────────────────────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { class C extends this.Base {} super(); } }
+   ·                     ───────────────────────────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:76]
+ 1 │ class A extends B { constructor() { class C { static { class D extends E { constructor() { this.x; super(); } } } } super(); } }
+   ·                                                                            ──────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { super(this[1]); } }
+   ·                     ─────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { super(this.x.y); } }
+   ·                     ──────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { super(this?.x); } }
+   ·                     ─────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { super((this)); } }
+   ·                     ────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { super(class { [this.key] = 1; }); } }
+   ·                     ───────────────────────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { super(flag ? this.x : other); } }
+   ·                     ───────────────────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
+
+  ⚠ eslint(no-this-before-super): Expected to always call `super()` before `this`/`super` property access.
+   ╭─[no_this_before_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { super(...super.items); } }
+   ·                     ────────────────────────────────────────
+   ╰────
+  help: Call `super()` before `this`/`super` property access.
