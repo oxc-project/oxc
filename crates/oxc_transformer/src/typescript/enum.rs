@@ -2,7 +2,7 @@ use std::cell::Cell;
 
 use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ast_visit::{VisitJsMut, walk_js_mut};
+use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js_mut};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::{ScopeFlags, ScopeId};
 use oxc_span::{SPAN, Span};
@@ -17,7 +17,7 @@ use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
-use super::namespace::TypeScriptNamespace;
+use super::{EraseReferences, namespace::TypeScriptNamespace};
 
 pub struct TypeScriptEnum {
     optimize_const_enums: bool,
@@ -67,6 +67,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
         let mut names_to_remove = Vec::new();
         stmts.retain(|stmt| {
             if let Statement::TSEnumDeclaration(decl) = stmt {
+                EraseReferences(ctx.scoping_mut()).visit_ts_enum_body(&decl.body);
                 names_to_remove.push(decl.id.name);
                 return false;
             }
@@ -396,6 +397,10 @@ impl<'a> TypeScriptEnum {
                 let constant_value: Option<ConstantValue> = member_symbol_id
                     .and_then(|sym_id| ctx.scoping().get_enum_member_value(sym_id))
                     .cloned();
+
+                if constant_value.is_some() && !initializer.is_literal() {
+                    EraseReferences(ctx.scoping_mut()).visit_expression(&initializer);
+                }
 
                 match constant_value {
                     None => {
