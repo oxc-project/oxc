@@ -5,7 +5,8 @@ use oxc_ast::{
     AstKind,
     ast::{
         AssignmentOperator, AssignmentTarget, AssignmentTargetProperty, BindingIdentifier,
-        BindingPattern, ClassElement, Expression, MethodDefinitionKind, NewExpression, PropertyKey,
+        BindingPattern, ChainElement, ClassElement, Expression, MethodDefinitionKind,
+        NewExpression, PropertyKey,
         TSAccessibility, TSType, TSTypeName, TSTypeQueryExprName,
     },
 };
@@ -374,7 +375,7 @@ fn mark_used<'a>(
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Receiver {
     ClassNode { class_node_id: NodeId, is_static: bool },
     ClassSymbol { symbol_id: SymbolId, is_static: bool },
@@ -428,6 +429,18 @@ fn resolve_receiver<'a>(
     expr: &Expression<'a>,
     node_id: NodeId,
 ) -> Option<Receiver> {
+    resolve_receiver_depth(ctx, expr, node_id, 0)
+}
+
+fn resolve_receiver_depth<'a>(
+    ctx: &LintContext<'a>,
+    expr: &Expression<'a>,
+    node_id: NodeId,
+    depth: u8,
+) -> Option<Receiver> {
+    if depth >= 8 {
+        return None;
+    }
     match expr.get_inner_expression() {
         Expression::ThisExpression(_) => {
             let (class_node_id, is_static) = resolve_this(ctx, node_id)?;
@@ -451,7 +464,7 @@ fn resolve_receiver<'a>(
                         return Some(Receiver::ClassNode { class_node_id, is_static });
                     }
                     if let Some(ty) = &d.type_annotation
-                        && let Some(receiver) = type_receiver(ctx, &ty.type_annotation)
+                        && let Some(receiver) = type_receiver(ctx, &ty.type_annotation, None)
                     {
                         return Some(receiver);
                     }
@@ -462,13 +475,109 @@ fn resolve_receiver<'a>(
                     None
                 }
                 AstKind::FormalParameter(p) => {
-                    type_receiver(ctx, &p.type_annotation.as_ref()?.type_annotation)
+                    type_receiver(ctx, &p.type_annotation.as_ref()?.type_annotation, None)
                 }
                 _ => None,
             }
         }
+        Expression::StaticMemberExpression(member) => resolve_member_property(
+            ctx,
+            &member.object,
+            member.property.name.as_str(),
+            node_id,
+            depth + 1,
+        ),
+        Expression::ChainExpression(chain) => match &chain.expression {
+            ChainElement::StaticMemberExpression(member) => resolve_member_property(
+                ctx,
+                &member.object,
+                member.property.name.as_str(),
+                node_id,
+                depth + 1,
+            ),
+            ChainElement::TSNonNullExpression(non_null) => {
+                resolve_receiver_depth(ctx, &non_null.expression, node_id, depth + 1)
+            }
+            _ => None,
+        },
         _ => None,
     }
+}
+
+/// Resolves a property access on a resolved class receiver (e.g. `this.parent` or `o.next`)
+/// by looking up the declared property, accessor, getter, or constructor parameter property
+/// on that class.
+fn resolve_member_property<'a>(
+    ctx: &LintContext<'a>,
+    object: &Expression<'a>,
+    prop_name: &str,
+    node_id: NodeId,
+    depth: u8,
+) -> Option<Receiver> {
+    let owner = resolve_receiver_depth(ctx, object, node_id, depth)?;
+    let (class_node_id, is_static) = match owner {
+        Receiver::ClassNode { class_node_id, is_static } => (class_node_id, is_static),
+        Receiver::ClassSymbol { symbol_id, is_static } => {
+            (ctx.scoping().symbol_declaration(symbol_id), is_static)
+        }
+    };
+    let AstKind::Class(class) = ctx.nodes().kind(class_node_id) else { return None };
+    for element in &class.body.body {
+        match element {
+            ClassElement::PropertyDefinition(def)
+                if def.r#static == is_static && static_key_name(&def.key) == Some(prop_name) =>
+            {
+                if let Some(ty) = &def.type_annotation
+                    && let Some(receiver) =
+                        type_receiver(ctx, &ty.type_annotation, Some(class_node_id))
+                {
+                    return Some(receiver);
+                }
+                if let Some(Expression::NewExpression(new_expr)) =
+                    def.value.as_ref().map(Expression::get_inner_expression)
+                {
+                    let symbol_id = new_class_symbol(ctx, new_expr)?;
+                    return Some(Receiver::ClassSymbol { symbol_id, is_static: false });
+                }
+                return None;
+            }
+            ClassElement::AccessorProperty(def)
+                if def.r#static == is_static && static_key_name(&def.key) == Some(prop_name) =>
+            {
+                return def
+                    .type_annotation
+                    .as_ref()
+                    .and_then(|ty| type_receiver(ctx, &ty.type_annotation, Some(class_node_id)));
+            }
+            ClassElement::MethodDefinition(def)
+                if def.kind == MethodDefinitionKind::Get
+                    && def.r#static == is_static
+                    && static_key_name(&def.key) == Some(prop_name) =>
+            {
+                return def
+                    .value
+                    .return_type
+                    .as_ref()
+                    .and_then(|ty| type_receiver(ctx, &ty.type_annotation, Some(class_node_id)));
+            }
+            ClassElement::MethodDefinition(def)
+                if !is_static && def.kind == MethodDefinitionKind::Constructor =>
+            {
+                for param in &def.value.params.items {
+                    if (param.accessibility.is_some() || param.readonly)
+                        && let BindingPattern::BindingIdentifier(id) = &param.pattern
+                        && id.name.as_str() == prop_name
+                    {
+                        return param.type_annotation.as_ref().and_then(|ty| {
+                            type_receiver(ctx, &ty.type_annotation, Some(class_node_id))
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Resolves `new C(...)` to `C`'s class symbol.
@@ -478,24 +587,56 @@ fn new_class_symbol(ctx: &LintContext<'_>, new_expr: &NewExpression<'_>) -> Opti
     ctx.scoping().symbol_flags(symbol_id).is_class().then_some(symbol_id)
 }
 
-/// Resolves `Foo` (instance) or `typeof Foo` (static) to a class symbol receiver.
-fn type_receiver(ctx: &LintContext<'_>, ty: &TSType<'_>) -> Option<Receiver> {
-    let (id, is_static) = match ty {
-        TSType::TSTypeReference(r) => match &r.type_name {
-            TSTypeName::IdentifierReference(id) => (id, false),
-            _ => return None,
-        },
-        TSType::TSTypeQuery(q) => match &q.expr_name {
-            TSTypeQueryExprName::IdentifierReference(id) => (id, true),
-            _ => return None,
-        },
-        _ => return None,
-    };
-    let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
-    ctx.scoping()
-        .symbol_flags(symbol_id)
-        .is_class()
-        .then_some(Receiver::ClassSymbol { symbol_id, is_static })
+/// Resolves `Foo` (instance), `typeof Foo` (static), nullable unions (e.g. `Foo | null`),
+/// or `this` (when an owning class is known) to a class receiver.
+fn type_receiver(
+    ctx: &LintContext<'_>,
+    ty: &TSType<'_>,
+    owner_class: Option<NodeId>,
+) -> Option<Receiver> {
+    match ty {
+        TSType::TSParenthesizedType(p) => type_receiver(ctx, &p.type_annotation, owner_class),
+        TSType::TSUnionType(u) => {
+            let mut resolved: Option<Receiver> = None;
+            for member in &u.types {
+                if matches!(
+                    member,
+                    TSType::TSNullKeyword(_)
+                        | TSType::TSUndefinedKeyword(_)
+                        | TSType::TSVoidKeyword(_)
+                ) {
+                    continue;
+                }
+                let receiver = type_receiver(ctx, member, owner_class)?;
+                match resolved {
+                    Some(prev) if prev != receiver => return None,
+                    Some(_) => {}
+                    None => resolved = Some(receiver),
+                }
+            }
+            resolved
+        }
+        TSType::TSThisType(_) => {
+            owner_class.map(|class_node_id| Receiver::ClassNode { class_node_id, is_static: false })
+        }
+        TSType::TSTypeReference(r) => {
+            let TSTypeName::IdentifierReference(id) = &r.type_name else { return None };
+            let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+            ctx.scoping()
+                .symbol_flags(symbol_id)
+                .is_class()
+                .then_some(Receiver::ClassSymbol { symbol_id, is_static: false })
+        }
+        TSType::TSTypeQuery(q) => {
+            let TSTypeQueryExprName::IdentifierReference(id) = &q.expr_name else { return None };
+            let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+            ctx.scoping()
+                .symbol_flags(symbol_id)
+                .is_class()
+                .then_some(Receiver::ClassSymbol { symbol_id, is_static: true })
+        }
+        _ => None,
+    }
 }
 
 fn is_read(member_expr: &AstNode<'_>, semantic: &Semantic<'_>) -> bool {
@@ -1563,6 +1704,39 @@ fn test() {
               private static x = 1;
               method() {
                 return Foo.x + Foo.y;
+              }
+            }
+                ",
+        "
+            export class TreeNode {
+              parent?: TreeNode;
+
+              private release(): void {}
+
+              close(): void {
+                this.parent?.release();
+              }
+            }
+                ",
+        "
+            export class TreeNode {
+              parent: TreeNode | null = null;
+
+              private decrementOpenActions(): void {}
+
+              close(): void {
+                if (this.parent) {
+                  this.parent.decrementOpenActions();
+                }
+              }
+            }
+                ",
+        "
+            class Node {
+              constructor(private readonly next?: Node) {}
+              private visit(): void {}
+              walk(other: Node): void {
+                other.next?.visit();
               }
             }
                 ",
