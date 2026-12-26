@@ -1,8 +1,11 @@
+use std::fmt::Write;
+
 use oxc_allocator::Allocator;
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 use oxc_benchmark::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
 use oxc_estree_tokens::{ESTreeTokenOptionsJS, to_estree_tokens_json};
 use oxc_parser::{ParseOptions, ParserReturn, Source, config::RuntimeParserConfig};
+use oxc_span::SourceType;
 use oxc_tasks_common::TestFiles;
 
 fn bench_parser(criterion: &mut Criterion) {
@@ -32,6 +35,22 @@ fn bench_parser(criterion: &mut Criterion) {
                         ..ParseOptions::default()
                     })
                 });
+            });
+        });
+    }
+
+    for count in [256, 4096] {
+        let mut text = String::new();
+        for i in 0..count {
+            writeln!(text, "import {{ x{i} }} from 'p{i}'; export {{ x{i} }};").unwrap();
+        }
+
+        group.bench_function(BenchmarkId::new("reexport_imports", count), |b| {
+            let mut allocator = Allocator::default();
+            b.iter_with_setup_wrapper(|runner| {
+                allocator.reset();
+                let source = Source::from_str(&text, SourceType::mjs(), &allocator);
+                runner.run(|| source.parse());
             });
         });
     }

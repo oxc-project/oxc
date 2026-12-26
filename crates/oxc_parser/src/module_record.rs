@@ -6,6 +6,7 @@ use oxc_ecmascript::BoundNames;
 use oxc_span::{GetSpan, Span};
 use oxc_str::Str;
 use oxc_syntax::module_record::*;
+use rustc_hash::FxHashMap;
 
 use crate::diagnostics;
 
@@ -250,21 +251,57 @@ impl<'a> ModuleRecordBuilder<'a> {
         module_record: &mut ModuleRecord<'a>,
         mut export_entries: ArenaVec<'a, ExportEntry<'a>>,
     ) {
-        if let Some(first) = export_entries.first() {
-            let is_star = first.import_name.is_all_but_default();
-            if export_entries.iter().all(|entry| {
-                entry.module_request.is_some() && entry.import_name.is_all_but_default() == is_star
-            }) {
-                // Reuse the original buffer when every export has the same non-local destination.
-                if is_star {
-                    debug_assert!(export_entries.iter().all(|entry| entry.export_name.is_null()));
-                    module_record.star_export_entries = export_entries;
-                } else {
-                    module_record.indirect_export_entries = export_entries;
-                }
-                return;
+        const MIN_INDEX_SIZE: usize = 24;
+
+        let Some(first) = export_entries.first() else { return };
+        let is_star = first.import_name.is_all_but_default();
+        if export_entries.iter().all(|entry| {
+            entry.module_request.is_some() && entry.import_name.is_all_but_default() == is_star
+        }) {
+            // Reuse the original buffer when every export has the same non-local destination.
+            if is_star {
+                debug_assert!(export_entries.iter().all(|entry| entry.export_name.is_null()));
+                module_record.star_export_entries = export_entries;
+            } else {
+                module_record.indirect_export_entries = export_entries;
             }
+            return;
         }
+
+        // Small modules and repeated matches near the start are cheaper to scan.
+        // Build a temporary index only after skipping the equivalent of four full scans.
+        let imports = &module_record.import_entries;
+        let can_index = imports.len() >= MIN_INDEX_SIZE
+            && export_entries.len() >= MIN_INDEX_SIZE
+            && export_entries
+                .iter()
+                .filter(|entry| matches!(entry.local_name, ExportLocalName::Name(_)))
+                .nth(MIN_INDEX_SIZE - 1)
+                .is_some();
+        let mut comparisons_left = imports.len().saturating_mul(4);
+        let mut by_name = FxHashMap::default();
+        let mut find_import = |name| {
+            if !can_index {
+                return imports.iter().find(|import| import.local_name.name == name);
+            }
+            if comparisons_left > 0 {
+                let skipped = imports
+                    .iter()
+                    .position(|import| import.local_name.name == name)
+                    .unwrap_or(imports.len());
+                comparisons_left = comparisons_left.saturating_sub(skipped);
+                return imports.get(skipped);
+            }
+
+            if by_name.is_empty() {
+                by_name.reserve(imports.len());
+                for import in imports {
+                    // Duplicate local names must resolve to the first import, as in the scan.
+                    by_name.entry(&import.local_name.name).or_insert(import);
+                }
+            }
+            by_name.get(&name).copied()
+        };
 
         // Retain local exports in their original buffer, avoiding a second arena allocation.
         // 10. For each ExportEntry Record ee of exportEntries, do
@@ -276,11 +313,7 @@ impl<'a> ModuleRecordBuilder<'a> {
                     // 1. Append ee to localExportEntries.
                     return true;
                 };
-                let Some(import) = module_record
-                    .import_entries
-                    .iter()
-                    .find(|import| import.local_name.name == local_name.name)
-                else {
+                let Some(import) = find_import(local_name.name) else {
                     // i. If ee.[[LocalName]] is not an element of importedBoundNames, then
                     // 1. Append ee to localExportEntries.
                     return true;
@@ -1081,6 +1114,33 @@ mod module_record_tests {
                 is_type: false
             }
         );
+    }
+
+    #[test]
+    fn reexport_uses_first_import_with_matching_local_name() {
+        let allocator = Allocator::default();
+        // Resolve enough names to exercise the index before looking up π.
+        let names = (0..128).map(|i| format!("x{i}")).collect::<Vec<_>>().join(", ");
+        let source = format!(
+            r"import {{ type Original as \u03C0 }} from 'first';
+              import {{ {names}, Other as π }} from 'second';
+              export {{ {names}, π as renamed, local }};
+              const local = 1;"
+        );
+        let record = build(&allocator, &source);
+        assert_eq!(record.local_export_entries.len(), 1);
+        assert_eq!(record.local_export_entries[0].local_name.name().unwrap(), "local");
+        assert_eq!(record.indirect_export_entries.len(), 129);
+        let entry = record.indirect_export_entries.last().unwrap();
+        let first = &record.import_entries[0];
+        assert_eq!(entry.statement_span, first.statement_span);
+        assert_eq!(entry.module_request.as_ref(), Some(&first.module_request));
+        let ExportImportName::Name(name) = &entry.import_name else { panic!() };
+        assert_eq!(name.name, "Original");
+        assert_eq!(entry.local_name, ExportLocalName::Null);
+        let ExportExportName::Name(name) = &entry.export_name else { panic!() };
+        assert_eq!(name.name, "renamed");
+        assert!(entry.is_type);
     }
 
     #[test]
