@@ -620,6 +620,119 @@ impl<'a> PeepholeOptimizations {
         Str::from(raw.into_str())
     }
 
+    /// Join an arbitrary number of untagged template raw text slices in linear time with a single
+    /// arena allocation, applying the same boundary-escape rules as [`Self::concat_template_literal_raw`].
+    pub(super) fn concat_template_literal_raw_slice<S: AsRef<str>>(
+        parts: &[S],
+        ctx: &impl GetAllocator<'a>,
+    ) -> Str<'a> {
+        #[derive(Clone, Copy)]
+        enum Tail {
+            Other,
+            TrailingBackslashesOdd,
+            DollarEvenBackslashes,
+            NullEscape,
+        }
+
+        impl Tail {
+            #[inline]
+            fn advance(self, part: &str) -> Self {
+                let bytes = part.as_bytes();
+                let prev_bs_odd = matches!(self, Self::TrailingBackslashesOdd);
+                match bytes.last() {
+                    Some(b'$') => {
+                        let prefix = &bytes[..bytes.len() - 1];
+                        let bs = prefix.iter().rev().take_while(|&&b| b == b'\\').count();
+                        let bs_odd = (bs % 2 == 1) ^ (bs == prefix.len() && prev_bs_odd);
+                        if bs_odd { Self::Other } else { Self::DollarEvenBackslashes }
+                    }
+                    Some(b'0') => {
+                        let prefix = &bytes[..bytes.len() - 1];
+                        let bs = prefix.iter().rev().take_while(|&&b| b == b'\\').count();
+                        let bs_odd = (bs % 2 == 1) ^ (bs == prefix.len() && prev_bs_odd);
+                        if bs_odd { Self::NullEscape } else { Self::Other }
+                    }
+                    Some(b'\\') => {
+                        let bs = bytes.iter().rev().take_while(|&&b| b == b'\\').count();
+                        let bs_odd = (bs % 2 == 1) ^ (bs == bytes.len() && prev_bs_odd);
+                        if bs_odd { Self::TrailingBackslashesOdd } else { Self::Other }
+                    }
+                    _ => Self::Other,
+                }
+            }
+        }
+
+        let mut total_len: usize = 0;
+        let mut has_boundary_escape = false;
+        let mut prev_tail = Tail::Other;
+
+        for part in parts {
+            let part = part.as_ref();
+            if part.is_empty() {
+                continue;
+            }
+            let first = part.as_bytes()[0];
+            let extra = match prev_tail {
+                Tail::DollarEvenBackslashes if first == b'{' => 1,
+                Tail::NullEscape if first.is_ascii_digit() => 2,
+                _ => 0,
+            };
+            if extra != 0 {
+                has_boundary_escape = true;
+                total_len =
+                    total_len.checked_add(extra).expect("template literal raw text is too long");
+            }
+            total_len =
+                total_len.checked_add(part.len()).expect("template literal raw text is too long");
+            prev_tail = prev_tail.advance(part);
+        }
+
+        if total_len == 0 {
+            return Str::empty();
+        }
+
+        let mut raw = StringBuilder::with_capacity_in(total_len, ctx.allocator());
+        if !has_boundary_escape {
+            for part in parts {
+                let part = part.as_ref();
+                if !part.is_empty() {
+                    raw.push_str(part);
+                }
+            }
+            return Str::from(raw.into_str());
+        }
+
+        let mut prev: Option<(&str, Tail)> = None;
+        for part in parts {
+            let part = part.as_ref();
+            if part.is_empty() {
+                continue;
+            }
+            let first = part.as_bytes()[0];
+            let next_tail = if let Some((prev_str, prev_tail)) = prev {
+                match prev_tail {
+                    Tail::DollarEvenBackslashes if first == b'{' => {
+                        raw.push_str(prev_str);
+                        raw.push('\\');
+                    }
+                    Tail::NullEscape if first.is_ascii_digit() => {
+                        raw.push_str(&prev_str[..prev_str.len() - 1]);
+                        raw.push_str("x00");
+                    }
+                    _ => raw.push_str(prev_str),
+                }
+                prev_tail.advance(part)
+            } else {
+                Tail::Other.advance(part)
+            };
+            prev = Some((part, next_tail));
+        }
+        if let Some((last_str, _)) = prev {
+            raw.push_str(last_str);
+        }
+        Str::from(raw.into_str())
+    }
+
     /// Characters other than `$` that [`Self::template_literal_raw_pieces`] escapes.
     const TEMPLATE_LITERAL_ESCAPED_CHARS: [char; 12] = [
         '\\', '`', '\r', '\0', '\x07', '\x08', '\x0B', '\x0C', '\x1B', '\u{A0}', '\u{2028}',
