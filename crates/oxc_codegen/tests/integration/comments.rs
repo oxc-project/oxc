@@ -29,6 +29,7 @@ fn test_comments_preserved_once_and_idempotent() {
     }
 
     for source in [
+        "export type A = number; /** @deprecated */\nexport type B = string;",
         "export /* keep */ default /* value */ 1; // trailing",
         "import { a // a\n as // b\n b // c\n} from // source\n'm' // end\n;",
         "export { x /* local */ as /* alias */ x } from 'm';",
@@ -195,7 +196,19 @@ fn test_comments_preserved_once_and_idempotent() {
         }
     }
     test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
-    test("export /* keep */ default 1; // trailing", "/* keep */ export default 1;\n// trailing\n");
+    test("export /* keep */ default 1; // trailing", "/* keep */ export default 1; // trailing\n");
+}
+
+#[test]
+fn trailing_statement_comments() {
+    test_same("export type A = number; /** @deprecated */\nexport type B = string;\n");
+    test_same("export type A = number;\n/** @deprecated */\nexport type B = string;\n");
+    test_same("function f() {} /* first */ /** @deprecated */\nfunction g() {}\n");
+    test_same("class C {\n\ta: number; /** @deprecated */\n\tb: string;\n}\n");
+    test_same("if (x) foo(); // trailing\nbar();\n");
+    test_same(
+        "switch (x) {\n\tcase 1:\n\t\ta();\n\t\tb(); // fall through\n\tdefault: c(); // last\n}\n",
+    );
 }
 
 #[test]
@@ -204,8 +217,12 @@ fn minify_keeps_comments_in_place() {
     options.minify = true;
     for (source, expected) in [
         (
+            "export type A = number; /** @deprecated */\nexport type B = string;",
+            "export type A=number;/** @deprecated */\nexport type B=string;",
+        ),
+        (
             "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();",
-            "\"use strict\"/* a */;\n/* b */\n`use strict`;\n// end\nfoo();",
+            "\"use strict\"/* a */;/* b */\n`use strict`;// end\nfoo();",
         ),
         (
             "((\"text\" /* inner */) /* outer */); foo();",
@@ -557,8 +574,8 @@ fn trailing_comments_after_removing_else_or_finally() {
     stmt.finalizer = None;
 
     for (minify, expected) in [
-        (false, "if (x) {}\n/* if */\ntry {} catch {}\n/* keep */\n/* end */\n"),
-        (true, "if(x){}\n/* if */\ntry{}catch{}\n/* keep */\n/* end */\n"),
+        (false, "if (x) {} /* if */\ntry {} catch {} /* keep */\n/* end */\n"),
+        (true, "if(x){}/* if */\ntry{}catch{}/* keep */\n/* end */\n"),
     ] {
         let mut options = crate::default_options();
         options.minify = minify;
@@ -2108,13 +2125,13 @@ fn test_comment_on_paren_protected_prologue_boundary() {
     test_same("\"use asm\";\n// leading comment\n(\"use strict\");\nfoo();\n");
     test(
         "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();",
-        "\"use strict\" /* a */;\n/* b */\n(\"use strict\");\n// end\nfoo();\n",
+        "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();\n",
     );
     test_same("(\"use strict\" // inner\n);\nfoo();\n");
     test_same("((\"text\" /* inner */) /* outer */);\nfoo();\n");
     test_with_parse_options(
         "(\"text\" /* inside */) /* outside */; // after\nfoo();",
-        "(\"text\" /* inside */) /* outside */;\n// after\nfoo();\n",
+        "(\"text\" /* inside */) /* outside */; // after\nfoo();\n",
         oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
     );
 }

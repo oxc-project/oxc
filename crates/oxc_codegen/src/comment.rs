@@ -462,6 +462,44 @@ impl Codegen<'_> {
         }
     }
 
+    /// Keep the same-line prefix with its owner. On a separate line it would lead the
+    /// next statement on reparse and could turn into JSDoc for that statement.
+    #[inline]
+    pub(crate) fn print_statement_trailing_comments(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Trailing) {
+            self.print_statement_comment_group(&comments);
+        }
+    }
+
+    #[cold]
+    pub(crate) fn print_statement_comment_group(&mut self, comments: &[Comment]) {
+        self.print_semicolon_if_needed();
+        self.clear_pending_indent_space();
+        // The statement already emitted its soft newline. Never undo a line break
+        // required by another trailing group, e.g. after removing a `finally` block.
+        if !self.options.minify && self.inline_comment_end != self.code_len() {
+            self.code.pop_newline();
+        }
+        for comment in comments {
+            if comment.preceded_by_newline() && self.last_byte() != Some(b'\n') {
+                self.print_hard_newline();
+            }
+            if self.last_byte() == Some(b'\n') {
+                self.print_indent();
+            } else {
+                self.print_soft_space();
+            }
+            self.print_comment(comment);
+            if breaks_line_after(comment) {
+                self.print_hard_newline();
+            }
+        }
+        if self.last_byte() != Some(b'\n') {
+            self.print_hard_newline();
+        }
+        self.inline_comment_end = self.code_len();
+    }
+
     #[inline]
     pub(crate) fn print_trailing_comments(&mut self, id: NodeId) {
         if let Some(comments) = self.take_comments(id, Slot::Trailing) {

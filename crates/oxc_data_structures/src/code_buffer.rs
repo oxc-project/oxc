@@ -249,6 +249,12 @@ impl CodeBuffer {
         self.buf.last().copied()
     }
 
+    /// Remove a final `\n` if present.
+    #[inline]
+    pub fn pop_newline(&mut self) {
+        self.buf.pop_if(|byte| *byte == b'\n');
+    }
+
     /// Peek the last char from the end of the buffer.
     #[inline]
     pub fn last_char(&self) -> Option<char> {

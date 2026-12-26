@@ -986,7 +986,7 @@ impl<'a> Codegen<'a> {
         }
         self.print_semicolon();
         self.print_soft_newline();
-        self.print_trailing_comments(empty.node_id());
+        self.print_statement_trailing_comments(empty.node_id());
     }
 
     fn print_body(&mut self, stmt: &Statement<'_>, ctx: Context) {
@@ -1068,7 +1068,7 @@ impl<'a> Codegen<'a> {
                 self.print_after_token(&comments);
             }
             self.print_semicolon_after_statement();
-            self.print_trailing_comments(stmt.node_id());
+            self.print_statement_trailing_comments(stmt.node_id());
         } else {
             first.print(self, ctx);
         }

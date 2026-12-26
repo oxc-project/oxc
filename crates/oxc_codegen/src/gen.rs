@@ -112,7 +112,7 @@ impl Gen for Directive<'_> {
         p.print_inline_trailing_comments(self.expression.node_id());
         p.print_ascii_byte(b';');
         p.print_soft_newline();
-        p.print_trailing_comments(self.node_id());
+        p.print_statement_trailing_comments(self.node_id());
     }
 }
 
@@ -206,7 +206,7 @@ impl Gen for Statement<'_> {
             }
         }
         if p.has_any_comments_in_slot(Slot::Trailing) {
-            p.print_trailing_comments(self.node_id());
+            p.print_statement_trailing_comments(self.node_id());
         }
     }
 }
@@ -278,7 +278,7 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
                 p.print_soft_space_after_comments();
             } else {
                 p.print_soft_newline();
-                p.print_trailing_comments(block.node_id());
+                p.print_statement_trailing_comments(block.node_id());
             }
         }
         stmt if wrap_to_avoid_ambiguous_else(stmt) => {
@@ -617,11 +617,10 @@ impl Gen for SwitchCase<'_> {
             p.print_stmts(&self.consequent, ctx);
             p.dedent();
             if let Some(comments) = trailing {
-                p.print_semicolon_if_needed();
-                p.print_standalone_comments(&comments);
+                p.print_statement_comment_group(&comments);
             }
         }
-        p.print_trailing_comments(self.node_id());
+        p.print_statement_trailing_comments(self.node_id());
     }
 }
 
@@ -667,7 +666,7 @@ impl Gen for TryStatement<'_> {
             if self.finalizer.is_none() {
                 // If compression removed `finally`, the comment now trails the whole statement.
                 p.print_soft_newline();
-                p.print_trailing_comments(handler.node_id());
+                p.print_statement_trailing_comments(handler.node_id());
                 return;
             }
             p.print_inline_trailing_comments(handler.node_id());
@@ -3056,7 +3055,7 @@ impl Gen for ClassBody<'_> {
                 p.print_class_member_comments(item);
                 p.print_indent();
                 item.print(p, ctx);
-                p.print_trailing_comments(item.node_id());
+                p.print_statement_trailing_comments(item.node_id());
             }
             if self.body.is_empty() {
                 p.print_dangling_comments(self.node_id());
