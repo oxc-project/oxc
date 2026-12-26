@@ -1,7 +1,9 @@
 use oxc_minifier::{CompressOptions, CompressOptionsKeepNames};
 use oxc_span::SourceType;
 
-use crate::{default_options, test, test_options, test_options_source_type, test_same};
+use crate::{
+    default_options, test, test_options, test_options_source_type, test_same, test_same_options,
+};
 
 #[track_caller]
 fn test_script_same(source_text: &str) {
@@ -602,6 +604,27 @@ fn test_within_same_variable_declarations() {
         "function wrapper() { for (var a = foo, b = a, c = bar, d = c; baz;) return [b, d] }",
         "function wrapper() { for (var b = foo, d = bar; baz;) return [b, d] }",
     );
+}
+
+#[test]
+fn test_collapse_vars_disabled() {
+    let options = CompressOptions { collapse_vars: false, ..default_options() };
+
+    // Into a statement
+    test("function f() { let x = foo(); return [x] }", "function f() { return [foo()] }");
+    test_same_options("function f() { let x = foo(); return [x] }", &options);
+    test(
+        "function f() { let x = foo(); return { a: 1, x } }",
+        "function f() { return { a: 1, x: foo() } }",
+    );
+    test_same_options("function f() { let x = foo(); return { a: 1, x } }", &options);
+
+    // Within a declaration
+    test(
+        "function f() { let x = foo(), y = [x]; for (; bar;) return y }",
+        "function f() { let y = [foo()]; for (; bar;) return y }",
+    );
+    test_same_options("function f() { let x = foo(), y = [x]; for (; bar;) return y }", &options);
 }
 
 #[test]
