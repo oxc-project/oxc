@@ -1265,6 +1265,7 @@ export interface DummyRuleMap {
     RuleNoConfig | [AllowWarnDeny, ExportsStyleMode] | [AllowWarnDeny, ExportsStyleMode, ExportsStyleOptions];
   "node/global-require"?: RuleNoConfig;
   "node/handle-callback-err"?: RuleNoConfig | [AllowWarnDeny, HandleCallbackErrConfig];
+  "node/no-deprecated-api"?: RuleNoConfig | [AllowWarnDeny, NoDeprecatedApiConfig];
   "node/no-exports-assign"?: RuleNoConfig;
   "node/no-mixed-requires"?: RuleNoConfig | [AllowWarnDeny, NoMixedRequiresConfig];
   "node/no-new-require"?: RuleNoConfig;
@@ -1997,6 +1998,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, ExportsStyleMode]
     | [AllowWarnDeny, ExportsStyleMode, ExportsStyleOptions]
     | [AllowWarnDeny, HandleCallbackErrConfig]
+    | [AllowWarnDeny, NoDeprecatedApiConfig]
     | [AllowWarnDeny, NoMixedRequiresConfig]
     | [AllowWarnDeny, NoProcessEnvConfig]
     | [AllowWarnDeny, NoSyncConfig]
@@ -4649,6 +4651,24 @@ export interface ExportsStyleOptions {
    * If this option is set to `true`, `module.exports = exports = obj` are allowed.
    */
   allowBatchAssign?: boolean;
+}
+export interface NoDeprecatedApiConfig {
+  /**
+   * Deprecated global APIs to ignore (e.g. `["Buffer()", "new Buffer()", "GLOBAL"]`).
+   */
+  ignoreGlobalItems?: string[];
+  /**
+   * Deprecated no-op option kept for compatibility with `eslint-plugin-n`.
+   */
+  ignoreIndirectDependencies?: boolean;
+  /**
+   * Deprecated module APIs to ignore (e.g. `["url.parse", "buffer.Buffer()", "domain"]`).
+   */
+  ignoreModuleItems?: string[];
+  /**
+   * Node.js version range (e.g. `">=16.0.0"`) used to filter suggested replacements.
+   */
+  version?: string;
 }
 export interface NoMixedRequiresOptions {
   allowCall?: boolean;

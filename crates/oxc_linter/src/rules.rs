@@ -943,6 +943,7 @@ pub(crate) mod node {
     pub mod exports_style;
     pub mod global_require;
     pub mod handle_callback_err;
+    pub mod no_deprecated_api;
     pub mod no_exports_assign;
     pub mod no_mixed_requires;
     pub mod no_new_require;
