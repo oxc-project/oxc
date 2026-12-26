@@ -1,0 +1,327 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:6]
+ 1 │ new (Constructor || Constructor)()
+   ·      ─────┬─────    ─────┬─────
+   ·           │              ╰── Duplicate
+   ·           ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo && foo
+   · ─┬─    ─┬─
+   ·  │      ╰── Duplicate
+   ·  ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo || foo
+   · ─┬─    ─┬─
+   ·  │      ╰── Duplicate
+   ·  ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:8]
+ 1 │ foo && bar && bar
+   ·        ─┬─    ─┬─
+   ·         │      ╰── Duplicate
+   ·         ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:8]
+ 1 │ foo || bar || bar
+   ·        ─┬─    ─┬─
+   ·         │      ╰── Duplicate
+   ·         ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ (foo) && (foo)
+   · ──┬──    ──┬──
+   ·   │        ╰── Duplicate
+   ·   ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ this && this
+   · ──┬─    ──┬─
+   ·   │       ╰── Duplicate
+   ·   ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo.bar && foo.bar
+   · ───┬───    ───┬───
+   ·    │          ╰── Duplicate
+   ·    ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo.bar || foo.bar
+   · ───┬───    ───┬───
+   ·    │          ╰── Duplicate
+   ·    ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo.bar.baz && foo.bar.baz
+   · ─────┬─────    ─────┬─────
+   ·      │              ╰── Duplicate
+   ·      ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:8]
+ 1 │ foo && bar.baz && bar.baz
+   ·        ───┬───    ───┬───
+   ·           │          ╰── Duplicate
+   ·           ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ this.foo && this.foo
+   · ────┬───    ────┬───
+   ·     │           ╰── Duplicate
+   ·     ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:35]
+ 1 │ class Foo {#foo; method() {return this.#foo && this.#foo;}}
+   ·                                   ────┬────    ────┬────
+   ·                                       │            ╰── Duplicate
+   ·                                       ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:41]
+ 1 │ class Foo extends Bar {method() {return super.foo && super.foo;}}
+   ·                                         ────┬────    ────┬────
+   ·                                             │            ╰── Duplicate
+   ·                                             ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo[bar] && foo[bar]
+   · ────┬───    ────┬───
+   ·     │           ╰── Duplicate
+   ·     ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo["bar"] || foo.bar
+   · ─────┬────    ───┬───
+   ·      │           ╰── Duplicate
+   ·      ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ (foo as boolean) && (foo as boolean)
+   · ────────┬───────    ────────┬───────
+   ·         │                   ╰── Duplicate
+   ·         ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ (foo as Foo) && (foo as Bar)
+   · ──────┬─────    ──────┬─────
+   ·       │               ╰── Duplicate
+   ·       ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo && (foo as Foo)
+   · ─┬─    ──────┬─────
+   ·  │           ╰── Duplicate
+   ·  ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ (<boolean>foo) && (<boolean>foo)
+   · ───────┬──────    ───────┬──────
+   ·        │                 ╰── Duplicate
+   ·        ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo! || foo!
+   · ──┬─    ──┬─
+   ·   │       ╰── Duplicate
+   ·   ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo! && foo
+   · ──┬─    ─┬─
+   ·   │      ╰── Duplicate
+   ·   ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo && foo!
+   · ─┬─    ──┬─
+   ·  │       ╰── Duplicate
+   ·  ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ (foo satisfies boolean) && (foo satisfies boolean)
+   · ───────────┬───────────    ───────────┬───────────
+   ·            │                          ╰── Duplicate
+   ·            ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo && (foo satisfies Foo)
+   · ─┬─    ─────────┬─────────
+   ·  │              ╰── Duplicate
+   ·  ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo /* keep */ && foo
+   · ─┬─               ─┬─
+   ·  │                 ╰── Duplicate
+   ·  ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo && /* keep */ foo
+   · ─┬─               ─┬─
+   ·  │                 ╰── Duplicate
+   ·  ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:8]
+ 1 │ foo && bar /* keep */ && bar
+   ·        ─┬─               ─┬─
+   ·         │                 ╰── Duplicate
+   ·         ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ foo && (foo /* keep */)
+   · ─┬─    ────────┬───────
+   ·  │             ╰── Duplicate
+   ·  ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:1]
+ 1 │ (foo /* keep */) && foo
+   · ────────┬───────    ─┬─
+   ·         │            ╰── Duplicate
+   ·         ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:2]
+ 1 │ (obj.method || obj.method)()
+   ·  ─────┬────    ─────┬────
+   ·       │             ╰── Duplicate
+   ·       ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:2]
+ 1 │ (eval && eval)('x')
+   ·  ──┬─    ──┬─
+   ·    │       ╰── Duplicate
+   ·    ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:9]
+ 1 │ delete (obj.x || obj.x)
+   ·         ──┬──    ──┬──
+   ·           │        ╰── Duplicate
+   ·           ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:9]
+ 1 │ typeof (undeclared || undeclared)
+   ·         ─────┬────    ─────┬────
+   ·              │             ╰── Duplicate
+   ·              ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:2]
+ 1 │ (obj.tag && obj.tag)`x`
+   ·  ───┬───    ───┬───
+   ·     │          ╰── Duplicate
+   ·     ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
+
+  ⚠ unicorn(no-duplicate-logical-operands): This operand repeats the preceding condition.
+   ╭─[no_duplicate_logical_operands.ts:1:2]
+ 1 │ (obj.method || obj.method)!()
+   ·  ─────┬────    ─────┬────
+   ·       │             ╰── Duplicate
+   ·       ╰── First operand
+   ╰────
+  help: Remove the duplicate or check whether a different condition was intended.
