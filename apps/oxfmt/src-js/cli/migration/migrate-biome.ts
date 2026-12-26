@@ -23,6 +23,7 @@ interface BiomeFormatterConfig {
   lineEnding?: "lf" | "crlf" | "cr" | "auto";
   attributePosition?: "auto" | "multiline";
   bracketSpacing?: boolean;
+  bracketSameLine?: boolean;
 }
 
 interface BiomeJsFormatterConfig extends BiomeFormatterConfig {
@@ -32,7 +33,6 @@ interface BiomeJsFormatterConfig extends BiomeFormatterConfig {
   trailingCommas?: "all" | "es5" | "none";
   semicolons?: "always" | "asNeeded";
   arrowParentheses?: "always" | "asNeeded";
-  bracketSameLine?: boolean;
 }
 
 interface BiomeOverride {
@@ -327,11 +327,11 @@ function migrateArrowParentheses(
 
 // `bracketSameLine`
 function migrateBracketSameLine(
-  _formatterConfig: BiomeFormatterConfig,
+  formatterConfig: BiomeFormatterConfig,
   jsFormatterConfig: BiomeJsFormatterConfig,
   oxfmtrc: Record<string, unknown>,
 ): void {
-  const value = jsFormatterConfig.bracketSameLine;
+  const value = jsFormatterConfig.bracketSameLine ?? formatterConfig.bracketSameLine;
   if (value !== undefined) {
     oxfmtrc.bracketSameLine = value;
   } else {
