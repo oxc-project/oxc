@@ -1,6 +1,6 @@
 use std::cell::Cell;
 
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_data_structures::stack::NonEmptyStack;
@@ -686,7 +686,7 @@ impl<'a> TypeScriptEnum {
 /// }
 /// ```
 struct IdentifierReferenceRename<'a, 'ctx> {
-    binding: &'ctx BoundIdentifier<'a>,
+    param_binding: &'ctx BoundIdentifier<'a>,
     enum_scope_id: ScopeId,
     scope_stack: NonEmptyStack<ScopeId>,
     ctx: &'ctx mut TraverseCtx<'a>,
@@ -694,12 +694,12 @@ struct IdentifierReferenceRename<'a, 'ctx> {
 
 impl<'a, 'ctx> IdentifierReferenceRename<'a, 'ctx> {
     fn new(
-        binding: &'ctx BoundIdentifier<'a>,
+        param_binding: &'ctx BoundIdentifier<'a>,
         enum_scope_id: ScopeId,
         ctx: &'ctx mut TraverseCtx<'a>,
     ) -> Self {
         IdentifierReferenceRename {
-            binding,
+            param_binding,
             enum_scope_id,
             scope_stack: NonEmptyStack::new(enum_scope_id),
             ctx,
@@ -769,8 +769,7 @@ impl IdentifierReferenceRename<'_, '_> {
         // other enums in the same scope (e.g., `var x = 10; enum Foo { c = b + x }` where
         // `x` is an outer variable, not enum member, even if another `enum Merge { x }` exists).
         if let Some(parent_scope) = scoping.scope_parent_id(self.enum_scope_id)
-            && let Some(enum_sym_id) =
-                scoping.get_binding(parent_scope, self.binding.name.as_str().into())
+            && let Some(enum_sym_id) = scoping.get_binding(parent_scope, self.param_binding.name)
             && let Some(body_scopes) = scoping.get_enum_body_scopes(enum_sym_id)
         {
             for &body_scope in body_scopes {
@@ -800,12 +799,12 @@ impl<'a> VisitJsMut<'a> for IdentifierReferenceRename<'a, '_> {
         match expr {
             Expression::Identifier(ident) if self.should_reference_enum_member(ident) => {
                 let property = IdentifierName::new(SPAN, ident.name, self.ctx);
-                self.ctx.rebind_identifier_reference(ident, self.binding);
-                let object = expr.take_in(self.ctx);
-                *expr = MemberExpression::new_static_member_expression(
-                    SPAN, object, property, false, self.ctx,
-                )
-                .into();
+                self.ctx.rebind_identifier_reference(ident, self.param_binding);
+                expr.replace_with(|object| {
+                    Expression::new_static_member_expression(
+                        SPAN, object, property, false, self.ctx,
+                    )
+                });
             }
             _ => {
                 walk_js_mut::walk_expression(self, expr);
