@@ -17,5 +17,5 @@ mod labels;
 mod text;
 
 pub use cursor::SpanCursor;
-pub use labels::{rebase_labels, restore_crlf_labels};
+pub use labels::{map_labels, rebase_labels, restore_crlf_labels};
 pub use text::SourceText;

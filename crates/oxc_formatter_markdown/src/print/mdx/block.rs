@@ -1,10 +1,7 @@
 //! Between blocks: elements, expressions, the gaps around them and ignored blocks.
 
 use oxc_formatter_core::{
-    builders::{
-        FormatOnce, dedent_to_root, group, indent, literal_line_break, mark_as_root,
-        soft_line_break, text, token,
-    },
+    builders::{dedent_to_root, group, indent, literal_line_break, soft_line_break, text, token},
     write,
 };
 use oxc_markdown_parser::ast::{
@@ -15,12 +12,13 @@ use super::{
     super::{
         HTML_WHITESPACE, MarkdownFormatter,
         block::{self, Parent},
-        format_with, spaces, write_gap, write_lines, write_verbatim,
+        format_with, join_pieces, spaces, write_gap, write_lines,
     },
     inline::needs_space_after,
-    raw::{expression_lines, tag_lines, write_raw_lines},
+    js::{self, JsInMdx},
+    raw::write_raw_lines,
     source::{container_lines, in_directive, indent_at, keep_space},
-    tag::{name, one_line_tag, prints_as_written, write_tag},
+    tag::{name, prints_as_written, write_opening},
 };
 
 /// Whether there is a blank line between the two, where Markdown's rule is not the one:
@@ -68,7 +66,13 @@ pub fn comment<'a>(
     expression: &MdxExpression<'_>,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<&'a str> {
-    let code = f.context().slice(expression.span);
+    // Asked several times per block (`block::ignore_kind`): what is no comment is not joined
+    let first = f.context().slice(expression.pieces.first()?.span).strip_prefix('{')?.trim_start();
+    if !first.is_empty() && !first.starts_with("/*") {
+        return None;
+    }
+    // Without a container's prefix
+    let code = join_pieces(&expression.pieces, f);
     let code = code.strip_circumfix('{', '}')?.trim();
     code.strip_circumfix("/*", "*/").map(str::trim)
 }
@@ -115,9 +119,7 @@ pub fn write_directive_body<'a>(
     body: impl FnOnce(&mut MarkdownFormatter<'_, 'a>),
 ) {
     if f.context().is_mdx() {
-        in_directive(directive, parent.is_top_level(), f, |f| {
-            write!(f, mark_as_root(&FormatOnce::new(body)));
-        });
+        in_directive(directive, parent.is_top_level(), f, body);
     } else {
         body(f);
     }
@@ -173,6 +175,19 @@ fn needs_container_column(children: &[Block<'_>], f: &MarkdownFormatter<'_, '_>)
     })
 }
 
+/// Whether the tag or the expression `siblings[index]` can go over several lines:
+/// right after some blocks, it would be read as their text.
+fn can_break(
+    siblings: &[Block<'_>],
+    index: usize,
+    parent: Parent,
+    f: &MarkdownFormatter<'_, '_>,
+) -> bool {
+    index == 0
+        || !ends_lazily(&siblings[index - 1])
+        || block::double_gap(siblings, index, parent, f)
+}
+
 /// `siblings[index]` is `element`.
 pub fn write_element<'a>(
     element: &'a MdxJsxElement<'a, Block<'a>>,
@@ -181,18 +196,9 @@ pub fn write_element<'a>(
     parent: Parent,
     f: &mut MarkdownFormatter<'_, 'a>,
 ) {
-    // A tag over several lines right after such a block would be read as its text
-    let break_tag = index == 0
-        || !ends_lazily(&siblings[index - 1])
-        || block::double_gap(siblings, index, parent, f);
     let opening = format_with(|f| {
-        if prints_as_written(&element.opening) {
-            write_raw_lines(tag_lines(&element.opening, element.span.start, f), f);
-        } else if break_tag {
-            write_tag(&element.opening, f);
-        } else {
-            write!(f, text(one_line_tag(&element.opening, f)));
-        }
+        let can_break = can_break(siblings, index, parent, f);
+        write_opening(&element.opening, element.span.start, can_break, f);
     });
     if element.opening.self_closing {
         write!(f, opening);
@@ -257,10 +263,20 @@ pub fn write_element<'a>(
     }
 }
 
-pub fn write_expression<'a>(expression: &'a MdxExpression<'a>, f: &mut MarkdownFormatter<'_, 'a>) {
-    if expression.pieces.len() == 1 {
-        write_verbatim(expression.span, f);
+/// `siblings[index]` is `expression`.
+pub fn write_expression(
+    expression: &MdxExpression<'_>,
+    siblings: &[Block<'_>],
+    index: usize,
+    parent: Parent,
+    f: &mut MarkdownFormatter<'_, '_>,
+) {
+    if !can_break(siblings, index, parent, f) {
+        // One over lines has a blank line before it (`double_gap`)
+        write!(f, text(js::one_line(expression, JsInMdx::Child, f)));
+    } else if let Some(ir) = js::format_lines(expression, JsInMdx::Child, f) {
+        f.write_elements(ir);
     } else {
-        write_raw_lines(expression_lines(expression, expression.span.start, f), f);
+        write_raw_lines(js::raw_lines(expression, expression.span.start, f), f);
     }
 }

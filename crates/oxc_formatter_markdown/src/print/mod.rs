@@ -21,7 +21,7 @@ mod list;
 mod mdx;
 mod pairing;
 pub use code::XxxInMarkdownCodeBlock;
-pub use mdx::State as MdxState;
+pub use mdx::{JsInMdx, State as MdxState};
 pub use pairing::Mark;
 mod parts;
 mod table;

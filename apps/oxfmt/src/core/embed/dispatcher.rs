@@ -25,7 +25,7 @@ use oxc_formatter_htmlish::{
     JsInSvelte, JsInVueTemplate,
 };
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
-use oxc_formatter_markdown::{MarkdownFormatOptions, XxxInMarkdownCodeBlock};
+use oxc_formatter_markdown::{JsInMdx, MarkdownFormatOptions, XxxInMarkdownCodeBlock};
 use oxc_formatter_toml::TomlFormatOptions;
 use oxc_formatter_yaml::YamlFormatOptions;
 
@@ -274,20 +274,26 @@ pub fn build_dispatcher(
                             source_type.is_unambiguous()
                                 && (request.parent_context_as::<JsAsModule>().is_some()
                                     || request.parent_context_as::<JsInSvelte>().is_some()
+                                    || request.parent_context_as::<JsInMdx>().is_some()
                                     || request
                                         .parent_context_as::<JsInAstroExpression>()
                                         .is_some()),
                         );
                         let (root, embedded_in) = js_root_of(&request);
+                        let in_mdx = request.parent_context_as::<JsInMdx>().is_some();
                         // A block's program may hold imports to sort
-                        let options = if matches!(
-                            root,
-                            JsRoot::Program { layout: ProgramLayout::Bare, .. }
-                        ) {
-                            dispatch_config.js_options()
-                        } else {
-                            dispatch_config.js_fragment_options()
-                        };
+                        let mut options =
+                            if matches!(root, JsRoot::Program { layout: ProgramLayout::Bare, .. })
+                                && !in_mdx
+                            {
+                                dispatch_config.js_options()
+                            } else {
+                                dispatch_config.js_fragment_options()
+                            };
+                        if in_mdx {
+                            // Neither imports nor Tailwind classes (`JsInMdx`)
+                            options.sort_tailwindcss = None;
+                        }
                         oxc_formatter::format_to_ir(
                             session,
                             text,
@@ -613,6 +619,27 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             JsEmbeddedIn { html_attribute_quote, inlines_code: false, ..JsEmbeddedIn::default() },
         );
     }
+    if let Some(&part) = request.parent_context_as::<JsInMdx>() {
+        // MDX: `{expr}`, an attribute's `a={expr}` and a spread's `{...expr}`, laid out as JSX's, and its `import` / `export` blocks;
+        // its compiler reads the code, so a sequence is one value there, but for a spread's: `{...a, b}` is an error, which parens would hide
+        let layout = match part {
+            JsInMdx::Child => ExpressionLayout::JsxContainer { child: true },
+            JsInMdx::Attribute => ExpressionLayout::JsxContainer { child: false },
+            JsInMdx::Spread => ExpressionLayout::JsxSpread,
+            JsInMdx::Empty => return (JsRoot::EmptyJsxContainer, JsEmbeddedIn::default()),
+            JsInMdx::Esm => {
+                let root = JsRoot::Program {
+                    semicolons: ProgramSemicolons::AsOptions,
+                    layout: ProgramLayout::Bare,
+                };
+                return (root, JsEmbeddedIn::default());
+            }
+        };
+        return (
+            JsRoot::Expression(ExpressionRoot { in_jsx_braces: true, ..expression(layout) }),
+            JsEmbeddedIn { inlines_code: part == JsInMdx::Spread, ..JsEmbeddedIn::default() },
+        );
+    }
     if let Some(handler) = request.parent_context_as::<JsInHtmlEventHandler>() {
         // An HTML `on*` attribute's statements
         let root = in_attribute(ProgramSemicolons::LoneExpressionOmitted);
@@ -659,19 +686,27 @@ fn format_native<'a>(
 mod tests {
     use std::sync::Arc;
 
+    #[cfg(feature = "napi")]
+    use cow_utils::CowUtils;
+
     use oxc_allocator::Allocator;
     use oxc_formatter_core::{
         CoreFormatOptions, DispatchRequest, DispatchResponse, FormatElement, FormatSession,
         InputKind, Preformatted, PrinterOptions, SessionServices, SourceRun,
     };
     use oxc_formatter_htmlish::{AstroExpressionPosition, JsInAstroExpression, JsInVueTemplate};
+    use oxc_formatter_markdown::{MarkdownFormatOptions, MarkdownVariant, format_with_session};
 
     use super::{ResolvedDispatchConfig, build_dispatcher};
     use crate::core::{options::ValidatedOptions, oxfmtrc::FormatConfig};
 
     fn dispatch_config() -> Arc<ResolvedDispatchConfig> {
+        dispatch_config_of(FormatConfig::default())
+    }
+
+    fn dispatch_config_of(config: FormatConfig) -> Arc<ResolvedDispatchConfig> {
         Arc::new(ResolvedDispatchConfig::new(
-            Arc::new(FormatConfig::default()),
+            Arc::new(config),
             Arc::new(ValidatedOptions { core: CoreFormatOptions::default(), sort_imports: None }),
         ))
     }
@@ -944,5 +979,163 @@ mod tests {
                 "language '{language}' should be preserved without a fallback"
             );
         }
+    }
+
+    /// `source` as MDX, under `embeddedLanguageFormatting: off`; an error as its first label's text.
+    fn format_mdx(source: &str) -> Result<String, String> {
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                embedded_languages_off: true,
+                ..SessionServices::default()
+            },
+        );
+        let options = MarkdownFormatOptions { variant: MarkdownVariant::Mdx, ..Default::default() };
+        match format_with_session(&session, source, options) {
+            Ok(formatted) => Ok(formatted.print().unwrap().into_code()),
+            Err(err) => Err(source[err.labels[0].offset() as usize..].to_string()),
+        }
+    }
+
+    /// MDX's JS is its own language: formatted under `off`, where a code fence is not.
+    /// It goes over lines but in text, and a template literal keeps its value: MDX takes the container's columns and 2 more off its lines.
+    #[test]
+    fn mdx_formats_its_js() {
+        let source = "\
+import {A} from './a'
+export const b={c:'d'}
+
+# {props.a+1} {/*  c  */}
+
+<A b={[
+{c: 'd'}]} {...e}>
+<A b={`
+  c
+    d`} e={()=>{f()}} />
+{ /* comment */ }
+{a.map(b=>{return <B {...b}/>})}
+</A>
+
+text <A b={()=>{c()}} d={{e:1}}>f</A> {a
+ +b}
+
+- <A b={{c:1}} c={d,e} {...f, g} />
+- <A b={[
+  {c:1}]} />
+- > <A b={`
+  >   c
+  >
+  >     d`} e={1} />
+
+```js
+a  =  1
+```
+";
+        let expected = "\
+import { A } from \"./a\";
+export const b = { c: \"d\" };
+
+# {props.a + 1} {/*  c  */}
+
+<A b={[{ c: \"d\" }]} {...e}>
+  <A
+    b={`
+  c
+    d`}
+    e={() => {
+      f();
+    }}
+  />
+  {/* comment */}
+  {a.map((b) => {
+    return <B {...b} />;
+  })}
+</A>
+
+text <A b={()=>{c()}} d={{ e: 1 }}>f</A> {a
+ +b}
+
+- <A b={{ c: 1 }} c={(d, e)} {...f, g} />
+- <A b={[{ c: 1 }]} />
+- > <A
+  >   b={`
+  >   c
+  >
+  >     d`}
+  >   e={1}
+  > />
+
+```js
+a  =  1
+```
+";
+        assert_eq!(format_mdx(source).as_deref(), Ok(expected));
+        assert_eq!(format_mdx(expected).as_deref(), Ok(expected));
+    }
+
+    #[test]
+    #[cfg(feature = "napi")]
+    fn mdx_sorts_no_tailwind_classes() {
+        let config = serde_json::from_str(r#"{ "sortTailwindcss": true }"#).unwrap();
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config_of(config), None)),
+                tailwind_sorter: Some(Arc::new(|classes| {
+                    classes.iter().map(|_| "sorted".to_string()).collect()
+                })),
+                ..SessionServices::default()
+            },
+        );
+        let options = MarkdownFormatOptions { variant: MarkdownVariant::Mdx, ..Default::default() };
+        let source = "\
+export const a = <A className=\"b a\" />;
+export const b = css`
+  a {
+    @apply b embedded;
+  }
+`;
+
+<A className=\"b a\" c={<A className=\"b a\" />} />
+
+{<A className=\"b a\" />}
+
+text {<A className=\"b a\" />}
+
+```jsx
+<A className=\"b embedded\" />
+```
+";
+        let formatted = format_with_session(&session, source, options).unwrap();
+        assert_eq!(
+            formatted.print().unwrap().into_code(),
+            source.cow_replace("b embedded", "sorted")
+        );
+    }
+
+    /// Where MDX's `{}` end depends on JS: a syntax error is the file's, in what prints as written too.
+    #[test]
+    fn mdx_js_syntax_error_is_the_files() {
+        for (source, at) in [
+            ("a {b c}", "c}"),
+            ("\u{feff}a\r\n\r\n{b c}", "c}"),
+            ("> - {a\n>   b}", "b}"),
+            ("<A b={} />", "} />"),
+            ("<A {b} />", "{b} />"),
+            ("<A {...} />", "} />"),
+            ("<A {...a b} />", "b} />"),
+            ("import a from", ""),
+        ] {
+            assert_eq!(format_mdx(source).as_ref().map_err(String::as_str), Err(at), "{source}");
+        }
+        // A comment is no error where no value has to be
+        assert!(format_mdx("{} {/* a */}").is_ok());
+        assert!(format_mdx("<A {...a,} />").is_ok());
+        assert!(format_mdx("<A {...a, /* b */} />").is_ok());
     }
 }

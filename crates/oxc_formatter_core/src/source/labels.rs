@@ -27,9 +27,14 @@ pub fn restore_crlf_labels(labels: &mut [LabeledSpan], source: &str) {
         }
         u32::try_from(offset).unwrap_or(u32::MAX)
     };
+    map_labels(labels, restore);
+}
+
+/// Moves both ends of each of `labels` by `map`.
+pub fn map_labels(labels: &mut [LabeledSpan], map: impl Fn(u32) -> u32) {
     for label in labels {
         let span = label.span();
-        let span = Span::new(restore(span.start), restore(span.end));
+        let span = Span::new(map(span.start), map(span.end));
         let text = label.label().map(ToString::to_string);
         *label = if label.primary() {
             LabeledSpan::new_primary_with_span(text, span)
