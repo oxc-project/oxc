@@ -358,6 +358,7 @@ enum Escape {
     NB = 16, // NBSP  - Non-breaking space (first byte)
     SU = 17, // 0xED  - Lone surrogate or U+D000..U+D7FF (first byte)
     UC = 18, // any non-ASCII character (UTF-8 lead byte) - `ascii_only` mode
+    CC = 19, // \xXX  - Any other C0 control character except tab, or DEL
 }
 
 /// Struct which ensures content is aligned on 128.
@@ -374,14 +375,14 @@ static ESCAPES: Aligned128<[Escape; 256]> = {
     use Escape::*;
     Aligned128([
         //   1   2   3   4   5   6   7   8   9   A   B   C   D   E   F
-        NU, __, __, __, __, __, __, BE, BK, __, NL, VT, FF, CR, __, __, // 0
-        __, __, __, __, __, __, __, __, __, __, __, ES, __, __, __, __, // 1
+        NU, CC, CC, CC, CC, CC, CC, BE, BK, __, NL, VT, FF, CR, CC, CC, // 0
+        CC, CC, CC, CC, CC, CC, CC, CC, CC, CC, CC, ES, CC, CC, CC, CC, // 1
         __, __, DQ, __, DO, __, __, SQ, __, __, __, __, __, __, __, __, // 2
         __, __, __, __, __, __, __, __, __, __, __, __, LT, __, __, __, // 3
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 4
         __, __, __, __, __, __, __, __, __, __, __, __, BS, __, __, __, // 5
         BQ, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 6
-        __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 7
+        __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, CC, // 7
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 8
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 9
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // A
@@ -421,10 +422,10 @@ type ByteHandler = unsafe fn(&mut Codegen, &mut PrintStringState);
 /// Indexed by `escape as usize - 1` (where `escape` is not `Escape::__`).
 /// Must be in same order as discriminants in `Escape`.
 ///
-/// On 64-bit targets, the 18 function pointer entries occupy 144 bytes before alignment padding.
+/// On 64-bit targets, the 19 function pointer entries occupy 152 bytes before alignment padding.
 /// Aligned on 128, so the first 16 entries occupy a pair of 64-byte cache lines.
-/// The remaining two handlers process surrogates and Unicode escapes.
-static BYTE_HANDLERS: Aligned128<[ByteHandler; 18]> = Aligned128([
+/// The remaining three handlers process surrogates, Unicode escapes, and the rarer control characters.
+static BYTE_HANDLERS: Aligned128<[ByteHandler; 19]> = Aligned128([
     print_null,
     print_bell,
     print_backspace,
@@ -443,6 +444,7 @@ static BYTE_HANDLERS: Aligned128<[ByteHandler; 18]> = Aligned128([
     print_non_breaking_space,
     print_surrogate,
     print_unicode_escaped,
+    print_control,
 ]);
 
 /// Call byte handler for byte which needs escaping.
@@ -546,6 +548,24 @@ unsafe fn print_escape(codegen: &mut Codegen, state: &mut PrintStringState) {
     // SAFETY: Next byte is `\x1B`, which is ASCII
     unsafe { state.flush_and_consume_byte(codegen) };
     codegen.print_str("\\x1B");
+}
+
+// \x01 - \x06, \x0E - \x1A, \x1C - \x1F, \x7F
+//
+// A control character which has no shorter escape. Written raw, it is invisible in an editor
+// or a diff, and a text lint or a tool which expects printable text rejects it.
+unsafe fn print_control(codegen: &mut Codegen, state: &mut PrintStringState) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+
+    debug_assert!(state.peek().is_some_and(|b| b.is_ascii_control()));
+    // SAFETY: Caller guarantees there is a byte to consume
+    let byte = unsafe { state.peek().unwrap_unchecked() };
+    // SAFETY: Next byte is a control character, which is ASCII
+    unsafe { state.flush_and_consume_byte(codegen) };
+    codegen.print_str("\\x");
+    // `byte` is ASCII, so its high nibble is less than 8
+    codegen.print_ascii_byte(HEX[usize::from(byte >> 4)]);
+    codegen.print_ascii_byte(HEX[usize::from(byte & 0xF)]);
 }
 
 // \

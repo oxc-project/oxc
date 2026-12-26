@@ -312,6 +312,11 @@ describe("strings", () => {
       e(str('"\\\0' + "1\n\r\u0007\u000b\f\u001b\u00a0\u2028\u2029")),
       '("\\"\\\\\\x001\\n\\r\\x07\\v\\f\\x1B\\xA0\\u2028\\u2029");\n',
     ],
+    [
+      "other controls and DEL",
+      e(str("\u0001\u0006\t\u000e\u001a\u001c\u001f\u007f" + "1")),
+      '("\\x01\\x06\t\\x0E\\x1A\\x1C\\x1F\\x7F1");\n',
+    ],
     ["paired surrogate", e(str("\ud83d\ude00")), '("😀");\n'],
     ["lone high surrogate", e(str("\ud800")), '("\\ud800");\n'],
     ["lone low surrogate", e(str("\udc00")), '("\\udc00");\n'],

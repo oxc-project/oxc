@@ -1801,6 +1801,12 @@ fn test_unescape_dynamic_template_literals() {
     // Other characters that codegen escapes in a string literal are escaped too.
     fold(r"`${x}\u0007\u0008\u000B\u000C\u001B${y}`", r"`${x}\x07\b\v\f\x1B${y}`");
     fold(r"`${x}\u{A0}\u{2028}\u{2029}${y}`", r"`${x}\xA0\u2028\u2029${y}`");
+    fold(
+        r"`${x}\u0001\u0006\u000E\u001A\u001C\u001F\u007F${y}`",
+        r"`${x}\x01\x06\x0E\x1A\x1C\x1F\x7F${y}`",
+    );
+    fold(r"`${x}\u00011${y}`", r"`${x}\x011${y}`");
+    fold_same(r"`${x}\x01\x7F${y}`");
     fold_same(r"`${x}\xA0\u2028\u2029${y}`");
     // A newline and a tab stay raw.
     fold(r"`${x}\u000A\u0009${y}`", "`${x}\n\t${y}`");

@@ -15,7 +15,7 @@ import type { UnnamedMappableNode } from "./types.ts";
  */
 const STRING_ESCAPE_REGEX =
   // eslint-disable-next-line no-control-regex
-  /[\0\x07\b\v\f\n\r\x1B\\"\u2028\u2029\xA0\uD800-\uDFFF]|<\/script/i;
+  /[\0-\x08\n-\x1F\x7F\\"\u2028\u2029\xA0\uD800-\uDFFF]|<\/script/i;
 
 /**
  * Print a string literal, quotes and all.
@@ -121,6 +121,12 @@ function printEscapedStringContents(state: State, value: string): void {
         escape = "\\xA0";
         break;
       default:
+        // Any other C0 control character except tab, or DEL. These have no shorter escape.
+        if ((code < 0x20 && code !== 9) || code === 0x7f) {
+          escape = (code < 0x10 ? "\\x0" : "\\x") + code.toString(16).toUpperCase();
+          break;
+        }
+
         if (code >= 0xd800 && code <= 0xdfff) {
           // Escape lone surrogates. Paired surrogates pass through.
           if (code <= 0xdbff && i + 1 < length) {

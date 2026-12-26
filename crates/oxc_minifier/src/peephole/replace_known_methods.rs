@@ -620,10 +620,29 @@ impl<'a> PeepholeOptimizations {
         Str::from(raw.into_str())
     }
 
-    /// Characters other than `$` that [`Self::template_literal_raw_pieces`] escapes.
-    const TEMPLATE_LITERAL_ESCAPED_CHARS: [char; 12] = [
-        '\\', '`', '\r', '\0', '\x07', '\x08', '\x0B', '\x0C', '\x1B', '\u{A0}', '\u{2028}',
-        '\u{2029}',
+    /// Whether `c` is a character other than `$` that [`Self::template_literal_raw_pieces`] escapes.
+    /// These are a backslash, a backtick, every C0 control character except a tab and a newline,
+    /// DEL, NBSP, and the two line separators.
+    fn is_template_literal_escaped_char(c: char) -> bool {
+        matches!(
+            c,
+            '\\' | '`'
+                | '\0'..='\x08'
+                | '\x0B'..='\x1F'
+                | '\x7F'
+                | '\u{A0}'
+                | '\u{2028}'
+                | '\u{2029}'
+        )
+    }
+
+    /// `\xXX` escapes of the C0 control characters, indexed by code point.
+    #[rustfmt::skip]
+    const CONTROL_ESCAPES: [&'static str; 32] = [
+        "\\x00", "\\x01", "\\x02", "\\x03", "\\x04", "\\x05", "\\x06", "\\x07",
+        "\\x08", "\\x09", "\\x0A", "\\x0B", "\\x0C", "\\x0D", "\\x0E", "\\x0F",
+        "\\x10", "\\x11", "\\x12", "\\x13", "\\x14", "\\x15", "\\x16", "\\x17",
+        "\\x18", "\\x19", "\\x1A", "\\x1B", "\\x1C", "\\x1D", "\\x1E", "\\x1F",
     ];
 
     /// Escape a string value as template literal raw text.
@@ -632,7 +651,7 @@ impl<'a> PeepholeOptimizations {
     /// characters are escaped rather than written raw.
     pub fn escape_string_for_template_literal(value: JSStr<'a>) -> Cow<'a, str> {
         if let Some(s) = value.as_str()
-            && !s.contains(Self::TEMPLATE_LITERAL_ESCAPED_CHARS)
+            && !s.contains(Self::is_template_literal_escaped_char)
             && !s.contains("${")
         {
             return Cow::Borrowed(s);
@@ -699,6 +718,11 @@ impl<'a> PeepholeOptimizations {
                 Some('\x0B') => Some("\\v"),
                 Some('\x0C') => Some("\\f"),
                 Some('\x1B') => Some("\\x1B"),
+                // The other control characters have no shorter escape.
+                Some(c @ ('\x01'..='\x06' | '\x0E'..='\x1A' | '\x1C'..='\x1F')) => {
+                    Some(Self::CONTROL_ESCAPES[c as usize])
+                }
+                Some('\x7F') => Some("\\x7F"),
                 Some('\u{A0}') => Some("\\xA0"),
                 Some('\u{2028}') => Some("\\u2028"),
                 Some('\u{2029}') => Some("\\u2029"),

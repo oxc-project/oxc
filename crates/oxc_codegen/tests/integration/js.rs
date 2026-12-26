@@ -1609,3 +1609,35 @@ fn jsx_attribute_with_lone_surrogate_value() {
         }
     }
 }
+
+#[test]
+fn string_control_characters() {
+    fn expected_escape(code: u8) -> String {
+        match code {
+            0x00 => "\\0".to_string(),
+            0x08 => "\\b".to_string(),
+            0x09 => "\t".to_string(),
+            0x0A => "\\n".to_string(),
+            0x0B => "\\v".to_string(),
+            0x0C => "\\f".to_string(),
+            0x0D => "\\r".to_string(),
+            _ => format!("\\x{code:02X}"),
+        }
+    }
+
+    for code in (0x00..=0x1F).chain([0x7F]) {
+        for next in ['b', '1'] {
+            let escape =
+                if code == 0 && next == '1' { "\\x00".to_string() } else { expected_escape(code) };
+            let mut sources = vec![format!("x = \"a\\x{code:02x}{next}\";\n")];
+            if !matches!(code, 0x0A | 0x0D) {
+                sources.push(format!("x = \"a{}{next}\";\n", char::from(code)));
+            }
+            for source in &sources {
+                test(source, &format!("x = \"a{escape}{next}\";\n"));
+                let minified = if code == 0x0A { "\n" } else { escape.as_str() };
+                test_minify(source, &format!("x=`a{minified}{next}`;"));
+            }
+        }
+    }
+}
