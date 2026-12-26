@@ -1,11 +1,13 @@
-//! Index of the non-ASCII characters in a source text, for converting offsets between UTF-8 and UTF-16.
+//! Index of the non-ASCII characters in a source text, for converting offsets between UTF-8 and
+//! UTF-16.
 //!
-//! [`NonAsciiIndex`] stores the end offsets of the counted continuation bytes (`terminator_marks`)
-//! in an [`EliasFano`]. This takes approximately `2 + log2(u / n)` bits per mark, where `n` is the
-//! number of marks and `u` is the last mark + 1, plus the [`EliasFano`]'s skip and forward pointers.
+//! [`NonAsciiIndex`] stores the end offsets of the counted continuation bytes
+//! (`utf8_to_utf16_deltas`) in an [`EliasFano`]. This takes approximately `2 + log2(u / n)` bits
+//! per delta, where `n` is the number of offset deltas and `u` is the last delta + 1, plus the
+//! [`EliasFano`]'s skip and forward pointers.
 //!
-//! - UTF-8 to UTF-16: `utf16 = utf8 - prefix - terminator_marks.rank(utf8)`.
-//! - UTF-16 to UTF-8: binary search over `terminator_marks.select`.
+//! - UTF-8 to UTF-16: `utf16 = utf8 - prefix - utf8_to_utf16_deltas.rank(utf8)`.
+//! - UTF-16 to UTF-8: binary search over `utf8_to_utf16_deltas.select`.
 
 use crate::elias_fano::{Cursor, EliasFano};
 
@@ -19,8 +21,8 @@ pub struct NonAsciiIndex {
     /// untrimmed source.
     trimmed_prefix: u32,
     /// Offset of the end of each counted continuation byte, including `trimmed_prefix`. For more
-    /// information, see [`push_marks`].
-    terminator_marks: EliasFano,
+    /// information, see [`push_deltas`].
+    utf8_to_utf16_deltas: EliasFano,
     /// Offset of the first non-ASCII byte, or the length of the source text if there isn't one.
     /// Relative to the start of the source text, not including `trimmed_prefix`.
     first_non_ascii_start: u32,
@@ -29,15 +31,15 @@ pub struct NonAsciiIndex {
     last_non_ascii_end: u32,
 }
 
-/// Push the marks for the lead bytes in `word`, which is 8 bytes of the source text starting at
-/// `word_start`. The first byte is in the lowest 8 bits of `word` (little-endian).
+/// Push the UTF-8 to UTF-16 deltas for the lead bytes in `word`, which is 8 bytes of the source
+/// text starting at `word_start`. The first byte is in the lowest 8 bits of `word` (little-endian).
 ///
-/// A mark is the end offset of a counted continuation byte; there is one mark for the shift from a
-/// character's length in UTF-8 to UTF-16. 1 for 2-byte characters, and 2 for 3- or 4-byte
+/// A delta is the end offset of a counted continuation byte; there is one delta for the shift from
+/// a character's length in UTF-8 to UTF-16. 1 for 2-byte characters, and 2 for 3- or 4-byte
 /// characters (4-byte characters are 2 UTF-16 code units). For more information, see [this
 /// proof](https://gist.github.com/jeremy-code/5c5346e4854bf8be8f129e408bf084a8).
 #[inline]
-fn push_marks(terminator_marks: &mut Vec<u32>, word: u64, word_start: u32) {
+fn push_deltas(utf8_to_utf16_deltas: &mut Vec<u32>, word: u64, word_start: u32) {
     // Lead non-ASCII UTF-8 bytes start with 0b11. Ignore the continuation bytes.
     let mut leads = word & (word << 1) & 0x8080_8080_8080_8080;
     // If lead UTF-8 byte starts with 0b111, the character is 3 or 4 bytes.
@@ -46,10 +48,10 @@ fn push_marks(terminator_marks: &mut Vec<u32>, word: u64, word_start: u32) {
     while leads != 0 {
         let bit = leads.trailing_zeros();
         let first_end = word_start + bit / 8 + 2; // Position after first continuation byte
-        terminator_marks.push(first_end);
+        utf8_to_utf16_deltas.push(first_end);
         if third_bits & (1 << bit) != 0 {
             // Position after second continuation byte
-            terminator_marks.push(first_end + 1);
+            utf8_to_utf16_deltas.push(first_end + 1);
         }
         leads &= leads - 1; // Clear lowest set bit
     }
@@ -65,7 +67,7 @@ impl NonAsciiIndex {
     /// Panics if `trimmed_prefix + source_text.len() + 2` does not fit in a `u32`.
     pub fn build(source_text: &str, trimmed_prefix: u32) -> Self {
         let bytes = source_text.as_bytes();
-        // The scan computes marks for every byte, not only lead bytes, so the largest value it
+        // The scan computes the deltas, which excludes the lead bytes, so the largest value it
         // computes is `trimmed_prefix + len + 2`. Also, ensures `u32::MAX` can be used as sentinel
         // value in `RangeState`.
         assert!(
@@ -73,7 +75,7 @@ impl NonAsciiIndex {
             "source text too long"
         );
 
-        let mut terminator_marks: Vec<u32> = Vec::new();
+        let mut utf8_to_utf16_deltas: Vec<u32> = Vec::new();
 
         for (block_index, block) in bytes.chunks(BLOCK_SIZE).enumerate() {
             if block.is_ascii() {
@@ -88,7 +90,7 @@ impl NonAsciiIndex {
             for (i, &word) in words.iter().enumerate() {
                 #[expect(clippy::cast_possible_truncation)]
                 let word_start = block_start + (i as u32) * 8;
-                push_marks(&mut terminator_marks, u64::from_le_bytes(word), word_start);
+                push_deltas(&mut utf8_to_utf16_deltas, u64::from_le_bytes(word), word_start);
             }
 
             // Pad the last block of the file with zeros (NUL is ASCII) if it exists.
@@ -97,17 +99,17 @@ impl NonAsciiIndex {
                 last_word[..tail.len()].copy_from_slice(tail);
                 #[expect(clippy::cast_possible_truncation)]
                 let word_start = block_start + (words.len() as u32) * 8;
-                push_marks(&mut terminator_marks, u64::from_le_bytes(last_word), word_start);
+                push_deltas(&mut utf8_to_utf16_deltas, u64::from_le_bytes(last_word), word_start);
             }
         }
 
-        // The first mark is the end of the second byte of the first non-ASCII character, so that
-        // character starts 2 bytes earlier. The last mark can be 1 byte short of the end of the
-        // last character (4-byte characters only have 2 marks), so round up to the character
+        // The first delta is the end of the second byte of the first non-ASCII character, so that
+        // character starts 2 bytes earlier. The last delta can be 1 byte short of the end of the
+        // last character (4-byte characters only have 2 deltas), so round up to the character
         // boundary.
         #[expect(clippy::cast_possible_truncation)] // Checked by assertion above
         let (first_non_ascii_start, last_non_ascii_end) =
-            match (terminator_marks.first(), terminator_marks.last()) {
+            match (utf8_to_utf16_deltas.first(), utf8_to_utf16_deltas.last()) {
                 (Some(&first), Some(&last)) => (
                     first - 2 - trimmed_prefix,
                     source_text.ceil_char_boundary((last - trimmed_prefix) as usize) as u32,
@@ -117,7 +119,7 @@ impl NonAsciiIndex {
 
         Self {
             trimmed_prefix,
-            terminator_marks: EliasFano::from_sorted(&terminator_marks),
+            utf8_to_utf16_deltas: EliasFano::from_sorted(&utf8_to_utf16_deltas),
             first_non_ascii_start,
             last_non_ascii_end,
         }
@@ -136,7 +138,7 @@ impl NonAsciiIndex {
     /// Returns `true` if UTF-8 and UTF-16 offsets are identical, so no conversion is required. That
     /// is the case when the source text is all ASCII and nothing was trimmed from its start.
     pub fn is_ascii_only(&self) -> bool {
-        self.trimmed_prefix == 0 && self.terminator_marks.is_empty()
+        self.trimmed_prefix == 0 && self.utf8_to_utf16_deltas.is_empty()
     }
 
     /// Convert UTF-8 offset to UTF-16 offset.
@@ -148,14 +150,15 @@ impl NonAsciiIndex {
             return utf8_offset;
         }
         // ASCII-only or in ASCII prefix block, no shift needed
-        if self.terminator_marks.is_empty()
+        if self.utf8_to_utf16_deltas.is_empty()
             || utf8_offset - self.trimmed_prefix <= self.first_non_ascii_start
         {
             return utf8_offset - self.trimmed_prefix;
         }
 
-        #[expect(clippy::cast_possible_truncation)] // `rank <= terminator_marks.len() <= u32::MAX`
-        let shift = self.terminator_marks.rank(utf8_offset) as u32;
+        #[expect(clippy::cast_possible_truncation)]
+        // `rank <= utf8_to_utf16_deltas.len() <= u32::MAX`
+        let shift = self.utf8_to_utf16_deltas.rank(utf8_offset) as u32;
         utf8_offset - self.trimmed_prefix - shift
     }
 
@@ -165,26 +168,27 @@ impl NonAsciiIndex {
     /// of the 4-byte character.
     pub fn utf8_offset(&self, utf16_offset: u32) -> u32 {
         // ASCII-only or in ASCII prefix block, no shift needed
-        if self.terminator_marks.is_empty() || utf16_offset <= self.first_non_ascii_start {
+        if self.utf8_to_utf16_deltas.is_empty() || utf16_offset <= self.first_non_ascii_start {
             return utf16_offset.saturating_add(self.trimmed_prefix);
         }
 
-        // Mark `j` is on the byte with UTF-16 offset `terminator_marks[j] - 1 - prefix - j`.
-        // That never decreases as `j` increases, so count the marks for which it is `<= utf16_offset`.
-        let (mut low, mut high) = (0, self.terminator_marks.len());
+        // Delta `j` is on the byte with UTF-16 offset `utf8_to_utf16_deltas[j] - 1 - prefix - j`.
+        // That never decreases as `j` increases, so count the deltas for which it is `<= utf16_offset`.
+        let (mut low, mut high) = (0, self.utf8_to_utf16_deltas.len());
         while low < high {
             let mid = low + (high - low) / 2;
             #[expect(clippy::cast_possible_truncation)]
-            // `mid < terminator_marks.len() <= u32::MAX`
-            let utf16_at_mark =
-                self.terminator_marks.select(mid) - 1 - self.trimmed_prefix - mid as u32;
-            if utf16_at_mark <= utf16_offset {
+            // `mid < utf8_to_utf16_deltas.len() <= u32::MAX`
+            let utf16_at_delta =
+                self.utf8_to_utf16_deltas.select(mid) - 1 - self.trimmed_prefix - mid as u32;
+            if utf16_at_delta <= utf16_offset {
                 low = mid + 1;
             } else {
                 high = mid;
             }
         }
-        #[expect(clippy::cast_possible_truncation)] // `low <= terminator_marks.len() <= u32::MAX`
+        #[expect(clippy::cast_possible_truncation)]
+        // `low <= utf8_to_utf16_deltas.len() <= u32::MAX`
         // Use `saturating_add`, so offset past the end of the text won't overflow
         utf16_offset.saturating_add(self.trimmed_prefix).saturating_add(low as u32)
     }
@@ -193,7 +197,7 @@ impl NonAsciiIndex {
 /// Position within UTF-8 offset ranges which share a UTF-8 to UTF-16 shift.
 #[derive(Debug, Clone, Copy)]
 pub struct RangeState {
-    terminator_marks: Cursor,
+    utf8_to_utf16_deltas: Cursor,
     start: u32,
     end: u32,
     shift: u32,
@@ -225,7 +229,7 @@ impl NonAsciiIndex {
     /// Create a [`RangeState`] at the first range.
     pub fn first_range(&self) -> RangeState {
         let mut state = RangeState {
-            terminator_marks: Cursor::default(),
+            utf8_to_utf16_deltas: Cursor::default(),
             start: 0,
             end: 0,
             shift: 0,
@@ -235,16 +239,20 @@ impl NonAsciiIndex {
         state
     }
 
-    /// Advance `state`'s cursor to the range containing `utf8_offset`. `prev` is the last mark
+    /// Advance `state`'s cursor to the range containing `utf8_offset`. `prev` is the last delta
     /// returned by the cursor, or `trimmed_prefix` if none.
     #[inline]
     fn advance_range(&self, state: &mut RangeState, utf8_offset: u32, prev: u32) {
-        let (start, end) =
-            self.terminator_marks.advance_to(&mut state.terminator_marks, utf8_offset, prev);
+        let (start, end) = self.utf8_to_utf16_deltas.advance_to(
+            &mut state.utf8_to_utf16_deltas,
+            utf8_offset,
+            prev,
+        );
         state.start = start;
         state.end = end.unwrap_or(u32::MAX);
-        let count = state.terminator_marks.index() - usize::from(end.is_some());
-        #[expect(clippy::cast_possible_truncation)] // `count <= marks.len() <= u32::MAX`
+        let count = state.utf8_to_utf16_deltas.index() - usize::from(end.is_some());
+        // `count <= utf8_to_utf16_deltas.len() <= u32::MAX`
+        #[expect(clippy::cast_possible_truncation)]
         {
             state.shift = self.trimmed_prefix + count as u32;
         }
@@ -254,12 +262,12 @@ impl NonAsciiIndex {
     pub fn seek_range(&self, state: &mut RangeState, utf8_offset: u32) {
         let prefix = self.trimmed_prefix;
         if utf8_offset < prefix {
-            state.terminator_marks = self.terminator_marks.cursor_from(0);
+            state.utf8_to_utf16_deltas = self.utf8_to_utf16_deltas.cursor_from(0);
             (state.start, state.end, state.shift) = (0, prefix, 0);
             state.in_prefix = true;
             return;
         }
-        state.terminator_marks = self.terminator_marks.cursor_from(0);
+        state.utf8_to_utf16_deltas = self.utf8_to_utf16_deltas.cursor_from(0);
         self.advance_range(state, utf8_offset, prefix);
         state.in_prefix = false;
     }
@@ -291,7 +299,8 @@ impl NonAsciiIndex {
         state.shift = if state.in_prefix { self.trimmed_prefix } else { state.shift + 1 };
         state.in_prefix = false;
         state.start = state.end;
-        state.end = self.terminator_marks.next_at(&mut state.terminator_marks).unwrap_or(u32::MAX);
+        state.end =
+            self.utf8_to_utf16_deltas.next_at(&mut state.utf8_to_utf16_deltas).unwrap_or(u32::MAX);
     }
 }
 
