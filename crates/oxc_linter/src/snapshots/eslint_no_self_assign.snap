@@ -80,6 +80,13 @@ source: crates/oxc_linter/src/tester.rs
   help: Remove the self-assignment or assign to a different variable.
 
   ⚠ eslint(no-self-assign): this expression is assigned to itself
+   ╭─[no_self_assign.tsx:1:20]
+ 1 │ [a, ...b] = [a, ...b]
+   ·                    ─
+   ╰────
+  help: Remove the self-assignment or assign to a different variable.
+
+  ⚠ eslint(no-self-assign): this expression is assigned to itself
    ╭─[no_self_assign.tsx:1:16]
  1 │ [[a], {b}] = [[a], {b}]
    ·                ─
@@ -360,5 +367,40 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[no_self_assign.tsx:1:7]
  1 │ a ??= a
    ·       ─
+   ╰────
+  help: Remove the self-assignment or assign to a different variable.
+
+  ⚠ eslint(no-self-assign): this expression is assigned to itself
+   ╭─[no_self_assign.tsx:1:14]
+ 1 │ [...x] = [...x]
+   ·              ─
+   ╰────
+  help: Remove the self-assignment or assign to a different variable.
+
+  ⚠ eslint(no-self-assign): this expression is assigned to itself
+   ╭─[no_self_assign.tsx:1:20]
+ 1 │ [a, ...b] = [x, ...b]
+   ·                    ─
+   ╰────
+  help: Remove the self-assignment or assign to a different variable.
+
+  ⚠ eslint(no-self-assign): this expression is assigned to itself
+   ╭─[no_self_assign.tsx:1:23]
+ 1 │ [,, ...x] = [a, b, ...x]
+   ·                       ─
+   ╰────
+  help: Remove the self-assignment or assign to a different variable.
+
+  ⚠ eslint(no-self-assign): this expression is assigned to itself
+   ╭─[no_self_assign.tsx:1:18]
+ 1 │ [...obj.x] = [...obj.x]
+   ·                  ─────
+   ╰────
+  help: Remove the self-assignment or assign to a different variable.
+
+  ⚠ eslint(no-self-assign): this expression is assigned to itself
+   ╭─[no_self_assign.tsx:1:17]
+ 1 │ [...[x]] = [...[x]]
+   ·                 ─
    ╰────
   help: Remove the self-assignment or assign to a different variable.
