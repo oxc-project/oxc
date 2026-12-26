@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RuleTester } from "../src-js/package/rule_tester.ts";
 import { ast } from "../src-js/plugins/source_code.ts";
 
-import type { Rule } from "../src-js/plugins.ts";
+import type { Globals, Rule, Variable } from "../src-js/plugins.ts";
 
 /**
  * Test case.
@@ -4105,6 +4105,203 @@ describe("RuleTester", () => {
         ],
       });
       expect(runCases()).toEqual([null]);
+    });
+  });
+
+  describe("cached global scope preset", () => {
+    it("reuses configured global Variables across files while giving referenced globals distinct per-file identity", () => {
+      const seenResolvedVars = new WeakSet<object>();
+      const seenOnFile: boolean[] = [];
+      const snapshots: {
+        scopeMatchesGlobal: boolean;
+        refCount: number;
+        eslintUsedBefore: unknown;
+        writeable: unknown;
+        isGlobalRef: boolean;
+      }[] = [];
+      let firstGlobalSet: ReadonlyMap<string, Variable> | null = null;
+      let secondGlobalSetMatchesFirst = false;
+
+      const inspectGlobalPresetRule: Rule = {
+        create(context) {
+          return {
+            Program() {
+              const { globalScope } = context.sourceCode.scopeManager;
+              if (globalScope === null) throw new Error("Expected globalScope");
+              const customVar = globalScope.set.get("CustomGlobal");
+              if (customVar === undefined) throw new Error("Expected CustomGlobal variable");
+
+              if (firstGlobalSet === null) {
+                firstGlobalSet = globalScope.set;
+              } else if (snapshots.length === 1) {
+                secondGlobalSetMatchesFirst = globalScope.set === firstGlobalSet;
+              }
+
+              if (customVar.references.length > 0) {
+                seenOnFile.push(seenResolvedVars.has(customVar));
+                seenResolvedVars.add(customVar);
+              }
+
+              snapshots.push({
+                scopeMatchesGlobal: customVar.scope === globalScope,
+                refCount: customVar.references.length,
+                eslintUsedBefore: Reflect.get(customVar, "eslintUsed"),
+                writeable: Reflect.get(customVar, "writeable"),
+                isGlobalRef:
+                  customVar.references.length > 0
+                  && context.sourceCode.isGlobalReference(customVar.references[0].identifier),
+              });
+
+              if (snapshots.length === 1) {
+                context.sourceCode.markVariableAsUsed("CustomGlobal");
+              }
+            },
+          };
+        },
+      };
+
+      const sharedGlobals: Globals = {
+        CustomGlobal: "readonly",
+        WritableGlobal: "writable",
+      };
+      const tester = new RuleTester();
+      tester.run("cached-global-preset", inspectGlobalPresetRule, {
+        valid: [
+          {
+            code: "export const a = CustomGlobal + 1;",
+            languageOptions: { globals: sharedGlobals },
+          },
+          { code: "export const b = 2;", languageOptions: { globals: sharedGlobals } },
+          { code: "export const c = CustomGlobal;", languageOptions: { globals: sharedGlobals } },
+        ],
+        invalid: [],
+      });
+
+      expect(runCases()).toEqual([null, null, null]);
+      expect(secondGlobalSetMatchesFirst).toBe(true);
+      expect(seenOnFile).toEqual([false, false]);
+      expect(snapshots).toEqual([
+        {
+          scopeMatchesGlobal: true,
+          refCount: 1,
+          eslintUsedBefore: false,
+          writeable: false,
+          isGlobalRef: true,
+        },
+        {
+          scopeMatchesGlobal: true,
+          refCount: 0,
+          eslintUsedBefore: false,
+          writeable: false,
+          isGlobalRef: false,
+        },
+        {
+          scopeMatchesGlobal: true,
+          refCount: 1,
+          eslintUsedBefore: false,
+          writeable: false,
+          isGlobalRef: true,
+        },
+      ]);
+    });
+
+    it("falls back cleanly when `sourceType: 'script'` declares top-level bindings without polluting the preset", () => {
+      const defsCounts: number[] = [];
+
+      const scriptCollisionRule: Rule = {
+        create(context) {
+          return {
+            Program() {
+              const { globalScope } = context.sourceCode.scopeManager;
+              if (globalScope === null) throw new Error("Expected globalScope");
+              const customVar = globalScope.set.get("CustomGlobal");
+              if (customVar === undefined) throw new Error("Expected CustomGlobal variable");
+              defsCounts.push(customVar.defs.length);
+            },
+          };
+        },
+      };
+
+      const sharedGlobals: Globals = { CustomGlobal: "readonly" };
+      const tester = new RuleTester();
+      tester.run("script-global-collision", scriptCollisionRule, {
+        valid: [
+          {
+            code: "export const x = CustomGlobal;",
+            languageOptions: { sourceType: "module", globals: sharedGlobals },
+          },
+          {
+            code: "var CustomGlobal = 123;",
+            languageOptions: { sourceType: "script", globals: sharedGlobals },
+          },
+          {
+            code: "export const y = CustomGlobal;",
+            languageOptions: { sourceType: "module", globals: sharedGlobals },
+          },
+        ],
+        invalid: [],
+      });
+
+      expect(runCases()).toEqual([null, null, null]);
+      expect(defsCounts).toEqual([0, 1, 0]);
+    });
+
+    it("preserves intra-file identity for `markVariableAsUsed` and rotates a fresh Variable for subsequent files", () => {
+      const results: string[] = [];
+      let file1ReactVar: Variable | undefined;
+      let file1Set: ReadonlyMap<string, Variable> | null = null;
+
+      const markUsedRule: Rule = {
+        create(context) {
+          let capturedReact: Variable | undefined;
+          return {
+            Program() {
+              const { globalScope } = context.sourceCode.scopeManager;
+              if (globalScope === null) throw new Error("Expected globalScope");
+              capturedReact = globalScope.set.get("React");
+              if (results.length === 0) {
+                file1ReactVar = capturedReact;
+                file1Set = globalScope.set;
+                context.sourceCode.markVariableAsUsed("React");
+                context.sourceCode.markVariableAsUsed("React");
+              } else {
+                const used =
+                  capturedReact !== undefined && Boolean(Reflect.get(capturedReact, "eslintUsed"));
+                results.push(
+                  `nextEnter:sameSet=${globalScope.set === file1Set},distinct=${capturedReact !== file1ReactVar},scopeEq=${capturedReact?.scope === globalScope},used=${used}`,
+                );
+              }
+            },
+            "Program:exit"() {
+              if (results.length === 0) {
+                const { globalScope } = context.sourceCode.scopeManager;
+                if (globalScope === null) throw new Error("Expected globalScope");
+                const used =
+                  capturedReact !== undefined && Boolean(Reflect.get(capturedReact, "eslintUsed"));
+                results.push(
+                  `f1Exit:sameObj=${capturedReact === globalScope.set.get("React")},used=${used}`,
+                );
+              }
+            },
+          };
+        },
+      };
+
+      const sharedGlobals: Globals = { React: "readonly" };
+      const tester = new RuleTester();
+      tester.run("mark-used-rotation", markUsedRule, {
+        valid: [
+          { code: "export const a = 1;", languageOptions: { globals: sharedGlobals } },
+          { code: "export const b = 2;", languageOptions: { globals: sharedGlobals } },
+        ],
+        invalid: [],
+      });
+
+      expect(runCases()).toEqual([null, null]);
+      expect(results).toEqual([
+        "f1Exit:sameObj=true,used=true",
+        "nextEnter:sameSet=true,distinct=true,scopeEq=true,used=false",
+      ]);
     });
   });
 });
