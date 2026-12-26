@@ -149,6 +149,20 @@ export type AllowKind =
   | "protectedConstructors"
   | "decoratedFunctions"
   | "overrideMethods";
+export type NoExtraBooleanCast =
+  | {
+      /**
+       * Check casts in logical operands, the right side of `??`, conditional branches,
+       * and the last expression of a sequence used in a boolean context.
+       */
+      enforceForInnerExpressions?: boolean;
+    }
+  | {
+      /**
+       * Deprecated. Only check additional casts in operands of `&&` and `||`.
+       */
+      enforceForLogicalOperands?: boolean;
+    };
 /**
  * Determines what type of declarations to check.
  */
@@ -3680,16 +3694,6 @@ export interface NoExtendNativeConfig {
    * A list of objects which are allowed to be exceptions to the rule.
    */
   exceptions?: string[];
-}
-export interface NoExtraBooleanCast {
-  /**
-   * when set to `true`, in addition to checking default contexts, checks
-   * whether extra boolean casts are present in expressions whose result is
-   * used in a boolean context. See examples below. Default is `false`,
-   * meaning that this rule by default does not warn about extra booleans
-   * cast inside inner expressions.
-   */
-  enforceForInnerExpressions?: boolean;
 }
 export interface NoFallthroughConfig {
   /**

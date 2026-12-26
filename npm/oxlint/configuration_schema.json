@@ -14695,16 +14695,32 @@
       "additionalProperties": false
     },
     "NoExtraBooleanCast": {
-      "type": "object",
-      "properties": {
-        "enforceForInnerExpressions": {
-          "description": "when set to `true`, in addition to checking default contexts, checks\nwhether extra boolean casts are present in expressions whose result is\nused in a boolean context. See examples below. Default is `false`,\nmeaning that this rule by default does not warn about extra booleans\ncast inside inner expressions.",
-          "default": false,
-          "type": "boolean",
-          "markdownDescription": "when set to `true`, in addition to checking default contexts, checks\nwhether extra boolean casts are present in expressions whose result is\nused in a boolean context. See examples below. Default is `false`,\nmeaning that this rule by default does not warn about extra booleans\ncast inside inner expressions."
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "enforceForInnerExpressions": {
+              "description": "Check casts in logical operands, the right side of `??`, conditional branches,\nand the last expression of a sequence used in a boolean context.",
+              "default": false,
+              "type": "boolean",
+              "markdownDescription": "Check casts in logical operands, the right side of `??`, conditional branches,\nand the last expression of a sequence used in a boolean context."
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enforceForLogicalOperands": {
+              "description": "Deprecated. Only check additional casts in operands of `&&` and `||`.",
+              "default": false,
+              "type": "boolean",
+              "markdownDescription": "Deprecated. Only check additional casts in operands of `&&` and `||`."
+            }
+          },
+          "additionalProperties": false
         }
-      },
-      "additionalProperties": false
+      ]
     },
     "NoExtraneousClass": {
       "type": "object",
