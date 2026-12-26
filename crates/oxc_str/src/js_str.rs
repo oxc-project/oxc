@@ -293,12 +293,13 @@ impl<'a> JSStr<'a> {
         // Four-byte code points contribute a second code unit.
         // Valid WTF-8 has no other bytes >= `FOUR_BYTE_TAG`, so this counts code units
         // without decoding individual points.
+        // The count cannot exceed the u32 byte length. Narrow sums allow more SIMD lanes.
         self.as_bytes()
             .iter()
             .map(|&byte| {
-                usize::from(byte & !CONT_MASK != CONT_TAG) + usize::from(byte >= FOUR_BYTE_TAG)
+                u32::from(byte & !CONT_MASK != CONT_TAG) + u32::from(byte >= FOUR_BYTE_TAG)
             })
-            .sum()
+            .sum::<u32>() as usize
     }
 
     /// Iterate code points. Paired surrogates yield one supplementary `JSChar`.
