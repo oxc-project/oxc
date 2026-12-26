@@ -187,6 +187,9 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
                 self.super_converter
                     .transform_call_expression_for_super_member_expr(call_expr, self.ctx);
             }
+            Expression::TaggedTemplateExpression(template) => {
+                self.super_converter.transform_super_tag(&mut template.tag, self.ctx);
+            }
             // `super.prop = value`, `super.prop += value`, `super.prop ??= value`
             Expression::AssignmentExpression(_) => {
                 self.super_converter
