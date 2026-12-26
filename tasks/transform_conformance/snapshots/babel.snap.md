@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 794/1282
+Passed: 795/1282
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -1409,7 +1409,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (139/180)
+# babel-plugin-transform-typescript (140/180)
 * class/accessor-abstract-after-accessor-wrong-order/input.ts
 x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
 If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
@@ -1571,13 +1571,6 @@ rebuilt        : SymbolId(4): [ReferenceId(21)]
 
 * enum/nested-same-name/input.ts
 x Output mismatch
-
-* enum/non-constant-member-reference/input.ts
-Missing ReferenceId: "Foo"
-Missing ReferenceId: "Foo"
-Symbol reference IDs mismatch for "Foo":
-after transform: SymbolId(7): [ReferenceId(4), ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(8), ReferenceId(9), ReferenceId(10), ReferenceId(11), ReferenceId(12)]
-rebuilt        : SymbolId(2): [ReferenceId(0), ReferenceId(1), ReferenceId(3), ReferenceId(4), ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(8), ReferenceId(9), ReferenceId(10), ReferenceId(12)]
 
 * enum/outer-references/input.ts
 Symbol reference IDs mismatch for "socketType":

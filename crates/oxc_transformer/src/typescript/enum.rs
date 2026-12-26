@@ -13,7 +13,7 @@ use oxc_syntax::{
     reference::{ReferenceFlags, ReferenceId},
     symbol::SymbolFlags,
 };
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -188,6 +188,32 @@ impl<'a> TypeScriptEnum {
 
         let enum_name: Ident = decl.id.name;
         let func_scope_id = decl.body.scope_id();
+        let enum_symbol_id = decl.id.symbol_id();
+        let redeclarations = ctx.scoping().symbol_redeclarations(enum_symbol_id);
+        let is_already_declared = redeclarations.first().is_some_and(|rd| rd.span != decl.id.span);
+
+        // A callback invoked by an initializer can observe the partially populated
+        // enum through a captured binding or an export. Keep the compact IIFE for
+        // constants and enums that cannot escape their declaring scope.
+        let publish_early = !is_already_declared
+            && !Self::all_members_evaluable(decl, ctx)
+            && matches!(
+                ctx.parent(),
+                Ancestor::ProgramBody(_)
+                    | Ancestor::FunctionBodyStatements(_)
+                    | Ancestor::BlockStatementBody(_)
+                    | Ancestor::SwitchCaseConsequent(_)
+                    | Ancestor::StaticBlockBody(_)
+            )
+            && (namespace_binding.is_some()
+                || is_export
+                || ctx.scoping().get_resolved_references(enum_symbol_id).any(|reference| {
+                    // Class instance field initializers run at construction time
+                    // even when there is no explicit constructor scope.
+                    reference.is_value()
+                        && reference.scope_id() != ctx.current_scope_id()
+                        && reference.scope_id() != func_scope_id
+                }));
         ctx.scoping_mut().scope_flags_mut(func_scope_id).insert(ScopeFlags::Function);
         let param_binding =
             ctx.generate_binding(enum_name, func_scope_id, SymbolFlags::FunctionScopedVariable);
@@ -237,13 +263,7 @@ impl<'a> TypeScriptEnum {
             ctx,
         );
 
-        let enum_symbol_id = decl.id.symbol_id();
-
-        // Foo[Foo["X"] = 0] = "X";
-        let redeclarations = ctx.scoping().symbol_redeclarations(enum_symbol_id);
-        let is_already_declared = redeclarations.first().is_some_and(|rd| rd.span != decl.id.span);
-
-        let arguments = if let Some(namespace_binding) = namespace_binding {
+        let object = if let Some(namespace_binding) = namespace_binding {
             let left = Expression::new_static_member_expression(
                 SPAN,
                 namespace_binding.create_read_expression(ctx),
@@ -252,11 +272,28 @@ impl<'a> TypeScriptEnum {
                 ctx,
             );
             let right = Expression::new_object_expression(SPAN, [], ctx);
-            [Argument::new_logical_expression(span, left, LogicalOperator::Or, right, ctx)]
+            let right = if publish_early {
+                let target = AssignmentTarget::new_static_member_expression(
+                    SPAN,
+                    namespace_binding.create_read_expression(ctx),
+                    IdentifierName::new(SPAN, enum_name, ctx),
+                    false,
+                    ctx,
+                );
+                Expression::new_assignment_expression(
+                    SPAN,
+                    AssignmentOperator::Assign,
+                    target,
+                    right,
+                    ctx,
+                )
+            } else {
+                right
+            };
+            Expression::new_logical_expression(span, left, LogicalOperator::Or, right, ctx)
         } else if (is_export || is_not_top_scope) && !is_already_declared {
             // }({});
-            let object_arg = Argument::new_object_expression(SPAN, [], ctx);
-            [object_arg]
+            Expression::new_object_expression(SPAN, [], ctx)
         } else {
             // }(Foo || {});
             let op = LogicalOperator::Or;
@@ -267,17 +304,22 @@ impl<'a> TypeScriptEnum {
                 ReferenceFlags::Read,
             );
             let right = Expression::new_object_expression(SPAN, [], ctx);
-            let argument = Argument::new_logical_expression(span, left, op, right, ctx);
-            [argument]
+            Expression::new_logical_expression(span, left, op, right, ctx)
+        };
+        let (argument, initial_value) = if publish_early {
+            let binding = BoundIdentifier::from_binding_ident(&decl.id);
+            (binding.create_read_expression(ctx), Some(object))
+        } else {
+            (object, None)
         };
 
         let call_expression = Expression::new_call_expression_with_pure(
             span,
             callee,
             None,
-            arguments,
+            [Argument::from(argument)],
             false,
-            !has_potential_side_effect,
+            !publish_early && !has_potential_side_effect,
             ctx,
         );
 
@@ -305,6 +347,11 @@ impl<'a> TypeScriptEnum {
         };
         // The symbol flags now describe the emitted `var`/`let` binding.
         *ctx.scoping_mut().symbol_flags_mut(enum_symbol_id) = flags;
+        let (init, invocation) = if let Some(initial_value) = initial_value {
+            (initial_value, Some(Statement::new_expression_statement(span, call_expression, ctx)))
+        } else {
+            (call_expression, None)
+        };
         let decls = {
             let binding = BindingPattern::new_binding_identifier_with_symbol_id(
                 decl.id.span,
@@ -312,8 +359,7 @@ impl<'a> TypeScriptEnum {
                 enum_symbol_id,
                 ctx,
             );
-            let decl =
-                VariableDeclarator::new(span, binding, None, Some(call_expression), false, ctx);
+            let decl = VariableDeclarator::new(span, binding, None, Some(init), false, ctx);
             [decl]
         };
         let variable_declaration =
@@ -325,6 +371,10 @@ impl<'a> TypeScriptEnum {
         } else {
             Statement::from(variable_declaration)
         };
+        if let Some(invocation) = invocation {
+            ctx.state.statement_injector.insert_before(&invocation, stmt);
+            return Some(invocation);
+        }
         Some(stmt)
     }
 
@@ -362,7 +412,7 @@ impl<'a> TypeScriptEnum {
                     None => {
                         prev_constant_number = None;
 
-                        IdentifierReferenceRename::new(param_binding.name, enum_scope_id, ctx)
+                        IdentifierReferenceRename::new(param_binding, enum_scope_id, ctx)
                             .visit_expression(&mut initializer);
 
                         initializer
@@ -636,16 +686,20 @@ impl<'a> TypeScriptEnum {
 /// }
 /// ```
 struct IdentifierReferenceRename<'a, 'ctx> {
-    enum_name: Ident<'a>,
+    binding: &'ctx BoundIdentifier<'a>,
     enum_scope_id: ScopeId,
     scope_stack: NonEmptyStack<ScopeId>,
-    ctx: &'ctx TraverseCtx<'a>,
+    ctx: &'ctx mut TraverseCtx<'a>,
 }
 
 impl<'a, 'ctx> IdentifierReferenceRename<'a, 'ctx> {
-    fn new(enum_name: Ident<'a>, enum_scope_id: ScopeId, ctx: &'ctx TraverseCtx<'a>) -> Self {
+    fn new(
+        binding: &'ctx BoundIdentifier<'a>,
+        enum_scope_id: ScopeId,
+        ctx: &'ctx mut TraverseCtx<'a>,
+    ) -> Self {
         IdentifierReferenceRename {
-            enum_name,
+            binding,
             enum_scope_id,
             scope_stack: NonEmptyStack::new(enum_scope_id),
             ctx,
@@ -716,7 +770,7 @@ impl IdentifierReferenceRename<'_, '_> {
         // `x` is an outer variable, not enum member, even if another `enum Merge { x }` exists).
         if let Some(parent_scope) = scoping.scope_parent_id(self.enum_scope_id)
             && let Some(enum_sym_id) =
-                scoping.get_binding(parent_scope, self.enum_name.as_str().into())
+                scoping.get_binding(parent_scope, self.binding.name.as_str().into())
             && let Some(body_scopes) = scoping.get_enum_body_scopes(enum_sym_id)
         {
             for &body_scope in body_scopes {
@@ -745,8 +799,9 @@ impl<'a> VisitJsMut<'a> for IdentifierReferenceRename<'a, '_> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         match expr {
             Expression::Identifier(ident) if self.should_reference_enum_member(ident) => {
-                let object = Expression::new_identifier(SPAN, self.enum_name, self.ctx);
                 let property = IdentifierName::new(SPAN, ident.name, self.ctx);
+                self.ctx.rebind_identifier_reference(ident, self.binding);
+                let object = expr.take_in(self.ctx);
                 *expr = MemberExpression::new_static_member_expression(
                     SPAN, object, property, false, self.ctx,
                 )
