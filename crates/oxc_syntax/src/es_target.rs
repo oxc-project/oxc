@@ -18,6 +18,7 @@ pub enum ESTarget {
     ES2024,
     ES2025,
     ES2026,
+    ES2027,
     #[default]
     ESNext,
 }
@@ -40,6 +41,7 @@ impl FromStr for ESTarget {
             "es2024" => Ok(Self::ES2024),
             "es2025" => Ok(Self::ES2025),
             "es2026" => Ok(Self::ES2026),
+            "es2027" => Ok(Self::ES2027),
             "esnext" => Ok(Self::ESNext),
             _ => Err(format!("Invalid target \"{s}\".")),
         }
@@ -61,6 +63,7 @@ impl fmt::Display for ESTarget {
             Self::ES2024 => "es2024",
             Self::ES2025 => "es2025",
             Self::ES2026 => "es2026",
+            Self::ES2027 => "es2027",
             Self::ESNext => "esnext",
         };
         f.write_str(s)

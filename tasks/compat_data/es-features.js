@@ -326,13 +326,13 @@ const es2025 = [
   },
 ].map(f("ES2025"));
 
-const es2026 = [
+const es2027 = [
   {
     name: "ExplicitResourceManagement",
     babel: "transform-explicit-resource-management",
     features: ["Explicit Resource Management"],
   },
-].map(f("ES2026"));
+].map(f("ES2027"));
 
 module.exports = [
   ...es5,
@@ -346,5 +346,5 @@ module.exports = [
   ...es2022,
   ...es2024,
   ...es2025,
-  ...es2026,
+  ...es2027,
 ];
