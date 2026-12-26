@@ -10,12 +10,13 @@ use crate::raw_transfer_types::*;
 #[cfg(target_pointer_width = "64")]
 const _: () = {
     // Padding: 0 bytes
-    assert!(size_of::<RawTransferData>() == 304);
+    assert!(size_of::<RawTransferData>() == 328);
     assert!(align_of::<RawTransferData>() == 8);
     assert!(offset_of!(RawTransferData, program) == 0);
     assert!(offset_of!(RawTransferData, comments) == 152);
     assert!(offset_of!(RawTransferData, module) == 176);
     assert!(offset_of!(RawTransferData, errors) == 280);
+    assert!(offset_of!(RawTransferData, comment_index) == 304);
 
     // Padding: 7 bytes
     assert!(size_of::<Error>() == 88);
@@ -68,12 +69,13 @@ const _: () = {
 #[cfg(target_pointer_width = "32")]
 const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     // Padding: 0 bytes
-    assert!(size_of::<RawTransferData>() == 200);
+    assert!(size_of::<RawTransferData>() == 216);
     assert!(align_of::<RawTransferData>() == 4);
     assert!(offset_of!(RawTransferData, program) == 0);
     assert!(offset_of!(RawTransferData, comments) == 100);
     assert!(offset_of!(RawTransferData, module) == 116);
     assert!(offset_of!(RawTransferData, errors) == 184);
+    assert!(offset_of!(RawTransferData, comment_index) == 200);
 
     // Padding: 3 bytes
     assert!(size_of::<Error>() == 48);

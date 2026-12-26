@@ -345,13 +345,19 @@ fn parse_source(
         }
     }
 
+    let mut comment_index = ArenaVec::new_in(&allocator);
+    if options.experimental_comments == Some(true) && !program.comments.is_empty() {
+        let len = crate::comments::index_len(&program);
+        comment_index = ArenaVec::from_iter_in(std::iter::repeat_n(0, len), &allocator);
+        crate::comments::build_index(&program.comments, &mut comment_index);
+    }
     let comments = mem::replace(&mut program.comments, ArenaVec::new_in(&allocator));
 
     // Convert module record
     let module = EcmaScriptModule::from_in(module_record, allocator);
 
     // Write `RawTransferData` to arena, and return pointer to it
-    let data = RawTransferData { program, comments, module, errors };
+    let data = RawTransferData { program, comments, module, errors, comment_index };
     let data = allocator.alloc(data);
     let data_offset = ptr::from_ref(data).cast::<u8>() as u32;
 

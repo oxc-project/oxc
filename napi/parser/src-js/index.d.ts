@@ -205,6 +205,14 @@ export interface ParserOptions {
    */
   range?: boolean
   /**
+   * Attach comments to ESTree nodes in the `comment` field, or set it to `null` for
+   * nodes without comments. The separate `comments` list is unchanged.
+   * Available with JSON and eager raw transfer.
+   *
+   * @default false
+   */
+  experimentalComments?: boolean
+  /**
    * Emit `ParenthesizedExpression` and `TSParenthesizedType` in AST.
    *
    * If this option is true, parenthesized expressions are represented by

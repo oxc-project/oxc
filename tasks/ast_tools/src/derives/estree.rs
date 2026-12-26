@@ -382,13 +382,45 @@ fn generate_body_for_struct(struct_def: &StructDef, schema: &Schema) -> TokenStr
         quote!()
     };
 
+    let comments = (!struct_def.estree.no_type
+        && struct_def.fields.iter().any(|field| {
+            field.name() == "node_id" && field.type_def(schema).name() == "Cell<NodeId>"
+        }))
+    .then(|| {
+        let extra = if let Some(field) = comment_list_field(struct_def, schema) {
+            let name = field.ident();
+            if field.type_def(schema).is_option() {
+                quote! {
+                    if let Some(list) = &self.#name {
+                        state.append_comments(list.node_id.get().raw().get(), true);
+                    }
+                }
+            } else {
+                quote!(state.append_comments(self.#name.node_id.get().raw().get(), true);)
+            }
+        } else {
+            quote!()
+        };
+        quote! {
+            #extra
+            state.serialize_comments(self.node_id.get().raw().get());
+        }
+    });
     let stmts = g.stmts;
     quote! {
         let mut state = serializer.serialize_struct();
         #type_field
         #stmts
+        #comments
         state.end();
     }
+}
+
+/// These list nodes become arrays in ESTree. Their comments belong to the parent.
+pub fn comment_list_field<'s>(def: &'s StructDef, schema: &Schema) -> Option<&'s FieldDef> {
+    def.fields.iter().find(|field| {
+        matches!(field.type_def(schema).name(), "Box<FormalParameters>" | "Option<Box<WithClause>>")
+    })
 }
 
 /// Generator for stmts to serialize fields of a struct.

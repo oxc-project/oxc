@@ -20,7 +20,7 @@ use sequences::ESTreeSequenceSerializer;
 use structs::ESTreeStructSerializer;
 
 pub use concat::{Concat2, Concat3, ConcatElement};
-pub use config::{Config, ConfigFixes, ConfigNoFixes};
+pub use config::{Config, ConfigFixes, ConfigNoFixes, PROGRAM_COMMENT_ID};
 pub use formatter::{CompactFormatter, Formatter, PrettyFormatter};
 pub use sequences::SequenceSerializer;
 pub use strings::{JsonSafeString, LoneSurrogatesString};
@@ -49,6 +49,11 @@ pub trait Serializer {
 
     /// Get whether output should contain `range` fields.
     fn ranges(&self) -> bool;
+
+    /// Enabled only by serializers that emit per-node comments.
+    const COMMENTS: bool = false;
+
+    fn record_elision(&mut self, _id: u32) {}
 
     /// Serialize struct.
     fn serialize_struct(self) -> Self::StructSerializer;
@@ -105,12 +110,17 @@ impl<C: Config, F: Formatter> ESTreeSerializer<C, F> {
 
     /// Create new [`ESTreeSerializer`] with specified buffer capacity.
     pub fn with_capacity(capacity: usize, include_ts_fields: bool, ranges: bool) -> Self {
+        Self::with_config(capacity, C::new(include_ts_fields, ranges))
+    }
+
+    /// Create a serializer with a preconfigured source of per-node data.
+    pub fn with_config(capacity: usize, config: C) -> Self {
         Self {
             buffer: CodeBuffer::with_capacity_and_indent(capacity, IndentChar::Space, 2),
             formatter: F::new(),
             trace_path: NonEmptyStack::new(TracePathPart::Index(0)),
             fixes_buffer: CodeBuffer::new(),
-            config: C::new(include_ts_fields, ranges),
+            config,
         }
     }
 
@@ -179,6 +189,15 @@ impl<'s, C: Config, F: Formatter> Serializer for &'s mut ESTreeSerializer<C, F> 
     #[inline(always)]
     fn ranges(&self) -> bool {
         self.config.ranges()
+    }
+
+    const COMMENTS: bool = C::COMMENTS;
+
+    fn record_elision(&mut self, id: u32) {
+        if C::COMMENTS {
+            // The elements sequence is one level below its enclosing array.
+            self.config.record_elision(id, self.trace_path.len() - 1);
+        }
     }
 
     /// Serialize struct.

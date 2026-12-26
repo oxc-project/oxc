@@ -28,8 +28,8 @@ use crate::{
     ALLOCATOR_CRATE_PATH, Generator, NAPI_PARSER_PACKAGE_PATH, OXLINT_APP_PATH,
     codegen::{Codegen, DeriveId},
     derives::estree::{
-        get_fieldless_variant_value, get_struct_field_name, is_ts_field, should_flatten_field,
-        should_skip_enum_variant, should_skip_field,
+        comment_list_field, get_fieldless_variant_value, get_struct_field_name, is_ts_field,
+        should_flatten_field, should_skip_enum_variant, should_skip_field,
     },
     output::{Output, javascript::VariantGenerator},
     schema::{
@@ -155,6 +155,18 @@ fn generate_deserializers(
     let first_non_ascii_offset_pos_32 = consts.first_non_ascii_offset_pos / 4;
     let last_non_ascii_char_end_offset_pos_32 = consts.last_non_ascii_char_end_offset_pos / 4;
 
+    let data = schema.type_by_name("RawTransferData").as_struct().unwrap();
+    let comment = schema.type_by_name("Comment").as_struct().unwrap();
+    let comments_offset = data.field_by_name("comments").offset_64();
+    let comments_len = (comments_offset + VEC_LEN_FIELD_OFFSET) / 4;
+    let comments_ptr = (comments_offset + VEC_PTR_FIELD_OFFSET) / 4;
+    let index_ptr = (data.field_by_name("comment_index").offset_64() + VEC_PTR_FIELD_OFFSET) / 4;
+    let placement_offset = comment.field_by_name("placement").offset_64();
+    let content_offset = comment.field_by_name("content").offset_64();
+    let owner_offset = comment.field_by_name("node_id").offset_64();
+    let comment_size = consts.comment_size;
+    let ignore_file = oxc_ast::CommentContent::CoverageIgnoreFile as u8;
+
     #[rustfmt::skip]
     let mut code = format!("
         /* IF LINTER */
@@ -167,6 +179,56 @@ fn generate_deserializers(
             sourceStartPos = 0, firstNonAsciiPos = 0, lastNonAsciiCharEndPos = 0;
 
         let parent = null;
+
+        /* IF COMMENTS */
+        import {{ mergeComments }} from '../../comments.js';
+        let links, heads, commentPtr, remaining, elisions = null;
+        const placements = ['leading', 'trailing', 'dangling'];
+        const emptyGroup = () => ({{ leading: [], trailing: [], dangling: [] }});
+
+        // Parser IDs index directly into the table built by Rust. Read the
+        // comment only on a hit. Clear the head for repeated shorthand IDs.
+        const takeComments = (id, dangling = false) => {{
+            if (!remaining || !id) return null;
+            let link = int32[heads + id];
+            if (!link) return null;
+            int32[heads + id] = 0;
+            const group = emptyGroup();
+            do {{
+                const i = link - 1;
+                const pos = commentPtr + i * {comment_size};
+                const slot = dangling ? 'dangling' : placements[uint8[pos + {placement_offset}]];
+                group[slot].push(deserializeComment(pos));
+                link = int32[links + i];
+                int32[links + i] = -1;
+                remaining--;
+            }} while (link);
+            return group;
+        }};
+
+        const addElision = id => {{
+            const group = takeComments(id, true);
+            if (group) {{
+                if (!elisions) elisions = group;
+                else for (const comment of group.dangling) elisions.dangling.push(comment);
+            }}
+        }};
+
+        // The program owns ID zero. Synthetic identifiers also use zero, so
+        // consume it here, along with comments on owners omitted by ESTree.
+        const programComments = () => {{
+            if (!remaining) return null;
+            const group = emptyGroup();
+            for (let i = 0; i < heads - links; i++) {{
+                if (int32[links + i] === -1) continue;
+                const pos = commentPtr + i * {comment_size};
+                const slot = uint8[pos + {content_offset}] === {ignore_file} ? 'leading'
+                    : int32[(pos + {owner_offset}) >> 2] === -1 ? placements[uint8[pos + {placement_offset}]] : 'dangling';
+                group[slot].push(deserializeComment(pos));
+            }}
+            return group;
+        }};
+        /* END_IF */
 
         const {{ fromCharCode }} = String,
             {{ utf8Slice, latin1Slice }} = Buffer.prototype;
@@ -238,6 +300,7 @@ fn generate_deserializers(
         export const resetBuffer = () => {{
             // Clear buffer and source text strings to allow them to be garbage collected
             uint8 = int32 = float64 = sourceText = sourceTextLatin = undefined;
+            if (COMMENTS) elisions = null;
         }};
 
         const deserializeWith = (buffer, sourceTextInput, sourceStartPosInput, sourceByteLen, deserialize) => {{
@@ -266,7 +329,15 @@ fn generate_deserializers(
                 sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceStartPos + sourceByteLen);
             }}
 
-            const data = deserialize(int32[{data_pointer_pos_32}]);
+            const pos = int32[{data_pointer_pos_32}];
+            if (COMMENTS) {{
+                const pos32 = pos >> 2;
+                remaining = int32[pos32 + {comments_len}];
+                commentPtr = int32[pos32 + {comments_ptr}];
+                links = int32[pos32 + {index_ptr}] >> 2;
+                heads = links + remaining;
+            }}
+            const data = deserialize(pos);
             resetBuffer();
             return data;
         }};
@@ -305,7 +376,8 @@ fn generate_deserializers(
         export declare function deserialize(
             buffer: BufferWithArrays,
             sourceText: string,
-            sourceByteLen: number
+            sourceStartPos: number,
+            sourceByteLen: number,
         ): ESTree.Program;
 
         export declare function resetBuffer(): void;
@@ -365,28 +437,31 @@ fn generate_deserializers(
         variant_paths: Vec<String>,
     }
 
-    impl VariantGenerator<6> for VariantGen {
-        const FLAG_NAMES: [&str; 6] =
-            ["IS_TS", "RANGE", "LOC", "PARENT", "PRESERVE_PARENS", "LINTER"];
+    impl VariantGenerator<7> for VariantGen {
+        const FLAG_NAMES: [&str; 7] =
+            ["IS_TS", "RANGE", "LOC", "PARENT", "PRESERVE_PARENS", "LINTER", "COMMENTS"];
 
-        fn variants(&mut self) -> Vec<[bool; 6]> {
-            let mut variants = Vec::with_capacity(9);
+        fn variants(&mut self) -> Vec<[bool; 7]> {
+            let mut variants = Vec::with_capacity(17);
 
             // Parser deserializers
             for is_ts in [false, true] {
                 for range in [false, true] {
                     for parent in [false, true] {
-                        self.variant_paths.push(format!(
-                            "{NAPI_PARSER_PACKAGE_PATH}/src-js/generated/deserialize/{}{}{}.js",
-                            if is_ts { "ts" } else { "js" },
-                            if range { "_range" } else { "" },
-                            if parent { "_parent" } else { "" },
-                        ));
+                        for comments in [false, true] {
+                            self.variant_paths.push(format!(
+                                "{NAPI_PARSER_PACKAGE_PATH}/src-js/generated/deserialize/{}{}{}{}.js",
+                                if is_ts { "ts" } else { "js" },
+                                if range { "_range" } else { "" },
+                                if parent { "_parent" } else { "" },
+                                if comments { "_comments" } else { "" },
+                            ));
 
-                        variants.push([
-                            is_ts, range, /* loc */ false, parent,
-                            /* preserve_parens */ true, /* linter */ false,
-                        ]);
+                            variants.push([
+                                is_ts, range, /* loc */ false, parent,
+                                /* preserve_parens */ true, /* linter */ false, comments,
+                            ]);
+                        }
                     }
                 }
             }
@@ -396,6 +471,7 @@ fn generate_deserializers(
             variants.push([
                 /* is_ts */ true, /* range */ true, /* loc */ true,
                 /* parent */ true, /* preserve_parens */ false, /* linter */ true,
+                /* comments */ false,
             ]);
 
             variants
@@ -404,7 +480,7 @@ fn generate_deserializers(
         fn pre_process_variant<'a>(
             &self,
             program: &mut Program<'a>,
-            flags: [bool; 6],
+            flags: [bool; 7],
             allocator: &'a Allocator,
         ) {
             if flags[2] {
@@ -420,22 +496,14 @@ fn generate_deserializers(
     let mut outputs: Vec<(String, String)> =
         generator.variant_paths.into_iter().zip(codes).collect();
 
-    // Add type definition files for parser variants
-    for is_ts in [false, true] {
-        for range in [false, true] {
-            for parent in [false, true] {
-                outputs.push((
-                    format!(
-                        "{NAPI_PARSER_PACKAGE_PATH}/src-js/generated/deserialize/{}{}{}.d.ts",
-                        if is_ts { "ts" } else { "js" },
-                        if range { "_range" } else { "" },
-                        if parent { "_parent" } else { "" },
-                    ),
-                    code_type_definition_parser.clone(),
-                ));
-            }
-        }
-    }
+    // All variants share the same parser API. The final variant is the linter.
+    let declarations = outputs[..outputs.len() - 1]
+        .iter()
+        .map(|(path, _)| {
+            (format!("{}.d.ts", path.trim_end_matches(".js")), code_type_definition_parser.clone())
+        })
+        .collect::<Vec<_>>();
+    outputs.extend(declarations);
 
     // Add type definition file for linter
     outputs.push((
@@ -469,6 +537,38 @@ fn generate_struct(
     let fn_name = struct_def.deser_name(schema);
     let mut generator = StructDeserializerGenerator::new(span_type_id, schema);
 
+    // NodeId uses NonMaxU32, stored inverted so that zero represents None.
+    let is_parameter = matches!(struct_def.name(), "FormalParameter" | "CatchParameter");
+    let is_array =
+        matches!(struct_def.name(), "ArrayExpression" | "ArrayPattern" | "ArrayAssignmentTarget");
+    let comments = if struct_def.name() == "Program" {
+        "programComments()".to_string()
+    } else if (!struct_def.estree.no_type || is_parameter)
+        && !matches!(struct_def.name(), "Elision" | "FormalParameters")
+        && let Some(field) = struct_def.fields.iter().find(|field| field.name() == "node_id")
+        && field.type_def(schema).name() == "Cell<NodeId>"
+    {
+        let pos = pos_offset_shift(field.offset_64(), 2);
+        let own = format!("takeComments(~int32[{pos}])");
+        if is_parameter {
+            format!("mergeComments(result.comment, {own})")
+        } else if let Some(child) = comment_list_field(struct_def, schema) {
+            let ty = child.type_def(schema);
+            let offset =
+                ty.innermost_type(schema).as_struct().unwrap().field_by_name("node_id").offset_64();
+            let ptr = pos_offset_shift(child.offset_64(), 2);
+            let child = format!("takeComments(~int32[(int32[{ptr}] + {offset}) >> 2], true)");
+            if ty.is_option() {
+                format!("mergeComments({own}, int32[{ptr}] === 0 ? null : {child})")
+            } else {
+                format!("mergeComments({own}, {child})")
+            }
+        } else {
+            own
+        }
+    } else {
+        String::new()
+    };
     let body = struct_def.estree.via.as_deref().and_then(|converter_name| {
         let converter = schema.meta_by_name(converter_name);
         generator.apply_converter(converter, struct_def, 0).map(|(value, _)| {
@@ -478,7 +578,10 @@ fn generate_struct(
                 generator.inline_preamble.as_slice()
             };
 
-            if preamble.is_empty() {
+            if !comments.is_empty() {
+                let preamble = preamble.join("");
+                format!("{preamble} const result = {value}; if (COMMENTS) result.comment = {comments}; return result;")
+            } else if preamble.is_empty() {
                 format!("return {value};")
             } else {
                 let preamble = preamble.join("");
@@ -573,6 +676,13 @@ fn generate_struct(
             assignments_preamble_str.push_str(preamble_part.trim());
         }
 
+        if !comments.is_empty() {
+            write_it!(fields_str, "...(COMMENTS && {{comment: {comments}}}),");
+        }
+        if is_array {
+            inline_preamble_str.push_str("const previousElisions = COMMENTS && elisions; if (COMMENTS) elisions = null;");
+            assignments_str.push_str("if (COMMENTS) { node.comment = mergeComments(node.comment, elisions); elisions = previousElisions; }");
+        }
         let mut parent_assignment_str = "";
         if needs_parent_field {
             fields_str.push_str("...(PARENT && { parent }),\n");

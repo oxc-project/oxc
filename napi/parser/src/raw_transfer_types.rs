@@ -22,6 +22,8 @@ pub struct RawTransferData<'a> {
     pub comments: ArenaVec<'a, Comment>,
     pub module: EcmaScriptModule<'a>,
     pub errors: ArenaVec<'a, Error<'a>>,
+    #[estree(skip)]
+    pub comment_index: ArenaVec<'a, u32>,
 }
 
 // Errors.
