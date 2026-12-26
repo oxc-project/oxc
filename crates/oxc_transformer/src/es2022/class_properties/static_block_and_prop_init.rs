@@ -277,6 +277,9 @@ impl<'a> VisitMut<'a> for StaticVisitor<'a, '_> {
                 self.super_converter
                     .transform_call_expression_for_super_member_expr(call_expr, self.ctx);
             }
+            Expression::TaggedTemplateExpression(template) if self.this_depth == 0 => {
+                self.super_converter.transform_super_tag(&mut template.tag, self.ctx);
+            }
             // `super.prop = value`, `super.prop += value`, `super.prop ??= value`
             Expression::AssignmentExpression(_) if self.this_depth == 0 => {
                 self.super_converter

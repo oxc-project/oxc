@@ -13,7 +13,7 @@ use crate::{
         var_declarations::VarDeclarationsStore,
     },
     context::TraverseCtx,
-    utils::ast_builder::{create_assignment, create_prototype_member},
+    utils::ast_builder::{create_assignment, create_bind_call, create_prototype_member},
 };
 
 use super::ClassProperties;
@@ -97,6 +97,27 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
     ) -> Expression<'a> {
         let property = member.expression.take_in(ctx);
         self.create_super_prop_get(member.span, property, is_callee, ctx)
+    }
+
+    /// A tagged template passes its arguments individually, so the array-taking
+    /// wrapper used for ordinary `super` calls cannot be used here.
+    pub(super) fn transform_super_tag(
+        &mut self,
+        tag: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let tag = tag.get_inner_expression_mut();
+        let callee = match tag {
+            Expression::StaticMemberExpression(member) if member.object.is_super() => {
+                self.transform_static_member_expression_impl(member, false, ctx)
+            }
+            Expression::ComputedMemberExpression(member) if member.object.is_super() => {
+                self.transform_computed_member_expression_impl(member, false, ctx)
+            }
+            _ => return,
+        };
+        // The static initializer visitor replaces `this` with its class binding.
+        *tag = create_bind_call(callee, Expression::new_this_expression(SPAN, ctx), SPAN, ctx);
     }
 
     /// Transform call expression where callee contains `super`.
