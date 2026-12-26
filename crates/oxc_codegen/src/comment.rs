@@ -732,21 +732,37 @@ impl Codegen<'_> {
                 };
                 self.print_str_escaping_script_close_tag(text);
             }
-            CommentKind::MultiLineBlock => {
-                let align_stars = LineTerminatorSplitter::new(comment_source)
-                    .skip(1)
-                    .all(|line| line.trim_start().starts_with('*'));
-                for (i, mut line) in LineTerminatorSplitter::new(comment_source).enumerate() {
-                    if i != 0 {
-                        self.print_hard_newline();
-                        if align_stars {
-                            self.print_indent();
-                            self.print_soft_space();
-                            line = line.trim_start();
-                        }
-                    }
-                    self.print_str_escaping_script_close_tag(line);
-                }
+            CommentKind::MultiLineBlock => self.print_multiline_comment(comment_source),
+        }
+    }
+
+    fn print_multiline_comment(&mut self, source: &str) {
+        let mut lines = LineTerminatorSplitter::new(source);
+        let Some(first) = lines.next() else { return };
+        self.print_str_escaping_script_close_tag(first);
+
+        // A single unstarred line means the entire block keeps its original indentation.
+        // Cache a bounded prefix so only the tail of long starred blocks needs a second scan.
+        let mut trimmed = lines.clone().map(str::trim_start);
+        let mut prefix = [""; 32];
+        let mut count = 0;
+        let align_stars = prefix.iter_mut().zip(&mut trimmed).all(|(slot, line)| {
+            *slot = line;
+            count += 1;
+            line.starts_with('*')
+        }) && trimmed.clone().all(|line| line.starts_with('*'));
+
+        if align_stars {
+            for line in prefix[..count].iter().copied().chain(trimmed) {
+                self.print_hard_newline();
+                self.print_indent();
+                self.print_soft_space();
+                self.print_str_escaping_script_close_tag(line);
+            }
+        } else {
+            for line in lines {
+                self.print_hard_newline();
+                self.print_str_escaping_script_close_tag(line);
             }
         }
     }

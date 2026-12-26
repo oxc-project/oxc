@@ -2170,6 +2170,17 @@ fn test_block_comment_indentation() {
     let nested = "function f() {\n\t/* first\n\t   second\n\t */\n\tg();\n}\n";
     test_same(nested);
     test_idempotency(nested);
+
+    test(
+        "function f() {\n  /** λ\r\n* one\u{2028}    * </script>\r  last line\n*/\n  g();\n}",
+        "function f() {\n\t/** λ\n* one\n    * <\\/script>\n  last line\n*/\n\tg();\n}\n",
+    );
+    for count in [31, 32, 33] {
+        let lines = "    * item\n".repeat(count);
+        let aligned = " * item\n".repeat(count);
+        test(&format!("/**\n{lines}*/"), &format!("/**\n{aligned} */"));
+        test_same(&format!("/*\n{lines}  last line\n*/\n"));
+    }
 }
 
 #[test]

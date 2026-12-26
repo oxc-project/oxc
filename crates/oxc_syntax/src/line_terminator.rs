@@ -61,6 +61,7 @@ pub const PS_LAST_2_BYTES: [u8; 2] = [PS_BYTES[1], PS_BYTES[2]];
 /// Standard split would turn `"line1\r\nline2"` into `["line1", "", "line2"]` because
 /// it treats `\r` and `\n` as separate terminators. This iterator correctly produces
 /// `["line1", "line2"]` by treating `\r\n` as a single terminator.
+#[derive(Clone)]
 pub struct LineTerminatorSplitter<'a> {
     text: &'a str,
 }
