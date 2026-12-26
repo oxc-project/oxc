@@ -2,7 +2,7 @@ commit: fa381208
 
 semantic_typescript Summary:
 AST Parsed     : 5891/5891 (100.00%)
-Positive Passed: 5629/5891 (95.55%)
+Positive Passed: 5685/5891 (96.50%)
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/acceptableAlias1.ts
 Reference symbol mismatch for "N":
 after transform: SymbolId(1) "N"
@@ -18,11 +18,6 @@ rebuilt        : <None>
 Unresolved references mismatch:
 after transform: []
 rebuilt        : ["N"]
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/allowSyntheticDefaultImports4.ts
-Unresolved references mismatch:
-after transform: ["Foo"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/assignmentCompatability1.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -108,11 +103,6 @@ rebuilt        : SymbolId(1) "E"
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/checkOrderParameterInTypeQuery.ts
 Unexpected token
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/circularReferenceInImport.ts
-Unresolved references mismatch:
-after transform: ["Db"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/classDeclarationMergedInModuleWithContinuation.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
@@ -164,18 +154,8 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/complexNarrowingWithAny.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/conditionalExportsTypesImportFallback.ts
-Unresolved references mismatch:
-after transform: ["color"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constEnumOnlyModuleMerging.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/contentMapperIncludeDeclarationFallback.ts
-Unresolved references mismatch:
-after transform: ["value"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declFileExportAssignmentImportInternalModule.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -254,21 +234,6 @@ Unresolved references mismatch:
 after transform: []
 rebuilt        : ["C"]
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUnnessesaryTypeReferenceNotAdded.ts
-Unresolved references mismatch:
-after transform: ["thing"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUsingAlternativeContainingModules1.ts
-Unresolved references mismatch:
-after transform: ["useQuery"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitUsingAlternativeContainingModules2.ts
-Unresolved references mismatch:
-after transform: ["useQuery"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/dottedModuleName2.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -322,11 +287,6 @@ Unresolved references mismatch:
 after transform: []
 rebuilt        : ["E"]
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/es5-commonjs7.ts
-Unresolved references mismatch:
-after transform: ["undefined"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/es6ExportAllInEs5.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
@@ -369,36 +329,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/esModuleInterop.ts
-Unresolved references mismatch:
-after transform: ["anything"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/esModuleInteropDefaultMemberMustBeSyntacticallyDefaultExport.ts
-Unresolved references mismatch:
-after transform: ["Point"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/esModuleInteropImportCall.ts
-Unresolved references mismatch:
-after transform: ["foo"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/esModuleInteropImportNamespace.ts
-Unresolved references mismatch:
-after transform: ["foo"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/esModuleIntersectionCrash.ts
-Unresolved references mismatch:
-after transform: ["modObj"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignedNamespaceIsVisibleInDeclarationEmit.ts
-Unresolved references mismatch:
-after transform: ["Foo"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentError.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
@@ -413,16 +343,6 @@ An export assignment cannot be used in a module with other exported elements
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentWithImportStatementPrivacyError.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportDefaultProperty.ts
-Unresolved references mismatch:
-after transform: ["foo"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportEqualsProperty.ts
-Unresolved references mismatch:
-after transform: ["foo"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportImportAndClodule.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -458,9 +378,7 @@ after transform: ["module"]
 rebuilt        : ["X", "module"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/externalModuleResolution.ts
-Unresolved references mismatch:
-after transform: ["M1"]
-rebuilt        : []
+Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/externalModuleResolution2.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -492,26 +410,11 @@ Only string literals are allowed as module attribute values.
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importDeclWithExportModifierAndExportAssignmentInAmbientContext.ts
 An export assignment cannot be used in a module with other exported elements
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importDeclarationNotCheckedAsValueWhenTargetNonValue.ts
-Unresolved references mismatch:
-after transform: ["dojox"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importInTypePosition.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importOnAliasedIdentifiers.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importPropertyFromMappedType.ts
-Unresolved references mismatch:
-after transform: ["createHttpError"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importedAliasedConditionalTypeInstantiation.ts
-Unresolved references mismatch:
-after transform: ["lambdaTester"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/incompatibleExports2.ts
 An export assignment cannot be used in a module with other exported elements
@@ -624,26 +527,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalAliasWithDottedNameEmit.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/isolatedModulesShadowGlobalTypeNotValue.ts
-Unresolved references mismatch:
-after transform: ["globalThis"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsEmitIntersectionProperty.ts
-Unresolved references mismatch:
-after transform: ["Observable"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsExportsImportedIntoTsxLosesTypeInfo.tsx
-Unresolved references mismatch:
-after transform: ["React"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsFileImportPreservedWhenUsed.ts
-Unresolved references mismatch:
-after transform: ["_"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/letDeclarations2.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
@@ -675,11 +558,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/mergedModuleDeclarationWithSharedExportedVar.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleAugmentationDuringSyntheticDefaultCheck.ts
-Unresolved references mismatch:
-after transform: ["moment"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleCodeGenTest3.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
@@ -691,11 +569,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleMemberWithoutTypeAnnotation2.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/modulePreserve2.ts
-Unresolved references mismatch:
-after transform: ["cjs"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduleUnassignedVariable.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -709,11 +582,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/module_augmentUninstantiatedModule2.ts
-Unresolved references mismatch:
-after transform: ["ng"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/moduledecl.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -726,41 +594,11 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/multiModuleFundule1.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/namespaceImportOfCallableInterfaceExport.ts
-Unresolved references mismatch:
-after transform: ["callable"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/narrowedImports.ts
-Unresolved references mismatch:
-after transform: ["a0"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/narrowedImports_assumeInitialized.ts
-Unresolved references mismatch:
-after transform: ["a"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/newNamesInGlobalAugmentations1.ts
-Unresolved references mismatch:
-after transform: ["M"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/noFlakyDeclarationEmitExportEqualsQualifiedNameOrder.ts
 An export assignment cannot be used in a module with other exported elements
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/noFlakyDeclarationEmitUmdGlobalAliasesOrder.ts
-Unresolved references mismatch:
-after transform: ["x"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/noFlakyExportEqualsWithOtherExportsImportOrder.ts
 An export assignment cannot be used in a module with other exported elements
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/nodeNextEsmImportsOfPackagesWithExtensionlessMains.ts
-Unresolved references mismatch:
-after transform: ["nullthrows"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/privacyCheckExternalModuleExportAssignmentOfGenericClass.ts
 Reference symbol mismatch for "Bar":
@@ -902,29 +740,14 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/qualifiedName_ImportDeclarations-entity-names-referencing-a-var.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/reactImportDropped.ts
-Unresolved references mismatch:
-after transform: ["React"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/recursiveCloduleReference.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/reexportMissingDefault4.ts
-Unresolved references mismatch:
-after transform: ["b"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/regexInvalidUtf8WithUnicodeFlag.ts
 Invalid Character `⼯`
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/sourceMapValidationModule.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/stackDepthLimitCastingType.ts
-Unresolved references mismatch:
-after transform: ["Model"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/stringLiteralObjectLiteralDeclaration1.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -940,33 +763,8 @@ Symbol reference IDs mismatch for "E":
 after transform: SymbolId(0): [ReferenceId(0), ReferenceId(6)]
 rebuilt        : SymbolId(0): [ReferenceId(5)]
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/unionReductionWithStringMappingAndIdenticalBaseTypeExistsNoCrash.tsx
-Unresolved references mismatch:
-after transform: ["React"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/unusedClassesinNamespace3.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/unusedImports13.ts
-Unresolved references mismatch:
-after transform: ["React"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/unusedImports14.ts
-Unresolved references mismatch:
-after transform: ["React"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/unusedImports15.ts
-Unresolved references mismatch:
-after transform: ["React"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/unusedImports16.ts
-Unresolved references mismatch:
-after transform: ["React"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/unusedInterfaceinNamespace5.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -1070,18 +868,8 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/exportAssignmentTopLevelIdentifier.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/moduleResolutionWithExtensions.ts
-Unresolved references mismatch:
-after transform: ["x"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/nameWithRelativePaths.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/typeOnly/cjsImportInES2015.ts
-Unresolved references mismatch:
-after transform: ["SpecialError"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/typeOnly/exportDeclaration.ts
 Reference symbol mismatch for "A":
@@ -1093,36 +881,6 @@ rebuilt        : ReferenceId(1): ReferenceFlags(Read)
 Unresolved references mismatch:
 after transform: ["module"]
 rebuilt        : ["A", "module"]
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/umd-augmentation-3.ts
-Unresolved references mismatch:
-after transform: ["M2D"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/umd-augmentation-4.ts
-Unresolved references mismatch:
-after transform: ["M2D"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/umd6.ts
-Unresolved references mismatch:
-after transform: ["Thing"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/umd7.ts
-Unresolved references mismatch:
-after transform: ["Thing"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/umd9.ts
-Unresolved references mismatch:
-after transform: ["Thing"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/verbatimModuleSyntaxRestrictionsESM.ts
-Unresolved references mismatch:
-after transform: ["CJSy"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/internalModules/DeclarationMerging/FunctionAndModuleWithSameNameAndDifferentCommonRoot.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -1171,33 +929,8 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/internalModules/moduleDeclarations/nestedModules.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/jsdoc/declarations/jsDeclarationsTypeReassignmentFromDeclaration.ts
-Unresolved references mismatch:
-after transform: ["items"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/jsx/tsxReactEmit6.tsx
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/moduleResolution/customConditions.ts
-Unresolved references mismatch:
-after transform: ["_"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/nonjsExtensions/declarationFileForHtmlFileWithinDeclarationFile.ts
-Unresolved references mismatch:
-after transform: ["doc"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/nonjsExtensions/declarationFileForHtmlImport.ts
-Unresolved references mismatch:
-after transform: ["doc"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/nonjsExtensions/declarationFileForJsonImport.ts
-Unresolved references mismatch:
-after transform: ["val"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/Statements/LabeledStatements/parser_duplicateLabel3.ts
 Bindings mismatch:
@@ -1210,16 +943,6 @@ Symbol scope ID mismatch for "f":
 after transform: SymbolId(0): ScopeId(1)
 rebuilt        : SymbolId(0): ScopeId(0)
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/salsa/requireAssertsFromTypescript.ts
-Unresolved references mismatch:
-after transform: ["art"]
-rebuilt        : []
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/salsa/sourceFileMergeWithFunction.ts
-Unresolved references mismatch:
-after transform: ["foo"]
-rebuilt        : []
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/statements/for-ofStatements/ES5For-of19.ts
 Bindings mismatch:
 after transform: ScopeId(0): []
@@ -1230,11 +953,6 @@ rebuilt        : ScopeId(2): []
 Symbol scope ID mismatch for "foo":
 after transform: SymbolId(1): ScopeId(2)
 rebuilt        : SymbolId(1): ScopeId(0)
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/import/importTypeInJSDoc.ts
-Unresolved references mismatch:
-after transform: ["MyClass"]
-rebuilt        : []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/objectTypeLiteral/callSignatures/callSignatureWithoutReturnTypeAnnotationInference.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support

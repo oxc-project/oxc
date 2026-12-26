@@ -109,6 +109,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
             // Output empty file for TS definitions
             program.directives.clear();
             program.hashbang = None;
+            EraseReferences(ctx.scoping_mut()).visit_statements(&program.body);
             program.body.clear();
         } else {
             program.source_type = program.source_type.with_javascript(true);
