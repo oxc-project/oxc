@@ -156,9 +156,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
                         true
                     }
                 }
-                // `import Binding = X.Y.Z`
-                // `Binding` can be referenced as a value or a type, but here we already know it only as a type
-                // See `TypeScriptModule::transform_ts_import_equals`
+                // TypeScriptModule leaves only type-only `export =` assignments here.
                 Statement::TSTypeAliasDeclaration(_)
                 | Statement::TSExportAssignment(_)
                 | Statement::TSNamespaceExportDeclaration(_) => false,
@@ -174,10 +172,14 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
             need_retain
         });
 
-        // Determine if we still have import/export statements, otherwise we
-        // need to inject an empty statement (`export {}`) so that the file is
-        // still considered a module
-        if no_modules_remaining && some_modules_deleted && ctx.state.module_imports.is_empty() {
+        // Preserve module status after erasing the last import or export. CommonJS
+        // files cannot contain the ESM marker `export {}`.
+        if no_modules_remaining
+            && some_modules_deleted
+            && ctx.state.module_imports.is_empty()
+            && !ctx.state.module.is_commonjs()
+            && !ctx.state.source_type.is_commonjs()
+        {
             let export_decl = Statement::ExportNamedDeclaration(ExportNamedDeclaration::boxed(
                 SPAN,
                 [],
