@@ -1,6 +1,7 @@
 use crate::generated::ancestor::Ancestor;
 use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{
     GlobalContext,
     constant_evaluation::ConstantValue,
@@ -249,7 +250,7 @@ impl<'a> Traverse<'a> for Normalize {
             return;
         }
         if e.operator.is_delete()
-            && let Some(member) = e.argument.get_inner_expression().as_member_expression()
+            && let Some(member) = e.argument.get_member_expr()
         {
             // Both flags false: `delete` installs no setter, so the hazard applies
             // only when depth > 1 (the chained intermediate object).
@@ -531,6 +532,11 @@ impl<'a> Normalize {
         if ctx.is_tree_shake_only() && !key_is_unsafe {
             return;
         }
+        let effect = if key_is_unsafe {
+            MemberWriteEffect::MayMutatePrototype
+        } else {
+            MemberWriteEffect::Hazard
+        };
         let mut depth = 1u32;
         let mut object = object;
         let base = loop {
@@ -539,24 +545,19 @@ impl<'a> Normalize {
                 break ident;
             }
             let Some(member) = inner.as_member_expression() else {
-                // No identifier base (`f().x`, `(a?.b).c`, `this.x`, …) —
-                // nothing droppable resolves through these, so no hazard to
-                // record.
+                // In a complex receiver such as `o.read().x` or `(flag ? o : p).x`,
+                // a MemberWriteTarget reference can still observe earlier writes.
+                ComplexReceiver { ctx, effect }.visit_expression(inner);
                 return;
             };
-            depth += 1;
             object = member.object();
+            depth += 1;
         };
         if !(is_read_modify || depth > 1 || key_is_unsafe) {
             return;
         }
         let Some(symbol_id) = ctx.scoping().get_reference(base.reference_id()).symbol_id() else {
             return;
-        };
-        let effect = if key_is_unsafe {
-            MemberWriteEffect::MayMutatePrototype
-        } else {
-            MemberWriteEffect::Hazard
         };
         ctx.state.symbols.record_member_write_effect(symbol_id, effect);
     }
@@ -570,6 +571,22 @@ impl<'a> Normalize {
                 .is_some_and(ScopeFlags::is_strict_mode)
         {
             body.directives.drain_filter(|d| d.is_use_strict());
+        }
+    }
+}
+
+struct ComplexReceiver<'a, 'b> {
+    ctx: &'b mut TraverseCtx<'a>,
+    effect: MemberWriteEffect,
+}
+
+impl<'a> VisitJs<'a> for ComplexReceiver<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        let reference = self.ctx.scoping().get_reference(ident.reference_id());
+        if reference.flags().is_member_write_target()
+            && let Some(symbol_id) = reference.symbol_id()
+        {
+            self.ctx.state.symbols.record_member_write_effect(symbol_id, self.effect);
         }
     }
 }

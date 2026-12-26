@@ -1333,6 +1333,18 @@ fn test_drop_write_only_property_assignments_by_default() {
     // Chained-write base (hazard): dropping `a.b = {}` while `a.b.c = 1`
     // survives would throw at runtime.
     test_smallest("var a = {}; a.b = {}; a.b.c = 1;", "var a = {}; a.b = {}, a.b.c = 1;");
+    for target in [
+        "o.read().y = 2",
+        "o.read().y++",
+        "(o.read?.()).y = 2",
+        "delete o?.read().y",
+        "o.read``.y = 2",
+        "(flag ? o : other).read().y = 2",
+        "(o || other).read().y = 2",
+    ] {
+        let init = "var o = { read() { return use(this.x), {} } };";
+        test_smallest(&format!("{init} o.x = 1; {target};"), &format!("{init} o.x = 1, {target};"));
+    }
 
     // `__proto__` write in a hoisted function runs before the property write —
     // the hazard scan is execution-order independent because `Normalize` seeds
@@ -1347,6 +1359,7 @@ fn test_drop_write_only_property_assignments_by_default() {
     test_smallest("var o = {}; o.x = 1; delete o.x;", "var o = {}; delete o.x;");
     // Chained delete reads the intermediate object — everything stays.
     test_smallest("var a = {}; a.b = {}; delete a.b.c;", "var a = {}; a.b = {}, delete a.b.c;");
+    test_smallest("var a = {}; a.b = {}; delete a?.b.c;", "var a = {}; a.b = {}, delete a?.b.c;");
 
     // Setter observation via the object itself: not a fresh value.
     test_same_smallest("class A { static set foo(v) { console.log(v); } } A.foo = 1;");
