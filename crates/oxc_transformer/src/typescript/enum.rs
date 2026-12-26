@@ -28,6 +28,10 @@ impl TypeScriptEnum {
     pub fn new(optimize_const_enums: bool, optimize_enums: bool) -> Self {
         Self { optimize_const_enums, optimize_enums }
     }
+
+    fn inlining_enabled(&self) -> bool {
+        self.optimize_const_enums | self.optimize_enums
+    }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
@@ -36,7 +40,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if !self.optimize_const_enums && !self.optimize_enums {
+        if !self.inlining_enabled() {
             return;
         }
 
@@ -75,10 +79,16 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if !self.optimize_const_enums && !self.optimize_enums {
-            return;
+        if self.inlining_enabled() {
+            self.inline_member(expr, ctx);
         }
+    }
+}
 
+impl<'a> TypeScriptEnum {
+    // Keep enum lookup and literal construction out of the expression walker when inlining is off.
+    #[inline(never)]
+    fn inline_member(&self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         // TS wrappers are stripped after this hook, without revisiting the inner expression.
         if let Some((value, ref_id)) = self.inlineable_member(expr.get_inner_expression(), ctx) {
             let value = value.clone();
@@ -91,9 +101,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
             };
         }
     }
-}
 
-impl<'a> TypeScriptEnum {
     pub fn transform_statement(
         &self,
         stmt: &mut Statement<'a>,
@@ -779,7 +787,7 @@ impl<'a> VisitJsMut<'a> for IdentifierReferenceRename<'a, '_> {
 
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         // Inlining needs the original enum symbol and removes the reference itself.
-        if (self.enum_transform.optimize_enums || self.enum_transform.optimize_const_enums)
+        if self.enum_transform.inlining_enabled()
             && let Some((_, ref_id)) = self.enum_transform.inlineable_member(expr, self.ctx)
             && self.ctx.scoping().get_reference(ref_id).symbol_id() == Some(self.enum_symbol_id)
         {
