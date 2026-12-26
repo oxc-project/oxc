@@ -4,7 +4,10 @@ use oxc_span::Span;
 
 use oxc_simd::{DynCpu, test_cpus};
 
-use crate::pipeline::{bitmap::Bitmap, kinds::Kinds};
+use crate::pipeline::{
+    bitmap::{Bitmap, SPARE_BLOCKS},
+    kinds::Kinds,
+};
 
 use crate::token::{TRIVIA_MAX, TRIVIA_MIN, TokenKind, tk};
 
@@ -82,7 +85,8 @@ fn write_tokens_matches_scalar_reference(cpu: DynCpu) {
             let mut sig_kinds = vec![MaybeUninit::new(0xFFu8); n + 16];
             // SAFETY: every byte of kind is a declared kind.
             let kinds = unsafe { Kinds::new(&mut kind) };
-            let (starts, stage) = (Bitmap::new(st), &mut stage);
+            let mut st = [st.as_slice(), &[0; SPARE_BLOCKS]].concat();
+            let (starts, stage) = (Bitmap::new(&mut st), &mut stage);
             let w = write_tokens(n, starts, kinds, stage, &mut spans, &mut sig_kinds, cpu);
             assert!(init(&spans[n + 8..]).iter().all(|&s| s == marker), "spans past n (n={n})");
             assert!(init(&sig_kinds[n + 8..]).iter().all(|&k| k == 0xFF), "kinds past n (n={n})");
