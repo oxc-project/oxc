@@ -30,6 +30,20 @@ pub trait Gen: GetSpan {
     }
 }
 
+/// A statement and its unbraced body share one line ending. Leave it to the
+/// outermost printer so it can emit trailing comments first.
+pub trait GenStatement: GetSpan {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context);
+}
+
+impl<T: GenStatement> Gen for T {
+    #[inline]
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        self.gen_statement(p, ctx);
+        p.print_statement_newline();
+    }
+}
+
 /// Generate source code for an expression.
 pub trait GenExpr: GetSpan {
     /// Generate code for an expression, respecting operator precedence.
@@ -111,27 +125,27 @@ impl Gen for Directive<'_> {
         quote.print(p);
         p.print_inline_trailing_comments(self.expression.node_id());
         p.print_ascii_byte(b';');
-        p.print_soft_newline();
         p.print_statement_trailing_comments(self.node_id());
+        p.print_statement_newline();
     }
 }
 
-impl Gen for Statement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for Statement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         if !p.comments.is_empty() {
             p.print_statement_comments(self);
         }
         match self {
             // Most common statements first (based on parser order and frequency)
-            Self::BlockStatement(stmt) => stmt.print(p, ctx),
-            Self::ExpressionStatement(stmt) => stmt.print(p, ctx),
+            Self::BlockStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::ExpressionStatement(stmt) => stmt.gen_statement(p, ctx),
             Self::VariableDeclaration(decl) => {
                 p.print_indent();
                 decl.print(p, ctx);
                 p.print_semicolon_after_statement();
             }
-            Self::IfStatement(stmt) => stmt.print(p, ctx),
-            Self::ReturnStatement(stmt) => stmt.print(p, ctx),
+            Self::IfStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::ReturnStatement(stmt) => stmt.gen_statement(p, ctx),
             Self::FunctionDeclaration(decl) => {
                 if decl.pure && p.options.print_annotation_comment() {
                     p.print_indent();
@@ -139,48 +153,43 @@ impl Gen for Statement<'_> {
                 }
                 p.print_indent();
                 decl.print(p, ctx);
-                p.print_soft_newline();
             }
-            Self::ForStatement(stmt) => stmt.print(p, ctx),
-            Self::WhileStatement(stmt) => stmt.print(p, ctx),
-            Self::DoWhileStatement(stmt) => stmt.print(p, ctx),
-            Self::SwitchStatement(stmt) => stmt.print(p, ctx),
-            Self::BreakStatement(stmt) => stmt.print(p, ctx),
-            Self::ContinueStatement(stmt) => stmt.print(p, ctx),
-            Self::TryStatement(stmt) => stmt.print(p, ctx),
-            Self::ThrowStatement(stmt) => stmt.print(p, ctx),
-            Self::ForInStatement(stmt) => stmt.print(p, ctx),
-            Self::ForOfStatement(stmt) => stmt.print(p, ctx),
+            Self::ForStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::WhileStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::DoWhileStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::SwitchStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::BreakStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::ContinueStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::TryStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::ThrowStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::ForInStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::ForOfStatement(stmt) => stmt.gen_statement(p, ctx),
             Self::ClassDeclaration(decl) => {
                 p.print_indent();
                 decl.print(p, ctx);
-                p.print_soft_newline();
             }
-            Self::LabeledStatement(stmt) => stmt.print(p, ctx),
-            Self::EmptyStatement(stmt) => stmt.print(p, ctx),
-            Self::ImportDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportNamedDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportFromDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportDefaultDeclaration(decl) => decl.print(p, ctx),
-            Self::ExportAllDeclaration(decl) => decl.print(p, ctx),
-            Self::WithStatement(stmt) => stmt.print(p, ctx),
-            Self::DebuggerStatement(stmt) => stmt.print(p, ctx),
+            Self::LabeledStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::EmptyStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::ImportDeclaration(decl) => decl.gen_statement(p, ctx),
+            Self::ExportDeclaration(decl) => decl.gen_statement(p, ctx),
+            Self::ExportNamedDeclaration(decl) => decl.gen_statement(p, ctx),
+            Self::ExportFromDeclaration(decl) => decl.gen_statement(p, ctx),
+            Self::ExportDefaultDeclaration(decl) => decl.gen_statement(p, ctx),
+            Self::ExportAllDeclaration(decl) => decl.gen_statement(p, ctx),
+            Self::WithStatement(stmt) => stmt.gen_statement(p, ctx),
+            Self::DebuggerStatement(stmt) => stmt.gen_statement(p, ctx),
             // TypeScript-specific (less common)
             Self::TSExternalModuleDeclaration(decl) => {
                 p.print_indent();
                 decl.print(p, ctx);
-                p.print_soft_newline();
             }
             Self::TSNamespaceDeclaration(decl) => {
                 p.print_indent();
                 decl.print(p, ctx);
-                p.print_soft_newline();
             }
             Self::TSGlobalDeclaration(decl) => {
                 p.print_indent();
                 decl.print(p, ctx);
-                p.print_soft_newline();
             }
             Self::TSTypeAliasDeclaration(decl) => {
                 p.print_indent();
@@ -190,15 +199,13 @@ impl Gen for Statement<'_> {
             Self::TSInterfaceDeclaration(decl) => {
                 p.print_indent();
                 decl.print(p, ctx);
-                p.print_soft_newline();
             }
             Self::TSEnumDeclaration(decl) => {
                 p.print_indent();
                 decl.print(p, ctx);
-                p.print_soft_newline();
             }
-            Self::TSExportAssignment(decl) => decl.print(p, ctx),
-            Self::TSNamespaceExportDeclaration(decl) => decl.print(p, ctx),
+            Self::TSExportAssignment(decl) => decl.gen_statement(p, ctx),
+            Self::TSNamespaceExportDeclaration(decl) => decl.gen_statement(p, ctx),
             Self::TSImportEqualsDeclaration(decl) => {
                 p.print_indent();
                 decl.print(p, ctx);
@@ -211,8 +218,8 @@ impl Gen for Statement<'_> {
     }
 }
 
-impl Gen for ExpressionStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+impl GenStatement for ExpressionStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, _ctx: Context) {
         if !p.options.minify && (p.indent > 0 || p.print_next_indent_as_space) {
             p.print_indent();
             p.add_source_mapping(self.span);
@@ -231,8 +238,8 @@ impl Gen for ExpressionStatement<'_> {
     }
 }
 
-impl Gen for IfStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for IfStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         print_if(self, p, ctx);
     }
@@ -277,7 +284,6 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
                 p.print_inline_trailing_comments(block.node_id());
                 p.print_soft_space_after_comments();
             } else {
-                p.print_soft_newline();
                 p.print_statement_trailing_comments(block.node_id());
             }
         }
@@ -289,13 +295,12 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
             });
             if if_stmt.alternate.is_some() {
                 p.print_soft_space();
-            } else {
-                p.print_soft_newline();
             }
         }
         stmt => {
             p.print_body(stmt, ctx);
             if if_stmt.alternate.is_some() {
+                p.print_statement_newline();
                 p.print_indent();
             }
         }
@@ -334,16 +339,15 @@ fn wrap_to_avoid_ambiguous_else(stmt: &Statement) -> bool {
     }
 }
 
-impl Gen for BlockStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for BlockStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_block_statement(self, ctx);
-        p.print_soft_newline();
     }
 }
 
-impl Gen for ForStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ForStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -374,8 +378,8 @@ impl Gen for ForStatement<'_> {
     }
 }
 
-impl Gen for ForInStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ForInStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -430,8 +434,8 @@ fn computed_object_starts_with_let(m: &ComputedMemberExpression, p: &Codegen) ->
         && expr_starts_with_let(&m.object, p)
 }
 
-impl Gen for ForOfStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ForOfStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -481,8 +485,8 @@ impl Gen for ForStatementLeft<'_> {
     }
 }
 
-impl Gen for WhileStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for WhileStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -495,8 +499,8 @@ impl Gen for WhileStatement<'_> {
     }
 }
 
-impl Gen for DoWhileStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for DoWhileStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -510,6 +514,7 @@ impl Gen for DoWhileStatement<'_> {
             }
             Statement::EmptyStatement(s) => {
                 p.print_empty_body(s, true);
+                p.print_statement_newline();
                 p.print_indent();
             }
             _ => {
@@ -530,17 +535,16 @@ impl Gen for DoWhileStatement<'_> {
     }
 }
 
-impl Gen for EmptyStatement {
-    fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+impl GenStatement for EmptyStatement {
+    fn gen_statement(&self, p: &mut Codegen, _ctx: Context) {
         p.print_indent();
         p.add_source_mapping(self.span);
         p.print_semicolon();
-        p.print_soft_newline();
     }
 }
 
-impl Gen for ContinueStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ContinueStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -553,8 +557,8 @@ impl Gen for ContinueStatement<'_> {
     }
 }
 
-impl Gen for BreakStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for BreakStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -567,8 +571,8 @@ impl Gen for BreakStatement<'_> {
     }
 }
 
-impl Gen for SwitchStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for SwitchStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -583,7 +587,6 @@ impl Gen for SwitchStatement<'_> {
                 case.print(p, ctx);
             }
         });
-        p.print_soft_newline();
         p.needs_semicolon = false;
     }
 }
@@ -607,25 +610,21 @@ impl Gen for SwitchCase<'_> {
 
         if let [stmt] = self.consequent.as_slice() {
             p.print_body(stmt, ctx);
-        } else {
-            let trailing = self
-                .consequent
-                .last()
-                .and_then(|stmt| p.take_comments(stmt.node_id(), Slot::Trailing));
+        } else if let Some((last, rest)) = self.consequent.split_last() {
             p.print_soft_newline();
             p.indent();
-            p.print_stmts(&self.consequent, ctx);
+            p.print_stmts(rest, ctx);
+            p.print_semicolon_if_needed();
+            last.gen_statement(p, ctx);
             p.dedent();
-            if let Some(comments) = trailing {
-                p.print_statement_comment_group(&comments);
-            }
         }
         p.print_statement_trailing_comments(self.node_id());
+        p.print_statement_newline();
     }
 }
 
-impl Gen for ReturnStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+impl GenStatement for ReturnStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, _ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -639,8 +638,8 @@ impl Gen for ReturnStatement<'_> {
     }
 }
 
-impl Gen for LabeledStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for LabeledStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         if !p.options.minify && (p.indent > 0 || p.print_next_indent_as_space) {
             p.print_indent();
         }
@@ -652,8 +651,8 @@ impl Gen for LabeledStatement<'_> {
     }
 }
 
-impl Gen for TryStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for TryStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -665,7 +664,6 @@ impl Gen for TryStatement<'_> {
             handler.r#gen(p, ctx);
             if self.finalizer.is_none() {
                 // If compression removed `finally`, the comment now trails the whole statement.
-                p.print_soft_newline();
                 p.print_statement_trailing_comments(handler.node_id());
                 return;
             }
@@ -677,7 +675,6 @@ impl Gen for TryStatement<'_> {
             p.print_soft_space();
             p.print_block_statement(finalizer, ctx);
         }
-        p.print_soft_newline();
     }
 }
 
@@ -703,8 +700,8 @@ impl Gen for CatchClause<'_> {
     }
 }
 
-impl Gen for ThrowStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+impl GenStatement for ThrowStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, _ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -716,8 +713,8 @@ impl Gen for ThrowStatement<'_> {
     }
 }
 
-impl Gen for WithStatement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for WithStatement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -729,8 +726,8 @@ impl Gen for WithStatement<'_> {
     }
 }
 
-impl Gen for DebuggerStatement {
-    fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+impl GenStatement for DebuggerStatement {
+    fn gen_statement(&self, p: &mut Codegen, _ctx: Context) {
         p.print_indent();
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
@@ -993,8 +990,8 @@ impl Codegen<'_> {
     }
 }
 
-impl Gen for ImportDeclaration<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ImportDeclaration<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.add_source_mapping(self.span);
         p.print_space_before_identifier();
@@ -1168,8 +1165,8 @@ impl Gen for ImportAttributeKey<'_> {
     }
 }
 
-impl Gen for ExportDeclaration<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ExportDeclaration<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         if let Declaration::FunctionDeclaration(func) = &self.declaration
             && func.pure
             && p.options.print_annotation_comment()
@@ -1209,14 +1206,13 @@ impl Gen for ExportDeclaration<'_> {
         ) {
             p.print_semicolon_after_statement();
         } else {
-            p.print_soft_newline();
             p.needs_semicolon = false;
         }
     }
 }
 
-impl Gen for ExportNamedDeclaration<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ExportNamedDeclaration<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         gen_export_specifiers(
             p,
             ctx,
@@ -1229,8 +1225,8 @@ impl Gen for ExportNamedDeclaration<'_> {
     }
 }
 
-impl Gen for ExportFromDeclaration<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ExportFromDeclaration<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         gen_export_specifiers(
             p,
             ctx,
@@ -1278,8 +1274,8 @@ fn gen_export_specifiers(
     }
 }
 
-impl Gen for TSExportAssignment<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for TSExportAssignment<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_str("export = ");
         p.print_leading_comments_before_expression(&self.expression);
@@ -1288,8 +1284,8 @@ impl Gen for TSExportAssignment<'_> {
     }
 }
 
-impl Gen for TSNamespaceExportDeclaration<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for TSNamespaceExportDeclaration<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.print_str("export as namespace ");
         p.print_with_inline_comments(&self.id, ctx);
@@ -1346,8 +1342,8 @@ impl Gen for ModuleExportName<'_> {
     }
 }
 
-impl Gen for ExportAllDeclaration<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ExportAllDeclaration<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         p.print_indent();
         p.add_source_mapping(self.span);
         p.print_str("export");
@@ -1379,8 +1375,8 @@ impl Gen for ExportAllDeclaration<'_> {
     }
 }
 
-impl Gen for ExportDefaultDeclaration<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ExportDefaultDeclaration<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         if let ExportDefaultDeclarationKind::FunctionDeclaration(func) = &self.declaration
             && func.pure
             && p.options.print_annotation_comment()
@@ -1391,27 +1387,18 @@ impl Gen for ExportDefaultDeclaration<'_> {
         p.add_source_mapping(self.span);
         p.print_str("export default");
         p.print_soft_space();
-        self.declaration.print(p, ctx);
+        self.declaration.gen_statement(p, ctx);
     }
 }
-impl Gen for ExportDefaultDeclarationKind<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ExportDefaultDeclarationKind<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         if !p.comments.is_empty() {
             p.print_inline_leading_comments(self.node_id());
         }
         match self {
-            Self::FunctionDeclaration(func) => {
-                func.print(p, ctx);
-                p.print_soft_newline();
-            }
-            Self::ClassDeclaration(class) => {
-                class.print(p, ctx);
-                p.print_soft_newline();
-            }
-            Self::TSInterfaceDeclaration(interface) => {
-                interface.print(p, ctx);
-                p.print_soft_newline();
-            }
+            Self::FunctionDeclaration(func) => func.print(p, ctx),
+            Self::ClassDeclaration(class) => class.print(p, ctx),
+            Self::TSInterfaceDeclaration(interface) => interface.print(p, ctx),
             _ => {
                 p.start_of_default_export = p.code_len();
                 p.print_export_expression(self.to_expression(), Context::empty());
@@ -3054,8 +3041,9 @@ impl Gen for ClassBody<'_> {
                 p.print_semicolon_if_needed();
                 p.print_class_member_comments(item);
                 p.print_indent();
-                item.print(p, ctx);
+                item.gen_statement(p, ctx);
                 p.print_statement_trailing_comments(item.node_id());
+                p.print_statement_newline();
             }
             if self.body.is_empty() {
                 p.print_dangling_comments(self.node_id());
@@ -3067,17 +3055,11 @@ impl Gen for ClassBody<'_> {
     }
 }
 
-impl Gen for ClassElement<'_> {
-    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+impl GenStatement for ClassElement<'_> {
+    fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
         match self {
-            Self::StaticBlock(elem) => {
-                elem.print(p, ctx);
-                p.print_soft_newline();
-            }
-            Self::MethodDefinition(elem) => {
-                elem.print(p, ctx);
-                p.print_soft_newline();
-            }
+            Self::StaticBlock(elem) => elem.print(p, ctx),
+            Self::MethodDefinition(elem) => elem.print(p, ctx),
             Self::PropertyDefinition(elem) => {
                 elem.print(p, ctx);
                 p.print_semicolon_after_statement();

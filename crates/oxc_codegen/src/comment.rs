@@ -472,14 +472,9 @@ impl Codegen<'_> {
     }
 
     #[cold]
-    pub(crate) fn print_statement_comment_group(&mut self, comments: &[Comment]) {
+    fn print_statement_comment_group(&mut self, comments: &[Comment]) {
         self.print_semicolon_if_needed();
         self.clear_pending_indent_space();
-        // The statement already emitted its soft newline. Never undo a line break
-        // required by another trailing group, e.g. after removing a `finally` block.
-        if !self.options.minify && self.inline_comment_end != self.code_len() {
-            self.code.pop_newline();
-        }
         for comment in comments {
             if comment.preceded_by_newline() && self.last_byte() != Some(b'\n') {
                 self.print_hard_newline();
@@ -497,7 +492,6 @@ impl Codegen<'_> {
         if self.last_byte() != Some(b'\n') {
             self.print_hard_newline();
         }
-        self.inline_comment_end = self.code_len();
     }
 
     #[inline]
