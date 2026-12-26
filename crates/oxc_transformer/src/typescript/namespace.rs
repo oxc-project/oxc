@@ -383,9 +383,15 @@ impl<'a> TypeScriptNamespace<'a> {
             ctx,
         ));
 
+        // Enum lowering and `delete_typescript_bindings` still need the original declarations
+        // to find the runtime binding. An augmentation of an ambient global only emits an
+        // assignment, so the namespace itself doesn't count as a separate binding.
         let redeclarations = ctx.scoping().symbol_redeclarations(symbol_id);
-        if !redeclarations.iter().any(|redeclaration| redeclaration.flags.is_enum())
-            && redeclarations.last().is_some_and(|redeclaration| redeclaration.span == ident.span)
+        if redeclarations.last().is_some_and(|rd| rd.span == ident.span)
+            && !redeclarations.iter().any(|rd| {
+                rd.flags.is_enum()
+                    || (rd.flags.is_runtime_declaration() && !rd.flags.is_value_module())
+            })
         {
             ctx.scoping_mut().clear_symbol_redeclarations(symbol_id);
         }
