@@ -832,6 +832,7 @@ pub(crate) mod jsdoc {
     pub mod require_yields;
     pub mod require_yields_description;
     pub mod require_yields_type;
+    pub mod sort_tags;
 }
 
 /// <https://github.com/eslint-community/eslint-plugin-promise>

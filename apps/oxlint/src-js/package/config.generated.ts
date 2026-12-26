@@ -1063,6 +1063,7 @@ export interface DummyRuleMap {
   "jsdoc/require-yields"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsConfig];
   "jsdoc/require-yields-description"?: RuleNoConfig;
   "jsdoc/require-yields-type"?: RuleNoConfig;
+  "jsdoc/sort-tags"?: RuleNoConfig | [AllowWarnDeny, SortTagsConfig];
   "jsx-a11y/alt-text"?: RuleNoConfig | [AllowWarnDeny, AltTextConfigSchema];
   "jsx-a11y/anchor-ambiguous-text"?: RuleNoConfig | [AllowWarnDeny, AnchorAmbiguousTextConfig];
   "jsx-a11y/anchor-has-content"?: RuleNoConfig | [AllowWarnDeny, AnchorHasContentConfig];
@@ -1908,6 +1909,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireParamTypeConfig]
     | [AllowWarnDeny, RequireReturnsConfig]
     | [AllowWarnDeny, RequireYieldsConfig]
+    | [AllowWarnDeny, SortTagsConfig]
     | [AllowWarnDeny, AltTextConfigSchema]
     | [AllowWarnDeny, AnchorAmbiguousTextConfig]
     | [AllowWarnDeny, AnchorHasContentConfig]
@@ -3125,6 +3127,46 @@ export interface RequireYieldsConfig {
    * When `true`, require `@yields` when a `@generator` tag is present.
    */
   withGeneratorTag?: boolean;
+}
+export interface SortTagsConfig {
+  /**
+   * Sort tags not present in `tagSequence` alphabetically instead of keeping
+   * their original order.
+   */
+  alphabetizeExtras?: boolean;
+  /**
+   * Number of blank lines expected between tag groups.
+   */
+  linesBetween?: number;
+  /**
+   * Whether to report and fix blank lines between tags of the same group.
+   */
+  reportIntraTagGroupSpacing?: boolean;
+  /**
+   * Whether to report and fix blank lines between tag groups.
+   */
+  reportTagGroupSpacing?: boolean;
+  /**
+   * Maximum number of blank lines allowed after the given tag names,
+   * overriding `linesBetween`.
+   */
+  tagExceptions?: {
+    [k: string]: number | undefined;
+  };
+  /**
+   * Array of tag group objects indicating the preferred sequence for sorting tags.
+   *
+   * Tag names earlier in the list are arranged first. The relative position of
+   * tags of the same name is not changed. Tags not in the list go to the
+   * `-other` position, or last if `-other` is absent.
+   */
+  tagSequence?: TagSequenceGroup[];
+}
+export interface TagSequenceGroup {
+  /**
+   * Array of tag names. The pseudo-tag `-other` marks where tags not in any group go.
+   */
+  tags: string[];
 }
 export interface AltTextConfigSchema {
   /**
