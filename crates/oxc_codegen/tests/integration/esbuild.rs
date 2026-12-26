@@ -915,11 +915,10 @@ fn test_ascii_only() {
         "var \\u{1000A} = { \\u{1000A}: \"\\u{1000A}\" };\n",
     );
 
-    // Line and paragraph separators are always escaped.
+    // Line and paragraph separators and the byte order mark are always escaped.
     test("let x = '\u{2028}'", "let x = \"\\u2028\";\n");
     test("let x = '\u{2029}'", "let x = \"\\u2029\";\n");
-    // The byte order mark is escaped only in ASCII-only mode.
-    test("let x = '\u{FEFF}'", "let x = \"\u{FEFF}\";\n");
+    test("let x = '\u{FEFF}'", "let x = \"\\uFEFF\";\n");
     test_ascii("let x = '\u{FEFF}'", "let x = \"\\uFEFF\";\n");
 
     // There should still be a space before "extends"

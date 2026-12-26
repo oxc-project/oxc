@@ -3,10 +3,6 @@ use std::slice;
 use oxc_ast::ast::StringLiteral;
 use oxc_data_structures::{assert_unchecked, slice_iter::SliceIter};
 use oxc_str::JSStr;
-use oxc_syntax::{
-    identifier::NBSP,
-    line_terminator::{LS_LAST_2_BYTES, PS_LAST_2_BYTES},
-};
 
 use crate::Codegen;
 
@@ -320,18 +316,24 @@ impl PrintStringState<'_> {
     }
 }
 
-/// Convert `char` to UTF-8 bytes array.
-const fn to_bytes<const N: usize>(ch: char) -> [u8; N] {
-    assert!(ch.len_utf8() == N);
-    let mut bytes = [0u8; N];
-    ch.encode_utf8(&mut bytes);
-    bytes
-}
+/// Return the escape spelling and UTF-8 width of an invisible character at the start of the slice.
+pub fn invisible_escape(bytes: &[u8]) -> Option<(&'static str, usize)> {
+    const VARIATION_SELECTORS: [&str; 16] = [
+        "\\uFE00", "\\uFE01", "\\uFE02", "\\uFE03", "\\uFE04", "\\uFE05", "\\uFE06", "\\uFE07",
+        "\\uFE08", "\\uFE09", "\\uFE0A", "\\uFE0B", "\\uFE0C", "\\uFE0D", "\\uFE0E", "\\uFE0F",
+    ];
 
-/// `NBSP` character as UTF-8 bytes.
-const NBSP_BYTES: [u8; 2] = to_bytes(NBSP);
-const _: () = assert!(NBSP_BYTES[0] == 0xC2);
-const NBSP_LAST_BYTE: u8 = NBSP_BYTES[1];
+    Some(match bytes {
+        [0x0B, ..] => ("\\v", 1),
+        [0xC2, 0xAD, ..] => ("\\xAD", 2),
+        [0xE2, 0x80, 0x8B, ..] => ("\\u200B", 3),
+        [0xE2, 0x80, 0xA8, ..] => ("\\u2028", 3),
+        [0xE2, 0x80, 0xA9, ..] => ("\\u2029", 3),
+        [0xEF, 0xBB, 0xBF, ..] => ("\\uFEFF", 3),
+        [0xEF, 0xB8, last @ 0x80..=0x8F, ..] => (VARIATION_SELECTORS[(last - 0x80) as usize], 3),
+        _ => return None,
+    })
+}
 
 /// Escape codes.
 ///
@@ -354,10 +356,9 @@ enum Escape {
     BQ = 12, // `     - Backtick quote
     DO = 13, // $     - Dollar sign
     LT = 14, // <     - Less-than sign
-    LS = 15, // LS/PS - U+2028 LINE SEPARATOR or U+2029 PARAGRAPH SEPARATOR (first byte)
-    NB = 16, // NBSP  - Non-breaking space (first byte)
-    SU = 17, // 0xED  - Lone surrogate or U+D000..U+D7FF (first byte)
-    UC = 18, // any non-ASCII character (UTF-8 lead byte) - `ascii_only` mode
+    SP = 15, // 0xC2, 0xE2, 0xEF - NBSP or invisible non-ASCII characters (first byte)
+    SU = 16, // 0xED  - Lone surrogate or U+D000..U+D7FF (first byte)
+    UC = 17, // any non-ASCII character (UTF-8 lead byte) - `ascii_only` mode
 }
 
 /// Struct which ensures content is aligned on 128.
@@ -386,9 +387,9 @@ static ESCAPES: Aligned128<[Escape; 256]> = {
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 9
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // A
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // B
-        __, __, NB, __, __, __, __, __, __, __, __, __, __, __, __, __, // C
+        __, __, SP, __, __, __, __, __, __, __, __, __, __, __, __, __, // C
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // D
-        __, __, LS, __, __, __, __, __, __, __, __, __, __, __, __, __, // E
+        __, __, SP, __, __, __, __, __, __, __, __, __, __, __, __, SP, // E
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // F
     ])
 };
@@ -400,14 +401,16 @@ static ESCAPES_WTF8: Aligned128<[Escape; 256]> = {
     Aligned128(table)
 };
 
-/// As [`ESCAPES`], but all non-ASCII UTF-8 lead bytes trigger Unicode escaping.
+/// As [`ESCAPES`], but all non-ASCII UTF-8 lead bytes trigger escaping.
 /// Keep `Escape::SU` for 0xED so lone surrogates are printed by the same handler as in
 /// [`ESCAPES_WTF8`]. It escapes U+D000..U+D7FF itself in this mode.
 static ESCAPES_ASCII_ONLY: Aligned128<[Escape; 256]> = {
     let mut table = ESCAPES.0;
     let mut i = 0xC0;
     while i < 0x100 {
-        table[i] = Escape::UC;
+        if matches!(table[i], Escape::__) {
+            table[i] = Escape::UC;
+        }
         i += 1;
     }
     table[0xED] = Escape::SU;
@@ -421,10 +424,10 @@ type ByteHandler = unsafe fn(&mut Codegen, &mut PrintStringState);
 /// Indexed by `escape as usize - 1` (where `escape` is not `Escape::__`).
 /// Must be in same order as discriminants in `Escape`.
 ///
-/// On 64-bit targets, the 18 function pointer entries occupy 144 bytes before alignment padding.
+/// On 64-bit targets, the 17 function pointer entries occupy 136 bytes before alignment padding.
 /// Aligned on 128, so the first 16 entries occupy a pair of 64-byte cache lines.
-/// The remaining two handlers process surrogates and Unicode escapes.
-static BYTE_HANDLERS: Aligned128<[ByteHandler; 18]> = Aligned128([
+/// The remaining handler processes Unicode escapes.
+static BYTE_HANDLERS: Aligned128<[ByteHandler; 17]> = Aligned128([
     print_null,
     print_bell,
     print_backspace,
@@ -439,8 +442,7 @@ static BYTE_HANDLERS: Aligned128<[ByteHandler; 18]> = Aligned128([
     print_backtick,
     print_dollar,
     print_less_than,
-    print_ls_or_ps,
-    print_non_breaking_space,
+    print_special_character,
     print_surrogate,
     print_unicode_escaped,
 ]);
@@ -641,49 +643,27 @@ unsafe fn print_less_than(codegen: &mut Codegen, state: &mut PrintStringState) {
     }
 }
 
-// 0xE2 - first byte of <LS> or <PS>
-unsafe fn print_ls_or_ps(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(0xE2));
+// 0xC2, 0xE2, 0xEF - first byte of NBSP or an invisible non-ASCII character.
+unsafe fn print_special_character(codegen: &mut Codegen, state: &mut PrintStringState) {
+    debug_assert!(matches!(state.peek(), Some(0xC2 | 0xE2 | 0xEF)));
 
-    let next2: [u8; 2] = {
-        // SAFETY: 0xE2 is always the start of a 3-byte Unicode character,
-        // so there must be 2 more bytes available to consume
-        let next2 = unsafe { state.bytes.as_slice().get_unchecked(1..3) };
-        next2.try_into().unwrap()
-    };
-
-    let replacement = match next2 {
-        LS_LAST_2_BYTES => "\\u2028",
-        PS_LAST_2_BYTES => "\\u2029",
-        _ => {
-            // Some other character starting with 0xE2. Advance past it.
-            // SAFETY: 0xE2 is always the start of a 3-byte Unicode character
-            unsafe { state.consume_bytes_unchecked(3) };
-            return;
-        }
-    };
-
-    // SAFETY: 0xE2 is always the start of a 3-byte Unicode character
-    unsafe { state.flush_and_consume_bytes(codegen, 3) };
-    codegen.print_str(replacement);
-}
-
-// 0xC2 - first byte of <NBSP>
-unsafe fn print_non_breaking_space(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(0xC2));
-
-    // SAFETY: 0xC2 is always the start of a 2-byte Unicode character,
-    // so there must be 1 more byte available to consume
-    let next = unsafe { *state.bytes.as_slice().get_unchecked(1) };
-    if next == NBSP_LAST_BYTE {
-        // Character is NBSP.
-        // SAFETY: 0xC2 is always the start of a 2-byte Unicode character.
-        unsafe { state.flush_and_consume_bytes(codegen, 2) };
-        codegen.print_str("\\xA0");
+    let bytes = state.bytes.as_slice();
+    let escape = if bytes.starts_with(&[0xC2, 0xA0]) && !codegen.options.ascii_only {
+        Some(("\\xA0", 2))
     } else {
-        // Some other character starting with 0xC2. Advance past it.
-        // SAFETY: 0xC2 is always the start of a 2-byte Unicode character.
-        unsafe { state.consume_bytes_unchecked(2) };
+        invisible_escape(bytes)
+    };
+    if let Some((replacement, len)) = escape {
+        // SAFETY: The matched character has width len.
+        unsafe { state.flush_and_consume_bytes(codegen, len) };
+        codegen.print_str(replacement);
+    } else if codegen.options.ascii_only {
+        // SAFETY: 0xC2, 0xE2 and 0xEF start valid UTF-8 characters.
+        unsafe { print_unicode_escaped(codegen, state) };
+    } else {
+        let len = if bytes[0] == 0xC2 { 2 } else { 3 };
+        // SAFETY: 0xC2 starts a 2-byte character, and 0xE2 and 0xEF start a 3-byte character.
+        unsafe { state.consume_bytes_unchecked(len) };
     }
 }
 
