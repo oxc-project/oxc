@@ -19,6 +19,8 @@ use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_ecmascript::IsSimpleParameterList;
 use oxc_span::{SourceType, Span};
 use oxc_str::Ident;
+#[cfg(doc)]
+use oxc_syntax::node::NodeId;
 use oxc_syntax::{
     node::NodeFlags,
     reference::{Reference, ReferenceFlags, ReferenceId},
@@ -991,8 +993,6 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         // Don't call `enter_node` here as `Program` is a special case - node has itself as `parent_id`.
         // Inline the specific logic for `Program` here instead.
         // This avoids `Nodes::add_node` having to handle the special case.
-        // We can also skip calling `self.enter_kind`, `self.record_ast_node`
-        // and `self.jsdoc.retrieve_attached_jsdoc`, as they are all no-ops for `Program`.
         #[cfg(feature = "cfg")]
         let cfg_id = control_flow!(self, |cfg| cfg.current_node_ix);
         let scope_id = self.current_scope_id;
