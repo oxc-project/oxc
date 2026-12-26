@@ -880,3 +880,137 @@ fn export_assignment_sequence_expression() {
         CodegenOptions::minify(),
     );
 }
+
+#[test]
+fn ts_comparison_parens_long_sequences() {
+    let plain = format!("a{}, 0;\n", " + a".repeat(10_000));
+    test_ts(&plain, &plain);
+
+    let plain_right = format!("0, a{};\n", " + a".repeat(10_000));
+    test_ts(&plain_right, &plain_right);
+
+    let ambiguous = format!("(a < b), c > /d/{};\n", " && f()".repeat(10_000));
+    test_ts(&ambiguous, &ambiguous);
+
+    let union = format!("(a < b){};\n", " | c > /d/".repeat(10_000));
+    test_ts(&union, &union);
+
+    let intersection = format!("(a < b){};\n", " & c > /d/".repeat(10_000));
+    test_ts(&intersection, &intersection);
+}
+
+#[test]
+fn ts_comparison_parens() {
+    for code in [
+        "(null < 356) > /a/;",
+        "(a < b) > `x`;",
+        "(a < b) > (c || d);",
+        "(a < b) > as;",
+        "(\"hello\" < false), null > /a/;",
+        "(a < b), c, d > /e/;",
+        "(x = a < b), c > /d/;",
+        "(y = (x) => a < b), c > /d/;",
+        "(a < b), (x) => c > /d/;",
+        "((x) => a < b), c > /d/;",
+        "for ((y = (x) => a < b), c > /d/;;) {}",
+        "(a < b), c | d > /e/;",
+        "(a < b), c & d > /e/;",
+        "(a < b | c), d > /e/;",
+        "(a < b) | c > /d/;",
+        "(a < b) | c | d | e > /f/;",
+        "x | (a < b) | c > /d/;",
+        "(a < b) & c & d & e > /f/;",
+        "(x as T) | (a < b) | c > /d/;",
+        "x = a < b | c > d | e > f | g > h | i > j;",
+        "(a < b) < c >> /d/;",
+        "(a < b) < c >> /d/ << e;",
+        "(a < b), c < d >> /e/;",
+        "(a < b), c < d >> /e/ << f;",
+        "(a < b), c > (-d).e;",
+        "(a < b), c > (d + e) * f;",
+        "(a < b < c > [d]), e > /f/;",
+        "(a as T) < b;",
+        "(a satisfies T) << b;",
+        "x as any < y;",
+        "x as X<Y> < y;",
+        "x as T[] < y;",
+        "x as T[\"k\"] < y, (b > `t`)!;",
+        "x as [T] < y;",
+        "x as `a${T}` < y;",
+        "x as typeof a<T> < y;",
+        "x as import(\"a\").B<T> < y;",
+        "x as typeof import(\"a\").B<T> < y, (b > `t`)!;",
+        "x as keyof T[] < y;",
+        "x as A | T[] < y;",
+        "x as () => T[] < y;",
+        "(x as keyof T) < y;",
+        "(x as A | T) < y;",
+        "(x as () => T) < y;",
+        "(x as typeof a) < y;",
+        "f((a < b), c > /d/);",
+        "f((a < b), c > (d || e));",
+        "f(...(a < b), c > /d/);",
+        "new F(x, (a < b), ...y, c > /d/);",
+        "[(a < b), c > /d/];",
+        "[...(a < b), c > /d/];",
+        "[/* x */ ...(a < b), c > /d/];",
+        "import((a < b), c > /d/);",
+        "!(a < b), c > /d/;",
+        "/* x */ (a < b), c > /d/;",
+        "c, /* x */ (a < b), d > /e/;",
+        "(a < b) > /* x */ c;",
+    ] {
+        test_ts(code, &format!("{code}\n"));
+        test_idempotency(code);
+    }
+
+    for (code, expected) in [
+        ("((a < b) < c) > /a/;", "(a < b < c) > /a/;\n"),
+        ("((a < b), c), d > /e/;", "(a < b, c), d > /e/;\n"),
+        ("(a < b), (c, d > /e/);", "(a < b), c, d > /e/;\n"),
+        ("(a < b) & (c >> /d/);", "(a < b) & c >> /d/;\n"),
+        ("[(a < b), c, d > /e/];", "[\n\t(a < b),\n\tc,\n\td > /e/\n];\n"),
+        ("(a < b) /* x */, c > /d/;", "(a < b /* x */), c > /d/;\n"),
+        ("(a < b) // x\n, c > /d/;", "(a < b // x\n), c > /d/;\n"),
+        ("(a < b), c > d;", "a < b, c > d;\n"),
+        ("(a < b), c > d.e + f;", "a < b, c > d.e + f;\n"),
+        ("(a < b), c < d;", "a < b, c < d;\n"),
+        ("(a < b) > c;", "a < b > c;\n"),
+        ("(a < b) | c > d;", "a < b | c > d;\n"),
+    ] {
+        test_ts(code, expected);
+        test_idempotency(code);
+    }
+
+    for (code, expected) in [
+        ("(null < 356) > /a/;", "(null<356)>/a/;"),
+        ("(\"hello\" < false), null > /a/;", "(`hello`<false),null>/a/;"),
+        ("(a < b), c > \"d\";", "(a<b),c>`d`;"),
+        ("(a < b), c > true;", "a<b,c>true;"),
+    ] {
+        test_options_with_source_type(code, expected, SourceType::ts(), CodegenOptions::minify());
+    }
+
+    let no_parens = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
+    for code in [
+        "(null < 356) > /a/;",
+        "(\"hello\" < false), null > /a/;",
+        "x as A | (() => T) < y;",
+        "x as A & (() => T) < y;",
+    ] {
+        test_with_parse_options(code, &format!("{code}\n"), no_parens);
+    }
+
+    test_options_with_source_type(
+        "(null < 356) > /a/;",
+        "null < 356 > /a/;\n",
+        SourceType::mjs(),
+        default_options(),
+    );
+    test_options_with_source_type(
+        "(\"hello\" < false), null > /a/;",
+        "\"hello\" < false, null > /a/;\n",
+        SourceType::mjs(),
+        default_options(),
+    );
+}

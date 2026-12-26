@@ -12,7 +12,7 @@ use oxc_data_structures::{code_buffer::CodeBuffer, stack::Stack};
 use oxc_ecmascript::with_number_literal;
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
-use oxc_span::{SourceType, Span};
+use oxc_span::{GetSpan, SourceType, Span};
 use oxc_str::CompactStr;
 use oxc_syntax::{
     class::ClassId,
@@ -147,6 +147,8 @@ pub struct Codegen<'a> {
     /// Indicates the output is JSX type, it is set in [`Program::gen`] and the result
     /// is obtained by [`oxc_span::SourceType::is_jsx`]
     is_jsx: bool,
+    /// Indicates the output is TypeScript, set in [`Program::gen`] and [`Codegen::with_source_type`].
+    pub(crate) is_typescript: bool,
 
     /// For avoiding `;` if the previous statement ends with `}`.
     needs_semicolon: bool,
@@ -263,6 +265,7 @@ impl<'a> Codegen<'a> {
             start_of_default_export: 0,
             restricted_argument: RestrictedArgument::Inactive,
             is_jsx: false,
+            is_typescript: false,
             indent: 0,
             quote: Quote::Double,
             comments: CommentsMap::default(),
@@ -295,6 +298,7 @@ impl<'a> Codegen<'a> {
     #[must_use]
     pub fn with_source_type(mut self, source_type: SourceType) -> Self {
         self.is_jsx = source_type.is_jsx();
+        self.is_typescript = source_type.is_typescript();
         self
     }
 
@@ -1236,6 +1240,10 @@ impl<'a> Codegen<'a> {
                 || arguments
                     .iter()
                     .any(|item| self.has_leading_or_trailing_comments(item.node_id())));
+        let last_closing_angle = r#gen::last_closing_angle(
+            self,
+            arguments.iter().map(|argument| Some(argument_value(argument))),
+        );
         if !multiline && quoted_argument.is_none() {
             // The scan above ruled out comments on each argument. Spread and parentheses
             // can have comments on the inner expression. JSX and assignments (including
@@ -1243,6 +1251,9 @@ impl<'a> Codegen<'a> {
             for (index, argument) in arguments.iter().enumerate() {
                 if index != 0 {
                     self.print_comma_and_soft_space();
+                }
+                if index < last_closing_angle && self.try_print_closed_argument(argument) {
+                    continue;
                 }
                 match argument {
                     // An opening parenthesis or comma already separates the name.
@@ -1278,6 +1289,7 @@ impl<'a> Codegen<'a> {
                 quoted_argument,
                 ctx,
                 multiline,
+                last_closing_angle,
             );
         }
         // End mapping at the gen position OF `)`, not past it. Matches
@@ -1294,6 +1306,7 @@ impl<'a> Codegen<'a> {
         quoted_argument: Option<usize>,
         ctx: Context,
         multiline: bool,
+        last_closing_angle: usize,
     ) {
         let dangling = self.take_comments(id, Slot::Dangling);
         if multiline {
@@ -1314,7 +1327,7 @@ impl<'a> Codegen<'a> {
                 && let Argument::StringLiteral(lit) = item
             {
                 self.print_string_literal(lit, false);
-            } else {
+            } else if index >= last_closing_angle || !self.try_print_closed_argument(item) {
                 // Without parentheses the trailing comment would attach to the type on reparse.
                 let wrap = dangling.is_some()
                     && index + 1 == arguments.len()
@@ -1339,6 +1352,11 @@ impl<'a> Codegen<'a> {
             self.dedent();
             self.print_indent();
         }
+    }
+
+    fn try_print_closed_argument(&mut self, argument: &Argument<'_>) -> bool {
+        let spread = argument.is_spread().then(|| argument.span());
+        r#gen::try_print_closed_item(self, argument_value(argument), spread)
     }
 
     fn print_argument_start(&mut self, id: NodeId) {
@@ -1586,4 +1604,12 @@ impl<'a> Codegen<'a> {
     #[inline]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
     fn add_source_mapping_for_private_name(&mut self, _span: Span, _name: &str) {}
+}
+
+/// The expression of a call argument, looking through `...`.
+fn argument_value<'a, 'b>(argument: &'b Argument<'a>) -> &'b Expression<'a> {
+    match argument {
+        Argument::SpreadElement(spread) => &spread.argument,
+        _ => argument.to_expression(),
+    }
 }

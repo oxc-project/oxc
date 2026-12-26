@@ -4,14 +4,24 @@
 
 use std::ops::Not;
 
-use oxc_ast::ast::{BinaryExpression, Expression, LogicalExpression, ParenthesizedExpression};
+use oxc_ast::ast::{
+    BinaryExpression, Expression, LogicalExpression, ParenthesizedExpression, TSType,
+    TSTypeQueryExprName,
+};
 use oxc_syntax::{
     node::NodeId,
     operator::{BinaryOperator, LogicalOperator},
     precedence::{GetPrecedence, Precedence},
 };
 
-use crate::{Codegen, Context, Operator, cjs_module_lexer, comment::Slot, r#gen::GenExpr};
+use crate::{
+    Codegen, Context, Operator, cjs_module_lexer,
+    comment::Slot,
+    r#gen::{
+        GenExpr, closes_type_arguments, has_angle, parenthesize_check_type_of_intersection_type,
+        parenthesize_check_type_of_union_type,
+    },
+};
 
 #[derive(Clone, Copy)]
 pub enum Binaryish<'a> {
@@ -124,6 +134,43 @@ fn lower_precedence(precedence: Precedence) -> Precedence {
     }
 }
 
+/// Whether a `<` printed after `ty` would be read as the start of its type arguments.
+fn takes_type_arguments(ty: &TSType) -> bool {
+    match ty {
+        TSType::TSTypeReference(reference) => reference.type_arguments.is_none(),
+        TSType::TSTypeQuery(query) => match &query.expr_name {
+            // In `typeof import("a").B<T>`, the type arguments are on the import type.
+            TSTypeQueryExprName::TSImportType(import) => import.type_arguments.is_none(),
+            _ => query.type_arguments.is_none(),
+        },
+        TSType::TSImportType(import) => import.type_arguments.is_none(),
+        // These end in a closing token, after which `<` is an operator.
+        TSType::TSArrayType(_)
+        | TSType::TSIndexedAccessType(_)
+        | TSType::TSTupleType(_)
+        | TSType::TSTypeLiteral(_)
+        | TSType::TSMappedType(_)
+        | TSType::TSTemplateLiteralType(_)
+        | TSType::TSParenthesizedType(_) => false,
+        // These end in another type.
+        TSType::TSTypeOperatorType(ty) => takes_type_arguments(&ty.type_annotation),
+        // A last member which the printer parenthesizes ends in `)`.
+        TSType::TSUnionType(ty) => ty.types.last().is_some_and(|ty| {
+            !parenthesize_check_type_of_union_type(ty) && takes_type_arguments(ty)
+        }),
+        TSType::TSIntersectionType(ty) => ty.types.last().is_some_and(|ty| {
+            !parenthesize_check_type_of_intersection_type(ty) && takes_type_arguments(ty)
+        }),
+        TSType::TSFunctionType(ty) => takes_type_arguments(&ty.return_type.type_annotation),
+        TSType::TSConstructorType(ty) => takes_type_arguments(&ty.return_type.type_annotation),
+        TSType::TSConditionalType(ty) => takes_type_arguments(&ty.false_type),
+        TSType::TSTypePredicate(ty) => {
+            ty.type_annotation.as_ref().is_some_and(|ty| takes_type_arguments(&ty.type_annotation))
+        }
+        _ => !ty.is_keyword_or_literal(),
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct BinaryExpressionVisitor<'a> {
     e: Binaryish<'a>,
@@ -134,6 +181,8 @@ pub struct BinaryExpressionVisitor<'a> {
     wrap: bool,
     keep_left_parens: bool,
     right_precedence: Precedence,
+    /// Whether a `>` which could close type arguments follows this `|` or `&` chain.
+    closer_follows: bool,
 }
 
 impl<'a> BinaryExpressionVisitor<'a> {
@@ -152,6 +201,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             wrap: false,
             keep_left_parens: false,
             right_precedence: Precedence::Lowest,
+            closer_follows: false,
         }
     }
 
@@ -196,7 +246,9 @@ impl<'a> BinaryExpressionVisitor<'a> {
             };
 
             p.binary_expr_stack.push(v);
+            let closer_follows = v.closer_follows;
             v = Self::new(left_binary, v.left_precedence, left_ctx, v.operator);
+            v.closer_follows = closer_follows;
         }
 
         loop {
@@ -232,6 +284,9 @@ impl<'a> BinaryExpressionVisitor<'a> {
             //                        print parens for `a in b` again.
             self.ctx &= Context::FORBID_IN.not();
         }
+
+        // Set by a `|` or `&` parent, unless parentheses close this operation off.
+        let closer_follows = std::mem::take(&mut self.closer_follows) && !self.wrap;
 
         let lower_precedence = lower_precedence(operator_precedence);
         self.left_precedence = lower_precedence;
@@ -275,6 +330,50 @@ impl<'a> BinaryExpressionVisitor<'a> {
                     e.left(),
                     Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
                 ) {
+                    self.left_precedence = Precedence::Compare;
+                }
+                // They also join types: `(a < b) | c > /d/` reads as `a<b | c> /d/`.
+                // A chain tells its left side about a closing `>`, to search each operand once.
+                if p.is_typescript {
+                    self.closer_follows = closer_follows || has_angle(p, e.right(), true);
+                    if closer_follows && has_angle(p, e.right(), false) {
+                        self.right_precedence = Precedence::Prefix;
+                    }
+                    let is_chain = matches!(
+                        e.left(),
+                        Expression::BinaryExpression(left) if matches!(
+                            left.operator,
+                            BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd
+                        )
+                    );
+                    if self.closer_follows && !is_chain && has_angle(p, e.left(), false) {
+                        self.left_precedence = Precedence::Prefix;
+                    }
+                }
+            }
+            BinaryishOperator::Binary(
+                operator @ (BinaryOperator::LessThan | BinaryOperator::GreaterThan),
+            ) if p.is_typescript => {
+                // `(a < b) > /c/` reads as `a<b> /c/`, and `(a < b) < (c >> /d/)` as
+                // `a<b<c>> /d/`. In `(value as Type) < other`, `<` would extend the type.
+                let is_ambiguous = match e.left() {
+                    Expression::BinaryExpression(left)
+                        if left.operator == BinaryOperator::LessThan =>
+                    {
+                        matches!(e, Binaryish::Binary(e) if closes_type_arguments(p, e))
+                            || has_angle(p, e.right(), true)
+                    }
+                    Expression::TSAsExpression(left) => {
+                        operator == BinaryOperator::LessThan
+                            && takes_type_arguments(&left.type_annotation)
+                    }
+                    Expression::TSSatisfiesExpression(left) => {
+                        operator == BinaryOperator::LessThan
+                            && takes_type_arguments(&left.type_annotation)
+                    }
+                    _ => false,
+                };
+                if is_ambiguous {
                     self.left_precedence = Precedence::Compare;
                 }
             }

@@ -3,7 +3,12 @@
 import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { CAT_CLOSE_BRACKET, CAT_OTHER } from "./categories.ts";
 import { write } from "./write.ts";
-import { printPrivateInExpression, printExpression } from "./expression.ts";
+import {
+  printPrivateInExpression,
+  printExpression,
+  closesTypeArguments,
+  hasAngle,
+} from "./expression.ts";
 import { BIN_PRECEDENCE, CTX_FORBID_IN, PADDED_BIN_OPERATORS } from "./operators.ts";
 import {
   PREC_CALL,
@@ -12,6 +17,7 @@ import {
   PREC_LOWEST,
   PREC_PREFIX,
 } from "./precedence.ts";
+import { parenthesizeTypeOfIntersectionType, parenthesizeTypeOfUnionType } from "./typescript.ts";
 
 import type { State } from "../state.ts";
 import type { Literal, LiteralExtras } from "./types.ts";
@@ -23,6 +29,7 @@ import type {
   LogicalOperator,
   ParenthesizedExpression,
   PrivateInExpression,
+  TSType,
 } from "../../../../npm/oxc-types/types.d.ts";
 
 /**
@@ -39,6 +46,8 @@ interface BinaryVisitor {
   operator: BinaryOperator | LogicalOperator;
   wrap: boolean;
   rightPrecedence: number;
+  /** Whether a `>` which could close type arguments follows this `|` or `&` chain */
+  closerFollows: boolean;
   parent: BinaryVisitor | null;
 }
 
@@ -71,6 +80,7 @@ export function printBinaryish(
     operator: node.operator,
     wrap: false,
     rightPrecedence: PREC_LOWEST,
+    closerFollows: false,
     parent: null,
   };
 
@@ -125,6 +135,7 @@ export function printBinaryish(
       operator: v.operator,
       wrap: false,
       rightPrecedence: PREC_LOWEST,
+      closerFollows: false,
       parent: v,
     };
 
@@ -215,12 +226,84 @@ function binCheckAndPrepare(
     ) {
       v.leftPrecedence = PREC_CALL;
     }
-  } else if (
-    TS
-    && (eOperator === "|" || eOperator === "&")
-    && (leftType === "TSAsExpression" || leftType === "TSSatisfiesExpression")
-  ) {
-    v.leftPrecedence = PREC_COMPARE;
+  } else if (TS && (eOperator === "|" || eOperator === "&")) {
+    if (leftType === "TSAsExpression" || leftType === "TSSatisfiesExpression") {
+      v.leftPrecedence = PREC_COMPARE;
+    }
+    // They also join types: `(a < b) | c > /d/` reads as `a<b | c> /d/`.
+    // A chain tells its left side about a closing `>`, to search each operand once.
+    const closerFollows = !v.wrap && v.parent !== null && v.parent.closerFollows;
+    v.closerFollows = closerFollows || hasAngle(e.right as Expression, true);
+    if (closerFollows && hasAngle(e.right as Expression, false)) v.rightPrecedence = PREC_PREFIX;
+    const isChain =
+      leftType === "BinaryExpression"
+      && ((left as BinaryExpression).operator === "|"
+        || (left as BinaryExpression).operator === "&");
+    if (v.closerFollows && !isChain && hasAngle(e.left as Expression, false)) {
+      v.leftPrecedence = PREC_PREFIX;
+    }
+  } else if (TS && (eOperator === "<" || eOperator === ">")) {
+    // `(a < b) > /c/` reads as `a<b> /c/`, and `(a < b) < (c >> /d/)` as `a<b<c>> /d/`.
+    // In `(value as Type) < other`, `<` would extend the type.
+    const isAmbiguous =
+      leftType === "BinaryExpression" && (left as BinaryExpression).operator === "<"
+        ? closesTypeArguments(e as BinaryExpression) || hasAngle(e.right as Expression, true)
+        : eOperator === "<"
+          && (left.type === "TSAsExpression" || left.type === "TSSatisfiesExpression")
+          && takesTypeArguments(left.typeAnnotation);
+    if (isAmbiguous) v.leftPrecedence = PREC_COMPARE;
+  }
+}
+
+/**
+ * Whether a `<` printed after `type` would be read as the start of its type arguments.
+ * Port of `takes_type_arguments` in `binary_expr_visitor.rs`.
+ *
+ * @param type - Type of an `as` or `satisfies` expression
+ */
+function takesTypeArguments(type: TSType): boolean {
+  switch (type.type) {
+    case "TSTypeReference":
+    case "TSImportType":
+      return type.typeArguments == null;
+    // In `typeof import("a").B<T>`, the type arguments are on the import type
+    case "TSTypeQuery":
+      return (
+        type.typeArguments == null
+        && (type.exprName.type !== "TSImportType" || type.exprName.typeArguments == null)
+      );
+    // These end in a closing token, after which `<` is an operator
+    case "TSArrayType":
+    case "TSIndexedAccessType":
+    case "TSTupleType":
+    case "TSTypeLiteral":
+    case "TSMappedType":
+    case "TSTemplateLiteralType":
+    case "TSParenthesizedType":
+    case "TSThisType":
+    case "TSLiteralType":
+      return false;
+    // These end in another type
+    case "TSTypeOperator":
+      return takesTypeArguments(type.typeAnnotation);
+    // A last member which the printer parenthesizes ends in `)`
+    case "TSUnionType": {
+      const last = type.types[type.types.length - 1];
+      return !parenthesizeTypeOfUnionType(last) && takesTypeArguments(last);
+    }
+    case "TSIntersectionType": {
+      const last = type.types[type.types.length - 1];
+      return !parenthesizeTypeOfIntersectionType(last) && takesTypeArguments(last);
+    }
+    case "TSFunctionType":
+    case "TSConstructorType":
+      return takesTypeArguments(type.returnType.typeAnnotation);
+    case "TSConditionalType":
+      return takesTypeArguments(type.falseType);
+    case "TSTypePredicate":
+      return type.typeAnnotation != null && takesTypeArguments(type.typeAnnotation.typeAnnotation);
+    default:
+      return !type.type.endsWith("Keyword");
   }
 }
 

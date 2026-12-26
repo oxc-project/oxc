@@ -2,7 +2,7 @@ use std::ops::Not;
 
 use cow_utils::CowUtils;
 
-use oxc_ast::{Comment, ast::*};
+use oxc_ast::{Comment, ast::*, match_member_expression};
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
 use oxc_syntax::{
@@ -57,6 +57,7 @@ impl Codegen<'_> {
 impl Gen for Program<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.is_jsx = self.source_type.is_jsx();
+        p.is_typescript = self.source_type.is_typescript();
 
         if let Some(hashbang) = &self.hashbang {
             hashbang.print(p, ctx);
@@ -1951,8 +1952,34 @@ impl Gen for ArrayExpression<'_> {
 
         if let Some(last) = self.elements.last() {
             let multiline = self.elements.len() > 2 && !p.options.minify;
+            let last_closing_angle = last_closing_angle(p, self.elements.iter().map(element_value));
             if multiline {
                 p.indent();
+            }
+            if last_closing_angle > 0 {
+                for (index, element) in self.elements.iter().enumerate() {
+                    if index != 0 {
+                        p.print_comma();
+                    }
+                    if multiline {
+                        p.print_soft_newline();
+                        p.print_indent();
+                    } else if index != 0 {
+                        p.print_soft_space();
+                    }
+                    if let Some(value) = element_value(element)
+                        && index < last_closing_angle
+                        && has_angle(p, value, false)
+                    {
+                        p.print_inline_leading_comments(element.node_id());
+                        let spread = element.is_spread().then(|| element.span());
+                        try_print_closed_item(p, value, spread);
+                        p.print_inline_trailing_comments(element.node_id());
+                    } else {
+                        element.print(p, ctx);
+                    }
+                }
+            } else if multiline {
                 p.print_multiline_list(&self.elements, ctx);
             } else {
                 p.print_list(&self.elements, ctx);
@@ -2602,8 +2629,11 @@ impl GenExpr for SequenceExpression<'_> {
         p.wrap(wrap, |p| {
             let ctx = ctx.and_forbid_call(false);
             let ctx = if wrap { ctx - Context::FORBID_IN } else { ctx };
+            let last_closing_angle = last_closing_angle(p, self.expressions.iter().map(Some));
             for (index, item) in self.expressions.iter().enumerate() {
-                if index == 0 && p.has_leading_comments(item.node_id()) {
+                if index < last_closing_angle && has_angle(p, item, false) {
+                    p.print_parenthesized_expression(item, ctx - Context::FORBID_IN);
+                } else if index == 0 && p.has_leading_comments(item.node_id()) {
                     p.print_parenthesized_expression(item, ctx);
                 } else {
                     item.print_expr(p, Precedence::Lowest, ctx);
@@ -2639,6 +2669,188 @@ impl GenExpr for SequenceExpression<'_> {
     }
 }
 
+/// In TypeScript, `a < b, c > /d/` reads as `a<b, c> /d/`. Returns the index of the last item of a
+/// comma-separated list with a `>` which could close such type arguments, or 0 if there is none.
+/// Only items before it which leave a `<` open need parentheses.
+pub fn last_closing_angle<'a: 'b, 'b>(
+    p: &Codegen,
+    items: impl DoubleEndedIterator<Item = Option<&'b Expression<'a>>> + ExactSizeIterator,
+) -> usize {
+    if !p.is_typescript {
+        return 0;
+    }
+    // A `>` in the first item closes nothing.
+    items
+        .skip(1)
+        .rposition(|item| item.is_some_and(|item| has_angle(p, item, true)))
+        .map_or(0, |index| index + 1)
+}
+
+/// Prints a list item in parentheses, after any `...`, if it leaves a `<` open.
+/// Returns whether it did. `spread` is the span of the `...` element holding the item.
+pub fn try_print_closed_item(p: &mut Codegen, item: &Expression<'_>, spread: Option<Span>) -> bool {
+    let is_open = has_angle(p, item, false);
+    if is_open {
+        if let Some(span) = spread {
+            p.add_source_mapping(span);
+            p.print_ellipsis();
+        }
+        p.print_parenthesized_expression(item, Context::empty());
+    }
+    is_open
+}
+
+/// The expression of an array element, looking through `...`.
+fn element_value<'a, 'b>(element: &'b ArrayExpressionElement<'a>) -> Option<&'b Expression<'a>> {
+    match element {
+        ArrayExpressionElement::SpreadElement(spread) => Some(&spread.argument),
+        _ => element.as_expression(),
+    }
+}
+
+/// Returns `true` if `expr` prints with an unparenthesized `<` which TypeScript could read as
+/// opening type arguments, or with `closing`, with a `>` which could close them.
+/// Type syntax has to run unbroken between the two, so a `<` only counts after the last operator
+/// which is not type syntax, and a `>` only before the first.
+/// It errs towards `true`, which only costs a pair of parentheses.
+pub fn has_angle(p: &Codegen, mut expr: &Expression<'_>, closing: bool) -> bool {
+    let mut stack: smallvec::SmallVec<[&Expression<'_>; 8]> = smallvec::SmallVec::new();
+    loop {
+        expr = match expr {
+            // Source parentheses which hold comments are printed, so they end the search.
+            Expression::ParenthesizedExpression(e)
+                if !p.has_leading_or_trailing_comments(e.expression.node_id()) =>
+            {
+                &e.expression
+            }
+            Expression::BinaryExpression(e) if closing => {
+                if closes_type_arguments(p, e) {
+                    return true;
+                }
+                stack.push(&e.left);
+                &e.right
+            }
+            Expression::BinaryExpression(e) => match e.operator {
+                BinaryOperator::LessThan => return true,
+                // `>` closes an inner list, and `|` and `&` join types.
+                BinaryOperator::GreaterThan => &e.left,
+                BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd => {
+                    stack.push(&e.left);
+                    &e.right
+                }
+                // Looser operators than `<` print it bare on their right.
+                operator if operator.precedence() < Precedence::Compare => &e.right,
+                // The rest parenthesize a `<` operand, or are not type syntax.
+                _ => {
+                    let Some(next) = stack.pop() else { return false };
+                    next
+                }
+            },
+            Expression::LogicalExpression(e) => {
+                if closing {
+                    &e.left
+                } else {
+                    &e.right
+                }
+            }
+            Expression::ConditionalExpression(e) => {
+                if closing {
+                    &e.test
+                } else {
+                    &e.alternate
+                }
+            }
+            Expression::AssignmentExpression(e) if !closing => &e.right,
+            Expression::YieldExpression(e) if !closing => {
+                if let Some(argument) = &e.argument {
+                    argument
+                } else {
+                    let Some(next) = stack.pop() else { return false };
+                    next
+                }
+            }
+            // `(x) => c` reads as a function type. `pife` arrows print inside parentheses.
+            Expression::ArrowFunctionExpression(e) if !e.pife => {
+                if let Some(body) = e.body.as_expression() {
+                    body
+                } else {
+                    let Some(next) = stack.pop() else { return false };
+                    next
+                }
+            }
+            Expression::SequenceExpression(e) => {
+                if let Some((first, rest)) = e.expressions.split_first() {
+                    stack.extend(rest.iter().rev());
+                    first
+                } else {
+                    let Some(next) = stack.pop() else { return false };
+                    next
+                }
+            }
+            _ => {
+                let Some(next) = stack.pop() else { return false };
+                next
+            }
+        };
+    }
+}
+
+/// Whether `e` is a `>`, `>>` or `>>>` which TypeScript can read as the end of type arguments,
+/// which it only does before a regular expression, a template, `(` or a new line.
+pub fn closes_type_arguments(p: &Codegen, e: &BinaryExpression<'_>) -> bool {
+    // The lowest precedence an operand needs to print here without parentheses.
+    let mut min = match e.operator {
+        BinaryOperator::GreaterThan => Precedence::Shift,
+        BinaryOperator::ShiftRight | BinaryOperator::ShiftRightZeroFill => Precedence::Add,
+        _ => return false,
+    };
+    if p.has_dangling_comments(e.node_id()) {
+        return true;
+    }
+    // Look for what the right operand starts with.
+    let mut expr = &e.right;
+    loop {
+        // Comments can end the line, or keep source parentheses.
+        if p.has_leading_or_trailing_comments(expr.node_id()) {
+            return true;
+        }
+        expr = match expr {
+            Expression::ParenthesizedExpression(e) => &e.expression,
+            Expression::BinaryExpression(e)
+                if e.operator.precedence() >= min && e.operator != BinaryOperator::Exponential =>
+            {
+                min = e.operator.precedence();
+                &e.left
+            }
+            match_member_expression!(Expression) => {
+                min = Precedence::Member;
+                expr.to_member_expression().object()
+            }
+            Expression::CallExpression(e) => {
+                min = Precedence::Member;
+                &e.callee
+            }
+            // As a member object or callee, a unary operation is parenthesized.
+            Expression::UnaryExpression(_) => return min == Precedence::Member,
+            // `a < b > as` does not parse, unlike with other names.
+            Expression::Identifier(ident) => {
+                return matches!(ident.name.as_str(), "as" | "satisfies");
+            }
+            // Minifying can print a string as a template.
+            Expression::StringLiteral(_) => return p.options.minify,
+            Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::BigIntLiteral(_)
+            | Expression::ThisExpression(_)
+            | Expression::NewExpression(_)
+            | Expression::ArrayExpression(_)
+            | Expression::ObjectExpression(_) => return false,
+            _ => return true,
+        };
+    }
+}
+
 impl GenExpr for ImportExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let wrap = precedence >= Precedence::New || ctx.intersects(Context::FORBID_CALL);
@@ -2664,7 +2876,12 @@ impl GenExpr for ImportExpression<'_> {
                 p.indent();
                 p.print_argument_start(self.source.node_id());
             }
-            self.source.print_expr(p, Precedence::Comma, Context::empty());
+            let items = [Some(&self.source), self.options.as_ref()];
+            if !(last_closing_angle(p, items.into_iter()) > 0
+                && try_print_closed_item(p, &self.source, None))
+            {
+                self.source.print_expr(p, Precedence::Comma, Context::empty());
+            }
             if let Some(options) = &self.options {
                 p.print_comma();
                 if has_comment {
@@ -3937,7 +4154,7 @@ impl Gen for TSTupleType<'_> {
     }
 }
 
-fn parenthesize_check_type_of_union_type(ty: &TSType<'_>) -> bool {
+pub fn parenthesize_check_type_of_union_type(ty: &TSType<'_>) -> bool {
     match ty {
         TSType::TSUnionType(ty) => ty.types.len() > 1,
         TSType::TSFunctionType(_)
@@ -3948,7 +4165,7 @@ fn parenthesize_check_type_of_union_type(ty: &TSType<'_>) -> bool {
     }
 }
 
-fn parenthesize_check_type_of_intersection_type(ty: &TSType<'_>) -> bool {
+pub fn parenthesize_check_type_of_intersection_type(ty: &TSType<'_>) -> bool {
     match ty {
         TSType::TSIntersectionType(ty) => ty.types.len() > 1,
         _ => parenthesize_check_type_of_union_type(ty),
