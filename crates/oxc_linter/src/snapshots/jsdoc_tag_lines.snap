@@ -1,0 +1,747 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:4:8]
+ 3 │        * Some description
+ 4 │        * @param {string} a
+   ·        ───────────────────
+ 5 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 2 lines between tags but found 0
+   ╭─[tag_lines.tsx:4:8]
+ 3 │        * Some description
+ 4 │        * @param {string} a
+   ·        ───────────────────
+ 5 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               *
+               * @param {number} b
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 2 lines between tags but found 1
+   ╭─[tag_lines.tsx:5:8]
+ 4 │        * @param {string} a
+ 5 │        *
+   ·        ─
+ 6 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               *
+               * @param {number} b
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:4:8]
+ 3 │        * Some description
+ 4 │        * @param {string} a
+   ·        ───────────────────
+ 5 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected no lines between tags
+   ╭─[tag_lines.tsx:5:8]
+ 4 │        * @param {string} a
+ 5 │        *
+   ·        ─
+ 6 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               *
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected no lines between tags
+   ╭─[tag_lines.tsx:5:8]
+ 4 │        * @param {string} a
+ 5 │        *
+   ·        ─
+ 6 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               *
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:6:8]
+ 5 │        *
+ 6 │        * @param {number} b
+   ·        ───────────────────
+ 7 │        * @param {number} c
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               * @param {number} c
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               *
+               * @param {number} c
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:4:8]
+ 3 │        * Some description
+ 4 │        * @param {string} a
+   ·        ───────────────────
+ 5 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected no lines between tags
+   ╭─[tag_lines.tsx:6:8]
+ 5 │        * @param {number} b
+ 6 │        *
+   ·        ─
+ 7 │        */
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 2 lines between tags but found 1
+   ╭─[tag_lines.tsx:5:8]
+ 4 │        * @param {string} a
+ 5 │        *
+   ·        ─
+ 6 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               *
+               * @param {number} b
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 2 lines between tags but found 1
+   ╭─[tag_lines.tsx:5:8]
+ 4 │        * @param {string} a
+ 5 │        *
+   ·        ─
+ 6 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               *
+               * @param {number} b
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:4:8]
+ 3 │        * Some description
+ 4 │        * @param {string} a
+   ·        ───────────────────
+ 5 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:6:8]
+ 5 │        *
+ 6 │        * tag description.
+   ·        ──────────────────
+ 7 │        * @param {number} b
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} A broken up
+               *
+               * tag description.
+               * @param {number} b
+               *
+               */` with `/**
+               * Some description
+               * @param {string} A broken up
+               *
+               * tag description.
+               *
+               * @param {number} b
+               *
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:8:8]
+ 7 │        *
+ 8 │        * tag description.
+   ·        ──────────────────
+ 9 │        */
+   ╰────
+  help: Replace `/**
+               * Some description
+               * @param {number} b
+               *
+               * @returns {string} A broken up
+               *
+               * tag description.
+               */` with `/**
+               * Some description
+               * @param {number} b
+               *
+               * @returns {string} A broken up
+               *
+               * tag description.
+               *
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 0 trailing lines
+    ╭─[tag_lines.tsx:11:8]
+ 10 │        * This is still part of `@returns`.
+ 11 │        *
+    ·        ─
+ 12 │        */
+    ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 trailing lines
+    ╭─[tag_lines.tsx:12:8]
+ 11 │        *
+ 12 │        *
+    ·        ─
+ 13 │        *
+    ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               *
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected 2 trailing lines
+    ╭─[tag_lines.tsx:11:8]
+ 10 │        * This is still part of `@returns`.
+ 11 │        *
+    ·        ─
+ 12 │        */
+    ╰────
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               *
+               */`.
+
+  ⚠ jsdoc(tag-lines): Expected only 1 line after block description
+   ╭─[tag_lines.tsx:4:10]
+ 3 │          * Some description
+ 4 │          *
+   ·          ─
+ 5 │          *
+   ╰────
+  help: Replace `/**
+                 * Some description
+                 *
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 * @param {string} a
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected only 2 lines after block description
+   ╭─[tag_lines.tsx:5:10]
+ 4 │          *
+ 5 │          *
+   ·          ─
+ 6 │          *
+   ╰────
+  help: Replace `/**
+                 * Some description
+                 *
+                 *
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 *
+                 * @param {string} a
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected only 0 lines after block description
+   ╭─[tag_lines.tsx:3:10]
+ 2 │         /**
+ 3 │          * Some description
+   ·          ──────────────────
+ 4 │          *
+   ╰────
+  help: Replace `/**
+                 * Some description
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 * @param {string} a
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected 2 lines after block description
+   ╭─[tag_lines.tsx:4:10]
+ 3 │          * Some description
+ 4 │          *
+   ·          ─
+ 5 │          * @param {string} a
+   ╰────
+  help: Replace `/**
+                 * Some description
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 *
+                 * @param {string} a
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 lines after block description
+   ╭─[tag_lines.tsx:3:10]
+ 2 │         /**
+ 3 │          * Some description
+   ·          ──────────────────
+ 4 │          * @param {string} a
+   ╰────
+  help: Replace `/**
+                 * Some description
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 * @param {string} a
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected a maximum of 2 lines within block description
+   ╭─[tag_lines.tsx:6:10]
+ 5 │          *
+ 6 │          * Abc
+   ·          ─────
+ 7 │          *
+   ╰────
+  help: Replace `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected a maximum of 1 line within block description
+   ╭─[tag_lines.tsx:6:10]
+ 5 │          *
+ 6 │          * Abc
+   ·          ─────
+ 7 │          *
+   ╰────
+  help: Replace `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected a maximum of 0 lines within block description
+   ╭─[tag_lines.tsx:2:9]
+ 1 │ 
+ 2 │         /**
+   ·         ───
+ 3 │          *
+   ╰────
+  help: Replace `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */`.
+
+  ⚠ jsdoc(tag-lines): If set to a number, `maxBlockLines` must be greater than or equal to `startLines`.
+    ╭─[tag_lines.tsx:2:9]
+  1 │     
+  2 │ ╭─▶         /**
+  3 │ │            *
+  4 │ │            * Some description
+  5 │ │            *
+  6 │ │            * Abc
+... · │   
+ 11 │ │            *
+ 12 │ │            *
+ 13 │ │            *
+ 14 │ │            * @param {string} a
+ 15 │ ╰─▶          */
+ 16 │           
+    ╰────
+
+  ⚠ jsdoc(tag-lines): Expected only 1 line after block description
+   ╭─[tag_lines.tsx:8:10]
+ 7 │          * ```
+ 8 │          *
+   ·          ─
+ 9 │          *
+   ╰────
+  help: Replace `/**
+                 * My Test Function, with some example code.
+                 *
+                 * ```js
+                 *   new Foo();
+                 * ```
+                 *
+                 *
+                 * @param {string} bar
+                 */` with `/**
+                 * My Test Function, with some example code.
+                 *
+                 * ```js
+                 *   new Foo();
+                 * ```
+                 *
+                 * @param {string} bar
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 lines after block description
+   ╭─[tag_lines.tsx:4:10]
+ 3 │          *
+ 4 │          * Second Test Case
+   ·          ──────────────────
+ 5 │          * @param {number} baz
+   ╰────
+  help: Replace `/**
+                 *
+                 * Second Test Case
+                 * @param {number} baz
+                 *
+                 */` with `/**
+                 *
+                 * Second Test Case
+                 *
+                 * @param {number} baz
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected 0 trailing lines
+   ╭─[tag_lines.tsx:6:10]
+ 5 │          * @param {number} baz
+ 6 │          *
+   ·          ─
+ 7 │          */
+   ╰────
+
+  ⚠ jsdoc(tag-lines): Expected 1 lines after block description
+   ╭─[tag_lines.tsx:3:10]
+ 2 │         /**
+ 3 │          * Some text
+   ·          ───────────
+ 4 │          */
+   ╰────
+  help: Replace `/**
+                 * Some text
+                 */` with `/**
+                 * Some text
+                 *
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected only 0 lines after block description
+   ╭─[tag_lines.tsx:4:12]
+ 3 │           /**
+ 4 │            * Checkboxes have two states - true (checked) and false (unchecked)
+   ·            ───────────────────────────────────────────────────────────────────
+ 5 │            *
+   ╰────
+  help: Replace `/**
+                   * Checkboxes have two states - true (checked) and false (unchecked)
+                   *
+                   */` with `/**
+                   * Checkboxes have two states - true (checked) and false (unchecked)
+                   */`.
+
+  ⚠ jsdoc(tag-lines): Expected no lines between tags
+   ╭─[tag_lines.tsx:3:2]
+ 2 │  * @param {string} a
+ 3 │  *
+   ·  ─
+ 4 │  *
+   ╰────
+  help: Replace `/**
+         * @param {string} a
+         *
+         *
+         * @param {number} b
+         */` with `/**
+         * @param {string} a
+         *
+         * @param {number} b
+         */`.
+
+  ⚠ jsdoc(tag-lines): Expected no lines between tags
+   ╭─[tag_lines.tsx:3:2]
+ 2 │  * @param {string} a
+ 3 │  *
+   ·  ─
+ 4 │  * @param {number} b
+   ╰────
+  help: Replace `/**
+         * @param {string} a
+         *
+         * @param {number} b
+         */` with `/**
+         * @param {string} a
+         * @param {number} b
+         */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:1:1]
+ 1 │ /** @param {number} b */
+   · ────────────────────────
+   ╰────
+
+  ⚠ jsdoc(tag-lines): Expected 1 lines after block description
+   ╭─[tag_lines.tsx:1:1]
+ 1 │ /**
+   · ───
+ 2 │  * Some text */
+   ╰────
+
+  ⚠ jsdoc(tag-lines): Expected a maximum of 1 line within block description
+   ╭─[tag_lines.tsx:1:1]
+ 1 │ /**
+   · ───
+ 2 │  * Divides two numbers.
+   ╰────
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:3:2]
+ 2 │  *
+ 3 │  * @example
+   ·  ──────────
+ 4 │  *
+   ╰────
+  help: Replace `/**
+         *
+         * @example
+         *
+         *
+         */` with `/**
+         *
+         * @example
+         *
+         */`.
+
+  ⚠ jsdoc(tag-lines): Expected 0 trailing lines
+   ╭─[tag_lines.tsx:4:2]
+ 3 │  * @example
+ 4 │  *
+   ·  ─
+ 5 │  *
+   ╰────
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:2:2]
+ 1 │ /**
+ 2 │  * @example
+   ·  ──────────
+ 3 │  */
+   ╰────
+  help: Replace `/**
+         * @example
+         */` with `/**
+         * @example
+         *
+         */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:3:2]
+ 2 │  * @example
+ 3 │  * continued */
+   ·  ──────────────
+   ╰────
