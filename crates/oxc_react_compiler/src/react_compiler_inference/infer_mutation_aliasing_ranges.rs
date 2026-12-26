@@ -312,8 +312,7 @@ impl AliasingState {
         }
     }
 
-    fn create_from(&mut self, index: usize, from: &Place, into: &Place) {
-        let into_idx = self.create(into, NodeValue::Object);
+    fn link_created_from(&mut self, index: usize, from: &Place, into_idx: u32) {
         if let Some(from_idx) = self.node_idx(from.identifier) {
             self.nodes[from_idx as usize].edges.push(Edge {
                 index,
@@ -801,7 +800,8 @@ pub fn infer_mutation_aliasing_ranges<'a>(
                         state.create(into, NodeValue::Function { function_id: *function_id });
                     }
                     AliasingEffect::CreateFrom { from, into } => {
-                        state.create_from(index, from, into);
+                        let into_idx = state.create(into, NodeValue::Object);
+                        state.link_created_from(index, from, into_idx);
                         index += 1;
                     }
                     AliasingEffect::Assign { from, into } => {
@@ -812,7 +812,22 @@ pub fn infer_mutation_aliasing_ranges<'a>(
                         index += 1;
                     }
                     AliasingEffect::Alias { from, into } => {
-                        state.assign(index, from, into);
+                        // Unlike the TS implementation, configured tags may return a nested
+                        // value of any substitution. Propagate writes through its captures,
+                        // keeping the result node shared by all possible sources.
+                        if let InstructionValue::TaggedTemplateExpression {
+                            tag,
+                            fallback_type: Some(fallback),
+                            ..
+                        } = &instr.value
+                            && env.tag_type(tag, Some(*fallback)) == *fallback
+                        {
+                            if let Some(into_idx) = state.node_idx(into.identifier) {
+                                state.link_created_from(index, from, into_idx);
+                            }
+                        } else {
+                            state.assign(index, from, into);
+                        }
                         index += 1;
                     }
                     AliasingEffect::MaybeAlias { from, into } => {

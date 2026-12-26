@@ -17,8 +17,8 @@ use crate::{
         environment_config::EnvironmentConfig,
         globals::{self, Global, GlobalRegistry},
         object_shape::{
-            BUILT_IN_MIXED_READONLY_ID, FunctionSignature, HookKind, HookSignatureBuilder,
-            ObjectShape, ShapeRegistry, add_hook,
+            BUILT_IN_MIXED_READONLY_ID, FunctionSignature, FunctionSignatureBuilder, HookKind,
+            HookSignatureBuilder, ObjectShape, ShapeRegistry, add_function, add_hook,
         },
         *,
     },
@@ -306,6 +306,7 @@ pub struct Environment<'a> {
 
     // Type system registries
     globals: GlobalRegistry<'a>,
+    pure_tag_type: Option<TypeId>,
     pub shapes: ShapeRegistry<'a>,
     module_types: IdentHashMap<'a, Option<Global<'a>>>,
     module_type_errors: IdentHashMap<'a, Vec<String>>,
@@ -486,6 +487,7 @@ impl<'a> Environment<'a> {
             enable_preserve_existing_memoization_guarantees: config
                 .enable_preserve_existing_memoization_guarantees,
             globals: global_registry,
+            pure_tag_type: None,
             shapes,
             module_types: IdentHashMap::default(),
             module_type_errors: IdentHashMap::default(),
@@ -951,7 +953,36 @@ impl<'a> Environment<'a> {
         globals::default_module_type(module_name).cloned()
     }
 
-    fn is_known_react_module(&self, module_name: &str) -> bool {
+    /// Unlike the TS implementation, Oxlint can declare a tag invocation read-only.
+    /// Keep its signature separate from the binding so calls retain their normal effects.
+    pub fn pure_tag_type(&mut self) -> TypeId {
+        *self.pure_tag_type.get_or_insert_with(|| {
+            let ty = add_function(
+                &mut self.shapes,
+                Vec::new(),
+                // A pure tag can return a substitution without mutating it.
+                FunctionSignatureBuilder {
+                    rest_param: Some(Effect::Capture),
+                    ..Default::default()
+                },
+                None,
+                false,
+            );
+            self.types.push(ty)
+        })
+    }
+
+    pub fn tag_type(&self, tag: &Place, fallback: Option<TypeId>) -> TypeId {
+        let inferred = self.identifiers[tag.identifier].type_;
+        if let Some(fallback) = fallback
+            && matches!(self.get_function_signature(&self.types[inferred]), Ok(None))
+        {
+            return fallback;
+        }
+        inferred
+    }
+
+    pub fn is_known_react_module(&self, module_name: &str) -> bool {
         let lower = module_name.cow_to_lowercase();
         lower == "react" || lower == "react-dom"
     }

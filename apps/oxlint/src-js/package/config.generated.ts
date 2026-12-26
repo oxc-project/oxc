@@ -7571,6 +7571,25 @@ export interface ReactPluginSettings {
    */
   linkComponents?: CustomComponent[];
   /**
+   * Tagged template functions that React Compiler should treat as pure.
+   *
+   * Supports dotted paths and single-property wildcards. Ordinary function
+   * calls are unaffected.
+   *
+   * Example:
+   *
+   * ```jsonc
+   * {
+   * "settings": {
+   * "react": {
+   * "pureTaggedTemplates": ["css", "String.raw", "styled.*"]
+   * }
+   * }
+   * }
+   * ```
+   */
+  pureTaggedTemplates?: string[];
+  /**
    * React version to use for version-specific rules.
    *
    * Accepts semver versions (e.g., "18.2.0", "17.0").

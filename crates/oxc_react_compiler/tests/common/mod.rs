@@ -123,6 +123,9 @@ fn set_environment_directive(env: &mut EnvironmentConfig, camel_key: &str, value
         "validate_blocklisted_imports" => {
             env.validate_blocklisted_imports = Some(value.map_or_default(json_strings));
         }
+        "pure_tagged_templates" => {
+            env.pure_tagged_templates = Some(value.map_or_default(json_strings));
+        }
         // Upstream keeps only the macro name (before the first `.`).
         "custom_macros" => {
             if let Some(v) = value {

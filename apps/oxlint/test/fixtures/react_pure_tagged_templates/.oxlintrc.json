@@ -1,0 +1,14 @@
+{
+  "categories": { "correctness": "off" },
+  "plugins": ["react"],
+  "settings": {
+    "react": {
+      "pureTaggedTemplates": ["tag", "i18n.t", "String.raw", "JSON.sql", "ui.*", "gql"]
+    }
+  },
+  "rules": {
+    "react/preserve-manual-memoization": "error",
+    "react/memo-dependencies": "error",
+    "react/hooks": "error"
+  }
+}

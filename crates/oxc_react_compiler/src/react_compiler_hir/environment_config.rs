@@ -71,6 +71,9 @@ pub struct EnvironmentConfig {
     /// memoized in the same scope (similar to fbt).
     pub custom_macros: Option<Vec<String>>,
 
+    /// Pure tagged template functions (e.g. `"css"`, `"graphql"`, `"String.raw"`, `"i18n.t"`).
+    pub pure_tagged_templates: Option<Vec<String>>,
+
     /// If true, emit code to reset the memo cache on source file changes (HMR/fast refresh).
     /// If null (None), HMR detection is conditionally enabled based on NODE_ENV/__DEV__.
     pub enable_reset_cache_on_source_file_changes: Option<bool>,
@@ -174,6 +177,7 @@ impl Default for EnvironmentConfig {
             enable_verbose_no_set_state_in_effect: false,
             enable_forest: false,
             custom_macros: None,
+            pure_tagged_templates: None,
         }
     }
 }

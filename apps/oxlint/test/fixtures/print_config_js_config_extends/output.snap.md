@@ -29,7 +29,8 @@
       "formComponents": [],
       "linkComponents": [],
       "version": null,
-      "componentWrapperFunctions": []
+      "componentWrapperFunctions": [],
+      "pureTaggedTemplates": []
     },
     "jsdoc": {
       "ignorePrivate": false,

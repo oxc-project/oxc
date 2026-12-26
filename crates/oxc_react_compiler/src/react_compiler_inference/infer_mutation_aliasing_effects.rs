@@ -2197,7 +2197,9 @@ fn compute_signature_for_instruction<'a>(
             effects.push(AliasingEffect::MutateTransitiveConditionally { value: *await_value });
             effects.push(AliasingEffect::Capture { from: *await_value, into: *lvalue });
         }
-        InstructionValue::TaggedTemplateExpression { tag, subexprs, span, .. } => {
+        InstructionValue::TaggedTemplateExpression {
+            tag, fallback_type, subexprs, span, ..
+        } => {
             // A primitive return type does not imply that invoking the tag is pure. Always retain
             // call/aliasing effects so mutations of captured values remain in the same scope. A
             // later pass flattens the containing scope unless the configured function signature
@@ -2211,7 +2213,7 @@ fn compute_signature_for_instruction<'a>(
                 mutates_function: true,
                 args,
                 into: *lvalue,
-                signature: Some(env.identifiers[tag.identifier].type_),
+                signature: Some(env.tag_type(tag, *fallback_type)),
                 span: *span,
             });
         }
