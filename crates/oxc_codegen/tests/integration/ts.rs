@@ -519,6 +519,19 @@ fn ts_as_expression_in_binary_expr() {
 }
 
 #[test]
+fn minify_conditional_arrow_alternate() {
+    for (source, expected) in [
+        ("a ? (b ? async(x) : y => z) : w;", "a?b?async(x):(y=>z):w;"),
+        ("a ? (b ? (x, y) : z => t) : w;", "a?b?(x,y):(z=>t):w;"),
+        ("a ? (b ? async(x) : y => z => t) : w;", "a?b?async(x):(y=>z=>t):w;"),
+        ("a ? (b ? f(x) : y => z) : w;", "a?b?f(x):y=>z:w;"),
+    ] {
+        test_options_with_source_type(source, expected, SourceType::ts(), CodegenOptions::minify());
+        test_idempotency_options(source, &CodegenOptions::minify());
+    }
+}
+
+#[test]
 fn ts_cast_expression_in_conditional_test() {
     test_same("let a = typeof ((\"a\" as unknown) ? /a/ : false);\n");
     test_same("let a = typeof ((\"a\" satisfies foo) ? /a/ : false);\n");

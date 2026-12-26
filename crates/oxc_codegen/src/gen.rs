@@ -56,7 +56,7 @@ impl Codegen<'_> {
 
 impl Gen for Program<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.is_jsx = self.source_type.is_jsx();
+        p.source_type = self.source_type;
 
         if let Some(hashbang) = &self.hashbang {
             hashbang.print(p, ctx);
@@ -2379,7 +2379,25 @@ impl GenExpr for ConditionalExpression<'_> {
                 p.print_parenthesized_expression(&self.alternate, ctx & Context::FORBID_IN);
             } else {
                 p.print_leading_comments_before_expression(&self.alternate);
-                self.alternate.print_expr(p, Precedence::Yield, ctx & Context::FORBID_IN);
+                // In `a ? b ? async(x) : y => z : w`, TypeScript can read `: y` as
+                // an arrow return type. The same ambiguity arises after `(x, y)`.
+                // The normal printer already keeps parentheses around the parameter.
+                let wrap_arrow = p.options.minify
+                    && p.source_type.is_typescript()
+                    && matches!(
+                        self.alternate.without_parentheses(),
+                        Expression::ArrowFunctionExpression(arrow) if !arrow.r#async
+                    )
+                    && match self.consequent.without_parentheses() {
+                        Expression::SequenceExpression(_) => true,
+                        Expression::CallExpression(call) => call
+                            .callee
+                            .get_identifier_reference()
+                            .is_some_and(|id| p.get_identifier_reference_name(id) == "async"),
+                        _ => false,
+                    };
+                let precedence = if wrap_arrow { Precedence::Assign } else { Precedence::Yield };
+                self.alternate.print_expr(p, precedence, ctx & Context::FORBID_IN);
             }
         });
     }
@@ -3776,7 +3794,7 @@ impl Gen for TSTypeParameterDeclaration<'_> {
                 p.print_after_token(&comments);
             }
             // A single type parameter needs a comma to disambiguate it from a JSX element.
-            if p.is_jsx && self.params.len() < 2 {
+            if p.source_type.is_jsx() && self.params.len() < 2 {
                 p.print_comma();
             }
         } else {

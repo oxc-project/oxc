@@ -144,9 +144,8 @@ pub struct Codegen<'a> {
     binary_expr_stack: Stack<BinaryExpressionVisitor<'a>>,
     class_stack: Stack<ClassId>,
     next_class_id: ClassId,
-    /// Indicates the output is JSX type, it is set in [`Program::gen`] and the result
-    /// is obtained by [`oxc_span::SourceType::is_jsx`]
-    is_jsx: bool,
+    /// Syntax to emit for the current program or code fragment.
+    source_type: SourceType,
 
     /// For avoiding `;` if the previous statement ends with `}`.
     needs_semicolon: bool,
@@ -262,7 +261,7 @@ impl<'a> Codegen<'a> {
             start_of_arrow_expr: 0,
             start_of_default_export: 0,
             restricted_argument: RestrictedArgument::Inactive,
-            is_jsx: false,
+            source_type: SourceType::mjs(),
             indent: 0,
             quote: Quote::Double,
             comments: CommentsMap::default(),
@@ -294,7 +293,7 @@ impl<'a> Codegen<'a> {
     /// Sets the source type for code fragments printed without a [`Program`].
     #[must_use]
     pub fn with_source_type(mut self, source_type: SourceType) -> Self {
-        self.is_jsx = source_type.is_jsx();
+        self.source_type = source_type;
         self
     }
 
