@@ -2852,8 +2852,19 @@ impl Codegen<'_> {
         ctx: Context,
     ) {
         self.wrap(precedence >= Precedence::Compare, |p| {
+            // At the start of a statement, a bare `type`, `interface`, `namespace` or `module`
+            // identifier followed by `as` / `satisfies` would be parsed as a declaration,
+            // so it must stay parenthesized.
+            let keep_parens = p.start_of_stmt == p.code_len()
+                && matches!(
+                    expression.without_parentheses(),
+                    Expression::Identifier(ident)
+                        if matches!(ident.name.as_str(), "type" | "interface" | "namespace" | "module")
+                );
             p.print_inline_leading_comments(id);
-            print_postfix_operand(id, expression, p, Precedence::Exponentiation, ctx);
+            p.wrap(keep_parens, |p| {
+                print_postfix_operand(id, expression, p, Precedence::Exponentiation, ctx);
+            });
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str(keyword);
