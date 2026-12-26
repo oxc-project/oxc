@@ -326,7 +326,7 @@ fn check_template(string: &str) -> Vec<usize> {
                     }
                 }
                 '$' => {
-                    if chars.peek().is_some_and(|c| *c != '{') {
+                    if chars.peek() != Some(&'{') {
                         offsets.push(byte_offset - c.len_utf8());
                     }
                 }
@@ -594,6 +594,8 @@ fn test() {
         (r"/[[\.&]--[\.&]]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["."] }]))), // { "ecmaVersion": 2024 },
         (r"/[[\.&]&&[\.&]]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["."] }]))), // { "ecmaVersion": 2024 }
         (r"const template = `plain ${value} text`; const re = /[a-z]+/;", None),
+        ("var foo = `\\${${foo}}`;", None),
+        ("var foo = `$\\{${foo}}`;", None),
     ];
 
     let fail = vec![
@@ -709,6 +711,10 @@ fn test() {
         ("var foo = /\\#\\@/;", Some(serde_json::json!([{ "allowRegexCharacters": ["#"] }]))),
         (r"var foo = /[a\@b]/", Some(serde_json::json!([{ "allowRegexCharacters": ["#"] }]))),
         (r"/[\@\@]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["#"] }]))), // { "ecmaVersion": 2024 }
+        ("var foo = `\\$`;", None),
+        ("var foo = `\\$${foo}`;", None),
+        ("var foo = `${foo}\\$`;", None),
+        ("var foo = `${foo}\\$${bar}`;", None),
     ];
 
     let mut fix: Vec<ExpectFixTestCase> = vec![
@@ -778,6 +784,10 @@ fn test() {
             r"const regex = /(https?:\/\/github\.com\/(([^\s]+)\/([^\s]+))\/([^\s]+\/)?(issues|pull)\/([0-9]+))|(([^\s]+)\/([^\s]+))?#([1-9][0-9]*)($|[\s:\;\-(\=])/;",
             None,
         ),
+        ("var foo = `\\$`;", "var foo = `$`;", None),
+        ("var foo = `\\$${foo}`;", "var foo = `$${foo}`;", None),
+        ("var foo = `${foo}\\$`;", "var foo = `${foo}$`;", None),
+        ("var foo = `${foo}\\$${bar}`;", "var foo = `${foo}$${bar}`;", None),
     ]
     .into_iter()
     .map(Into::into)
