@@ -380,6 +380,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     pub(crate) fn rewind(&mut self, checkpoint: ParserCheckpoint<'a>) {
+        let rewound = u64::from(self.cur_token().start())
+            .saturating_sub(u64::from(checkpoint.cur_token.start()));
+        self.state.rewound_bytes = self.state.rewound_bytes.saturating_add(rewound);
         let ParserCheckpoint {
             lexer,
             cur_token,
@@ -412,6 +415,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.state.parenthesized_targets.truncate(parenthesized_targets_len);
         self.module_record_builder
             .truncate_expression_records(dynamic_imports_len, import_metas_len);
+
+        // Rewinding over too much source in total means speculation repeats work on this input.
+        // Parsing cannot finish within a bounded time or memory use, so stop with a fatal error.
+        // The error is re-armed here after every rewind, so a rewinding speculation cannot
+        // discard it and carry on. `set_fatal_error` does nothing if one is already present.
+        if self.state.rewound_bytes > self.rewind_limit {
+            self.set_fatal_error(diagnostics::rewind_limit_exceeded(cur_token.span()));
+        }
     }
 
     /// Continue parsing from `checkpoint`, keeping all output.
