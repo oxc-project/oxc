@@ -2,23 +2,7 @@ commit: fa381208
 
 semantic_typescript Summary:
 AST Parsed     : 5891/5891 (100.00%)
-Positive Passed: 5687/5891 (96.54%)
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/acceptableAlias1.ts
-Reference symbol mismatch for "N":
-after transform: SymbolId(1) "N"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: []
-rebuilt        : ["N"]
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/aliasInaccessibleModule.ts
-Reference symbol mismatch for "N":
-after transform: SymbolId(1) "N"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: []
-rebuilt        : ["N"]
-
+Positive Passed: 5692/5891 (96.62%)
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/assignmentCompatability1.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -216,12 +200,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitNameConflictsWithAlias.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-Reference symbol mismatch for "C":
-after transform: SymbolId(0) "C"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: []
-rebuilt        : ["C"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/dottedModuleName2.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -324,14 +302,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportImportAndClodule.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportImportNonInstantiatedModule.ts
-Reference symbol mismatch for "A":
-after transform: SymbolId(0) "A"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: []
-rebuilt        : ["A"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportImportNonInstantiatedModule2.ts
 Reference symbol mismatch for "Widget1":
@@ -443,46 +413,18 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalAliasInterfaceInsideLocalModuleWithExport.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-Reference symbol mismatch for "a":
-after transform: SymbolId(0) "a"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: []
-rebuilt        : ["a"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalAliasInterfaceInsideLocalModuleWithoutExport.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalAliasInterfaceInsideTopLevelModuleWithExport.ts
-Reference symbol mismatch for "a":
-after transform: SymbolId(0) "a"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: []
-rebuilt        : ["a"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalAliasUninitializedModule.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalAliasUninitializedModuleInsideLocalModuleWithExport.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-Reference symbol mismatch for "a":
-after transform: SymbolId(0) "a"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: []
-rebuilt        : ["a"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalAliasUninitializedModuleInsideLocalModuleWithoutExport.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalAliasUninitializedModuleInsideTopLevelModuleWithExport.ts
-Reference symbol mismatch for "a":
-after transform: SymbolId(0) "a"
-rebuilt        : <None>
-Unresolved references mismatch:
-after transform: []
-rebuilt        : ["a"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/internalAliasVar.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support

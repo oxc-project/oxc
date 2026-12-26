@@ -48,6 +48,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
         // pass-through statements.
         let mut new_stmts = ArenaVec::with_capacity_in(program.body.len(), ctx);
 
+        Self::mark_type_only_aliases(&mut program.body, ctx);
         for stmt in program.body.take_in(ctx) {
             match stmt {
                 Statement::TSExternalModuleDeclaration(decl) => {
@@ -116,6 +117,58 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
 }
 
 impl<'a> TypeScriptNamespace<'a> {
+    // Resolve aliases before lowering nested namespaces. An exported alias can refer to
+    // a later import, and lowering it would introduce both a read and a property assignment.
+    fn mark_type_only_aliases(stmts: &mut [Statement<'a>], ctx: &mut TraverseCtx<'a>) {
+        let scoping = ctx.scoping_mut();
+        let mut erased = Vec::new();
+        let mut pending = FxHashMap::default();
+        for stmt in stmts {
+            let decl = match stmt {
+                Statement::ExportDeclaration(export) => &mut export.declaration,
+                Statement::TSImportEqualsDeclaration(_) => stmt.to_declaration_mut(),
+                _ => continue,
+            };
+            let Declaration::TSImportEqualsDeclaration(import) = decl else { continue };
+            let root = match &import.module_reference {
+                TSModuleReference::IdentifierReference(ident) => ident,
+                TSModuleReference::QualifiedName(name) => {
+                    let Some(ident) = name.left.get_identifier_reference() else { continue };
+                    ident
+                }
+                TSModuleReference::ExternalModuleReference(_) => continue,
+            };
+            let Some(symbol_id) = scoping.get_reference(root.reference_id()).symbol_id() else {
+                continue;
+            };
+            // A namespace can merge with a class or another namespace that emits a value.
+            let flags = scoping.symbol_flags(symbol_id);
+            if !flags.is_value() && (flags.is_namespace_module() || flags.is_type_import()) {
+                erased.push(import);
+            } else if flags.is_import() {
+                pending.insert(root.reference_id(), import);
+            }
+        }
+
+        while let Some(import) = erased.pop() {
+            import.import_kind = ImportOrExportKind::Type;
+            EraseReferences(scoping).visit_ts_module_reference(&import.module_reference);
+            let alias = import.id.symbol_id();
+            if scoping.symbol_redeclarations(alias).is_empty() {
+                *scoping.symbol_flags_mut(alias) = SymbolFlags::TypeImport;
+            } else {
+                scoping.remove_symbol_declaration(alias, import.id.span);
+            }
+            if !pending.is_empty() && !scoping.symbol_flags(alias).is_value() {
+                for id in scoping.get_resolved_reference_ids(alias) {
+                    if let Some(dependent) = pending.remove(id) {
+                        erased.push(dependent);
+                    }
+                }
+            }
+        }
+    }
+
     fn handle_external(decl: &TSExternalModuleDeclaration<'a>, ctx: &mut TraverseCtx<'a>) {
         EraseReferences(ctx.scoping_mut()).visit_ts_external_module_declaration(decl);
         if !decl.declare {
@@ -166,7 +219,7 @@ impl<'a> TypeScriptNamespace<'a> {
         let uid_binding =
             ctx.generate_uid(&binding.name, scope_id, SymbolFlags::FunctionScopedVariable);
 
-        let (directives, namespace_top_level) = match body {
+        let (directives, mut namespace_top_level) = match body {
             TSNamespaceDeclarationBody::TSModuleBlock(block) => {
                 let block = block.unbox();
                 (block.directives, block.body)
@@ -185,6 +238,7 @@ impl<'a> TypeScriptNamespace<'a> {
 
         let mut new_stmts = ArenaVec::new_in(ctx);
 
+        Self::mark_type_only_aliases(&mut namespace_top_level, ctx);
         for stmt in namespace_top_level {
             match stmt {
                 Statement::TSExternalModuleDeclaration(decl) => {
@@ -207,6 +261,9 @@ impl<'a> TypeScriptNamespace<'a> {
                     }
                     match decl {
                         Declaration::TSImportEqualsDeclaration(ref import_equals) => {
+                            if import_equals.import_kind.is_type() {
+                                continue;
+                            }
                             let binding = BoundIdentifier::from_binding_ident(&import_equals.id);
                             new_stmts.push(Statement::from(decl));
                             Self::add_declaration(&uid_binding, &binding, &mut new_stmts, ctx);

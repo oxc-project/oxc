@@ -735,10 +735,11 @@ impl<'a> TypeScriptAnnotations<'a> {
         let reference = scoping.get_reference(ident.reference_id());
 
         let Some(symbol_id) = reference.symbol_id() else { return false };
-        if reference.is_type() {
+        let flags = scoping.symbol_flags(symbol_id);
+        if reference.is_type() || (flags.is_type_import() && !flags.is_value()) {
             return true;
         }
-        if scoping.symbol_flags(symbol_id).is_ambient()
+        if flags.is_ambient()
             && scoping.symbol_redeclarations(symbol_id).iter().all(|r| r.flags.is_ambient())
         {
             // This export disappears, so its read must not be rebound as a global.
