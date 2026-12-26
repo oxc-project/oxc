@@ -3718,6 +3718,26 @@
         "jsdoc/implements-on-classes": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "jsdoc/match-description": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/MatchDescriptionConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "jsdoc/no-bad-blocks": {
           "anyOf": [
             {
@@ -12400,6 +12420,32 @@
       },
       "additionalProperties": false
     },
+    "JSDocContext": {
+      "description": "A `contexts` entry: an AST node type name, or an object with an optional\n`context` and `comment` selector.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "comment": {
+              "description": "A selector on the JSDoc comment. Not supported: entries with it never match.",
+              "default": null,
+              "type": "string",
+              "markdownDescription": "A selector on the JSDoc comment. Not supported: entries with it never match."
+            },
+            "context": {
+              "description": "The AST node type. Defaults to `any`.",
+              "default": null,
+              "type": "string",
+              "markdownDescription": "The AST node type. Defaults to `any`."
+            }
+          }
+        }
+      ],
+      "markdownDescription": "A `contexts` entry: an AST node type name, or an object with an optional\n`context` and `comment` selector."
+    },
     "JSDocPluginSettings": {
       "type": "object",
       "properties": {
@@ -13177,6 +13223,88 @@
         "ForStatement",
         "ForInStatement",
         "ForOfStatement"
+      ]
+    },
+    "MainDescriptionOption": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MatchOption"
+        },
+        {
+          "$ref": "#/definitions/MatchObject"
+        }
+      ]
+    },
+    "MatchDescriptionConfig": {
+      "type": "object",
+      "properties": {
+        "contexts": {
+          "description": "The AST contexts whose JSDoc blocks are checked: ESTree node type names such as\n`ClassDeclaration`, or `\"any\"` for every JSDoc block in the file. An entry can\nalso be an object with optional `context` and `comment` properties.\n\nDefaults to `ArrowFunctionExpression`, `FunctionDeclaration`, `FunctionExpression`\nand `TSDeclareFunction`.\n\nOnly node type names are supported. Entries with other selectors, or with a\n`comment` selector, never match.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JSDocContext"
+          },
+          "markdownDescription": "The AST contexts whose JSDoc blocks are checked: ESTree node type names such as\n`ClassDeclaration`, or `\"any\"` for every JSDoc block in the file. An entry can\nalso be an object with optional `context` and `comment` properties.\n\nDefaults to `ArrowFunctionExpression`, `FunctionDeclaration`, `FunctionExpression`\nand `TSDeclareFunction`.\n\nOnly node type names are supported. Entries with other selectors, or with a\n`comment` selector, never match."
+        },
+        "mainDescription": {
+          "description": "Overrides the pattern for the main block description, without changing\n`matchDescription`. Set it to `false` to skip the main description. An object\nform takes `match` (a pattern or a boolean) and `message`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/MainDescriptionOption"
+            }
+          ],
+          "markdownDescription": "Overrides the pattern for the main block description, without changing\n`matchDescription`. Set it to `false` to skip the main description. An object\nform takes `match` (a pattern or a boolean) and `message`."
+        },
+        "matchDescription": {
+          "description": "The pattern descriptions must match, replacing the default. It is compiled with\nthe `v` flag. To set flags, write it like a literal, e.g. `/[A-Z].*\\\\./vi`.",
+          "default": null,
+          "type": "string",
+          "markdownDescription": "The pattern descriptions must match, replacing the default. It is compiled with\nthe `v` flag. To set flags, write it like a literal, e.g. `/[A-Z].*\\\\./vi`."
+        },
+        "message": {
+          "description": "A custom message for failed matches. `mainDescription` and `tags` objects can\noverride it.",
+          "default": null,
+          "type": "string",
+          "markdownDescription": "A custom message for failed matches. `mainDescription` and `tags` objects can\noverride it."
+        },
+        "nonemptyTags": {
+          "description": "Whether `@copyright`, `@example`, `@see` and `@todo` must have some content.\nA tag configured in `tags` uses that configuration instead.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether `@copyright`, `@example`, `@see` and `@todo` must have some content.\nA tag configured in `tags` uses that configuration instead."
+        },
+        "tags": {
+          "description": "Patterns for tag descriptions, keyed by tag name. A value of `true` uses\n`matchDescription` (or the default). An object form takes `match` and\n`message`.\n\nFor `@param`, `@arg`, `@argument`, `@property` and `@prop`, the description is\nthe text after the name. For other tags, it is the text after the tag and an\noptional type.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/TagOption"
+          },
+          "markdownDescription": "Patterns for tag descriptions, keyed by tag name. A value of `true` uses\n`matchDescription` (or the default). An object form takes `match` and\n`message`.\n\nFor `@param`, `@arg`, `@argument`, `@property` and `@prop`, the description is\nthe text after the name. For other tags, it is the text after the tag and an\noptional type."
+        }
+      },
+      "additionalProperties": false
+    },
+    "MatchObject": {
+      "type": "object",
+      "properties": {
+        "match": {
+          "$ref": "#/definitions/MatchOption"
+        },
+        "message": {
+          "default": null,
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MatchOption": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string"
+        }
       ]
     },
     "MaxClassesPerFileConfig": {
@@ -19768,6 +19896,16 @@
         },
         {
           "type": "boolean"
+        }
+      ]
+    },
+    "TagOption": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MatchOption"
+        },
+        {
+          "$ref": "#/definitions/MatchObject"
         }
       ]
     },
