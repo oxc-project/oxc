@@ -6,6 +6,7 @@ use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::scope::ScopeId;
 use oxc_traverse::{BoundIdentifier, Traverse};
+use rustc_hash::FxHashMap;
 
 use crate::{
     common::class_lowering::ClassLowering, context::TraverseCtx, decorator::DecoratorMode,
@@ -23,6 +24,7 @@ mod options;
 mod rewrite_extensions;
 
 use annotations::TypeScriptAnnotations;
+use block_functions::BlockFunctions;
 use r#enum::TypeScriptEnum;
 use module::TypeScriptModule;
 use namespace::TypeScriptNamespace;
@@ -69,7 +71,7 @@ pub struct TypeScript<'a> {
     parameter_properties_starts: Vec<(ScopeId, usize)>,
     /// See [`Self::computed_key_marker`].
     computed_key_marker: Option<BoundIdentifier<'a>>,
-    block_functions: Option<Box<block_functions::BlockFunctions<'a>>>,
+    block_functions: FxHashMap<ScopeId, BlockFunctions<'a>>,
     /// Enclosing private declarations that direct eval could reference by string.
     eval_private_names: PrivateNames<'a>,
 }
@@ -94,7 +96,7 @@ impl<'a> TypeScript<'a> {
             parameter_properties: Vec::new(),
             parameter_properties_starts: Vec::new(),
             computed_key_marker: None,
-            block_functions: None,
+            block_functions: FxHashMap::default(),
             eval_private_names: PrivateNames::default(),
         }
     }
@@ -124,8 +126,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         self.annotations.exit_program(program, ctx);
         self.module.exit_program(program, ctx);
         ctx.scoping.delete_typescript_bindings();
-        if let Some(functions) = self.block_functions.take() {
-            functions.hoist(ctx);
+        for (scope, functions) in &self.block_functions {
+            functions.hoist(*scope, ctx);
         }
     }
 
@@ -143,9 +145,6 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         self.annotations.enter_variable_declarator(decl, ctx);
-        if let Some(functions) = &self.block_functions {
-            functions.update_bindings(&decl.id);
-        }
     }
 
     fn enter_call_expression(&mut self, expr: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -362,18 +361,16 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
     fn enter_declaration(&mut self, node: &mut Declaration<'a>, ctx: &mut TraverseCtx<'a>) {
         self.module.enter_declaration(node, ctx);
         if let Declaration::FunctionDeclaration(func) = node
+            && !func.r#async
+            && !func.generator
+            && ctx.current_scope_id() != ctx.current_hoist_scope_id()
+            && !ctx.current_scope_flags().is_strict_mode()
             && let Some(id) = &func.id
         {
-            if ctx.current_scope_id() == ctx.current_hoist_scope_id() {
-                if let Some(functions) = &self.block_functions {
-                    functions.update_bindings(id);
-                }
-            } else if !ctx.current_scope_flags().is_strict_mode()
-                && !func.r#async
-                && !func.generator
-            {
-                self.block_functions.get_or_insert_default().record(id, ctx);
-            }
+            self.block_functions
+                .entry(ctx.current_hoist_scope_id())
+                .or_insert_with(|| BlockFunctions::new(ctx))
+                .record(id, ctx);
         }
     }
 

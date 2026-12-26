@@ -695,6 +695,28 @@ impl Scoping {
         });
     }
 
+    /// Make an earlier declaration the primary declaration of an existing symbol.
+    pub fn prepend_symbol_declaration(&mut self, symbol_id: SymbolId, first: SymbolId) {
+        let declaration = |id| Redeclaration {
+            span: self.symbol_span(id),
+            declaration: self.symbol_declaration(id),
+            flags: self.symbol_flags(id),
+        };
+        let earlier = declaration(first);
+        let current = declaration(symbol_id);
+        self.set_symbol_span(symbol_id, earlier.span);
+        *self.symbol_table.symbol_declarations_mut(symbol_id) = earlier.declaration;
+        self.union_symbol_flag(symbol_id, earlier.flags);
+        self.cell.with_dependent_mut(|allocator, cell| {
+            match cell.symbol_redeclarations.entry(symbol_id) {
+                Entry::Occupied(mut entry) => entry.get_mut().insert(0, earlier),
+                Entry::Vacant(entry) => {
+                    entry.insert(ArenaVec::from_array_in([earlier, current], &allocator));
+                }
+            }
+        });
+    }
+
     /// Remove all redeclaration metadata for a symbol.
     pub fn clear_symbol_redeclarations(&mut self, symbol_id: SymbolId) {
         self.cell.with_dependent_mut(|_allocator, cell| {

@@ -1,29 +1,49 @@
+use std::collections::hash_map::Entry;
+
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
-use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
+use oxc_ecmascript::IsSimpleParameterList;
 use oxc_semantic::{ReferenceId, ScopeId, Scoping, SymbolId};
-use oxc_traverse::{Ancestor, BoundIdentifier};
+use oxc_str::Ident;
+use oxc_traverse::Ancestor;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use crate::context::TraverseCtx;
 
+/// Plain block functions that Annex B.3.2 hoists into one non-strict JS var scope.
 #[derive(Default)]
 pub(super) struct BlockFunctions<'a> {
-    pending: SmallVec<[(ScopeId, BoundIdentifier<'a>); 2]>,
-    merged: FxHashMap<SymbolId, SymbolId>,
-    parameters: FxHashMap<ScopeId, ParameterReferences>,
+    bindings: FxHashMap<Ident<'a>, SymbolId>,
+    parameters: FxHashSet<ReferenceId>,
 }
 
 impl<'a> BlockFunctions<'a> {
+    pub(super) fn new(ctx: &TraverseCtx<'a>) -> Self {
+        let mut functions = Self::default();
+        // Parameter initializers share the function scope but cannot see body declarations.
+        if ctx.current_hoist_scope_id() != ctx.scoping().root_scope_id()
+            && let Some(params) = ctx.ancestors().find_map(|ancestor| match ancestor {
+                Ancestor::FunctionBody(f) => Some(f.params()),
+                Ancestor::ArrowFunctionExpressionBody(f) => Some(f.params()),
+                _ => None,
+            })
+            && !params.is_simple_parameter_list()
+        {
+            functions.visit_formal_parameters(params);
+        }
+        functions
+    }
+
     pub(super) fn record(&mut self, id: &BindingIdentifier<'a>, ctx: &TraverseCtx<'a>) {
-        let scope = ctx.current_hoist_scope_id();
         let scoping = ctx.scoping();
-        if let Some(existing) = scoping.get_binding(scope, id.name)
+        let symbol = id.symbol_id();
+        let Entry::Vacant(entry) = self.bindings.entry(id.name) else { return };
+        if let Some(existing) = scoping.get_binding(ctx.current_hoist_scope_id(), id.name)
             && scoping.has_runtime_declaration(existing)
         {
-            // The JS binder works in source order. Earlier declarations block hoisting,
-            // but a later var or function redeclares the hoisted symbol.
+            // Earlier declarations block the hoist. A later var or function shares
+            // the binding, so reuse its ID and leave all its declarations intact.
             let flags = scoping.symbol_flags(existing);
             let span = scoping
                 .symbol_redeclarations(existing)
@@ -35,126 +55,76 @@ impl<'a> BlockFunctions<'a> {
             {
                 return;
             }
-            self.merged.entry(existing).or_insert(id.symbol_id());
+            id.symbol_id.set(Some(existing));
         }
-        if scope != scoping.root_scope_id()
-            && let Some(params) = ctx.ancestors().find_map(|ancestor| match ancestor {
-                Ancestor::FunctionBody(f) => Some(f.params()),
-                Ancestor::ArrowFunctionExpressionBody(f) => Some(f.params()),
-                _ => None,
-            })
-            && !params.is_simple_parameter_list()
-        {
-            self.parameters.entry(scope).or_insert_with(|| {
-                let mut references = ParameterReferences::default();
-                references.visit_formal_parameters(params);
-                references
-            });
-        }
-        self.pending.push((scope, BoundIdentifier::from_binding_ident(id)));
+        entry.insert(symbol);
     }
 
-    pub(super) fn update_bindings(&self, pattern: &impl BoundNames<'a>) {
-        if !self.merged.is_empty() {
-            pattern.bound_names(&mut |id| {
-                if let Some(&symbol) = self.merged.get(&id.symbol_id()) {
-                    id.symbol_id.set(Some(symbol));
-                }
-            });
-        }
-    }
-
-    // TypeScript keeps block functions local. Apply the JS binder's Annex B.3.2
-    // hoists once type-only declarations can no longer block them.
-    pub(super) fn hoist(&self, ctx: &mut TraverseCtx<'a>) {
+    // Wait for type-only declarations to be erased before looking up outer bindings.
+    pub(super) fn hoist(&self, scope: ScopeId, ctx: &mut TraverseCtx<'a>) {
         let mut changes = SmallVec::<[(ReferenceId, SymbolId); 4]>::new();
-        for &(scope, ref binding) in &self.pending {
+        for (&name, &symbol) in &self.bindings {
             let scoping = ctx.scoping();
-            let block = scoping.symbol_scope_id(binding.symbol_id);
-            let outer = scoping.find_binding(scope, binding.name);
-            if let Some(existing) = outer
-                && scoping.symbol_scope_id(existing) == scope
-            {
-                if self.merged.get(&existing) != Some(&binding.symbol_id) {
-                    continue;
-                }
-                merge_declarations(ctx.scoping_mut(), binding.symbol_id, existing);
-            }
-            ctx.scoping_mut().move_binding_by_symbol_id(block, scope, binding.symbol_id);
-
-            let scoping = ctx.scoping();
-            let resolved = outer.map_or(&[][..], |id| scoping.get_resolved_reference_ids(id));
-            // An ordinary function's implicit arguments object stops lookup even
-            // when an outer scope has a binding named `arguments`.
-            let unresolved = if outer.is_none() || binding.name == "arguments" {
-                scoping
-                    .root_unresolved_references()
-                    .get(binding.name.as_str())
-                    .map_or(&[][..], |ids| ids.as_slice())
+            let block = scoping.symbol_scope_id(symbol);
+            if let Some(existing) = scoping.get_binding(scope, name) {
+                ctx.scoping_mut().prepend_symbol_declaration(existing, symbol);
+                ctx.scoping_mut().remove_binding(block, name);
             } else {
-                &[]
-            };
-            let parameters = self.parameters.get(&scope);
-            for &reference in resolved.iter().chain(unresolved) {
-                if parameters.is_some_and(|params| params.0.contains(&reference)) {
-                    continue;
-                }
-                let from = scoping.get_reference(reference).scope_id();
-                for ancestor in scoping.scope_ancestors(from) {
-                    if ancestor == scope {
-                        changes.push((reference, binding.symbol_id));
-                        break;
-                    }
-                    if binding.name == "arguments" {
-                        let flags = scoping.scope_flags(ancestor);
-                        if flags.is_function() && !flags.is_arrow() {
-                            break;
-                        }
+                let outer = scoping.find_binding(scope, name);
+                let resolved = outer.map_or(&[][..], |id| scoping.get_resolved_reference_ids(id));
+                let unresolved = scoping
+                    .root_unresolved_references()
+                    .get(name.as_str())
+                    .map_or(&[][..], |ids| ids.as_slice());
+                for &reference in resolved.iter().chain(unresolved) {
+                    if !self.parameters.contains(&reference)
+                        && visible_from(scoping, scope, name, reference)
+                    {
+                        changes.push((reference, symbol));
                     }
                 }
+                ctx.scoping_mut().move_binding_by_symbol_id(block, scope, symbol);
             }
-            // Removing the block binding can expose an intervening lexical declaration.
-            if let Some(target) = scoping.find_binding(block, binding.name)
-                && target != binding.symbol_id
+            // Moving the block binding can expose an intervening lexical declaration.
+            let scoping = ctx.scoping();
+            if let Some(target) = scoping.find_binding(block, name)
+                && target != symbol
             {
                 changes.extend(
-                    scoping
-                        .get_resolved_reference_ids(binding.symbol_id)
-                        .iter()
-                        .map(|&id| (id, target)),
+                    scoping.get_resolved_reference_ids(symbol).iter().map(|&id| (id, target)),
                 );
             }
-            for (reference, symbol) in changes.drain(..) {
-                ctx.rebind_reference(reference, binding.name, symbol);
+            for (reference, target) in changes.drain(..) {
+                ctx.rebind_reference(reference, name, target);
             }
         }
     }
 }
 
-// Parameter initializers share the function scope but cannot see its body declarations.
-#[derive(Default)]
-struct ParameterReferences(FxHashSet<ReferenceId>);
-
-impl<'a> VisitJs<'a> for ParameterReferences {
+impl<'a> VisitJs<'a> for BlockFunctions<'a> {
     fn visit_identifier_reference(&mut self, id: &IdentifierReference<'a>) {
-        self.0.insert(id.reference_id());
+        self.parameters.insert(id.reference_id());
     }
 }
 
-fn merge_declarations(scoping: &mut Scoping, first: SymbolId, later: SymbolId) {
-    let flags = scoping.symbol_flags(later);
-    if scoping.symbol_redeclarations(later).is_empty() {
-        scoping.add_symbol_redeclaration(
-            first,
-            flags,
-            scoping.symbol_declaration(later),
-            scoping.symbol_span(later),
-        );
-    } else {
-        for decl in scoping.symbol_redeclarations(later).to_vec() {
-            scoping.add_symbol_redeclaration(first, decl.flags, decl.declaration, decl.span);
+// An ordinary function's implicit `arguments` stops lookup at its scope.
+fn visible_from(
+    scoping: &Scoping,
+    scope: ScopeId,
+    name: Ident<'_>,
+    reference: ReferenceId,
+) -> bool {
+    let from = scoping.get_reference(reference).scope_id();
+    for ancestor in scoping.scope_ancestors(from) {
+        if ancestor == scope {
+            return true;
         }
-        scoping.clear_symbol_redeclarations(later);
+        if name == "arguments" {
+            let flags = scoping.scope_flags(ancestor);
+            if flags.is_function() && !flags.is_arrow() {
+                break;
+            }
+        }
     }
-    scoping.union_symbol_flag(first, flags);
+    false
 }
