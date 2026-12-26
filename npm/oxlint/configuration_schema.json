@@ -13368,6 +13368,12 @@
     "MaxNestedCallbacks": {
       "type": "object",
       "properties": {
+        "checkConstructorCallCallbacks": {
+          "description": "Count callbacks passed to constructors such as `new Promise(callback)`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Count callbacks passed to constructors such as `new Promise(callback)`."
+        },
         "max": {
           "description": "The `max` enforces a maximum depth that callbacks can be nested.",
           "default": 10,

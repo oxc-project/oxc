@@ -3414,6 +3414,10 @@ export interface MaxLinesPerFunctionConfig {
 }
 export interface MaxNestedCallbacks {
   /**
+   * Count callbacks passed to constructors such as `new Promise(callback)`.
+   */
+  checkConstructorCallCallbacks?: boolean;
+  /**
    * The `max` enforces a maximum depth that callbacks can be nested.
    */
   max?: number;
