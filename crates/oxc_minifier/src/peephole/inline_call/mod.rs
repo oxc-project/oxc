@@ -4,18 +4,21 @@
 //! if every read was priced.
 
 mod analysis;
+mod arguments;
 mod cost;
 mod substitute;
 
-use oxc_allocator::{ArenaHashMap, ArenaVec, CloneIn, GetAllocator};
+use oxc_allocator::{ArenaHashMap, ArenaHashSet, ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{IsSimpleParameterList, side_effects::MayHaveSideEffectsContext};
 use oxc_span::Span;
+use oxc_str::Ident;
 use oxc_syntax::{precedence::Precedence, symbol::SymbolId};
 
 use self::{
     analysis::Analysis,
-    cost::{Adjacent, call_syntax, declaration_cost},
+    arguments::Captures,
+    cost::{Adjacent, call_syntax, declaration_cost, stable_argument_cost, void_cost},
 };
 use super::PeepholeOptimizations;
 use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
@@ -26,14 +29,48 @@ fn preserve_annotated_call(span: Span, pure: bool, ctx: &TraverseCtx<'_>) -> boo
     ctx.state.is_no_inline(span) || (pure && ctx.annotations())
 }
 
-// Bound both the analysis of a rejected body and the depth of the recursive expansion.
+// Bound the walk even on rejected bodies. Each parameter also needs one bit
+// in the masks used to schedule argument evaluation.
 const MAX_NODES: usize = 16;
+const _: () = assert!(MAX_NODES <= u16::BITS as usize);
 
-/// A private snapshot of a closed expression. Each identifier stands for the
-/// next argument. Only the caller's own identifiers enter the live tree.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source<'a> {
+    Global(Ident<'a>),
+    Argument(usize),
+    Capture(SymbolId),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Operand<'a> {
+    source: Source<'a>,
+    parent: Precedence,
+    adjacent: Adjacent,
+    copy: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Parameters<'a> {
+    reads: &'a [Operand<'a>],
+    arity: usize,
+    ordered: bool,
+    used: u16,
+    eager: u8,
+    captures: bool,
+}
+
+/// Everything needed to expand an accepted direct call after releasing the
+/// symbol table borrow. The body and read list belong to the same snapshot.
+struct CallPlan<'a> {
+    body: &'a Expression<'a>,
+    params: Parameters<'a>,
+    effects: usize,
+}
+
+/// A private snapshot. The operands identify reads in AST order.
 pub struct InlineFunction<'a> {
     body: &'a Expression<'a>,
-    operands: &'a [(Precedence, Adjacent)],
+    params: Parameters<'a>,
     syntax: usize,
     declaration_cost: usize,
     cost: InlineCost,
@@ -58,9 +95,18 @@ enum Availability {
     Ready,
 }
 
-fn returned<'b, 'a>(body: &'b FunctionBody<'a>) -> Option<&'b Expression<'a>> {
-    let [Statement::ReturnStatement(ret)] = body.statements.as_slice() else { return None };
-    ret.argument.as_ref()
+#[derive(Clone, Copy)]
+enum Body<'b, 'a> {
+    Value(&'b Expression<'a>),
+    Effect(&'b Expression<'a>),
+}
+
+fn statement_body<'b, 'a>(body: &'b FunctionBody<'a>) -> Option<Body<'b, 'a>> {
+    match body.statements.as_slice() {
+        [Statement::ReturnStatement(ret)] => ret.argument.as_ref().map(Body::Value),
+        [Statement::ExpressionStatement(stmt)] => Some(Body::Effect(&stmt.expression)),
+        _ => None,
+    }
 }
 
 /// Sites that shrink independently can be rewritten immediately. For the
@@ -71,19 +117,20 @@ struct InlineCost {
     calls: usize,
     growth: usize,
     inline_all: bool,
+    shadowed: Option<SymbolId>,
 }
 
 type Callers<'a> = ArenaHashMap<'a, SymbolId, ArenaVec<'a, (SymbolId, usize)>>;
 
 impl<'a> InlineFunction<'a> {
-    pub(super) fn preview(stmts: &[Statement<'a>], ctx: &mut TraverseCtx<'a>) {
+    pub(super) fn preview(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
         if ctx.options().unused != CompressOptionsUnused::Keep {
             Self::collect::<false>(stmts, ctx);
         }
     }
 
     pub(super) fn collect<const VALIDATE: bool>(
-        stmts: &[Statement<'a>],
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         if stmts.is_empty()
@@ -97,13 +144,23 @@ impl<'a> InlineFunction<'a> {
         }
 
         let mut callers = Callers::new_in(ctx.allocator());
-        for stmt in stmts {
+        let mut conflicts = ArenaHashSet::new_in(ctx.allocator());
+        for stmt in &*stmts {
             match stmt {
                 Statement::FunctionDeclaration(f) if !f.r#async && !f.generator => {
-                    if let Some(id) = &f.id
-                        && let Some(value) = f.body.as_deref().and_then(returned)
-                    {
+                    let (Some(id), Some(body)) = (&f.id, f.body.as_deref()) else { continue };
+                    if let Some(value) = statement_body(body) {
                         Self::register::<VALIDATE>(id, &f.params, value, false, &mut callers, ctx);
+                        if VALIDATE
+                            && ctx.parent().is_function_body()
+                            && let Some(plan) =
+                                ctx.state.symbols.inline_functions.get_mut(&id.symbol_id())
+                            && plan.availability == Availability::Ready
+                            && plan.cost.inline_all
+                            && let Some(symbol) = plan.cost.shadowed.take()
+                        {
+                            conflicts.insert(symbol);
+                        }
                     }
                 }
                 Statement::VariableDeclaration(decl) if !decl.kind.is_using() => {
@@ -113,12 +170,13 @@ impl<'a> InlineFunction<'a> {
                             Some(Expression::ArrowFunctionExpression(f)) if !f.r#async => (
                                 &f.params,
                                 f.get_expression()
-                                    .or_else(|| f.get_function_body().and_then(returned)),
+                                    .map(Body::Value)
+                                    .or_else(|| f.get_function_body().and_then(statement_body)),
                             ),
                             Some(Expression::FunctionExpression(f))
                                 if !f.r#async && !f.generator && f.id.is_none() =>
                             {
-                                (&f.params, f.body.as_deref().and_then(returned))
+                                (&f.params, f.body.as_deref().and_then(statement_body))
                             }
                             _ => continue,
                         };
@@ -130,36 +188,82 @@ impl<'a> InlineFunction<'a> {
                 _ => {}
             }
         }
+        if !conflicts.is_empty() {
+            Self::resolve_shadowing(stmts, &conflicts, ctx);
+        }
         if !callers.is_empty() {
             Self::resolve_forwarders(&mut callers, ctx);
         }
     }
 
+    // A nested caller can hide a captured local. Rename its declaration and
+    // references together, only after pricing all calls. At substitution we
+    // still require every binding to resolve, including conflicts skipped here.
+    fn resolve_shadowing(
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        conflicts: &ArenaHashSet<'a, SymbolId>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if ctx.options().keep_names.function || ctx.options().keep_names.class {
+            return;
+        }
+        let mut renames = ArenaHashMap::new_in(ctx.allocator());
+        for stmt in &mut *stmts {
+            let Statement::VariableDeclaration(decl) = stmt else { continue };
+            for d in &mut decl.declarations {
+                let BindingPattern::BindingIdentifier(id) = &mut d.id else { continue };
+                let symbol = id.symbol_id();
+                if conflicts.contains(&symbol)
+                    && !ctx.state.symbols.is_implicitly_observable(symbol)
+                    && !d.init.as_ref().is_some_and(Expression::is_anonymous_function_definition)
+                    && !ctx
+                        .scoping()
+                        .get_resolved_references(symbol)
+                        .any(|r| r.flags().is_write_only())
+                {
+                    id.name = ctx.rename_local_binding(symbol);
+                    renames.insert(symbol, id.name);
+                }
+            }
+        }
+        if !renames.is_empty() {
+            PeepholeOptimizations::rename_local_references(&renames, stmts, ctx);
+            ctx.notice_change();
+        }
+    }
+
+    fn eligible(symbol: SymbolId, params: &FormalParameters<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let usage = ctx.state.symbols.usage(symbol);
+        (usage.has_multiple_reads() || ctx.state.symbols.inline_functions.contains_key(&symbol))
+            && !usage.has_writes()
+            && !ctx.state.symbols.is_implicitly_observable(symbol)
+            && !ctx.state.symbols.function_is_dead(symbol)
+            && ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()
+            && ctx.scoping().symbol_redeclarations(symbol).is_empty()
+            && (ctx.current_scope_flags().is_strict_mode()
+                || !PeepholeOptimizations::has_sloppy_alias_hazard(symbol, ctx))
+            && params.items.len() <= MAX_NODES
+            && params.is_simple_parameter_list()
+    }
+
     fn register<const VALIDATE: bool>(
         id: &BindingIdentifier<'a>,
         params: &FormalParameters<'a>,
-        value: &Expression<'a>,
+        body: Body<'_, 'a>,
         initializer: bool,
         callers: &mut Callers<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let symbol = id.symbol_id();
-        let usage = ctx.state.symbols.usage(symbol);
-        if (!usage.has_multiple_reads()
-            && !ctx.state.symbols.inline_functions.contains_key(&symbol))
-            || usage.has_writes()
-            || ctx.state.symbols.is_implicitly_observable(symbol)
-            || ctx.state.symbols.function_is_dead(symbol)
-            || ctx.scoping().symbol_scope_id(symbol) != ctx.current_scope_id()
-            || !ctx.scoping().symbol_redeclarations(symbol).is_empty()
-            || (!ctx.current_scope_flags().is_strict_mode()
-                && PeepholeOptimizations::has_sloppy_alias_hazard(symbol, ctx))
-            || !params.is_simple_parameter_list()
-            || params.items.len() > MAX_NODES
-        {
+        if !Self::eligible(symbol, params, ctx) {
             return;
         }
+        let (value, discard) = match body {
+            Body::Value(expr) => (expr, false),
+            Body::Effect(expr) => (expr, true),
+        };
         if VALIDATE
+            && !discard
             && !initializer
             && let Expression::CallExpression(call) = value
             && !call.optional
@@ -176,21 +280,31 @@ impl<'a> InlineFunction<'a> {
                 .push((symbol, params.items.len()));
             return;
         }
-        let mut analysis = Analysis {
-            operands: [(Precedence::Lowest, Adjacent::None); MAX_NODES],
-            nodes: 0,
-            syntax: 0,
-            next: 0,
-            params,
-            strict: ctx.current_scope_flags().is_strict_mode(),
-        };
-        if analysis.record(value, Precedence::Lowest, ctx).is_none()
-            || analysis.next != params.items.len()
-        {
+        let mut analysis =
+            Analysis::new(symbol, params, ctx.current_scope_flags().is_strict_mode());
+        if analysis.record(value, Precedence::Lowest, ctx).is_none() {
             return;
         }
-        // Folding may make a previously unprofitable body smaller on a later pass.
-        // The old expression is closed, so its meaning cannot change with the caller.
+        let arity = params.items.len();
+        let reads = &analysis.reads[..analysis.next];
+        let eager = analysis.eager.min(reads.len());
+        let ordered = analysis.arguments == arity
+            && eager >= arity
+            && reads[..arity]
+                .iter()
+                .enumerate()
+                .all(|(i, read)| read.source == Source::Argument(i));
+        let mut removal = declaration_cost(arity, reads.len(), analysis.syntax, initializer);
+        if discard {
+            // A statement has no return keyword. The replacement still needs
+            // to produce undefined if the surrounding expression uses its value.
+            if !initializer {
+                removal -= "return".len();
+            }
+            analysis.syntax += void_cost(value);
+        }
+        // A closed snapshot stays valid after folding. For a capturing body,
+        // revalidate its dependencies before reusing a snapshot across passes.
         let availability = if !VALIDATE {
             Availability::Preview
         } else if initializer {
@@ -201,17 +315,41 @@ impl<'a> InlineFunction<'a> {
         let mut inline_all = false;
         if let Some(plan) = ctx.state.symbols.inline_functions.get_mut(&symbol) {
             plan.availability = availability;
-            if plan.syntax <= analysis.syntax {
-                return;
+            if plan.params.captures {
+                if plan.params.reads == reads
+                    && plan.syntax == analysis.syntax
+                    && plan.params.arity == arity
+                    && usize::from(plan.params.eager) == eager
+                {
+                    return;
+                }
+            } else {
+                if plan.syntax <= analysis.syntax {
+                    return;
+                }
+                inline_all = plan.cost.inline_all;
             }
-            inline_all = plan.cost.inline_all;
+        }
+        // TODO: Share strings between same-arena clones to avoid copying names and raw literals.
+        let mut body = value.clone_in(ctx.allocator());
+        if discard {
+            body = Expression::new_unary_expression(id.span, UnaryOperator::Void, body, ctx);
         }
         let plan = Self {
-            // TODO: Share strings between same-arena clones to avoid copying names and raw literals.
-            body: ctx.allocator().alloc(value.clone_in(ctx.allocator())),
-            operands: ctx.allocator().alloc_slice_copy(&analysis.operands[..analysis.next]),
+            body: ctx.allocator().alloc(body),
+            params: Parameters {
+                reads: ctx.allocator().alloc_slice_copy(reads),
+                arity,
+                ordered,
+                eager: u8::try_from(eager).unwrap(),
+                used: reads.iter().fold(0, |used, read| match read.source {
+                    Source::Argument(i) => used | (1 << i),
+                    _ => used,
+                }),
+                captures: analysis.arguments != reads.len(),
+            },
             syntax: analysis.syntax,
-            declaration_cost: declaration_cost(analysis.next, analysis.syntax, initializer),
+            declaration_cost: removal,
             availability,
             identity: Identity::Unchecked,
             cost: InlineCost { inline_all, ..InlineCost::default() },
@@ -248,16 +386,19 @@ impl<'a> InlineFunction<'a> {
         let mut queue = ArenaVec::new_in(&allocator);
         for root in roots {
             let plan = &plans[&root];
-            if plan.availability != Availability::Ready || plan.identity == Identity::Preserve {
+            if plan.availability != Availability::Ready
+                || plan.identity == Identity::Preserve
+                || plan.params.captures
+            {
                 continue;
             }
-            let (body, syntax, operands) = (plan.body, plan.syntax, plan.operands);
-            let arity = operands.len();
+            let (body, syntax, params) = (plan.body, plan.syntax, plan.params);
+            let arity = params.arity;
             queue.push(root);
             while let Some(id) = queue.pop() {
                 let Some(edges) = callers.remove(&id) else { continue };
-                for (id, params) in edges {
-                    if params != arity {
+                for (id, count) in edges {
+                    if count != arity {
                         continue;
                     }
                     queue.push(id);
@@ -267,8 +408,9 @@ impl<'a> InlineFunction<'a> {
                         .or_insert(Self {
                             body,
                             syntax,
-                            operands,
+                            params,
                             declaration_cost: declaration_cost(
+                                arity,
                                 arity,
                                 syntax.min(call_syntax(arity)),
                                 false,
@@ -315,10 +457,7 @@ impl<'a> InlineFunction<'a> {
         Self::plan_call(call, ctx);
     }
 
-    fn plan_call(
-        call: &CallExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Option<&'a Expression<'a>> {
+    fn plan_call(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) -> Option<CallPlan<'a>> {
         if ctx.state.symbols.inline_functions.is_empty() {
             return None;
         }
@@ -327,8 +466,6 @@ impl<'a> InlineFunction<'a> {
         let plan = ctx.state.symbols.inline_functions.get(&symbol)?;
         if plan.identity == Identity::Preserve
             || plan.availability == Availability::AfterInitializer
-            || call.optional
-            || call.arguments.len() != plan.operands.len()
             || call.arguments.iter().any(Argument::is_spread)
             || preserve_annotated_call(call.span, call.pure, ctx)
             || (!ctx.source_type().is_module()
@@ -336,12 +473,25 @@ impl<'a> InlineFunction<'a> {
         {
             return None;
         }
-        if matches!(plan.body, Expression::Identifier(_))
-            && PeepholeOptimizations::would_infer_argument_name(
-                call.arguments[0].to_expression(),
-                ctx,
-            )
-        {
+        let params = plan.params;
+        let shadowed = match params.resolve_captures(ctx)? {
+            Captures::Resolved => None,
+            Captures::Shadowed(_) if plan.cost.inline_all => return None,
+            Captures::Shadowed(symbol) => Some(symbol),
+        };
+        let arguments = params.plan_arguments(call, ctx, stable_argument_cost)?;
+        if arguments.stored != 0 {
+            return None;
+        }
+        let identity = matches!(plan.body, Expression::Identifier(_)) && !params.captures;
+        if params.reads.iter().any(|read| {
+            let Source::Argument(index) = read.source else { return false };
+            let Some(arg) = call.arguments.get(index) else { return false };
+            let arg = arg.to_expression();
+            (identity && PeepholeOptimizations::would_infer_argument_name(arg, ctx))
+                || (read.adjacent == Adjacent::NamedEvaluation
+                    && arg.is_anonymous_function_definition())
+        }) {
             // Reject the whole helper during preview. Otherwise rewriting the
             // other calls can turn this one into a single-use IIFE and expose
             // the anonymous argument to NamedEvaluation on the next pass.
@@ -349,34 +499,54 @@ impl<'a> InlineFunction<'a> {
                 Identity::Preserve;
             return None;
         }
-        // Each argument is emitted exactly once on both sides, so its length
-        // cancels. Compare only the surrounding syntax, assuming a mangled name.
         let validated = plan.availability == Availability::Ready
             && (plan.identity == Identity::Safe
-                || !matches!(plan.body, Expression::Identifier(_))
+                || !identity
                 || ctx.options().unused == CompressOptionsUnused::Keep);
         let body = plan.body;
         if !plan.cost.inline_all {
-            let call_cost = call_syntax(plan.operands.len());
-            let replacement = plan.replacement_cost(call, ctx);
+            let estimate = plan.direct_cost(call, &arguments, ctx);
             if ctx.options().unused != CompressOptionsUnused::Keep {
                 let cost = &mut ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap().cost;
+                cost.shadowed = shadowed.or(cost.shadowed);
                 cost.calls += 1;
-                cost.growth = cost.growth.saturating_add(replacement.saturating_sub(call_cost));
+                cost.growth = cost.growth.saturating_add(estimate.growth());
             }
-            if replacement >= call_cost {
+            if !estimate.shrinks() {
                 return None;
             }
         }
-        validated.then_some(body)
+        (validated && shadowed.is_none()).then_some(CallPlan {
+            body,
+            params,
+            effects: arguments.effects,
+        })
     }
 
     pub(super) fn inline(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::CallExpression(call) = expr else { return };
-        let Some(body) = Self::plan_call(call, ctx) else { return };
+        let call = match expr {
+            Expression::CallExpression(call) => call,
+            Expression::ChainExpression(chain) => {
+                let ChainElement::CallExpression(call) = &mut chain.expression else { return };
+                call
+            }
+            _ => return,
+        };
+        let Some(CallPlan { body, params, effects }) = Self::plan_call(call, ctx) else { return };
         let span = call.span;
-        let result = Self::expand(call, body, ctx);
-        let result = PeepholeOptimizations::preserve_indirect_access_if_needed(span, result, ctx);
+        let result = Self::expand(call, body, params, ctx);
+        let result = if effects != 0 {
+            let mut sequence = ArenaVec::with_capacity_in(effects + 1, ctx);
+            for (index, arg) in call.arguments.iter_mut().enumerate() {
+                if !params.uses(index) {
+                    sequence.push(arg.to_expression_mut().take_in(ctx));
+                }
+            }
+            sequence.push(result);
+            Expression::new_sequence_expression(span, sequence, ctx)
+        } else {
+            PeepholeOptimizations::preserve_indirect_access_if_needed(span, result, ctx)
+        };
         ctx.replace_expression(expr, result);
     }
 }

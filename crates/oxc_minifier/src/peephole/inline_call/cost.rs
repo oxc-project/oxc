@@ -1,4 +1,5 @@
-//! Estimate printed bytes after substitution, including grouping and token separation.
+//! Estimate printed bytes after substitution, including grouping, token
+//! separation, and the cost of copying arguments read more than once.
 
 use oxc_ast::ast::*;
 use oxc_ecmascript::{constant_evaluation::ConstantValue, with_number_literal};
@@ -7,7 +8,7 @@ use oxc_syntax::{
     precedence::{GetPrecedence, Precedence},
 };
 
-use super::{InlineFunction, PeepholeOptimizations};
+use super::{InlineFunction, Operand, PeepholeOptimizations, Source, arguments::ArgumentPlan};
 use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
 
 pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
@@ -28,8 +29,13 @@ pub(super) fn call_syntax(arity: usize) -> usize {
     "f()".len() + arity.saturating_sub(1)
 }
 
-// Both the binding and the sole read of each parameter are one byte after mangling.
-pub(super) fn declaration_cost(arity: usize, syntax: usize, initializer: bool) -> usize {
+// Each binding and each read costs one byte after mangling.
+pub(super) fn declaration_cost(
+    arity: usize,
+    reads: usize,
+    syntax: usize,
+    initializer: bool,
+) -> usize {
     let header = if initializer {
         // The declarator can share a keyword with its neighbours. A function
         // expression might still be shortened to an arrow on a later pass.
@@ -37,31 +43,131 @@ pub(super) fn declaration_cost(arity: usize, syntax: usize, initializer: bool) -
     } else {
         "function f(){return}".len()
     };
-    header + 2 * arity + arity.saturating_sub(1) + syntax
+    header + arity + reads + arity.saturating_sub(1) + syntax
+}
+
+pub(super) struct CallCost {
+    original: usize,
+    replacement: usize,
+}
+
+impl CallCost {
+    pub(super) fn shrinks(&self) -> bool {
+        self.replacement < self.original
+    }
+
+    pub(super) fn growth(&self) -> usize {
+        self.replacement.saturating_sub(self.original)
+    }
 }
 
 impl<'a> InlineFunction<'a> {
-    pub(super) fn replacement_cost(
+    pub(super) fn direct_cost(
         &self,
         call: &CallExpression<'a>,
+        arguments: &ArgumentPlan,
         ctx: &TraverseCtx<'a>,
-    ) -> usize {
+    ) -> CallCost {
+        let arity = call.arguments.len();
+        let replacement = if arguments.effects != 0 {
+            self.replacement_cost(call, ctx) + arguments.copies + arguments.effects + 2
+        } else if self.folds_to_boolean(call, ctx) {
+            // A boolean prints as !0 or !1, at worst with parentheses.
+            // Discount the literal arguments that disappear in the fold.
+            4usize.saturating_sub(call.arguments.len())
+        } else {
+            self.replacement_cost(call, ctx) + arguments.copies
+        };
+        CallCost { original: call_syntax(arity), replacement }
+    }
+
+    // Price the result of constant folding without constructing a speculative
+    // tree or evaluating identifiers in the detached snapshot.
+    fn folds_to_boolean(&self, call: &CallExpression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let Expression::BinaryExpression(binary) = self.body else { return false };
+        if self.params.captures
+            || !(binary.operator.is_equality() || binary.operator.is_compare())
+            || call.arguments.iter().any(|arg| {
+                !arg.to_expression().is_literal() || stable_argument_cost(arg, ctx).is_none()
+            })
+        {
+            return false;
+        }
+        let mut reads = self.params.reads.iter();
+        let mut operand = |expr: &'a Expression<'a>| {
+            if expr.is_identifier_reference() {
+                let Source::Argument(index) = reads.next()?.source else { return None };
+                call.arguments.get(index).map(Argument::to_expression)
+            } else {
+                expr.is_literal().then_some(expr)
+            }
+        };
+        let (Some(left), Some(right)) = (operand(&binary.left), operand(&binary.right)) else {
+            return false;
+        };
+        matches!(
+            ctx.eval_binary_operation(binary.operator, left, right),
+            Some(ConstantValue::Boolean(_))
+        )
+    }
+
+    fn replacement_cost(&self, call: &CallExpression<'a>, ctx: &TraverseCtx<'a>) -> usize {
         let mut cost = self.syntax;
-        for (&(parent, adjacent), arg) in self.operands.iter().zip(&call.arguments) {
+        // The expression statement pass strips the synthetic void, including
+        // any parentheses required only by its unary operand.
+        if let Expression::UnaryExpression(unary) = self.body
+            && unary.operator.is_void()
+            && matches!(ctx.parent(), Ancestor::ExpressionStatementExpression(_))
+        {
+            cost = cost.saturating_sub(void_cost(&unary.argument));
+        }
+        if matches!(self.body, Expression::ObjectExpression(_))
+            && matches!(
+                ctx.parent(),
+                Ancestor::ArrowFunctionExpressionBody(_)
+                    | Ancestor::ExpressionStatementExpression(_)
+            )
+        {
+            cost += 2;
+        }
+        for &Operand { source, parent, adjacent, .. } in self.params.reads {
+            let Source::Argument(index) = source else {
+                cost += 1;
+                continue;
+            };
+            let Some(arg) = call.arguments.get(index) else {
+                cost += "void 0".len() + parens(Precedence::Prefix, parent);
+                continue;
+            };
             if parent != Precedence::Lowest {
                 let arg = arg.to_expression();
                 cost += parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg);
+                if adjacent.needs_indirection(arg, ctx) {
+                    cost += "(0,)".len();
+                }
             }
         }
         let result = match self.body {
             Expression::Identifier(_) => {
-                let arg = call.arguments[0].to_expression();
+                let Source::Argument(index) = self.params.reads[0].source else {
+                    return cost
+                        + if matches!(ctx.parent(), Ancestor::UnaryExpressionArgument(p) if p.operator().is_delete() || (p.operator().is_typeof() && matches!(self.params.reads[0].source, Source::Global(_))))
+                        {
+                            "(0,)".len()
+                        } else {
+                            0
+                        };
+                };
+                let Some(arg) = call.arguments.get(index) else {
+                    return cost + 2;
+                };
+                let arg = arg.to_expression();
                 if PeepholeOptimizations::should_keep_indirect_access(arg, ctx) {
                     return "(0,)".len();
                 }
                 argument_precedence(arg, ctx)
             }
-            Expression::StaticMemberExpression(_) | Expression::ComputedMemberExpression(_) => {
+            expr if expr.get_member_expr().is_some() => {
                 if matches!(
                     ctx.parent(),
                     Ancestor::CallExpressionCallee(_)
@@ -71,7 +177,7 @@ impl<'a> InlineFunction<'a> {
                 {
                     cost += "(0,)".len();
                 }
-                Precedence::Member
+                precedence(expr)
             }
             Expression::NumericLiteral(n) if matches!(ctx.parent(), Ancestor::StaticMemberExpressionObject(p) if !p.optional()) =>
             {
@@ -84,6 +190,14 @@ impl<'a> InlineFunction<'a> {
             Ancestor::LogicalExpressionLeft(p) => logical_left(*p.operator()),
             Ancestor::LogicalExpressionRight(p) => p.operator().precedence(),
             Ancestor::ConditionalExpressionTest(_) => Precedence::Conditional,
+            // A single-use declaration is often folded into a following
+            // member access. Account for possible grouping at its destination.
+            Ancestor::VariableDeclaratorInit(decl)
+                if let BindingPattern::BindingIdentifier(id) = decl.id()
+                    && ctx.state.symbols.references(id.symbol_id()).has_single_read() =>
+            {
+                Precedence::Postfix
+            }
             Ancestor::BinaryExpressionLeft(p) => binary_operands(*p.operator()).0,
             Ancestor::BinaryExpressionRight(p) => binary_operands(*p.operator()).1,
             Ancestor::UnaryExpressionArgument(_) => Precedence::Exponentiation,
@@ -100,6 +214,10 @@ impl<'a> InlineFunction<'a> {
         };
         cost + parens(result, parent)
     }
+}
+
+pub(super) fn void_cost(expr: &Expression<'_>) -> usize {
+    if precedence(expr) <= Precedence::Exponentiation { "void()".len() } else { "void ".len() }
 }
 
 // Match the operand thresholds in the binary expression printer. The base
@@ -169,6 +287,9 @@ pub(super) fn precedence(expr: &Expression<'_>) -> Precedence {
 pub(super) enum Adjacent {
     None,
     Dot,
+    Typeof,
+    Callee,
+    NamedEvaluation,
     Plus,
     Minus,
 }
@@ -186,6 +307,7 @@ impl From<BinaryOperator> for Adjacent {
 impl From<UnaryOperator> for Adjacent {
     fn from(op: UnaryOperator) -> Self {
         match op {
+            UnaryOperator::Typeof => Self::Typeof,
             UnaryOperator::UnaryPlus => Self::Plus,
             UnaryOperator::UnaryNegation => Self::Minus,
             _ => Self::None,
@@ -203,9 +325,21 @@ impl From<UpdateOperator> for Adjacent {
 }
 
 impl Adjacent {
+    // A parameter read produces a value even when its argument was a
+    // reference. Substitution must not bind a receiver or form direct eval.
+    pub(super) fn needs_indirection<'a>(self, arg: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        match self {
+            Self::Typeof => {
+                matches!(arg, Expression::Identifier(id) if ctx.is_global_reference(id))
+            }
+            Self::Callee => arg.get_member_expr().is_some() || arg.is_specific_id("eval"),
+            _ => false,
+        }
+    }
+
     pub(super) fn space(self, expr: &Expression<'_>) -> usize {
         match self {
-            Self::None => 0,
+            Self::None | Self::Typeof | Self::Callee | Self::NamedEvaluation => 0,
             Self::Dot => match expr {
                 Expression::NumericLiteral(n) => dot_space(n.value),
                 _ => 0,
@@ -226,4 +360,24 @@ fn dot_space(value: f64) -> usize {
             && value.is_finite()
             && with_number_literal(value, |s| s.bytes().all(|b| b.is_ascii_digit())),
     )
+}
+
+pub(super) fn stable_argument_cost<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> Option<usize> {
+    match arg {
+        Argument::Identifier(_) => {
+            let (_, symbol) = PeepholeOptimizations::stable_argument_binding(arg, ctx)?;
+            // A single-use initializer can be substituted before this plan
+            // runs. It may then require a temporary to preserve its effects.
+            if ctx.state.symbols.references(symbol).has_single_read()
+                && ctx.state.symbols.value(symbol).is_some()
+            {
+                return None;
+            }
+            (ctx.current_scope_flags().is_strict_mode()
+                && !ctx.current_scope_flags().contains_direct_eval()
+                && PeepholeOptimizations::is_initialized_local(symbol, ctx))
+            .then_some(1)
+        }
+        _ => literal_cost(arg.as_expression()?),
+    }
 }
