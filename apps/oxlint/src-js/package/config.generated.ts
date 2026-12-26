@@ -210,6 +210,12 @@ export type OneVarConfig = OneVarMode | OneVarOptions;
 export type OneVarMode = "always" | "never" | "consecutive";
 export type Destructuring = "any" | "all";
 export type PreferDestructuringOption = PreferDestructuringTargetOption | PreferDestructuringAssignmentConfig;
+export type ErrorClassName =
+  | string
+  | {
+      argumentPosition: number;
+      name: string;
+    };
 export type TerminationMethod = string | string[];
 export type RadixType = "always" | "as-needed";
 export type NativeAllowList = AllKeyword | string[];
@@ -4855,6 +4861,11 @@ export interface PreferRegexLiteralsConfig {
   disallowRedundantWrapping?: boolean;
 }
 export interface PreserveCaughtErrorOptions {
+  /**
+   * Additional error classes to check. A name alone uses the second argument for options.
+   * Use an object with a one-based `argumentPosition` to choose another argument.
+   */
+  errorClassNames?: ErrorClassName[];
   /**
    * When set to `true`, requires catch clauses that throw a new error to have a
    * caught error parameter, so the caught error is not discarded when re-throwing.
