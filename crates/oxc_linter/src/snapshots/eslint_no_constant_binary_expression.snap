@@ -1570,6 +1570,34 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: This expression always evaluates to the constant on the left-hand side
 
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant nullishness on the left-hand side of a "??" expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ (undefined) ?? fallback
+   · ───────────────────────
+   ╰────
+  help: This expression always evaluates to the constant on the left-hand side
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant binary expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ typeof x === (undefined)
+   · ────────────────────────
+   ╰────
+  help: This compares constantly with the right-hand side of the ===
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant binary expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ typeof x === (void x)
+   · ─────────────────────
+   ╰────
+  help: This compares constantly with the right-hand side of the ===
+
+  ⚠ eslint(no-constant-binary-expression): Unexpected constant binary expression
+   ╭─[no_constant_binary_expression.tsx:1:1]
+ 1 │ typeof x === (null)
+   · ───────────────────
+   ╰────
+  help: This compares constantly with the right-hand side of the ===
+
   ⚠ eslint(no-constant-binary-expression): Unexpected constant relational comparison
    ╭─[no_constant_binary_expression.tsx:1:1]
  1 │ 5 < 10
