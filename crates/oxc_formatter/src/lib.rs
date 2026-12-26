@@ -277,6 +277,7 @@ const PARSE_OPTIONS: ParseOptions = ParseOptions {
     // analysis on this AST, and semantic requires hashed `Ident`s.
     enable_ident_hashes: cfg!(feature = "detect_code_removal"),
     build_module_record: false,
+    rewind_limit: oxc_parser::DEFAULT_REWIND_LIMIT,
 };
 
 /// Parse `source` and promote the `Program` to the arena lifetime.

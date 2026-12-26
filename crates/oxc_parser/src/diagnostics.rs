@@ -95,6 +95,18 @@ parser_diagnostics! {
         OxcDiagnostic::error(MAX_LEN_ERROR)
     };
 
+    rewind_limit_exceeded(span: Span) => {
+        OxcDiagnostic::error(
+            "Parsing exceeded the rewind limit. The input forces so much repeated speculative \
+             parsing that parsing cannot continue within the limit.",
+        )
+        .with_help(
+            "This usually indicates pathological nesting. If the code is valid, \
+             raise `ParseOptions::rewind_limit`.",
+        )
+        .with_label(span)
+    };
+
     file_appears_to_be_binary() => {
         ts_error("1490", "File appears to be binary.")
     };

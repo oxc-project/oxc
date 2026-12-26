@@ -78,6 +78,11 @@ pub struct ParserState<'a> {
     /// Used to determine if a statement needs to be stored for potential reparsing
     /// in unambiguous mode.
     pub encountered_await_identifier: bool,
+
+    /// Total number of source bytes rewound over so far, never reset.
+    /// Compared against `ParserImpl::rewind_limit` to stop speculation that
+    /// rewinds over too much source.
+    pub rewound_bytes: u64,
 }
 
 impl<'a> ParserState<'a> {
@@ -95,6 +100,7 @@ impl<'a> ParserState<'a> {
             parenthesized_targets: ArenaVec::new_in(&allocator),
             statement_checkpoints: Vec::new(),
             encountered_await_identifier: false,
+            rewound_bytes: 0,
         }
     }
 }

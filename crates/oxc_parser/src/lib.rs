@@ -265,6 +265,17 @@ unsafe impl Unbranded for ParserReturn<'_> {
     type WithLifetime<'a> = ParserReturn<'a>;
 }
 
+/// Automatic rewind allowance per byte of source, on top of
+/// [`ParseOptions::rewind_limit`].
+///
+/// Legitimate reparsing stays far below this. Reparsing an unambiguous source
+/// as a module rewinds over about its whole length, and the most rewinding
+/// seen in the conformance suites is 15 times the source length.
+const REWIND_LIMIT_PER_SOURCE_BYTE: u64 = 64;
+
+/// Default for [`ParseOptions::rewind_limit`].
+pub const DEFAULT_REWIND_LIMIT: u64 = 512 * 1024;
+
 /// Parse options
 ///
 /// You may provide options using [`Source::parse_with_options`].
@@ -325,6 +336,21 @@ pub struct ParseOptions {
     ///
     /// Default: `false`
     pub build_module_record: bool,
+
+    /// Additional number of source bytes the parser may rewind over, on top of an
+    /// automatic allowance of 64 bytes per byte of source.
+    ///
+    /// Parsing TypeScript sometimes requires trying an interpretation, then rewinding
+    /// and trying another. Nested input can multiply those attempts, so the total
+    /// distance of all rewinds is capped: at `64 × source length + rewind_limit`
+    /// bytes, parsing ends with a fatal error. This bounds the time and memory any
+    /// input can cost, including inputs crafted to make speculation explode.
+    ///
+    /// Ordinary code rewinds little: far below this limit. Set to `u64::MAX` to
+    /// disable the limit.
+    ///
+    /// Default: `512 * 1024` (512 KiB)
+    pub rewind_limit: u64,
 }
 
 impl Default for ParseOptions {
@@ -337,6 +363,7 @@ impl Default for ParseOptions {
             allow_v8_intrinsics: false,
             enable_ident_hashes: true,
             build_module_record: false,
+            rewind_limit: DEFAULT_REWIND_LIMIT,
         }
     }
 }
@@ -846,6 +873,10 @@ struct ParserImpl<'a, C: ParserConfig> {
 
     /// Precomputed typescript detection
     is_ts: bool,
+
+    /// Total number of source bytes the parser may rewind over, and the number
+    /// it has rewound over so far is `state.rewound_bytes`.
+    rewind_limit: u64,
 }
 
 impl<'a, C: ParserConfig> ParserImpl<'a, C> {
@@ -886,6 +917,9 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
                 options.build_module_record,
             ),
             is_ts: source_type.is_typescript(),
+            rewind_limit: (source_text.len() as u64)
+                .saturating_mul(REWIND_LIMIT_PER_SOURCE_BYTE)
+                .saturating_add(options.rewind_limit),
         }
     }
 

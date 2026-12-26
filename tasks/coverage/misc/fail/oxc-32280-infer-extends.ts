@@ -1,0 +1,1 @@
+type Z=(infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends (infer U extends 1?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)?a:b)
