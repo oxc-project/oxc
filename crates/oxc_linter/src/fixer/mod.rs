@@ -245,6 +245,21 @@ pub struct FixResult<'a> {
     pub fixed: bool,
     pub fixed_code: Cow<'a, str>,
     pub messages: Vec<Message>,
+    /// The fixes that were applied, in ascending source order.
+    ///
+    /// Each entry records the replaced span in pre-fix coordinates and the byte
+    /// length of its replacement, which is enough to translate other pre-fix
+    /// spans (e.g. disable directive spans) into post-fix coordinates.
+    pub applied_fixes: Vec<AppliedFix>,
+}
+
+/// A fix applied by [`Fixer::fix`].
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct AppliedFix {
+    /// Span of the source text that was replaced, in pre-fix coordinates.
+    pub span: Span,
+    /// Byte length of the replacement text.
+    pub replacement_len: u32,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -354,6 +369,7 @@ impl<'a> Fixer<'a> {
                 fixed: false,
                 fixed_code: Cow::Borrowed(source_text),
                 messages: self.messages,
+                applied_fixes: Vec::new(),
             };
         }
 
@@ -361,6 +377,7 @@ impl<'a> Fixer<'a> {
         let mut fixed = false;
         let mut output = String::with_capacity(source_text.len());
         let mut last_pos: u32 = 0;
+        let mut applied_fixes = Vec::new();
 
         // only keep messages that were not fixed
         let mut filtered_messages = Vec::with_capacity(self.messages.len());
@@ -397,6 +414,10 @@ impl<'a> Fixer<'a> {
             }
 
             fixed = true;
+            applied_fixes.push(AppliedFix {
+                span: Span::new(start, end),
+                replacement_len: u32::try_from(content.len()).unwrap_or(u32::MAX),
+            });
             let offset = last_pos as usize;
             output.push_str(&source_text[offset..start as usize]);
             output.push_str(content);
@@ -425,7 +446,12 @@ impl<'a> Fixer<'a> {
             );
         }
 
-        FixResult { fixed, fixed_code: Cow::Owned(output), messages: filtered_messages }
+        FixResult {
+            fixed,
+            fixed_code: Cow::Owned(output),
+            messages: filtered_messages,
+            applied_fixes,
+        }
     }
 }
 
