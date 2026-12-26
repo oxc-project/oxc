@@ -61,9 +61,9 @@ function test() {
 ----------
 function test() {
 	/*
-	* @license
-	* Copyright notice 2
-	*/
+	 * @license
+	 * Copyright notice 2
+	 */
 	bar;
 }
 
@@ -93,16 +93,16 @@ function foo() {
 function foo() {
 	(() => {
 		/**
-		* @preserve
-		*/
+		 * @preserve
+		 */
 	})();
 	/**
-	* @preserve
-	*/
+	 * @preserve
+	 */
 }
 /**
-* @preserve
-*/
+ * @preserve
+ */
 
 ########## 8
 /**
@@ -111,8 +111,8 @@ function foo() {
 
 ----------
 /**
-* @preserve
-*/
+ * @preserve
+ */
 
 ########## 9
 /*!
@@ -124,7 +124,7 @@ function foo() {
 export const foo = 'foo';
 ----------
 /*!
-* legal comment
-*/
+ * legal comment
+ */
 'use strict';
 export const foo = 'foo';

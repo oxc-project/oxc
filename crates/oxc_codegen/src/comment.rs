@@ -733,14 +733,19 @@ impl Codegen<'_> {
                 self.print_str_escaping_script_close_tag(text);
             }
             CommentKind::MultiLineBlock => {
-                for line in LineTerminatorSplitter::new(comment_source) {
-                    if !line.starts_with("/*") {
-                        self.print_indent();
-                    }
-                    self.print_str_escaping_script_close_tag(line.trim_start());
-                    if !line.ends_with("*/") {
+                let align_stars = LineTerminatorSplitter::new(comment_source)
+                    .skip(1)
+                    .all(|line| line.trim_start().starts_with('*'));
+                for (i, mut line) in LineTerminatorSplitter::new(comment_source).enumerate() {
+                    if i != 0 {
                         self.print_hard_newline();
+                        if align_stars {
+                            self.print_indent();
+                            self.print_soft_space();
+                            line = line.trim_start();
+                        }
                     }
+                    self.print_str_escaping_script_close_tag(line);
                 }
             }
         }
@@ -766,7 +771,7 @@ impl Codegen<'_> {
             let mut text = Cow::Borrowed(comment.span.source_text(source_text));
             if comment.is_multiline_block() {
                 let mut buffer = String::with_capacity(text.len());
-                // Print block comments with our own indentation.
+                // Ignore indentation when comparing copies of the same legal notice.
                 for line in LineTerminatorSplitter::new(&text) {
                     if !line.starts_with("/*") {
                         buffer.push('\t');

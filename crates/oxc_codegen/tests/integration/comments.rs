@@ -467,7 +467,7 @@ fn class_comments() {
     );
     test(
         "class C { async * /* a\nb */ [k]() {} }",
-        "class C {\n\t/* a\n\tb */\n\tasync *[k]() {}\n}\n",
+        "class C {\n\t/* a\nb */\n\tasync *[k]() {}\n}\n",
     );
     test(
         "class C { x = 1; @dec static async * // before\n [k] /* after */() {} }",
@@ -680,7 +680,7 @@ fn typescript_declaration_comments() {
     );
     test(
         "class C { static /* a\nb */ readonly [k: string]: number; }",
-        "class C {\n\t/* a\n\tb */\n\tstatic readonly [k: string]: number;\n}\n",
+        "class C {\n\t/* a\nb */\n\tstatic readonly [k: string]: number;\n}\n",
     );
     test(
         "class C { static /* a */ readonly /* b */ [k: string]: number; }",
@@ -2159,11 +2159,27 @@ fn test_comment_on_paren_protected_prologue_boundary() {
 }
 
 #[test]
+fn test_block_comment_indentation() {
+    let source = "function f() {\n  /**\n* @example\n     *   g();\n */\n  h();\n}";
+    test(source, "function f() {\n\t/**\n\t * @example\n\t *   g();\n\t */\n\th();\n}\n");
+    test_idempotency(source);
+    test_same("/*\n * first\n   second\n */\n");
+    test_same(
+        "/** @example\n    if (ok) {\n      f();\n    }\n*/\nexport declare function f(): void;\n",
+    );
+    let nested = "function f() {\n\t/* first\n\t   second\n\t */\n\tg();\n}\n";
+    test_same(nested);
+    test_idempotency(nested);
+}
+
+#[test]
 fn test_block_comment_line_terminators() {
     for separator in ["\u{2028}", "\u{2029}", "\n", "\r", "\r\n"] {
         let source = format!("function f(){{return (/* first{separator}second */ {{}});}}");
-        test(&source, "function f() {\n\treturn (/* first\n\tsecond */ {});\n}\n");
+        test(&source, "function f() {\n\treturn (/* first\nsecond */ {});\n}\n");
         test_idempotency(&source);
+        let source = format!("/**{separator}* first{separator}  */");
+        test(&source, "/**\n * first\n */");
     }
     for separator in ["", "\u{2027}", "\u{202a}", "\u{00a0}"] {
         let source = format!("function f(){{return (/* first{separator}second */ {{}});}}");
