@@ -19550,6 +19550,12 @@
           "type": "boolean",
           "markdownDescription": "Whether the sort comparison is case-sensitive (A < a when true)."
         },
+        "ignoreComputedKeys": {
+          "description": "Ignore computed keys and sort the groups on either side independently.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Ignore computed keys and sort the groups on either side independently."
+        },
         "minKeys": {
           "description": "Minimum number of properties required in an object before sorting is enforced.",
           "default": 2,

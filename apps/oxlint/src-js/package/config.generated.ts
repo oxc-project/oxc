@@ -5676,6 +5676,10 @@ export interface SortKeysOptions {
    */
   caseSensitive?: boolean;
   /**
+   * Ignore computed keys and sort the groups on either side independently.
+   */
+  ignoreComputedKeys?: boolean;
+  /**
    * Minimum number of properties required in an object before sorting is enforced.
    */
   minKeys?: number;

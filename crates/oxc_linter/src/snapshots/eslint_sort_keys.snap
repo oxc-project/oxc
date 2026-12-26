@@ -937,3 +937,23 @@ source: crates/oxc_linter/src/tester.rs
  1 │ var obj = {[a10]:1, [a2]:2}
    ·           ─────────────────
    ╰────
+
+  ⚠ eslint(sort-keys): Object keys should be sorted
+   ╭─[sort_keys.tsx:1:13]
+ 1 │ const obj = {z: 1, ['b']: 2, a: 3}
+   ·             ──────────────────────
+   ╰────
+  help: Replace `z: 1, ['b']: 2, a: 3` with `a: 3, ['b']: 2, z: 1`.
+
+  ⚠ eslint(sort-keys): Object keys should be sorted
+   ╭─[sort_keys.tsx:1:13]
+ 1 │ const obj = {z: 1, [name]: 2, b: 3, a: 4}
+   ·             ─────────────────────────────
+   ╰────
+
+  ⚠ eslint(sort-keys): Object keys should be sorted
+   ╭─[sort_keys.tsx:1:13]
+ 1 │ const obj = {b: 1, a: 2, ['x']: 3}
+   ·             ──────────────────────
+   ╰────
+  help: Replace `b: 1, a: 2` with `a: 2, b: 1`.
