@@ -595,11 +595,11 @@ impl SourceType {
             .and_then(std::ffi::OsStr::to_str)
             .ok_or_else(|| UnknownExtension::new("Please provide a valid file name."))?;
 
-        let Some(Ok(file_ext)) = path
-            .as_ref()
-            .extension()
-            .and_then(std::ffi::OsStr::to_str)
-            .map(FileExtension::from_str)
+        // A leading dot alone does not separate a file stem from its extension.
+        let Some(Ok(file_ext)) = file_name
+            .rsplit_once('.')
+            .filter(|(stem, _)| !stem.is_empty())
+            .map(|(_, ext)| FileExtension::from_str(ext))
         else {
             return Err(UnknownExtension::new(
                 "Please provide a valid file extension: .js, .mjs, .jsx or .cjs for JavaScript, or .ts, .d.ts, .mts, .cts or .tsx for TypeScript",
@@ -735,6 +735,13 @@ mod tests {
 
     #[test]
     fn test_js_from_path() {
+        assert!(SourceType::from_path("dir.js/.js").is_err());
+        assert!(SourceType::from_path("dir.js/no_extension").is_err());
+        assert_eq!(
+            SourceType::from_path(".config.js").unwrap().extension(),
+            Some(FileExtension::Js)
+        );
+
         let js = SourceType::from_path("foo.js")
             .expect("foo.js should be a valid JavaScript file path.");
         let mjs = SourceType::from_path("foo.mjs")
