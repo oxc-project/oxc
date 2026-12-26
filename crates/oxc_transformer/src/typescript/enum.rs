@@ -173,7 +173,10 @@ impl<'a> TypeScriptEnum {
         let func_scope_id = decl.body.scope_id();
         let enum_symbol_id = decl.id.symbol_id();
         let redeclarations = ctx.scoping().symbol_redeclarations(enum_symbol_id);
-        let is_already_declared = redeclarations.first().is_some_and(|rd| rd.span != decl.id.span);
+        let is_already_declared = redeclarations
+            .iter()
+            .find(|rd| rd.flags.is_runtime_declaration())
+            .is_some_and(|rd| rd.span != decl.id.span);
 
         // A callback invoked by an initializer can observe the partially populated
         // enum through a captured binding or an export. Keep the compact IIFE for
