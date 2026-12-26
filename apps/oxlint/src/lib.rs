@@ -4,6 +4,7 @@
 mod agent_detection;
 mod command;
 mod config_loader;
+mod fixed_files;
 mod init;
 mod lint;
 pub mod lsp;
