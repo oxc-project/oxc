@@ -105,6 +105,13 @@ fn minimize_conditional_exprs() {
     ] {
         test_same_options_source_type(source, SourceType::script(), &default_options());
     }
+    test_same("function f(x) { return x == null ? void 0 : (x.y?.z).w }");
+    test_same("function f(x) { return x == null ? void 0 : (x.y?.z)(arg()) }");
+    test_same("function f(x) { return x == null ? void 0 : (x.y?.z)[key()] }");
+    test(
+        "function f(x) { return x == null ? void 0 : (x.y?.z)?.w }",
+        "function f(x) { return x?.y?.z?.w }",
+    );
     test("v = a != null ? a.b.c[d](e) : undefined", "v = a == null ? void 0 : a.b.c[d](e)"); // accessing global `a` may have a getter with side effects
     test(
         "v = function(a) { var undefined = 1; return a != null ? a.b.c[d](e) : undefined }",

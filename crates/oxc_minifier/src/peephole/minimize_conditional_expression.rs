@@ -688,6 +688,11 @@ impl<'a> PeepholeOptimizations {
             ctx.replace_expression(base, new_base);
             return true;
         }
+        // In `(x.y?.z)[key()]`, a nullish `y` must still evaluate the key and throw.
+        // Extending the inner chain through a non-optional step would skip both.
+        if !*optional && matches!(base, Expression::ChainExpression(_)) {
+            return false;
+        }
         Self::inject_optional_chaining_if_matched_inner(target_id_name, expr_to_inject, base, ctx)
     }
 
