@@ -49,6 +49,24 @@ const rule: Rule = {
       .map(({ type, value, justification }) => ({ type, value, justification }));
     assert.deepStrictEqual(rulelessDirectives, expectedRulelessDirectives);
 
+    // Test directives whose rule names end at an unspaced `--` separator, at a
+    // single `-` surrounded by whitespace, or whose `disable-line` comment
+    // spans multiple lines - all applied by the Rust linter.
+    const expectedSeparatedDirectives = [
+      { type: "disable-next-line", value: "no-console", justification: "unspaced dashes" },
+      { type: "disable-next-line", value: "no-console", justification: "single hyphen" },
+      { type: "disable-line", value: "no-console", justification: "spans lines" },
+    ];
+    const separatedDirectives = directives
+      .filter(
+        ({ justification }) =>
+          justification === "unspaced dashes"
+          || justification === "single hyphen"
+          || justification === "spans lines",
+      )
+      .map(({ type, value, justification }) => ({ type, value, justification }));
+    assert.deepStrictEqual(separatedDirectives, expectedSeparatedDirectives);
+
     // Test that all directives have required fields
     for (const directive of directives) {
       assert(
