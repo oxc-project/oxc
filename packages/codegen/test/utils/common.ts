@@ -79,7 +79,7 @@ export function getEcmaScriptLineTable(sourceText: string): {
 /**
  * Check this package prints a fixture exactly as Rust `oxc_codegen` does.
  *
- * Checked in both parse modes - see `PRESERVE_PARENS_MODES`.
+ * Checked by default in both parse modes - see `PRESERVE_PARENS_MODES`.
  *
  * Throws if the two disagree.
  *
@@ -95,6 +95,8 @@ export function getEcmaScriptLineTable(sourceText: string): {
  *   `override`, `declare` and the rest - which Oxc's Rust AST holds for a `.js` file all the same,
  *   and prints. Fixtures which can contain that syntax must ask for a TS-shaped AST, or the JS
  *   side is being asked to reproduce something it was never told.
+ * @param comments - Attach comments and enable the Rust comment printer
+ * @param modes - Parenthesis modes to check, defaulting to both
  * @returns `true` if the fixture was checked, `false` if it does not parse
  */
 export function checkFixture(
@@ -103,15 +105,22 @@ export function checkFixture(
   lang: Lang,
   sourceType: SourceTypeOption,
   astType?: "js" | "ts",
+  comments = false,
+  modes = PRESERVE_PARENS_MODES,
 ): boolean {
   const ts = astType === undefined ? lang[0] === "t" : astType === "ts";
   const jsx = lang.endsWith("x");
 
   let checked = false;
-  for (const preserveParens of PRESERVE_PARENS_MODES) {
+  for (const preserveParens of modes) {
     // Rust first.
     // `null` means the fixture does not parse cleanly, so nothing to compare.
-    const expected = rustPrint(filename, sourceText, { lang, sourceType, preserveParens });
+    const expected = rustPrint(filename, sourceText, {
+      lang,
+      sourceType,
+      preserveParens,
+      comments,
+    });
     if (expected === null) continue;
 
     const { program, errors } = parseSync(filename, sourceText, {
@@ -120,13 +129,14 @@ export function checkFixture(
       sourceType,
       astType,
       rawTransfer: true,
+      experimentalComments: comments,
     });
 
     // Rust parsed it cleanly, so this should not happen - if it does, it is a parser difference
     // rather than a printer one, and saying so is more use than a diff of printed output.
     expect(errors, "Rust parsed this fixture cleanly but `oxc-parser` did not").toEqual([]);
 
-    const { code: actual } = printSync(program, { ts, jsx });
+    const { code: actual } = printSync(program, { ts, jsx, sourceText });
     expect(actual, `preserveParens: ${preserveParens}`).toBe(expected.code);
 
     // Source maps use the maps-enabled build, which is compiled separately from the normal printer.

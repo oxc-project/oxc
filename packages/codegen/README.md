@@ -32,6 +32,25 @@ console.log(code);
 // const answer = 6 * 7;
 ```
 
+To preserve comments, enable `experimentalComments` when parsing. The printer uses the
+`comment` groups on the nodes, so moving a statement also moves its attached comments.
+Pass the original `sourceText` to preserve line breaks around block comments. Without it,
+the printer still emits the comments and chooses spacing from their placement.
+
+```js
+const { program } = parseSync("input.js", "// answer\nconst answer=6*7", {
+  experimentalComments: true,
+});
+console.log(printSync(program).code);
+// // answer
+// const answer = 6 * 7;
+```
+
+By default, `printSync` checks `node.comment` once on the program or statement you pass in.
+The parser sets this field to `null` when comment attachment is enabled and the root has no
+comments of its own. If you construct a new root without this field and only its descendants
+have comments, pass `{ comments: true }`. Pass `{ comments: false }` to omit attached comments.
+
 You can also print a manually constructed AST:
 
 ```js
@@ -116,9 +135,10 @@ an empty `mappings` string.
 | `startingIndentLevel` | `number`  | `0`     | Starting indent level, from `0` to `1000`                        |
 | `jsx`                 | `boolean` | `false` | Enable TSX-safe printing for ambiguous TypeScript syntax         |
 | `ts`                  | `boolean` | `false` | Select the printer that supports TypeScript nodes                |
+| `comments`            | `boolean` | auto    | Print attached comments, detected from the root by default       |
 | `sourcemap`           | `boolean` | `false` | Return a Source Map v3 object in `map`                           |
 | `sourceFilename`      | `string`  | `""`    | Original source filename recorded in the source map              |
-| `sourceText`          | `string`  | -       | Original text required for source-map mappings and content       |
+| `sourceText`          | `string`  | -       | Original text for comment layout, required for source maps       |
 
 ## Why pure JavaScript?
 
@@ -132,7 +152,8 @@ implementation details and performance constraints.
 
 ## Current limitations
 
-- Comments are not printed.
+- Comment placement is experimental. Some comments can move when the AST omits syntax
+  such as parentheses or empty list entries.
 - Minified output is not supported.
 
 ## Benchmarks

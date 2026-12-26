@@ -1,16 +1,17 @@
 // Printer state.
 //
 // One object, created here and handed to whichever printer build `index.ts` selects.
-// It is deliberately outside `print/`, so that all 4 builds share this one class and therefore one
+// It is deliberately outside `print/`, so that all builds share this one class and therefore one
 // object shape - a build-time flag must never add or remove a field, or the printers would each
 // see a different hidden class for the object they thread through every function.
 //
 // The printers only ever receive it, so they import it as a type.
-// Nothing in `print/` constructs one, and none of the 4 printer builds bundles this file.
+// Nothing in `print/` constructs one, and none of the printer builds bundles this file.
 
 import { CAT_OTHER } from "./print/categories.ts";
 import { debugAssert } from "./asserts.ts";
 
+import type { Comments, NodeComment } from "../../../npm/oxc-types/types.d.ts";
 import type { Category } from "./print/categories.ts";
 import type { Options } from "./print/options.ts";
 
@@ -22,7 +23,7 @@ let indentString = "\t";
 /**
  * Indentation cache, holding the string for each level - `indents[2]` is two levels' worth.
  *
- * There is one per process, and every `State` carries it, so all 4 printer builds grow and read
+ * There is one per process, and every `State` carries it, so all printer builds grow and read
  * the same array - the cache a build fills is there for the next build to use.
  *
  * It survives across prints and is discarded only when `indentString` changes.
@@ -57,12 +58,17 @@ debugAssert(
 let mapPositions = new Int32Array(MIN_MAP_POSITIONS_LENGTH);
 
 export class State {
+  // Output offset immediately after return, throw or yield, until its argument finishes.
+  declare restrictedStart: number;
+  declare printedComments: Set<NodeComment[]> | null;
+  declare annotatedGroups: Map<Comments, Comments & { annotations: NodeComment[] }> | null;
+
   // Current output.
   // A string which is appended to as the printing process proceeds.
   declare output: string;
 
   // Flattened chunks of `output`, in order, once it has grown past `OUTPUT_CHUNK_LENGTH` (see `print/flatten.ts`),
-  // or `null` while it has not - a small print never allocates the array. Sourcemap builds also keep the total
+  // or `null` while it has not - a small print never allocates the array. We also keep the total
   // length spilled so far - the true output offset the recorders need is `spilledOutputLength + output.length`.
   declare outputChunks: string[] | null;
   declare spilledOutputLength: number;
@@ -112,13 +118,16 @@ export class State {
   declare mapPositionsLen: number;
   declare mapNames: (number | string)[] | null;
 
-  // Original source text, used to preserve names in source maps when the caller provides it.
+  // Original source text for comment layout and source map names.
   declare sourceText: string | null;
 
   constructor(options: Options) {
+    this.annotatedGroups = null;
+    this.printedComments = null;
     this.output = "";
     this.outputChunks = null;
     this.spilledOutputLength = 0;
+    this.restrictedStart = -1;
 
     let { startingIndentLevel: indentLevel } = options;
     if (indentLevel === undefined) {
@@ -171,7 +180,7 @@ export class State {
     // `writeWithMap*` functions record the output offset and original position of every mapped node,
     // and `generateSourceMap` encodes them in one pass at the end
     if (options.sourcemap !== true) {
-      this.sourceText = null;
+      this.sourceText = options.sourceText ?? null;
       this.mapPositions = null;
       this.mapNames = null;
     } else {

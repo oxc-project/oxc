@@ -1,9 +1,11 @@
 // Build configuration.
 //
-// 5 builds out of one source tree - the entry point, and the printer over the 2 build-time feature flags.
+// One entry point and eight printers built from one source tree.
 // The plugin order matters: `strip_ts` is a text transform, so it has to run before the plugins which parse.
 
+import { basename } from "node:path";
 import { defineConfig } from "tsdown";
+import { PRINTER_PATHS, TS_FLAG, MAPS_FLAG, COMMENTS_FLAG } from "./src-js/printers.ts";
 import removeAssertsPlugin from "./tsdown_plugins/remove_asserts.ts";
 import stripTsPlugin from "./tsdown_plugins/strip_ts.ts";
 import unmapWritesPlugin from "./tsdown_plugins/unmap_writes.ts";
@@ -43,7 +45,7 @@ const commonConfig = defineConfig({
   hash: false,
   fixedExtension: false,
   // `scripts/build.ts` deletes `dist` before TSDown runs.
-  // This allows generating all 5 builds into the same directory.
+  // This allows generating all builds into the same directory.
   clean: false,
   plugins: [...assertPlugins],
   inputOptions: {
@@ -63,9 +65,10 @@ const minifyConfig = DEBUG
     }
   : true;
 
-// One printer build. The printer is built 4 times from `src-js/print/index.ts`,
-// over 2 build-time feature flags (see `src-js/globals.d.ts`):
+// One printer build. The printer is built 8 times from `src-js/print/index.ts`,
+// over 3 build-time feature flags (see `src-js/globals.d.ts`):
 //
+// - `COMMENTS`: Plain printers omit comment reads and layout logic.
 // - `SOURCEMAPS`: Source map support costs a little speed even when unused.
 // - `TS`: TypeScript syntax support. JS-only builds lose all the TS field checks (via minifier dead-code removal)
 //   and the TS switch arms + printer functions (via `strip_ts.ts`).
@@ -78,26 +81,32 @@ const minifyConfig = DEBUG
 //
 // In sourcemap release builds the same plugin removes only the trailing `node` argument,
 // which nothing but the debug asserts those builds have lost ever read.
-const printerConfig = (name: string, { sourcemaps, ts }: { sourcemaps: boolean; ts: boolean }) => ({
-  ...commonConfig,
-  minify: minifyConfig,
-  // Only the entry point's types are published
-  dts: false,
-  entry: { [name]: "src-js/print/index.ts" },
-  define: {
-    ...definedGlobals,
-    SOURCEMAPS: sourcemaps ? "true" : "false",
-    TS: ts ? "true" : "false",
-  },
-  plugins: [
-    // `strip_ts` is a text transform, so must run before the AST-based plugins.
-    // `const_functions` runs last, so the plugins before it still see function declarations.
-    ...(ts ? [] : [stripTsPlugin()]),
-    ...assertPlugins,
-    unmapWritesPlugin(sourcemaps, DEBUG),
-    constFunctionsPlugin,
-  ],
-});
+function printerConfig(path: string, flags: number) {
+  const ts = (flags & TS_FLAG) !== 0;
+  const sourcemaps = (flags & MAPS_FLAG) !== 0;
+  const comments = (flags & COMMENTS_FLAG) !== 0;
+  return {
+    ...commonConfig,
+    minify: minifyConfig,
+    // Only the entry point's types are published
+    dts: false,
+    entry: { [basename(path, ".js")]: "src-js/print/index.ts" },
+    define: {
+      ...definedGlobals,
+      COMMENTS: comments ? "true" : "false",
+      SOURCEMAPS: sourcemaps ? "true" : "false",
+      TS: ts ? "true" : "false",
+    },
+    plugins: [
+      // `strip_ts` is a text transform, so must run before the AST-based plugins.
+      // `const_functions` runs last, so the plugins before it still see function declarations.
+      ...(ts ? [] : [stripTsPlugin()]),
+      ...assertPlugins,
+      unmapWritesPlugin(sourcemaps, DEBUG),
+      constFunctionsPlugin,
+    ],
+  };
+}
 
 export default defineConfig([
   // Entry point
@@ -109,13 +118,9 @@ export default defineConfig([
     define: definedGlobals,
     deps: {
       // The printer builds are loaded at runtime, so must not be bundled in
-      neverBundle: ["./print_js.js", "./print_js_maps.js", "./print_ts.js", "./print_ts_maps.js"],
+      neverBundle: PRINTER_PATHS,
     },
   },
 
-  // Printers
-  printerConfig("print_js", { sourcemaps: false, ts: false }),
-  printerConfig("print_js_maps", { sourcemaps: true, ts: false }),
-  printerConfig("print_ts", { sourcemaps: false, ts: true }),
-  printerConfig("print_ts_maps", { sourcemaps: true, ts: true }),
+  ...PRINTER_PATHS.map(printerConfig),
 ]);

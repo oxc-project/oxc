@@ -1,10 +1,18 @@
 // Binary/logical expressions (port of `binary_expr_visitor.rs`).
 
+import {
+  getComments,
+  hasPending,
+  printExpressionComments,
+  endsWithLine,
+  printLeading,
+  printTrailing,
+} from "./comments.ts";
 import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { CAT_CLOSE_BRACKET, CAT_OTHER } from "./categories.ts";
 import { write } from "./write.ts";
-import { printPrivateInExpression, printExpression } from "./expression.ts";
-import { BIN_PRECEDENCE, CTX_FORBID_IN, PADDED_BIN_OPERATORS } from "./operators.ts";
+import { printParenthesized, printExpression, printExpressionInner } from "./expression.ts";
+import { BIN_PRECEDENCE, CTX_FORBID_IN, CTX_NONE, PADDED_BIN_OPERATORS } from "./operators.ts";
 import {
   PREC_CALL,
   PREC_COMPARE,
@@ -38,8 +46,16 @@ interface BinaryVisitor {
   leftPrecedence: number;
   operator: BinaryOperator | LogicalOperator;
   wrap: boolean;
+  wrapLeft: boolean | LeftWrapper;
   rightPrecedence: number;
   parent: BinaryVisitor | null;
+}
+
+// Only commented parens need work on the way back up the left spine.
+interface LeftWrapper {
+  node: ParenthesizedExpression;
+  wrap: boolean;
+  parent: LeftWrapper | null;
 }
 
 /**
@@ -70,6 +86,7 @@ export function printBinaryish(
     leftPrecedence: PREC_LOWEST,
     operator: node.operator,
     wrap: false,
+    wrapLeft: false,
     rightPrecedence: PREC_LOWEST,
     parent: null,
   };
@@ -88,6 +105,16 @@ export function printBinaryish(
     }
 
     binCheckAndPrepare(v, state, left, leftType);
+    const leftComment = COMMENTS ? v.e.left.comment : undefined;
+    if (
+      leftComment
+      && v.e.left === left
+      && hasPending(getComments(v.e.left, state)?.leading, state)
+    ) {
+      write(state, "(", CAT_OTHER);
+      v.wrapLeft = true;
+      v.leftPrecedence = PREC_LOWEST;
+    }
 
     let nextLeft;
     if (leftType === "BinaryExpression") {
@@ -96,7 +123,7 @@ export function printBinaryish(
 
       if (leftType === "PrivateIdentifier") {
         // Private-in expression as the left operand
-        printPrivateInExpression(left as PrivateInExpression, state, v.leftPrecedence, v.ctx);
+        printExpression(v.e.left, state, v.leftPrecedence, v.ctx);
         binVisitRightAndFinish(v, state);
         break;
       }
@@ -112,18 +139,22 @@ export function printBinaryish(
       // expression is how Oxc's `pife` flag reaches this printer, and the arm for it in `printExpression`
       // writes those parens back. Around anything else the wrapper is transparent, forwarding
       // this precedence and `ctx` unchanged.
-      printExpression(v.e.left, state, v.leftPrecedence, v.ctx);
+      if (leftComment) printExpression(v.e.left, state, v.leftPrecedence, v.ctx);
+      else printExpressionInner(v.e.left, state, v.leftPrecedence, v.ctx);
       binVisitRightAndFinish(v, state);
       break;
     }
 
+    const leftCtx: number = COMMENTS && v.e.left !== left ? openLeftWrappers(v, state) : v.ctx;
+    if (COMMENTS && left.comment) printLeading(left.comment, state);
     v = {
       e: left,
       precedence: v.leftPrecedence,
-      ctx: v.ctx,
+      ctx: leftCtx,
       leftPrecedence: PREC_LOWEST,
       operator: v.operator,
       wrap: false,
+      wrapLeft: false,
       rightPrecedence: PREC_LOWEST,
       parent: v,
     };
@@ -134,6 +165,27 @@ export function printBinaryish(
   while ((v = v.parent) !== null) {
     binVisitRightAndFinish(v, state);
   }
+}
+
+// Match printExpression's parentheses without recursing back into printBinaryish.
+function openLeftWrappers(v: BinaryVisitor, state: State): number {
+  let node = v.e.left;
+  let { ctx } = v;
+  let wrappers: LeftWrapper | null = null;
+  while (node.type === "ParenthesizedExpression") {
+    if (node.comment) printLeading(node.comment, state);
+    const child = node.expression.comment;
+    const wrap = !!child && (hasPending(child.leading, state) || hasPending(child.trailing, state));
+    if (wrap) {
+      write(state, "(", CAT_OTHER);
+      v.leftPrecedence = PREC_LOWEST;
+      ctx = CTX_NONE;
+    }
+    if (wrap || node.comment?.trailing.length) wrappers = { node, wrap, parent: wrappers };
+    node = node.expression;
+  }
+  if (wrappers) v.wrapLeft = wrappers;
+  return ctx;
 }
 
 /**
@@ -236,17 +288,38 @@ function isLogicalOperator(operator: string): boolean {
 /**
  * Finish one level of the chain - its operator, its right operand, and its closing parenthesis.
  *
- * The operator is written space-padded as one token, which is why nothing here consults `last` -
- * the spacing checks cannot observe an operator which already has a space either side of it.
- *
  * @param v - Level of the chain to finish
  * @param state - Printer state
  */
 function binVisitRightAndFinish(v: BinaryVisitor, state: State): void {
-  // The operator is always surrounded by spaces here, which makes the token glue checks
-  // (`printSpaceBeforeIdentifier` / `printSpaceBeforeOperator`) unobservable, so the whole token is one write
-  write(state, PADDED_BIN_OPERATORS[v.operator], CAT_OTHER);
-  // Any `ParenthesizedExpression` wrapper is kept, for the same reason as on the left operand
-  printExpression(v.e.right, state, v.rightPrecedence, v.ctx);
-  if (v.wrap) write(state, ")", CAT_CLOSE_BRACKET);
+  const operator = PADDED_BIN_OPERATORS[v.operator];
+  if (!COMMENTS) {
+    write(state, operator, CAT_OTHER);
+    printExpressionInner(v.e.right, state, v.rightPrecedence, v.ctx);
+    if (v.wrap) write(state, ")", CAT_CLOSE_BRACKET);
+    return;
+  }
+  if (v.wrapLeft === true) write(state, ")", CAT_CLOSE_BRACKET);
+  else if (v.wrapLeft) {
+    for (let wrapper: LeftWrapper | null = v.wrapLeft; wrapper; wrapper = wrapper.parent) {
+      if (wrapper.wrap) write(state, ")", CAT_CLOSE_BRACKET);
+      if (wrapper.node.comment) printTrailing(wrapper.node.comment.trailing, state);
+    }
+  }
+  write(
+    state,
+    state.last !== CAT_CLOSE_BRACKET && endsWithLine(v.e.left.comment?.trailing)
+      ? operator.trimStart()
+      : operator,
+    CAT_OTHER,
+  );
+  const { right } = v.e;
+  if (v.e.comment !== undefined) printExpressionComments(right, state, v.e.comment?.dangling);
+  if (right.comment?.trailing.length) printParenthesized(right, state);
+  else printExpression(right, state, v.rightPrecedence, v.ctx);
+  if (v.wrap) {
+    if (v.e.comment) printTrailing(v.e.comment.trailing, state);
+    write(state, ")", CAT_CLOSE_BRACKET);
+  }
+  if (v.parent && v.e.comment) printTrailing(v.e.comment.trailing, state);
 }

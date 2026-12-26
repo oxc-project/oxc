@@ -1,5 +1,25 @@
 // Expressions.
 
+import {
+  getComments,
+  containsLineBreak,
+  isNoInline,
+  printNoInline,
+  printElision,
+  hasPending,
+  printAnnotation,
+  printExpressionComments,
+  RESTRICTED_WRAPPED,
+  printBefore,
+  printBeforeToken,
+  endsWithLine,
+  hasOuterComments,
+  printLeading,
+  printTrailing,
+  printDangling,
+  printArgumentEnd,
+  printStandalone,
+} from "./comments.ts";
 import { typeAssertIs } from "../asserts.ts";
 import { printAssignmentTarget } from "./assignment_target.ts";
 import { printBinaryish } from "./binary.ts";
@@ -9,6 +29,7 @@ import {
   CAT_IDENT,
   CAT_INT_DIGIT,
   CAT_LT,
+  CAT_QUESTION,
   CAT_OP_UN_NOT,
   CAT_OP_LT_THEN_UN_NOT,
   CAT_OTHER,
@@ -17,6 +38,7 @@ import {
 } from "./categories.ts";
 import {
   debugAssertLastFresh,
+  markMapEnd,
   markMapAfter,
   markMapAtStartOffset,
   markMapStart,
@@ -65,6 +87,7 @@ import {
 import { escapeScriptCloseTag } from "./string.ts";
 import {
   printTSAsOrSatisfiesExpression,
+  printTSPostfixOperand,
   printTSTypeAssertion,
   printTypeAnnotation,
   printTypeArguments,
@@ -99,6 +122,21 @@ export function printExpression(
   state: State,
   precedence: number,
   ctx: number,
+  argumentList = false,
+): void {
+  if (COMMENTS && node.comment) {
+    printCommentedExpression(node, state, precedence, ctx, argumentList);
+  } else printExpressionInner(node, state, precedence, ctx);
+}
+
+// Callers that already handled this node's comments can dispatch directly.
+// Child expressions still go through printExpression, including in mixed ASTs.
+export function printExpressionInner(
+  node: ESTree.Expression | ESTree.SpreadElement,
+  state: State,
+  precedence: number,
+  ctx: number,
+  wrapAnnotation = false,
 ): void {
   // Arms are ordered roughly in order of most common nodes.
   // V8 turns this into (essentially) as chain of `if ... else if ... else if...`,
@@ -177,8 +215,9 @@ export function printExpression(
       break;
     case "TaggedTemplateExpression":
       markMapStart(state, node.start, node.end, node);
-      printExpression(node.tag, state, PREC_POSTFIX, ctx & CTX_FORBID_CALL);
+      printOperand(node.tag, state, PREC_POSTFIX, ctx & CTX_FORBID_CALL);
       if (TS) printTypeArguments(node.typeArguments, state);
+      if (COMMENTS && node.quasi.comment) printTrailing(node.quasi.comment.leading, state);
       printTemplateLiteral(node.quasi, state);
       break;
     case "ClassExpression":
@@ -197,6 +236,7 @@ export function printExpression(
       printSpaceBeforeIdentifier(state);
       writeWithMapNoLast(state, node.meta.name, node.start, node.end, node);
       writeNoLast(state, ".");
+      if (COMMENTS && node.comment) printBefore(node.comment.dangling, state);
       writeIdent(state, node.property.name);
       break;
     case "ChainExpression":
@@ -207,24 +247,44 @@ export function printExpression(
       const { expression } = node;
       const inner = withoutParens(expression);
       if (inner.type === "FunctionExpression" || inner.type === "ArrowFunctionExpression") {
+        let wrappers: ESTree.ParenthesizedExpression[] | undefined;
+        let wrapper = expression;
+        while ((COMMENTS || SOURCEMAPS) && wrapper.type === "ParenthesizedExpression") {
+          if (COMMENTS && wrapper.comment) printLeading(wrapper.comment, state);
+          if (
+            (SOURCEMAPS && precedence === PREC_POSTFIX)
+            || (COMMENTS && wrapper.comment?.trailing.length)
+          ) {
+            (wrappers ??= []).push(wrapper);
+          }
+          wrapper = wrapper.expression;
+        }
+        const annotations = COMMENTS && getComments(inner, state)?.annotations;
+        if (annotations) printAnnotation(annotations, state);
         write(state, "(", CAT_OTHER);
         printExpression(inner, state, PREC_LOWEST, CTX_NONE);
         write(state, ")", CAT_CLOSE_BRACKET);
         if (SOURCEMAPS && precedence === PREC_POSTFIX) {
           markMapAfter(state, inner.start, inner.end, inner);
-          const wrappers: ESTree.ParenthesizedExpression[] = [];
-          let wrapper = expression;
-          while (wrapper.type === "ParenthesizedExpression") {
-            wrappers.push(wrapper);
-            wrapper = wrapper.expression;
-          }
+        }
+        if (wrappers) {
           for (let index = wrappers.length - 1; index >= 0; index--) {
             const wrapper = wrappers[index];
-            markMapAfter(state, wrapper.start, wrapper.end, wrapper);
+            if (SOURCEMAPS && precedence === PREC_POSTFIX) {
+              markMapAfter(state, wrapper.start, wrapper.end, wrapper);
+            }
+            if (COMMENTS && wrapper.comment) printTrailing(wrapper.comment.trailing, state);
           }
         }
       } else {
-        printExpression(expression, state, precedence, ctx);
+        const wrap =
+          COMMENTS
+          && expression.comment
+          && (hasOperandLeading(expression, state)
+            || hasPending(expression.comment.trailing, state));
+        if (wrap) write(state, "(", CAT_OTHER);
+        printExpression(expression, state, wrap ? PREC_LOWEST : precedence, wrap ? CTX_NONE : ctx);
+        if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
       }
       break;
     }
@@ -236,22 +296,24 @@ export function printExpression(
       break;
     case "SpreadElement":
       writeWithMap(state, "...", CAT_OTHER, node.start, node.end, node);
-      printExpression(node.argument, state, precedence, ctx);
+      printValue(node.argument, COMMENTS ? node.comment : undefined, state, precedence, ctx);
       break;
     /* IF TS */
     case "TSAsExpression":
     case "TSSatisfiesExpression":
       printTSAsOrSatisfiesExpression(node, state, precedence, ctx);
       break;
-    case "TSNonNullExpression":
-      printExpression(node.expression, state, PREC_POSTFIX, ctx);
+    case "TSNonNullExpression": {
+      printTSPostfixOperand(node, state, PREC_POSTFIX, ctx);
       write(state, "!", CAT_OP_UN_NOT);
       break;
+    }
     case "TSInstantiationExpression": {
       const wrap = precedence > PREC_CONDITIONAL;
       if (wrap) write(state, "(", CAT_OTHER);
-      printExpression(node.expression, state, PREC_POSTFIX, ctx);
+      printTSPostfixOperand(node, state, PREC_POSTFIX, ctx);
       printTypeArguments(node.typeArguments, state);
+      if (COMMENTS && wrap && node.comment) printTrailing(node.comment.trailing, state);
       if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
       break;
     }
@@ -277,6 +339,8 @@ export function printExpression(
       );
   }
 
+  if (COMMENTS && wrapAnnotation) write(state, ")", CAT_CLOSE_BRACKET);
+
   // Rust adds an exclusive-end mapping after a postfix operand which ended in `)` or `]`,
   // so the punctuation of a following call/member/tag chain resolves to the operand,
   // rather than one character to its left
@@ -286,24 +350,58 @@ export function printExpression(
   }
 }
 
+function printCommentedExpression(
+  node: ESTree.Expression | ESTree.SpreadElement,
+  state: State,
+  precedence: number,
+  ctx: number,
+  argumentList: boolean,
+): void {
+  let wrapAnnotation = false;
+  const comments = getComments(node, state)!;
+  if (isNoInline(comments.leading)) printNoInline(comments.leading, state);
+  const { annotations } = comments;
+  if (annotations && (node.type === "CallExpression" || node.type === "NewExpression")) {
+    wrapAnnotation = precedence >= PREC_POSTFIX || annotations.some(containsLineBreak);
+    if (wrapAnnotation) {
+      if (state.restrictedStart !== state.spilledOutputLength + state.output.length) {
+        printBefore(comments.leading, state);
+      }
+      write(state, "(", CAT_OTHER);
+    }
+  }
+  // Rust maps a pure call at the start of the annotation, or just inside
+  // the opening paren when the call needs wrapping.
+  if (!wrapAnnotation) printLeading(comments, state);
+  if (annotations && node.type === "CallExpression") {
+    markMapStart(state, node.start, node.end, node);
+  }
+  if (wrapAnnotation) printLeading(comments, state);
+  if (annotations) printAnnotation(annotations, state);
+  printExpressionInner(node, state, precedence, ctx, wrapAnnotation);
+  if (!argumentList) printTrailing(comments.trailing, state);
+}
+
 // Like Rust's `print_chain_operand`, handle common callees and member bases here.
 function printChainOperand(node: ESTree.Expression, state: State, ctx: number): void {
   switch (node.type) {
     case "Identifier":
+      if (COMMENTS && node.comment) break;
       printSpaceBeforeIdentifier(state);
       writeWithMapNamed(state, node.name, node.start, node.end, node);
       return;
     case "MemberExpression":
       // Computed members need printExpression's end mapping after the closing bracket.
-      if (SOURCEMAPS && node.computed) break;
+      if ((COMMENTS && node.comment) || (SOURCEMAPS && node.computed)) break;
       printMemberExpression(node, state, ctx);
       return;
     case "ThisExpression":
+      if (COMMENTS && node.comment) break;
       printSpaceBeforeIdentifier(state);
       writeWithMap(state, "this", CAT_IDENT, node.start, node.end, node);
       return;
   }
-  printExpression(node, state, PREC_POSTFIX, ctx);
+  printOperand(node, state, PREC_POSTFIX, ctx);
 }
 
 /**
@@ -332,12 +430,13 @@ export function printMemberExpression(
     if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 
     if (node.optional) write(state, "?.", CAT_OTHER);
-
+    if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
     write(state, "[", CAT_OTHER);
     printExpression(node.property, state, PREC_LOWEST, CTX_NONE);
     write(state, "]", CAT_CLOSE_BRACKET);
   } else {
     printChainOperand(object, state, ctx & CTX_FORBID_CALL);
+    if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
 
     debugAssertLastFresh(state);
     write(
@@ -352,11 +451,13 @@ export function printMemberExpression(
     );
 
     const { property } = node;
+    if (COMMENTS && property.comment) printLeading(property.comment, state);
     if (property.type === "PrivateIdentifier") {
       writeWithMapNamedPrivate(state, property.name, property.start, property.end, property);
     } else {
       writeWithMapNamed(state, property.name, property.start, property.end, property);
     }
+    if (COMMENTS && property.comment) printTrailing(property.comment.trailing, state);
   }
 }
 
@@ -396,7 +497,17 @@ function printCallExpression(
 
   printChainOperand(node.callee, state, CTX_NONE);
 
-  if (node.optional) write(state, "?.", CAT_OTHER);
+  if (node.optional) {
+    write(state, "?.", CAT_OTHER);
+    if (
+      COMMENTS
+      && node.comment
+      && node.arguments.length
+      && node.comment.dangling[0]?.end <= node.arguments[0].start
+    ) {
+      printTrailing(node.comment.dangling, state);
+    }
+  }
 
   if (TS) printTypeArguments(node.typeArguments, state);
 
@@ -404,6 +515,23 @@ function printCallExpression(
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 }
+
+// Dropping parens can attach a NOINLINE for a call to the preceding argument.
+function nextCallAnnotation(
+  args: ESTree.Argument[],
+  index: number,
+): ESTree.NodeComment[] | undefined {
+  const trailing = args[index].comment?.trailing;
+  if (trailing?.length && args[index + 1]?.type === "CallExpression" && isNoInline(trailing)) {
+    return trailing;
+  }
+}
+
+type ArgumentListOwner =
+  | ESTree.CallExpression
+  | ESTree.NewExpression
+  | ESTree.V8IntrinsicExpression
+  | ESTree.ImportExpression;
 
 /**
  * The argument list shared by `printCallExpression` and `printNewExpression`.
@@ -414,42 +542,115 @@ function printCallExpression(
  * @param args - Arguments
  * @param state - Printer state
  */
-function printArguments(
-  node: ESTree.CallExpression | ESTree.NewExpression | ESTree.V8IntrinsicExpression,
-  args: ESTree.Argument[],
-  state: State,
-): void {
+function printArguments(node: ArgumentListOwner, args: ESTree.Argument[], state: State): void {
   write(state, "(", CAT_OTHER);
 
   const { length } = args;
-  for (let i = 0; i < length; i++) {
-    if (i > 0) write(state, ", ", CAT_OTHER);
-
-    const arg = args[i];
-    const { type } = arg;
-    // Neither form needs the destructuring check. The `(` or `, ` already separates identifiers.
-    if (type === "Identifier") {
-      writeWithMapNamed(state, arg.name, arg.start, arg.end, arg);
-      continue;
+  const dangling = COMMENTS ? node.comment?.dangling : undefined;
+  let multiline =
+    COMMENTS && !!dangling?.length && !isNoInline(dangling) && hasPending(dangling, state);
+  if (COMMENTS && !multiline && node.comment !== undefined) {
+    for (let i = 0; i < length; i++) {
+      const arg = args[i];
+      if (!arg.comment) continue;
+      if (
+        (hasPending(getComments(arg, state)?.leading, state) && !isNoInline(arg.comment.leading))
+        || (arg.comment.trailing.length && !nextCallAnnotation(args, i))
+      ) {
+        multiline = true;
+        break;
+      }
     }
-    if (type === "Literal") {
-      printLiteral(arg, state, PREC_COMMA, CTX_NONE);
-      continue;
-    }
-
-    let inner = type === "SpreadElement" ? arg.argument : arg;
-    while (true) {
-      if (inner.type === "ParenthesizedExpression") inner = inner.expression;
-      else if (inner.type === "YieldExpression" && inner.argument) inner = inner.argument;
-      else break;
-    }
-    const destructuring =
-      inner.type === "AssignmentExpression"
-      && (inner.left.type === "ArrayPattern" || inner.left.type === "ObjectPattern");
-    printExpression(arg, state, destructuring ? PREC_ASSIGN : PREC_COMMA, CTX_NONE);
   }
 
-  writeWithMapEnd(state, ")", CAT_CLOSE_BRACKET, node.start, node.end, node);
+  if (COMMENTS && (multiline || dangling?.length)) {
+    printCommentedArguments(node, args, state, multiline, 0);
+  } else {
+    for (let i = 0; i < length; i++) {
+      const arg = args[i];
+      // An inline annotation can apply to the next argument. Hand off the
+      // rest of the list so it stays on the correct side of the comma.
+      if (COMMENTS && arg.comment) {
+        printCommentedArguments(node, args, state, false, i);
+        break;
+      }
+      if (i > 0) write(state, ", ", CAT_OTHER);
+      const { type } = arg;
+      // Neither form needs the destructuring check. The `(` or `, ` already separates identifiers.
+      if (type === "Identifier") {
+        writeWithMapNamed(state, arg.name, arg.start, arg.end, arg);
+        continue;
+      }
+      if (type === "Literal") {
+        printLiteral(arg, state, PREC_COMMA, CTX_NONE);
+        continue;
+      }
+      printExpressionInner(arg, state, argumentPrecedence(arg), CTX_NONE);
+    }
+  }
+  if (node.type === "ImportExpression") write(state, ")", CAT_CLOSE_BRACKET);
+  else writeWithMapEnd(state, ")", CAT_CLOSE_BRACKET, node.start, node.end, node);
+}
+
+function printCommentedArguments(
+  node: ArgumentListOwner,
+  args: ESTree.Argument[],
+  state: State,
+  multiline: boolean,
+  start: number,
+): void {
+  const { length } = args;
+  if (multiline) {
+    state.indentLevel++;
+    write(state, "\n", CAT_OTHER);
+  }
+  let noInline: ESTree.NodeComment[] | undefined;
+  for (let i = start; i < length; i++) {
+    if (multiline) {
+      const leading = getComments(args[i], state)?.leading;
+      if (!isNoInline(leading)) printStandalone(leading, state);
+      printIndent(state);
+    } else if (i > 0) write(state, ", ", CAT_OTHER);
+
+    if (noInline) printNoInline(noInline, state);
+    const arg = args[i];
+    noInline = arg.comment ? nextCallAnnotation(args, i) : undefined;
+    if (
+      node.comment
+      && isNoInline(node.comment.dangling)
+      && node.comment.dangling[0].end <= arg.start
+    ) {
+      printNoInline(node.comment.dangling, state);
+    }
+    const wrapAs =
+      TS
+      && multiline
+      && i === length - 1
+      && !!(arg.comment?.trailing.length || node.comment?.dangling.length);
+    printExpression(arg, state, argumentPrecedence(arg, wrapAs), CTX_NONE, multiline || !!noInline);
+    if (multiline) {
+      printArgumentEnd(noInline ? undefined : arg.comment?.trailing, state, i === length - 1);
+    }
+  }
+  if (multiline) {
+    printStandalone(node.comment?.dangling, state);
+    state.indentLevel--;
+    printIndent(state);
+  }
+}
+
+function argumentPrecedence(arg: ESTree.Argument, wrapAs = false): number {
+  let inner = arg.type === "SpreadElement" ? arg.argument : arg;
+  while (true) {
+    if (inner.type === "ParenthesizedExpression") inner = inner.expression;
+    else if (inner.type === "YieldExpression" && inner.argument) inner = inner.argument;
+    else break;
+  }
+  if (TS && wrapAs && inner.type === "TSAsExpression") return PREC_COMPARE;
+  const destructuring =
+    inner.type === "AssignmentExpression"
+    && (inner.left.type === "ArrayPattern" || inner.left.type === "ObjectPattern");
+  return destructuring ? PREC_ASSIGN : PREC_COMMA;
 }
 
 /**
@@ -465,7 +666,7 @@ function printArguments(
  * @param precedence - Precedence of the position this expression sits in
  * @param ctx - Context flags, including whether `in` is forbidden in a `for` initializer
  */
-export function printPrivateInExpression(
+function printPrivateInExpression(
   node: ESTree.PrivateInExpression,
   state: State,
   precedence: number,
@@ -476,6 +677,7 @@ export function printPrivateInExpression(
 
   markMapStart(state, node.start, node.end, node);
   writeWithMapNamedPrivate(state, node.left.name, node.left.start, node.left.end, node.left);
+  if (COMMENTS && node.left.comment) printTrailing(node.left.comment.trailing, state);
   write(state, " in ", CAT_OTHER);
   printExpression(node.right, state, PREC_COMPARE, CTX_FORBID_IN);
 
@@ -511,19 +713,34 @@ function printObjectExpression(node: ESTree.ObjectExpression, state: State): voi
     for (let i = 0; i < length; i++) {
       write(state, i > 0 ? ",\n" : "\n", CAT_OTHER);
       printIndent(state);
-      printObjectProperty(properties[i], state);
+      const property = properties[i];
+      if (COMMENTS && property.comment) printLeading(property.comment, state, true);
+      printObjectProperty(property, state);
+      if (COMMENTS && property.comment) printTrailing(property.comment.trailing, state);
     }
 
+    if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
     write(state, "\n", CAT_OTHER);
     state.indentLevel--;
     printIndent(state);
   } else if (length === 1) {
     write(state, " ", CAT_OTHER);
-    printObjectProperty(properties[0], state);
-    write(state, " ", CAT_OTHER);
+    const property = properties[0];
+    if (COMMENTS && property.comment) printLeading(property.comment, state, false, false);
+    printObjectProperty(property, state);
+    if (COMMENTS && property.comment) printTrailing(property.comment.trailing, state);
+    if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
+    if (
+      !COMMENTS
+      || (!endsWithLine(property.comment?.trailing) && !endsWithLine(node.comment?.dangling))
+    ) {
+      write(state, " ", CAT_OTHER);
+    }
   }
 
-  writeWithMapEnd(state, "}", CAT_OTHER, node.start, node.end, node);
+  markMapEnd(state, node.start, node.end, node);
+  if (COMMENTS && node.comment) printDangling(node.comment.dangling, state);
+  write(state, "}", CAT_OTHER);
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 }
@@ -560,6 +777,7 @@ function printObjectProperty(node: ESTree.ObjectPropertyKind, state: State): voi
         write(state, "async ", CAT_OTHER);
       }
       if (value.generator) write(state, "*", CAT_OTHER);
+      if (COMMENTS && node.comment) printBeforeToken(node.comment.dangling, state);
 
       if (node.computed) {
         write(state, "[", CAT_OTHER);
@@ -567,12 +785,13 @@ function printObjectProperty(node: ESTree.ObjectPropertyKind, state: State): voi
         printExpression(key, state, PREC_COMMA, CTX_NONE);
         write(state, "]", CAT_CLOSE_BRACKET);
       } else {
-        printPropertyKey(key, state);
+        printPropertyKey(key, state, true);
       }
 
       if (TS) printTypeParameters(value.typeParameters, state);
 
-      printParenParams(value.params, state);
+      if (COMMENTS && value.comment) printTrailing(value.comment.leading, state);
+      printParenParams(value.params, state, COMMENTS ? value.comment : undefined);
 
       if (TS && value.returnType != null) printTypeAnnotation(value.returnType, state);
 
@@ -605,6 +824,7 @@ function printObjectProperty(node: ESTree.ObjectPropertyKind, state: State): voi
           innerType = valueType;
         while (innerType === "ParenthesizedExpression") {
           inner = (inner as ESTree.ParenthesizedExpression).expression;
+          if (COMMENTS && hasOuterComments(inner)) break;
           innerType = inner.type;
         }
 
@@ -626,7 +846,11 @@ function printObjectProperty(node: ESTree.ObjectPropertyKind, state: State): voi
     }
   }
 
-  if (shorthand) {
+  if (
+    shorthand
+    && (!COMMENTS
+      || (!node.comment?.dangling.length && !hasOuterComments(key) && !hasOuterComments(value)))
+  ) {
     if (shorthandIdentifier !== null) {
       printSpaceBeforeIdentifier(state);
       writeWithMapNamed(
@@ -650,9 +874,18 @@ function printObjectProperty(node: ESTree.ObjectPropertyKind, state: State): voi
       printPropertyKey(key, state);
     }
 
-    write(state, ": ", CAT_OTHER);
-
-    printExpression(value, state, PREC_COMMA, CTX_NONE);
+    const beforeValue =
+      COMMENTS
+      && node.comment?.dangling.some(
+        (comment) => comment.value.startsWith("*") && comment.value.includes("@type"),
+      );
+    if (COMMENTS && node.comment && !beforeValue) printTrailing(node.comment.dangling, state);
+    if (COMMENTS && value.comment !== undefined && !beforeValue) {
+      write(state, ":", CAT_OTHER);
+      printExpressionComments(value, state, undefined, true);
+    } else write(state, ": ", CAT_OTHER);
+    if (beforeValue) printValue(value, node.comment, state, PREC_COMMA, CTX_NONE);
+    else printExpression(value, state, PREC_COMMA, CTX_NONE);
   }
 }
 
@@ -671,6 +904,14 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
   const { elements } = node,
     { length } = elements;
 
+  if (length === 0) {
+    markMapEnd(state, node.start, node.end, node);
+    if (COMMENTS && node.comment) printDangling(node.comment.dangling, state);
+    write(state, "]", CAT_CLOSE_BRACKET);
+    return;
+  }
+  const dangling = COMMENTS ? node.comment?.dangling : undefined;
+  let commentIndex = 0;
   if (length > 2) {
     // 3 or more elements, each on its own line
     state.indentLevel++;
@@ -679,7 +920,10 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
 
     // `printExpression` prints a spread too
     const firstElement = elements[0];
-    if (firstElement !== null) printExpression(firstElement, state, PREC_COMMA, CTX_NONE);
+    if (firstElement !== null) printArrayElement(firstElement, state, true);
+    else if (COMMENTS && dangling?.length) {
+      commentIndex = printElision(dangling, commentIndex, elements[1], state, true);
+    }
 
     for (let i = 1; i < length; i++) {
       // Indent level is at least 1, so `printIndent` always writes, which refreshes `last`
@@ -687,31 +931,42 @@ function printArrayExpression(node: ESTree.ArrayExpression, state: State): void 
       printIndent(state);
 
       const element = elements[i];
-      if (element !== null) printExpression(element, state, PREC_COMMA, CTX_NONE);
+      if (element !== null) printArrayElement(element, state, true);
+      else if (COMMENTS && dangling?.length) {
+        commentIndex = printElision(dangling, commentIndex, elements[i + 1], state, true);
+      }
     }
 
     // A trailing hole needs a comma after it.
     // The last element is read again here, rather than kept from the loop,
     // because keeping it would spill it to the stack on every turn of the loop.
-    writeNoLast(state, elements[length - 1] === null ? ",\n" : "\n");
+    if (elements[length - 1] === null) writeNoLast(state, ",");
+    if (COMMENTS && dangling) printTrailing(dangling, state, true, commentIndex);
+    writeNoLast(state, "\n");
     state.indentLevel--;
     printIndent(state);
   } else if (length !== 0) {
     // 1 or 2 elements, on one line
     const firstElement = elements[0];
-    if (firstElement !== null) printExpression(firstElement, state, PREC_COMMA, CTX_NONE);
+    if (firstElement !== null) printArrayElement(firstElement, state, false);
+    else if (COMMENTS && dangling?.length) {
+      commentIndex = printElision(dangling, commentIndex, elements[1], state, false);
+    }
 
     if (length === 2) {
       write(state, ", ", CAT_OTHER);
 
       const secondElement = elements[1];
-      if (secondElement !== null) printExpression(secondElement, state, PREC_COMMA, CTX_NONE);
+      if (secondElement !== null) printArrayElement(secondElement, state, false);
+      else if (COMMENTS && dangling?.length) {
+        commentIndex = printElision(dangling, commentIndex, undefined, state, false);
+      }
     }
 
     // A trailing hole needs a comma after it
     if (elements[length - 1] === null) writeNoLast(state, ",");
+    if (COMMENTS && dangling) printTrailing(dangling, state, true, commentIndex);
   }
-
   writeWithMapEnd(state, "]", CAT_CLOSE_BRACKET, node.start, node.end, node);
 }
 
@@ -744,11 +999,25 @@ function printAssignmentExpression(
 
   markMapStart(state, node.start, node.end, node);
 
+  const wrapLeft =
+    COMMENTS
+    && !!left.comment?.leading.length
+    && (left.type === "Identifier" || left.type === "MemberExpression");
+  if (wrapLeft) write(state, "(", CAT_OTHER);
   printAssignmentTarget(left, state);
-  write(state, PADDED_ASSIGN_OPERATORS[node.operator], CAT_OTHER);
-  printExpression(node.right, state, PREC_COMMA, ctx);
+  if (wrapLeft) write(state, ")", CAT_CLOSE_BRACKET);
+  const operator = PADDED_ASSIGN_OPERATORS[node.operator];
+  write(
+    state,
+    COMMENTS && !wrapLeft && endsWithLine(left.comment?.trailing) ? operator.trimStart() : operator,
+    CAT_OTHER,
+  );
+  printValue(node.right, COMMENTS ? node.comment : undefined, state, PREC_COMMA, ctx);
 
-  if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
+  if (wrap) {
+    if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
+    write(state, ")", CAT_CLOSE_BRACKET);
+  }
 }
 
 /**
@@ -774,14 +1043,22 @@ function printUpdateExpression(
   if (wrap) write(state, "(", CAT_OTHER);
 
   const operatorCode = updateOperatorCode(node.operator);
+  const wrapTarget =
+    COMMENTS && (hasOuterComments(node.argument) || !!node.comment?.dangling.length);
 
   if (node.prefix) {
     printSpaceBeforeOperator(state, operatorCode);
     writeWithMap(state, node.operator, operatorCode, node.start, node.end, node);
+    if (COMMENTS && node.comment) printBefore(node.comment.dangling, state);
+    if (wrapTarget) write(state, "(", CAT_OTHER);
     printExpression(node.argument, state, PREC_PREFIX, ctx);
+    if (wrapTarget) write(state, ")", CAT_CLOSE_BRACKET);
   } else {
     markMapStart(state, node.start, node.end, node);
+    if (wrapTarget) write(state, "(", CAT_OTHER);
     printExpression(node.argument, state, PREC_POSTFIX, ctx);
+    if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
+    if (wrapTarget) write(state, ")", CAT_CLOSE_BRACKET);
     printSpaceBeforeOperator(state, operatorCode);
     write(state, node.operator, operatorCode);
   }
@@ -826,7 +1103,7 @@ function printUnaryExpression(
     writeWithMap(state, operator, operatorCode, node.start, node.end, node);
   }
 
-  printExpression(node.argument, state, PREC_EXPONENTIATION, ctx);
+  printValue(node.argument, COMMENTS ? node.comment : undefined, state, PREC_EXPONENTIATION, ctx);
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 }
@@ -877,13 +1154,34 @@ function printConditionalExpression(
     }
   }
 
-  printExpression(node.test, state, testPrecedence, innerCtx);
-  write(state, " ? ", CAT_OTHER);
+  printOperand(node.test, state, testPrecedence, innerCtx);
+  if (COMMENTS && node.consequent.comment !== undefined) {
+    write(state, endsWithLine(node.test.comment?.trailing) ? "?" : " ?", CAT_QUESTION);
+    printExpressionComments(node.consequent, state, undefined, true);
+  } else write(state, " ? ", CAT_OTHER);
   printExpression(node.consequent, state, PREC_YIELD, CTX_NONE);
-  write(state, " : ", CAT_OTHER);
-  printExpression(node.alternate, state, PREC_YIELD, innerCtx);
+  if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
+  write(
+    state,
+    COMMENTS
+      && (endsWithLine(node.consequent.comment?.trailing) || endsWithLine(node.comment?.dangling))
+      ? ": "
+      : " : ",
+    CAT_OTHER,
+  );
+  if (COMMENTS && node.alternate.comment?.trailing.length) {
+    printParenthesized(node.alternate, state);
+  } else {
+    if (COMMENTS && node.alternate.comment !== undefined) {
+      printExpressionComments(node.alternate, state);
+    }
+    printExpression(node.alternate, state, PREC_YIELD, innerCtx);
+  }
 
-  if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
+  if (wrap) {
+    if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
+    write(state, ")", CAT_CLOSE_BRACKET);
+  }
 }
 
 /**
@@ -910,11 +1208,25 @@ function printSequenceExpression(
   const { expressions } = node;
   const { length } = expressions;
   for (let i = 0; i < length; i++) {
-    if (i > 0) write(state, ", ", CAT_OTHER);
-    printExpression(expressions[i], state, PREC_LOWEST, innerCtx);
+    const expression = expressions[i];
+    const beforeLine = COMMENTS && i + 1 < length && endsWithLine(expression.comment?.trailing);
+    printExpression(expression, state, PREC_LOWEST, innerCtx, beforeLine);
+    if (beforeLine) {
+      write(state, ",", CAT_OTHER);
+      printTrailing(expression.comment?.trailing, state);
+    } else if (i + 1 < length) {
+      const next = expressions[i + 1];
+      if (COMMENTS && next.comment?.leading.length) {
+        write(state, ",", CAT_OTHER);
+        printExpressionComments(next, state, undefined, true);
+      } else write(state, ", ", CAT_OTHER);
+    }
   }
 
-  if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
+  if (wrap) {
+    if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
+    write(state, ")", CAT_CLOSE_BRACKET);
+  }
 }
 
 /**
@@ -949,21 +1261,32 @@ function printArrowFunctionExpression(
 
   if (TS) printTypeParameters(node.typeParameters, state);
 
-  const { returnType } = node;
+  const { returnType, body } = node;
+  // Stripping parentheses around the body leaves its comments on the arrow.
+  const comments = COMMENTS ? node.comment : null;
+  const first = comments?.dangling[0];
+  const bodyComments =
+    first
+    && body.type !== "BlockStatement"
+    && (first.start >= body.end
+      || (TS && returnType != null && first.start >= returnType.end)
+      || /^\s*\*?\s*@type\b/u.test(first.value))
+      ? comments
+      : null;
+  const paramComments = bodyComments ? null : comments;
   if (TS && returnType != null) {
-    printParenParams(node.params, state);
+    printParenParams(node.params, state, paramComments);
     printTypeAnnotation(returnType, state);
     write(state, " => ", CAT_OTHER);
   } else {
-    printParenParamsArrow(node.params, state);
+    printParenParamsArrow(node.params, state, paramComments);
   }
 
-  const { body } = node;
   if (body.type === "BlockStatement") {
     printFunctionBody(body, state);
   } else {
     state.last = CAT_START_OF_ARROW_EXPR;
-    printExpression(body, state, PREC_COMMA, bodyCtx);
+    printValue(body, bodyComments, state, PREC_COMMA, bodyCtx);
   }
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
@@ -984,7 +1307,9 @@ function printNewExpression(node: ESTree.NewExpression, state: State, precedence
   if (wrap) write(state, "(", CAT_OTHER);
 
   printSpaceBeforeIdentifier(state);
-  writeWithMap(state, "new ", CAT_OTHER, node.start, node.end, node);
+  if (COMMENTS && node.callee.comment?.leading.some(containsLineBreak)) {
+    writeWithMap(state, "new", CAT_IDENT, node.start, node.end, node);
+  } else writeWithMap(state, "new ", CAT_OTHER, node.start, node.end, node);
   printExpression(node.callee, state, PREC_NEW, CTX_FORBID_CALL);
   if (TS) printTypeArguments(node.typeArguments, state);
   printArguments(node, node.arguments, state);
@@ -1011,6 +1336,9 @@ function printTemplateLiteral(node: ESTree.TemplateLiteral, state: State): void 
 
   for (let i = 0; i < length; i++) {
     write(state, "${", CAT_OTHER);
+    if (COMMENTS && expressions[i].comment !== undefined) {
+      printExpressionComments(expressions[i], state);
+    }
     printExpression(expressions[i], state, PREC_LOWEST, CTX_NONE);
     writeNoLast(state, "}");
 
@@ -1061,7 +1389,7 @@ function printAwaitExpression(
 
   printSpaceBeforeIdentifier(state);
   writeWithMap(state, "await ", CAT_OTHER, node.start, node.end, node);
-  printExpression(node.argument, state, PREC_EXPONENTIATION, ctx);
+  printValue(node.argument, COMMENTS ? node.comment : undefined, state, PREC_EXPONENTIATION, ctx);
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 }
@@ -1092,10 +1420,19 @@ function printYieldExpression(
 
   if (node.argument != null) {
     write(state, " ", CAT_OTHER);
-    printExpression(node.argument, state, PREC_YIELD, argumentCtx);
+    printRestrictedArgument(
+      node.argument,
+      state,
+      PREC_YIELD,
+      argumentCtx,
+      COMMENTS ? node.comment?.dangling : undefined,
+    );
   }
 
-  if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
+  if (wrap) {
+    if (COMMENTS && node.comment) printTrailing(node.comment.trailing, state);
+    write(state, ")", CAT_CLOSE_BRACKET);
+  }
 }
 
 /**
@@ -1124,6 +1461,18 @@ function printImportExpression(
   if (node.phase != null) {
     writeNoLast(state, ".");
     writeIdent(state, node.phase);
+  }
+
+  if (
+    COMMENTS
+    && node.comment !== undefined
+    && (node.comment?.dangling.length
+      || hasOuterComments(node.source)
+      || (node.options && hasOuterComments(node.options)))
+  ) {
+    printArguments(node, node.options ? [node.source, node.options] : [node.source], state);
+    if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
+    return;
   }
 
   write(state, "(", CAT_OTHER);
@@ -1192,4 +1541,121 @@ function printV8IntrinsicExpression(
   printArguments(node, node.arguments, state);
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
+}
+
+// When the parser strips parentheses it assigns comments outside the opening
+// paren to the parent, and comments inside the closing paren to the value.
+export function printValue(
+  value: ESTree.Expression,
+  comments: ESTree.Comments | null | undefined,
+  state: State,
+  precedence: number,
+  ctx: number,
+): void {
+  if (!COMMENTS || (!comments && value.comment === undefined)) {
+    return printExpressionInner(value, state, precedence, ctx);
+  }
+  const wrap =
+    !!comments?.dangling.length
+    || !!value.comment?.trailing.length
+    || (value.type === "ObjectExpression" && !!value.comment?.leading.length);
+  if (wrap) {
+    if (comments) printBefore(comments.dangling, state);
+    write(state, "(", CAT_OTHER);
+    printExpression(value, state, PREC_LOWEST, CTX_NONE);
+    write(state, ")", CAT_CLOSE_BRACKET);
+  } else if (
+    value.type === "ParenthesizedExpression"
+    && value.comment?.leading.length
+    && withoutParens(value.expression).type === "ObjectExpression"
+  ) {
+    printBefore(value.comment.leading, state);
+    printParenthesized(value.expression, state);
+  } else printExpression(value, state, precedence, ctx);
+}
+
+export function printRestrictedArgument(
+  argument: ESTree.Expression,
+  state: State,
+  precedence = PREC_LOWEST,
+  ctx = CTX_NONE,
+  dangling?: ESTree.NodeComment[],
+): void {
+  if (!COMMENTS) return printExpressionInner(argument, state, precedence, ctx);
+  const previous = state.restrictedStart;
+  state.restrictedStart = state.spilledOutputLength + state.output.length;
+  if (dangling?.length) printExpressionComments(argument, state, dangling);
+  else if (precedence === PREC_YIELD && argument.comment && !isNoInline(argument.comment.leading)) {
+    printBefore(getComments(argument, state)!.leading, state);
+  }
+  const wrapped = state.restrictedStart === RESTRICTED_WRAPPED;
+  printExpression(argument, state, wrapped ? PREC_LOWEST : precedence, wrapped ? CTX_NONE : ctx);
+  if (state.restrictedStart === RESTRICTED_WRAPPED) write(state, ")", CAT_CLOSE_BRACKET);
+  state.restrictedStart = previous;
+}
+
+function printArrayElement(
+  node: ESTree.Expression | ESTree.SpreadElement,
+  state: State,
+  multiline: boolean,
+): void {
+  if (!COMMENTS || node.comment === undefined) {
+    return printExpressionInner(node, state, PREC_COMMA, CTX_NONE);
+  }
+  if (node.type === "SequenceExpression" && node.comment?.leading.length) {
+    printParenthesized(node, state);
+    return;
+  }
+  if (multiline && node.comment) printLeading(getComments(node, state)!, state, true);
+  printExpression(node, state, PREC_COMMA, CTX_NONE);
+}
+
+export function printParenthesized(node: ESTree.Expression, state: State): void {
+  write(state, "(", CAT_OTHER);
+  printExpression(node, state, PREC_LOWEST, CTX_NONE);
+  write(state, ")", CAT_CLOSE_BRACKET);
+}
+
+function hasOperandLeading(node: ESTree.Expression, state: State): boolean {
+  const group = getComments(node, state)?.leading;
+  return hasPending(group, state) && (node.type === "ChainExpression" || !isNoInline(group));
+}
+
+// These parentheses belong to the caller. Printing the operand at lowest
+// precedence keeps its comments inside and its end mapping before the closing paren.
+function printOperand(
+  node: ESTree.Expression,
+  state: State,
+  precedence: number,
+  ctx: number,
+): void {
+  if (!COMMENTS || node.comment === undefined) {
+    return printExpressionInner(node, state, precedence, ctx);
+  }
+  if (node.type === "ParenthesizedExpression") {
+    const inner = node.expression;
+    if (
+      inner.type !== "FunctionExpression"
+      && inner.type !== "ArrowFunctionExpression"
+      && (hasOperandLeading(inner, state) || hasOperandLeading(node, state))
+    ) {
+      write(state, "(", CAT_OTHER);
+      printExpressionComments(node, state);
+      printExpression(inner, state, PREC_LOWEST, CTX_NONE);
+      write(state, ")", CAT_CLOSE_BRACKET);
+      if (node.comment) printTrailing(node.comment.trailing, state);
+      return;
+    }
+  } else if (
+    node.comment
+    && (hasOperandLeading(node, state)
+      || (hasPending(node.comment.trailing, state)
+        && ((node.type === "SequenceExpression" && precedence >= PREC_COMMA)
+          || (node.type === "ConditionalExpression" && precedence >= PREC_CONDITIONAL)
+          || (node.type === "ChainExpression" && precedence >= PREC_POSTFIX))))
+  ) {
+    printParenthesized(node, state);
+    return;
+  }
+  printExpression(node, state, precedence, ctx);
 }

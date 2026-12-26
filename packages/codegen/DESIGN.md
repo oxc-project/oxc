@@ -15,7 +15,7 @@ Everything here is also documented at the point it applies. This is an overview.
 - [What this is](#what-this-is)
 - [What it is not at present](#what-it-is-not-at-present)
 - [`state.last`](#statelast)
-- [Four builds from one source tree](#four-builds-from-one-source-tree)
+- [Eight builds from one source tree](#eight-builds-from-one-source-tree)
 - [Other things which make it fast](#other-things-which-make-it-fast)
 - [Where the ESTree AST differs](#where-the-estree-ast-differs)
 - [How it is tested](#how-it-is-tested)
@@ -61,12 +61,29 @@ Byte-identical to `oxc_codegen` with default options - tab indentation, double q
 
 The conformance suites check this on every fixture. It is what makes the two printers substitutable for one another.
 
+Comments are opt-in through the parser's `experimentalComments` option. The printer reads
+attached groups during its normal walk. It allocates a set on the first nonempty group and
+records each group it prints. This lets a list handle punctuation before a trailing line
+comment without printing it twice or mutating the AST.
+
+The parser omits `comment` when attachment is off and uses `null` for nodes with no groups
+when attachment is on. The entry point checks this field once on the root. A caller can override
+that choice with `comments`, for example to print a transformed tree with comments only on
+descendants. In comment builds, callers that already checked a node can use `printExpressionInner`
+to avoid checking it twice.
+
+The first time a printer needs a node's leading comments, it separates pure and no-side-effects
+annotations so they stay next to their target. When `sourceText` is available, comment offsets let the printer
+check the surrounding whitespace for line breaks.
+ESTree represents array holes as `null` and parameter lists as arrays. Comments attached
+to those constructs in Rust belong to the enclosing ESTree node, so their exact position
+can differ. Printers that collapse syntax must handle comments on the nodes they skip.
+
 ## What it is not at present
 
 `oxc_codegen` (Rust printer) is more capable than this one.
 
 - No minify mode.
-- No support for comments.
 - No symbol mangling.
 
 Many of these features can be added in future, and we should be able to do so without _much_ impact on performance.
@@ -102,6 +119,12 @@ The rope is flattened once, at the end. Whatever the caller does with the return
 (and `generateSourceMap` scans it), so `printSync` pre-flattens with the fastest method available.
 A large output is flattened in chunks along the way rather than all at once at the end -
 see `print/flatten.ts` for the two reasons.
+
+When the printer is already chunking, it also starts a fresh chunk after a long comment.
+Raw transfer slices comment text from the source. A slice can keep V8's two-byte representation
+even if every character in the comment is ASCII. Appending one such slice to a run of one-byte
+tokens makes the entire run more expensive to flatten. We also spill before the comment when
+the preceding run exceeds 128 code units, so a short indent can stay with its comment.
 
 ### The answer: A category, not a character
 
@@ -321,21 +344,24 @@ mechanisms guard them, all removed from release builds.
 
 This is why the debug build is the one to run the conformance suites against - `pnpm run build-test`.
 
-## Four builds from one source tree
+## Eight builds from one source tree
 
-`dist` holds the printer compiled four times, plus an entry point which picks between them.
+`dist` holds eight printers and one synchronous entry point. Each printer supports a combination
+of three independent features. The entry point uses these bits to index `PRINTER_PATHS` and
+loads only the selected printer on first use. TSDown uses the same index to set the build flags.
 
-| Build              | `TS`  | `SOURCEMAPS` |  Size |
-| :----------------- | :---- | :----------- | ----: |
-| `print_js.js`      | false | false        | 25 KB |
-| `print_js_maps.js` | false | true         | 26 KB |
-| `print_ts.js`      | true  | false        | 39 KB |
-| `print_ts_maps.js` | true  | true         | 40 KB |
+| Bit | Build flag   | Selection                                      | Filename                 |
+| --: | :----------- | :--------------------------------------------- | :----------------------- |
+|   1 | `TS`         | `options.ts`                                   | `print_ts` or `print_js` |
+|   2 | `SOURCEMAPS` | `options.sourcemap`                            | append `_maps`           |
+|   4 | `COMMENTS`   | `options.comments` or a defined root `comment` | append `_comments`       |
 
-`index.ts` picks one from the caller's `ts` and `sourcemap` options and `require`s it on first use -
-`require` rather than `import()`, because `printSync` is synchronous.
+### Why separate comment builds
 
-A caller printing only JavaScript never loads, parses or compiles the TypeScript printers at all.
+Reading `node.comment` in expression dispatch costs time even when the property is absent.
+Guard the property access and the associated layout work with `COMMENTS` so the minifier can
+remove both from plain printers. This also keeps plain and annotated node shapes in separate
+functions. The entry point never walks the tree to look for comments.
 
 ### Why separate TS and JS builds
 
@@ -369,7 +395,7 @@ it was compiled away. The TS build only ever sees TS ASTs, so what the branch pr
 The same argument, one level up.
 
 `State` is defined in `src-js/state.ts`, which is **not** part of any printer build. The printers import
-it as a type only; the entry point constructs it. So all four builds share one class, and therefore one
+it as a type only; the entry point constructs it. So all eight builds share one class, and therefore one
 hidden class, for the object they thread through every single function.
 
 This is why **a build-time flag must never add or remove a field on `State`**.
@@ -635,7 +661,9 @@ See `Normalize` in `tasks/codegen_conformance/src/lib.rs`.
 
 `oxc-codegen` is tested against all Test262, Acorn-JSX, and TypeScript test cases - about 62,000 fixtures.
 
-Every fixture is printed three times:
+The fixture suites run with comments disabled and enabled. With comments enabled, the JS parser
+attaches comments using `experimentalComments` and the Rust printer uses its default comment options.
+Each run compares three outputs:
 
 1. In Rust, with a source map, via the `oxc-codegen-conformance` NAPI addon (`tasks/codegen_conformance`).
 2. In JS, through the no-maps build.
@@ -648,9 +676,13 @@ duplicate suppression.
 Both sides parse the same source text with the same `SourceType`, derived by the same function.
 Fixtures which do not parse cleanly are skipped, rather than passing quietly.
 
-Every fixture is checked in **both `preserveParens` modes**. They are different paths through the printer -
+By default each run checks **both `preserveParens` modes**. They are different paths through the printer -
 with the wrappers present it must decide what to re-emit, without them it must re-derive every parenthesis
 from precedence.
+
+The Test262 and TypeScript suites list known comment placement differences next to the tests.
+Exceptions apply only with comments enabled and are scoped to the affected fixture, unit and
+parenthesis mode. The checks with comments disabled still run.
 
 ## Rules to keep
 
