@@ -415,35 +415,35 @@ source: crates/oxc_linter/src/tester.rs
   help: Replace `\（` with `（`.
 
   ⚠ eslint(no-useless-escape): Unnecessary escape character '）'
-   ╭─[no_useless_escape.tsx:1:19]
+   ╭─[no_useless_escape.tsx:1:17]
  1 │ var foo = /\（([^\）\（]+)\）$|\(([^\)\)]+)\)$/;
    ·                  ───
    ╰────
   help: Replace `\）` with `）`.
 
   ⚠ eslint(no-useless-escape): Unnecessary escape character '（'
-   ╭─[no_useless_escape.tsx:1:23]
+   ╭─[no_useless_escape.tsx:1:19]
  1 │ var foo = /\（([^\）\（]+)\）$|\(([^\)\)]+)\)$/;
    ·                     ───
    ╰────
   help: Replace `\（` with `（`.
 
   ⚠ eslint(no-useless-escape): Unnecessary escape character '）'
-   ╭─[no_useless_escape.tsx:1:30]
+   ╭─[no_useless_escape.tsx:1:24]
  1 │ var foo = /\（([^\）\（]+)\）$|\(([^\)\)]+)\)$/;
    ·                           ───
    ╰────
   help: Replace `\）` with `）`.
 
   ⚠ eslint(no-useless-escape): Unnecessary escape character ')'
-   ╭─[no_useless_escape.tsx:1:41]
+   ╭─[no_useless_escape.tsx:1:33]
  1 │ var foo = /\（([^\）\（]+)\）$|\(([^\)\)]+)\)$/;
    ·                                     ──
    ╰────
   help: Replace `\)` with `)`.
 
   ⚠ eslint(no-useless-escape): Unnecessary escape character ')'
-   ╭─[no_useless_escape.tsx:1:43]
+   ╭─[no_useless_escape.tsx:1:35]
  1 │ var foo = /\（([^\）\（]+)\）$|\(([^\)\)]+)\)$/;
    ·                                       ──
    ╰────

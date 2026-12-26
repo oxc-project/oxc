@@ -38,6 +38,8 @@ impl<'a> SpanContents<'a> {
         self.line
     }
 
+    /// The 0-indexed column at which [`data`](Self::data) starts on its line, in UTF-16 code
+    /// units.
     pub const fn column(&self) -> usize {
         self.column
     }
@@ -45,6 +47,29 @@ impl<'a> SpanContents<'a> {
     pub const fn line_count(&self) -> usize {
         self.line_count
     }
+}
+
+/// Number of UTF-16 code units the UTF-8 encoded `bytes` decode to.
+///
+/// Reported columns are in UTF-16 code units, the unit ESLint, editors and the
+/// Language Server Protocol use, so this converts the bytes of a line that
+/// precede a position into that position's column.
+///
+/// Counts lead bytes instead of decoding, so `bytes` may start or end inside a
+/// character.
+pub fn utf16_len(bytes: &[u8]) -> usize {
+    if bytes.is_ascii() {
+        return bytes.len();
+    }
+    bytes.iter().map(|&byte| utf16_units(byte)).sum()
+}
+
+/// UTF-16 code units that one byte of UTF-8 text adds to the length of its character.
+///
+/// One unit per character, which is one per non-continuation byte, plus a
+/// second for each 4-byte sequence: those encode as a surrogate pair.
+const fn utf16_units(byte: u8) -> usize {
+    (byte & 0xC0 != 0x80) as usize + (byte >= 0xF0) as usize
 }
 
 #[derive(Clone, Copy)]
@@ -364,7 +389,7 @@ impl<'a> SpanReader<'a> {
             trailing: TrailingContext::default(),
             line_count,
             current_line_start,
-            start_column: offset - current_line_start,
+            start_column: utf16_len(&input[current_line_start..offset]),
             offset,
         }
     }
@@ -384,7 +409,7 @@ impl<'a> SpanReader<'a> {
                 }
                 self.offset = end;
             } else if self.offset < self.request.offset {
-                self.start_column += 1;
+                self.start_column += utf16_units(byte);
             }
 
             if self.offset >= self.request.end_threshold() {
@@ -477,9 +502,9 @@ impl SpanContents<'_> {
         }
         Some(match line_start {
             // A later line, which by definition starts at column 0.
-            Some(start) => (line, rel - start),
+            Some(start) => (line, utf16_len(&data[start..rel])),
             // Still on the first line: offset from this payload's start column.
-            None => (line, self.column() + rel),
+            None => (line, self.column() + utf16_len(&data[..rel])),
         })
     }
 }
@@ -640,7 +665,7 @@ impl<'index, 'source> IndexedReader<'index, 'source> {
     ) -> Self {
         let line_count = index.line_index_of(position);
         Self {
-            start_column: position - index.line_start_of(line_count),
+            start_column: utf16_len(&index.input[index.line_start_of(line_count)..position]),
             index,
             request,
             context,
@@ -659,7 +684,8 @@ impl<'index, 'source> IndexedReader<'index, 'source> {
             let line_break = self.index.break_ending_line(self.line_count, self.position);
             let run_end = line_break.map_or(input.len(), |line_break| line_break.start);
             if self.position < self.request.offset {
-                self.start_column += self.request.offset.min(run_end) - self.position;
+                self.start_column +=
+                    utf16_len(&input[self.position..self.request.offset.min(run_end)]);
             }
             if run_end > self.request.end_threshold() && run_end > self.position {
                 self.trailing.activate();
@@ -882,6 +908,18 @@ mod tests {
         let contents =
             SpanReader::from_span(src.as_bytes(), Span::sized(7, 4), 0, 0).read().unwrap();
         assert_eq!("bar\n", from_utf8(contents.data()).unwrap());
+        assert_eq!(1, contents.line());
+        assert_eq!(3, contents.column());
+    }
+
+    #[test]
+    fn column_counts_utf16_code_units() {
+        // `é` is 2 bytes and 1 code unit. `🦀` is 4 bytes and 2 code units.
+        let src = String::from("foo\né🦀bar\n");
+        let offset = u32::try_from(src.find("bar").unwrap()).unwrap();
+        let contents =
+            SpanReader::from_span(src.as_bytes(), Span::sized(offset, 3), 0, 0).read().unwrap();
+        assert_eq!("bar", from_utf8(contents.data()).unwrap());
         assert_eq!(1, contents.line());
         assert_eq!(3, contents.column());
     }

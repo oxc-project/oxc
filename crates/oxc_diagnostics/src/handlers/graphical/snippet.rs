@@ -403,6 +403,26 @@ mod tests {
     }
 
     #[test]
+    fn location_column_counts_utf16_code_units() {
+        use oxc_span::Span;
+
+        use crate::{GraphicalTheme, NamedSource, OxcDiagnostic};
+
+        // On line 2, a 4-byte character (a surrogate pair) and a 3-byte character
+        // precede `debugger`.
+        let source = "let a;\nconst b = '😀–'; debugger;";
+        let start = u32::try_from(source.find("debugger").unwrap()).unwrap();
+        let diagnostic = OxcDiagnostic::warn("message")
+            .with_label(Span::sized(start, 8))
+            .with_source_code(NamedSource::new("file.js", source));
+        let mut output = String::new();
+        GraphicalReportHandler::new_themed(GraphicalTheme::none())
+            .render_report(&mut output, diagnostic.as_ref())
+            .unwrap();
+        assert!(output.contains("[file.js:2:18]"), "{output}");
+    }
+
+    #[test]
     fn direct_locations_match_standard_formatting() {
         for (source_name, line, column) in
             [(None, 1, 1), (Some("src/火.ts"), usize::MAX, usize::MAX)]

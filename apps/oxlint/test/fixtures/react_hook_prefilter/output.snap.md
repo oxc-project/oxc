@@ -60,7 +60,7 @@
   note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/globals
 
   x react(hooks): Hooks must always be called in a consistent order and may not be called conditionally
-   ,-[files/nbsp-before-hook.ts:4:7]
+   ,-[files/nbsp-before-hook.ts:4:6]
  3 |   if (cond) {
  4 |      useState(0);
    :      ^^^^|^^^
