@@ -758,6 +758,19 @@ source: crates/oxc_linter/src/tester.rs
  10 │ ╰─▶                               }
  11 │                              
     ╰────
+  help: Replace `a: 1,
+                                        b: 2,
+        
+                                        z () {
+        
+                                        },
+                                        y: 3` with `a: 1,
+                                        b: 2,
+        
+                                        y: 3,
+                                        z () {
+        
+                                        }`.
 
   ⚠ eslint(sort-keys): Object keys should be sorted
    ╭─[sort_keys.tsx:2:40]
@@ -936,4 +949,15 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[sort_keys.tsx:1:11]
  1 │ var obj = {[a10]:1, [a2]:2}
    ·           ─────────────────
+   ╰────
+
+  ⚠ eslint(sort-keys): Object keys should be sorted
+   ╭─[sort_keys.tsx:1:11]
+ 1 │ ╭─▶ var obj = {
+ 2 │ │     b: 1,
+ 3 │ │     a: 2,
+ 4 │ │   
+ 5 │ │     /* keep me last */
+ 6 │ │     d: 3
+ 7 │ ╰─▶ };
    ╰────
