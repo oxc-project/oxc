@@ -503,17 +503,18 @@ impl<'a> Source<'a> {
     // copies of every parser method in the final cdylib. None of them can be deduped by COMDAT
     // (different names) or fat LTO (slightly different inlining contexts).
     //
-    // To avoid that, this method and `parse_expression_valid_source` dispatch via `Any`
-    // to a non-generic helper for each of the 3 known configs.
+    // To avoid that, this method and `parse_expression_valid_source` dispatch to a non-generic
+    // helper for each of the 3 known configs.
     //
     // - Each helper is non-generic, so it's emitted exactly once in `oxc_parser`'s rlib,
     //   and shared by all consumers.
     // - The helpers are `#[inline(never)]`, to prevent fat LTO from re-inlining the parser body
     //   across the rlib boundary, which would defeat the purpose.
-    // - The `Any::is` / `downcast_ref` checks const-fold when `C` is concrete. The trait object
-    //   is built from a known concrete type at every monomorphization site, so LLVM devirtualises
-    //   the vtable call to `Any::type_id`, and folds the comparison. That leaves
-    //   each monomorphization of the dispatch as a single call into the matching helper.
+    // - The dispatch branches on the `ParserConfig::IS_*` associated consts. After
+    //   monomorphization these are constants, so rustc's mono item collector only visits the
+    //   taken branch. (A runtime check such as `Any::is` would be folded by LLVM too, but only
+    //   after the collector had already instantiated the generic fallback branch, i.e. the whole
+    //   parser, in every consuming crate.)
     // - A user-defined `ParserConfig` (rare) falls through to a generic body, which is
     //   monomorphized per consuming crate. That's the same cost the parser had without
     //   this pattern. It's just contained to the rare custom-config case.
@@ -523,20 +524,19 @@ impl<'a> Source<'a> {
         options: ParseOptions,
         config: C,
     ) -> ParserReturn<'a> {
-        let config_any: &dyn Any = &config;
-        if config_any.is::<NoTokensParserConfig>() {
+        if C::IS_NO_TOKENS {
             #[inline(never)]
             fn parse(source: ValidSource<'_>, options: ParseOptions) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, NoTokensParserConfig)
             }
             parse(source, options)
-        } else if config_any.is::<TokensParserConfig>() {
+        } else if C::IS_TOKENS {
             #[inline(never)]
             fn parse(source: ValidSource<'_>, options: ParseOptions) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, TokensParserConfig)
             }
             parse(source, options)
-        } else if let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() {
+        } else if C::IS_RUNTIME {
             #[inline(never)]
             fn parse(
                 source: ValidSource<'_>,
@@ -545,6 +545,10 @@ impl<'a> Source<'a> {
             ) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, config)
             }
+            let config_any: &dyn Any = &config;
+            let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() else {
+                unreachable!("only `RuntimeParserConfig` sets `IS_RUNTIME`");
+            };
             parse(source, options, config)
         } else {
             // User-defined `ParserConfig`. Generic codegen here, monomorphized per consuming crate.
@@ -752,15 +756,14 @@ impl<'a> Source<'a> {
     /// [`Source::parse_expression_with_config`] and [`Parser::parse_expression`] both call this.
     //
     // # Implementation note
-    // Dispatches via `Any`, same as `parse_valid_source` does.
+    // Dispatches on `ParserConfig::IS_*`, same as `parse_valid_source` does.
     #[inline]
     fn parse_expression_valid_source<C: ParserConfig>(
         source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
     ) -> Result<Expression<'a>, Diagnostics> {
-        let config_any: &dyn Any = &config;
-        if config_any.is::<NoTokensParserConfig>() {
+        if C::IS_NO_TOKENS {
             #[inline(never)]
             fn parse(
                 source: ValidSource<'_>,
@@ -769,7 +772,7 @@ impl<'a> Source<'a> {
                 ParserImpl::parse_expression(source, options, NoTokensParserConfig, None)
             }
             parse(source, options)
-        } else if config_any.is::<TokensParserConfig>() {
+        } else if C::IS_TOKENS {
             #[inline(never)]
             fn parse(
                 source: ValidSource<'_>,
@@ -778,7 +781,7 @@ impl<'a> Source<'a> {
                 ParserImpl::parse_expression(source, options, TokensParserConfig, None)
             }
             parse(source, options)
-        } else if let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() {
+        } else if C::IS_RUNTIME {
             #[inline(never)]
             fn parse(
                 source: ValidSource<'_>,
@@ -787,6 +790,10 @@ impl<'a> Source<'a> {
             ) -> Result<Expression<'_>, Diagnostics> {
                 ParserImpl::parse_expression(source, options, config, None)
             }
+            let config_any: &dyn Any = &config;
+            let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() else {
+                unreachable!("only `RuntimeParserConfig` sets `IS_RUNTIME`");
+            };
             parse(source, options, config)
         } else {
             ParserImpl::parse_expression(source, options, config, None)
