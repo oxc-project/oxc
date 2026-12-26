@@ -901,8 +901,40 @@ fn test_import_value_redeclaration_in_module() {
     // Import + function
     SemanticTester::js("import { Foo } from './foo.js'; function Foo() {}")
         .has_error("already been declared");
-    // TypeScript should NOT report this error (declaration merging)
-    SemanticTester::ts("import { Foo } from './foo.js'; var Foo;").has_root_symbol("Foo").test();
+    // TypeScript also forbids value imports conflicting with local value declarations (TS2440)
+    SemanticTester::ts("import { Foo } from './foo.js'; var Foo;")
+        .has_error("already been declared");
+    SemanticTester::ts("var Foo; import { Foo } from './foo.js';")
+        .has_error("already been declared");
+    SemanticTester::ts("import { Foo } from './foo.js'; let Foo;")
+        .has_error("already been declared");
+    SemanticTester::ts("import { Foo } from './foo.js'; class Foo {}")
+        .has_error("already been declared");
+    SemanticTester::ts("import { Foo } from './foo.js'; function Foo() {}")
+        .has_error("already been declared");
+    // Type-only imports do not conflict with local value declarations here
+    SemanticTester::ts("import type { Foo } from './foo.js'; var Foo;")
+        .has_root_symbol("Foo")
+        .test();
+}
+
+// https://github.com/oxc-project/oxc/issues/22787
+#[test]
+fn test_ts_declaration_conflicts() {
+    // Duplicate simple parameters in TypeScript (TS2300)
+    SemanticTester::ts("function f(a, a) {}").has_error("already been declared");
+    SemanticTester::new("function f(a, a) {}", SourceType::ts().with_script(true))
+        .has_error("already been declared");
+    // Duplicate simple parameters remain allowed in sloppy-mode JS script
+    SemanticTester::new("function f(a, a) {}", SourceType::cjs()).has_root_symbol("f").test();
+
+    // `function` + `var` conflict in TypeScript (TS2300)
+    SemanticTester::ts("function f() {} var f;").has_error("already been declared");
+    SemanticTester::ts("var f; function f() {}").has_error("already been declared");
+    SemanticTester::new("function f() {} var f;", SourceType::ts().with_script(true))
+        .has_error("already been declared");
+    // `function` + `var` remains allowed in sloppy-mode JS script
+    SemanticTester::new("function f() {} var f;", SourceType::cjs()).has_root_symbol("f").test();
 }
 
 #[test]
