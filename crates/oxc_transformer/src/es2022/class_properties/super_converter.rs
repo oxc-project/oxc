@@ -8,7 +8,10 @@ use oxc_traverse::ast_operations::get_var_name_from_node;
 
 use crate::{
     Helper,
-    common::{helper_loader::helper_call_expr, var_declarations::VarDeclarationsStore},
+    common::{
+        duplicate::duplicate_expression, helper_loader::helper_call_expr,
+        var_declarations::VarDeclarationsStore,
+    },
     context::TraverseCtx,
     utils::ast_builder::{create_assignment, create_prototype_member},
 };
@@ -267,8 +270,10 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
             // `super[prop] = value` -> `_superPropSet(_Class, prop, value, _Class, 1)`
             self.create_super_prop_set(span, property, value, ctx)
         } else {
-            // Make 2 copies of `object`
-            let (property1, property2) = self.class_properties.duplicate_object(property, ctx);
+            // Logical assignments evaluate the getter before preparing the setter.
+            // The getter can reassign the binding used as the computed key.
+            let (property1, property2) =
+                duplicate_expression(property, operator.to_logical_operator().is_some(), ctx);
 
             if let Some(operator) = operator.to_binary_operator() {
                 // `super[prop] += value`
