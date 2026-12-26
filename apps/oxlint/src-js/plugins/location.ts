@@ -3,7 +3,7 @@
  * Functions for converting between `LineColumn` and offsets, and splitting source text into lines.
  */
 
-import { ast, initAst, initSourceText, sourceText } from "./source_code.ts";
+import { ast, ensureFullAst, initSourceText, sourceText } from "./source_code.ts";
 import visitorKeys from "../generated/keys.ts";
 import { debugAssert, debugAssertIsNonNull } from "../utils/asserts.ts";
 
@@ -370,7 +370,7 @@ export function computeLoc(start: number, end: number): Location {
  * @returns The node if found, or `null` if not found
  */
 export function getNodeByRangeIndex(offset: number): ESTreeNode | null {
-  if (ast === null) initAst();
+  ensureFullAst();
   debugAssertIsNonNull(ast);
 
   // If index is outside of `Program`, return `null`
