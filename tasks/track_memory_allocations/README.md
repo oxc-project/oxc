@@ -41,7 +41,7 @@ Recorded per file and per stage (parser, semantic, transformer, minifier, format
 - `sys allocs` / `sys reallocs` / `sys deallocs` - system allocator activity during the stage
 - `sys alloc bytes` - total bytes requested from the system allocator during the stage (allocation sizes plus reallocation growth)
 - `sys peak growth` - high-water mark of live heap memory during the stage, relative to the live bytes when the stage started; captures transient heap the stage needs even when it frees it again before finishing
-- `arena allocs` / `arena reallocs` - arena allocator activity during the stage
+- `arena allocs` / `arena reallocs` - arena allocator activity during the stage; the semantic stage includes scoping's separate internal arena
 - `arena size` - bytes used in the arena at the end of the stage (cumulative: the arena is not reset between stages, so this includes the AST built by the parser)
 
 Arena chunk allocations and deallocations are excluded from all `sys` metrics: chunk sizes are quantized and platform-dependent (whether an arena needs one more chunk depends on byte totals that vary across architectures), and for long-lived arenas chunk growth reflects the arena's history rather than the stage's own behavior. Arenas mark their chunk operations for the tracking allocator to skip.
