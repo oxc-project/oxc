@@ -4,14 +4,13 @@ use std::{
     sync::{Arc, OnceLock, mpsc},
 };
 
-use fast_glob::glob_match;
 use ignore::gitignore::Gitignore;
 use rustc_hash::{FxHashMap, FxHashSet};
 use tracing::instrument;
 
 use oxc_config::{
-    GitignoreChecker, NoIgnoreKinds, all_paths_have_vcs_boundary, configure_walk_builder,
-    validate_glob_pattern,
+    GitignoreChecker, NoIgnoreKinds, PathGlob, all_paths_have_vcs_boundary, configure_walk_builder,
+    strip_dot_slash,
 };
 use oxc_diagnostics::{DiagnosticSender, OxcDiagnostic};
 
@@ -48,8 +47,7 @@ use crate::core::{
 pub struct ScopedWalker {
     cwd: PathBuf,
     paths: Vec<PathBuf>,
-    /// Glob patterns paired with the directory they are matched from.
-    glob_patterns: Vec<(PathBuf, String)>,
+    glob_patterns: Vec<PathGlob>,
     exclude_patterns: Vec<String>,
 }
 
@@ -75,19 +73,12 @@ impl ScopedWalker {
                 continue;
             }
 
-            // Normalize `./` prefix (and any consecutive slashes, e.g. `.//src/app.js`)
-            let normalized = if let Some(stripped) = path_str.strip_prefix("./") {
-                stripped.trim_start_matches('/')
-            } else {
-                &path_str
-            };
-
-            if is_glob_pattern(normalized, &cwd) {
-                validate_glob_pattern(normalized)?;
-                glob_patterns.push(split_glob_base(&cwd, normalized));
+            if let Some(glob) = PathGlob::new(&path_str, &cwd)? {
+                glob_patterns.push(glob);
                 continue;
             }
 
+            let normalized = strip_dot_slash(&path_str);
             let full_path = if path.is_absolute() {
                 path.clone()
             } else if normalized == "." {
@@ -131,7 +122,7 @@ impl ScopedWalker {
 
             // When glob patterns exist, walk from their bases to find matching files during traversal.
             // Concrete file paths are still added individually as base paths.
-            initial_targets.extend(self.glob_patterns.iter().map(|(base, _)| base.clone()));
+            initial_targets.extend(self.glob_patterns.iter().map(|glob| glob.base().to_path_buf()));
 
             // Default to `cwd` if no positive paths were specified.
             // Exclude patterns alone should still walk, but unmatched globs should not.
@@ -259,55 +250,12 @@ impl ScopedWalker {
 
 // ---
 
-/// Check if a path string looks like a glob pattern.
-/// Glob-like characters are also valid path characters on some environments.
-/// If the path actually exists on disk, it is treated as a concrete path.
-/// e.g. `{config}.js`, `[id].tsx`
-fn is_glob_pattern(s: &str, cwd: &Path) -> bool {
-    has_glob_chars(s) && !cwd.join(s).exists()
-}
-
-fn has_glob_chars(s: &str) -> bool {
-    s.contains(['*', '?', '[', '{'])
-}
-
-/// Split a glob pattern into the directory to walk and the pattern to match paths relative to it.
-/// - Relative patterns are matched from `cwd`.
-///   Patterns without `/` are prefixed with `**/` to match at any depth (gitignore/prettier semantics).
-///   e.g. `*.js` → (`cwd`, `**/*.js`), `foo/**/*.js` stays as-is
-/// - Absolute patterns are matched from their leading components without glob characters.
-///   e.g. `/a/b/*.js` → (`/a/b`, `*.js`)
-fn split_glob_base(cwd: &Path, pattern: &str) -> (PathBuf, String) {
-    let path = Path::new(pattern);
-    if !path.is_absolute() {
-        let pattern =
-            if pattern.contains('/') { pattern.to_string() } else { format!("**/{pattern}") };
-        return (cwd.to_path_buf(), pattern);
-    }
-
-    let mut base = PathBuf::new();
-    let mut rest = vec![];
-    for component in path.components() {
-        let s = component.as_os_str().to_string_lossy();
-        if rest.is_empty() && !has_glob_chars(&s) {
-            base.push(component);
-        } else {
-            rest.push(s);
-        }
-    }
-    (base, rest.join("/"))
-}
-
 /// Matches file paths against glob patterns during walk.
 ///
 /// When glob patterns are specified via CLI args,
 /// files are matched against them during the walk's `visit()` callback.
-///
-/// Uses `fast_glob::glob_match` instead of `ignore::Overrides` because
-/// overrides have the highest priority in the `ignore` crate and would bypass `.gitignore` rules.
 struct GlobMatcher {
-    /// Glob patterns paired with the directory the paths are made relative to.
-    glob_patterns: Vec<(PathBuf, String)>,
+    glob_patterns: Vec<PathGlob>,
     /// Directories specified via CLI, every file under them is accepted.
     concrete_dirs: Vec<PathBuf>,
 }
@@ -316,11 +264,7 @@ impl GlobMatcher {
     /// Returns `true` if the path is under a concrete directory or matches any glob pattern.
     fn matches(&self, path: &Path) -> bool {
         self.concrete_dirs.iter().any(|dir| path.starts_with(dir))
-            || self.glob_patterns.iter().any(|(base, pattern)| {
-                path.strip_prefix(base).is_ok_and(|relative| {
-                    glob_match(pattern, relative.as_os_str().as_encoded_bytes())
-                })
-            })
+            || self.glob_patterns.iter().any(|glob| glob.matches(path))
     }
 }
 
