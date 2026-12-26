@@ -36,7 +36,7 @@ impl<'a> Parameters<'a> {
             {
                 return None;
             }
-            let Source::Capture(binding) = read.source else { continue };
+            let Source::Capture(binding, _) = read.source else { continue };
             let name = scoping.symbol_ident(binding);
             if scoping.find_binding(ctx.current_scope_id(), name) != Some(binding) {
                 // Price a single conflict. Never expand a call until the
@@ -64,6 +64,9 @@ impl<'a> Parameters<'a> {
         stable: impl Fn(&Argument<'a>, &TraverseCtx<'a>) -> Option<usize>,
     ) -> Option<ArgumentPlan> {
         let mut plan = ArgumentPlan::default();
+        if self.rest {
+            return (call.arguments.len() >= self.arity - 1).then_some(plan);
+        }
         if self.ordered && call.arguments.len() <= self.arity {
             return Some(plan);
         }

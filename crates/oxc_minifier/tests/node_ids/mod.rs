@@ -265,6 +265,14 @@ function read(x) { return x.value & 1; }
 use(read(a()), read(b()));
 function pick(x,y) { return x[y] ? 1 : 2; }
 use(pick(a(b), c.d), pick(e, g(h)));
+function copy(x) { return { ...x }; }
+use(copy(a), copy(b));
+function pack(...xs) { return xs; }
+use(pack(a, b), pack(c));
+function key(x) { return `key-${x}`; }
+use(key(a), key(b));
+function chain(x) { return x?.value; }
+use(chain(a), chain(b));
 /* keep */
 export function select(flag) {
     if (false) {

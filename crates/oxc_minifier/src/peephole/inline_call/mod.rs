@@ -10,7 +10,7 @@ mod substitute;
 
 use oxc_allocator::{ArenaHashMap, ArenaHashSet, ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ecmascript::{IsSimpleParameterList, side_effects::MayHaveSideEffectsContext};
+use oxc_ecmascript::side_effects::MayHaveSideEffectsContext;
 use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::{precedence::Precedence, symbol::SymbolId};
@@ -38,7 +38,15 @@ const _: () = assert!(MAX_NODES <= u16::BITS as usize);
 enum Source<'a> {
     Global(Ident<'a>),
     Argument(usize),
-    Capture(SymbolId),
+    Capture(SymbolId, Access),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Access {
+    Read,
+    Write,
+    ReadWrite,
+    MemberWrite,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,6 +61,7 @@ struct Operand<'a> {
 struct Parameters<'a> {
     reads: &'a [Operand<'a>],
     arity: usize,
+    rest: bool,
     ordered: bool,
     used: u16,
     eager: u8,
@@ -115,6 +124,8 @@ fn statement_body<'b, 'a>(body: &'b FunctionBody<'a>) -> Option<Body<'b, 'a>> {
 #[derive(Default)]
 struct InlineCost {
     calls: usize,
+    method_calls: usize,
+    only_method_calls: bool,
     growth: usize,
     inline_all: bool,
     shadowed: Option<SymbolId>,
@@ -242,8 +253,12 @@ impl<'a> InlineFunction<'a> {
             && ctx.scoping().symbol_redeclarations(symbol).is_empty()
             && (ctx.current_scope_flags().is_strict_mode()
                 || !PeepholeOptimizations::has_sloppy_alias_hazard(symbol, ctx))
-            && params.items.len() <= MAX_NODES
-            && params.is_simple_parameter_list()
+            && params.items.len() + usize::from(params.rest.is_some()) <= MAX_NODES
+            && params.rest.as_ref().is_none_or(|rest| rest.rest.argument.is_binding_identifier())
+            && params
+                .items
+                .iter()
+                .all(|p| p.pattern.is_binding_identifier() && p.initializer.is_none())
     }
 
     fn register<const VALIDATE: bool>(
@@ -263,6 +278,7 @@ impl<'a> InlineFunction<'a> {
             Body::Effect(expr) => (expr, true),
         };
         if VALIDATE
+            && params.rest.is_none()
             && !discard
             && !initializer
             && let Expression::CallExpression(call) = value
@@ -285,7 +301,8 @@ impl<'a> InlineFunction<'a> {
         if analysis.record(value, Precedence::Lowest, ctx).is_none() {
             return;
         }
-        let arity = params.items.len();
+        let rest = params.rest.is_some();
+        let arity = analysis.arity();
         let reads = &analysis.reads[..analysis.next];
         let eager = analysis.eager.min(reads.len());
         let ordered = analysis.arguments == arity
@@ -294,6 +311,11 @@ impl<'a> InlineFunction<'a> {
                 .iter()
                 .enumerate()
                 .all(|(i, read)| read.source == Source::Argument(i));
+        // A rest array has identity. Materialize it exactly once, after the
+        // fixed arguments, with no reordering or duplication.
+        if rest && !ordered {
+            return;
+        }
         let mut removal = declaration_cost(arity, reads.len(), analysis.syntax, initializer);
         if discard {
             // A statement has no return keyword. The replacement still needs
@@ -340,6 +362,7 @@ impl<'a> InlineFunction<'a> {
             params: Parameters {
                 reads: ctx.allocator().alloc_slice_copy(reads),
                 arity,
+                rest,
                 ordered,
                 eager: u8::try_from(eager).unwrap(),
                 used: reads.iter().fold(0, |used, read| match read.source {
@@ -389,6 +412,7 @@ impl<'a> InlineFunction<'a> {
             if plan.availability != Availability::Ready
                 || plan.identity == Identity::Preserve
                 || plan.params.captures
+                || plan.params.rest
             {
                 continue;
             }
@@ -434,6 +458,11 @@ impl<'a> InlineFunction<'a> {
                 plan.identity = Identity::Safe;
             }
             let cost = &mut plan.cost;
+            if cost.method_calls != 0 {
+                cost.only_method_calls =
+                    cost.method_calls == scoping.get_resolved_reference_ids(symbol).len();
+                cost.method_calls = 0;
+            }
             if cost.calls == 0 {
                 continue;
             }
@@ -454,7 +483,43 @@ impl<'a> InlineFunction<'a> {
     }
 
     pub(super) fn preview_call(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::plan_call(call, ctx);
+        if let Some(symbol) = Self::method_target(call, ctx) {
+            if let Some(plan) = ctx.state.symbols.inline_functions.get_mut(&symbol) {
+                plan.cost.method_calls += 1;
+            }
+        } else {
+            Self::plan_call(call, ctx);
+        }
+    }
+
+    // The accepted bodies cannot read `this`. Only remove Function.prototype.call
+    // after a whole-program scan rules out an escape or an own `call` property.
+    fn method_target(call: &CallExpression<'a>, ctx: &TraverseCtx<'a>) -> Option<SymbolId> {
+        let Expression::StaticMemberExpression(member) = &call.callee else { return None };
+        if member.optional
+            || member.property.name != "call"
+            || call.optional
+            || !ctx.current_scope_flags().is_strict_mode()
+            || preserve_annotated_call(call.span, call.pure, ctx)
+        {
+            return None;
+        }
+        let Expression::Identifier(id) = &member.object else { return None };
+        match call.arguments.first() {
+            None
+            | Some(
+                Argument::NullLiteral(_)
+                | Argument::BooleanLiteral(_)
+                | Argument::NumericLiteral(_)
+                | Argument::StringLiteral(_),
+            ) => {}
+            Some(Argument::ThisExpression(_))
+                if PeepholeOptimizations::derived_constructor_this_scope(ctx).is_none() => {}
+            _ => return None,
+        }
+        let scoping = ctx.scoping();
+        let symbol = scoping.get_reference(id.reference_id()).symbol_id()?;
+        scoping.scope_flags(scoping.symbol_scope_id(symbol)).is_strict_mode().then_some(symbol)
     }
 
     fn plan_call(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) -> Option<CallPlan<'a>> {
@@ -483,7 +548,8 @@ impl<'a> InlineFunction<'a> {
         if arguments.stored != 0 {
             return None;
         }
-        let identity = matches!(plan.body, Expression::Identifier(_)) && !params.captures;
+        let identity =
+            matches!(plan.body, Expression::Identifier(_)) && !params.captures && !params.rest;
         if params.reads.iter().any(|read| {
             let Source::Argument(index) = read.source else { return false };
             let Some(arg) = call.arguments.get(index) else { return false };
@@ -532,6 +598,18 @@ impl<'a> InlineFunction<'a> {
             }
             _ => return,
         };
+        if let Some(symbol) = Self::method_target(call, ctx)
+            && let Some(plan) = ctx.state.symbols.inline_functions.get(&symbol)
+            && plan.availability == Availability::Ready
+            && plan.cost.only_method_calls
+            && let Expression::StaticMemberExpression(member) = &mut call.callee
+        {
+            call.callee = member.object.take_in(ctx);
+            if !call.arguments.is_empty() {
+                ctx.drop_expression(&call.arguments.remove(0).into_expression());
+            }
+            ctx.notice_change();
+        }
         let Some(CallPlan { body, params, effects }) = Self::plan_call(call, ctx) else { return };
         let span = call.span;
         let result = Self::expand(call, body, params, ctx);
