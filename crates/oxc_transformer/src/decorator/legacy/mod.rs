@@ -398,6 +398,7 @@ impl<'a> LegacyDecorator<'a> {
             class.scope_id.get().unwrap(),
             binding.as_ref(),
             super::accessor::AccessorKeys::Legacy,
+            |_, _| true,
             |_, _| {},
             ctx,
         );

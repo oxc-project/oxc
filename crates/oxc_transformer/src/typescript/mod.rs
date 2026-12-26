@@ -164,6 +164,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
             self.remove_uninitialized_class_fields(class, ctx);
             self.convert_decorated_declare_field_keys(class, lowering, ctx);
         } else if self.assigns_fields(lowering) {
+            Self::lower_instance_auto_accessors(class, lowering, ctx);
             self.transform_class_fields(class, lowering, ctx);
         } else {
             self.convert_decorated_declare_field_keys(class, lowering, ctx);

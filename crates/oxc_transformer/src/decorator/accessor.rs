@@ -1,4 +1,5 @@
-//! Auto-accessor lowering shared by standard and legacy decorators.
+//! Auto-accessor lowering shared by standard decorators, legacy decorators and TypeScript's field
+//! assignment.
 
 use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::ast::*;
@@ -40,14 +41,15 @@ pub enum AccessorKeys {
     /// Class-properties lowers the class. Keys other than string and numeric literals are
     /// converted with `toPropertyKey` once, inline in the getter key.
     Lowered,
-    /// Legacy decorators keep TypeScript's output: keys are shared without conversion, because
-    /// wrapping them would reorder the `decorate` calls.
+    /// Legacy decorators and TypeScript's field assignment keep TypeScript's output: keys are
+    /// shared without conversion. With legacy decorators, wrapping them would also reorder the
+    /// `decorate` calls.
     Legacy,
 }
 
 /// Elements generated for one auto-accessor, passed to the caller's `record` callback before
 /// traversal visits them.
-pub(super) struct GeneratedAccessor<'r, 'a> {
+pub struct GeneratedAccessor<'r, 'a> {
     pub storage: &'r mut ArenaBox<'a, PropertyDefinition<'a>>,
     pub getter: &'r ArenaBox<'a, MethodDefinition<'a>>,
     pub setter: &'r ArenaBox<'a, MethodDefinition<'a>>,
@@ -62,17 +64,25 @@ pub(super) struct GeneratedAccessor<'r, 'a> {
 /// set prop(value) { this.#_prop_accessor_storage = value; }
 /// ```
 ///
+/// `lowers` selects the accessors to replace, by index in the class body and element. The others
+/// stay as written.
+///
 /// `record` receives the generated elements of each accessor, for mode-specific metadata.
-pub(super) fn lower_auto_accessors<'a>(
+pub fn lower_auto_accessors<'a>(
     body: &mut ClassBody<'a>,
     class_scope_id: ScopeId,
     static_binding: Option<&BoundIdentifier<'a>>,
     keys: AccessorKeys,
+    lowers: impl Fn(usize, &ClassElement<'a>) -> bool,
     mut record: impl FnMut(GeneratedAccessor<'_, 'a>, &mut TraverseCtx<'a>),
     ctx: &mut TraverseCtx<'a>,
 ) {
+    let lowers = |index: usize, element: &ClassElement<'a>| {
+        is_auto_accessor(element) && lowers(index, element)
+    };
     let native_fields = keys == AccessorKeys::Native;
-    let accessor_count = body.body.iter().filter(|element| is_auto_accessor(element)).count();
+    let accessor_count =
+        body.body.iter().enumerate().filter(|&(index, element)| lowers(index, element)).count();
     if accessor_count == 0 {
         return;
     }
@@ -84,15 +94,12 @@ pub(super) fn lower_auto_accessors<'a>(
     // `len + 2 * accessor_count` long.
     let mut new_body = ArenaVec::with_capacity_in(body.body.len() + accessor_count * 2, ctx);
     let mut counter = 0u32;
-    for element in body.body.drain(..) {
-        let ClassElement::AccessorProperty(accessor) = element else {
+    for (index, element) in body.body.drain(..).enumerate() {
+        if !lowers(index, &element) {
             new_body.push(element);
             continue;
-        };
-        if accessor.r#type.is_abstract() {
-            new_body.push(ClassElement::AccessorProperty(accessor));
-            continue;
         }
+        let ClassElement::AccessorProperty(accessor) = element else { unreachable!() };
         let mut accessor = accessor.unbox();
         // The storage, getter, setter and their bodies map to the accessor, so a debugger
         // stepping into them lands on its declaration. Statements in the bodies map to the key.
