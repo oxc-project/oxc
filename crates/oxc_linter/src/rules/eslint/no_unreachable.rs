@@ -75,18 +75,31 @@ impl Rule for NoUnreachable {
     }
 
     fn run_once(&self, ctx: &LintContext) {
+        // Only loops can introduce backedges. Without them the CFG already has
+        // the final reachability flags, so avoid copying them and scanning edges.
+        const LOOPS: &AstTypesBitset = &AstTypesBitset::from_types(&[
+            AstType::WhileStatement,
+            AstType::DoWhileStatement,
+            AstType::ForStatement,
+            AstType::ForInStatement,
+            AstType::ForOfStatement,
+        ]);
+
         let cfg = ctx.cfg();
         let graph = cfg.graph();
         let mut unreachable_statement_ids = Vec::new();
-        let unreachables = effective_unreachable_blocks(ctx);
-
-        for node in graph.node_indices() {
-            if !unreachables[node.index()] {
-                continue;
-            }
-
+        let collect = |node| {
             unreachable_statement_ids
                 .extend(cfg.basic_block(node).instructions().iter().filter_map(statement_node_id));
+        };
+        if ctx.nodes().contains_any(LOOPS) {
+            let flags = effective_unreachable_blocks(ctx);
+            graph.node_indices().filter(|node| flags[node.index()]).for_each(collect);
+        } else {
+            graph
+                .node_indices()
+                .filter(|&node| cfg.basic_block(node).is_unreachable())
+                .for_each(collect);
         }
 
         report_unreachable_statements(ctx, unreachable_statement_ids);
@@ -311,6 +324,7 @@ fn test() {
         "function f() { do { continue; } while (condition); after(); }",
         "function f() { a: b: do { while (other) { continue a; } } while (condition); after(); }",
         "function q3() { var n = 0; a: b: c: do { n++; continue b; } while (n < 3); return n; }",
+        "function f(x) { if (x) return; try { use(x); } finally { done(); } }",
     ];
 
     let fail = vec![
