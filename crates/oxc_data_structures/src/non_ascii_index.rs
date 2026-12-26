@@ -273,11 +273,11 @@ impl NonAsciiIndex {
     }
 
     /// Move `state` to the range containing `utf8_offset`, which must be `>= state.end()`, unless
-    /// `state` is on the last range, in which case, no-op. Steps forward up to 8 ranges; otherwise,
-    /// traverses via skip pointers.
+    /// `state` is on the last range, in which case, no-op. Steps forward up to 16 ranges;
+    /// otherwise, traverses via skip pointers.
     #[inline]
     pub fn seek_range_forward(&self, state: &mut RangeState, utf8_offset: u32) {
-        const STEPS: usize = 8;
+        const STEPS: usize = 16;
         for _ in 0..STEPS {
             if state.end == u32::MAX {
                 return;
