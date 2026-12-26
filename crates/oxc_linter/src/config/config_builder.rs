@@ -640,14 +640,12 @@ impl ConfigStoreBuilder {
             );
             Ok(())
         } else {
-            // TODO: If a plugin with a reserved name reaches this point, it has already been
+            // If a plugin with a reserved name reaches this point, it has already been
             // loaded on the JS/NAPI side but is not registered in `ExternalPluginStore` on
             // the Rust side. This leaves the NAPI-side rule list longer than the Rust-side
-            // rule list, so a later call to `register_plugin` can hit the offset assertion
-            // because the expected rule count no longer matches. Consider explicitly
-            // unloading or rolling back the plugin here to keep both sides in sync. We
-            // currently avoid this situation in practice by checking for reserved names
-            // before calling `load_plugin` above.
+            // rule list. `ExternalPluginStore::register_plugin` pads the Rust-side rule
+            // table with placeholder rules when the next plugin is registered, so the two
+            // stay aligned. The NAPI-side rules of the rejected plugin are never used.
             Err(ConfigBuilderError::ReservedExternalPluginName { plugin_name })
         }
     }
