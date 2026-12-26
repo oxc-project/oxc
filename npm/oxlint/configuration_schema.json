@@ -6860,7 +6860,24 @@
           ]
         },
         "react/exhaustive-effect-dependencies": {
-          "$ref": "#/definitions/RuleNoConfig"
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/ExhaustiveEffectDependenciesConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
         },
         "react/forbid-component-props": {
           "anyOf": [
@@ -11153,6 +11170,51 @@
         }
       },
       "additionalProperties": false
+    },
+    "ExhaustiveEffectDependenciesConfig": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "description": "Which half of the validation to report: `\"all\"` (default),\n`\"missing-only\"`, or `\"extra-only\"`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ExhaustiveEffectDependenciesMode"
+            }
+          ],
+          "markdownDescription": "Which half of the validation to report: `\"all\"` (default),\n`\"missing-only\"`, or `\"extra-only\"`."
+        }
+      },
+      "additionalProperties": false
+    },
+    "ExhaustiveEffectDependenciesMode": {
+      "description": "Which half of the effect dependency validation to report. Mirrors the\nReact Compiler's `ExhaustiveEffectDepsMode` values selectable through\n`validateExhaustiveEffectDependencies`, excluding `off`, which is\nexpressed by turning the rule off.",
+      "oneOf": [
+        {
+          "description": "Report both missing and extraneous dependencies.",
+          "type": "string",
+          "enum": [
+            "all"
+          ],
+          "markdownDescription": "Report both missing and extraneous dependencies."
+        },
+        {
+          "description": "Report only dependencies the effect reads but does not list.",
+          "type": "string",
+          "enum": [
+            "missing-only"
+          ],
+          "markdownDescription": "Report only dependencies the effect reads but does not list."
+        },
+        {
+          "description": "Report only dependencies the effect lists but does not read.",
+          "type": "string",
+          "enum": [
+            "extra-only"
+          ],
+          "markdownDescription": "Report only dependencies the effect lists but does not read."
+        }
+      ],
+      "markdownDescription": "Which half of the effect dependency validation to report. Mirrors the\nReact Compiler's `ExhaustiveEffectDepsMode` values selectable through\n`validateExhaustiveEffectDependencies`, excluding `off`, which is\nexpressed by turning the rule off."
     },
     "ExpectExpectConfig": {
       "type": "object",

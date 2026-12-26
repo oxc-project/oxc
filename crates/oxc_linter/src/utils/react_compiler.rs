@@ -63,10 +63,11 @@ const fn error_category_index(category: ErrorCategory) -> usize {
 
 /// Environment additions to the shared React Compiler run that come from rule
 /// configuration, extracted once per resolved config in [`crate::ConfigStore`]
-/// (from the `react/capitalized-calls` rule's options and whether `react/todo`
-/// or `react/invariant` is enabled). Config-derived rather than per-run rule
-/// state, so the single shared run stays valid for any combination of enabled
-/// rules.
+/// (from the `react/capitalized-calls` and
+/// `react/exhaustive-effect-dependencies` rules' options and whether
+/// `react/todo` or `react/invariant` is enabled). Config-derived rather than
+/// per-run rule state, so the single shared run stays valid for any
+/// combination of enabled rules.
 #[derive(Debug, Default, Clone)]
 pub struct ReactCompilerEnvOptions {
     /// Extra allowed names for `validateNoCapitalizedCalls`.
@@ -76,6 +77,12 @@ pub struct ReactCompilerEnvOptions {
     /// Whether `react/todo` or `react/invariant` is enabled. Otherwise lint skips
     /// the compiler passes that only report those categories.
     pub report_todo_and_invariant: bool,
+    /// Mode for the shared `validateExhaustiveEffectDependencies` validation,
+    /// from the `react/exhaustive-effect-dependencies` rule's `mode` option.
+    /// `None` keeps the historical `All` behavior when the rule is absent or
+    /// unconfigured, mirroring upstream's `COMPILER_OPTIONS` default of `All`
+    /// for enabled lint runs.
+    pub effect_deps_mode: Option<ExhaustiveEffectDepsMode>,
 }
 
 impl ReactCompilerEnvOptions {
@@ -93,6 +100,10 @@ impl ReactCompilerEnvOptions {
                 }
                 RuleEnum::ReactTodo(_) | RuleEnum::ReactInvariant(_) => {
                     env_options.report_todo_and_invariant = true;
+                }
+                RuleEnum::ReactExhaustiveEffectDependencies(rule) => {
+                    env_options.effect_deps_mode =
+                        rule.react_compiler_env_options().effect_deps_mode;
                 }
                 _ => {}
             }
@@ -131,7 +142,9 @@ fn react_compiler_plugin_options(env_options: &ReactCompilerEnvOptions) -> Plugi
             validate_hooks_usage: true,
             validate_no_derived_computations_in_effects: true,
             validate_exhaustive_memoization_dependencies: true,
-            validate_exhaustive_effect_dependencies: ExhaustiveEffectDepsMode::All,
+            validate_exhaustive_effect_dependencies: env_options
+                .effect_deps_mode
+                .unwrap_or(ExhaustiveEffectDepsMode::All),
             // Oxlint reports upstream syntax bailouts even where Oxc can lower the syntax.
             report_upstream_syntax_todos: env_options.report_todo_and_invariant,
             // The Babel plugin enables this when it detects `react-native-reanimated`, which
