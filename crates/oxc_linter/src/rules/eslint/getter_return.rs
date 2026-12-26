@@ -21,6 +21,7 @@ use crate::{
     AstNode,
     context::{ContextHost, LintContext},
     rule::{DefaultRuleConfig, Rule},
+    utils::is_always_true_loop_condition,
 };
 
 fn getter_return_diagnostic(span: Span) -> OxcDiagnostic {
@@ -168,13 +169,10 @@ impl GetterReturn {
                     match event {
                         // We only need to check paths that are normal or jump.
                         DfsEvent::TreeEdge(a, b) => {
-                            if graph.edges_connecting(a, b).any(|e| {
-                                matches!(
-                                    e.weight(),
-                                    EdgeType::Normal
-                                        | EdgeType::Jump
-                                        | EdgeType::Error(ErrorEdgeKind::Explicit)
-                                )
+                            if graph.edges_connecting(a, b).any(|edge| match edge.weight() {
+                                EdgeType::Normal => !is_always_true_loop_condition(a, ctx),
+                                EdgeType::Jump | EdgeType::Error(ErrorEdgeKind::Explicit) => true,
+                                _ => false,
                             }) {
                                 Control::Continue
                             } else {
@@ -426,6 +424,9 @@ fn test() {
                 return 0;
             }
         }", None),
+        ("class Reader { get next() { while (true) { const entry = this.read(); if (entry.valid) return entry; } } }", None),
+        ("class Reader { get next() { for (;;) { if (this.ready) return this.read(); } } }", None),
+        ("class Reader { get next() { do { if (this.ready) return this.read(); } while (true); } }", None),
     ];
 
     let fail = vec![
@@ -526,6 +527,14 @@ fn test() {
                 }
             }
         }",
+            None,
+        ),
+        (
+            "class Reader { get next() { while (true) { if (this.done) break; return this.read(); } } }",
+            None,
+        ),
+        (
+            "class Reader { get next() { for (;;) { if (this.done) return; return this.read(); } } }",
             None,
         ),
     ];

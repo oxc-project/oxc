@@ -9,10 +9,10 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{Expression, Statement, SwitchCase, SwitchStatement},
+    ast::{Statement, SwitchCase, SwitchStatement},
 };
 use oxc_cfg::{
-    BlockNodeId, EdgeType, ErrorEdgeKind, EvalConstConditionResult, Instruction, InstructionKind,
+    BlockNodeId, EdgeType, ErrorEdgeKind, InstructionKind,
     graph::{
         Direction,
         visit::{Control, DfsEvent, EdgeRef, set_depth_first_search},
@@ -27,6 +27,7 @@ use crate::{
     AstNode,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
+    utils::is_always_true_loop_condition,
 };
 
 fn no_fallthrough_case_diagnostic(span: Span) -> OxcDiagnostic {
@@ -336,31 +337,6 @@ impl Rule for NoFallthrough {
             }
         }
     }
-}
-
-fn is_always_true_loop_condition(node: BlockNodeId, ctx: &LintContext) -> bool {
-    let cfg = ctx.cfg();
-    let instructions = cfg.basic_block(node).instructions();
-    if instructions.is_empty() {
-        return cfg
-            .is_infinite_loop_start(node, |_| EvalConstConditionResult::NotFound)
-            .is_some_and(|(_, loop_end)| loop_end == node);
-    }
-
-    let [Instruction { kind: InstructionKind::Condition, node_id: Some(id) }] =
-        instructions.as_slice()
-    else {
-        return false;
-    };
-    let test = match ctx.nodes().parent_kind(*id) {
-        AstKind::WhileStatement(statement) => Some(&statement.test),
-        AstKind::DoWhileStatement(statement) => Some(&statement.test),
-        AstKind::ForStatement(statement) => statement.test.as_ref(),
-        _ => None,
-    };
-    test.is_some_and(
-        |test| matches!(test.without_parentheses(), Expression::BooleanLiteral(lit) if lit.value),
-    )
 }
 
 fn possible_fallthrough_comment_span(case: &SwitchCase) -> (u32, Option<u32>) {
