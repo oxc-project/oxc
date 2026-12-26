@@ -899,6 +899,7 @@ export interface DummyRuleMap {
   "capitalized-comments"?: RuleNoConfig | [AllowWarnDeny, AlwaysNever] | [AllowWarnDeny, AlwaysNever, OptionsJsonEnum];
   "class-methods-use-this"?: RuleNoConfig | [AllowWarnDeny, ClassMethodsUseThisConfig];
   complexity?: RuleNoConfig | [AllowWarnDeny, ComplexityConfigEnum];
+  "consistent-this"?: RuleNoConfig | [AllowWarnDeny, ...string[]];
   "constructor-super"?: RuleNoConfig;
   curly?: RuleNoConfig | [AllowWarnDeny, CurlyType] | [AllowWarnDeny, CurlyType, CurlyConsistent];
   "default-case"?: RuleNoConfig | [AllowWarnDeny, DefaultCaseConfig];
@@ -1835,6 +1836,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, AlwaysNever, OptionsJsonEnum]
     | [AllowWarnDeny, ClassMethodsUseThisConfig]
     | [AllowWarnDeny, ComplexityConfigEnum]
+    | [AllowWarnDeny, ...string[]]
     | [AllowWarnDeny, CurlyType]
     | [AllowWarnDeny, CurlyType, CurlyConsistent]
     | [AllowWarnDeny, DefaultCaseConfig]
@@ -1851,7 +1853,6 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, GetterReturn]
     | [AllowWarnDeny, PairOrder]
     | [AllowWarnDeny, PairOrder, GroupedAccessorPairsConfig]
-    | [AllowWarnDeny, ...string[]]
     | [AllowWarnDeny, IdLengthConfig]
     | [AllowWarnDeny, string]
     | [AllowWarnDeny, string, IdMatchOptions]
