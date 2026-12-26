@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 483/533
+Passed: 489/534
 
 # All Passed:
 * babel-plugin-transform-explicit-resource-management
@@ -35,7 +35,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (79/87)
+# babel-plugin-transform-typescript (85/88)
 * computed-constant-value/input.ts
 x Output mismatch
 
@@ -60,34 +60,6 @@ x Output mismatch
  10 | }
     `----
 
-
-* enum-string-alias-member/input.ts
-Symbol reference IDs mismatch for "Color":
-after transform: SymbolId(4): [ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(12)]
-rebuilt        : SymbolId(0): [ReferenceId(6), ReferenceId(7), ReferenceId(8)]
-
-* enum-template-literal/input.ts
-Symbol reference IDs mismatch for "Size":
-after transform: SymbolId(0): [ReferenceId(0), ReferenceId(2), ReferenceId(7)]
-rebuilt        : SymbolId(0): [ReferenceId(3)]
-Symbol reference IDs mismatch for "Animal":
-after transform: SymbolId(3): [ReferenceId(1), ReferenceId(3), ReferenceId(11)]
-rebuilt        : SymbolId(2): [ReferenceId(7)]
-
-* enum-template-literal-number/input.ts
-Symbol reference IDs mismatch for "NumberEnum":
-after transform: SymbolId(0): [ReferenceId(0), ReferenceId(1), ReferenceId(2), ReferenceId(3), ReferenceId(13)]
-rebuilt        : SymbolId(0): [ReferenceId(9)]
-
-* enum-template-literal-trailing-quasi/input.ts
-Symbol reference IDs mismatch for "NumberEnum":
-after transform: SymbolId(0): [ReferenceId(0), ReferenceId(1), ReferenceId(2), ReferenceId(8)]
-rebuilt        : SymbolId(0): [ReferenceId(5)]
-
-* optimize-enums/merged-enum/input.ts
-Unresolved references mismatch:
-after transform: ["A"]
-rebuilt        : []
 
 * ts-declaration-empty-output/input.d.ts
 x Output mismatch
