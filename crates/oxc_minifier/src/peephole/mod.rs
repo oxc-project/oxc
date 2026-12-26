@@ -5,6 +5,7 @@ mod inline;
 mod inline_call;
 mod inline_function;
 mod inline_object;
+mod leaf;
 mod minimize_binary_expression;
 mod minimize_conditional_expression;
 mod minimize_conditions;
@@ -42,6 +43,7 @@ use crate::{
 pub use self::inline_call::InlineFunction;
 pub use self::inline_function::PlacementBindings;
 pub use self::inline_object::ObjectReads;
+pub use self::leaf::LeafFunctions;
 use self::minimize_statements::{FindNestedJump, Jump};
 pub use self::normalize::{Normalize, NormalizeOptions};
 
@@ -391,6 +393,22 @@ impl<'a> PeepholeOptimizations {
 }
 
 impl<'a> Traverse<'a> for PeepholeOptimizations {
+    fn skip_function(&mut self, scope: ScopeId, ctx: &mut TraverseCtx<'a>) -> bool {
+        LeafFunctions::enter(scope, ctx)
+    }
+
+    fn exit_function(&mut self, node: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.leaves.exit(node.scope_id(), ctx.current_scope_id());
+    }
+
+    fn exit_arrow_function_expression(
+        &mut self,
+        node: &mut ArrowFunctionExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        ctx.state.leaves.exit(node.scope_id(), ctx.current_scope_id());
+    }
+
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         // Any module loader (`import`, `export * from`, `export … from`) can, on a
         // cycle, evaluate a foreign module that observes a not-yet-assigned binding
@@ -686,6 +704,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     ) {
         if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
             ctx.state.symbols.seen_references.set_bit(symbol_id.index());
+            LeafFunctions::reference(symbol_id, ctx);
         }
     }
 
@@ -957,6 +976,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         if ctx.is_tree_shake_only() {
             return;
         }
+        ctx.state.leaves.invalidate();
         ctx.state.private_member_usage.enter_class();
     }
 
@@ -984,6 +1004,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         if ctx.is_tree_shake_only() {
             return;
         }
+        ctx.state.leaves.invalidate();
         ctx.state.private_member_usage.record_use(node.field.name);
     }
 
@@ -995,6 +1016,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         if ctx.is_tree_shake_only() {
             return;
         }
+        ctx.state.leaves.invalidate();
         ctx.state.private_member_usage.record_use(node.left.name);
     }
 }

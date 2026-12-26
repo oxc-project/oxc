@@ -384,3 +384,55 @@ fn semantic_oracle_failures_name_pass_span_and_call_site() {
     assert!(message.contains("Normalize"), "{message}");
     assert!(message.contains(" to `a` "), "{message}");
 }
+
+#[test]
+fn unchanged_functions_observe_later_initializer_folds() {
+    test_smallest(
+        "const s = (v => v + v)((v => v + v)(1)) ? {x: 1, y: 2} : null;
+         export function read() { return s.x }
+         export function other() { return s.x }",
+        "export function read() { return 1 } export function other() { return 1 }",
+    );
+    test_smallest(
+        "var s = (v => v + v)((v => v + v)((v => v + v)((v => v + v)(1))));
+         export function read() { return s === 16 ? 'ok' : 'unused' }
+         export function other() { return s + s }",
+        "export function read() { return 'ok' } export function other() { return 32 }",
+    );
+}
+
+#[test]
+fn unchanged_methods_retain_private_members_across_passes() {
+    test_smallest(
+        "export class Counter {
+             #value = 1;
+             read() { return this.#value }
+             has(o) { return #value in o }
+         }
+         export const n = (v => v + v)((v => v + v)((v => v + v)(1)));",
+        "export class Counter {
+             #value = 1;
+             read() { return this.#value }
+             has(o) { return #value in o }
+         }
+         export const n = 8;",
+    );
+}
+
+#[test]
+fn unchanged_functions_observe_later_call_and_write_facts() {
+    // `f` only becomes empty once the condition folds, after `read` stopped changing.
+    test_smallest(
+        "function f() { if ((v => v + v)((v => v + v)((v => v + v)(1))) !== 8) console.log('no') }
+         export function read() { f(); f() }
+         export function other() { f(); f() }",
+        "export function read() {} export function other() {}",
+    );
+    // The last read of `s` disappears late, leaving only writes nobody can observe.
+    test_smallest(
+        "class s {}
+         export function put(q) { s.b = 1; s.c = 2 }
+         export const r = (v => v + v)((v => v + v)((v => v + v)(1))) === 8 ? () => 1 : () => s;",
+        "export function put(q) {} export const r = () => 1;",
+    );
+}

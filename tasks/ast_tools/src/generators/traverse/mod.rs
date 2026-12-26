@@ -62,6 +62,7 @@ pub(super) struct TraverseTraitConfig {
     pub trait_generics: TokenStream,
     pub ctx_ty: TokenStream,
     pub ctx_use: TokenStream,
+    pub extra_methods: TokenStream,
 }
 
 impl TraverseTraitConfig {
@@ -71,6 +72,7 @@ impl TraverseTraitConfig {
             trait_generics: quote! { <'a, State> },
             ctx_ty: quote! { TraverseCtx<'a, State> },
             ctx_use: quote! { use crate::TraverseCtx; },
+            extra_methods: quote! {},
         }
     }
 
@@ -78,6 +80,12 @@ impl TraverseTraitConfig {
         Self {
             trait_ident: quote::format_ident!("Traverse"),
             trait_generics: quote! { <'a> },
+            extra_methods: quote! {
+                #[inline]
+                fn skip_function(&mut self, scope: oxc_syntax::scope::ScopeId, ctx: &mut TraverseCtx<'a>) -> bool {
+                    false
+                }
+            },
             ctx_ty: quote! { TraverseCtx<'a> },
             ctx_use: quote! { use crate::TraverseCtx; },
         }
@@ -93,7 +101,7 @@ pub(super) fn generate_traverse_trait(
     let trait_ident = &config.trait_ident;
     let trait_generics = &config.trait_generics;
     let ctx_use = &config.ctx_use;
-    let mut methods = quote!();
+    let mut methods = config.extra_methods.clone();
 
     for type_def in schema.structs_and_enums() {
         if !is_ast_type_with_visitor(type_def, schema) {

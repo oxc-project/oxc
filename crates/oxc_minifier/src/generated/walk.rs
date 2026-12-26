@@ -2347,6 +2347,9 @@ unsafe fn walk_function<'a, Tr: Traverse<'a>>(
     node: *mut Function<'a>,
     ctx: &mut TraverseCtx<'a>,
 ) {
+    if traverser.skip_function((*node).scope_id(), ctx) {
+        return;
+    }
     traverser.enter_function(&mut *node, ctx);
     let previous_scope_id = ctx.current_scope_id();
     let current_scope_id = (*((node as *mut u8).add(ancestor::OFFSET_FUNCTION_SCOPE_ID)
@@ -2586,6 +2589,9 @@ unsafe fn walk_arrow_function_expression<'a, Tr: Traverse<'a>>(
     node: *mut ArrowFunctionExpression<'a>,
     ctx: &mut TraverseCtx<'a>,
 ) {
+    if traverser.skip_function((*node).scope_id(), ctx) {
+        return;
+    }
     traverser.enter_arrow_function_expression(&mut *node, ctx);
     let previous_scope_id = ctx.current_scope_id();
     let current_scope_id = (*((node as *mut u8)

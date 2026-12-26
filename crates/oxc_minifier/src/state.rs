@@ -9,7 +9,9 @@ use oxc_str::{Ident, IdentHashSet};
 use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
 use crate::{
-    CompressOptions, comment_owners::PreservedComments, peephole::PlacementBindings,
+    CompressOptions,
+    comment_owners::PreservedComments,
+    peephole::{LeafFunctions, PlacementBindings},
     symbol_state::SymbolState,
 };
 
@@ -155,6 +157,7 @@ pub struct MinifierState<'a> {
     /// Per-pass change accumulator populated by typed mutation helpers and
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
+    pub(crate) leaves: LeafFunctions,
 
     /// Reused statement indices for retrying declarations dirtied while the
     /// current statement list was minimized.
@@ -197,6 +200,7 @@ impl<'a> MinifierState<'a> {
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,
+            leaves: LeafFunctions::default(),
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             placement_function_scopes: ArenaVec::new_in(&allocator),
@@ -278,6 +282,7 @@ impl<'a> MinifierState<'a> {
     /// transforms without changing the AST, resolved references, or direct-eval
     /// scope flags.
     pub(crate) fn request_revisit(&mut self) {
+        self.leaves.invalidate();
         self.pass_changes.revisit_requested = true;
     }
 
