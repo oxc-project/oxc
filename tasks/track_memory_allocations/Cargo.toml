@@ -34,4 +34,4 @@ saphyr = { workspace = true }
 [features]
 linter = ["dep:oxc_linter", "dep:rustc-hash"]
 # Sentinel flag that should only get enabled if we're running under `--all-features`
-is_all_features = []
+is_all_features = ["oxc_semantic/disable_track_allocations"]
