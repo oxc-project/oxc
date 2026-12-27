@@ -1,0 +1,634 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary empty fetch options.
+   ╭─[no_unnecessary_fetch_options.ts:1:12]
+ 1 │ fetch(url, {})
+   ·            ──
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary empty fetch options.
+   ╭─[no_unnecessary_fetch_options.ts:1:12]
+ 1 │ fetch(url, {},)
+   ·            ──
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary empty fetch options.
+   ╭─[no_unnecessary_fetch_options.ts:1:18]
+ 1 │ new Request(url, {})
+   ·                  ──
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:31]
+ 1 │ fetch("https://example.com", {method: "GET"})
+   ·                               ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:37]
+ 1 │ new Request("https://example.com", {method: "GET"})
+   ·                                     ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:31]
+ 1 │ fetch(`https://example.com`, {method: "get"})
+   ·                               ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:22]
+ 1 │ fetch(new URL(url), {method: "Get"})
+   ·                      ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:35]
+ 1 │ const method = "GET"; fetch("/", {method})
+   ·                                   ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method: `GET`})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {"method": "GET"})
+   ·             ────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:14]
+ 1 │ fetch("/", {["method"]: "GET"})
+   ·              ────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method: "GET", "": value})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:45]
+ 1 │ fetch("/", {headers: {"x-custom": "value"}, method: "GET"})
+   ·                                             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method}); const method = "GET";
+   ·             ──────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `mode` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {mode: "cors"})
+   ·             ────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `credentials` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:19]
+ 1 │ new Request("/", {credentials: "same-origin"})
+   ·                   ───────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `credentials` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {credentials: "same-origin"})
+   ·             ───────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `cache` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {cache: "default"})
+   ·             ─────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `redirect` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {redirect: "follow"})
+   ·             ────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `referrer` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {referrer: "about:client"})
+   ·             ────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `referrerPolicy` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {referrerPolicy: ""})
+   ·             ──────────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `integrity` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {integrity: ""})
+   ·             ─────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `keepalive` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {keepalive: false})
+   ·             ─────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `headers` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {headers: {}})
+   ·             ───────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `headers` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {headers: []})
+   ·             ───────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `headers` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:19]
+ 1 │ new Request("/", {headers: []})
+   ·                   ───────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `headers` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {headers: new Headers()})
+   ·             ───────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch(url, {method: undefined})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `signal` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:39]
+ 1 │ const signal = undefined; fetch(url, {signal})
+   ·                                       ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `signal` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {signal}); const signal = undefined;
+   ·             ──────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `headers` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch(url, {headers: undefined})
+   ·             ───────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `signal` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch(url, {signal: undefined})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `duplex` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch(url, {duplex: undefined})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `priority` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch(url, {priority: undefined})
+   ·             ────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `window` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch(url, {window: undefined})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `body` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {body: null},)
+   ·             ────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:17]
+ 1 │ fetch(request, {method: undefined})
+   ·                 ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method: "GET"}, extraArgument)
+   ·             ──────
+   ╰────
+  help: Replace `{method: "GET"}` with `{}`.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary empty fetch options.
+   ╭─[no_unnecessary_fetch_options.ts:1:23]
+ 1 │ fetch(url, /* keep */ {})
+   ·                       ──
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary empty fetch options.
+   ╭─[no_unnecessary_fetch_options.ts:1:12]
+ 1 │ fetch(url, {/* keep */})
+   ·            ────────────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary empty fetch options.
+   ╭─[no_unnecessary_fetch_options.ts:1:12]
+ 1 │ fetch(url, {}, /* keep */)
+   ·            ──
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method: "GET"} /* keep */)
+   ·             ──────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ fetch('/', {
+ 2 │                 method: 'GET',
+   ·                 ──────
+ 3 │                 headers: {
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ fetch('/', {
+ 2 │                 method: 'GET',
+   ·                 ──────
+ 3 │                 credentials: 'same-origin',
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `credentials` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:3:17]
+ 2 │                 method: 'GET',
+ 3 │                 credentials: 'same-origin',
+   ·                 ───────────
+ 4 │             });
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:3:17]
+ 2 │                 // Keep this comment.
+ 3 │                 method: 'GET',
+   ·                 ──────
+ 4 │             });
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ fetch('/', {
+ 2 │                 method: /* keep */ 'GET',
+   ·                 ──────
+ 3 │             });
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ fetch('/', {
+ 2 │                 method: 'GET', // Keep this comment.
+   ·                 ──────
+ 3 │                 headers: {
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method: (sideEffect(), "GET")})
+   ·             ──────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch(url, {method: void sideEffect()})
+   ·             ──────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:14]
+ 1 │ fetch("/", {[(sideEffect(), "method")]: "GET"})
+   ·              ────────────────────────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:14]
+ 1 │ fetch("/", {[method]: "GET"}); const method = "method";
+   ·              ──────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `body` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {body: void [, later]}); const later = 1;
+   ·             ────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ fetch('/', {
+ 2 │                 method:
+   ·                 ──────
+ 3 │                     'GET',
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ fetch('/', {
+ 2 │                 method: 'GET'
+   ·                 ──────
+ 3 │                 , body,
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ fetch('/', {
+ 2 │                 method: 'GET', body,
+   ·                 ──────
+ 3 │             });
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:3:17]
+ 2 │                 body,
+ 3 │                 method: 'GET'
+   ·                 ──────
+ 4 │             });
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ fetch('/', {body,
+ 2 │                 method: 'GET'});
+   ·                 ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:19]
+ 1 │ fetch("/", {body, method: "GET",})
+   ·                   ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:19]
+ 1 │ fetch('/', {body, method: 'GET'
+   ·                   ──────
+ 2 │             });
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ fetch('/', {
+ 2 │                 method: 'GET',
+   ·                 ──────
+ 3 │                 credentials: 'same-origin',
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `credentials` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:3:17]
+ 2 │                 method: 'GET',
+ 3 │                 credentials: 'same-origin',
+   ·                 ───────────
+ 4 │             });
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:17]
+ 1 │ new Request('/', {
+ 2 │                 method: 'GET',
+   ·                 ──────
+ 3 │                 credentials: 'same-origin',
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `credentials` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:3:17]
+ 2 │                 method: 'GET',
+ 3 │                 credentials: 'same-origin',
+   ·                 ───────────
+ 4 │             });
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method, credentials: "same-origin"}); const method = "GET";
+   ·             ──────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `credentials` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:21]
+ 1 │ fetch("/", {method, credentials: "same-origin"}); const method = "GET";
+   ·                     ───────────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:2:34]
+ 1 │ fetch('/', {
+ 2 │                 mode: 'no-cors', method: 'GET',
+   ·                                  ──────
+ 3 │                 body: 'payload',
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:14]
+ 1 │ fetch('/', { method: 'GET', body })
+   ·              ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:30]
+ 1 │ fetch('/', {mode: 'no-cors', method: 'GET', body})
+   ·                              ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method: ("GET" as const)})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method: (<const>"GET")})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method: ("GET" satisfies string)})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {method: ("GET"!)})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `body` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {body: (null as null)})
+   ·             ────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary empty fetch options.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", ({} as const))
+   ·             ──
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary empty fetch options.
+   ╭─[no_unnecessary_fetch_options.ts:1:19]
+ 1 │ new Request("/", ({} as const))
+   ·                   ──
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:14]
+ 1 │ fetch("/", ({method: "GET"} as const))
+   ·              ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:14]
+ 1 │ fetch("/", ({method: "GET"} satisfies RequestInit))
+   ·              ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `body` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {body: void {key: 1}})
+   ·             ────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `signal` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch("/", {signal: signal<string>}); const signal = undefined;
+   ·             ──────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `signal` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:39]
+ 1 │ const signal = undefined; fetch("/", {signal: signal<string>});
+   ·                                       ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch('/', {method: 'gEt', headers: new Headers()})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `headers` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:28]
+ 1 │ fetch('/', {method: 'gEt', headers: new Headers()})
+   ·                            ───────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `body` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:19]
+ 1 │ new Request('/', {body: null, cache: 'default'})
+   ·                   ────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `cache` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:31]
+ 1 │ new Request('/', {body: null, cache: 'default'})
+   ·                               ─────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `body` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch('/', {body: (sideEffect(), null)})
+   ·             ────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `method` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:13]
+ 1 │ fetch('/', {method: 'GET', headers: [], signal, redirect: 'follow'})
+   ·             ──────
+   ╰────
+  help: Delete this code.
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `headers` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:28]
+ 1 │ fetch('/', {method: 'GET', headers: [], signal, redirect: 'follow'})
+   ·                            ───────
+   ╰────
+
+  ⚠ unicorn(no-unnecessary-fetch-options): Remove unnecessary `redirect` fetch option.
+   ╭─[no_unnecessary_fetch_options.ts:1:49]
+ 1 │ fetch('/', {method: 'GET', headers: [], signal, redirect: 'follow'})
+   ·                                                 ────────
+   ╰────
+  help: Delete this code.
