@@ -3389,7 +3389,10 @@ impl Gen for StaticBlock<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_str("static");
-        p.print_soft_space();
+        if p.has_dangling_comments(self.node_id()) {
+            p.print_comments_before_delimiter(self.node_id(), self.span.start, b'{');
+        }
+        p.print_soft_space_after_comments();
         p.print_braced_body(self.node_id(), self.span, self.body.is_empty(), |p| {
             p.print_stmts(&self.body, ctx);
         });

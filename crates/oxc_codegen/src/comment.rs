@@ -342,6 +342,41 @@ impl Codegen<'_> {
     }
 
     #[cold]
+    pub(crate) fn print_comments_before_delimiter(
+        &mut self,
+        id: NodeId,
+        mut start: u32,
+        delimiter: u8,
+    ) {
+        let Some(source) = self.source_text else { return };
+        // Delimiters in comment text do not start the body or argument list.
+        self.print_dangling_prefix(id, |c| {
+            let gap = source.as_bytes().get(start as usize..c.span.start as usize);
+            start = c.span.end;
+            gap.is_some_and(|bytes| !bytes.contains(&delimiter))
+        });
+    }
+
+    #[cold]
+    pub(crate) fn print_dangling_prefix(
+        &mut self,
+        id: NodeId,
+        mut belongs: impl FnMut(&Comment) -> bool,
+    ) {
+        let Some(group) = self.comments.get_mut(&(id, Slot::Dangling)) else { return };
+        let count = group.iter().take_while(|c| belongs(c)).count();
+        if count == 0 {
+            return;
+        }
+        let comments = if count == group.len() {
+            self.take_comments(id, Slot::Dangling).unwrap()
+        } else {
+            group.drain(..count).collect()
+        };
+        self.print_after_token(&comments);
+    }
+
+    #[cold]
     pub(crate) fn print_no_inline_annotation(&mut self, start: u32) {
         let Some(comment) = self.no_inline_comments.remove(&start) else { return };
         self.separate_comment_from_division();

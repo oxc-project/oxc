@@ -459,6 +459,9 @@ fn parameter_list_comments() {
 
 #[test]
 fn class_comments() {
+    test_same("class C {\n\tstatic /* { */ // a\n\t{\n\t\t/* b */ f();\n\t}\n}\n");
+    test_same("class C {\n\tstatic /* a */ {\n\t\t/* b */ f();\n\t}\n}\n");
+    test_same("class C {\n\tstatic /* a */ {\n\t\t/* b */\n\t}\n}\n");
     test_same("class /* name */ C /* base */ extends /* expr */ B /* body */ {}\n");
     test_same("class C {\n\t@d /* key */ m /* params */(a /* arg */) /* body */ {}\n}\n");
     test_same(
