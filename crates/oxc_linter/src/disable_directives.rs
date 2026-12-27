@@ -513,7 +513,7 @@ pub struct DisableDirectivesBuilder {
     /// Which directive prefixes should be recognized.
     respect_eslint_disable_directives: bool,
     /// All the disabled rules with their corresponding covering spans
-    intervals: Lapper<u32, DisabledRule>,
+    intervals: Vec<Interval<u32, DisabledRule>>,
     /// Start of `eslint-disable` or `oxlint-disable`
     disable_all_start: Option<(u32, DirectivePrefix, Span, Span)>,
     /// Start of `eslint-disable` or `oxlint-disable` rule_name`
@@ -528,7 +528,7 @@ impl DisableDirectivesBuilder {
     pub fn new() -> Self {
         Self {
             respect_eslint_disable_directives: true,
-            intervals: Lapper::new(vec![]),
+            intervals: Vec::new(),
             disable_all_start: None,
             disable_start_map: FxHashMap::default(),
             disable_rule_comments: vec![],
@@ -548,8 +548,11 @@ impl DisableDirectivesBuilder {
     pub fn build(mut self, source_text: &str, comments: &[Comment]) -> DisableDirectives {
         self.build_impl(source_text, comments);
 
+        // Lapper::insert rebuilds the index on every insertion and puts equal ranges
+        // before existing ones. Reverse before the stable sort to preserve that order.
+        self.intervals.reverse();
         DisableDirectives {
-            intervals: self.intervals,
+            intervals: Lapper::new(self.intervals),
             disable_rule_comments: self.disable_rule_comments.into_boxed_slice(),
             unused_enable_comments: self.unused_enable_comments.into_boxed_slice(),
             used_disable_comments: RefCell::new(Vec::new()),
@@ -558,7 +561,7 @@ impl DisableDirectivesBuilder {
     }
 
     fn add_interval(&mut self, start: u32, stop: u32, val: DisabledRule) {
-        self.intervals.insert(Interval { start, stop, val });
+        self.intervals.push(Interval { start, stop, val });
     }
 
     /// Computes the fix span for a disable-directive comment.
@@ -1810,6 +1813,25 @@ mod tests {
                 }
 
                 assert_eq!(comment.r#type, RuleCommentType::All);
+            },
+        );
+
+        test_directives(
+            |prefix| {
+                format!(
+                    "// {prefix}-disable-next-line no-debugger, no-alert, no-console\ndebugger;"
+                )
+            },
+            |source, _, directives| {
+                let start = u32::try_from(source.find("debugger;").unwrap()).unwrap();
+                assert!(directives.contains("no-debugger", Span::sized(start, 8)));
+                let unused = directives.collect_unused_disable_comments();
+                assert_eq!(unused.len(), 1);
+                let RuleCommentType::Single(rules) = &unused[0].r#type else { panic!() };
+                assert_eq!(
+                    rules.iter().map(|rule| rule.rule_name.as_str()).collect::<Vec<_>>(),
+                    ["no-console", "no-alert"]
+                );
             },
         );
     }
