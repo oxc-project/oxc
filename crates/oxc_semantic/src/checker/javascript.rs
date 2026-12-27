@@ -429,9 +429,15 @@ pub fn check_number_literal(lit: &NumericLiteral, ctx: &SemanticBuilder<'_>) {
     // `raw` is `None` if AST did not come from the parser. Skip checks in that case.
     let Some(raw) = lit.raw else { return };
 
+    // TypeScript disallows both productions even in non-strict scripts.
     // Both productions begin with `0` followed by a decimal digit
+    let is_ts = ctx.source_type.is_typescript();
     let bytes = raw.as_bytes();
-    if bytes.len() < 2 || bytes[0] != b'0' || !bytes[1].is_ascii_digit() || !ctx.strict_mode() {
+    if bytes.len() < 2
+        || bytes[0] != b'0'
+        || !bytes[1].is_ascii_digit()
+        || !(ctx.strict_mode() || is_ts)
+    {
         return;
     }
 
@@ -439,9 +445,9 @@ pub fn check_number_literal(lit: &NumericLiteral, ctx: &SemanticBuilder<'_>) {
     // `NonOctalDecimalIntegerLiteral` contains an `8` or `9` (`08`), and may be followed by
     // a fraction or exponent (`08.5`, `08e1`).
     if bytes[1..].iter().all(|&b| matches!(b, b'0'..=b'7')) {
-        ctx.error(diagnostics::legacy_octal(lit.span));
+        ctx.error(diagnostics::octal_literal(lit.span, is_ts));
     } else {
-        ctx.error(diagnostics::leading_zero_decimal(lit.span));
+        ctx.error(diagnostics::leading_zero_decimal(lit.span, is_ts));
     }
 }
 
@@ -453,10 +459,12 @@ pub fn check_string_literal(lit: &StringLiteral, ctx: &SemanticBuilder<'_>) {
     //   legacy_octalEscapeSequence
     //   non_octal_decimal_escape_sequence
     // It is a Syntax Error if the source text matched by this production is strict mode code.
+    // TypeScript also rejects these escapes in non-strict scripts.
     // Quotes contribute two bytes, and every escape contracts the cooked WTF-8 value.
     // Equal content lengths therefore prove that there are no escapes to check.
+    let is_ts = ctx.source_type.is_typescript();
     if lit.span.size() as usize != lit.value.len() + 2
-        && ctx.strict_mode()
+        && (ctx.strict_mode() || is_ts)
         && !matches!(ctx.ancestry().parent_kind(), AstKind::JSXAttribute(_))
     {
         let raw = lit.span.source_text(ctx.source_text);
@@ -489,14 +497,16 @@ pub fn check_string_literal(lit: &StringLiteral, ctx: &SemanticBuilder<'_>) {
                     b'0' => {
                         let following_byte = raw_bytes.get(backslash_index + 2);
                         if following_byte.is_some_and(u8::is_ascii_digit) {
-                            return ctx.error(diagnostics::legacy_octal(lit.span));
+                            return ctx.error(diagnostics::octal_escape(lit.span, is_ts));
                         }
                     }
                     b'1'..=b'7' => {
-                        return ctx.error(diagnostics::legacy_octal(lit.span));
+                        return ctx.error(diagnostics::octal_escape(lit.span, is_ts));
                     }
                     b'8'..=b'9' => {
-                        return ctx.error(diagnostics::non_octal_decimal_escape_sequence(lit.span));
+                        return ctx.error(diagnostics::non_octal_decimal_escape_sequence(
+                            lit.span, is_ts,
+                        ));
                     }
                     _ => {}
                 }
@@ -507,14 +517,15 @@ pub fn check_string_literal(lit: &StringLiteral, ctx: &SemanticBuilder<'_>) {
                 if b == b'\\' {
                     match bytes.next() {
                         Some(b'0') if bytes.peek().is_some_and(u8::is_ascii_digit) => {
-                            return ctx.error(diagnostics::legacy_octal(lit.span));
+                            return ctx.error(diagnostics::octal_escape(lit.span, is_ts));
                         }
                         Some(b'1'..=b'7') => {
-                            return ctx.error(diagnostics::legacy_octal(lit.span));
+                            return ctx.error(diagnostics::octal_escape(lit.span, is_ts));
                         }
                         Some(b'8'..=b'9') => {
-                            return ctx
-                                .error(diagnostics::non_octal_decimal_escape_sequence(lit.span));
+                            return ctx.error(diagnostics::non_octal_decimal_escape_sequence(
+                                lit.span, is_ts,
+                            ));
                         }
                         _ => {}
                     }
