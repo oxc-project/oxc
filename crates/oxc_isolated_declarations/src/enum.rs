@@ -246,20 +246,10 @@ impl<'a> IsolatedDeclarations<'a> {
         enum_name: &str,
         prev_members: &FxHashMap<JSStr<'a>, Option<ConstantValue<'a>>>,
     ) -> Option<ConstantValue<'a>> {
-        let value = self.evaluate(&expr.argument, enum_name, prev_members)?;
-
-        let value = match value {
-            ConstantValue::Number(value) => value,
-            ConstantValue::String(_) => {
-                let value = if expr.operator == UnaryOperator::UnaryNegation {
-                    ConstantValue::Number(f64::NAN)
-                } else if expr.operator == UnaryOperator::BitwiseNot {
-                    ConstantValue::Number(-1.0)
-                } else {
-                    value
-                };
-                return Some(value);
-            }
+        let ConstantValue::Number(value) =
+            self.evaluate(&expr.argument, enum_name, prev_members)?
+        else {
+            return None;
         };
 
         match expr.operator {
