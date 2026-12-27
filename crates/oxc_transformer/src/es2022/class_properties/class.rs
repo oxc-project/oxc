@@ -732,7 +732,7 @@ impl<'a> ClassProperties<'a> {
 
         // Insert private methods.
         if private_method_helpers_in_class_sequence {
-            // A concise arrow has no statement list to inject a function declaration into.
+            // A concise arrow or an unbraced statement has no list for a declaration.
             // Emit `_m = function () {}` into the class sequence instead. Adding `var _m`
             // expands the concise arrow to a block, so the binding is fresh for every call.
             for stmt in self.insert_after_stmts.drain(..) {
