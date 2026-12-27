@@ -1,0 +1,45 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:30]
+ 1 │ let x; async function f() { (x as number) += await job(); }
+   ·                              ───────────
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:29]
+ 1 │ let x; async function f() { x! += await job(); }
+   ·                             ──
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:30]
+ 1 │ let x; async function f() { (x.p as number) += await job(); }
+   ·                              ─────────────
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:68]
+ 1 │ let x; async function f(other) { use(x); await job(); other ||= x; x = 1; }
+   ·                                                                    ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:62]
+ 1 │ let x, y; async function f() { use(x); await job(); y &&= x; x = 1; }
+   ·                                                              ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:70]
+ 1 │ let x; async function f(other) { use(x); await job(); other.p ??= x; x = 1; }
+   ·                                                                      ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.

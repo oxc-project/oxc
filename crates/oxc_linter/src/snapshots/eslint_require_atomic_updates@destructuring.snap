@@ -1,0 +1,66 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:38]
+ 1 │ let x; async function f() { use(x); [x] = await job(); }
+   ·                                      ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:39]
+ 1 │ let x; async function f() { use(x); ({x} = await job()); }
+   ·                                       ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:43]
+ 1 │ let x; async function f(data) { use(x); ({x = await job()} = data); }
+   ·                                           ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:55]
+ 1 │ let x; async function f(data) { use(x); await job(); [x = x] = data; }
+   ·                                                       ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:39]
+ 1 │ let x; async function f(data) { ({a: [x] = await job(x)} = data); }
+   ·                                       ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:43]
+ 1 │ let x; async function f() { use(x); [, ...x] = await job(); }
+   ·                                           ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:42]
+ 1 │ let x; async function f() { use(x); ({a: x.p} = await job()); }
+   ·                                          ───
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:34]
+ 1 │ let x; async function f(data) { [x[x] = await job()] = data; }
+   ·                                  ────
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:66]
+ 1 │ let x; async function f() { use(x); const {a = x} = await job(); x = 1; }
+   ·                                                                  ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.

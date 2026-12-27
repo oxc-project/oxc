@@ -1,0 +1,45 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `n`.
+   ╭─[require_atomic_updates.tsx:1:57]
+ 1 │ async function f() { let n = 0; function g() { n = 1; } n += await job(g); }
+   ·                                                         ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:79]
+ 1 │ let x; async function f() { const old = x; await job(); class C { value = x } x = old; }
+   ·                                                                               ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:62]
+ 1 │ let x; async function f() { class C { [x] = 1 } await job(); x = 1; }
+   ·                                                              ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `x`.
+   ╭─[require_atomic_updates.tsx:1:80]
+ 1 │ let x; async function f() { class C { static accessor value = x } await job(); x = 1; }
+   ·                                                                                ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `n`.
+   ╭─[require_atomic_updates.tsx:1:62]
+ 1 │ async function f() { let n = 1; class C { value = n = 100; } n += await job(C); }
+   ·                                                              ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
+
+  ⚠ eslint(require-atomic-updates): This assignment may use an outdated value of `n`.
+   ╭─[require_atomic_updates.tsx:1:65]
+ 1 │ async function f() { let n = 1; class C { accessor value = n; } n += await job(C); }
+   ·                                                                 ─
+   ╰────
+  help: Read the current value after the suspension before writing the result.
