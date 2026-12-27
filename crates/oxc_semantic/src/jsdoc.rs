@@ -223,6 +223,7 @@ mod test {
         }",
                 "bar: string;",
             ),
+            ("class Foo { /** jsdoc */ accessor value: string; }", "accessor value: string;"),
         ];
 
         let source_type = SourceType::default().with_typescript(true);

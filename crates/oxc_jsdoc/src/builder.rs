@@ -190,6 +190,7 @@ fn should_attach_jsdoc(kind: &AstKind) -> bool {
         | AstKind::Class(_)
         | AstKind::MethodDefinition(_)
         | AstKind::PropertyDefinition(_)
+        | AstKind::AccessorProperty(_)
         | AstKind::StaticBlock(_)
 
         | AstKind::Decorator(_)
