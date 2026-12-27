@@ -484,7 +484,14 @@ fn merge_imports_fix<'a>(
     let fixer = fixer.for_multifix();
     let mut fixes = fixer.new_fix_with_capacity(decls.len() + 1);
 
-    if should_add_specifiers && should_inline_type_imports && first.import_kind.is_type() {
+    // A type-only first declaration must be converted to inline type specifiers
+    // whenever a default import is merged into it, not only when brace specifiers
+    // are merged; otherwise `import type { A } from 'm'` + `import a from 'm'`
+    // merges into the invalid `import a, type { A } from 'm'`.
+    if should_inline_type_imports
+        && first.import_kind.is_type()
+        && (should_add_specifiers || should_add_default)
+    {
         if let Some(offset) = ctx.find_next_token_within(first.span.start, first.span.end, "type") {
             let type_start = first.span.start + offset;
             let mut type_end = type_start + u32::try_from("type".len()).unwrap();
@@ -1313,6 +1320,23 @@ import { Qux } from "someImport";
         (
             r"import type {Observable} from './foo'; import {from} from './foo'",
             r"import {type Observable,from} from './foo'; ",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        // #32143: merging a default import into a leading type-only import must
+        // inline the type specifiers instead of leaving the statement-level `type`.
+        (
+            r"import type { Request } from 'express'; import express from 'express'",
+            r"import express, { type Request } from 'express'; ",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (
+            r"import type { A } from './foo'; import def from './foo'; import { B } from './foo'",
+            r"import def, { type A,B } from './foo';  ",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (
+            r"import type {} from './foo'; import def from './foo'",
+            r"import def, {} from './foo'; ",
             Some(json!([{ "prefer-inline": true }])),
         ),
     ];
