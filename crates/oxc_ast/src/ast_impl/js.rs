@@ -1678,6 +1678,16 @@ impl FormalParameterKind {
 }
 
 impl FormalParameters<'_> {
+    /// TypeScript commits to an arrow on `()`, `(...`, `(x:`, or `(x?`.
+    /// Destructuring and annotations on later parameters keep the ambiguity.
+    #[inline]
+    pub fn is_unambiguous_ts_arrow_head(&self) -> bool {
+        self.items.first().is_none_or(|first| {
+            (first.optional || first.type_annotation.is_some())
+                && first.pattern.is_binding_identifier()
+        })
+    }
+
     /// `true` if no parameters are bound.
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
@@ -1742,7 +1752,57 @@ impl<'a> ArrowFunctionBody<'a> {
     }
 }
 
+impl ConditionalExpression<'_> {
+    /// Whether omitting the alternate arrow's parameter parentheses could turn the
+    /// conditional colon into a TypeScript return type in the consequent's body.
+    /// For example, `ok ? () => (a, b) : x => y` needs grouping around the first arrow.
+    pub fn has_ambiguous_ts_arrow_body(&self) -> bool {
+        let Expression::ArrowFunctionExpression(alternate) = self.alternate.without_parentheses()
+        else {
+            return false;
+        };
+        if alternate.r#async || !alternate.can_omit_parameter_parentheses() {
+            return false;
+        }
+
+        let mut expr = self.consequent.without_parentheses();
+        let mut allows_return_type = false;
+        while let Expression::ArrowFunctionExpression(arrow) = expr {
+            allows_return_type |=
+                arrow.type_parameters.is_none() && arrow.params.is_unambiguous_ts_arrow_head();
+            let Some(body) = arrow.get_expression() else { return false };
+            // Only the last branch of a nested conditional borders the outer colon.
+            expr = body.without_parentheses();
+            while let Expression::ConditionalExpression(inner) = expr {
+                expr = inner.alternate.without_parentheses();
+            }
+        }
+        allows_return_type
+            && match expr {
+                Expression::SequenceExpression(_)
+                | Expression::ObjectExpression(_)
+                | Expression::AssignmentExpression(_) => true,
+                Expression::CallExpression(call) => call.callee.is_specific_id("async"),
+                _ => false,
+            }
+    }
+}
+
 impl<'a> ArrowFunctionExpression<'a> {
+    /// Whether the parameter list can be printed as a single binding identifier.
+    pub fn can_omit_parameter_parentheses(&self) -> bool {
+        let [param] = self.params.items.as_slice() else { return false };
+        self.params.rest.is_none()
+            && self.type_parameters.is_none()
+            && self.return_type.is_none()
+            && param.decorators.is_empty()
+            && !param.has_modifier()
+            && param.pattern.is_binding_identifier()
+            && param.type_annotation.is_none()
+            && param.initializer.is_none()
+            && !param.optional
+    }
+
     /// Returns `true` if this arrow function has a concise expression body.
     pub fn is_expression(&self) -> bool {
         self.body.is_expression()

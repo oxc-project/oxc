@@ -2,8 +2,8 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter::{
-    BracketSpacing, JsFormatOptions, JsdocOptions, ObjectWrap, OperatorPosition, QuoteProperties,
-    QuoteStyle, Semicolons, TrailingCommas, detect_code_removal,
+    ArrowParentheses, BracketSpacing, JsFormatOptions, JsdocOptions, ObjectWrap, OperatorPosition,
+    QuoteProperties, QuoteStyle, Semicolons, TrailingCommas, detect_code_removal,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 use oxc_parser::Source;
@@ -24,6 +24,13 @@ impl FixtureFormatter for JsHarness {
 
     fn apply_option(options: &mut Self::Options, key: &str, value: &OptionValue) -> bool {
         match key {
+            "arrowParens" => {
+                options.arrow_parentheses = match value.as_str() {
+                    Some("avoid") => ArrowParentheses::AsNeeded,
+                    Some("always") => ArrowParentheses::Always,
+                    _ => return false,
+                };
+            }
             "semi" => {
                 if let Some(b) = value.as_bool() {
                     options.semicolons = if b { Semicolons::Always } else { Semicolons::AsNeeded };

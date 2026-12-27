@@ -915,15 +915,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         allow_return_type_in_arrow_function: bool,
     ) -> Expression<'a> {
         self.expect_arrow();
-        // TypeScript commits to an arrow on `()`, `(...`, `(x:`, or `(x?`. Its body
-        // can then consume a return type even in the consequent of a conditional.
-        // Destructuring and annotations on later parameters keep the ambiguity.
+        // An unambiguous arrow's body can consume a return type even in a conditional.
         let allow_return_type_in_arrow_function = allow_return_type_in_arrow_function
-            || (self.is_ts
-                && params.items.first().is_none_or(|first| {
-                    (first.optional || first.type_annotation.is_some())
-                        && matches!(first.pattern, BindingPattern::BindingIdentifier(_))
-                }));
+            || (self.is_ts && params.is_unambiguous_ts_arrow_head());
         let head = ArrowFunctionHead { type_parameters: None, params, return_type, r#async, start };
         self.parse_arrow_function_expression_body(head, allow_return_type_in_arrow_function)
     }

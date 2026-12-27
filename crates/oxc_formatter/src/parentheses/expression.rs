@@ -877,6 +877,10 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, ArrowFunctionExpression<'_>> {
         }
         if let AstNodes::ConditionalExpression(e) = parent {
             e.test.span() == self.span()
+                || (e.consequent.span() == self.span()
+                    && f.options().arrow_parentheses.is_as_needed()
+                    && f.context().source_type().is_typescript()
+                    && e.has_ambiguous_ts_arrow_body())
         } else {
             update_or_lower_expression_needs_parens(self.span(), parent)
         }

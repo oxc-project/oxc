@@ -2160,22 +2160,10 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             }
             p.print_comments_before_punctuation(self.params.node_id());
             let remove_params_wrap = p.options.minify
-                && self.params.items.len() == 1
+                && self.can_omit_parameter_parentheses()
                 && (p.comments.is_empty()
                     || (!p.has_leading_or_trailing_comments(self.params.items[0].node_id())
-                        && !p.comments_break_line(self.params.node_id(), Slot::Dangling)))
-                && self.params.rest.is_none()
-                && self.type_parameters.is_none()
-                && self.return_type.is_none()
-                && {
-                    let param = &self.params.items[0];
-                    param.decorators.is_empty()
-                        && !param.has_modifier()
-                        && param.pattern.is_binding_identifier()
-                        && param.type_annotation.is_none()
-                        && param.initializer.is_none()
-                        && !param.optional
-                };
+                        && !p.comments_break_line(self.params.node_id(), Slot::Dangling)));
             p.wrap(!remove_params_wrap, |p| {
                 self.params.print(p, inner_ctx);
             });
@@ -2355,7 +2343,17 @@ impl GenExpr for ConditionalExpression<'_> {
             p.print_soft_space_after_comments();
             p.print_ascii_byte(b'?');
             p.print_expression_comments(&self.consequent, true);
-            self.consequent.print_expr(p, Precedence::Yield, Context::empty());
+            // A bare alternate parameter can be parsed as a return type inside the
+            // first arrow. Group the whole consequent to terminate its body.
+            let consequent_precedence = if p.options.minify
+                && p.source_type.is_typescript()
+                && self.has_ambiguous_ts_arrow_body()
+            {
+                Precedence::Assign
+            } else {
+                Precedence::Yield
+            };
+            self.consequent.print_expr(p, consequent_precedence, Context::empty());
             p.print_inline_trailing_comments(self.consequent.node_id());
             p.print_dangling_comments_after_token(self.node_id());
             p.print_soft_space_after_comments();
