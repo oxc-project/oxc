@@ -571,6 +571,19 @@ impl DisableDirectivesBuilder {
         self.intervals.push(Interval { start, stop, val });
     }
 
+    fn line_start(source: &str, offset: usize) -> usize {
+        let before = &source[..offset];
+        before.len() - before.rsplit(is_line_terminator).next().unwrap_or_default().len()
+    }
+
+    fn next_line_start(source: &str, offset: usize) -> usize {
+        let Some((pos, newline)) = source[offset..].match_indices(is_line_terminator).next() else {
+            return source.len();
+        };
+        let end = offset + pos + newline.len();
+        end + usize::from(newline == "\r" && source.as_bytes().get(end) == Some(&b'\n'))
+    }
+
     /// Computes the fix span for a disable-directive comment.
     ///
     /// If the comment is the only non-whitespace content on its line, returns a
@@ -582,15 +595,11 @@ impl DisableDirectivesBuilder {
         let outer_start = comment.span.start as usize;
         let outer_end = comment.span.end as usize;
 
-        // Find the start of the current line (character after the preceding `\n`, or 0).
-        let line_start = source_text[..outer_start].rfind('\n').map_or(0, |i| i + 1);
-
-        // Find the end of the current line, including the newline character itself.
-        let line_end =
-            source_text[outer_end..].find('\n').map_or(source_text.len(), |i| outer_end + i + 1);
+        let line_start = Self::line_start(source_text, outer_start);
+        let line_end = Self::next_line_start(source_text, outer_end);
 
         let before_on_line = &source_text[line_start..outer_start];
-        let after_on_line = source_text[outer_end..line_end].trim_end_matches(['\r', '\n']);
+        let after_on_line = &source_text[outer_end..line_end];
 
         if before_on_line.trim().is_empty() && after_on_line.trim().is_empty() {
             // The comment is the only meaningful content on the line – the fix
@@ -683,19 +692,10 @@ impl DisableDirectivesBuilder {
                     }
                 }
                 DirectiveKind::DisableNextLine => {
-                    // Get the span up to the next new line
-                    let mut stop = comment_span.end;
-                    let mut lines_after_comment_end =
-                        source_text[comment_span.end as usize..].split_inclusive('\n');
-
-                    if let Some(rest_of_line) = lines_after_comment_end.next() {
-                        stop += rest_of_line.len() as u32;
-                    }
-
-                    if let Some(next_line) = lines_after_comment_end.next() {
-                        let next_line_trimmed = next_line.trim_end_matches(['\n', '\r']);
-                        stop += next_line_trimmed.len() as u32;
-                    }
+                    let next = Self::next_line_start(source_text, outer_span.end as usize);
+                    let stop = source_text[next..]
+                        .find(is_line_terminator)
+                        .map_or(source_len, |pos| (next + pos) as u32);
 
                     if rule_names.is_empty() {
                         self.add_interval(
@@ -746,11 +746,7 @@ impl DisableDirectivesBuilder {
                     }
                 }
                 DirectiveKind::DisableLine => {
-                    // Get the span between the preceding newline to this comment
-                    let start = source_text[..comment_span.start as usize]
-                        .lines()
-                        .next_back()
-                        .map_or(0, |line| comment_span.start - line.len() as u32);
+                    let start = Self::line_start(source_text, outer_span.start as usize) as u32;
                     let stop = comment_span.start;
 
                     if rule_names.is_empty() {
@@ -1882,6 +1878,50 @@ mod tests {
                 assert_eq!(directives.collect_unused_disable_comments(), []);
             },
         );
+    }
+
+    #[test]
+    fn line_directives_respect_javascript_line_terminators() {
+        for newline in ["\n", "\r\n", "\r", "\u{2028}", "\u{2029}"] {
+            test_directives(
+                |prefix| {
+                    format!(
+                        "// {prefix}-disable-next-line no-debugger{newline}debugger;{newline}debugger;{newline}debugger; // {prefix}-disable-line no-debugger"
+                    )
+                },
+                |source, _, directives| {
+                    let mut statements = source
+                        .match_indices("debugger;")
+                        .map(|(start, _)| Span::sized(u32::try_from(start).unwrap(), 9));
+                    for expected in [true, false, true] {
+                        assert_eq!(
+                            directives.contains("no-debugger", statements.next().unwrap()),
+                            expected,
+                            "{source:?}"
+                        );
+                    }
+                    assert_eq!(directives.collect_unused_disable_comments(), []);
+                },
+            );
+            test_directives(
+                |prefix| {
+                    format!(
+                        "foo();{newline}// {prefix}-disable-next-line no-debugger{newline}{newline}debugger;"
+                    )
+                },
+                |source, _, directives| {
+                    let debugger =
+                        Span::sized(u32::try_from(source.rfind("debugger;").unwrap()).unwrap(), 9);
+                    assert!(!directives.contains("no-debugger", debugger));
+                    let unused = directives.collect_unused_disable_comments();
+                    assert_eq!(unused.len(), 1);
+                    assert_eq!(
+                        apply_delete(source, unused[0].fix_span),
+                        format!("foo();{newline}{newline}debugger;")
+                    );
+                },
+            );
+        }
     }
 
     #[test]
