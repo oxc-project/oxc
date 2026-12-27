@@ -66,7 +66,6 @@ use crate::{
             create_assignment, take_literal_property_key, wrap_expression_in_arrow_function_iife,
             wrap_statements_in_arrow_function_iife,
         },
-        class_binding::rebind_class_references,
         class_name::contextual_class_name,
     },
 };
@@ -510,7 +509,7 @@ impl<'a> ClassStaticBlock<'a> {
         let outer_symbol = id.symbol_id();
         let inner =
             ctx.generate_spanned_binding(id.name, id.span, class.scope_id(), SymbolFlags::Class);
-        rebind_class_references(&class, outer_symbol, inner.symbol_id, ctx);
+        ctx.scoping.rebind_references_in_class(&class, outer_symbol, inner.symbol_id);
         *ctx.scoping_mut().symbol_flags_mut(outer_symbol) = SymbolFlags::BlockScopedVariable;
         class.id = Some(inner.create_spanned_binding_identifier(id.span, ctx));
         class.r#type = ClassType::ClassExpression;

@@ -539,6 +539,39 @@ impl<'a> TraverseScoping<'a> {
         self.scoping.get_reference_mut(reference_id).set_symbol_id(symbol_id);
         self.scoping.add_resolved_reference(symbol_id, reference_id);
     }
+
+    /// Rebind all references to `from` within an expression to `to`.
+    ///
+    /// Both symbols must have the same name, as identifiers in the AST are not renamed.
+    /// See [`TraverseScoping::rebind_reference`].
+    pub fn rebind_references_in_expression(
+        &mut self,
+        expr: &Expression<'a>,
+        from: SymbolId,
+        to: SymbolId,
+    ) {
+        if !self.scoping.symbol_is_unused(from) {
+            ReferenceRebinder { scoping: self, from, to }.visit_expression(expr);
+        }
+    }
+
+    /// Rebind all references to `from` within the scope of a class to `to`.
+    ///
+    /// This includes the class's heritage, but not its decorators, which are outside its scope.
+    ///
+    /// Both symbols must have the same name, as identifiers in the AST are not renamed.
+    /// See [`TraverseScoping::rebind_reference`].
+    pub fn rebind_references_in_class(&mut self, class: &Class<'a>, from: SymbolId, to: SymbolId) {
+        if self.scoping.symbol_is_unused(from) {
+            return;
+        }
+
+        let mut rebinder = ReferenceRebinder { scoping: self, from, to };
+        if let Some(heritage) = &class.heritage {
+            rebinder.visit_class_heritage(heritage);
+        }
+        rebinder.visit_class_body(&class.body);
+    }
 }
 
 // Methods used internally within crate
@@ -600,6 +633,22 @@ impl Visit<'_> for StrictModeUpdater<'_> {
         let is_strict_mode =
             self.scoping.scope_flags(parent_id).is_strict_mode() || flags.is_strict_mode();
         self.scoping.scope_flags_mut(scope_id).set(ScopeFlags::StrictMode, is_strict_mode);
+    }
+}
+
+/// Visitor which rebinds references to one symbol to another symbol of the same name.
+struct ReferenceRebinder<'a, 's> {
+    scoping: &'s mut TraverseScoping<'a>,
+    from: SymbolId,
+    to: SymbolId,
+}
+
+impl<'a> Visit<'a> for ReferenceRebinder<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        let reference_id = ident.reference_id();
+        if self.scoping.scoping.get_reference(reference_id).symbol_id() == Some(self.from) {
+            self.scoping.rebind_reference(reference_id, ident.name, self.to);
+        }
     }
 }
 

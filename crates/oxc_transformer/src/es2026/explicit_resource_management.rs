@@ -47,7 +47,6 @@ use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{
     Helper, common::helper_loader::helper_load, context::TraverseCtx, state::TransformState,
-    utils::class_binding::rebind_class_references,
 };
 
 pub struct ExplicitResourceManagement<'a> {
@@ -1149,7 +1148,7 @@ impl<'a> ExplicitResourceManagement<'a> {
         let outer_symbol_id =
             id.symbol_id.replace(Some(inner_symbol_id)).expect("class always has a symbol id");
         *scoping.symbol_flags_mut(outer_symbol_id) = SymbolFlags::FunctionScopedVariable;
-        rebind_class_references(class_decl, outer_symbol_id, inner_symbol_id, ctx);
+        ctx.scoping.rebind_references_in_class(class_decl, outer_symbol_id, inner_symbol_id);
         (BoundIdentifier::new(id.name, outer_symbol_id), original_span)
     }
 }
