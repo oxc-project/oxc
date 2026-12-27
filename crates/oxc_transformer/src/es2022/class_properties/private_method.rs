@@ -106,15 +106,27 @@ impl<'a> ClassProperties<'a> {
 
     /// Whether private method helpers need to be part of the class expression itself.
     ///
-    /// A concise arrow body has no statement list where a function declaration can be injected.
-    /// Stop at the first statement boundary so ordinary class expressions keep block-local
-    /// function declarations, which provide a fresh closure when a block runs repeatedly.
+    /// A concise arrow or an unbraced statement has no list where a function
+    /// declaration can be injected. Keep the helpers in the class sequence there.
     pub(super) fn should_emit_private_method_helpers_in_class_sequence(
         ctx: &TraverseCtx<'a>,
     ) -> bool {
         ctx.ancestors()
-            .take_while(|ancestor| !ancestor.is_parent_of_statement())
-            .any(|ancestor| matches!(ancestor, Ancestor::ArrowFunctionExpressionBody(_)))
+            .find(|ancestor| {
+                ancestor.is_parent_of_statement()
+                    || matches!(ancestor, Ancestor::ArrowFunctionExpressionBody(_))
+            })
+            .is_some_and(|ancestor| {
+                !matches!(
+                    ancestor,
+                    Ancestor::ProgramBody(_)
+                        | Ancestor::BlockStatementBody(_)
+                        | Ancestor::SwitchCaseConsequent(_)
+                        | Ancestor::FunctionBodyStatements(_)
+                        | Ancestor::StaticBlockBody(_)
+                        | Ancestor::TSModuleBlockBody(_)
+                )
+            })
     }
 
     // `_classPrivateMethodInitSpec(this, brand)`
