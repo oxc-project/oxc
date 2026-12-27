@@ -71,3 +71,17 @@ source: crates/oxc_linter/src/tester.rs
    ·  ────────────
    ╰────
   help: Provide `title` property for `iframe` element.
+
+  ⚠ jsx-a11y(iframe-has-title): Missing `title` attribute for the `iframe` element.
+   ╭─[iframe_has_title.tsx:1:2]
+ 1 │ <iframe title={'' as const} />
+   ·  ──────
+   ╰────
+  help: Provide `title` property for `iframe` element.
+
+  ⚠ jsx-a11y(iframe-has-title): Missing `title` attribute for the `iframe` element.
+   ╭─[iframe_has_title.tsx:1:2]
+ 1 │ <iframe title={(undefined)} />
+   ·  ──────
+   ╰────
+  help: Provide `title` property for `iframe` element.
