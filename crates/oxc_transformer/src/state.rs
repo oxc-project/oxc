@@ -21,6 +21,25 @@ use crate::{
     },
 };
 
+/// Parameter properties for a class whose constructor has not yet been visited.
+/// Class-properties determines the insertion point before TypeScript uses it.
+pub struct ParameterProperties {
+    pub class_scope_id: ScopeId,
+    pub start: usize,
+    pub mode: ParameterPropertyMode,
+    pub insertion_index: Option<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ParameterPropertyMode {
+    /// Assignment before instance field initializers.
+    Assign,
+    /// Define the property with its parameter value before other fields.
+    Define,
+    /// Declare an uninitialized field and assign the value in the constructor body.
+    Native,
+}
+
 pub struct TransformState<'a> {
     errors: Vec<OxcDiagnostic>,
 
@@ -53,6 +72,8 @@ pub struct TransformState<'a> {
     // State for multiple plugins interacting
     /// Ownership of class field and static block lowering, shared by cooperating transforms.
     pub class_transform: ClassTransform,
+    /// Entered classes with TypeScript parameter properties.
+    pub parameter_properties: Vec<ParameterProperties>,
     /// Recorded lowering decisions per class, shared by cooperating transforms.
     class_lowering_decisions: ClassLoweringDecisions,
 }
@@ -73,6 +94,7 @@ impl Default for TransformState<'_> {
             statement_injector: StatementInjectorStore::new(),
             top_level_statements: TopLevelStatementsStore::new(),
             class_transform: ClassTransform::default(),
+            parameter_properties: Vec::new(),
             class_lowering_decisions: ClassLoweringDecisions::default(),
         }
     }
@@ -99,6 +121,7 @@ impl<'a> TransformState<'a> {
             top_level_statements: TopLevelStatementsStore::new(),
             // Set by `init_class_lowering` once the program is known.
             class_transform: ClassTransform::default(),
+            parameter_properties: Vec::new(),
             class_lowering_decisions: ClassLoweringDecisions::default(),
         }
     }

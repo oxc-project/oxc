@@ -15,6 +15,7 @@ use crate::{
     common::helper_loader::{Helper, helper_call_expr},
     context::TraverseCtx,
     decorator::standard::StandardDecoratorState,
+    state::ParameterPropertyMode,
     utils::{
         ast_builder::{create_assignment, create_new_weakset},
         class_binding::rebind_references_moved_out_of_class,
@@ -302,6 +303,7 @@ impl<'a> ClassProperties<'a> {
             instance_inits.push(self.create_class_private_method_init_spec(ctx));
         }
         self.push_instance_method_initializers(&mut instance_inits, ctx);
+        let methods_end = instance_inits.len();
 
         let mut constructor_index = None;
         for (index, element) in body.body.iter_mut().enumerate() {
@@ -328,14 +330,26 @@ impl<'a> ClassProperties<'a> {
             }
         }
 
-        self.insert_instance_initializers(
+        let fields_end = instance_inits.len();
+        if let Some(start) = self.insert_instance_initializers(
             body,
             instance_inits,
             constructor_index,
             class_scope_id,
             has_super_class,
             ctx,
-        );
+        ) && let Some(properties) = ctx.state.parameter_properties.last_mut()
+            && properties.class_scope_id == class_scope_id
+        {
+            // Private brands and decorator callbacks precede parameter properties.
+            // Native fields also run before the constructor body.
+            let offset = if properties.mode == ParameterPropertyMode::Native {
+                fields_end
+            } else {
+                methods_end
+            };
+            properties.insertion_index = Some(start + offset);
+        }
     }
 
     /// Transform class declaration on exit.

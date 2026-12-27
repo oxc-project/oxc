@@ -1,0 +1,15 @@
+{
+  "assumptions": {
+    "setPublicClassFields": true
+  },
+  "plugins": [
+    [
+      "transform-typescript",
+      {
+        "removeClassFieldsWithoutInitializer": true
+      }
+    ],
+    "transform-class-properties",
+    "transform-private-methods"
+  ]
+}
