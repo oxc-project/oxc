@@ -169,6 +169,7 @@ eslint/prefer-spread                                    |  62606
 eslint/prefer-template                                  |  20604
 eslint/preserve-caught-error                            |    151
 eslint/radix                                            |  62606
+eslint/require-atomic-updates                           |  16812
 eslint/require-await                                    |  17731
 eslint/require-unicode-regexp                           |  64236
 eslint/require-yield                                    |  14283
