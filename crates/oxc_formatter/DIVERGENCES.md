@@ -2704,3 +2704,22 @@ x = a(  1 )
 
 A suppression before a member's `.` does not cover the object before it.
 The rule is FORMATTER_POLICY.md "Comment placement", which #union-suppression-whole follows too.
+
+## conditional-arrow-return-type
+
+- Why: semantics
+- Pin: `tests/fixtures/ts/arrow-function/conditional/return-type.ts`
+
+With `arrowParens: "avoid"`, group the first arrow when its body can consume the conditional colon.
+TypeScript parses `: d` as a return type in Prettier's output and reports a missing colon (TS1005).
+
+```ts
+// input
+a ? () => (b, (c)) : d => e;
+
+// ours
+a ? (() => (b, c)) : d => e;
+
+// prettier
+a ? () => (b, c) : d => e;
+```

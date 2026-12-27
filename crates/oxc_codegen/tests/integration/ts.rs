@@ -526,6 +526,13 @@ fn ts_as_expression_in_binary_expr() {
 #[test]
 fn minify_conditional_arrow_alternate() {
     for (source, expected) in [
+        ("a ? () => (b, (c)) : d => e;", "a?(()=>(b,c)):d=>e;"),
+        ("a ? (b?) => ({ c: (d) }) : e => f;", "a?((b?)=>({c:d})):e=>f;"),
+        ("a ? () => async((b)) : c => d;", "a?(()=>async(b)):c=>d;"),
+        ("a ? () => b => async((c)) : d => e;", "a?(()=>b=>async(c)):d=>e;"),
+        ("a ? () => b ? c : async((x)) : d => e;", "a?(()=>b?c:async(x)):d=>e;"),
+        ("a ? () => f(b) : c => d;", "a?()=>f(b):c=>d;"),
+        ("a ? (b) => (c,d) : e => f;", "a?b=>(c,d):e=>f;"),
         ("a ? (b ? async(x) : y => z) : w;", "a?b?async(x):(y=>z):w;"),
         ("a ? (b ? (x, y) : z => t) : w;", "a?b?(x,y):(z=>t):w;"),
         ("a ? (b ? async(x) : y => z => t) : w;", "a?b?async(x):(y=>z=>t):w;"),

@@ -364,17 +364,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ParameterList<'a, '_> {
 /// Returns `true` if parentheses can be safely avoided and the `arrow_parentheses` formatter option allows it
 pub fn can_avoid_parentheses(arrow: &ArrowFunctionExpression<'_>, f: &JsFormatter<'_, '_>) -> bool {
     f.options().arrow_parentheses.is_as_needed()
-        && arrow.params.items.len() == 1
-        && arrow.params.rest.is_none()
-        && arrow.type_parameters.is_none()
-        && arrow.return_type.is_none()
-        && {
-            let param = arrow.params.items.first().unwrap();
-            param.type_annotation.is_none()
-                && !param.optional
-                && param.initializer.is_none()
-                && param.pattern.is_binding_identifier()
-        }
+        && arrow.can_omit_parameter_parentheses()
         // Position-based: queried again inside `FormalParameter::write`, after its leading comments are printed
         && !f.comments().has_any_comment_in_range(arrow.params.span.start, arrow.params.span.end)
 }
