@@ -19,6 +19,8 @@ import {
   getTokenOrCommentBefore,
   getTokenOrCommentAfter,
 } from "../src-js/plugins/tokens_methods.ts";
+import { getCommentsBefore, getCommentsAfter } from "../src-js/plugins/comments_methods.ts";
+import { tokensAndCommentsInt32 } from "../src-js/plugins/tokens_and_comments.ts";
 import { setupFileContext, resetFileContext } from "../src-js/plugins/context.ts";
 import { allCommentsDeserialized } from "../src-js/plugins/comments.ts";
 import { buffers } from "../src-js/plugins/lint.ts";
@@ -95,6 +97,21 @@ const BinaryExpression = {
 const VariableDeclaration = { range: [5, 35] } as Node;
 const VariableDeclaratorIdentifier = { range: [9, 15] } as Node;
 const CallExpression = { range: [48, 54] } as Node;
+
+it("skips the merged token index for adjacent comment queries in comment-free files", () => {
+  const statement = { range: [0, 6] } as Node;
+  setup("foo();");
+  expect(getCommentsBefore(statement)).toEqual([]);
+  expect(getCommentsAfter(statement)).toEqual([]);
+  expect(tokensAndCommentsInt32).toBeNull();
+
+  setup("foo();/*yes*/");
+  expect(getCommentsAfter(statement)).toEqual([expect.objectContaining({ value: "yes" })]);
+
+  setup("foo();");
+  expect(getCommentsAfter(statement)).toEqual([]);
+  expect(tokensAndCommentsInt32).toBeNull();
+});
 
 // https://github.com/eslint/eslint/blob/v9.39.1/tests/lib/languages/js/source-code/token-store.js#L62-L155
 describe("when calling getTokens", () => {

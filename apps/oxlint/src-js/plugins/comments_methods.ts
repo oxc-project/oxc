@@ -62,11 +62,12 @@ debugAssert(MERGED_TYPE_OFFSET32 > 0, "`getCommentsBefore` relies on this");
  * @returns Array of `Comment`s in occurrence order.
  */
 export function getCommentsBefore(nodeOrToken: NodeOrToken): Comment[] {
+  // Avoid indexing every token in files without comments.
+  if (commentsInt32 === null) initCommentsBuffer();
+  if (commentsLen === 0) return [];
+
   if (tokensAndCommentsInt32 === null) initTokensAndCommentsBuffer();
   debugAssertIsNonNull(tokensAndCommentsInt32);
-
-  // Early exit for files with no comments
-  if (commentsLen === 0) return [];
 
   const targetStart = nodeOrToken.range[0];
 
@@ -123,11 +124,12 @@ export function getCommentsBefore(nodeOrToken: NodeOrToken): Comment[] {
  * @returns Array of `Comment`s in occurrence order.
  */
 export function getCommentsAfter(nodeOrToken: NodeOrToken): Comment[] {
+  // Avoid indexing every token in files without comments.
+  if (commentsInt32 === null) initCommentsBuffer();
+  if (commentsLen === 0) return [];
+
   if (tokensAndCommentsInt32 === null) initTokensAndCommentsBuffer();
   debugAssertIsNonNull(tokensAndCommentsInt32);
-
-  // Early exit for files with no comments
-  if (commentsLen === 0) return [];
 
   const targetEnd = nodeOrToken.range[1];
 
