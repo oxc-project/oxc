@@ -98,10 +98,10 @@ enum CaseKey<'a> {
     Identifier(Ident<'a>),
 }
 
+const INLINE_CASES: usize = 8;
+
 impl Rule for NoDuplicateCase {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        const INLINE_CASES: usize = 8;
-
         let Some(ss) = node.kind().as_switch_statement() else { return };
         let mut previous_tests: SmallVec<&Expression<'_>, INLINE_CASES> = SmallVec::new();
         let mut seen = FxHashMap::default();
