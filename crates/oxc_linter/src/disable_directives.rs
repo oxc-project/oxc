@@ -242,10 +242,15 @@ impl RuleCommentRule {
             .with_kind(self.directive_prefix.unused_directive_fix_kind());
         }
 
+        // A leading hyphen can be part of the next rule. Match the same
+        // description separators as `collect_rule_names`.
+        let description = after_trimmed
+            .strip_prefix('-')
+            .is_some_and(|rest| rest.starts_with('-') || rest.starts_with(char::is_whitespace));
         if whitespace_after > 0
             && !after_trimmed.is_empty()
-            && !after_trimmed.starts_with('-')
-            && !after_trimmed.starts_with("*/")
+            && !description
+            && after_trimmed != "*/"
         {
             return Fix::delete(Span::new(
                 self.name_span.start,
@@ -255,7 +260,7 @@ impl RuleCommentRule {
         }
 
         let whitespace_before = before_source.len() - before_trimmed.len();
-        if whitespace_before > 0 && self.previous_token_is_rule(before_trimmed) {
+        if whitespace_before > 0 && Self::has_previous_rule(before_trimmed) {
             return Fix::delete(Span::new(
                 self.name_span.start - whitespace_before as u32,
                 self.name_span.end,
@@ -268,15 +273,9 @@ impl RuleCommentRule {
         );
     }
 
-    fn previous_token_is_rule(&self, text: &str) -> bool {
-        let Some(token) =
-            text.rsplit(|ch: char| ch == ',' || ch.is_whitespace()).find(|token| !token.is_empty())
-        else {
-            return false;
-        };
-
-        let directive_name = self.directive_prefix.disable_directive_name();
-        !matches!(token.strip_prefix(directive_name), Some("" | "-next-line" | "-line"))
+    fn has_previous_rule(text: &str) -> bool {
+        let content = text.strip_prefix("//").or_else(|| text.strip_prefix("/*")).unwrap_or(text);
+        content.trim_start().contains(char::is_whitespace)
     }
 }
 
@@ -2055,6 +2054,32 @@ mod tests {
             apply_delete(source_text, no_implicit_fix.span),
             "// eslint-disable-next-line no-bitwise"
         );
+    }
+
+    #[test]
+    fn partial_unused_fix_preserves_other_rules_and_descriptions() {
+        use cow_utils::CowUtils;
+
+        for (list, expected) in [
+            ("no-alert -typo no-debugger", "-typo no-debugger"),
+            ("no-alert */ no-debugger", "*/ no-debugger"),
+            ("no-debugger oxlint-disable no-alert", "no-debugger oxlint-disable"),
+            ("no-debugger no-alert - reason", "no-debugger - reason"),
+            ("no-debugger no-alert -- reason", "no-debugger -- reason"),
+        ] {
+            test_directives(
+                |prefix| format!("// {prefix}-disable-next-line {list}\ndebugger;"),
+                |source, _, directives| {
+                    let start = u32::try_from(source.rfind("debugger;").unwrap()).unwrap();
+                    assert!(directives.contains("no-debugger", Span::sized(start, 9)));
+                    let unused = directives.collect_unused_disable_comments();
+                    let RuleCommentType::Single(rules) = &unused[0].r#type else { panic!() };
+                    let rule = rules.iter().find(|rule| rule.rule_name == "no-alert").unwrap();
+                    let fix = rule.create_fix(source, unused[0].span);
+                    assert_eq!(apply_delete(source, fix.span), source.cow_replace(list, expected));
+                },
+            );
+        }
     }
 
     #[test]
