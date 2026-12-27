@@ -53,7 +53,7 @@ define_nonmax_u32_index_type! {
 pub struct LineOffsetTables {
     lines: Vec<Line>,
     column_offsets: IndexVec<ColumnOffsetsId, ColumnOffsets>,
-    columns: Vec<u32>,
+    columns: Vec<ColumnBlock>,
 }
 
 #[derive(Debug)]
@@ -66,6 +66,25 @@ pub struct Line {
 pub struct ColumnOffsets {
     byte_offset_to_first: u32,
     start: u32,
+}
+
+/// UTF-16 columns for 16 consecutive byte positions, starting at the first
+/// non-ASCII byte on a line. Each position has two bits. Set one bit per
+/// UTF-16 code unit at the position *after* each character, so positions
+/// inside a multibyte character still resolve to its starting column.
+#[derive(Debug)]
+struct ColumnBlock {
+    base: u32,
+    increments: u32,
+}
+
+impl ColumnBlock {
+    const LEN: usize = 16;
+
+    fn column(&self, offset: usize) -> u32 {
+        let shift = 2 * (Self::LEN - 1 - offset % Self::LEN);
+        self.base + (self.increments << shift).count_ones()
+    }
 }
 
 pub struct SourcemapBuilder<'a> {
@@ -279,8 +298,9 @@ impl<'a> SourcemapBuilder<'a> {
         if let Some(column_offsets_id) = line.column_offsets_id {
             let column_offsets = &self.line_offset_tables.column_offsets[column_offsets_id];
             if original_column >= column_offsets.byte_offset_to_first {
-                original_column = self.line_offset_tables.columns[column_offsets.start as usize
-                    + (original_column - column_offsets.byte_offset_to_first) as usize];
+                let offset = (original_column - column_offsets.byte_offset_to_first) as usize;
+                let block = column_offsets.start as usize + offset / ColumnBlock::LEN;
+                original_column = self.line_offset_tables.columns[block].column(offset);
             }
         }
         (original_line as u32, original_column)
@@ -596,52 +616,32 @@ impl<'a> SourcemapBuilder<'a> {
                     start,
                 }));
 
-            // Loop through rest of line char-by-char.
-            // `chunk_byte_offset` in this loop is byte offset from start of this 1st
-            // Unicode char.
-            let mut column = byte_offset_from_line_start;
+            let mut block = ColumnBlock { base: byte_offset_from_line_start, increments: 0 };
             line_byte_offset += byte_offset_from_line_start;
             let remaining = &content[line_byte_offset as usize..];
-            for (chunk_byte_offset, ch) in remaining.char_indices() {
-                #[expect(clippy::cast_possible_truncation)]
-                let mut chunk_byte_offset = chunk_byte_offset as u32;
-                columns.extend(std::iter::repeat_n(column, ch.len_utf8()));
-
-                match ch {
-                    '\r' => {
-                        // Handle Windows-specific "\r\n" newlines
-                        chunk_byte_offset += 1;
-                        if remaining.as_bytes().get(chunk_byte_offset as usize) == Some(&b'\n') {
-                            chunk_byte_offset += 1;
-                            columns.push(column + 1);
-                        }
-                    }
-                    '\n' => {
-                        chunk_byte_offset += 1;
-                    }
-                    LS | PS => {
-                        chunk_byte_offset += 3;
-                    }
-                    #[expect(clippy::cast_possible_truncation)]
-                    _ => {
-                        // Mozilla's "source-map" library counts columns using UTF-16 code units
-                        column += ch.len_utf16() as u32;
-                        continue;
-                    }
+            for (offset, ch) in remaining.char_indices() {
+                let end = offset + ch.len_utf8();
+                if end / ColumnBlock::LEN != offset / ColumnBlock::LEN {
+                    let base = block.base + block.increments.count_ones();
+                    columns.push(block);
+                    block = ColumnBlock { base, increments: 0 };
                 }
+                let bits = if ch.len_utf16() == 2 { 3 } else { 1 };
+                block.increments |= bits << (2 * (end % ColumnBlock::LEN));
 
-                // Line break found.
-                // `chunk_byte_offset` is now the offset of *end* of the line break.
-                line_byte_offset += chunk_byte_offset;
-
-                // Revert back to outer loop for next line
-                continue 'lines;
+                if matches!(ch, '\r' | '\n' | LS | PS) {
+                    columns.push(block);
+                    #[expect(clippy::cast_possible_truncation)]
+                    let byte_len = end as u32;
+                    line_byte_offset += byte_len;
+                    if ch == '\r' && remaining.as_bytes().get(end) == Some(&b'\n') {
+                        line_byte_offset += 1;
+                    }
+                    continue 'lines;
+                }
             }
 
-            // EOF.
-            // One last column entry for EOF position.
-            columns.push(column);
-
+            columns.push(block);
             break 'lines;
         }
 
@@ -778,7 +778,15 @@ mod test {
     #[test]
     fn builder_unicode_columns_at_word_boundaries() {
         for prefix_len in 0..=16 {
-            for unicode in ["é", "中", "😀"] {
+            for unicode in [
+                "é",
+                "中",
+                "😀",
+                "😀0123456789中é😀0123456789😀",
+                "é0123456789abc",
+                "é0123456789ab",
+                "é0123456789ab😀",
+            ] {
                 for terminator in ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}"] {
                     // Alternate ASCII and Unicode lines, then finish with a Unicode EOF
                     // entry. Different prefixes exercise every word alignment.
@@ -837,7 +845,7 @@ mod test {
             let tables = SourcemapBuilder::generate_line_offset_tables(&source);
             assert_eq!(tables.lines.len(), LINE_COUNT + 1);
             assert_eq!(tables.column_offsets.len(), LINE_COUNT);
-            assert_eq!(tables.columns.len(), LINE_COUNT * 3);
+            assert_eq!(tables.columns.len(), LINE_COUNT);
             for (index, line) in tables.lines.iter().enumerate() {
                 assert_eq!(line.byte_offset_to_start_of_line as usize, index * 5);
                 if index == LINE_COUNT {
@@ -846,8 +854,8 @@ mod test {
                     let offsets = &tables.column_offsets[line.column_offsets_id.unwrap()];
                     assert_eq!(offsets.byte_offset_to_first, 2);
                     let start = offsets.start as usize;
-                    assert_eq!(start, index * 3);
-                    assert_eq!(&tables.columns[start..start + 3], &[2, 2, 2]);
+                    assert_eq!(start, index);
+                    assert_eq!(tables.columns[start].base, 2);
                 }
             }
         }
