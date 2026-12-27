@@ -4,6 +4,7 @@ use oxc_span::SourceType;
 
 mod partial_loader;
 mod source;
+pub(crate) use partial_loader::DIRECTIVES_ACROSS_SCRIPTS_EXTENSIONS;
 pub use partial_loader::{LINT_PARTIAL_LOADER_EXTENSIONS, LINTABLE_EXTENSIONS, PartialLoader};
 pub use source::JavaScriptSource;
 

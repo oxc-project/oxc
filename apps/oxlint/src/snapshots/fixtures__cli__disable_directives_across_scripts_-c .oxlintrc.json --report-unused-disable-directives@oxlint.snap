@@ -1,0 +1,57 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: -c .oxlintrc.json --report-unused-disable-directives
+working directory: fixtures/cli/disable_directives_across_scripts
+----------
+
+  ! eslint(no-console): Unexpected console statement.
+    ,-[enable.svelte:9:1]
+  8 | /* eslint-enable no-console */
+  9 | console.log(9);
+    : ^^^^^^^^^^^
+ 10 | </script>
+    `----
+  help: Delete this console statement.
+
+  ! eslint(no-console): Unexpected console statement.
+    ,-[enable.vue:9:1]
+  8 | /* eslint-enable no-console */
+  9 | console.log(9);
+    : ^^^^^^^^^^^
+ 10 | </script>
+    `----
+  help: Delete this console statement.
+
+  ! eslint(no-console): Unexpected console statement.
+   ,-[frontmatter_to_script.astro:7:1]
+ 6 | <script>
+ 7 | console.log(7);
+   : ^^^^^^^^^^^
+ 8 | </script>
+   `----
+  help: Delete this console statement.
+
+  ! eslint(no-console): Unexpected console statement.
+    ,-[script_to_script.astro:11:1]
+ 10 | <script>
+ 11 | console.log(11);
+    : ^^^^^^^^^^^
+ 12 | </script>
+    `----
+  help: Delete this console statement.
+
+  ! Unused eslint-disable directive (no problems were reported).
+   ,-[unused.vue:2:1]
+ 1 | <script>
+ 2 | /* eslint-disable no-console */
+   : ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 3 | export const a = 1;
+   `----
+
+Found 5 warnings and 0 errors.
+Finished in <variable>ms on 8 files with 97 rules using 1 threads.
+----------
+CLI result: LintSucceeded
+----------
