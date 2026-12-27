@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 223/223 (100.00%)
-Positive Passed: 223/223 (100.00%)
-Negative Passed: 380/380 (100.00%)
+AST Parsed     : 224/224 (100.00%)
+Positive Passed: 224/224 (100.00%)
+Negative Passed: 381/381 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -721,6 +721,13 @@ Negative Passed: 380/380 (100.00%)
    · ─────
    ╰────
   help: Either remove this `await` or add the `async` keyword to the enclosing function
+
+  × The keyword 'await' is reserved
+   ╭─[misc/fail/computed-interface-await.mts:1:23]
+ 1 │ export interface I { [await](): void }
+   ·                       ─────
+   ╰────
+  note: The identifier `await` is reserved in module code
 
   × TS(1093): Type annotation cannot appear on a constructor declaration.
    ╭─[misc/fail/constructor-overload-return-type.ts:2:18]

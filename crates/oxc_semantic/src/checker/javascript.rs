@@ -4,7 +4,7 @@ use rustc_hash::{FxBuildHasher, FxHashMap};
 use oxc_allocator::GetAddress;
 use oxc_ast::{AstKind, ast::*};
 use oxc_ecmascript::{BoundNames, IsSimpleParameterList, PropName};
-use oxc_span::{Span, best_match};
+use oxc_span::{GetSpan, Span, best_match};
 use oxc_str::Ident;
 use oxc_syntax::{
     class::{ClassId, ElementKind},
@@ -171,10 +171,16 @@ pub fn check_identifier(name: &str, span: Span, ctx: &SemanticBuilder<'_>) {
         "await" => {
             if ctx.in_ambient_context()
                 || (ctx.source_type.is_typescript()
-                    && ctx
-                        .ancestry()
-                        .ancestor_kinds()
-                        .any(|kind| matches!(kind, AstKind::TSInterfaceBody(_))))
+                    // Signature parameters and types have their own await context.
+                    // Computed keys are evaluated in the enclosing context.
+                    && ctx.ancestry().ancestor_kinds().any(|kind| match kind {
+                        AstKind::TSMethodSignature(sig) => !sig.key.span().contains_inclusive(span),
+                        AstKind::TSPropertySignature(sig) => !sig.key.span().contains_inclusive(span),
+                        AstKind::TSCallSignatureDeclaration(_)
+                        | AstKind::TSConstructSignatureDeclaration(_)
+                        | AstKind::TSIndexSignature(_) => true,
+                        _ => false,
+                    }))
             {
                 return;
             }
