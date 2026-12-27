@@ -108,6 +108,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "(/* left */ {}) + 1;",
         "const f = (/* fn */ function () {}) + x;",
         "class C { #x; test(o) { return #x /* key */ in /* target */ o; } }",
+        "async /*! a */ /*! b */ () => x;",
+        "async /* a */ /*! b */ x => x;",
         "async (//line\nx) => x;",
         "(x,\n// keep\n) => x;",
         "async (x,\n//! keep\n) => x;",
