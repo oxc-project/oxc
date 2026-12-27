@@ -3168,6 +3168,12 @@ fn print_jsx_expression(
     // of a postfix operation, including `as` and `satisfies`.
     let wrap = precedence >= Precedence::Exponentiation && p.has_trailing_comments(expr.node_id());
     p.wrap(wrap, |p| {
+        // Keep the opening JSX `<` from turning a comparison into a shift.
+        if p.prev_op_end == p.code_len()
+            && p.prev_op == Some(Operator::Binary(BinaryOperator::LessThan))
+        {
+            p.print_hard_space();
+        }
         expr.print(p, ctx);
         p.print_inline_trailing_comments(expr.node_id());
     });
