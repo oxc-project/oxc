@@ -634,12 +634,59 @@ impl GenStatement for ReturnStatement<'_> {
         p.print_space_before_identifier();
         p.add_source_mapping(self.span);
         p.print_str("return");
+        let trailing = p.take_return_operand_line_comment(self);
         if let Some(arg) = &self.argument {
             p.print_soft_space();
             p.print_restricted_argument(arg, Precedence::Lowest, Context::empty());
         }
         p.print_inline_dangling_comments(self.node_id());
         p.print_semicolon_after_statement();
+        if let Some(comment) = trailing {
+            p.print_statement_comment_group(&[comment]);
+        }
+    }
+}
+
+impl Codegen<'_> {
+    fn take_return_operand_line_comment(&mut self, stmt: &ReturnStatement<'_>) -> Option<Comment> {
+        if !self.has_any_comments_in_slot(Slot::Trailing) {
+            return None;
+        }
+        // Stop at the first trailing comment so we never move a comment past another one.
+        let arg = self.unwrap_until_trailing_comment(stmt.argument.as_ref()?);
+        let right = match arg {
+            Expression::BinaryExpression(expr) => &expr.right,
+            Expression::LogicalExpression(expr) => &expr.right,
+            Expression::PrivateInExpression(expr) => &expr.right,
+            _ => return None,
+        };
+        let right = self.unwrap_until_trailing_comment(right);
+        if !self.has_trailing_comments(right.node_id())
+            || self.has_trailing_comments(arg.node_id())
+            || self.has_dangling_comments(stmt.node_id())
+            || self.has_trailing_comments(stmt.node_id())
+        {
+            return None;
+        }
+        let id = right.node_id();
+        let [comment] = self.comments.get(&(id, Slot::Trailing))?.as_slice() else { return None };
+        if !comment.is_line() || comment.preceded_by_newline() {
+            return None;
+        }
+        self.take_comments(id, Slot::Trailing)?.pop()
+    }
+
+    fn unwrap_until_trailing_comment<'b>(
+        &self,
+        mut expr: &'b Expression<'b>,
+    ) -> &'b Expression<'b> {
+        while let Expression::ParenthesizedExpression(paren) = expr {
+            if self.has_trailing_comments(expr.node_id()) {
+                break;
+            }
+            expr = &paren.expression;
+        }
+        expr
     }
 }
 

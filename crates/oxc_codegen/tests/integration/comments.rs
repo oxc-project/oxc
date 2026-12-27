@@ -83,6 +83,7 @@ fn test_comments_preserved_once_and_idempotent() {
         "class C { constructor(@d /* a */ public /* b */ readonly x: X, @e // c\n ...xs: X[]) {} }",
         "class C { static // a\n readonly [x] // b\n = 1; public /* c */ readonly y? /* d */; }",
         "class C { @d /* a */ accessor x /* b */ = /* c */ y /* d */; }",
+        "function f() { return (a + (b // c\n)); }",
         "class C { #x; f(b) { return #x in ((b) // c\n); } }",
         "class C { #x; f(b) { return #x in (b /* c */) && b; } }",
         "class C { static async /* a */ * /* b */ m /* c */(arg /* d */) /* e */ {} }",
@@ -405,6 +406,20 @@ fn expression_operand_comments() {
         "class C {\n\t#x;\n\ttest(o) {\n\t\treturn #x /* key */ in /* target */ o;\n\t}\n}\n",
     );
     for (source, expected) in [
+        (
+            "class C { #x; f(b) { return #x in ((b) // c\n); } }",
+            "class C {\n\t#x;\n\tf(b) {\n\t\treturn #x in b; // c\n\t}\n}\n",
+        ),
+        ("function f(){return a + (b // c\n);}", "function f() {\n\treturn a + b; // c\n}\n"),
+        ("function f(){return a && (b // c\n);}", "function f() {\n\treturn a && b; // c\n}\n"),
+        (
+            "function f(){return a + (b // c\n) && d;}",
+            "function f() {\n\treturn a + (b // c\n\t) && d;\n}\n",
+        ),
+        (
+            "function f(){return a + (b // c\n); // d\n}",
+            "function f() {\n\treturn a + (b // c\n\t); // d\n}\n",
+        ),
         ("a && /* guard */ (b || c);", "a && /* guard */ (b || c);\n"),
         ("a ? (b + c) // sum\n: d;", "a ? b + c // sum\n: d;\n"),
         ("a / /* divisor */ (b);", "a / /* divisor */ b;\n"),
