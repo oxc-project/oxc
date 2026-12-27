@@ -810,8 +810,11 @@ pub(crate) mod jsdoc {
     pub mod check_tag_names;
     pub mod empty_tags;
     pub mod implements_on_classes;
+    pub mod no_bad_blocks;
     pub mod no_blank_blocks;
     pub mod no_defaults;
+    pub mod require_asterisk_prefix;
+    pub mod require_hyphen_before_param_description;
     pub mod require_param;
     pub mod require_param_description;
     pub mod require_param_name;
@@ -823,6 +826,7 @@ pub(crate) mod jsdoc {
     pub mod require_returns;
     pub mod require_returns_description;
     pub mod require_returns_type;
+    pub mod require_template_description;
     pub mod require_throws_description;
     pub mod require_throws_type;
     pub mod require_yields;

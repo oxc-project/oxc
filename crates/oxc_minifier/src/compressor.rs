@@ -48,13 +48,8 @@ impl<'a> Compressor<'a> {
         options: CompressOptions,
     ) -> u8 {
         let max_iterations = options.max_iterations;
-        let state = MinifierState::new(
-            program.source_type,
-            options,
-            CompressionMode::Full,
-            &scoping,
-            self.allocator,
-        );
+        let state =
+            MinifierState::new(program, options, CompressionMode::Full, &scoping, self.allocator);
         let mut ctx = ReusableTraverseCtx::new(state, scoping, self.allocator);
         let normalize_options = NormalizeOptions {
             convert_while_to_fors: true,
@@ -86,7 +81,7 @@ impl<'a> Compressor<'a> {
     ) -> u8 {
         let max_iterations = options.max_iterations;
         let state = MinifierState::new(
-            program.source_type,
+            program,
             options,
             CompressionMode::TreeShakeOnly,
             &scoping,
@@ -109,10 +104,6 @@ impl<'a> Compressor<'a> {
         ctx: &mut ReusableTraverseCtx<'a>,
     ) -> u8 {
         let mut iteration = 0u8;
-        // Boundary for the under-prune debug guard: references with indices
-        // beyond this are minted during the loop and legally exempt.
-        #[cfg(debug_assertions)]
-        let initial_references_len = ctx.get_mut().scoping().references_len();
         // Consume the drops Normalize recorded (`void x` -> `void 0`,
         // drop_console), so pass 1 already observes the pruned reference
         // counts and Normalize's drops cost no extra peephole pass. Normalize
@@ -136,12 +127,8 @@ impl<'a> Compressor<'a> {
             }
             iteration += 1;
         }
-        #[cfg(debug_assertions)]
-        compression_pass::debug_assert_no_under_prune(
-            program,
-            ctx.get_mut(),
-            initial_references_len,
-        );
+        ctx.get_mut().state.apply_comment_moves(&program.comments);
+        ctx.get_mut().state.preserved_comments.apply(program);
         iteration
     }
 }

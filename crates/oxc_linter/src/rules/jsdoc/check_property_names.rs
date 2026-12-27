@@ -1,7 +1,8 @@
+use rustc_hash::{FxHashMap, FxHashSet};
+
 use oxc_diagnostics::{LabeledSpan, OxcDiagnostic};
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     context::LintContext,
@@ -13,6 +14,23 @@ fn no_root(span: Span, x1: &str) -> OxcDiagnostic {
     OxcDiagnostic::warn("No root defined for `@property` path.")
         .with_help(format!("`@property` path declaration `{x1}` appears before any real property."))
         .with_label(span)
+}
+
+fn report_duplicates(ctx: &LintContext, property_spans: &mut FxHashMap<&str, (Span, Vec<Span>)>) {
+    for (type_name, (first_span, extra_spans)) in property_spans.drain() {
+        if extra_spans.is_empty() {
+            continue;
+        }
+        let labels = std::iter::once(first_span)
+            .chain(extra_spans)
+            .map(|span| LabeledSpan::at(span.start..span.end, "Duplicated property"))
+            .collect::<Vec<_>>();
+        ctx.diagnostic(
+            OxcDiagnostic::warn("Duplicate @property found.")
+                .with_help(format!("@property `{type_name}` is duplicated on the same block."))
+                .with_labels(labels),
+        );
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -69,6 +87,7 @@ impl Rule for CheckPropertyNames {
     fn run_once(&self, ctx: &LintContext) {
         let settings = &ctx.settings().jsdoc;
         let resolved_property_tag_name = settings.resolve_tag_name("property");
+        let resolved_typedef_tag_name = settings.resolve_tag_name("typedef");
 
         for jsdoc in ctx
             .jsdoc()
@@ -76,9 +95,27 @@ impl Rule for CheckPropertyNames {
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
-            let mut seen: FxHashMap<&str, FxHashSet<Span>> = FxHashMap::default();
+            let has_multiple_typedefs = jsdoc
+                .tags()
+                .iter()
+                .filter(|tag| tag.kind.parsed() == resolved_typedef_tag_name)
+                .nth(1)
+                .is_some();
+
+            let mut seen_roots: FxHashSet<&str> = FxHashSet::default();
+            let mut group_spans: FxHashMap<&str, (Span, Vec<Span>)> = FxHashMap::default();
+            let mut in_group = !has_multiple_typedefs;
+
             for tag in jsdoc.tags() {
-                if tag.kind.parsed() != resolved_property_tag_name {
+                let kind = tag.kind.parsed();
+
+                if has_multiple_typedefs && kind == resolved_typedef_tag_name {
+                    report_duplicates(ctx, &mut group_spans);
+                    in_group = true;
+                    continue;
+                }
+
+                if kind != resolved_property_tag_name {
                     continue;
                 }
                 let (_, Some(name_part), _) = tag.type_name_comment() else {
@@ -91,29 +128,29 @@ impl Rule for CheckPropertyNames {
                 if let Some(dot_idx) = type_name.rfind('.') {
                     // `foo[].bar` -> `foo[]` -> `foo`
                     let parent_name = type_name[..dot_idx].trim_end_matches("[]");
+                    let has_root = if has_multiple_typedefs {
+                        seen_roots.contains(parent_name)
+                    } else {
+                        group_spans.contains_key(parent_name)
+                    };
 
-                    if !seen.contains_key(&parent_name) {
+                    if !has_root {
                         ctx.diagnostic(no_root(name_part.span, type_name));
                     }
                 }
 
-                // Check duplicated(report later)
-                seen.entry(type_name).or_default().insert(name_part.span);
+                if has_multiple_typedefs {
+                    seen_roots.insert(type_name);
+                }
+                if in_group {
+                    group_spans
+                        .entry(type_name)
+                        .and_modify(|(_, extra_spans)| extra_spans.push(name_part.span))
+                        .or_insert_with(|| (name_part.span, Vec::new()));
+                }
             }
 
-            for (type_name, spans) in seen.iter().filter(|(_, spans)| 1 < spans.len()) {
-                let labels = spans
-                    .iter()
-                    .map(|span| LabeledSpan::at(span.start..span.end, "Duplicated property"))
-                    .collect::<Vec<_>>();
-                ctx.diagnostic(
-                    OxcDiagnostic::warn("Duplicate @property found.")
-                        .with_help(format!(
-                            "@property `{type_name}` is duplicated on the same block."
-                        ))
-                        .with_labels(labels),
-                );
-            }
+            report_duplicates(ctx, &mut group_spans);
         }
     }
 }
@@ -264,6 +301,51 @@ fn test() {
 			      ",
             None,
             None,
+        ),
+        (
+            "
+			          /**
+			           * @typedef {object} Foo
+			           * @property {string} type
+			           *
+			           * @typedef {object} Bar
+			           * @property {number} type
+			           */
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @typedef {object} foo
+			           * @property {string} type
+			           *
+			           * @typedef {object} bar
+			           * @property {number} anotherType
+			           */
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @type {object} Foo
+			           * @property {string} type
+			           *
+			           * @type {object} Bar
+			           * @property {number} type
+			           */
+			      ",
+            None,
+            Some(serde_json::json!({
+              "settings": { "jsdoc": {
+                "tagNamePreference": {
+                  "typedef": "type",
+                },
+              } },
+            })),
         ),
     ];
 
@@ -418,6 +500,49 @@ fn test() {
                 },
               } },
             })),
+        ),
+        (
+            "
+			          /**
+			           * @typedef {object} Foo
+			           * @property {string} type
+			           *
+			           * @typedef {object} Bar
+			           * @property {number} type
+			           * @property {boolean} type
+			           */
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @typedef {object} foo
+			           * @property {string} type
+			           *
+			           * @typedef {object} bar
+			           * @property {object} abc
+			           * @property {number} abc.def
+			           * @property {number} abc.def
+			           */
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @typedef {object} foo
+			           * @property {string} type
+			           * @property {string} type
+			           *
+			           * @typedef {object} bar
+			           * @property {object} abc
+			           */
+			      ",
+            None,
+            None,
         ),
     ];
 

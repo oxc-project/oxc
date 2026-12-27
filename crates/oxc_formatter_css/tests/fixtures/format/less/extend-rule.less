@@ -39,3 +39,8 @@
 .long:extend(.first-long-selector-name-goes-here, .second-long-selector-name-here) {
   color: green;
 }
+// A comment inside the parens prints in place, never dropped (Prettier crashes on these)
+.with-comments {
+  &:extend(.b /* before all */ all);
+  &:extend(.b /* before the paren */);
+}

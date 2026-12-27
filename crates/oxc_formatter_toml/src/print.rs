@@ -1,20 +1,20 @@
 //! Builds the IR from `oxc-toml`'s CST, see AGENTS.md "Layout".
 
 use oxc_formatter_core::{
-    Formatter, SourceText, arena_cow_str,
+    Formatter, SourceText,
     builders::{
         FormatWith, empty_line, group, hard_line_break, if_group_breaks, indent, soft_line_break,
         soft_line_break_or_space, space, text, token,
     },
-    normalize_newlines,
+    normalize_newlines_in,
     spec::{Gap, classify_gap, is_suppression_marker},
     write,
 };
 use oxc_toml::{
     SyntaxElement,
     SyntaxKind::{
-        ARRAY, BRACE_START, BRACKET_START, COMMA, COMMENT, KEY, NEWLINE, TABLE_ARRAY_HEADER,
-        TABLE_HEADER, WHITESPACE,
+        ARRAY, BRACE_START, BRACKET_START, COMMA, COMMENT, KEY, NEWLINE, STRING_LITERAL,
+        TABLE_ARRAY_HEADER, TABLE_HEADER, WHITESPACE,
     },
     SyntaxNode, TextRange,
 };
@@ -118,8 +118,8 @@ fn write_verbatim(node: &SyntaxNode, f: &mut TomlFormatter<'_, '_>) {
 
 /// Source text prints as written, but its line breaks follow `endOfLine`.
 fn write_source_text<'a>(source_text: &'a str, f: &mut TomlFormatter<'_, 'a>) {
-    let normalized = normalize_newlines(source_text, ['\r']);
-    write!(f, text(arena_cow_str(&normalized, f)));
+    let normalized = normalize_newlines_in(source_text, f.allocator());
+    write!(f, text(normalized));
 }
 
 fn write_trailing_comment<'a>(comment: Option<&'a str>, f: &mut TomlFormatter<'_, 'a>) {
@@ -229,9 +229,20 @@ fn write_value(node: &SyntaxNode, f: &mut TomlFormatter<'_, '_>) {
                 NEWLINE | WHITESPACE => {}
                 // The trivia after a scalar is the parent's (`oxc-toml` >= 0.15.2)
                 COMMENT => debug_assert!(false, "a comment in a `VALUE` node would be dropped"),
+                STRING_LITERAL => write_literal_string(t.text(source), f),
                 _ => write_source_text(t.text(source), f),
             },
         }
+    }
+}
+
+/// Writes a `'...'` string in `"`, or as written where its content would not mean the same there.
+fn write_literal_string<'a>(raw: &'a str, f: &mut TomlFormatter<'_, 'a>) {
+    let content = &raw[1..raw.len() - 1];
+    if content.contains(['\\', '"']) {
+        write!(f, text(raw));
+    } else {
+        write!(f, [token("\""), text(content), token("\"")]);
     }
 }
 

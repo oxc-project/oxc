@@ -1,13 +1,5 @@
-commit: ebf6ae62
+commit: 3bdf15a6
 
 minifier_test262 Summary:
-AST Parsed     : 45226/45226 (100.00%)
-Positive Passed: 45222/45226 (99.99%)
-Compress: tasks/coverage/test262/test/language/statements/class/elements/private-accessor-is-visible-in-computed-properties.js
-
-Compress: tasks/coverage/test262/test/language/statements/class/elements/private-field-is-visible-in-computed-properties.js
-
-Compress: tasks/coverage/test262/test/language/statements/class/elements/private-field-with-initialized-id-is-visible-in-computed-properties.js
-
-Compress: tasks/coverage/test262/test/language/statements/class/elements/private-method-is-visible-in-computed-properties.js
-
+AST Parsed     : 45400/45400 (100.00%)
+Positive Passed: 45400/45400 (100.00%)

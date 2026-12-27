@@ -472,8 +472,8 @@ impl LayoutCalculator<'_> {
     /// `Box`es are pointer-sized, with a single niche (like `NonNull`).
     fn calculate_box() -> Layout {
         Layout {
-            layout_64: PlatformLayout::from_size_align_niche(8, 8, Niche::new(0, 8, 1, 0)),
-            layout_32: PlatformLayout::from_size_align_niche(4, 4, Niche::new(0, 4, 1, 0)),
+            layout_64: PlatformLayout::from_size_align_niche(8, 8, Niche::new_pointer(0, 8)),
+            layout_32: PlatformLayout::from_size_align_niche(4, 4, Niche::new_pointer(0, 4)),
         }
     }
 
@@ -484,8 +484,8 @@ impl LayoutCalculator<'_> {
     /// They have a single niche on the first field - the pointer which is `NonNull`.
     fn calculate_vec() -> Layout {
         Layout {
-            layout_64: PlatformLayout::from_size_align_niche(24, 8, Niche::new(0, 8, 1, 0)),
-            layout_32: PlatformLayout::from_size_align_niche(16, 4, Niche::new(0, 4, 1, 0)),
+            layout_64: PlatformLayout::from_size_align_niche(24, 8, Niche::new_pointer(0, 8)),
+            layout_32: PlatformLayout::from_size_align_niche(16, 4, Niche::new_pointer(0, 4)),
         }
     }
 
@@ -509,8 +509,8 @@ impl LayoutCalculator<'_> {
         let pointer_def = self.schema.pointer_def(type_id);
         if pointer_def.kind == PointerKind::NonNull {
             Layout {
-                layout_64: PlatformLayout::from_size_align_niche(8, 8, Niche::new(0, 8, 1, 0)),
-                layout_32: PlatformLayout::from_size_align_niche(4, 4, Niche::new(0, 4, 1, 0)),
+                layout_64: PlatformLayout::from_size_align_niche(8, 8, Niche::new_pointer(0, 8)),
+                layout_32: PlatformLayout::from_size_align_niche(4, 4, Niche::new_pointer(0, 4)),
             }
         } else {
             Layout {
@@ -526,8 +526,14 @@ impl LayoutCalculator<'_> {
     fn calculate_primitive(primitive_def: &PrimitiveDef) -> Layout {
         // `&str` and `Str` are a `NonNull` pointer + `usize` pair. Niche for 0 on the pointer field
         let str_layout = Layout {
-            layout_64: PlatformLayout::from_size_align_niche(16, 8, Niche::new(0, 8, 1, 0)),
-            layout_32: PlatformLayout::from_size_align_niche(8, 4, Niche::new(0, 4, 1, 0)),
+            layout_64: PlatformLayout::from_size_align_niche(16, 8, Niche::new_pointer(0, 8)),
+            layout_32: PlatformLayout::from_size_align_niche(8, 4, Niche::new_pointer(0, 4)),
+        };
+        // `JSStr` and `Ident` are `NonNull<u8>` + `u64` on 64-bit, `NonNull<u8>` + `u32` + `u32` on 32-bit.
+        // Niche for 0 on the pointer field.
+        let js_str_layout = Layout {
+            layout_64: PlatformLayout::from_size_align_niche(16, 8, Niche::new_pointer(0, 8)),
+            layout_32: PlatformLayout::from_size_align_niche(12, 4, Niche::new_pointer(0, 4)),
         };
         // `usize` and `isize` are pointer-sized, but with no niche
         let usize_layout = Layout {
@@ -559,18 +565,8 @@ impl LayoutCalculator<'_> {
             "f64" => Layout::from_type::<f64>(),
             "&str" => str_layout,
             "Str" => str_layout,
-            // `JSStr` is a pointer, a u32 length, and a bool.
-            // `Option<JSStr>` uses the bool's niche, which has more invalid values than the pointer.
-            "JSStr" => Layout {
-                layout_64: PlatformLayout::from_size_align_niche(16, 8, Niche::new(12, 1, 0, 254)),
-                layout_32: PlatformLayout::from_size_align_niche(12, 4, Niche::new(8, 1, 0, 254)),
-            },
-            // `Ident` is `NonNull<u8>` + `u64` on 64-bit, `NonNull<u8>` + `u32` + `u32` on 32-bit.
-            // Niche for 0 on the pointer field.
-            "Ident" => Layout {
-                layout_64: PlatformLayout::from_size_align_niche(16, 8, Niche::new(0, 8, 1, 0)),
-                layout_32: PlatformLayout::from_size_align_niche(12, 4, Niche::new(0, 4, 1, 0)),
-            },
+            "JSStr" => js_str_layout,
+            "Ident" => js_str_layout,
             "NonZeroU8" => Layout::from_type_with_niche_for_zero::<num::NonZeroU8>(),
             "NonZeroU16" => Layout::from_type_with_niche_for_zero::<num::NonZeroU16>(),
             "NonZeroU32" => Layout::from_type_with_niche_for_zero::<num::NonZeroU32>(),
@@ -597,6 +593,8 @@ impl LayoutCalculator<'_> {
             "AtomicIsize" => usize_layout,
             // `AtomicPtr` has no niche - like `*mut T`, not `NonNull<T>`
             "AtomicPtr" => usize_layout,
+            // `NodeIdCounter<'a>` is `#[repr(transparent)]` around `&'a Cell<u32>`
+            "NodeIdCounter" => non_zero_usize_layout,
             "PointerAlign" => Layout {
                 layout_64: PlatformLayout::from_size_align(0, 8),
                 layout_32: PlatformLayout::from_size_align(0, 4),
@@ -735,16 +733,12 @@ fn generate_size_align_assertions(layout: &PlatformLayout, ident: &Ident) -> Tok
 
 /// Generate output for a crate.
 fn template(krate: &str, assertions_64: &TokenStream, assertions_32: &TokenStream) -> TokenStream {
-    #[expect(clippy::match_same_arms)]
     let imports = match krate {
-        "oxc_ast" => quote! {
-            use crate::ast::*;
+        "oxc_allocator" => quote! {
+            use crate::{fixed_size::*, *};
         },
-        "oxc_regular_expression" => quote! {
+        "oxc_ast" | "oxc_regular_expression" => quote! {
             use crate::ast::*;
-        },
-        "oxc_span" => quote! {
-            use crate::*;
         },
         "oxc_syntax" => quote! {
             use nonmax::NonMaxU32;

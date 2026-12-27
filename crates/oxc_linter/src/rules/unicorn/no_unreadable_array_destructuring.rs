@@ -1,7 +1,9 @@
-use oxc_allocator::ArenaVec;
 use oxc_ast::{
     AstKind,
-    ast::{ArrayAssignmentTarget, AssignmentTargetMaybeDefault, SimpleAssignmentTarget},
+    ast::{
+        ArrayAssignmentTarget, ArrayAssignmentTargetElement, ArrayPatternElement,
+        AssignmentTargetMaybeDefault, SimpleAssignmentTarget,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -64,14 +66,15 @@ declare_oxc_lint!(
 );
 
 fn is_unreadable_array_destructuring<T, U>(
-    elements: &ArenaVec<'_, Option<T>>,
+    elements: &[T],
+    is_elision: fn(&T) -> bool,
     rest: Option<&U>,
 ) -> bool {
-    if elements.len() >= 3 && elements.windows(2).any(|window| window.iter().all(Option::is_none)) {
+    if elements.len() >= 3 && elements.windows(2).any(|window| window.iter().all(is_elision)) {
         return true;
     }
 
-    if elements.len() == 2 && elements.iter().all(std::option::Option::is_none) && rest.is_some() {
+    if elements.len() == 2 && elements.iter().all(is_elision) && rest.is_some() {
         return true;
     }
 
@@ -84,6 +87,7 @@ impl Rule for NoUnreadableArrayDestructuring {
             AstKind::ArrayPattern(array_pattern)
                 if is_unreadable_array_destructuring(
                     &array_pattern.elements,
+                    ArrayPatternElement::is_elision,
                     array_pattern.rest.as_ref(),
                 ) =>
             {
@@ -92,6 +96,7 @@ impl Rule for NoUnreadableArrayDestructuring {
             AstKind::ArrayAssignmentTarget(array_pattern) => {
                 if is_unreadable_array_destructuring(
                     &array_pattern.elements,
+                    ArrayAssignmentTargetElement::is_elision,
                     array_pattern.rest.as_ref(),
                 ) {
                     ctx.diagnostic(no_unreadable_array_destructuring_diagnostic(
@@ -113,7 +118,11 @@ fn member_expression_target_span(target: &SimpleAssignmentTarget<'_>) -> Option<
 }
 
 fn check_property_assignments(array_pattern: &ArrayAssignmentTarget<'_>, ctx: &LintContext<'_>) {
-    for element in array_pattern.elements.iter().flatten() {
+    for element in array_pattern
+        .elements
+        .iter()
+        .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+    {
         let simple_target = match element {
             AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(with_default) => {
                 with_default.binding.as_simple_assignment_target()

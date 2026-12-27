@@ -25,10 +25,12 @@ declare_oxc_lint!(
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
+    /// <!-- oxfmt-ignore-start -->
     /// ```js
     /// import {} from 'mod'
     /// import Default, {} from 'mod'
     /// ```
+    /// <!-- oxfmt-ignore-end -->
     ///
     /// Examples of **correct** code for this rule:
     /// ```js

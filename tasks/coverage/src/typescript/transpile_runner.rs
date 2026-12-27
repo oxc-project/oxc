@@ -7,7 +7,7 @@ use oxc::{
     allocator::Allocator,
     codegen::{Codegen, CodegenOptions, CommentOptions},
     isolated_declarations::{IsolatedDeclarations, IsolatedDeclarationsOptions},
-    parser::Parser,
+    parser::Source,
     span::SourceType,
 };
 use rayon::prelude::*;
@@ -17,17 +17,9 @@ use super::{
     BASELINES_PATH, CASES_PATH,
     meta::{Baseline, BaselineFile, TestCaseContent},
 };
-use crate::{CoverageResult, TestResult, print_coverage, snapshot_results, workspace_root};
+use crate::{CoverageResult, TestResult, workspace_root};
 
-pub fn run(filter: Option<&str>, detail: bool) {
-    let results = run_transpile(filter);
-    print_coverage("transpile", &results, detail);
-    if filter.is_none() {
-        snapshot_results("transpile", &Path::new(CASES_PATH).join("transpile"), &results);
-    }
-}
-
-fn run_transpile(filter: Option<&str>) -> Vec<CoverageResult> {
+pub fn run(filter: Option<&str>) -> Vec<CoverageResult> {
     let test_root = workspace_root().join(CASES_PATH).join("transpile");
 
     let paths: Vec<_> = WalkDir::new(&test_root)
@@ -150,7 +142,7 @@ fn change_extension(name: &str) -> String {
 fn transpile(path: &Path, source_text: &str) -> (String, oxc::diagnostics::Diagnostics) {
     let allocator = Allocator::default();
     let source_type = SourceType::from_path(path).unwrap_or_default();
-    let ret = Parser::new(&allocator, source_text, source_type).parse();
+    let ret = Source::from_str(source_text, source_type, &allocator).parse();
     let ret =
         IsolatedDeclarations::new(&allocator, IsolatedDeclarationsOptions { strip_internal: true })
             .build(&ret.program);

@@ -1,3 +1,5 @@
+mod const_eval;
+
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_ast::{
     AstKind,
@@ -5,17 +7,13 @@ use oxc_ast::{
         ArrayExpression, ArrayExpressionElement, CallExpression, Expression, NewExpression,
         ObjectExpression, ObjectPropertyKind, SpreadElement,
     },
-    builder::AstBuilder,
+    builder::DummyAstBuilder,
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::ScopeId;
 use oxc_span::{GetSpan, SPAN, Span};
 use oxc_str::static_ident;
-
-mod const_eval;
-
-use const_eval::{ConstEval, is_array_from, is_new_typed_array};
 
 use crate::{
     AstNode,
@@ -26,6 +24,7 @@ use crate::{
     fixer::{RuleFix, RuleFixer},
     rule::Rule,
 };
+use const_eval::{ConstEval, is_array_from, is_new_typed_array};
 
 fn spread_in_list(span: Span, arr_or_obj: &str) -> OxcDiagnostic {
     OxcDiagnostic::warn(format!(
@@ -534,7 +533,7 @@ fn fix_by_removing_object_spread<'a>(
     outer_obj: &ObjectExpression<'a>,
 ) -> RuleFix {
     let alloc = Allocator::default();
-    let ast = AstBuilder::new(&alloc);
+    let ast = DummyAstBuilder::new(&alloc);
     let mut new_properties = ArenaVec::new_in(&ast);
     for prop in &outer_obj.properties {
         match prop {
@@ -571,7 +570,7 @@ fn as_single_obj_spread<'a, 's>(node: &'s ObjectExpression<'a>) -> Option<&'s Sp
     }
     match &node.properties[0] {
         ObjectPropertyKind::SpreadProperty(spread) => Some(spread.as_ref()),
-        ObjectPropertyKind::ObjectProperty(_) => None,
+        ObjectPropertyKind::ObjectProperty(_) | ObjectPropertyKind::MethodProperty(_) => None,
     }
 }
 

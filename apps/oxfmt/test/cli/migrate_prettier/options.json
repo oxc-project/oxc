@@ -19,5 +19,9 @@
   { "cwd": "package_json_shared", "args": ["--migrate", "prettier"] },
   { "cwd": "yaml_prettierrc", "args": ["--migrate", "prettier"] },
   { "cwd": "parent_config/sub", "args": ["--migrate", "prettier"] },
-  { "cwd": "already_exists_ts", "args": ["--migrate", "prettier"] }
+  { "cwd": "already_exists_ts", "args": ["--migrate", "prettier"] },
+  { "cwd": "editorconfig_root_section", "args": ["--migrate", "prettier"] },
+  { "cwd": "editorconfig_off", "args": ["--migrate", "prettier"] },
+  { "cwd": "editorconfig_section_only", "args": ["--migrate", "prettier"] },
+  { "cwd": "overrides_printwidth_star", "args": ["--migrate", "prettier"] }
 ]

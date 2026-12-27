@@ -1,0 +1,36 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+/* An escaped space ending an unquoted url is the url's: trimming it would escape the `)`.
+   So is a non-ASCII space (U+00A0 here): CSS whitespace is ASCII only */
+a {
+  b: url(x\ );
+  c: url( x\  );
+  d: url(x );
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+/* An escaped space ending an unquoted url is the url's: trimming it would escape the `)`.
+   So is a non-ASCII space (U+00A0 here): CSS whitespace is ASCII only */
+a {
+  b: url(x\ );
+  c: url(x\ );
+  d: url(x );
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+/* An escaped space ending an unquoted url is the url's: trimming it would escape the `)`.
+   So is a non-ASCII space (U+00A0 here): CSS whitespace is ASCII only */
+a {
+  b: url(x\ );
+  c: url(x\ );
+  d: url(x );
+}
+
+===================== End =====================

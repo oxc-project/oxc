@@ -6,9 +6,7 @@ use oxc_formatter_core::{
 
 use crate::{
     ast_nodes::AstNode,
-    embed_context::{
-        HTML_PLACEHOLDER_PREFIX, HTML_PLACEHOLDER_SUFFIX, HtmlInJsTemplate, is_html_placeholder,
-    },
+    embed_context::{HTML_PLACEHOLDER_PREFIX, HTML_PLACEHOLDER_SUFFIX, HtmlInJsTemplate},
     format_args,
     formatter::prelude::*,
     print::template::{
@@ -56,7 +54,7 @@ pub(super) fn format_html_doc<'a>(
 
         // Re-escape template chars in `Text` runs:
         // the IR is reinserted into a JS template literal built from `.cooked` values.
-        let ir = super::escape_template_chars_in_ir(ir, f);
+        let ir = super::escape_text_in_ir(ir, f, super::escape_template_chars);
 
         let content = format_once(|f| f.write_elements(ir));
         write_html_template(f, &content, has_leading_ws, has_trailing_ws, ws_ignore);
@@ -102,11 +100,15 @@ pub(super) fn format_html_doc<'a>(
 
     // Format every expression exactly once.
     // These elements are cloned into all `BestFitting` variants.
+    // Each is host IR spliced into the child's (`host_part`)
     let mut formatted_expressions = Vec::with_capacity(expressions.len());
     for expr in expressions {
         let te = TemplateExpression::Expression(expr);
         let element = f
-            .intern(&FormatTemplateExpression::new(&te, FormatTemplateExpressionOptions::default()))
+            .intern(&host_part(&FormatTemplateExpression::new(
+                &te,
+                FormatTemplateExpressionOptions::default(),
+            )))
             .expect("a template expression always emits non-empty IR");
         formatted_expressions.push(element);
     }
@@ -115,9 +117,10 @@ pub(super) fn format_html_doc<'a>(
     // (the IR is reinserted into a JS template literal built from `.cooked` values)
     // and substituting placeholders inside every `BestFitting` variant.
     // Escaping cannot alter placeholders: the sentinel is ASCII word characters only.
+    // A run ending with a placeholder ends with the sentinel, so only its last text piece meets the next run.
     let indent_width = f.options().indent_width;
-    let ir = map_text_in_ir(ir, allocator, &mut |text, out| {
-        let escaped = super::escape_template_chars(text, allocator);
+    let ir = map_text_in_ir(ir, allocator, &mut |text, next, out| {
+        let escaped = super::escape_template_chars(text, next, allocator);
         let text = escaped.unwrap_or(text);
         if placeholder.pieces(text).any(|piece| matches!(piece, PlaceholderPiece::Index(_))) {
             for piece in placeholder.pieces(text) {
@@ -140,7 +143,13 @@ pub(super) fn format_html_doc<'a>(
         true
     });
     let format_content = format_once(move |f: &mut JsFormatter<'_, 'a>| f.write_elements(ir));
-    write_html_template(f, &format_content, has_leading_ws, has_trailing_ws, ws_ignore);
+    write_html_template(
+        f,
+        &host_frame(&format_content),
+        has_leading_ws,
+        has_trailing_ws,
+        ws_ignore,
+    );
     true
 }
 
@@ -150,10 +159,7 @@ fn html_in_js_template(
     has_trailing_ws: bool,
     ws_ignore: bool,
 ) -> HtmlInJsTemplate {
-    HtmlInJsTemplate {
-        indent_multiple_roots: !(ws_ignore || has_leading_ws && has_trailing_ws),
-        placeholder: (HTML_PLACEHOLDER_PREFIX, is_html_placeholder),
-    }
+    HtmlInJsTemplate { indent_multiple_roots: !(ws_ignore || has_leading_ws && has_trailing_ws) }
 }
 
 // ---

@@ -32,3 +32,9 @@
   // whitespace inside a lookup collapses (matching Prettier)
   v: @config   [   option2];
 }
+// A comment inside a condition stays there, in a value as in a guard
+// (Prettier drops the value one: DIVERGENCES.md#less-condition-comment)
+@cond: if((@b /* c */ > 1), 1, 2);
+.m() when (@a /* d */ > 1) {
+  color: red;
+}

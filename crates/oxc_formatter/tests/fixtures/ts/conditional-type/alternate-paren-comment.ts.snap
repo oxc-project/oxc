@@ -1,0 +1,50 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// An own-line comment in a nested conditional type's dropped false type parens
+// is deferred to what follows, as without the parens
+type A = X extends Y ? (B extends C ? D : (E
+// c
+)) : G;
+
+type B = A extends (B extends C ? D : (E
+// c
+)) ? F : G;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// An own-line comment in a nested conditional type's dropped false type parens
+// is deferred to what follows, as without the parens
+type A = X extends Y
+  ? B extends C
+    ? D
+    : E
+  : // c
+    G;
+
+type B = A extends (B extends C ? D : E)
+  ? // c
+    F
+  : G;
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// An own-line comment in a nested conditional type's dropped false type parens
+// is deferred to what follows, as without the parens
+type A = X extends Y
+  ? B extends C
+    ? D
+    : E
+  : // c
+    G;
+
+type B = A extends (B extends C ? D : E)
+  ? // c
+    F
+  : G;
+
+===================== End =====================

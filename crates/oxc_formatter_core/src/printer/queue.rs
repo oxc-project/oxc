@@ -74,6 +74,44 @@ pub(super) trait Queue<'a> {
         top
     }
 
+    /// Returns the content of the next entry when it is a single element
+    /// (`[StartEntry, element, EndEntry]`, like a word or a separator of a filled paragraph),
+    /// not traversing into [FormatElement::Interned].
+    /// It may be a tag (a nested entry's `StartEntry`):
+    /// callers check they handle it before [`Queue::skip_single_element_entry`].
+    #[inline]
+    fn single_element_entry(&self) -> Option<&'a FormatElement<'a>> {
+        match self.current() {
+            [
+                FormatElement::Tag(Tag::StartEntry),
+                element,
+                FormatElement::Tag(Tag::EndEntry),
+                ..,
+            ] => Some(element),
+            _ => None,
+        }
+    }
+
+    /// Skips the entry found by [`Queue::single_element_entry`].
+    #[inline]
+    fn skip_single_element_entry(&mut self) {
+        for _ in 0..3 {
+            self.pop();
+        }
+    }
+
+    /// Removes the first `count` elements of the current slice, which has at least as many.
+    #[inline]
+    fn skip(&mut self, count: usize) {
+        let rest = &self.current()[count..];
+        if rest.is_empty() {
+            let next = self.stack_mut().pop().unwrap_or(&[]);
+            self.set_current(next);
+        } else {
+            self.set_current(rest);
+        }
+    }
+
     /// Queues a single element to process before the other elements in this queue.
     fn push(&mut self, element: &'a FormatElement) {
         self.extend_back(std::slice::from_ref(element));
@@ -142,6 +180,11 @@ impl<'a> PrintQueue<'a> {
     pub(super) fn is_empty(&self) -> bool {
         self.current.is_empty()
     }
+
+    /// The slices after the current one, in order
+    pub(super) fn rest(&self) -> impl Iterator<Item = &'a [FormatElement<'a>]> {
+        self.slices.iter().rev().copied()
+    }
 }
 
 impl<'a> Queue<'a> for PrintQueue<'a> {
@@ -185,6 +228,11 @@ impl<'a, 'print> FitsQueue<'a, 'print> {
 
     pub(super) fn finish(self) -> Vec<&'a [FormatElement<'a>]> {
         self.stack.into_vec()
+    }
+
+    /// The slices after the current one, in order
+    pub(super) fn rest(&self) -> impl Iterator<Item = &'a [FormatElement<'a>]> {
+        self.stack.iter_rev().copied()
     }
 }
 

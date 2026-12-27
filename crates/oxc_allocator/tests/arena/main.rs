@@ -9,7 +9,6 @@
     clippy::match_like_matches_macro,
     clippy::match_same_arms,
     clippy::needless_pass_by_value,
-    clippy::print_stderr,
     clippy::print_stdout,
     clippy::ptr_cast_constness,
     clippy::ptr_offset_by_literal,
@@ -23,6 +22,7 @@
 mod alloc_fill;
 mod alloc_with;
 mod capacity;
+mod parent_alloc;
 mod quickcheck;
 mod quickchecks;
 mod tests;

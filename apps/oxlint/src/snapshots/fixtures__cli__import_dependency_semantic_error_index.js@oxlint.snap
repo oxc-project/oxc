@@ -1,0 +1,30 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: index.js
+working directory: fixtures/cli/import_dependency_semantic_error
+----------
+
+  x import(named): named import "missing" not found
+   ,-[index.js:1:10]
+ 1 | import { missing as a } from './valid';
+   :          ^^^^^^^
+ 2 | import { missing as b } from './redeclaration';
+   `----
+  help: Does "./valid" have the export "missing"?
+
+  x import(named): named import "missing" not found
+   ,-[index.js:4:10]
+ 3 | import { missing as c } from './undeclared-private-name';
+ 4 | import { missing as d } from './sections.vue';
+   :          ^^^^^^^
+ 5 | 
+   `----
+  help: Does "./sections.vue" have the export "missing"?
+
+Found 0 warnings and 2 errors.
+Finished in <variable>ms on 1 file with 1 rules using 1 threads.
+----------
+CLI result: LintFoundErrors
+----------

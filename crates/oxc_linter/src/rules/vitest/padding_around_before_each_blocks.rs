@@ -17,7 +17,7 @@ declare_oxc_lint!(
     style,
     fix,
     docs = DOCUMENTATION,
-    version = "next",
+    version = "1.96.0",
 );
 
 impl Rule for PaddingAroundBeforeEachBlocks {

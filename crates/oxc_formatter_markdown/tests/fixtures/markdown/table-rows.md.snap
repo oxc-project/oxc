@@ -1,0 +1,56 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!-- A lazy line can be the header -->
+
+> a
+| b | c |
+> | - | - |
+> | d | e |
+
+<!-- A row that is only a pipe has an empty cell -->
+
+| a | b |
+| - | - |
+|
+| c |
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<!-- A lazy line can be the header -->
+
+> a
+>
+> | b   | c   |
+> | --- | --- |
+> | d   | e   |
+
+<!-- A row that is only a pipe has an empty cell -->
+
+| a   | b   |
+| --- | --- |
+|     |
+| c   |
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<!-- A lazy line can be the header -->
+
+> a
+>
+> | b   | c   |
+> | --- | --- |
+> | d   | e   |
+
+<!-- A row that is only a pipe has an empty cell -->
+
+| a   | b   |
+| --- | --- |
+|     |
+| c   |
+
+===================== End =====================

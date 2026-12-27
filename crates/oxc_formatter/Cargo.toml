@@ -1,6 +1,6 @@
 [package]
 name = "oxc_formatter"
-version = "0.80.0"
+version = "0.84.0"
 authors.workspace = true
 categories.workspace = true
 edition.workspace = true
@@ -48,6 +48,9 @@ serde_json = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 similar = { workspace = true }
 walkdir = { workspace = true }
+
+# The fixtures and the comment gaps check their outputs with it
+oxc_formatter = { path = ".", features = ["detect_code_removal"] }
 
 [build-dependencies]
 oxc_formatter_tests = { workspace = true }

@@ -35,16 +35,26 @@ fn no_extra_boolean_cast_diagnostic(span: Span) -> OxcDiagnostic {
         .with_label(span)
 }
 
-#[derive(Debug, Default, Clone, JsonSchema, Deserialize)]
-#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
-pub struct NoExtraBooleanCast {
-    /// when set to `true`, in addition to checking default contexts, checks
-    /// whether extra boolean casts are present in expressions whose result is
-    /// used in a boolean context. See examples below. Default is `false`,
-    /// meaning that this rule by default does not warn about extra booleans
-    /// cast inside inner expressions.
-    #[serde(alias = "enforceForLogicalOperands")]
-    pub enforce_for_inner_expressions: bool,
+#[derive(Debug, Clone, JsonSchema, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum NoExtraBooleanCast {
+    InnerExpressions {
+        /// Check casts in logical operands, the right side of `??`, conditional branches,
+        /// and the last expression of a sequence used in a boolean context.
+        #[serde(default, rename = "enforceForInnerExpressions")]
+        enabled: bool,
+    },
+    LogicalOperands {
+        /// Deprecated. Only check additional casts in operands of `&&` and `||`.
+        #[serde(default, rename = "enforceForLogicalOperands")]
+        enabled: bool,
+    },
+}
+
+impl Default for NoExtraBooleanCast {
+    fn default() -> Self {
+        Self::InnerExpressions { enabled: false }
+    }
 }
 
 declare_oxc_lint!(
@@ -109,7 +119,7 @@ impl Rule for NoExtraBooleanCast {
                 } else {
                     node
                 };
-                if is_flagged_ctx(node, ctx, self.enforce_for_inner_expressions) {
+                if is_flagged_ctx(node, ctx, self) {
                     report_boolean_call(expr, node, ctx);
                 }
             }
@@ -120,7 +130,7 @@ impl Rule for NoExtraBooleanCast {
                 match parent.kind() {
                     AstKind::UnaryExpression(p)
                         if p.operator == UnaryOperator::LogicalNot
-                            && is_flagged_ctx(parent, ctx, self.enforce_for_inner_expressions) =>
+                            && is_flagged_ctx(parent, ctx, self) =>
                     {
                         ctx.diagnostic_with_suggestion(
                             no_extra_double_negation_cast_diagnostic(parent.kind().span()),
@@ -181,15 +191,14 @@ fn report_boolean_call<'a>(
 
 // Checks whether the node is a context that should report an error
 // Acts recursively if it is in a logical context
-fn is_flagged_ctx(node: &AstNode, ctx: &LintContext, enforce_for_logical_operands: bool) -> bool {
+fn is_flagged_ctx(node: &AstNode, ctx: &LintContext, options: &NoExtraBooleanCast) -> bool {
     let parent = get_real_parent(node, ctx);
     if is_bool_context(node, parent, ctx) {
         return true;
     }
 
     parent.is_some_and(|parent| {
-        is_inner_bool_context(node, parent, enforce_for_logical_operands)
-            && is_flagged_ctx(parent, ctx, enforce_for_logical_operands)
+        is_inner_bool_context(node, parent, options) && is_flagged_ctx(parent, ctx, options)
     })
 }
 
@@ -202,13 +211,13 @@ fn is_bool_context(node: &AstNode, parent: Option<&AstNode>, ctx: &LintContext) 
     })
 }
 
-fn is_inner_bool_context(
-    node: &AstNode,
-    parent: &AstNode,
-    enforce_for_inner_expressions: bool,
-) -> bool {
-    if !enforce_for_inner_expressions {
-        return false;
+fn is_inner_bool_context(node: &AstNode, parent: &AstNode, options: &NoExtraBooleanCast) -> bool {
+    match options {
+        NoExtraBooleanCast::InnerExpressions { enabled: true } => {}
+        NoExtraBooleanCast::LogicalOperands { enabled: true } => {
+            return matches!(parent.kind(), AstKind::LogicalExpression(expr) if expr.operator != LogicalOperator::Coalesce);
+        }
+        _ => return false,
     }
 
     match parent.kind() {
@@ -362,6 +371,14 @@ fn without_not<'a, 'b>(expr: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
 #[test]
 fn test() {
     use crate::tester::Tester;
+
+    let logical_only = Some(serde_json::json!([{ "enforceForLogicalOperands": true }]));
+    assert!(
+        NoExtraBooleanCast::from_configuration(serde_json::json!([{
+            "enforceForInnerExpressions": true, "enforceForLogicalOperands": false
+        }]))
+        .is_err()
+    );
 
     let pass = vec![
         ("if (Boolean?.(foo).value) {}", None),
@@ -524,6 +541,10 @@ fn test() {
         ("function foo(Boolean) { return !!Boolean(bar); }", None),
         ("function foo(Boolean) { if (Boolean(!!bar)) {} }", None),
         ("function foo(Boolean) { if (new Boolean(!!bar)) {} }", None),
+        ("if (a ?? Boolean(b)) {}", logical_only.clone()),
+        ("if (a ? !!b : c) {}", logical_only.clone()),
+        ("if ((a, Boolean(b))) {}", logical_only.clone()),
+        ("if (a || (b ? !!c : d)) {}", logical_only.clone()),
     ];
 
     let fail = vec![
@@ -2676,6 +2697,7 @@ fn test() {
 	",
             Some(serde_json::json!([{ "enforceForInnerExpressions": true }])),
         ),
+        ("if (a || (b && Boolean(c))) {}", "if (a || (b && c)) {}", logical_only),
     ];
 
     Tester::new(NoExtraBooleanCast::NAME, NoExtraBooleanCast::PLUGIN, pass, fail)

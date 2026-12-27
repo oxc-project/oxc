@@ -971,6 +971,62 @@
         }
       ]
     },
+    "AsteriskPrefixOptions": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "description": "Override the default for a tag (without `@`) or the block's `*description`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AsteriskPrefixTags"
+            }
+          ],
+          "markdownDescription": "Override the default for a tag (without `@`) or the block's `*description`."
+        }
+      },
+      "additionalProperties": false
+    },
+    "AsteriskPrefixStyle": {
+      "type": "string",
+      "enum": [
+        "always",
+        "never",
+        "any"
+      ]
+    },
+    "AsteriskPrefixTags": {
+      "type": "object",
+      "properties": {
+        "always": {
+          "description": "Require an asterisk on the lines of these tags.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Require an asterisk on the lines of these tags."
+        },
+        "any": {
+          "description": "Allow either style on the lines of these tags.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Allow either style on the lines of these tags."
+        },
+        "never": {
+          "description": "Forbid an asterisk on the lines of these tags.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Forbid an asterisk on the lines of these tags."
+        }
+      },
+      "additionalProperties": false
+    },
     "AutocompleteValidConfig": {
       "type": "object",
       "properties": {
@@ -3662,6 +3718,26 @@
         "jsdoc/implements-on-classes": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "jsdoc/no-bad-blocks": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/NoBadBlocksConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "jsdoc/no-blank-blocks": {
           "anyOf": [
             {
@@ -3698,6 +3774,52 @@
                 }
               ],
               "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
+        "jsdoc/require-asterisk-prefix": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/AsteriskPrefixStyle"
+                },
+                {
+                  "$ref": "#/definitions/AsteriskPrefixOptions"
+                }
+              ],
+              "maxItems": 3,
+              "minItems": 2
+            }
+          ]
+        },
+        "jsdoc/require-hyphen-before-param-description": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/AlwaysNever"
+                },
+                {
+                  "$ref": "#/definitions/HyphenTagOptions"
+                }
+              ],
+              "maxItems": 3,
               "minItems": 2
             }
           ]
@@ -3801,6 +3923,9 @@
           "$ref": "#/definitions/RuleNoConfig"
         },
         "jsdoc/require-returns-type": {
+          "$ref": "#/definitions/RuleNoConfig"
+        },
+        "jsdoc/require-template-description": {
           "$ref": "#/definitions/RuleNoConfig"
         },
         "jsdoc/require-throws-description": {
@@ -11018,6 +11143,31 @@
       },
       "additionalProperties": false
     },
+    "ErrorClassName": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "argumentPosition",
+            "name"
+          ],
+          "properties": {
+            "argumentPosition": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1.0
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "ExhaustiveDepsConfig": {
       "type": "object",
       "properties": {
@@ -11863,6 +12013,40 @@
         }
       },
       "additionalProperties": false
+    },
+    "HyphenTagKeyword": {
+      "type": "string",
+      "enum": [
+        "any"
+      ]
+    },
+    "HyphenTagOptions": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "description": "Map tag names to `\"always\"` or `\"never\"`. Use `\"*\"` as a fallback for other tags.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HyphenTags"
+            }
+          ],
+          "markdownDescription": "Map tag names to `\"always\"` or `\"never\"`. Use `\"*\"` as a fallback for other tags."
+        }
+      },
+      "additionalProperties": false
+    },
+    "HyphenTags": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/AlwaysNever"
+          }
+        },
+        {
+          "$ref": "#/definitions/HyphenTagKeyword"
+        }
+      ]
     },
     "IdDenylist": {
       "type": "array",
@@ -13209,6 +13393,12 @@
     "MaxNestedCallbacks": {
       "type": "object",
       "properties": {
+        "checkConstructorCallCallbacks": {
+          "description": "Count callbacks passed to constructors such as `new Promise(callback)`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Count callbacks passed to constructors such as `new Promise(callback)`."
+        },
         "max": {
           "description": "The `max` enforces a maximum depth that callbacks can be nested.",
           "default": 10,
@@ -13942,6 +14132,40 @@
       },
       "additionalProperties": false
     },
+    "NoBadBlocksConfig": {
+      "type": "object",
+      "properties": {
+        "ignore": {
+          "description": "Tags which exempt a block from this rule. By default TypeScript directives,\nlicense tags, and bundler/Vite annotations are ignored.",
+          "default": [
+            "ts-check",
+            "ts-expect-error",
+            "ts-ignore",
+            "ts-nocheck",
+            "license",
+            "license-end",
+            "licstart",
+            "licend",
+            "source",
+            "__PURE__",
+            "__NO_SIDE_EFFECTS__",
+            "vite-ignore"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Tags which exempt a block from this rule. By default TypeScript directives,\nlicense tags, and bundler/Vite annotations are ignored."
+        },
+        "preventAllMultiAsteriskBlocks": {
+          "description": "Also report comments with three or more opening asterisks that contain no tags.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Also report comments with three or more opening asterisks that contain no tags."
+        }
+      },
+      "additionalProperties": false
+    },
     "NoBarrelFile": {
       "type": "object",
       "properties": {
@@ -14270,16 +14494,16 @@
       "type": "object",
       "properties": {
         "allowSeparateTypeImports": {
-          "description": "When `true`, imports with only type specifiers (inline types or type imports) are\nconsidered separate from imports with value specifiers, so they can be imported from the\nsame module on separate import statements.\n\nExamples of **correct** code when `allowSeparateTypeImports` is set to `true`:\n```js\nimport { foo } from \"module\";\nimport type { Bar } from \"module\";\n```\n\n```js\nimport { type Foo } from \"module\";\nimport type { Bar } from \"module\";\n```",
+          "description": "When `true`, check `import type` and `export type` declarations separately from\nvalue declarations. Inline type specifiers such as `import { type Foo }` belong\nto the value declaration group.\n\nExamples of **correct** code when `allowSeparateTypeImports` is set to `true`:\n```js\nimport { foo } from \"module\";\nimport type { Bar } from \"module\";\n```\n\n```js\nimport { type Foo } from \"module\";\nimport type { Bar } from \"module\";\n```",
           "default": false,
           "type": "boolean",
-          "markdownDescription": "When `true`, imports with only type specifiers (inline types or type imports) are\nconsidered separate from imports with value specifiers, so they can be imported from the\nsame module on separate import statements.\n\nExamples of **correct** code when `allowSeparateTypeImports` is set to `true`:\n```js\nimport { foo } from \"module\";\nimport type { Bar } from \"module\";\n```\n\n```js\nimport { type Foo } from \"module\";\nimport type { Bar } from \"module\";\n```"
+          "markdownDescription": "When `true`, check `import type` and `export type` declarations separately from\nvalue declarations. Inline type specifiers such as `import { type Foo }` belong\nto the value declaration group.\n\nExamples of **correct** code when `allowSeparateTypeImports` is set to `true`:\n```js\nimport { foo } from \"module\";\nimport type { Bar } from \"module\";\n```\n\n```js\nimport { type Foo } from \"module\";\nimport type { Bar } from \"module\";\n```"
         },
         "includeExports": {
-          "description": "When `true` this rule will also look at exports to see if there is both a re-export of a\nmodule as in `export ... from 'module'` and also a standard import statement for the same\nmodule. This would count as a rule violation because there are in a sense two statements\nimporting from the same module.\n\nExamples of **incorrect** code when `includeExports` is set to `true`:\n```js\nimport { merge } from 'module';\n\nexport { find } from 'module'; // re-export which is an import and an export.\n```\n\nExamples of **correct** code when `includeExports` is set to `true`:\n\nIf re-exporting from an imported module, you should add the imports to the\n`import` statement, and export that directly, not use `export ... from`.\n```js\nimport { merge } from \"lodash-es\";\nexport { merge as lodashMerge }\n```\n\n```js\nimport { merge, find } from 'module';\n\n// cannot be merged with the above import\nexport * as something from 'module';\n\n// cannot be written differently\nexport * from 'module';\n```",
+          "description": "When `true`, check re-exports such as `export { foo } from \"module\"` against\nearlier imports and re-exports from the same module. Also check imports\nagainst earlier re-exports.\n\nExamples of **incorrect** code when `includeExports` is set to `true`:\n```js\nimport { merge } from 'module';\n\nexport { find } from 'module'; // re-export which is an import and an export.\n```\n\nExamples of **correct** code when `includeExports` is set to `true`:\n\nIf re-exporting from an imported module, you should add the imports to the\n`import` statement, and export that directly, not use `export ... from`.\n```js\nimport { merge } from \"lodash-es\";\nexport { merge as lodashMerge }\n```\n\n```js\nimport { merge, find } from 'module';\n\n// cannot be merged with the above import\nexport * as something from 'module';\n\n// cannot be written differently\nexport * from 'module';\n```",
           "default": false,
           "type": "boolean",
-          "markdownDescription": "When `true` this rule will also look at exports to see if there is both a re-export of a\nmodule as in `export ... from 'module'` and also a standard import statement for the same\nmodule. This would count as a rule violation because there are in a sense two statements\nimporting from the same module.\n\nExamples of **incorrect** code when `includeExports` is set to `true`:\n```js\nimport { merge } from 'module';\n\nexport { find } from 'module'; // re-export which is an import and an export.\n```\n\nExamples of **correct** code when `includeExports` is set to `true`:\n\nIf re-exporting from an imported module, you should add the imports to the\n`import` statement, and export that directly, not use `export ... from`.\n```js\nimport { merge } from \"lodash-es\";\nexport { merge as lodashMerge }\n```\n\n```js\nimport { merge, find } from 'module';\n\n// cannot be merged with the above import\nexport * as something from 'module';\n\n// cannot be written differently\nexport * from 'module';\n```"
+          "markdownDescription": "When `true`, check re-exports such as `export { foo } from \"module\"` against\nearlier imports and re-exports from the same module. Also check imports\nagainst earlier re-exports.\n\nExamples of **incorrect** code when `includeExports` is set to `true`:\n```js\nimport { merge } from 'module';\n\nexport { find } from 'module'; // re-export which is an import and an export.\n```\n\nExamples of **correct** code when `includeExports` is set to `true`:\n\nIf re-exporting from an imported module, you should add the imports to the\n`import` statement, and export that directly, not use `export ... from`.\n```js\nimport { merge } from \"lodash-es\";\nexport { merge as lodashMerge }\n```\n\n```js\nimport { merge, find } from 'module';\n\n// cannot be merged with the above import\nexport * as something from 'module';\n\n// cannot be written differently\nexport * from 'module';\n```"
         }
       },
       "additionalProperties": false
@@ -14471,16 +14695,32 @@
       "additionalProperties": false
     },
     "NoExtraBooleanCast": {
-      "type": "object",
-      "properties": {
-        "enforceForInnerExpressions": {
-          "description": "when set to `true`, in addition to checking default contexts, checks\nwhether extra boolean casts are present in expressions whose result is\nused in a boolean context. See examples below. Default is `false`,\nmeaning that this rule by default does not warn about extra booleans\ncast inside inner expressions.",
-          "default": false,
-          "type": "boolean",
-          "markdownDescription": "when set to `true`, in addition to checking default contexts, checks\nwhether extra boolean casts are present in expressions whose result is\nused in a boolean context. See examples below. Default is `false`,\nmeaning that this rule by default does not warn about extra booleans\ncast inside inner expressions."
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "enforceForInnerExpressions": {
+              "description": "Check casts in logical operands, the right side of `??`, conditional branches,\nand the last expression of a sequence used in a boolean context.",
+              "default": false,
+              "type": "boolean",
+              "markdownDescription": "Check casts in logical operands, the right side of `??`, conditional branches,\nand the last expression of a sequence used in a boolean context."
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enforceForLogicalOperands": {
+              "description": "Deprecated. Only check additional casts in operands of `&&` and `||`.",
+              "default": false,
+              "type": "boolean",
+              "markdownDescription": "Deprecated. Only check additional casts in operands of `&&` and `||`."
+            }
+          },
+          "additionalProperties": false
         }
-      },
-      "additionalProperties": false
+      ]
     },
     "NoExtraneousClass": {
       "type": "object",
@@ -18352,6 +18592,16 @@
     "PreserveCaughtErrorOptions": {
       "type": "object",
       "properties": {
+        "errorClassNames": {
+          "description": "Additional error classes to check. A name alone uses the second argument for options.\nUse an object with a one-based `argumentPosition` to choose another argument.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ErrorClassName"
+          },
+          "uniqueItems": true,
+          "markdownDescription": "Additional error classes to check. A name alone uses the second argument for options.\nUse an object with a one-based `argumentPosition` to choose another argument."
+        },
         "requireCatchParameter": {
           "description": "When set to `true`, requires catch clauses that throw a new error to have a\ncaught error parameter, so the caught error is not discarded when re-throwing.",
           "default": false,
@@ -18626,6 +18876,21 @@
       },
       "additionalProperties": false
     },
+    "RequireAsteriskPrefixConfig": {
+      "description": "The default prefix style and optional overrides for individual tags.",
+      "type": "array",
+      "items": [
+        {
+          "$ref": "#/definitions/AsteriskPrefixStyle"
+        },
+        {
+          "$ref": "#/definitions/AsteriskPrefixOptions"
+        }
+      ],
+      "maxItems": 2,
+      "minItems": 2,
+      "markdownDescription": "The default prefix style and optional overrides for individual tags."
+    },
     "RequireDescription": {
       "type": "string",
       "enum": [
@@ -18666,6 +18931,21 @@
       },
       "additionalProperties": false
     },
+    "RequireHyphenBeforeParamDescriptionConfig": {
+      "description": "The first option controls hyphens for parameter descriptions (default: `\"always\"`).\nThe second configures additional tags.",
+      "type": "array",
+      "items": [
+        {
+          "$ref": "#/definitions/AlwaysNever"
+        },
+        {
+          "$ref": "#/definitions/HyphenTagOptions"
+        }
+      ],
+      "maxItems": 2,
+      "minItems": 2,
+      "markdownDescription": "The first option controls hyphens for parameter descriptions (default: `\"always\"`).\nThe second configures additional tags."
+    },
     "RequireMockTypeParametersConfig": {
       "type": "object",
       "properties": {
@@ -18682,10 +18962,10 @@
       "type": "object",
       "properties": {
         "checkConstructors": {
-          "description": "Whether to check constructor methods.",
-          "default": false,
+          "description": "Whether to check constructor methods. Defaults to `true`.",
+          "default": true,
           "type": "boolean",
-          "markdownDescription": "Whether to check constructor methods."
+          "markdownDescription": "Whether to check constructor methods. Defaults to `true`."
         },
         "checkDestructured": {
           "description": "Whether to check destructured parameters.",
@@ -18700,10 +18980,10 @@
           "markdownDescription": "Whether to check destructured parameters when you have code like\n`function doSomething({ a, b }) { ... }`. Because there is no named\nparameter in this example, when this option is `true` you must\nhave a `@param` tag that corresponds to `{a, b}`."
         },
         "checkGetters": {
-          "description": "Whether to check getter methods.",
-          "default": true,
+          "description": "Whether to check getter methods. Defaults to `false`.",
+          "default": false,
           "type": "boolean",
-          "markdownDescription": "Whether to check getter methods."
+          "markdownDescription": "Whether to check getter methods. Defaults to `false`."
         },
         "checkRestProperty": {
           "description": "Whether to check rest properties.",
@@ -18712,10 +18992,10 @@
           "markdownDescription": "Whether to check rest properties."
         },
         "checkSetters": {
-          "description": "Whether to check setter methods.",
-          "default": true,
+          "description": "Whether to check setter methods. Defaults to `false`.",
+          "default": false,
           "type": "boolean",
-          "markdownDescription": "Whether to check setter methods."
+          "markdownDescription": "Whether to check setter methods. Defaults to `false`."
         },
         "checkTypesPattern": {
           "description": "Regex pattern to match types that exempt parameters from checking.",
@@ -19320,6 +19600,12 @@
           "default": true,
           "type": "boolean",
           "markdownDescription": "Whether the sort comparison is case-sensitive (A < a when true)."
+        },
+        "ignoreComputedKeys": {
+          "description": "Ignore computed keys and sort the groups on either side independently.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Ignore computed keys and sort the groups on either side independently."
         },
         "minKeys": {
           "description": "Minimum number of properties required in an object before sorting is enforced.",

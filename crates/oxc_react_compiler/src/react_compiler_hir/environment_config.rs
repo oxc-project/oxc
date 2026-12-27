@@ -7,12 +7,16 @@
 //!
 //! Contains feature flags and custom hook definitions that control compiler behavior.
 
-use crate::react_compiler_utils::FxIndexMap;
 use lazy_regex::Regex;
 use rustc_hash::FxHashMap;
 
-use crate::react_compiler_hir::Effect;
-use crate::react_compiler_hir::type_config::{TypeConfig, ValueKind};
+use crate::{
+    react_compiler_hir::{
+        Effect,
+        type_config::{TypeConfig, ValueKind},
+    },
+    react_compiler_utils::FxIndexMap,
+};
 
 /// External function reference (source module + import name).
 /// Corresponds to TS `ExternalFunction`.
@@ -97,6 +101,8 @@ pub struct EnvironmentConfig {
     pub validate_source_locations: bool,
     pub validate_no_impure_functions_in_render: bool,
     pub validate_no_freezing_known_mutable_functions: bool,
+    /// Report upstream Todos for syntax that Oxc can lower.
+    pub report_upstream_syntax_todos: bool,
     pub enable_assume_hooks_follow_rules_of_react: bool,
     pub enable_transitively_freeze_function_expressions: bool,
 
@@ -150,6 +156,7 @@ impl Default for EnvironmentConfig {
             validate_source_locations: false,
             validate_no_impure_functions_in_render: false,
             validate_no_freezing_known_mutable_functions: false,
+            report_upstream_syntax_todos: false,
             enable_assume_hooks_follow_rules_of_react: true,
             enable_transitively_freeze_function_expressions: true,
             enable_emit_hook_guards: None,

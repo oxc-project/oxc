@@ -32,6 +32,20 @@ v = aaaaaaaaaaaaaaaaaaaaaa && bbbbbbbbbbbbbbbbbbbbbbbb &&
 // own line after blank
 cccccccccccccccccccccccccc;
 
+// A line comment behind an operand breaks the expression, with `start` too.
+u = a // one
+  || b // two
+  || c; // three
+t += (
+  + 1 // one
+  + 1 // two
+);
+
+// A block comment behind an operator stays there
+s = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  & /* c */
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
+
 ==================== Output ====================
 ---------------------------------------------------------
 { experimentalOperatorPosition: "start", printWidth: 80 }
@@ -64,8 +78,7 @@ z =
 // it must stay attached to its parenthesized target.
 var w =
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-  || /** @type {string} */
-  (cccccccccccccccccccccccccc);
+  || /** @type {string} */ (cccccccccccccccccccccccccc);
 
 // A blank line before the hoisted comment collapses, like Prettier
 // (union types preserve it instead, also like Prettier).
@@ -74,6 +87,21 @@ v =
   && bbbbbbbbbbbbbbbbbbbbbbbb
   // own line after blank
   && cccccccccccccccccccccccccc;
+
+// A line comment behind an operand breaks the expression, with `start` too.
+u =
+  a // one
+  || b // two
+  || c; // three
+t +=
+  +1 // one
+  + 1; // two
+
+// A block comment behind an operator stays there
+s =
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  & /* c */
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
 
 ----------------------------------------------------------
 { experimentalOperatorPosition: "start", printWidth: 100 }
@@ -115,6 +143,18 @@ v =
   // own line after blank
   && cccccccccccccccccccccccccc;
 
+// A line comment behind an operand breaks the expression, with `start` too.
+u =
+  a // one
+  || b // two
+  || c; // three
+t +=
+  +1 // one
+  + 1; // two
+
+// A block comment behind an operator stays there
+s = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa & /* c */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
+
 -------------------------------------------------------
 { experimentalOperatorPosition: "end", printWidth: 80 }
 -------------------------------------------------------
@@ -146,8 +186,7 @@ z =
 // it must stay attached to its parenthesized target.
 var w =
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ||
-  /** @type {string} */
-  (cccccccccccccccccccccccccc);
+  /** @type {string} */ (cccccccccccccccccccccccccc);
 
 // A blank line before the hoisted comment collapses, like Prettier
 // (union types preserve it instead, also like Prettier).
@@ -156,6 +195,21 @@ v =
   bbbbbbbbbbbbbbbbbbbbbbbb &&
   // own line after blank
   cccccccccccccccccccccccccc;
+
+// A line comment behind an operand breaks the expression, with `start` too.
+u =
+  a || // one
+  b || // two
+  c; // three
+t +=
+  +1 + // one
+  1; // two
+
+// A block comment behind an operator stays there
+s =
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &
+  /* c */
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
 
 --------------------------------------------------------
 { experimentalOperatorPosition: "end", printWidth: 100 }
@@ -196,5 +250,17 @@ v =
   bbbbbbbbbbbbbbbbbbbbbbbb &&
   // own line after blank
   cccccccccccccccccccccccccc;
+
+// A line comment behind an operand breaks the expression, with `start` too.
+u =
+  a || // one
+  b || // two
+  c; // three
+t +=
+  +1 + // one
+  1; // two
+
+// A block comment behind an operator stays there
+s = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa & /* c */ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
 
 ===================== End =====================

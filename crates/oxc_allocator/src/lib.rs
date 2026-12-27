@@ -21,11 +21,9 @@
 //!
 //! * `bitset` - Enables `BitSet`.
 //!
-//! * `from_raw_parts` - Adds `Allocator::from_raw_parts` method.
-//!   Usage of this feature is not advisable, and it will be removed as soon as we're able to.
-//!
-//! * `fixed_size` - Makes `AllocatorPool` create large fixed-size allocators, instead of
-//!   flexibly-sized ones.
+//! * `fixed_size` - Adds `Allocator::new_fixed_size`, which creates a large fixed-size allocator
+//!   for raw transfer, and the metadata types stored in its buffer.
+//!   With `pool` feature also enabled, adds `AllocatorPool::new_fixed_size`.
 //!   Only supported on 64-bit little-endian platforms at present.
 //!   Usage of this feature is not advisable, and it will be removed as soon as we're able to.
 //!
@@ -44,12 +42,10 @@ mod allocator_api2;
 #[cfg(feature = "bitset")]
 mod bitset;
 mod boxed;
-mod clone_in;
+pub mod clone_in;
 mod convert;
 #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
-mod fixed_size;
-#[cfg(feature = "from_raw_parts")]
-mod from_raw_parts;
+pub mod fixed_size;
 pub mod hash_map;
 pub mod hash_set;
 #[cfg(feature = "pool")]
@@ -74,7 +70,7 @@ pub use allocator::Allocator;
 #[cfg(feature = "bitset")]
 pub use bitset::BitSet;
 pub use boxed::{Box, Box as ArenaBox};
-pub use clone_in::{CloneIn, CloneInSemanticIds};
+pub use clone_in::{CloneIn, CloneInOptions, CloneInSemanticIds};
 pub use convert::{FromIn, IntoIn};
 pub use hash_map::{HashMap, HashMap as ArenaHashMap};
 pub use hash_set::{HashSet, HashSet as ArenaHashSet};

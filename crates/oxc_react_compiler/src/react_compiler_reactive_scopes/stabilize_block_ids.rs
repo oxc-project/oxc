@@ -13,15 +13,16 @@
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexVec;
 
-use crate::react_compiler_hir::{
-    BlockId, ReactiveFunction, ReactiveScopeBlock, ReactiveTerminal, ReactiveTerminalStatement,
-    environment::Environment,
-};
-use crate::react_compiler_utils::FxIndexSet;
-
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionTransform, ReactiveFunctionVisitor, transform_reactive_function,
-    visit_reactive_function,
+use crate::{
+    react_compiler_hir::{
+        BlockId, ReactiveFunction, ReactiveScopeBlock, ReactiveTerminal, ReactiveTerminalStatement,
+        environment::Environment,
+    },
+    react_compiler_reactive_scopes::visitors::{
+        ReactiveFunctionTransform, ReactiveFunctionVisitor, transform_reactive_function,
+        visit_reactive_function,
+    },
+    react_compiler_utils::FxIndexSet,
 };
 
 /// Mapping from original block ids to stable sequential ids, indexed densely by

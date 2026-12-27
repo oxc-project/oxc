@@ -21,6 +21,10 @@ do x();
 while (y);
 do {} while (x); // real trailing
 
+// An own-line one before the body's `;` stays before the ones behind it
+do a // b
+/* c */; /* d */ while (e);
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -44,6 +48,11 @@ do x();
 while (y);
 do {} while (x); // real trailing
 
+// An own-line one before the body's `;` stays before the ones behind it
+do
+  a; // b
+/* c */ /* d */ while (e);
+
 -------------------
 { printWidth: 100 }
 -------------------
@@ -65,5 +74,10 @@ do x();
 // a
 while (y);
 do {} while (x); // real trailing
+
+// An own-line one before the body's `;` stays before the ones behind it
+do
+  a; // b
+/* c */ /* d */ while (e);
 
 ===================== End =====================

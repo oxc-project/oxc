@@ -49,9 +49,9 @@ impl<'a> IsolatedDeclarations<'a> {
                 prev_members.insert(member_name, value.clone());
             }
 
-            let member = TSEnumMember::new(
+            let new_member = TSEnumMember::new(
                 member.span,
-                member.id.clone_in(self.allocator()),
+                member.id.clone_in_with_semantic_ids(self.allocator()),
                 value.map(|v| match v {
                     ConstantValue::Number(v) => {
                         let is_negative = v < 0.0;
@@ -79,18 +79,23 @@ impl<'a> IsolatedDeclarations<'a> {
                 }),
                 self,
             );
+            new_member.set_node_id(member.node_id());
 
-            members.push(member);
+            members.push(new_member);
         }
 
-        Declaration::new_ts_enum_declaration(
+        let body = TSEnumBody::new(decl.body.span, members, self);
+        body.set_node_id(decl.body.node_id());
+        let declaration = Declaration::new_ts_enum_declaration(
             decl.span,
-            decl.id.clone_in(self.allocator()),
-            TSEnumBody::new(decl.body.span, members, self),
+            decl.id.clone_in_with_semantic_ids(self.allocator()),
+            body,
             decl.r#const,
             self.is_declare(),
             self,
-        )
+        );
+        declaration.set_node_id(decl.node_id());
+        declaration
     }
 
     /// Evaluate the expression to a constant value.

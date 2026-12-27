@@ -5,18 +5,18 @@ input_file: crates/oxc_react_compiler/fixtures/repro-stale-closure-forward-refer
 import { c as _c } from "react/compiler-runtime";
 import { useState } from "react";
 /**
-* Repro for https://github.com/facebook/react/issues/35122
-*
-* InferReactiveScopeVariables was excluding primitive operands
-* when considering operands for merging. We previously did not
-* infer types for context variables (StoreContext etc), but later
-* started inferring types in cases of `const` context variables,
-* since the type cannot change.
-*
-* In this example, this meant that we skipped the `isExpired`
-* operand of the onClick function expression when considering
-* scopes to merge.
-*/
+ * Repro for https://github.com/facebook/react/issues/35122
+ *
+ * InferReactiveScopeVariables was excluding primitive operands
+ * when considering operands for merging. We previously did not
+ * infer types for context variables (StoreContext etc), but later
+ * started inferring types in cases of `const` context variables,
+ * since the type cannot change.
+ *
+ * In this example, this meant that we skipped the `isExpired`
+ * operand of the onClick function expression when considering
+ * scopes to merge.
+ */
 function Test1() {
 	const $ = _c(5);
 	const [expire] = useState(5);
