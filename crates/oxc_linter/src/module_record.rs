@@ -8,6 +8,8 @@ use std::{
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use oxc_ast::ast::{Expression, ImportExpression, Program};
+use oxc_ast_visit::{Visit, walk};
 use oxc_semantic::Semantic;
 use oxc_span::Span;
 use oxc_str::CompactStr;
@@ -79,6 +81,12 @@ pub struct ModuleRecord {
     /// Keyed by ModuleSpecifier, valued by all node occurrences
     pub requested_modules: FxHashMap<CompactStr, Vec<RequestedModule>>,
 
+    /// Literal `import()` requests, keyed by decoded UTF-8 specifier.
+    ///
+    /// These are not part of [`Self::requested_modules`]. Graph consumers that
+    /// model static ESM edges should ignore keys that appear only here.
+    pub(crate) dynamic_requested_modules: FxHashMap<CompactStr, Vec<Span>>,
+
     /// `[[LoadedModules]]`
     ///
     /// A map from the specifier strings used by the module represented by this record to request
@@ -149,6 +157,7 @@ impl fmt::Debug for ModuleRecord {
             .field("has_module_syntax", &self.has_module_syntax)
             .field("resolved_absolute_path", &self.resolved_absolute_path)
             .field("requested_modules", &self.requested_modules)
+            .field("dynamic_requested_modules", &self.dynamic_requested_modules)
             .field("loaded_modules", &loaded_modules)
             .field("sorted_loaded_modules", &self.sorted_loaded_modules)
             .field(
@@ -567,6 +576,23 @@ impl ModuleRecord {
         }
     }
 
+    /// Collect decoded literal `import()` specifiers from the live parse AST.
+    ///
+    /// Graph-only files skip AST node storage, so this must run before semantic analysis.
+    /// Parentheses around a string literal are unwrapped; TypeScript wrappers are not.
+    pub(crate) fn collect_literal_dynamic_requests(
+        program: &Program<'_>,
+        parser_record: &oxc_syntax::module_record::ModuleRecord<'_>,
+    ) -> FxHashMap<CompactStr, Vec<Span>> {
+        if parser_record.dynamic_imports.is_empty() {
+            return FxHashMap::default();
+        }
+
+        let mut collector = DynamicRequestCollector { requests: FxHashMap::default() };
+        collector.visit_program(program);
+        collector.requests
+    }
+
     /// # Panics
     ///
     /// * If the RwLock is poisoned (which only happens if a thread panicked while holding the lock).
@@ -707,5 +733,20 @@ impl ModuleRecord {
             out.extend(remote_module_record.exported_bindings.keys().cloned());
             remote_module_record.collect_star_exported_bindings(visited, out);
         }
+    }
+}
+
+struct DynamicRequestCollector {
+    requests: FxHashMap<CompactStr, Vec<Span>>,
+}
+
+impl<'a> Visit<'a> for DynamicRequestCollector {
+    fn visit_import_expression(&mut self, expr: &ImportExpression<'a>) {
+        if let Expression::StringLiteral(literal) = expr.source.without_parentheses()
+            && let Some(specifier) = literal.value.as_str()
+        {
+            self.requests.entry(CompactStr::from(specifier)).or_default().push(literal.span);
+        }
+        walk::walk_import_expression(self, expr);
     }
 }

@@ -319,6 +319,10 @@ impl Linter {
         self.config.respect_eslint_disable_directives()
     }
 
+    pub(crate) fn may_enable_import_no_cycle(&self) -> bool {
+        self.config.may_enable_import_no_cycle()
+    }
+
     /// Returns the number of rules that will are being used, unless there
     /// nested configurations in use, in which case it returns `None` since the
     /// number of rules depends on which file is being linted.

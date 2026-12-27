@@ -8,7 +8,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::{
     AllowWarnDeny,
     external_plugin_store::{ExternalOptionsId, ExternalPluginStore, ExternalRuleId},
-    rules::{RULES, RuleEnum},
+    rule::RuleMeta,
+    rules::{RULES, RuleEnum, import::no_cycle::NoCycle},
     utils::ReactCompilerEnvOptions,
 };
 
@@ -346,6 +347,30 @@ impl Config {
             react_compiler_env_options,
         }
     }
+
+    /// Whether `import/no-cycle` can run for any file covered by this config.
+    pub(crate) fn may_enable_import_no_cycle(&self) -> bool {
+        let is_no_cycle = |rule: &RuleEnum| matches!(rule, RuleEnum::ImportNoCycle(_));
+        if self.base.rules.iter().any(|(rule, _)| is_no_cycle(rule)) {
+            return true;
+        }
+
+        // `apply_overrides` reapplies root categories only when an override adds a plugin
+        // that the root config did not already configure.
+        let category_enabled =
+            self.categories.get(&NoCycle::CATEGORY).is_some_and(|severity| severity.is_warn_deny());
+
+        self.overrides.iter().any(|override_config| {
+            override_config
+                .rules
+                .builtin_rules
+                .iter()
+                .any(|(rule, config)| is_no_cycle(rule) && config.severity.is_warn_deny())
+                || (category_enabled
+                    && override_config.plugins.is_some_and(LintPlugins::has_import)
+                    && !self.base.config.plugins.has_import())
+        })
+    }
 }
 
 /// Stores the configuration state for the linter including:
@@ -467,6 +492,11 @@ impl ConfigStore {
         } else {
             &self.base
         }
+    }
+
+    pub(crate) fn may_enable_import_no_cycle(&self) -> bool {
+        self.base.may_enable_import_no_cycle()
+            || self.nested_configs.values().any(Config::may_enable_import_no_cycle)
     }
 
     // NOTE: This function is not crate visible because it is used in `oxlint` as well to resolve configs
@@ -1994,5 +2024,90 @@ mod test {
             no_unused_vars.is_none(),
             "no-unused-vars should not be re-enabled when correctness is off"
         );
+    }
+
+    fn store_from_str(s: &str) -> ConfigStore {
+        ConfigStore::new(
+            config_from_str_with_defaults(s),
+            FxHashMap::default(),
+            ExternalPluginStore::default(),
+        )
+    }
+
+    fn resolved_has_no_cycle(store: &ConfigStore, path: &str) -> bool {
+        store
+            .resolve(Path::new(path))
+            .rules
+            .iter()
+            .any(|(rule, _)| rule.plugin_name() == "import" && rule.name() == "no-cycle")
+    }
+
+    #[test]
+    fn test_may_enable_import_no_cycle() {
+        let disabled =
+            store_from_str(r#"{ "plugins": ["import"], "rules": { "import/no-cycle": "off" } }"#);
+        assert!(!disabled.may_enable_import_no_cycle());
+        assert!(!resolved_has_no_cycle(&disabled, "file.js"));
+
+        let root =
+            store_from_str(r#"{ "plugins": ["import"], "rules": { "import/no-cycle": "error" } }"#);
+        assert!(root.may_enable_import_no_cycle());
+        assert!(resolved_has_no_cycle(&root, "file.js"));
+
+        let override_only = store_from_str(
+            r#"{
+                "plugins": ["import"],
+                "rules": { "import/no-cycle": "off" },
+                "overrides": [
+                    { "files": ["**/*.js"], "rules": { "import/no-cycle": "error" } }
+                ]
+            }"#,
+        );
+        assert!(override_only.may_enable_import_no_cycle());
+        assert!(resolved_has_no_cycle(&override_only, "file.js"));
+        assert!(!resolved_has_no_cycle(&override_only, "file.ts"));
+
+        let restriction = store_from_str(
+            r#"{ "plugins": ["import"], "categories": { "restriction": "error" } }"#,
+        );
+        assert!(restriction.may_enable_import_no_cycle());
+        assert!(resolved_has_no_cycle(&restriction, "file.js"));
+
+        let override_plugin = store_from_str(
+            r#"{
+                "categories": { "restriction": "error" },
+                "overrides": [{ "files": ["**/*.ts"], "plugins": ["import"] }]
+            }"#,
+        );
+        assert!(override_plugin.may_enable_import_no_cycle());
+        assert!(resolved_has_no_cycle(&override_plugin, "file.ts"));
+        assert!(!resolved_has_no_cycle(&override_plugin, "file.js"));
+
+        let override_off = store_from_str(
+            r#"{
+                "plugins": ["import"],
+                "rules": { "import/no-cycle": "error" },
+                "overrides": [
+                    { "files": ["**/*.ts"], "rules": { "import/no-cycle": "off" } }
+                ]
+            }"#,
+        );
+        assert!(override_off.may_enable_import_no_cycle());
+        assert!(resolved_has_no_cycle(&override_off, "file.js"));
+        assert!(!resolved_has_no_cycle(&override_off, "file.ts"));
+
+        let nested = config_from_str_with_defaults(
+            r#"{ "plugins": ["import"], "rules": { "import/no-cycle": "error" } }"#,
+        );
+        let nested_store = ConfigStore::new(
+            config_from_str_with_defaults(
+                r#"{ "plugins": ["import"], "rules": { "import/no-cycle": "off" } }"#,
+            ),
+            FxHashMap::from_iter([(PathBuf::from("nested"), nested)]),
+            ExternalPluginStore::default(),
+        );
+        assert!(nested_store.may_enable_import_no_cycle());
+        assert!(!resolved_has_no_cycle(&nested_store, "file.js"));
+        assert!(resolved_has_no_cycle(&nested_store, "nested/file.js"));
     }
 }

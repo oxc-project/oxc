@@ -1,0 +1,140 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:34]
+ 1 │ export const load = () => import("./mixed-b.js");
+   ·                                  ──────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./mixed-b.js (fixtures/import/cycles/dynamic/mixed-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:34]
+ 1 │ export const load = () => import("./mixed-b.js");
+   ·                                  ──────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./mixed-b.js (fixtures/import/cycles/dynamic/mixed-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:34]
+ 1 │ export const load = () => import("./both-b.js");
+   ·                                  ─────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./both-b.js (fixtures/import/cycles/dynamic/both-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:34]
+ 1 │ export const load = () => import("./mixed-\u0062.js");
+   ·                                  ───────────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./mixed-b.js (fixtures/import/cycles/dynamic/mixed-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:35]
+ 1 │ export const load = () => import(("./mixed-b.js"));
+   ·                                   ──────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./mixed-b.js (fixtures/import/cycles/dynamic/mixed-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:34]
+ 1 │ export const load = () => import("./mixed-b.js", { with: { type: "json" } });
+   ·                                  ──────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./mixed-b.js (fixtures/import/cycles/dynamic/mixed-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:34]
+ 1 │ export const load = () => import("./mixed-b.js");
+   ·                                  ──────────────
+ 2 │ export const loadAgain = () => import("./mixed-b.js");
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./mixed-b.js (fixtures/import/cycles/dynamic/mixed-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:34]
+ 1 │ export const load = () => import("./chain-b.js");
+   ·                                  ──────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./chain-b.js (fixtures/import/cycles/dynamic/chain-b.js)
+           │         ⬇ imports
+           │    ./chain-c.js (fixtures/import/cycles/dynamic/chain-c.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:19]
+ 1 │ import { b } from "./same-b.js";
+   ·                   ─────────────
+ 2 │ export const a = b;
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./same-b.js (fixtures/import/cycles/dynamic/same-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:19]
+ 1 │ import { b } from "./same-b.js";
+   ·                   ─────────────
+ 2 │ export const a = b;
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./same-b.js (fixtures/import/cycles/dynamic/same-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/mixed-a.js:1:34]
+ 1 │ export const load = () => import("./mixed-b.js");
+   ·                                  ──────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./mixed-b.js (fixtures/import/cycles/dynamic/mixed-b.js)
+           │         ⬇ imports
+           │    ./mixed-a.js (fixtures/import/cycles/dynamic/mixed-a.js)
+           ╰─────────╯ imports the current file

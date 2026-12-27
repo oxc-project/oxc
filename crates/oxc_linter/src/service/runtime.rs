@@ -78,6 +78,7 @@ pub struct Runtime {
     cwd: Box<Path>,
     pub(super) linter: Linter,
     resolver: Option<Resolver>,
+    track_dynamic_imports: bool,
 
     /// Pool of allocators for parsing and linting.
     allocator_pool: AllocatorPool,
@@ -498,6 +499,7 @@ impl Runtime {
         let allocator_pool = AllocatorPool::new(thread_count);
 
         let resolver = options.cross_module.then(|| Self::get_resolver(options.tsconfig));
+        let track_dynamic_imports = resolver.is_some() && linter.may_enable_import_no_cycle();
 
         Self {
             allocator_pool,
@@ -506,6 +508,7 @@ impl Runtime {
             cwd: options.cwd,
             linter,
             resolver,
+            track_dynamic_imports,
             modules_by_path: papaya::HashMap::builder()
                 .hasher(BuildHasherDefault::default())
                 .resize_mode(papaya::ResizeMode::Blocking)
@@ -1492,6 +1495,12 @@ impl Runtime {
             return Err(if ret.is_flow_language { vec![] } else { ret.diagnostics.into() });
         }
 
+        // Collect literal `import()` requests from the parse AST before semantic analysis.
+        let parser_module_record = ret.module_record.as_ref().unwrap();
+        let dynamic_requested_modules = self.track_dynamic_imports.then(|| {
+            ModuleRecord::collect_literal_dynamic_requests(&ret.program, parser_module_record)
+        });
+
         // The semantic of a dependency which is not linted is only used to find out if it has errors,
         // so skip the AST nodes and control flow graph, which only rules read.
         let semantic_builder =
@@ -1507,8 +1516,11 @@ impl Runtime {
         let mut semantic = semantic_ret.semantic;
         semantic.set_irregular_whitespaces(ret.irregular_whitespaces);
 
-        let module_record =
-            Arc::new(ModuleRecord::new(path, ret.module_record.as_ref().unwrap(), &semantic));
+        let mut module_record = ModuleRecord::new(path, parser_module_record, &semantic);
+        if let Some(dynamic_requested_modules) = dynamic_requested_modules {
+            module_record.dynamic_requested_modules = dynamic_requested_modules;
+        }
+        let module_record = Arc::new(module_record);
 
         let tokens = ret.tokens.into_boxed_slice();
 
@@ -1528,6 +1540,18 @@ impl Runtime {
                     })
                 })
                 .collect();
+            resolved_module_requests.extend(
+                module_record.dynamic_requested_modules.keys().filter_map(|specifier| {
+                    if module_record.requested_modules.contains_key(specifier.as_str()) {
+                        return None;
+                    }
+                    let resolution = resolver.resolve_file(path, specifier).ok()?;
+                    Some(ResolvedModuleRequest {
+                        specifier: specifier.clone(),
+                        resolved_requested_path: Arc::<OsStr>::from(resolution.path().as_os_str()),
+                    })
+                }),
+            );
         }
         Ok((ResolvedModuleRecord { module_record, resolved_module_requests }, semantic, tokens))
     }
@@ -1786,5 +1810,87 @@ mod import_graph_tests {
         assert!(state.register_path(&Arc::from(OsStr::new("dir/b.ts"))));
         // The same file under another spelling would become a second graph node.
         assert!(!state.register_path(&Arc::from(OsStr::new("dir/./a.ts"))));
+    }
+}
+
+#[cfg(test)]
+mod dynamic_imports {
+    use std::{
+        env,
+        ffi::OsStr,
+        path::{Path, PathBuf},
+        sync::{Arc, mpsc},
+    };
+
+    use rustc_hash::FxHashMap;
+
+    use super::{LintServiceOptions, OsFileSystem, Runtime};
+    use crate::{
+        AllowWarnDeny, ConfigStore, ConfigStoreBuilder, LintPlugins, Linter,
+        external_plugin_store::ExternalPluginStore,
+        rules::{RuleEnum, import::no_cycle::NoCycle, oxc::no_barrel_file::NoBarrelFile},
+    };
+
+    fn fixture(name: &str) -> PathBuf {
+        env::current_dir().unwrap().join("fixtures/import").join(name)
+    }
+
+    fn runtime(builder: ConfigStoreBuilder) -> Runtime {
+        let mut external_plugin_store = ExternalPluginStore::default();
+        let config = builder.build(&mut external_plugin_store).unwrap();
+        let linter = Linter::new(
+            crate::LintOptions::default(),
+            ConfigStore::new(config, FxHashMap::default(), external_plugin_store),
+            None,
+        );
+        let cwd = env::current_dir().unwrap().join("fixtures/import");
+        Runtime::new(linter, LintServiceOptions::new(cwd).with_cross_module(true))
+    }
+
+    fn loaded_path(runtime: &Runtime, entry: &Path, dependency: &Path) -> bool {
+        let (tx_error, _rx) = mpsc::channel();
+        runtime.run_test_source(
+            &OsFileSystem,
+            vec![Arc::<OsStr>::from(entry.as_os_str())],
+            false,
+            &tx_error,
+        );
+        runtime.modules_by_path.pin().contains_key(dependency.as_os_str())
+    }
+
+    fn loaded_dynamic_dependency(enable_no_cycle: bool) -> bool {
+        let mut builder = ConfigStoreBuilder::empty().with_builtin_plugins(LintPlugins::IMPORT);
+        if enable_no_cycle {
+            builder =
+                builder.with_rule(RuleEnum::ImportNoCycle(NoCycle::default()), AllowWarnDeny::Warn);
+        }
+        loaded_path(
+            &runtime(builder),
+            &fixture("cycles/dynamic/mixed-a.js"),
+            &fixture("cycles/dynamic/mixed-b.js"),
+        )
+    }
+
+    #[test]
+    fn disabled_no_cycle_does_not_load_dynamic_only_dependencies() {
+        assert!(!loaded_dynamic_dependency(false));
+    }
+
+    #[test]
+    fn enabled_no_cycle_loads_dynamic_only_dependencies() {
+        assert!(loaded_dynamic_dependency(true));
+    }
+
+    #[test]
+    fn barrel_and_no_cycle_load_dynamic_only_dependencies() {
+        let builder = ConfigStoreBuilder::empty()
+            .with_builtin_plugins(LintPlugins::IMPORT | LintPlugins::OXC)
+            .with_rule(RuleEnum::OxcNoBarrelFile(NoBarrelFile::default()), AllowWarnDeny::Warn)
+            .with_rule(RuleEnum::ImportNoCycle(NoCycle::default()), AllowWarnDeny::Warn);
+        assert!(loaded_path(
+            &runtime(builder),
+            &fixture("deep/a.js"),
+            &fixture("deep/dynamic-extra.js"),
+        ));
     }
 }

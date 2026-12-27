@@ -1,0 +1,38 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: 
+working directory: fixtures/cli/no_cycle_dynamic_nested
+----------
+
+  x import(no-cycle): Dependency cycle detected
+   ,-[folder/a.js:1:22]
+ 1 | import { load } from './b.js';
+   :                      ^^^^^^^^
+ 2 | export const a = load;
+   `----
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./b.js (fixtures/cli/no_cycle_dynamic_nested/folder/b.js)
+           │         ⬇ imports
+           │    ./a.js (fixtures/cli/no_cycle_dynamic_nested/folder/a.js)
+           ╰─────────╯ imports the current file
+
+  x import(no-cycle): Dependency cycle detected
+   ,-[folder/b.js:1:34]
+ 1 | export const load = () => import('./a.js');
+   :                                  ^^^^^^^^
+   `----
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./a.js (fixtures/cli/no_cycle_dynamic_nested/folder/a.js)
+           │         ⬇ imports
+           │    ./b.js (fixtures/cli/no_cycle_dynamic_nested/folder/b.js)
+           ╰─────────╯ imports the current file
+
+Found 0 warnings and 2 errors.
+Finished in <variable>ms on 4 files using 1 threads.
+----------
+CLI result: LintFoundErrors
+----------

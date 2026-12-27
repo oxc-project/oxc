@@ -1,0 +1,17 @@
+{
+  "plugins": ["import"],
+  "categories": { "correctness": "off" },
+  "rules": { "import/no-cycle": "off" },
+  "overrides": [
+    {
+      "files": ["**/*.js"],
+      "rules": { "import/no-cycle": "error" }
+    },
+    {
+      "files": ["b.js"],
+      "rules": {
+        "import/no-cycle": ["error", { "allowUnsafeDynamicCyclicDependency": true }]
+      }
+    }
+  ]
+}
