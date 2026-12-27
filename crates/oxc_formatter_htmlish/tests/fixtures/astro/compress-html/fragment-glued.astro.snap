@@ -1,0 +1,76 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p><i>x</i><><b>one one one one one one one one one</b><i>two two two two two two two two two two</i></><i>y</i></p>
+<div><><b>one</b></></div>
+<ul><><li>a</li><li>b</li></></ul>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<p>
+  <i>x</i
+  ><><b>one one one one one one one one one</b
+    ><i>two two two two two two two two two two</i></><i>y</i>
+</p>
+<div>
+  <><b>one</b></>
+</div>
+<ul>
+  <><li>a</li>
+    <li>b</li></>
+</ul>
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<p>
+  <i>x</i
+  ><><b>one one one one one one one one one</b><i>two two two two two two two two two two</i></><i
+    >y</i
+  >
+</p>
+<div>
+  <><b>one</b></>
+</div>
+<ul>
+  <><li>a</li>
+    <li>b</li></>
+</ul>
+
+---------------------------------------------
+{ astroCompressHTML: "none", printWidth: 80 }
+---------------------------------------------
+<p>
+  <i>x</i
+  ><><b>one one one one one one one one one</b
+    ><i>two two two two two two two two two two</i></><i>y</i>
+</p>
+<div>
+  <><b>one</b></>
+</div>
+<ul>
+  <><li>a</li>
+    <li>b</li></>
+</ul>
+
+----------------------------------------------
+{ astroCompressHTML: "none", printWidth: 100 }
+----------------------------------------------
+<p>
+  <i>x</i
+  ><><b>one one one one one one one one one</b><i>two two two two two two two two two two</i></><i
+    >y</i
+  >
+</p>
+<div>
+  <><b>one</b></>
+</div>
+<ul>
+  <><li>a</li>
+    <li>b</li></>
+</ul>
+
+===================== End =====================

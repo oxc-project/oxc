@@ -29,3 +29,17 @@ source: crates/oxc_linter/src/tester.rs
    ·                                                           ───
    ╰────
   help: Remove the `new` operator to call `BigInt` as a function.
+
+  ⚠ eslint(no-new-native-nonconstructor): `Symbol` cannot be called as a constructor.
+   ╭─[no_new_native_nonconstructor.tsx:1:1]
+ 1 │ new (Symbol)();
+   · ───
+   ╰────
+  help: Remove the `new` operator to call `Symbol` as a function.
+
+  ⚠ eslint(no-new-native-nonconstructor): `BigInt` cannot be called as a constructor.
+   ╭─[no_new_native_nonconstructor.tsx:1:1]
+ 1 │ new ((BigInt))(1);
+   · ───
+   ╰────
+  help: Remove the `new` operator to call `BigInt` as a function.

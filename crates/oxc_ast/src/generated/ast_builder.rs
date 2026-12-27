@@ -17,7 +17,9 @@ use std::cell::Cell;
 
 use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, IntoIn};
 use oxc_str::{Ident, JSStr, Str};
-use oxc_syntax::{label::LabelId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{
+    label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId,
+};
 
 use crate::{
     ast::*,
@@ -48,7 +50,7 @@ impl<'a> Program<'a> {
     ) -> Self {
         let builder = builder.builder();
         Program {
-            node_id: Cell::new(builder.node_id()),
+            node_id: Cell::new(NodeId::ROOT),
             span,
             source_type,
             source_text,
@@ -57,6 +59,7 @@ impl<'a> Program<'a> {
             directives: directives.into_in(builder.allocator()),
             body: body.into_in(builder.allocator()),
             scope_id: Default::default(),
+            next_node_id: NodeIdCounter::with_start_in(builder.next_node_id(), builder.allocator()),
         }
     }
 
@@ -85,7 +88,7 @@ impl<'a> Program<'a> {
     ) -> Self {
         let builder = builder.builder();
         Program {
-            node_id: Cell::new(builder.node_id()),
+            node_id: Cell::new(NodeId::ROOT),
             span,
             source_type,
             source_text,
@@ -94,6 +97,7 @@ impl<'a> Program<'a> {
             directives: directives.into_in(builder.allocator()),
             body: body.into_in(builder.allocator()),
             scope_id: Cell::new(Some(scope_id)),
+            next_node_id: NodeIdCounter::with_start_in(builder.next_node_id(), builder.allocator()),
         }
     }
 }
@@ -9065,12 +9069,14 @@ impl<'a> Statement<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
+    /// * `attributes`
     /// * `body`
     /// * `declare`
     #[inline]
     pub fn new_ts_external_module_declaration(
         span: Span,
         id: StringLiteral<'a>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -9078,6 +9084,7 @@ impl<'a> Statement<'a> {
         Self::TSExternalModuleDeclaration(TSExternalModuleDeclaration::boxed(
             span,
             id,
+            attributes,
             body,
             declare,
             builder.builder(),
@@ -9091,6 +9098,7 @@ impl<'a> Statement<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
+    /// * `attributes`
     /// * `body`
     /// * `declare`
     /// * `scope_id`
@@ -9098,6 +9106,7 @@ impl<'a> Statement<'a> {
     pub fn new_ts_external_module_declaration_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
@@ -9106,6 +9115,7 @@ impl<'a> Statement<'a> {
         Self::TSExternalModuleDeclaration(TSExternalModuleDeclaration::boxed_with_scope_id(
             span,
             id,
+            attributes,
             body,
             declare,
             scope_id,
@@ -9954,12 +9964,14 @@ impl<'a> Declaration<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
+    /// * `attributes`
     /// * `body`
     /// * `declare`
     #[inline]
     pub fn new_ts_external_module_declaration(
         span: Span,
         id: StringLiteral<'a>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -9967,6 +9979,7 @@ impl<'a> Declaration<'a> {
         Self::TSExternalModuleDeclaration(TSExternalModuleDeclaration::boxed(
             span,
             id,
+            attributes,
             body,
             declare,
             builder.builder(),
@@ -9980,6 +9993,7 @@ impl<'a> Declaration<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
+    /// * `attributes`
     /// * `body`
     /// * `declare`
     /// * `scope_id`
@@ -9987,6 +10001,7 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_external_module_declaration_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
@@ -9995,6 +10010,7 @@ impl<'a> Declaration<'a> {
         Self::TSExternalModuleDeclaration(TSExternalModuleDeclaration::boxed_with_scope_id(
             span,
             id,
+            attributes,
             body,
             declare,
             scope_id,
@@ -25357,12 +25373,14 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
+    /// * `attributes`
     /// * `body`
     /// * `declare`
     #[inline]
     pub fn new(
         span: Span,
         id: StringLiteral<'a>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -25372,6 +25390,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
             node_id: Cell::new(builder.node_id()),
             span,
             id,
+            attributes,
             body,
             declare,
             scope_id: Default::default(),
@@ -25386,18 +25405,23 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
+    /// * `attributes`
     /// * `body`
     /// * `declare`
     #[inline]
     pub fn boxed(
         span: Span,
         id: StringLiteral<'a>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, id, body, declare, builder), &builder.allocator())
+        ArenaBox::new_in(
+            Self::new(span, id, attributes, body, declare, builder),
+            &builder.allocator(),
+        )
     }
 
     /// Build a [`TSExternalModuleDeclaration`] with `scope_id`.
@@ -25408,6 +25432,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
+    /// * `attributes`
     /// * `body`
     /// * `declare`
     /// * `scope_id`
@@ -25415,6 +25440,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn new_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
@@ -25425,6 +25451,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
             node_id: Cell::new(builder.node_id()),
             span,
             id,
+            attributes,
             body,
             declare,
             scope_id: Cell::new(Some(scope_id)),
@@ -25439,6 +25466,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `id`
+    /// * `attributes`
     /// * `body`
     /// * `declare`
     /// * `scope_id`
@@ -25446,6 +25474,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
@@ -25453,7 +25482,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
         ArenaBox::new_in(
-            Self::new_with_scope_id(span, id, body, declare, scope_id, builder),
+            Self::new_with_scope_id(span, id, attributes, body, declare, scope_id, builder),
             &builder.allocator(),
         )
     }

@@ -26,7 +26,7 @@ pub(super) fn write_postcss_simple_var_declaration<'a>(
     f: &mut CssFormatter<'_, 'a>,
 ) {
     write_postcss_simple_var(&decl.name, f);
-    statement::write_colon_run(decl.name.span.end, decl.colon_span.end, f);
+    value::write_colon(decl.colon_span.start, f);
 
     // An empty value prints as `$x:;`, as Prettier does.
     let end = decl.span.end;
@@ -41,7 +41,7 @@ pub(super) fn write_postcss_simple_var_declaration<'a>(
         } else {
             // The typed value stream (including any trailing `ImportantAnnotation` pushed by the parser)
             // prints like any declaration value: gap-driven rules and Prettier's multi-value list break apply here too.
-            value::write_declaration_value(&decl.value, ValueContext::default(), f);
+            value::write_declaration_value(decl.value, ValueContext::default(), f);
         }
     }
     statement::write_terminator_tail_comments(end, f);

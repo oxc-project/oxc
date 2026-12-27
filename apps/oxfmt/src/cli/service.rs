@@ -10,11 +10,10 @@ use rayon::prelude::*;
 use tracing::debug_span;
 
 use oxc_allocator::AllocatorPool;
-use oxc_diagnostics::{DiagnosticSender, DiagnosticService};
-use oxc_parser::Source;
-use oxc_span::SourceType;
+use oxc_diagnostics::{DiagnosticSender, OxcDiagnostic};
+use oxc_formatter::{Source, SourceType};
 
-use super::command::OutputMode;
+use super::{command::OutputMode, reporter::wrap_diagnostics};
 use crate::core::{FormatPlan, FormatResult, SourceFormatter};
 
 pub enum SuccessResult {
@@ -65,29 +64,16 @@ impl FormatService {
                 Source::read_from_file_with_source_type(&path, SourceType::default(), &allocator)
             });
             let Ok(source) = source else {
-                let diagnostics = DiagnosticService::wrap_diagnostics(
-                    self.cwd.clone(),
-                    &path,
-                    "",
-                    vec![oxc_diagnostics::OxcDiagnostic::error(format!(
-                        "Failed to read file: {}",
-                        path.display()
-                    ))],
-                );
-                let _ = tx_error.send(diagnostics);
+                let error = OxcDiagnostic::error("Failed to read file");
+                let _ = tx_error.send(wrap_diagnostics(&self.cwd, &path, "", vec![error]));
                 return;
             };
 
             let (code, is_changed) = match self.formatter.format(source, plan) {
                 FormatResult::Success { code, is_changed, .. } => (code, is_changed),
                 FormatResult::Error { source_text, diagnostics } => {
-                    let errors = DiagnosticService::wrap_diagnostics(
-                        self.cwd.clone(),
-                        &path,
-                        source_text,
-                        diagnostics,
-                    );
-                    let _ = tx_error.send(errors);
+                    let _ =
+                        tx_error.send(wrap_diagnostics(&self.cwd, &path, source_text, diagnostics));
                     return;
                 }
             };
@@ -97,16 +83,9 @@ impl FormatService {
                 match fs::write(&path, &code) {
                     Ok(()) => (),
                     Err(err) => {
-                        let diagnostics = DiagnosticService::wrap_diagnostics(
-                            self.cwd.clone(),
-                            &path,
-                            "",
-                            vec![oxc_diagnostics::OxcDiagnostic::error(format!(
-                                "Failed to save '{}': {err}",
-                                path.display()
-                            ))],
-                        );
-                        let _ = tx_error.send(diagnostics);
+                        let error =
+                            OxcDiagnostic::error("Failed to save file").with_help(err.to_string());
+                        let _ = tx_error.send(wrap_diagnostics(&self.cwd, &path, "", vec![error]));
                         return;
                     }
                 }

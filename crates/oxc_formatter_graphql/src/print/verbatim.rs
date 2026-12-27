@@ -31,7 +31,7 @@ pub(super) trait Piece<'a>: Copy {
     fn write(self, f: &mut GraphqlFormatter<'_, 'a>);
 }
 
-impl<'a> Piece<'a> for &Name<'a> {
+impl<'a> Piece<'a> for Name {
     fn span(self) -> Span {
         to_span(self.span)
     }
@@ -40,12 +40,12 @@ impl<'a> Piece<'a> for &Name<'a> {
     }
 }
 
-impl<'a> Piece<'a> for &Variable<'a> {
+impl<'a> Piece<'a> for &Variable {
     fn span(self) -> Span {
         to_span(self.span)
     }
     fn is_verbatim(self, _: &GraphqlFormatter<'_, 'a>) -> bool {
-        sigil_span(self.span, "$", &self.name).is_some()
+        sigil_span(self.span, "$", self.name).is_some()
     }
     fn write(self, f: &mut GraphqlFormatter<'_, 'a>) {
         common::write_variable(self, f);
@@ -138,11 +138,11 @@ pub(super) fn write_colon_pair<'a>(
 /// `<sigil><name>` (`$var`, `@directive`, `...Fragment`) of the construct at `span`.
 /// Claims at the construct's span start so a leading comment lands before the sigil,
 /// not between the sigil and the name.
-pub(super) fn write_sigil_name<'a>(
+pub(super) fn write_sigil_name(
     span: ast::Span,
     sigil: &'static str,
-    name: &Name<'a>,
-    f: &mut GraphqlFormatter<'_, 'a>,
+    name: Name,
+    f: &mut GraphqlFormatter<'_, '_>,
 ) {
     flush_leading_comments(to_span(span).start, f);
     if let Some(span) = sigil_span(span, sigil, name) {
@@ -158,7 +158,7 @@ pub(super) fn write_slice(span: Span, f: &mut GraphqlFormatter<'_, '_>) {
 }
 
 /// The source span of `sigil` and `name` when the name directly follows the sigil.
-fn sigil_span(span: ast::Span, sigil: &str, name: &Name<'_>) -> Option<Span> {
+fn sigil_span(span: ast::Span, sigil: &str, name: Name) -> Option<Span> {
     let span = to_span(span);
     let name = to_span(name.span);
     ((name.start - span.start) as usize == sigil.len()).then(|| Span::new(span.start, name.end))

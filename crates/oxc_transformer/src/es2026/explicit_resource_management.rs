@@ -47,6 +47,7 @@ use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{
     Helper, common::helper_loader::helper_load, context::TraverseCtx, state::TransformState,
+    utils::class_binding::rebind_class_references,
 };
 
 pub struct ExplicitResourceManagement<'a> {
@@ -372,6 +373,11 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
                         | Statement::ExportAllDeclaration(_) => {
                             program_body.push(stmt);
                         }
+                        // Leave ambient declarations for TypeScript erasure. Lowering them to
+                        // `var` would overwrite their ambient flags and create runtime exports.
+                        match_declaration!(Statement) if stmt.to_declaration().declare() => {
+                            program_body.push(stmt);
+                        }
                         Statement::ExportDefaultDeclaration(ref mut export_default_decl) => {
                             let (var_id, span) = match &mut export_default_decl.declaration {
                                 ExportDefaultDeclarationKind::ClassDeclaration(class_decl)
@@ -451,17 +457,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
                         Statement::ExportDeclaration(export_declaration) => {
                             let decl = &export_declaration.declaration;
 
-                            if matches!(
+                            if !matches!(
                                 decl,
-                                Declaration::FunctionDeclaration(_)
-                                | Declaration::TSTypeAliasDeclaration(_)
-                                | Declaration::TSInterfaceDeclaration(_)
-                                | Declaration::TSEnumDeclaration(_)
-                                | Declaration::TSExternalModuleDeclaration(_)
-                                | Declaration::TSNamespaceDeclaration(_)
-                                // Note: `TSGlobalDeclaration` cannot be exported
-                                | Declaration::TSImportEqualsDeclaration(_)
-                            ) {
+                                Declaration::ClassDeclaration(_)
+                                    | Declaration::VariableDeclaration(_)
+                            ) || decl.declare()
+                            {
                                 program_body.push(Statement::ExportDeclaration(export_declaration));
 
                                 return (program_body, inner_block);
@@ -613,7 +614,7 @@ impl<'a> ExplicitResourceManagement<'a> {
                 using_ctx.symbol_id,
             );
 
-            ctx.scoping_mut().change_scope_parent_id(scope_id, Some(block_stmt_scope_id));
+            ctx.scoping.move_scope(scope_id, block_stmt_scope_id);
         }
     }
 
@@ -833,7 +834,7 @@ impl<'a> ExplicitResourceManagement<'a> {
 
         let block_stmt_sid = ctx.create_child_scope_of_current(ScopeFlags::empty());
 
-        ctx.scoping_mut().change_scope_parent_id(switch_stmt_scope_id, Some(block_stmt_sid));
+        ctx.scoping.move_scope(switch_stmt_scope_id, block_stmt_sid);
 
         let callee = helper_load(Helper::UsingCtx, ctx);
 
@@ -1123,6 +1124,7 @@ impl<'a> ExplicitResourceManagement<'a> {
 
     /// Move the original class id symbol to a new `var`-style outer binding, and create a fresh
     /// `Class`-flagged symbol in the class scope for the named class expression's inner binding.
+    /// References to the class's name within the class are rebound to the inner binding.
     ///
     /// Returns the outer `BoundIdentifier` (reusing the original symbol id) for the surrounding
     /// `var` declarator, along with the original `id.span` so the caller can emit the outer
@@ -1147,6 +1149,7 @@ impl<'a> ExplicitResourceManagement<'a> {
         let outer_symbol_id =
             id.symbol_id.replace(Some(inner_symbol_id)).expect("class always has a symbol id");
         *scoping.symbol_flags_mut(outer_symbol_id) = SymbolFlags::FunctionScopedVariable;
+        rebind_class_references(class_decl, outer_symbol_id, inner_symbol_id, ctx);
         (BoundIdentifier::new(id.name, outer_symbol_id), original_span)
     }
 }

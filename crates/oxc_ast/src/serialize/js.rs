@@ -358,10 +358,8 @@ impl ESTree for CatchParameterConverter<'_, '_> {
     ts_type = "ParamPattern[]",
     raw_deser = "
         const params = DESER[Vec<FormalParameter>](POS_OFFSET.items);
-        const restFieldPos32 = POS_OFFSET.rest >> 2;
-        if (int32[restFieldPos32] !== 0 && int32[restFieldPos32 + 1] !== 0) {
-            pos = int32[restFieldPos32];
-
+        pos = int32[POS_OFFSET.rest >> 2];
+        if (pos !== 0) {
             let start, end,
                 previousParent = parent,
                 rest = parent = {
@@ -444,8 +442,7 @@ impl ESTree for FormalParameterRest<'_> {
     raw_deser = "
         let param;
         const previousParent = parent;
-        const initializerFieldPos32 = POS_OFFSET.initializer >> 2;
-        const hasInitializer = int32[initializerFieldPos32] !== 0 && int32[initializerFieldPos32 + 1] !== 0;
+        const hasInitializer = int32[POS_OFFSET.initializer >> 2] !== 0;
 
         if (IS_TS) {
             const accessibility = DESER[Option<TSAccessibility>](POS_OFFSET.accessibility),

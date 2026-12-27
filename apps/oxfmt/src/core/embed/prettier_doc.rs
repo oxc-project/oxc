@@ -24,17 +24,14 @@ use crate::{
 };
 
 /// Build the Prettier Doc→IR fallback installed on the dispatcher's `Route::Prettier` arm.
-/// The routing table already narrowed the language; only a language whose plugin is off is rejected (as-is).
+/// The routing table already narrowed the language.
 pub fn build_prettier_fallback(
     dispatch_config: Arc<ResolvedDispatchConfig>,
     format_embedded_doc: FormatEmbeddedDocWithConfigCallback,
 ) -> PrettierDocFallback {
     Arc::new(move |session: &FormatSession<'_>, language: PrettierLanguage, text: &str| {
         let parser_name = language.parser();
-        let Some(options) = dispatch_config.prettier_options_for(language) else {
-            debug!("The plugin for parser '{parser_name}' is not enabled, part stays as-is");
-            return Ok(DispatchResponse::PreserveOriginal);
-        };
+        let options = dispatch_config.prettier_options_for(language);
         debug_span!("oxfmt::external::format_embedded_doc", parser = parser_name)
             .in_scope(|| {
                 let doc_json_str = (format_embedded_doc)(options, text).map_err(|err| {

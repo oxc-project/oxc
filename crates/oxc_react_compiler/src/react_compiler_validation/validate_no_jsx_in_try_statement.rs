@@ -15,12 +15,15 @@
 //!
 //! Port of ValidateNoJSXInTryStatement.ts.
 
-use oxc_diagnostics::Diagnostics;
-use oxc_index::IndexSlice;
 use smallvec::SmallVec;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::{BlockId, FunctionId, HirFunction, InstructionValue, Terminal};
+use oxc_diagnostics::Diagnostics;
+use oxc_index::IndexSlice;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{BlockId, FunctionId, HirFunction, InstructionValue, Terminal},
+};
 
 pub fn validate_no_jsx_in_try_statement<'a>(
     func: &HirFunction<'a>,

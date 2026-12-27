@@ -32,6 +32,14 @@ impl<'a> Visit<'a> for NodeIds {
 fn collect(program: &Program<'_>) -> Vec<(AstType, Span, NodeId)> {
     let mut ids = NodeIds::default();
     ids.visit_program(program);
+    let next_node_id = program.next_node_id.get();
+    assert!(next_node_id >= 1);
+    for &(ty, span, id) in &ids.nodes {
+        assert!(
+            id.index() < next_node_id as usize,
+            "NodeId {id:?} for ({ty:?}, {span:?}) is not below Program::next_node_id ({next_node_id})",
+        );
+    }
     ids.nodes
 }
 
@@ -130,6 +138,34 @@ fn fatal_errors_return_only_the_root_node() {
     let parsed = source.parse();
     assert!(parsed.fatal_error);
     assert_eq!(collect(&parsed.program), [(AstType::Program, Span::default(), NodeId::ROOT)]);
+    assert_eq!(parsed.program.next_node_id.get(), 1);
+}
+
+#[test]
+fn populates_next_node_id() {
+    let allocator = Allocator::default();
+
+    let empty = Source::from_str("", SourceType::mjs(), &allocator).parse();
+    assert_eq!(collect(&empty.program).len(), 1);
+    assert_eq!(empty.program.next_node_id.get(), 1);
+
+    let comments_only = Source::from_str("/* comment */", SourceType::mjs(), &allocator).parse();
+    assert_eq!(collect(&comments_only.program).len(), 1);
+    assert_eq!(comments_only.program.next_node_id.get(), 1);
+
+    let parsed = Source::from_str(
+        "const f = (a = call()) => a; const value = (a + b);",
+        SourceType::mjs(),
+        &allocator,
+    )
+    .parse();
+    let nodes = collect(&parsed.program);
+    let next_before = parsed.program.next_node_id.get();
+    assert!(next_before as usize >= nodes.len());
+    let fresh = parsed.program.next_node_id.next_id();
+    assert_eq!(fresh.index(), next_before as usize);
+    assert_eq!(parsed.program.next_node_id.get(), next_before + 1);
+    assert!(nodes.iter().all(|(_, _, id)| *id < fresh));
 }
 
 #[test]
@@ -153,4 +189,5 @@ fn each_parse_starts_a_new_id_sequence() {
     Source::from_str("unrelated();", SourceType::mjs(), &allocator).parse();
     let second = parse();
     assert_eq!(collect(&first), collect(&second));
+    assert_eq!(first.next_node_id.get(), second.next_node_id.get());
 }

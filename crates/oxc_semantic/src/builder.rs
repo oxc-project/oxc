@@ -19,8 +19,10 @@ use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_ecmascript::IsSimpleParameterList;
 use oxc_span::{SourceType, Span};
 use oxc_str::Ident;
+#[cfg(doc)]
+use oxc_syntax::node::NodeId;
 use oxc_syntax::{
-    node::{NodeFlags, NodeId},
+    node::NodeFlags,
     reference::{Reference, ReferenceFlags, ReferenceId},
     scope::{ScopeFlags, ScopeId},
     symbol::{SymbolFlags, SymbolId},
@@ -33,7 +35,7 @@ use crate::{
     class::ClassTableBuilder,
     diagnostics::redeclaration,
     label::UnusedLabels,
-    node::{Ancestry, AstNodeStore, AstNodeStoreKind},
+    node::{Ancestry, AstNodeStore},
     scoping::Scoping,
     stats::Stats,
     unresolved_stack::{UnresolvedReference, UnresolvedReferences},
@@ -126,9 +128,6 @@ pub struct SemanticBuilder<'a> {
     pub(crate) cfg: (),
 
     pub(crate) class_table_builder: ClassTableBuilder<'a>,
-
-    #[cfg(feature = "cfg")]
-    ast_node_records: Vec<NodeId>,
 }
 
 /// Data returned by [`SemanticBuilder::build`].
@@ -148,6 +147,10 @@ impl Default for SemanticBuilder<'_> {
 impl<'a> SemanticBuilder<'a> {
     /// Create a new semantic builder with default settings.
     pub fn new() -> Self {
+        Self::new_with_node_store(AstNodeStore::default())
+    }
+
+    fn new_with_node_store(node_store: AstNodeStore<'a>) -> Self {
         let scoping = Scoping::default();
         let current_scope_id = scoping.root_scope_id();
 
@@ -160,7 +163,7 @@ impl<'a> SemanticBuilder<'a> {
             ambient_depth: 0,
             current_scope_id,
             module_instance_state_cache: FxHashMap::default(),
-            node_store: AstNodeStore::default(),
+            node_store,
             hoisting_variables: FxHashMap::default(),
             catch_body_scope_id: None,
             scoping,
@@ -177,8 +180,6 @@ impl<'a> SemanticBuilder<'a> {
             #[cfg(not(feature = "cfg"))]
             cfg: (),
             class_table_builder: ClassTableBuilder::new(),
-            #[cfg(feature = "cfg")]
-            ast_node_records: Vec::new(),
         }
     }
 
@@ -194,7 +195,7 @@ impl<'a> SemanticBuilder<'a> {
     /// [`Compiler`]: https://docs.rs/oxc/latest/oxc/struct.Compiler.html
     #[must_use]
     pub fn new_compiler() -> Self {
-        Self::new().with_build_nodes(false).with_check_syntax_error(true)
+        Self::new().with_check_syntax_error(true)
     }
 
     /// Create a builder configured for the **linter**.
@@ -210,8 +211,7 @@ impl<'a> SemanticBuilder<'a> {
     /// instead.
     #[must_use]
     pub fn new_linter() -> Self {
-        Self::new()
-            .with_build_nodes(true)
+        Self::new_with_node_store(AstNodeStore::full())
             .with_cfg(true)
             .with_class_table(true)
             .with_check_syntax_error(true)
@@ -233,9 +233,23 @@ impl<'a> SemanticBuilder<'a> {
     /// Enable or disable building the full [`AstNodes`](crate::AstNodes) store.
     ///
     /// Disabled by default: [`Semantic::nodes`] is empty and only the ancestry
-    /// stack and node-id counter are maintained while traversing — cheaper for
-    /// the compiler pipeline, which does not need random access to nodes. Enable
-    /// it for the linter and mangler, which read [`Semantic::nodes`].
+    /// stack is maintained while traversing — cheaper for the compiler pipeline,
+    /// which does not need random access to nodes. Existing non-[`NodeId::DUMMY`]
+    /// node IDs are preserved, and any non-`Program` [`NodeId::DUMMY`] nodes
+    /// receive fresh IDs from `Program::next_node_id`.
+    ///
+    /// Enable it for the linter and mangler, which read [`Semantic::nodes`].
+    /// When enabled, every node is assigned a dense visitor-order [`NodeId`],
+    /// `Program::comments` ownership is remapped accordingly (orphaning comments
+    /// whose owner node was removed), and `Program::next_node_id` is compacted to
+    /// the visited node count.
+    ///
+    /// Compacting `Program::next_node_id` invalidates any [`NodeId`]s held outside
+    /// the visited `Program` tree (for example, detached or cached AST subtrees, or
+    /// IDs recorded in an earlier `Scoping`/`AstNodes`), because subsequent
+    /// `AstBuilder::from_program` allocations will reuse IDs starting at the new
+    /// node count. Clear IDs on any detached subtree (e.g. via `clone_in`) before
+    /// reinserting it after a full build.
     #[must_use]
     pub fn with_build_nodes(mut self, yes: bool) -> Self {
         self.node_store.set_build_nodes(yes);
@@ -340,7 +354,7 @@ impl<'a> SemanticBuilder<'a> {
             let stats_with_excess = stats.increase_by(self.excess_capacity);
             (stats_with_excess, Some(stats))
         };
-        self.node_store.reserve(stats.nodes as usize);
+        self.node_store.prepare(stats.nodes as usize, &program.comments);
         // `self.scoping` is still empty at this point. Replace it with one which has capacity for
         // everything we're about to add, including an arena of appropriate size.
         self.scoping = Scoping::with_capacity(
@@ -355,6 +369,8 @@ impl<'a> SemanticBuilder<'a> {
         // Visit AST to generate scopes tree etc
         self.visit_program(program);
 
+        let (nodes, node_count) = self.node_store.finish(program);
+
         // Check that estimated counts accurately (unless in release mode)
         #[cfg(debug_assertions)]
         if let Some(stats) = check_stats {
@@ -362,7 +378,7 @@ impl<'a> SemanticBuilder<'a> {
             let actual_stats = Stats::new(
                 // `node_count` is the source of truth, valid even when the full
                 // node store is not built.
-                self.node_store.node_count(),
+                node_count,
                 self.scoping.scopes_len() as u32,
                 self.scoping.symbols_len() as u32,
                 self.scoping.references.len() as u32,
@@ -382,13 +398,12 @@ impl<'a> SemanticBuilder<'a> {
         #[cfg(debug_assertions)]
         self.unused_labels.assert_empty();
 
-        let node_count = self.node_store.node_count();
         let semantic = Semantic {
             source_text: self.source_text,
             source_type: self.source_type,
             comments: &program.comments,
             irregular_whitespaces: [].into(),
-            nodes: self.node_store.into_nodes(),
+            nodes,
             node_count,
             scoping: self.scoping,
             classes: self.class_table_builder.build(),
@@ -445,6 +460,7 @@ impl<'a> SemanticBuilder<'a> {
         }
     }
 
+    #[inline]
     fn create_ast_node(&mut self, kind: AstKind<'a>) {
         #[cfg(not(feature = "jsdoc"))]
         let flags = NodeFlags::empty();
@@ -455,84 +471,22 @@ impl<'a> SemanticBuilder<'a> {
             flags |= NodeFlags::JSDoc;
         }
 
-        // 1. Standalone node-id increment.
-        let node_id = self.node_store.alloc_node_id();
-        kind.set_node_id(node_id);
-        let parent_node_id = self.node_store.current_node_id;
-        self.node_store.current_node_id = node_id;
-
-        // 2 & 3. Either the full node store or the ancestry stack — never both.
         #[cfg(feature = "cfg")]
         let cfg_id = control_flow!(self, |cfg| cfg.current_node_ix);
         let scope_id = self.current_scope_id;
-        match &mut self.node_store.kind {
-            AstNodeStoreKind::Full(nodes) => {
-                nodes.add_node(
-                    node_id,
-                    kind,
-                    scope_id,
-                    parent_node_id,
-                    #[cfg(feature = "cfg")]
-                    cfg_id,
-                    flags,
-                );
-            }
-            AstNodeStoreKind::Ancestry(stack) => stack.push(kind),
-        }
-        self.record_ast_node();
+        self.node_store.enter_node(
+            kind,
+            scope_id,
+            #[cfg(feature = "cfg")]
+            cfg_id,
+            flags,
+        );
     }
 
     #[inline]
     fn pop_ast_node(&mut self) {
-        // Restore `current_node_id` to the parent from whichever ancestry source
-        // is in use.
-        match &mut self.node_store.kind {
-            AstNodeStoreKind::Full(nodes) => {
-                self.node_store.current_node_id = nodes.parent_id(self.node_store.current_node_id);
-            }
-            AstNodeStoreKind::Ancestry(stack) => {
-                stack.pop();
-                self.node_store.current_node_id = stack.current_node_id();
-            }
-        }
+        self.node_store.leave_node();
     }
-
-    #[inline]
-    #[cfg(feature = "cfg")]
-    fn record_ast_nodes(&mut self) {
-        if self.cfg.is_some() {
-            self.ast_node_records.push(NodeId::DUMMY);
-        }
-    }
-
-    #[inline]
-    #[cfg(feature = "cfg")]
-    fn retrieve_recorded_ast_node(&mut self) -> Option<NodeId> {
-        if self.cfg.is_some() {
-            Some(self.ast_node_records.pop().expect("there is no ast node record to stop."))
-        } else {
-            None
-        }
-    }
-
-    #[inline]
-    #[cfg(feature = "cfg")]
-    fn record_ast_node(&mut self) {
-        // The `self.cfg.is_some()` check here could be removed, since `ast_node_records` is empty
-        // if CFG is disabled. But benchmarks showed removing the extra check is a perf regression.
-        // <https://github.com/oxc-project/oxc/pull/4273>
-        if self.cfg.is_some()
-            && let Some(record) = self.ast_node_records.last_mut()
-            && *record == NodeId::DUMMY
-        {
-            *record = self.node_store.current_node_id;
-        }
-    }
-
-    #[inline]
-    #[cfg(not(feature = "cfg"))]
-    #[expect(clippy::unused_self, clippy::needless_pass_by_ref_mut)]
-    fn record_ast_node(&mut self) {}
 
     #[inline]
     pub(crate) fn current_scope_flags(&self) -> ScopeFlags {
@@ -560,8 +514,24 @@ impl<'a> SemanticBuilder<'a> {
         excludes: SymbolFlags,
     ) -> SymbolId {
         let is_catch_body = self.catch_body_scope_id == Some(scope_id);
+        let hoisted_id = self.hoisting_variables.get(&(scope_id, name)).copied();
+        let binding_id = if !is_catch_body && hoisted_id.is_none() {
+            match self.scoping.try_create_binding(
+                span,
+                name,
+                includes,
+                scope_id,
+                self.node_store.current_node_id(),
+            ) {
+                Ok(symbol_id) => return symbol_id,
+                Err(symbol_id) => Some(symbol_id),
+            }
+        } else {
+            self.scoping.get_binding(scope_id, name)
+        };
         let errors_before = if is_catch_body { self.errors.borrow().len() } else { 0 };
-        let redeclared_symbol_id = self.check_redeclaration(scope_id, span, name, excludes);
+        let redeclared_symbol_id =
+            self.check_redeclaration(binding_id, hoisted_id, span, name, excludes);
         // Report one error per declaration: skip the catch parameter check when this declaration
         // already clashed with something else, e.g. a `var` hoisted through the catch body
         // (`catch (e) { var e; let e }`).
@@ -572,8 +542,7 @@ impl<'a> SemanticBuilder<'a> {
         // A `var` hoisted through this scope is bound in an outer scope. Interfaces and type aliases
         // live in a separate declaration space, so they get their own symbol in this scope.
         if let Some(symbol_id) = redeclared_symbol_id
-            && (includes.intersects(SymbolFlags::Value)
-                || self.scoping.scope_has_binding(scope_id, name))
+            && (includes.intersects(SymbolFlags::Value) || binding_id.is_some())
         {
             self.add_redeclare_variable(symbol_id, includes, span);
             self.scoping.union_symbol_flag(symbol_id, includes);
@@ -586,7 +555,7 @@ impl<'a> SemanticBuilder<'a> {
             includes,
             scope_id,
             scope_id,
-            self.node_store.current_node_id,
+            self.node_store.current_node_id(),
         )
     }
 
@@ -637,24 +606,11 @@ impl<'a> SemanticBuilder<'a> {
         self.declare_symbol_on_scope(span, name, self.current_scope_id, includes, excludes)
     }
 
-    /// Check if a symbol with the same name has already been declared in the
-    /// current scope. Returns the symbol ID if it exists and is not excluded by `excludes`.
+    /// Check a local binding that has already been looked up, including conflicts with hoisted vars.
     pub(crate) fn check_redeclaration(
         &self,
-        scope_id: ScopeId,
-        span: Span,
-        name: Ident<'a>,
-        excludes: SymbolFlags,
-    ) -> Option<SymbolId> {
-        let binding_id = self.scoping.get_binding(scope_id, name);
-        self.check_redeclaration_with_binding(scope_id, binding_id, span, name, excludes)
-    }
-
-    /// Check a local binding that has already been looked up, including conflicts with hoisted vars.
-    pub(crate) fn check_redeclaration_with_binding(
-        &self,
-        scope_id: ScopeId,
         binding_id: Option<SymbolId>,
+        hoisted_id: Option<SymbolId>,
         span: Span,
         name: Ident<'a>,
         excludes: SymbolFlags,
@@ -679,7 +635,6 @@ impl<'a> SemanticBuilder<'a> {
         // `{ var x; interface x {} let x; }`
         // Only the value meaning conflicts. A type sharing the symbol belongs to the outer scope:
         // `type x = 0; { var x; interface x {} }`
-        let hoisted_id = self.hoisting_variables.get(&(scope_id, name)).copied();
         if let Some(symbol_id) = hoisted_id
             && self.scoping.symbol_flags(symbol_id).intersects(excludes & SymbolFlags::Value)
         {
@@ -723,7 +678,7 @@ impl<'a> SemanticBuilder<'a> {
             includes,
             self.current_scope_id,
             scope_id,
-            self.node_store.current_node_id,
+            self.node_store.current_node_id(),
         )
     }
 
@@ -734,17 +689,16 @@ impl<'a> SemanticBuilder<'a> {
     /// Walk-up is faster because it only does hashmap lookups (no drain+insert),
     /// and reference creation is a simple Vec push instead of a hashmap insert.
     fn resolve_all_references(&mut self) {
-        let root_scope_id = self.scoping.root_scope_id();
         let refs = self.unresolved_references.take();
         for unresolved in refs {
-            if !self.resolve_reference(unresolved, root_scope_id) {
+            if !self.resolve_reference(unresolved, None) {
                 self.scoping
                     .add_root_unresolved_reference(unresolved.name, unresolved.reference_id);
             }
         }
     }
 
-    /// Resolve a reference by walking up the scope chain through `last_scope_id`.
+    /// Resolve through `last_scope_id` if supplied, otherwise walk the entire scope chain.
     ///
     /// Returns `true` when lookup is finished: the reference is resolved, or it belongs to an
     /// implicit arguments object.
@@ -753,7 +707,7 @@ impl<'a> SemanticBuilder<'a> {
     fn resolve_reference(
         &mut self,
         unresolved: UnresolvedReference<'a>,
-        last_scope_id: ScopeId,
+        last_scope_id: Option<ScopeId>,
     ) -> bool {
         if unresolved.name == "arguments" {
             return self.resolve_arguments_reference(unresolved, last_scope_id);
@@ -767,7 +721,7 @@ impl<'a> SemanticBuilder<'a> {
     fn walk_up_resolve_reference(
         &mut self,
         unresolved: UnresolvedReference<'a>,
-        last_scope_id: ScopeId,
+        last_scope_id: Option<ScopeId>,
     ) -> bool {
         let mut current_scope_id = Some(unresolved.lookup_scope_id);
         while let Some(scope_id) = current_scope_id {
@@ -776,7 +730,7 @@ impl<'a> SemanticBuilder<'a> {
             {
                 return true;
             }
-            if scope_id == last_scope_id {
+            if Some(scope_id) == last_scope_id {
                 return false;
             }
             current_scope_id = self.scoping.scope_parent_id(scope_id);
@@ -797,7 +751,7 @@ impl<'a> SemanticBuilder<'a> {
     fn resolve_arguments_reference(
         &mut self,
         unresolved: UnresolvedReference<'a>,
-        last_scope_id: ScopeId,
+        last_scope_id: Option<ScopeId>,
     ) -> bool {
         // A type named `arguments` is an ordinary type binding.
         let flags = self.scoping.get_reference(unresolved.reference_id).flags();
@@ -820,7 +774,7 @@ impl<'a> SemanticBuilder<'a> {
                     .add_root_unresolved_reference(unresolved.name, unresolved.reference_id);
                 return true;
             }
-            if scope_id == last_scope_id {
+            if Some(scope_id) == last_scope_id {
                 return false;
             }
             current_scope_id = self.scoping.scope_parent_id(scope_id);
@@ -916,7 +870,7 @@ impl<'a> SemanticBuilder<'a> {
             {
                 return true;
             }
-            if self.resolve_reference(*unresolved, current_scope_id) {
+            if self.resolve_reference(*unresolved, Some(current_scope_id)) {
                 return false;
             }
             // Skip this function body during final resolution. An enclosing parameter resolution
@@ -936,7 +890,7 @@ impl<'a> SemanticBuilder<'a> {
         self.scoping.add_symbol_redeclaration(
             symbol_id,
             flags,
-            self.node_store.current_node_id,
+            self.node_store.current_node_id(),
             span,
         );
     }
@@ -984,7 +938,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         let parent_scope_id = self.current_scope_id;
         let flags = self.scoping.get_new_scope_flags(flags, parent_scope_id);
         self.current_scope_id =
-            self.scoping.add_scope(Some(parent_scope_id), self.node_store.current_node_id, flags);
+            self.scoping.add_scope(Some(parent_scope_id), self.node_store.current_node_id(), flags);
         scope_id.set(Some(self.current_scope_id));
     }
 
@@ -1005,6 +959,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     }
 
     // NB: Not called for `Program`.
+    #[inline]
     fn enter_node(&mut self, kind: AstKind<'a>) {
         self.create_ast_node(kind);
     }
@@ -1038,30 +993,18 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         // Don't call `enter_node` here as `Program` is a special case - node has itself as `parent_id`.
         // Inline the specific logic for `Program` here instead.
         // This avoids `Nodes::add_node` having to handle the special case.
-        // We can also skip calling `self.enter_kind`, `self.record_ast_node`
-        // and `self.jsdoc.retrieve_attached_jsdoc`, as they are all no-ops for `Program`.
-        // 1. Standalone node-id increment: `Program` is always `NodeId::ROOT`.
-        let node_id = self.node_store.alloc_node_id();
-        debug_assert_eq!(node_id, NodeId::ROOT);
-        kind.set_node_id(node_id);
-        self.node_store.current_node_id = node_id;
-        // 2 & 3. Either the full node store or the ancestry stack — never both.
         #[cfg(feature = "cfg")]
         let cfg_id = control_flow!(self, |cfg| cfg.current_node_ix);
         let scope_id = self.current_scope_id;
         let flags = NodeFlags::empty();
-        match &mut self.node_store.kind {
-            AstNodeStoreKind::Full(nodes) => {
-                nodes.add_program_node(
-                    kind,
-                    scope_id,
-                    #[cfg(feature = "cfg")]
-                    cfg_id,
-                    flags,
-                );
-            }
-            AstNodeStoreKind::Ancestry(stack) => stack.push(kind),
-        }
+        self.node_store.enter_program(
+            kind,
+            program.next_node_id,
+            scope_id,
+            #[cfg(feature = "cfg")]
+            cfg_id,
+            flags,
+        );
 
         let is_ambient = self.source_type.is_typescript_definition();
         self.enter_ambient_context(is_ambient);
@@ -1074,7 +1017,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             flags |= ScopeFlags::StrictMode;
         }
         self.current_scope_id =
-            self.scoping.add_scope(None, self.node_store.current_node_id, flags);
+            self.scoping.add_scope(None, self.node_store.current_node_id(), flags);
         program.scope_id.set(Some(self.current_scope_id));
         // NB: Don't call `self.unresolved_references.increment_scope_depth()`
         // as scope depth is initialized as 1 already (the scope depth for `Program`).
@@ -1112,7 +1055,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
 
         /* cfg */
         #[cfg(feature = "cfg")]
-        let node_id = self.node_store.current_node_id;
+        let node_id = self.node_store.current_node_id();
         /* cfg */
 
         if let Some(break_target) = &stmt.label {
@@ -1172,7 +1115,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_block_statement(&mut self, it: &BlockStatement<'a>) {
         let kind = AstKind::BlockStatement(self.alloc(it));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
 
         let parent_scope_id = self.current_scope_id;
         self.enter_scope(ScopeFlags::empty(), &it.scope_id);
@@ -1201,7 +1144,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
 
         /* cfg */
         #[cfg(feature = "cfg")]
-        let node_id = self.node_store.current_node_id;
+        let node_id = self.node_store.current_node_id();
         /* cfg */
 
         if let Some(continue_target) = &stmt.label {
@@ -1219,7 +1162,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_do_while_statement(&mut self, stmt: &DoWhileStatement<'a>) {
         let kind = AstKind::DoWhileStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
 
         /* cfg */
         #[cfg(feature = "cfg")]
@@ -1242,15 +1185,11 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         });
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.test);
-        #[cfg(feature = "cfg")]
-        let test_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         control_flow!(self, |cfg| {
-            cfg.append_condition_to(start_of_condition_graph_ix, test_node_id);
+            cfg.append_condition_to(start_of_condition_graph_ix, Some(stmt.test.node_id()));
             let end_of_condition_graph_ix = cfg.current_node_ix;
 
             let end_do_while_graph_ix = cfg.new_basic_block_normal();
@@ -1291,16 +1230,12 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         });
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&expr.left);
-        #[cfg(feature = "cfg")]
-        let left_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg  */
         #[cfg(feature = "cfg")]
         let (left_expr_end_ix, right_expr_start_ix) = control_flow!(self, |cfg| {
-            cfg.append_condition_to(start_of_condition_graph_ix, left_node_id);
+            cfg.append_condition_to(start_of_condition_graph_ix, Some(expr.left.node_id()));
             let left_expr_end_ix = cfg.current_node_ix;
             let right_expr_start_ix = cfg.new_basic_block_normal();
             (left_expr_end_ix, right_expr_start_ix)
@@ -1354,21 +1289,14 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             });
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        if expr.operator.is_logical() {
-            self.record_ast_nodes();
-        }
         self.visit_assignment_target(&expr.left);
-        #[cfg(feature = "cfg")]
-        let target_node_id =
-            if expr.operator.is_logical() { self.retrieve_recorded_ast_node() } else { None };
 
         /* cfg  */
         #[cfg(feature = "cfg")]
         let cfg_ixs = control_flow!(self, |cfg| {
             if expr.operator.is_logical() {
                 if let Some(condition_ix) = start_of_condition_graph_ix {
-                    cfg.append_condition_to(condition_ix, target_node_id);
+                    cfg.append_condition_to(condition_ix, Some(expr.left.node_id()));
                 }
                 let target_end_ix = cfg.current_node_ix;
                 let expr_start_ix = cfg.new_basic_block_normal();
@@ -1416,22 +1344,18 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             });
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         // The test of a conditional is always a pure read — strip MemberWriteTarget
         // so that `(a ? x : y).foo = 1` doesn't mark `a` as a property-write target.
         let saved_flags = self.current_reference_flags;
         self.current_reference_flags -= ReferenceFlags::MemberWriteTarget;
         self.visit_expression(&expr.test);
         self.current_reference_flags = saved_flags;
-        #[cfg(feature = "cfg")]
-        let test_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         #[cfg(feature = "cfg")]
         let (after_condition_graph_ix, before_consequent_expr_graph_ix) =
             control_flow!(self, |cfg| {
-                cfg.append_condition_to(start_of_condition_graph_ix, test_node_id);
+                cfg.append_condition_to(start_of_condition_graph_ix, Some(expr.test.node_id()));
                 let after_condition_graph_ix = cfg.current_node_ix;
                 // conditional expression basic block
                 let before_consequent_expr_graph_ix = cfg.new_basic_block_normal();
@@ -1483,7 +1407,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_for_statement(&mut self, stmt: &ForStatement<'a>) {
         let kind = AstKind::ForStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.enter_scope(ScopeFlags::empty(), &stmt.scope_id);
         if let Some(init) = &stmt.init {
             self.visit_for_statement_init(init);
@@ -1498,14 +1422,10 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         /* cfg */
 
         if let Some(test) = &stmt.test {
-            #[cfg(feature = "cfg")]
-            self.record_ast_nodes();
             self.visit_expression(test);
-            #[cfg(feature = "cfg")]
-            let test_node_id = self.retrieve_recorded_ast_node();
 
             /* cfg */
-            control_flow!(self, |cfg| cfg.append_condition_to(test_graph_ix, test_node_id));
+            control_flow!(self, |cfg| cfg.append_condition_to(test_graph_ix, Some(test.node_id())));
             /* cfg */
         }
 
@@ -1555,7 +1475,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_for_in_statement(&mut self, stmt: &ForInStatement<'a>) {
         let kind = AstKind::ForInStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.enter_scope(ScopeFlags::empty(), &stmt.scope_id);
 
         self.visit_for_statement_left(&stmt.left);
@@ -1566,11 +1486,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| (cfg.current_node_ix, cfg.new_basic_block_normal(),));
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.right);
-        #[cfg(feature = "cfg")]
-        let right_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         #[cfg(feature = "cfg")]
@@ -1578,7 +1494,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| {
                 let end_of_prepare_cond_graph_ix = cfg.current_node_ix;
                 let iteration_graph_ix = cfg.new_basic_block_normal();
-                cfg.append_iteration(right_node_id, IterationInstructionKind::In);
+                cfg.append_iteration(Some(stmt.right.node_id()), IterationInstructionKind::In);
                 let body_graph_ix = cfg.new_basic_block_normal();
 
                 cfg.ctx(None).default().allow_break().allow_continue();
@@ -1619,7 +1535,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_for_of_statement(&mut self, stmt: &ForOfStatement<'a>) {
         let kind = AstKind::ForOfStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.enter_scope(ScopeFlags::empty(), &stmt.scope_id);
 
         self.visit_for_statement_left(&stmt.left);
@@ -1630,11 +1546,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| (cfg.current_node_ix, cfg.new_basic_block_normal()));
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.right);
-        #[cfg(feature = "cfg")]
-        let right_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         #[cfg(feature = "cfg")]
@@ -1642,7 +1554,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| {
                 let end_of_prepare_cond_graph_ix = cfg.current_node_ix;
                 let iteration_graph_ix = cfg.new_basic_block_normal();
-                cfg.append_iteration(right_node_id, IterationInstructionKind::Of);
+                cfg.append_iteration(Some(stmt.right.node_id()), IterationInstructionKind::Of);
                 let body_graph_ix = cfg.new_basic_block_normal();
                 cfg.ctx(None).default().allow_break().allow_continue();
                 (end_of_prepare_cond_graph_ix, iteration_graph_ix, body_graph_ix)
@@ -1682,7 +1594,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_if_statement(&mut self, stmt: &IfStatement<'a>) {
         let kind = AstKind::IfStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
 
         /* cfg - condition basic block */
         #[cfg(feature = "cfg")]
@@ -1690,16 +1602,12 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| (cfg.current_node_ix, cfg.new_basic_block_normal(),));
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.test);
-        #[cfg(feature = "cfg")]
-        let test_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         #[cfg(feature = "cfg")]
         let (after_test_graph_ix, before_consequent_stmt_graph_ix) = control_flow!(self, |cfg| {
-            cfg.append_condition_to(start_of_condition_graph_ix, test_node_id);
+            cfg.append_condition_to(start_of_condition_graph_ix, Some(stmt.test.node_id()));
             (cfg.current_node_ix, cfg.new_basic_block_normal())
         });
         /* cfg */
@@ -1756,12 +1664,12 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_labeled_statement(&mut self, stmt: &LabeledStatement<'a>) {
         let kind = AstKind::LabeledStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         #[expect(clippy::cast_possible_truncation)]
         let depth = self.unused_labels.stack.len() as u32;
         let label_id = self.scoping.create_label(stmt.label.name, depth);
         stmt.label.label_id.set(Some(label_id));
-        self.unused_labels.add(stmt.label.name, self.node_store.current_node_id, label_id);
+        self.unused_labels.add(stmt.label.name, self.node_store.current_node_id(), label_id);
 
         /* cfg */
         #[cfg(feature = "cfg")]
@@ -1798,7 +1706,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
 
         /* cfg */
         #[cfg(feature = "cfg")]
-        let node_id = self.node_store.current_node_id;
+        let node_id = self.node_store.current_node_id();
         /* cfg */
 
         #[cfg(feature = "cfg")]
@@ -1827,7 +1735,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_switch_statement(&mut self, stmt: &SwitchStatement<'a>) {
         let kind = AstKind::SwitchStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.visit_expression(&stmt.discriminant);
         self.enter_scope(ScopeFlags::empty(), &stmt.scope_id);
 
@@ -1857,31 +1765,32 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         }
 
         /* cfg */
-        // for each switch case
         control_flow!(self, |cfg| {
-            for i in 0..switch_case_graph_spans.len() {
-                let case_graph_span = switch_case_graph_spans[i];
+            // Without fallthrough or side effects in tests, each test receives the
+            // same state from the discriminant. A chain of failed tests then gives
+            // the same reachability without a quadratic number of skip edges.
+            let simple_cases = switch_case_graph_spans
+                .windows(2)
+                .all(|pair| cfg.basic_block(pair[0].1).is_unreachable())
+                && stmt
+                    .cases
+                    .iter()
+                    .all(|case| case.test.as_ref().is_none_or(Expression::is_literal));
 
-                // every switch case condition can be skipped,
-                // so there's a possible jump from it to the next switch case condition
-                for y in switch_case_graph_spans.iter().skip(i + 1) {
-                    cfg.add_edge(case_graph_span.0, y.0, EdgeType::Normal);
+            for (i, &(condition, end)) in switch_case_graph_spans.iter().enumerate() {
+                let later_cases = &switch_case_graph_spans[i + 1..];
+                if let Some(&(next_condition, _)) = later_cases.first() {
+                    if simple_cases {
+                        cfg.add_edge(condition, next_condition, EdgeType::Normal);
+                    } else {
+                        for &(later_condition, _) in later_cases {
+                            cfg.add_edge(condition, later_condition, EdgeType::Normal);
+                        }
+                    }
+                    cfg.add_edge(end, next_condition, EdgeType::Normal);
                 }
 
-                // connect the end of each switch statement to
-                // the condition of the next switch statement
-                if switch_case_graph_spans.len() > i + 1 {
-                    let (_, end_of_switch_case) = switch_case_graph_spans[i];
-                    let (next_switch_statement_condition, _) = switch_case_graph_spans[i + 1];
-
-                    cfg.add_edge(
-                        end_of_switch_case,
-                        next_switch_statement_condition,
-                        EdgeType::Normal,
-                    );
-                }
-
-                cfg.add_edge(discriminant_graph_ix, case_graph_span.0, EdgeType::Normal);
+                cfg.add_edge(discriminant_graph_ix, condition, EdgeType::Normal);
             }
 
             let end_of_switch_case_statement = cfg.new_basic_block_normal();
@@ -1911,12 +1820,9 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         if let Some(expr) = &case.test {
             #[cfg(feature = "cfg")]
             let condition_block_ix = control_flow!(self, |cfg| cfg.current_node_ix);
-            #[cfg(feature = "cfg")]
-            self.record_ast_nodes();
             self.visit_expression(expr);
-            #[cfg(feature = "cfg")]
-            let test_node_id = self.retrieve_recorded_ast_node();
-            control_flow!(self, |cfg| cfg.append_condition_to(condition_block_ix, test_node_id));
+            control_flow!(self, |cfg| cfg
+                .append_condition_to(condition_block_ix, Some(expr.node_id())));
         }
 
         /* cfg */
@@ -1938,7 +1844,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
 
         /* cfg */
         #[cfg(feature = "cfg")]
-        let node_id = self.node_store.current_node_id;
+        let node_id = self.node_store.current_node_id();
         /* cfg */
 
         self.visit_expression(&stmt.argument);
@@ -1953,7 +1859,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_try_statement(&mut self, stmt: &TryStatement<'a>) {
         let kind = AstKind::TryStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
 
         /* cfg */
 
@@ -2088,7 +1994,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_while_statement(&mut self, stmt: &WhileStatement<'a>) {
         let kind = AstKind::WhileStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
 
         /* cfg - condition basic block */
         #[cfg(feature = "cfg")]
@@ -2096,16 +2002,12 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| (cfg.current_node_ix, cfg.new_basic_block_normal()));
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.test);
-        #[cfg(feature = "cfg")]
-        let test_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg - body basic block */
         #[cfg(feature = "cfg")]
         let (after_test_graph_ix, body_graph_ix) = control_flow!(self, |cfg| {
-            cfg.append_condition_to(condition_graph_ix, test_node_id);
+            cfg.append_condition_to(condition_graph_ix, Some(stmt.test.node_id()));
             let after_test_graph_ix = cfg.current_node_ix;
             let body_graph_ix = cfg.new_basic_block_normal();
 
@@ -2138,7 +2040,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_with_statement(&mut self, stmt: &WithStatement<'a>) {
         let kind = AstKind::WithStatement(self.alloc(stmt));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
 
         /* cfg - condition basic block */
         #[cfg(feature = "cfg")]
@@ -2403,9 +2305,28 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.leave_node(kind);
     }
 
+    fn visit_sequence_expression(&mut self, it: &SequenceExpression<'a>) {
+        let kind = AstKind::SequenceExpression(self.alloc(it));
+        self.enter_node(kind);
+        self.visit_span(&it.span);
+        // Only the last expression can supply the object in `(sideEffect(), obj).x = 1`.
+        if let Some((last, prefix)) = it.expressions.split_last() {
+            let saved_flags = self.current_reference_flags;
+            self.current_reference_flags -= ReferenceFlags::MemberWriteTarget;
+            for expr in prefix {
+                self.visit_expression(expr);
+            }
+            self.current_reference_flags = saved_flags;
+            self.visit_expression(last);
+        }
+        self.leave_node(kind);
+    }
+
     fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
         let kind = AstKind::UnaryExpression(self.alloc(it));
         self.enter_node(kind);
+        // A unary expression never returns its operand as an object.
+        self.current_reference_flags -= ReferenceFlags::MemberWriteTarget;
         // `delete a.foo` — the argument is in a property-write context.
         // Set Write so `visit_member_expression` can detect it and mark MemberWriteTarget.
         // Only for member expressions — `delete x` (bare identifier in sloppy mode)
@@ -2657,6 +2578,16 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.leave_node(kind);
     }
 
+    fn visit_decorator(&mut self, decorator: &Decorator<'a>) {
+        self.scoping.has_decorators_or_auto_accessors = true;
+        oxc_ast_visit::walk::walk_decorator(self, decorator);
+    }
+
+    fn visit_accessor_property(&mut self, prop: &AccessorProperty<'a>) {
+        self.scoping.has_decorators_or_auto_accessors = true;
+        oxc_ast_visit::walk::walk_accessor_property(self, prop);
+    }
+
     fn visit_property_definition(&mut self, prop: &PropertyDefinition<'a>) {
         let kind = AstKind::PropertyDefinition(self.alloc(prop));
         self.enter_node(kind);
@@ -2771,7 +2702,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         let parent_kind = self.ancestry().parent_kind();
         self.class_table_builder.add_private_identifier_reference(
             ident,
-            self.node_store.current_node_id,
+            self.node_store.current_node_id(),
             parent_kind,
         );
         self.visit_span(&ident.span);
@@ -2822,6 +2753,9 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.enter_ambient_context(decl.declare);
         self.visit_span(&decl.span);
         self.visit_string_literal(&decl.id);
+        if let Some(attributes) = &decl.attributes {
+            self.visit_with_clause(attributes);
+        }
         self.enter_scope(
             {
                 let mut flags = ScopeFlags::TsModuleBlock;
@@ -3071,7 +3005,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_expression_statement(&mut self, it: &ExpressionStatement<'a>) {
         let kind = AstKind::ExpressionStatement(self.alloc(it));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.visit_span(&it.span);
         self.visit_expression(&it.expression);
         self.leave_node(kind);
@@ -3081,7 +3015,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         let kind = AstKind::VariableDeclaration(self.alloc(it));
         self.enter_node(kind);
         self.enter_ambient_context(it.declare);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.visit_span(&it.span);
         self.visit_variable_declarators(&it.declarations);
         self.leave_node(kind);
@@ -3091,7 +3025,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_empty_statement(&mut self, it: &EmptyStatement) {
         let kind = AstKind::EmptyStatement(self.alloc(it));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.visit_span(&it.span);
         self.leave_node(kind);
     }
@@ -3099,7 +3033,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_debugger_statement(&mut self, it: &DebuggerStatement) {
         let kind = AstKind::DebuggerStatement(self.alloc(it));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.visit_span(&it.span);
         self.leave_node(kind);
     }
@@ -3107,7 +3041,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
     fn visit_export_default_declaration(&mut self, it: &ExportDefaultDeclaration<'a>) {
         let kind = AstKind::ExportDefaultDeclaration(self.alloc(it));
         self.enter_node(kind);
-        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id));
+        control_flow!(self, |cfg| cfg.enter_statement(self.node_store.current_node_id()));
         self.visit_span(&it.span);
         self.visit_export_default_declaration_kind(&it.declaration);
         self.leave_node(kind);
@@ -3135,8 +3069,7 @@ impl<'a> SemanticBuilder<'a> {
     #[inline]
     fn reference_identifier(&mut self, ident: &IdentifierReference<'a>) {
         let flags = self.resolve_reference_usages();
-        let reference =
-            Reference::new(self.node_store.current_node_id, self.current_scope_id, flags);
+        let reference = Reference::new(ident.node_id.get(), self.current_scope_id, flags);
         let reference_id = self.declare_reference(ident.name, reference);
         ident.reference_id.set(Some(reference_id));
     }

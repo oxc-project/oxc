@@ -46,6 +46,13 @@ impl<C: CpuSimd> Operand128<i8, C> for i8 {
     }
 }
 
+impl<C: CpuSimd> Operand128<u16, C> for u16 {
+    #[inline(always)]
+    fn into_vec128(self, cpu: C) -> Vec128<C> {
+        Vec128::splat_u16(self, cpu)
+    }
+}
+
 impl<C: CpuSimd> Operand128<u32, C> for u32 {
     #[inline(always)]
     fn into_vec128(self, cpu: C) -> Vec128<C> {
@@ -86,6 +93,13 @@ impl<C: CpuSimd> Operand256<i8, C> for i8 {
     #[inline(always)]
     fn into_vec256(self, cpu: C) -> Vec256<C> {
         Vec256::splat(self.cast_unsigned(), cpu)
+    }
+}
+
+impl<C: CpuSimd> Operand256<u16, C> for u16 {
+    #[inline(always)]
+    fn into_vec256(self, cpu: C) -> Vec256<C> {
+        Vec256::splat_u16(self, cpu)
     }
 }
 

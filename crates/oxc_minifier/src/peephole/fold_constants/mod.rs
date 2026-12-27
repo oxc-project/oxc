@@ -11,7 +11,6 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue},
     side_effects::MayHaveSideEffects,
 };
-use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
 
 use super::PeepholeOptimizations;
@@ -38,7 +37,7 @@ impl<'a> PeepholeOptimizations {
                 let new_value = match &e.argument {
                     Expression::Identifier(ident)
                         if matches!(ident.name.as_str(), "undefined" | "Infinity" | "NaN")
-                            && ident.is_global_reference(ctx.scoping()) =>
+                            && ctx.is_global_reference(ident) =>
                     {
                         false
                     }
@@ -58,8 +57,8 @@ impl<'a> PeepholeOptimizations {
                     ctx.drop_expression(&e.argument);
                     ctx.replace_expression(expr, new_expr);
                 } else {
-                    ctx.replace_expression_with(expr, Self::unwrap_unary);
                     ctx.replace_expression_with(expr, |e, ctx| {
+                        let e = Self::unwrap_unary(e, ctx);
                         Self::join_sequence(e.span(), e, new_expr, ctx)
                     });
                 }
@@ -85,7 +84,6 @@ impl<'a> PeepholeOptimizations {
         if Self::is_delete_argument(ctx) {
             return;
         }
-        // TODO: tryFoldObjectPropAccess(n, left, name)
         // `evaluate_value` only folds a narrow set of member accesses (currently
         // `.length` on constant strings/arrays) and bails cheaply otherwise.
         // Evaluate it first so the overwhelmingly common non-foldable access
@@ -104,7 +102,6 @@ impl<'a> PeepholeOptimizations {
         if Self::is_delete_argument(ctx) {
             return;
         }
-        // TODO: tryFoldObjectPropAccess(n, left, name)
         // See `fold_static_member_expr`: bail via the cheap `evaluate_value`
         // check before walking the object and key for side effects.
         let Some(value) = e.evaluate_value(ctx) else { return };
@@ -125,8 +122,6 @@ impl<'a> PeepholeOptimizations {
         }
         let Some(arg) = e.arguments[0].as_expression() else { return };
         let value = ConstantValue::Number(match arg {
-            // `Number(undefined)` -> `NaN`
-            Expression::Identifier(ident) if ctx.is_identifier_undefined(ident) => f64::NAN,
             // `Number(null)` -> `0`
             Expression::NullLiteral(_) => 0.0,
             // `Number(true)` -> `1` `Number(false)` -> `0`
@@ -149,7 +144,8 @@ impl<'a> PeepholeOptimizations {
                     return;
                 }
             }
-            e if e.is_void_0() => f64::NAN,
+            // `Number(undefined)` / `Number(void 0)` -> `NaN`
+            _ if ctx.is_expression_undefined(arg) => f64::NAN,
             _ => return,
         });
         let new_expr = ctx.value_to_expr(e.span, value);
@@ -192,12 +188,6 @@ impl<'a> PeepholeOptimizations {
         let mut new_properties = ArenaVec::<ObjectPropertyKind>::with_capacity_in(new_size, ctx);
         for p in e.properties.drain(..) {
             if let ObjectPropertyKind::SpreadProperty(mut spread_element) = p {
-                if ctx.is_expression_undefined(&spread_element.argument) {
-                    // The spread argument is being dropped — walk it so refs
-                    // inside don't leak past this pass.
-                    ctx.drop_expression(&spread_element.argument);
-                    continue;
-                }
                 match &mut spread_element.argument {
                     Expression::ObjectExpression(o)
                         if Self::is_spread_inlineable_object_literal(o, ctx) =>
@@ -205,13 +195,9 @@ impl<'a> PeepholeOptimizations {
                         for prop in o.properties.drain(..) {
                             match &prop {
                                 ObjectPropertyKind::ObjectProperty(p)
-                                    if p.key.is_specific_literal_name("__proto__") =>
+                                    if Self::is_proto_setter(p) =>
                                 {
-                                    // Non-computed `__proto__` is being elided
-                                    // because it would set the prototype rather
-                                    // than become a regular property. The key is
-                                    // a static name with no refs, but the value
-                                    // subtree must be walked to drop its refs.
+                                    // Spread ignores the prototype. Only the value can contain refs.
                                     ctx.drop_expression(&p.value);
                                 }
                                 _ => {
@@ -239,15 +225,19 @@ impl<'a> PeepholeOptimizations {
         ctx.notice_change();
     }
 
+    // `{ __proto__: value }` sets the prototype. Shorthand `{ __proto__ }` creates an own property.
+    fn is_proto_setter(p: &ObjectProperty<'a>) -> bool {
+        !p.shorthand && p.key.is_specific_literal_name("__proto__")
+    }
+
     fn is_spread_inlineable_object_literal(
         e: &ObjectExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
         e.properties.iter().all(|p| match p {
             ObjectPropertyKind::SpreadProperty(_) => true,
-            // non-computed __proto__ property sets the prototype of the object instead
             ObjectPropertyKind::ObjectProperty(p) => {
-                !p.key.is_specific_literal_name("__proto__") || !p.value.may_have_side_effects(ctx)
+                !Self::is_proto_setter(p) || !p.value.may_have_side_effects(ctx)
             }
             // getters are evaluated when spreading
             // A method's `super` is bound to the object literal it was defined in, so moving a

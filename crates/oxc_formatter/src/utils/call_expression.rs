@@ -34,8 +34,8 @@ pub fn is_test_call_expression(call: &AstNode<CallExpression<'_>>, comments: &Co
     is_test_call_shape(call, comments) && !has_comment_around_arguments(call, comments)
 }
 
-/// The compact test call layout joins arguments with spaces, which breaks comment order.
-fn has_comment_around_arguments(call: &CallExpression, comments: &Comments) -> bool {
+/// The compact layouts (a test call, `require` and `define`) join arguments with spaces, which breaks comment order.
+pub fn has_comment_around_arguments(call: &CallExpression, comments: &Comments) -> bool {
     let first = call.type_arguments.as_ref().map_or(call.callee.span().end, |t| t.span.end);
     let starts = iter::once(first).chain(call.arguments.iter().map(|a| a.span().end));
     let ends = call.arguments.iter().map(|a| a.span().start).chain(iter::once(call.span.end));

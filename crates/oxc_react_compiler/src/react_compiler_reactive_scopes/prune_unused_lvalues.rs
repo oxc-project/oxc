@@ -11,12 +11,14 @@
 
 use rustc_hash::FxHashSet;
 
-use crate::react_compiler_hir::{
-    DeclarationId, EvaluationOrder, Place, ReactiveBlock, ReactiveFunction, ReactiveInstruction,
-    ReactiveStatement, ReactiveTerminal, ReactiveValue, environment::Environment,
+use crate::{
+    react_compiler_hir::{
+        DeclarationId, EvaluationOrder, Place, ReactiveBlock, ReactiveFunction,
+        ReactiveInstruction, ReactiveStatement, ReactiveTerminal, ReactiveValue,
+        environment::Environment,
+    },
+    react_compiler_reactive_scopes::visitors::{self, ReactiveFunctionVisitor},
 };
-
-use crate::react_compiler_reactive_scopes::visitors::{self, ReactiveFunctionVisitor};
 
 /// Nulls out lvalues for unnamed temporaries that are never used.
 /// TS: `pruneUnusedLValues`

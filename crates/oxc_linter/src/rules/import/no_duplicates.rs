@@ -182,92 +182,84 @@ impl Rule for NoDuplicates {
             for (_, requested_modules) in
                 attribute_groups.into_iter().sorted_by(|(a, _), (b, _)| a.cmp(b))
             {
-                // When prefer_inline is false, 0 is value, 1 is type named, 2 is type namespace and 3 is type default
-                // When prefer_inline is true, 0 is value and type named, 2 is type // namespace and 3 is type default
-                let mut import_entries_maps: FxHashMap<u8, Vec<&RequestedModule>> =
-                    FxHashMap::default();
+                let mut groups = ImportGroups::default();
                 // Side-effect and top-level type-only imports cannot be merged directly. A runtime
                 // import with specifiers (including inline type specifiers) can absorb either.
-                let mut key0_side_effect_imports = Vec::new();
-                let mut key0_type_only_imports = Vec::new();
-                let mut key0_has_runtime_specifiers = false;
+                let mut side_effect_imports = Vec::new();
+                let mut type_only_imports = Vec::new();
+                let mut has_runtime_specifiers = false;
                 for requested_module in requested_modules {
-                    let import_entries = module_record
+                    let mut import_entries = module_record
                         .import_entries
                         .iter()
                         .filter(|entry| entry.module_request.span == requested_module.span)
-                        .collect::<Vec<_>>();
-                    if import_entries.is_empty() {
-                        let key = u8::from(requested_module.is_type && !self.prefer_inline);
-                        import_entries_maps.entry(key).or_default().push(requested_module);
-                        if key == 0 {
+                        .peekable();
+                    if import_entries.peek().is_none() {
+                        if requested_module.is_type && !self.prefer_inline {
+                            groups.named_types.push(requested_module);
+                        } else {
+                            groups.values.push(requested_module);
                             if requested_module.is_type {
-                                key0_type_only_imports.push(requested_module);
+                                type_only_imports.push(requested_module);
                             } else {
-                                key0_side_effect_imports.push(requested_module);
+                                side_effect_imports.push(requested_module);
                             }
                         }
                         continue;
                     }
-                    let mut flags = [true; 4];
-                    let mut pushed_to_key0 = false;
-                    for import_entry in import_entries {
-                        let key = if import_entry.is_type {
-                            match import_entry.import_name {
-                                ImportImportName::Name(_) => u8::from(!self.prefer_inline),
-                                ImportImportName::NamespaceObject => 2,
-                                ImportImportName::Default(_) | ImportImportName::Source(_) => 3,
+
+                    for entry in import_entries {
+                        let group = match (&entry.import_name, entry.is_type) {
+                            (ImportImportName::NamespaceObject, true) => {
+                                &mut groups.namespace_types
                             }
-                        } else {
-                            match import_entry.import_name {
-                                ImportImportName::NamespaceObject => 2,
-                                _ => 0,
+                            (ImportImportName::NamespaceObject, false) => &mut groups.namespaces,
+                            (ImportImportName::Name(_), true) if !self.prefer_inline => {
+                                &mut groups.named_types
                             }
+                            (ImportImportName::Default(_) | ImportImportName::Source(_), true) => {
+                                &mut groups.default_types
+                            }
+                            _ => &mut groups.values,
                         };
-
-                        if flags[key as usize] {
-                            flags[key as usize] = false;
-                            import_entries_maps.entry(key).or_default().push(requested_module);
-                            if key == 0 {
-                                pushed_to_key0 = true;
-                            }
+                        if group.last() != Some(&requested_module) {
+                            group.push(requested_module);
                         }
                     }
-                    if pushed_to_key0 {
+                    if groups.values.last() == Some(&requested_module) {
                         if requested_module.is_type {
-                            key0_type_only_imports.push(requested_module);
+                            type_only_imports.push(requested_module);
                         } else {
-                            key0_has_runtime_specifiers = true;
+                            has_runtime_specifiers = true;
                         }
                     }
                 }
 
-                for i in 0..4 {
-                    if i == 0 && !key0_has_runtime_specifiers {
-                        check_duplicates(
-                            ctx,
-                            &mut import_declarations,
-                            self.prefer_inline,
-                            Some(&key0_side_effect_imports),
-                        );
-                        check_duplicates(
-                            ctx,
-                            &mut import_declarations,
-                            self.prefer_inline,
-                            Some(&key0_type_only_imports),
-                        );
-                        continue;
-                    }
-                    check_duplicates(
-                        ctx,
-                        &mut import_declarations,
-                        self.prefer_inline,
-                        import_entries_maps.get(&i),
-                    );
+                let mut check = |group: &[&RequestedModule]| {
+                    check_duplicates(ctx, &mut import_declarations, self.prefer_inline, group);
+                };
+                if has_runtime_specifiers {
+                    check(&groups.values);
+                } else {
+                    check(&side_effect_imports);
+                    check(&type_only_imports);
                 }
+                check(&groups.named_types);
+                check(&groups.namespaces);
+                check(&groups.default_types);
+                check(&groups.namespace_types);
             }
         }
     }
+}
+
+#[derive(Default)]
+struct ImportGroups<'a> {
+    values: Vec<&'a RequestedModule>,
+    named_types: Vec<&'a RequestedModule>,
+    namespaces: Vec<&'a RequestedModule>,
+    default_types: Vec<&'a RequestedModule>,
+    namespace_types: Vec<&'a RequestedModule>,
 }
 
 fn build_import_declarations<'a>(
@@ -286,9 +278,8 @@ fn check_duplicates<'a>(
     ctx: &LintContext<'a>,
     import_declarations: &mut Option<FxHashMap<Span, &'a ImportDeclaration<'a>>>,
     prefer_inline: bool,
-    requested_modules: Option<&Vec<&RequestedModule>>,
+    requested_modules: &[&RequestedModule],
 ) {
-    let Some(requested_modules) = requested_modules else { return };
     if requested_modules.len() <= 1 {
         return;
     }
@@ -805,6 +796,22 @@ import { compile as compileNoMacro } from "../src/macro.ts";"#,
             r"import './foo'; import type { Foo } from './foo'; import { Bar } from './foo' with { type: 'macro' };",
             Some(json!([{ "prefer-inline": true }])),
         ),
+        (r"import type * as React from 'react'; import { type ReactElement } from 'react'", None),
+        (r"import type * as ReactTypes from 'react'; import * as ReactRuntime from 'react'", None),
+        (
+            r"import type React from 'react'; import { type ReactElement } from 'react'",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (
+            r"import type ReactTypes from 'react'; import ReactRuntime from 'react'",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (r"import * as ReactRuntime from 'react'; import type * as ReactTypes from 'react'", None),
+        (
+            r"import type * as ReactTypes from 'react'; import * as ReactRuntime from 'react'",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (r"import { a, type B, c, type D } from './foo'; import * as ns from './foo'", None),
     ];
 
     let fail = vec![
@@ -1066,6 +1073,22 @@ import { compile as compileNoMacro } from "../src/macro.ts";"#,
             None,
         ),
         (r"import '}{'; import '}{';", None),
+        (r"import { x } from './bar'; import { y } from './bar.js';", None),
+        (
+            r#"import { Foo } from "someImport";
+import {
+  BarLongNameToEnsureLineBreak,
+  BazManLongNameToEnsureLineBreak,
+} from "someImport";
+import { Qux } from "someImport";
+"#,
+            None,
+        ),
+        (r"import type * as React from './foo'; import type * as ReactDOM from './foo'", None),
+        (
+            r"import type {Observable} from './foo'; import {from} from './foo'",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
     ];
 
     let fix = vec![
@@ -1267,6 +1290,30 @@ import { /* }{ */ y } from '}{';",
             "import { a } from 'foo';\nimport { b, // note\u{2029} c } from 'foo';",
             "import { a,b,// note\u{2029} c\n } from 'foo';\n",
             None,
+        ),
+        (
+            r#"import { Foo } from "someImport";
+import {
+  BarLongNameToEnsureLineBreak,
+  BazManLongNameToEnsureLineBreak,
+} from "someImport";
+import { Qux } from "someImport";
+"#,
+            r#"import { Foo,
+  BarLongNameToEnsureLineBreak,
+  BazManLongNameToEnsureLineBreak,Qux } from "someImport";
+"#,
+            None,
+        ),
+        (
+            r"import type * as React from './foo'; import type * as ReactDOM from './foo'",
+            r"import type * as React from './foo'; import type * as ReactDOM from './foo'",
+            None,
+        ),
+        (
+            r"import type {Observable} from './foo'; import {from} from './foo'",
+            r"import {type Observable,from} from './foo'; ",
+            Some(json!([{ "prefer-inline": true }])),
         ),
     ];
 

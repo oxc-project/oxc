@@ -10,13 +10,22 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, context::LintContext, rule::Rule,
+    AstNode,
+    ast_util::{is_method_call, iter_outer_expressions},
+    context::LintContext,
+    rule::Rule,
     utils::call_expr_member_expr_property_span,
 };
 
 fn prefer_array_find_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Prefer `find` over filtering and accessing the first result.")
         .with_help("Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.")
+        .with_label(span)
+}
+
+fn prefer_array_find_last_diagnostic(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn("Prefer `findLast` over filtering and accessing the last result.")
+        .with_help("Use `findLast(predicate)` instead of filtering and taking the last match.")
         .with_label(span)
 }
 
@@ -45,6 +54,7 @@ declare_oxc_lint!(
     ///
     /// const match = users.filter(fn).at(-1);
     /// const match = users.filter(fn).pop();
+    /// const match = users.filter(fn).slice(-1)[0];
     /// ```
     ///
     /// Examples of **correct** code for this rule:
@@ -66,71 +76,60 @@ declare_oxc_lint!(
 impl Rule for PreferArrayFind {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::ComputedMemberExpression(computed_member_expr) => {
-                // Zero index access
-                if computed_member_expr.expression.is_number_0()
-                    && let Expression::CallExpression(call_expr) =
-                        computed_member_expr.object.get_inner_expression()
-                    && is_filter_call(call_expr)
+            AstKind::ComputedMemberExpression(member) => {
+                if member.expression.is_number_0()
+                    && let Expression::CallExpression(call) = member.object.get_inner_expression()
                     && !is_left_hand_side(node, ctx)
                 {
-                    ctx.diagnostic(prefer_array_find_diagnostic(
-                        call_expr_member_expr_property_span(call_expr),
-                    ));
+                    if is_filter_call(call) {
+                        ctx.diagnostic(prefer_array_find_diagnostic(
+                            call_expr_member_expr_property_span(call),
+                        ));
+                    } else if !member.optional
+                        && member.expression.is_specific_raw_number_literal("0")
+                        && let Some(span) = filter_slice_last_span(call)
+                    {
+                        ctx.diagnostic(prefer_array_find_last_diagnostic(span));
+                    }
                 }
             }
-            AstKind::CallExpression(call_expr) => {
-                if is_method_call(call_expr, None, Some(&["shift"]), Some(0), Some(0))
-                    && let Some(Expression::CallExpression(filter_call_expr)) = call_expr
-                        .callee
-                        .get_inner_expression()
-                        .as_member_expression()
-                        .map(|expression| expression.object().get_inner_expression())
-                    && is_filter_call(filter_call_expr)
-                {
-                    ctx.diagnostic(prefer_array_find_diagnostic(
-                        call_expr_member_expr_property_span(filter_call_expr),
-                    ));
-                }
-
-                // `array.filter().at(0)`
-                // `array.filter().at(-1)`
-                if is_method_call(call_expr, None, Some(&["at"]), Some(1), Some(1))
-                    && call_expr.arguments.first().is_some_and(|arg| {
-                        arg.as_expression().is_some_and(|x| match x {
-                            Expression::NumericLiteral(_) if x.is_number_value(0.0) => true,
-                            Expression::UnaryExpression(u)
-                                if u.operator == UnaryOperator::UnaryNegation =>
-                            {
-                                u.argument.is_number_value(1.0)
-                            }
-                            _ => false,
-                        })
-                    })
-                    && let Some(Expression::CallExpression(filter_call_expr)) = call_expr
-                        .callee
-                        .get_inner_expression()
-                        .as_member_expression()
-                        .map(|expression| expression.object().get_inner_expression())
-                    && is_filter_call(filter_call_expr)
-                {
-                    ctx.diagnostic(prefer_array_find_diagnostic(
-                        call_expr_member_expr_property_span(filter_call_expr),
-                    ));
-                }
-
-                // `array.filter().pop()`
-                if is_method_call(call_expr, None, Some(&["pop"]), Some(0), Some(0))
-                    && let Some(Expression::CallExpression(filter_call_expr)) = call_expr
-                        .callee
-                        .get_inner_expression()
-                        .as_member_expression()
-                        .map(|expression| expression.object().get_inner_expression())
-                    && is_filter_call(filter_call_expr)
-                {
-                    ctx.diagnostic(prefer_array_find_diagnostic(
-                        call_expr_member_expr_property_span(filter_call_expr),
-                    ));
+            AstKind::CallExpression(call) => {
+                let Some(member) = call.callee.get_inner_expression().as_member_expression() else {
+                    return;
+                };
+                let Expression::CallExpression(receiver) = member.object().get_inner_expression()
+                else {
+                    return;
+                };
+                let Some(name) = member.static_property_name() else { return };
+                let last = match (name.as_str(), call.arguments.as_slice()) {
+                    (Some("pop" | "shift"), []) => {
+                        if !call.optional
+                            && !member.optional()
+                            && !member.is_computed()
+                            && let Some(span) = filter_slice_last_span(receiver)
+                        {
+                            ctx.diagnostic(prefer_array_find_last_diagnostic(span));
+                            return;
+                        }
+                        name == "pop"
+                    }
+                    (Some("at"), [Argument::NumericLiteral(index)]) if index.value == 0.0 => false,
+                    (Some("at"), [Argument::UnaryExpression(index)])
+                        if index.operator == UnaryOperator::UnaryNegation
+                            && index.argument.is_number_value(1.0) =>
+                    {
+                        true
+                    }
+                    _ => return,
+                };
+                if is_filter_call(receiver) {
+                    let span = call_expr_member_expr_property_span(receiver);
+                    ctx.diagnostic(if last {
+                        prefer_array_find_last_diagnostic(span)
+                    } else {
+                        prefer_array_find_diagnostic(span)
+                    });
                 }
             }
             AstKind::VariableDeclarator(var_decl) => {
@@ -231,18 +230,51 @@ impl Rule for PreferArrayFind {
     }
 }
 
+fn filter_slice_last_span(slice: &CallExpression) -> Option<Span> {
+    if !slice.optional
+        && let Expression::StaticMemberExpression(member) = slice.callee.get_inner_expression()
+        && !member.optional
+        && member.property.name == "slice"
+        && let [arg] = slice.arguments.as_slice()
+        && let Expression::UnaryExpression(unary) = arg.as_expression()?.without_parentheses()
+        && unary.operator == UnaryOperator::UnaryNegation
+        && unary.argument.without_parentheses().is_specific_raw_number_literal("1")
+        && let Expression::CallExpression(filter) = member.object.get_inner_expression()
+        && !filter.optional
+        && let Expression::StaticMemberExpression(filter_member) =
+            filter.callee.get_inner_expression()
+        && filter_member.property.name == "filter"
+        && (1..=2).contains(&filter.arguments.len())
+        && !filter.arguments.iter().any(Argument::is_spread)
+    {
+        return Some(filter_member.property.span);
+    }
+    None
+}
+
 fn is_filter_call(call_expr: &CallExpression) -> bool {
     is_method_call(call_expr, None, Some(&["filter"]), Some(1), Some(2))
         && call_expr.arguments.first().is_some_and(|arg| !matches!(arg, Argument::SpreadElement(_)))
 }
 
 fn is_left_hand_side<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool {
-    match ctx.nodes().parent_kind(node.id()) {
-        AstKind::AssignmentExpression(expr) => expr.left.span() == node.span(),
+    let Some(parent) = iter_outer_expressions(ctx.nodes(), node.id())
+        .find(|kind| !matches!(kind, AstKind::ChainExpression(_)))
+    else {
+        return false;
+    };
+    match parent {
+        AstKind::AssignmentExpression(expr) => expr.left.span().contains_inclusive(node.span()),
+        AstKind::ForOfStatement(stmt) => stmt.left.span().contains_inclusive(node.span()),
+        AstKind::ForInStatement(stmt) => stmt.left.span().contains_inclusive(node.span()),
+        AstKind::AssignmentTargetPropertyProperty(prop) => {
+            prop.binding.span().contains_inclusive(node.span())
+        }
         AstKind::AssignmentPattern(expr) => expr.left.span() == node.span(),
-        AstKind::UpdateExpression(expr) => expr.argument.span() == node.span(),
         AstKind::UnaryExpression(expr) => expr.operator == UnaryOperator::Delete,
-        AstKind::ArrayAssignmentTarget(_)
+        AstKind::UpdateExpression(_)
+        | AstKind::ArrayAssignmentTarget(_)
+        | AstKind::AssignmentTargetRest(_)
         | AstKind::ObjectAssignmentTarget(_)
         | AstKind::AssignmentTargetWithDefault(_)
         | AstKind::ArrayPattern(_)
@@ -446,6 +478,27 @@ fn test() {
         "array.filter(...foo).at(0)",
         // oxc-project/oxc#12399
         "{a.pop!()}",
+        "array.filter(fn).slice(-2)[0]",
+        "array.filter(fn).slice(-1, 2)[0]",
+        "array.filter(fn).slice(-0b1)[0]",
+        "array.filter(fn).slice(...[-1])[0]",
+        "array.filter(fn)?.slice(-1)[0]",
+        "array.filter(fn).slice?.(-1)[0]",
+        "array.filter?.(fn).slice(-1)[0]",
+        "array.filter(fn).slice(-1)?.[0]",
+        "array.filter(fn).slice(-1)?.pop()",
+        "array.filter(fn).slice(-1).shift?.()",
+        "array.filter(fn).slice(-1).pop(1)",
+        "array.filter(fn).slice(-1).at(0)",
+        "array.filter(fn).slice(-1)[1]",
+        "array.filter(fn).slice(-1)[0] = value",
+        "delete array.filter(fn).slice(-1)[0]",
+        "array.map(fn).slice(-1).shift()",
+        "array.filter(fn, ...args).slice(-1)[0]",
+        "array['filter'](fn).slice(-1)[0]",
+        "for (array.filter(fn).slice(-1)[0] of values) {}",
+        "({ value: array.filter(fn).slice(-1)[0] } = source)",
+        "delete array?.filter(fn).slice(-1)[0]",
     ];
 
     let fail = vec![
@@ -637,6 +690,12 @@ fn test() {
         // oxc-project/oxc#12399
         "array.filter(foo).pop!()",
         "array.filter(foo)?.pop()",
+        "const item = array.filter(x => isUnicorn(x)).slice(-1)[0];",
+        "array.filter(fn, thisArg).slice(-1).pop()",
+        "array.filter(fn).slice(-1).shift()",
+        "array?.filter(fn).slice(-1)[0]",
+        "array?.filter(fn).slice(-1).pop()",
+        "array?.filter(fn).slice(-1).shift()",
     ];
 
     // TODO: Implement autofix and use these tests.

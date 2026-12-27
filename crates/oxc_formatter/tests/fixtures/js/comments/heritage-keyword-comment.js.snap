@@ -30,13 +30,16 @@ class Inline /* a */ extends /* b */ B {}
 // A comment after `extends` stays after it, so the superclass still starts the line after an own-line one
 // (DIVERGENCES.md#heritage-keyword-comment); comments before the keyword trail the name.
 const Anonymous = class
-  extends // c
+  extends
+  // c
   B {};
 export default class
-  extends // c
+  extends
+  // c
   B {}
 class Named
-  extends // c
+  extends
+  // c
   B {}
 class Cast
   extends
@@ -55,13 +58,16 @@ class Inline /* a */ extends /* b */ B {}
 // A comment after `extends` stays after it, so the superclass still starts the line after an own-line one
 // (DIVERGENCES.md#heritage-keyword-comment); comments before the keyword trail the name.
 const Anonymous = class
-  extends // c
+  extends
+  // c
   B {};
 export default class
-  extends // c
+  extends
+  // c
   B {}
 class Named
-  extends // c
+  extends
+  // c
   B {}
 class Cast
   extends

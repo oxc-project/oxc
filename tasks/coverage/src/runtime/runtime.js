@@ -72,7 +72,7 @@ async function runCodeInHarness(options = {}) {
     };
 
     createContext(context);
-    if (!isRaw) getHarnessScript(includes).runInContext(context);
+    if (!isRaw) getHarnessScript(includes, code.includes("babelHelpers")).runInContext(context);
 
     if (isModule) {
       const module = new SourceTextModule(code, { context, importModuleDynamically });
@@ -114,7 +114,7 @@ const babelHelpers =
   fs.readFileSync(path.join(__dirname, "./babelHelpers.js"), "utf8")
   + fs.readFileSync(path.join(__dirname, "./decoratorHelpers.js"), "utf8");
 
-function createHarnessForTest(includes) {
+function createHarnessForTest(includes, needsHelpers) {
   let harness = defaultHarness;
 
   if (includes) {
@@ -125,7 +125,7 @@ function createHarnessForTest(includes) {
     }
   }
 
-  harness += babelHelpers;
+  if (needsHelpers) harness += babelHelpers;
 
   return harness;
 }
@@ -134,13 +134,16 @@ const harnessScriptCache = new Map();
 
 // Compile the harness once per distinct `includes` list and reuse the compiled
 // `vm.Script` across requests, instead of re-parsing assert.js + sta.js + the
-// includes + babelHelpers (~177 KB) on every execution. The cache key preserves
-// the original include order so the concatenated harness is byte-identical.
-function getHarnessScript(includes) {
-  const key = (includes || []).join(",");
+// includes on every execution. The cache key preserves the original include order
+// so the concatenated harness is byte-identical.
+//
+// babelHelpers (~190 KB) is only added for code which uses it. Evaluating it in
+// every fresh context roughly doubled the CPU time of the whole suite.
+function getHarnessScript(includes, needsHelpers) {
+  const key = `${needsHelpers}:${(includes || []).join(",")}`;
   let script = harnessScriptCache.get(key);
   if (!script) {
-    script = new Script(createHarnessForTest(includes));
+    script = new Script(createHarnessForTest(includes, needsHelpers));
     harnessScriptCache.set(key, script);
   }
   return script;

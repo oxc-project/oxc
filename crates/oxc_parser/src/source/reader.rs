@@ -6,7 +6,7 @@ use std::{
     fmt::{self, Display, Formatter},
     fs::File,
     io::{self, Read},
-    mem::ManuallyDrop,
+    mem::{ManuallyDrop, MaybeUninit},
     path::{Path, PathBuf},
     ptr::NonNull,
 };
@@ -21,12 +21,37 @@ pub(super) const READER_INITIAL_CAPACITY: usize = 8 * 1024;
 
 /// Maximum capacity of the buffer which data of unknown length is read into, in bytes.
 ///
-/// This is the maximum capacity of an [`ArenaVec<u8>`].
+/// This is the largest multiple of [`BLOCK_SIZE`] which an [`ArenaVec`]'s allocation can be.
+/// An `ArenaVec`'s allocation can be at most `u32::MAX` bytes on 64-bit systems,
+/// and `isize::MAX` bytes on 32-bit systems.
+///
 /// This capacity includes [`Source::PADDING`] bytes which must be written after the data,
 /// so maximum size of source which can be read is [`Source::PADDING`] less than this.
-const READER_MAX_CAPACITY: usize = cfg_select! {
-    target_pointer_width = "64" => u32::MAX as usize,
-    _ => isize::MAX as usize,
+const READER_MAX_CAPACITY: usize = {
+    let max_alloc_size = cfg_select! {
+        target_pointer_width = "64" => u32::MAX as usize,
+        _ => isize::MAX as usize,
+    };
+    max_alloc_size & !(BLOCK_SIZE - 1)
+};
+
+/// Block of 64 bytes, aligned on 64.
+///
+/// Data of unknown length is read into an [`ArenaVec`] of these, rather than an `ArenaVec<u8>`,
+/// so that the start of the source bytes is aligned on [`Source::ALIGNMENT`].
+///
+/// The bytes are `MaybeUninit<u8>`, so a block does not need to be initialized.
+/// The last block containing data is usually only partly filled.
+#[repr(C, align(64))]
+struct Aligned64([MaybeUninit<u8>; 64]);
+
+/// Size of [`Aligned64`] in bytes.
+const BLOCK_SIZE: usize = size_of::<Aligned64>();
+
+const _: () = {
+    assert!(align_of::<Aligned64>() == Source::ALIGNMENT);
+    assert!(READER_INITIAL_CAPACITY.is_multiple_of(BLOCK_SIZE));
+    assert!(Source::PADDING.is_multiple_of(BLOCK_SIZE));
 };
 
 impl<'a> Source<'a> {
@@ -43,12 +68,14 @@ impl<'a> Source<'a> {
     ///
     /// - [`SourceType`] cannot be inferred from the file's extension.
     /// - The file cannot be read.
-    /// - The file plus padding is larger than `isize::MAX` bytes.
+    /// - The file plus padding, rounded up to a multiple of [`ALIGNMENT`],
+    ///   is larger than `isize::MAX` bytes.
     /// - The file is not a regular file (e.g. it's a pipe), and its contents are longer than
     ///   the longest source which can be buffered (see [`read_from_reader`]).
     ///
     /// [`read_from_file_with_source_type`]: Self::read_from_file_with_source_type
     /// [`read_from_reader`]: Self::read_from_reader
+    /// [`ALIGNMENT`]: Self::ALIGNMENT
     pub fn read_from_file(
         path: impl AsRef<Path>,
         allocator: &'a Allocator,
@@ -70,11 +97,13 @@ impl<'a> Source<'a> {
     /// Returns [`io::Error`] if any of:
     ///
     /// - The file cannot be read.
-    /// - The file plus padding is larger than `isize::MAX` bytes.
+    /// - The file plus padding, rounded up to a multiple of [`ALIGNMENT`],
+    ///   is larger than `isize::MAX` bytes.
     /// - The file is not a regular file (e.g. it's a pipe), and its contents are longer than
     ///   the longest source which can be buffered (see [`read_from_reader`]).
     ///
     /// [`read_from_reader`]: Self::read_from_reader
+    /// [`ALIGNMENT`]: Self::ALIGNMENT
     pub fn read_from_file_with_source_type(
         path: impl AsRef<Path>,
         source_type: SourceType,
@@ -132,11 +161,13 @@ impl<'a> Source<'a> {
     /// Returns [`io::Error`] if any of:
     ///
     /// - Reading the file fails.
-    /// - The file is larger than `isize::MAX` - [`PADDING`] bytes.
+    /// - The file plus padding, rounded up to a multiple of [`ALIGNMENT`],
+    ///   is larger than `isize::MAX` bytes.
     /// - The file is not a regular file (e.g. it's a pipe), and its contents are longer than
     ///   [`READER_MAX_CAPACITY`] - [`PADDING`] bytes.
     ///
     /// [`PADDING`]: Self::PADDING
+    /// [`ALIGNMENT`]: Self::ALIGNMENT
     fn read_file(
         path: &Path,
         source_type: SourceType,
@@ -170,9 +201,10 @@ impl<'a> Source<'a> {
     /// Returns [`io::Error`] if either:
     ///
     /// - Reading the file fails.
-    /// - The file is larger than `isize::MAX` - [`PADDING`] bytes.
+    /// - The file plus padding, rounded up to a multiple of [`ALIGNMENT`],
+    ///   is larger than `isize::MAX` bytes.
     ///
-    /// [`PADDING`]: Self::PADDING
+    /// [`ALIGNMENT`]: Self::ALIGNMENT
     fn read_file_with_known_size(
         file: File,
         file_size: u64,
@@ -243,6 +275,8 @@ impl<'a> Source<'a> {
         // - `len <= file_size`, because the reader yields at most `file_size` bytes.
         // - The first `len` bytes were initialized by reading the file.
         // - `is_valid_utf8` is `false`.
+        // - `padded_layout` aligns the allocation on `ALIGNMENT`, so there are no bytes before `ptr`
+        //   which must be readable.
         Ok(unsafe { Self::from_raw_parts(ptr, len, false, source_type, allocator) })
     }
 
@@ -261,12 +295,21 @@ impl<'a> Source<'a> {
     ) -> io::Result<Self> {
         // Buffer which the data is read into.
         //
+        // It's an `ArenaVec` of 64-byte blocks, rather than of bytes, so that its allocation
+        // is aligned on `Source::ALIGNMENT`. `len` is the length of the data in bytes.
+        // The `ArenaVec`'s length is the number of blocks which contain any data.
+        //
         // Growing this `ArenaVec` usually does not leave its old allocation behind as dead space.
         // If the `ArenaVec` is the arena's most recent allocation, and the arena's current chunk
         // has room, the arena extends the allocation downwards, and moves the data to the new
         // start of it. Nothing else allocates in the arena during this function, so the `ArenaVec`
         // is always the most recent allocation.
-        let mut buffer = ArenaVec::<u8>::with_capacity_in(READER_INITIAL_CAPACITY, &allocator);
+        let mut buffer = ArenaVec::<Aligned64>::with_capacity_in(
+            READER_INITIAL_CAPACITY / BLOCK_SIZE,
+            &allocator,
+        );
+
+        let mut len = 0;
 
         loop {
             // Read into all of the buffer's spare capacity.
@@ -277,12 +320,12 @@ impl<'a> Source<'a> {
             // to own the spare capacity. `Read::take` limits the reader to yielding no more bytes
             // than the `Vec` has capacity for, so `Read::read_to_end` does not grow the `Vec`
             // (see the comments in `read_file_with_known_size`).
-            let len = buffer.len();
-            let spare_capacity = buffer.capacity() - len;
+            let capacity = buffer.capacity() * BLOCK_SIZE;
+            let spare_capacity = capacity - len;
             let bytes_read = {
                 // SAFETY: `len <= capacity`, so `len` bytes after start of the buffer
                 // is in bounds of the buffer's allocation, or the end of it
-                let spare_ptr = unsafe { buffer.as_mut_ptr().add(len) };
+                let spare_ptr = unsafe { buffer.as_mut_ptr().cast::<u8>().add(len) };
                 // SAFETY: Buffer's allocation has `spare_capacity` bytes starting at `spare_ptr`.
                 // This `Vec` doesn't actually own that memory, but we immediately wrap it
                 // in `ManuallyDrop`, so it won't free the memory on drop.
@@ -298,11 +341,13 @@ impl<'a> Source<'a> {
                 bytes_read
             };
 
-            let new_len = len + bytes_read;
+            len += bytes_read;
 
-            // SAFETY: `read_to_end` initialized the `bytes_read` bytes after the first `len` bytes.
-            // `bytes_read <= spare_capacity`, so new length is within the buffer's capacity.
-            unsafe { buffer.set_len(new_len) };
+            // Set buffer's length to the number of blocks containing data, so growing it keeps them.
+            // SAFETY: `bytes_read <= spare_capacity`, so `len <= capacity`, and the number of blocks
+            // is within the buffer's capacity. Blocks are `MaybeUninit<u8>`s, so the part of the last
+            // block after the data does not need to be initialized.
+            unsafe { buffer.set_len(len.div_ceil(BLOCK_SIZE)) };
 
             if bytes_read < spare_capacity {
                 // Buffer is not full, so `reader` is exhausted
@@ -311,38 +356,43 @@ impl<'a> Source<'a> {
 
             // Buffer is full. It has to grow, either to hold more data, or (if `reader` happens
             // to be exhausted) to make room for the padding. So double its capacity and read again.
-            // `new_len == capacity` here because the buffer is full.
-            debug_assert_eq!(new_len, buffer.capacity());
+            // `len == capacity` here because the buffer is full.
+            debug_assert_eq!(len, capacity);
 
-            if new_len == READER_MAX_CAPACITY {
+            if len == READER_MAX_CAPACITY {
                 // Buffer is full at max capacity, so no room for more data, or the padding
                 return Err(file_too_large());
             }
 
-            let extra_capacity = min(new_len, READER_MAX_CAPACITY - new_len);
-            buffer.reserve_exact(extra_capacity);
+            // `len` and `READER_MAX_CAPACITY` are both multiples of `BLOCK_SIZE`, so this is too
+            let extra_capacity = min(len, READER_MAX_CAPACITY - len);
+            buffer.reserve_exact(extra_capacity / BLOCK_SIZE);
         }
 
-        // Make room for the padding after the data, if there isn't room already
-        let len = buffer.len();
-        if buffer.capacity() - len < Self::PADDING {
+        // Make room for the padding after the data, if there isn't room already.
+        // Reserve `PADDING` bytes of blocks after the blocks which contain data.
+        // `PADDING` and `READER_MAX_CAPACITY` are multiples of `BLOCK_SIZE`, so if
+        // `len <= READER_MAX_CAPACITY - PADDING`, this cannot take buffer over its max capacity.
+        if buffer.capacity() * BLOCK_SIZE - len < Self::PADDING {
             if len > (READER_MAX_CAPACITY - Self::PADDING) {
                 // Padding would take buffer over its max capacity
                 return Err(file_too_large());
             }
-            buffer.reserve_exact(Self::PADDING);
+            buffer.reserve_exact(Self::PADDING / BLOCK_SIZE);
         }
 
         // SAFETY: An `ArenaVec`'s pointer is never null
-        let ptr = unsafe { NonNull::new_unchecked(buffer.as_mut_ptr()) };
+        let ptr = unsafe { NonNull::new_unchecked(buffer.as_mut_ptr().cast::<u8>()) };
 
         // SAFETY:
         // - `ptr` points to the buffer's allocation, which is in `allocator`'s arena.
-        //   `capacity >= len + PADDING` (ensured just above), so the allocation is at least
-        //   `len + PADDING` bytes. `buffer` is not used again, and has no `Drop` impl,
-        //   so nothing else has a pointer or reference to the allocation.
+        //   Its capacity is at least `len + PADDING` bytes (ensured just above).
+        //   `buffer` is not used again, and has no `Drop` impl, so nothing else has a pointer
+        //   or reference to the allocation.
         // - The first `len` bytes were initialized by reading from `reader`.
         // - `is_valid_utf8` is `false`.
+        // - The buffer's allocation is aligned on `align_of::<Aligned64>()`, which is `ALIGNMENT`,
+        //   so there are no bytes before `ptr` which must be readable.
         Ok(unsafe { Self::from_raw_parts(ptr, len, false, source_type, allocator) })
     }
 }

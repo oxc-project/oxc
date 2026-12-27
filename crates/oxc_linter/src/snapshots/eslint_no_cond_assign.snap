@@ -42,140 +42,84 @@ source: crates/oxc_linter/src/tester.rs
  1 │ if (someNode || (someNode = parentNode)) { }
    ·                           ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:30]
  1 │ while (someNode || (someNode = parentNode)) { }
    ·                              ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:37]
  1 │ do { } while (someNode || (someNode = parentNode));
    ·                                     ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:39]
  1 │ for (; (typeof l === 'undefined' ? (l = 0) : l); i++) { }
    ·                                       ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:7]
  1 │ if (x = 0) { }
    ·       ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
-
-  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
-   ╭─[no_cond_assign.tsx:1:7]
- 1 │ if (x = 0) { }
-   ·       ─
-   ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:10]
  1 │ while (x = 0) { }
    ·          ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
-
-  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
-   ╭─[no_cond_assign.tsx:1:10]
- 1 │ while (x = 0) { }
-   ·          ─
-   ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:17]
  1 │ do { } while (x = x + 1);
    ·                 ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
-
-  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
-   ╭─[no_cond_assign.tsx:1:17]
- 1 │ do { } while (x = x + 1);
-   ·                 ─
-   ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:9]
  1 │ for(; x = y; ) { }
    ·         ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
-
-  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
-   ╭─[no_cond_assign.tsx:1:9]
- 1 │ for(; x = y; ) { }
-   ·         ─
-   ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:8]
  1 │ if ((x = 0)) { }
    ·        ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
-
-  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
-   ╭─[no_cond_assign.tsx:1:8]
- 1 │ if ((x = 0)) { }
-   ·        ─
-   ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:11]
  1 │ while ((x = 0)) { }
    ·           ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
-
-  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
-   ╭─[no_cond_assign.tsx:1:11]
- 1 │ while ((x = 0)) { }
-   ·           ─
-   ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:18]
  1 │ do { } while ((x = x + 1));
    ·                  ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
-
-  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
-   ╭─[no_cond_assign.tsx:1:18]
- 1 │ do { } while ((x = x + 1));
-   ·                  ─
-   ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:10]
  1 │ for(; (x = y); ) { }
    ·          ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
-
-  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
-   ╭─[no_cond_assign.tsx:1:10]
- 1 │ for(; (x = y); ) { }
-   ·          ─
-   ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:19]
@@ -189,7 +133,7 @@ source: crates/oxc_linter/src/tester.rs
  1 │ var x; var b = x && (y = 0) ? 1 : 0;
    ·                        ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
    ╭─[no_cond_assign.tsx:1:23]
@@ -203,11 +147,32 @@ source: crates/oxc_linter/src/tester.rs
  1 │ while (a /* = */ = b) {}
    ·                  ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
 
   ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
-   ╭─[no_cond_assign.tsx:1:18]
- 1 │ while (a /* = */ = b) {}
-   ·                  ─
+   ╭─[no_cond_assign.tsx:1:5]
+ 1 │ ((x = y)) ? a : b;
+   ·     ─
    ╰────
-  help: Consider wrapping the assignment in additional parentheses
+  help: Move the assignment out of the condition or use a comparison
+
+  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
+   ╭─[no_cond_assign.tsx:1:8]
+ 1 │ if ((x = (y = z))) {}
+   ·        ─
+   ╰────
+  help: Move the assignment out of the condition or use a comparison
+
+  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
+   ╭─[no_cond_assign.tsx:1:13]
+ 1 │ if ((x = (y = z))) {}
+   ·             ─
+   ╰────
+  help: Move the assignment out of the condition or use a comparison
+
+  ⚠ eslint(no-cond-assign): Expected a conditional expression and instead saw an assignment
+   ╭─[no_cond_assign.tsx:1:26]
+ 1 │ if (class { static { { x = 1; } } }) {}
+   ·                          ─
+   ╰────
+  help: Move the assignment out of the condition or use a comparison

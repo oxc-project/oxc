@@ -8,102 +8,119 @@
 //! Analogous to TS `Pipeline.ts` (`compileFn` → `run` → `runWithEnvironment`).
 //! Currently runs BuildHIR (lowering) and PruneMaybeThrows.
 
-use oxc_allocator::GetAllocator;
+use oxc_allocator::Allocator;
 use oxc_diagnostics::Diagnostics;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::environment::OutputMode;
-use crate::react_compiler_hir::environment_config::{EnvironmentConfig, ExhaustiveEffectDepsMode};
-use crate::react_compiler_hir::{
-    HirFunction, InstructionValue, ReactFunctionType, assert_consistent_identifiers,
-    assert_terminal_preds_exist, assert_terminal_successors_exist, assert_valid_block_nesting,
-    is_use_effect_hook_type, is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type,
+use super::{compile_result::FunctionCompile, imports::ProgramContext};
+use crate::{
+    diagnostics,
+    options::CompilerOutputMode,
+    react_compiler_hir::{
+        HirFunction, InstructionValue, ReactFunctionType, assert_consistent_identifiers,
+        assert_terminal_preds_exist, assert_terminal_successors_exist, assert_valid_block_nesting,
+        environment::{
+            CompiledEnvironmentTemplate, CompilerWorkspace, Environment, EnvironmentBuffers,
+            OutputMode,
+        },
+        environment_config::ExhaustiveEffectDepsMode,
+    },
+    react_compiler_inference::{
+        align_method_call_scopes, align_object_method_scopes,
+        align_reactive_scopes_to_block_scopes_hir, analyse_functions,
+        build_reactive_scope_terminals_hir, flatten_reactive_loops_hir,
+        flatten_scopes_with_hooks_or_use_hir, infer_mutation_aliasing_effects,
+        infer_mutation_aliasing_ranges, infer_reactive_places, infer_reactive_scope_variables,
+        memoize_fbt_and_macro_operands_in_same_scope, merge_overlapping_reactive_scopes_hir,
+        propagate_scope_dependencies_hir,
+    },
+    react_compiler_lowering::{FunctionNode, lower},
+    react_compiler_optimization::{
+        constant_propagation, dead_code_elimination, drop_manual_memoization,
+        hoist_jsx_prop_literals, inline_immediately_invoked_function_expressions,
+        merge_consecutive_blocks::merge_consecutive_blocks, name_anonymous_functions,
+        optimize_for_ssr, optimize_props_method_calls, outline_functions, outline_jsx,
+        prune_maybe_throws, prune_unused_labels_hir,
+    },
+    react_compiler_reactive_scopes::{
+        assert_scope_instructions_within_scopes, assert_well_formed_break_targets,
+        build_reactive_function, codegen_function, extract_scope_declarations_from_destructuring,
+        merge_reactive_scopes_that_invalidate_together, promote_used_temporaries,
+        propagate_early_returns, prune_always_invalidating_scopes, prune_hoisted_contexts,
+        prune_non_escaping_scopes, prune_non_reactive_dependencies, prune_unused_labels,
+        prune_unused_lvalues, prune_unused_scopes, rename_variables, stabilize_block_ids,
+    },
+    react_compiler_ssa::{
+        eliminate_redundant_phi, enter_ssa, rewrite_instruction_kinds_based_on_reassignment,
+    },
+    react_compiler_typeinference::infer_types,
+    react_compiler_validation::{
+        validate_context_variable_lvalues, validate_exhaustive_dependencies,
+        validate_exhaustive_dependencies::validate_exhaustive_effect_dependencies_for_lint,
+        validate_hooks_usage, validate_locals_not_reassigned_after_render,
+        validate_no_capitalized_calls, validate_no_derived_computations_in_effects,
+        validate_no_derived_computations_in_effects_exp,
+        validate_no_freezing_known_mutable_functions, validate_no_jsx_in_try_statement,
+        validate_no_ref_access_in_render, validate_no_set_state_in_effects,
+        validate_no_set_state_in_render, validate_preserved_manual_memoization,
+        validate_static_components, validate_use_memo,
+    },
+    scope::*,
 };
-use crate::react_compiler_inference::align_method_call_scopes;
-use crate::react_compiler_inference::align_object_method_scopes;
-use crate::react_compiler_inference::align_reactive_scopes_to_block_scopes_hir;
-use crate::react_compiler_inference::analyse_functions;
-use crate::react_compiler_inference::build_reactive_scope_terminals_hir;
-use crate::react_compiler_inference::flatten_reactive_loops_hir;
-use crate::react_compiler_inference::flatten_scopes_with_hooks_or_use_hir;
-use crate::react_compiler_inference::infer_mutation_aliasing_effects;
-use crate::react_compiler_inference::infer_mutation_aliasing_ranges;
-use crate::react_compiler_inference::infer_reactive_places;
-use crate::react_compiler_inference::infer_reactive_scope_variables;
-use crate::react_compiler_inference::memoize_fbt_and_macro_operands_in_same_scope;
-use crate::react_compiler_inference::merge_overlapping_reactive_scopes_hir;
-use crate::react_compiler_inference::propagate_scope_dependencies_hir;
-use crate::react_compiler_lowering::FunctionNode;
-use crate::react_compiler_lowering::lower;
-use crate::react_compiler_optimization::constant_propagation;
-use crate::react_compiler_optimization::dead_code_elimination;
-use crate::react_compiler_optimization::drop_manual_memoization;
-use crate::react_compiler_optimization::inline_immediately_invoked_function_expressions;
-use crate::react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks;
-use crate::react_compiler_optimization::name_anonymous_functions;
-use crate::react_compiler_optimization::optimize_for_ssr;
-use crate::react_compiler_optimization::optimize_props_method_calls;
-use crate::react_compiler_optimization::outline_functions;
-use crate::react_compiler_optimization::outline_jsx;
-use crate::react_compiler_optimization::prune_maybe_throws;
-use crate::react_compiler_optimization::prune_unused_labels_hir;
-use crate::react_compiler_reactive_scopes::assert_scope_instructions_within_scopes;
-use crate::react_compiler_reactive_scopes::assert_well_formed_break_targets;
-use crate::react_compiler_reactive_scopes::build_reactive_function;
-use crate::react_compiler_reactive_scopes::codegen_function;
-use crate::react_compiler_reactive_scopes::extract_scope_declarations_from_destructuring;
-use crate::react_compiler_reactive_scopes::merge_reactive_scopes_that_invalidate_together;
-use crate::react_compiler_reactive_scopes::promote_used_temporaries;
-use crate::react_compiler_reactive_scopes::propagate_early_returns;
-use crate::react_compiler_reactive_scopes::prune_always_invalidating_scopes;
-use crate::react_compiler_reactive_scopes::prune_hoisted_contexts;
-use crate::react_compiler_reactive_scopes::prune_non_escaping_scopes;
-use crate::react_compiler_reactive_scopes::prune_non_reactive_dependencies;
-use crate::react_compiler_reactive_scopes::prune_unused_labels;
-use crate::react_compiler_reactive_scopes::prune_unused_lvalues;
-use crate::react_compiler_reactive_scopes::prune_unused_scopes;
-use crate::react_compiler_reactive_scopes::rename_variables;
-use crate::react_compiler_reactive_scopes::stabilize_block_ids;
-use crate::react_compiler_ssa::eliminate_redundant_phi;
-use crate::react_compiler_ssa::enter_ssa;
-use crate::react_compiler_ssa::rewrite_instruction_kinds_based_on_reassignment;
-use crate::react_compiler_typeinference::infer_types;
-use crate::react_compiler_validation::validate_context_variable_lvalues;
-use crate::react_compiler_validation::validate_exhaustive_dependencies;
-use crate::react_compiler_validation::validate_hooks_usage;
-use crate::react_compiler_validation::validate_locals_not_reassigned_after_render;
-use crate::react_compiler_validation::validate_no_capitalized_calls;
-use crate::react_compiler_validation::validate_no_derived_computations_in_effects;
-use crate::react_compiler_validation::validate_no_derived_computations_in_effects_exp;
-use crate::react_compiler_validation::validate_no_freezing_known_mutable_functions;
-use crate::react_compiler_validation::validate_no_jsx_in_try_statement;
-use crate::react_compiler_validation::validate_no_ref_access_in_render;
-use crate::react_compiler_validation::validate_no_set_state_in_effects;
-use crate::react_compiler_validation::validate_no_set_state_in_render;
-use crate::react_compiler_validation::validate_preserved_manual_memoization;
-use crate::react_compiler_validation::validate_static_components;
-use crate::react_compiler_validation::validate_use_memo;
-use crate::scope::*;
 
-use super::compile_result::FunctionCompile;
-use super::imports::ProgramContext;
-use crate::options::CompilerOutputMode;
+struct ScratchResetGuard<'w>(&'w mut CompilerWorkspace);
+
+impl Drop for ScratchResetGuard<'_> {
+    fn drop(&mut self) {
+        self.0.reset_scratch();
+    }
+}
 
 /// Run the compilation pipeline on a single function.
+///
+/// Ephemeral HIR and `ReactiveFunction` allocations live in `workspace`'s
+/// resettable scratch arena (reset before returning), so only surviving
+/// emitted AST nodes are allocated in `ast.allocator()` (and 0 bytes in lint mode).
 ///
 /// On failure, returns the diagnostics of the failed compilation attempt.
 #[allow(clippy::too_many_arguments)]
 pub fn compile_fn<'a, const EMIT: bool>(
     ast: &oxc_ast::builder::AstBuilder<'a>,
     func: &FunctionNode<'_, 'a>,
-    scope: &ScopeResolver<'_, 'a>,
+    scope: &ScopeResolver<'_>,
     fn_type: ReactFunctionType,
     mode: CompilerOutputMode,
-    env_config: &EnvironmentConfig,
+    template: &CompiledEnvironmentTemplate<'_>,
     context: &mut ProgramContext<'a>,
+    workspace: &mut CompilerWorkspace,
 ) -> Result<FunctionCompile<'a>, Diagnostics> {
-    let mut env = Environment::with_config(ast.allocator(), env_config.clone());
+    let guard = ScratchResetGuard(workspace);
+    let (scratch, env_buffers) = guard.0.split_parts();
+    compile_fn_in_scratch::<EMIT>(
+        ast,
+        func,
+        scope,
+        fn_type,
+        mode,
+        template,
+        context,
+        scratch,
+        env_buffers,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compile_fn_in_scratch<'a: 'ir, 'tpl: 'ir, 'ir, const EMIT: bool>(
+    ast: &oxc_ast::builder::AstBuilder<'a>,
+    func: &FunctionNode<'_, 'a>,
+    scope: &ScopeResolver<'_>,
+    fn_type: ReactFunctionType,
+    mode: CompilerOutputMode,
+    template: &CompiledEnvironmentTemplate<'tpl>,
+    context: &mut ProgramContext<'a>,
+    scratch: &'ir Allocator,
+    env_buffers: &mut EnvironmentBuffers,
+) -> Result<FunctionCompile<'a>, Diagnostics> {
+    let mut env = Environment::from_template_and_buffers(scratch, template, env_buffers);
     env.fn_type = fn_type;
     env.output_mode = match mode {
         CompilerOutputMode::Ssr => OutputMode::Ssr,
@@ -114,9 +131,26 @@ pub fn compile_fn<'a, const EMIT: bool>(
     env.instrument_gating_name = context.instrument_gating_name;
     env.hook_guard_name = context.hook_guard_name;
     env.memo_cache_name = context.memo_cache_name;
-    env.seed_uid_known_names(context.known_referenced_names());
+    if EMIT {
+        env.set_uid_table(context.take_uid_table());
+    }
 
-    let mut hir = lower(func, scope, &mut env)?;
+    let result = run_compile_fn::<EMIT>(ast, func, scope, context, &mut env);
+    if EMIT && let Some(table) = env.take_uid_table() {
+        context.put_uid_table(table);
+    }
+    env.recycle_buffers(env_buffers);
+    result
+}
+
+fn run_compile_fn<'a: 'ir, 'ir, const EMIT: bool>(
+    ast: &oxc_ast::builder::AstBuilder<'a>,
+    func: &FunctionNode<'_, 'a>,
+    scope: &ScopeResolver<'_>,
+    context: &mut ProgramContext<'a>,
+    env: &mut Environment<'ir>,
+) -> Result<FunctionCompile<'a>, Diagnostics> {
+    let mut hir = lower(func, scope, env)?;
 
     // Check for Invariant errors after lowering, before logging HIR.
     // In TS, Invariant errors throw from recordError(), aborting lower() before
@@ -135,43 +169,47 @@ pub fn compile_fn<'a, const EMIT: bool>(
         return Ok(FunctionCompile::Skipped(reason));
     }
 
-    prune_maybe_throws(&mut hir, &mut env)?;
+    prune_maybe_throws(&mut hir, env)?;
 
-    validate_context_variable_lvalues(&hir, &mut env)?;
+    validate_context_variable_lvalues(&hir, env)?;
 
-    let void_memo_errors = validate_use_memo(&hir, &mut env);
+    let void_memo_errors = validate_use_memo(&hir, env);
     log_errors_as_events(&void_memo_errors, context);
 
-    drop_manual_memoization(&mut hir, &mut env)?;
+    drop_manual_memoization(&mut hir, env)?;
 
-    inline_immediately_invoked_function_expressions(&mut hir, &mut env)?;
+    inline_immediately_invoked_function_expressions(&mut hir, env)?;
 
     merge_consecutive_blocks(&mut hir, &mut env.functions, env.allocator)?;
 
-    assert_consistent_identifiers(&hir, &env.identifiers)?;
-    assert_terminal_successors_exist(&hir)?;
+    if cfg!(debug_assertions) {
+        assert_consistent_identifiers(&hir, &env.identifiers)?;
+        assert_terminal_successors_exist(&hir)?;
+    }
 
-    enter_ssa(&mut hir, &mut env)?;
+    enter_ssa(&mut hir, env)?;
 
-    eliminate_redundant_phi(&mut hir, &mut env);
+    eliminate_redundant_phi(&mut hir, env);
 
-    assert_consistent_identifiers(&hir, &env.identifiers)?;
+    if cfg!(debug_assertions) {
+        assert_consistent_identifiers(&hir, &env.identifiers)?;
+    }
 
-    constant_propagation(&mut hir, &mut env)?;
+    constant_propagation(&mut hir, env)?;
 
-    infer_types(&mut hir, &mut env)?;
+    infer_types(&mut hir, env)?;
 
     if env.enable_validations() {
         if env.config.validate_hooks_usage {
-            validate_hooks_usage(&hir, &mut env)?;
+            validate_hooks_usage(&hir, env)?;
         }
 
         if env.config.validate_no_capitalized_calls.is_some() {
-            validate_no_capitalized_calls(&hir, &mut env)?;
+            validate_no_capitalized_calls(&hir, env)?;
         }
     }
 
-    optimize_props_method_calls(&mut hir, &env);
+    optimize_props_method_calls(&mut hir, env);
 
     // Async function components are Server Components: they render once per
     // request and never re-render, so `Date.now()` / `Math.random()` are not a
@@ -179,50 +217,53 @@ pub fn compile_fn<'a, const EMIT: bool>(
     // covers callbacks that run during that render. Async hooks are not
     // components and stay checked. The upstream React Compiler does not
     // special-case this (facebook/react#34834).
-    if hir.is_async && env.fn_type == ReactFunctionType::Component {
-        env.config.validate_no_impure_functions_in_render = false;
+    if hir.is_async
+        && env.fn_type == ReactFunctionType::Component
+        && env.config.validate_no_impure_functions_in_render
+    {
+        env.config.to_mut().validate_no_impure_functions_in_render = false;
     }
 
-    analyse_functions(&mut hir, &mut env, &mut |_inner_func, _inner_env| {})?;
+    analyse_functions(&mut hir, env, &mut |_inner_func, _inner_env| {})?;
 
     if env.has_invariant_errors() {
         return Err(env.take_invariant_errors());
     }
 
-    infer_mutation_aliasing_effects(&mut hir, &mut env, false)?;
+    infer_mutation_aliasing_effects(&mut hir, env, false)?;
 
     if env.output_mode == OutputMode::Ssr {
-        optimize_for_ssr(&mut hir, &env);
+        optimize_for_ssr(&mut hir, env);
     }
 
-    dead_code_elimination(&mut hir, &env);
+    dead_code_elimination(&mut hir, env);
 
-    prune_maybe_throws(&mut hir, &mut env)?;
+    prune_maybe_throws(&mut hir, env)?;
 
-    infer_mutation_aliasing_ranges(&mut hir, &mut env, false)?;
+    infer_mutation_aliasing_ranges(&mut hir, env, false)?;
 
     if env.enable_validations() {
-        validate_locals_not_reassigned_after_render(&hir, &mut env);
+        validate_locals_not_reassigned_after_render(&hir, env);
 
         if env.config.validate_ref_access_during_render {
-            validate_no_ref_access_in_render(&hir, &mut env);
+            validate_no_ref_access_in_render(&hir, env);
         }
 
         if env.config.validate_no_set_state_in_render {
-            validate_no_set_state_in_render(&hir, &mut env)?;
+            validate_no_set_state_in_render(&hir, env)?;
         }
 
         if env.config.validate_no_derived_computations_in_effects_exp
             && env.output_mode == OutputMode::Lint
         {
-            let errors = validate_no_derived_computations_in_effects_exp(&hir, &env)?;
+            let errors = validate_no_derived_computations_in_effects_exp(&hir, env)?;
             log_errors_as_events(&errors, context);
         } else if env.config.validate_no_derived_computations_in_effects {
-            validate_no_derived_computations_in_effects(&hir, &mut env)?;
+            validate_no_derived_computations_in_effects(&hir, env)?;
         }
 
         if env.config.validate_no_set_state_in_effects && env.output_mode == OutputMode::Lint {
-            let errors = validate_no_set_state_in_effects(&hir, &env)?;
+            let errors = validate_no_set_state_in_effects(&hir, env)?;
             log_errors_as_events(&errors, context);
         }
 
@@ -231,7 +272,7 @@ pub fn compile_fn<'a, const EMIT: bool>(
             log_errors_as_events(&errors, context);
         }
 
-        validate_no_freezing_known_mutable_functions(&hir, &mut env);
+        validate_no_freezing_known_mutable_functions(&hir, env);
     }
 
     // Lint does not emit a rewrite. Without useMemo/useCallback there is no
@@ -242,33 +283,30 @@ pub fn compile_fn<'a, const EMIT: bool>(
     if !EMIT
         && env.output_mode == OutputMode::Lint
         && context.opts.lint_skip_reactive_scope_passes
-        && !hir_has_start_memoize(&hir)
+        && !has_start_memoize(&hir)
     {
         if env.enable_validations() {
             if env.config.validate_static_components {
                 let errors = validate_static_components(&hir, &env.functions);
                 log_errors_as_events(&errors, context);
             }
-            if env.config.validate_exhaustive_effect_dependencies != ExhaustiveEffectDepsMode::Off
-                && calls_effect_hook(&hir, &env)
-            {
-                infer_reactive_places(&mut hir, &mut env)?;
-                validate_exhaustive_dependencies(&mut hir, &mut env)?;
+            if env.config.validate_exhaustive_effect_dependencies != ExhaustiveEffectDepsMode::Off {
+                validate_exhaustive_effect_dependencies_for_lint(&mut hir, env)?;
             }
         }
-        return finish_lint_fn(&mut env, context);
+        return finish_lint_fn(env);
     }
 
-    infer_reactive_places(&mut hir, &mut env)?;
+    infer_reactive_places(&mut hir, env)?;
 
     if env.enable_validations()
         && (env.config.validate_exhaustive_memoization_dependencies
             || env.config.validate_exhaustive_effect_dependencies != ExhaustiveEffectDepsMode::Off)
     {
-        validate_exhaustive_dependencies(&mut hir, &mut env)?;
+        validate_exhaustive_dependencies(&mut hir, env)?;
     }
 
-    rewrite_instruction_kinds_based_on_reassignment(&mut hir, &env)?;
+    rewrite_instruction_kinds_based_on_reassignment(&mut hir, env)?;
 
     if env.enable_validations()
         && env.config.validate_static_components
@@ -279,88 +317,120 @@ pub fn compile_fn<'a, const EMIT: bool>(
     }
 
     if env.enable_memoization() {
-        infer_reactive_scope_variables(&mut hir, &mut env)?;
+        // Unlike the TS implementation, hoist pure outer-scope object and array
+        // literals passed as JSX props out of nested functions into their enclosing
+        // function so reactive scopes can memoize them (e.g., inline Context values
+        // inside render helper functions).
+        if EMIT {
+            hoist_jsx_prop_literals(&mut hir, env, &context.opts);
+        }
+        infer_reactive_scope_variables(&mut hir, env)?;
     }
 
-    let fbt_operands = memoize_fbt_and_macro_operands_in_same_scope(&hir, &mut env);
+    let fbt_operands = memoize_fbt_and_macro_operands_in_same_scope(&hir, env);
 
     if env.config.enable_jsx_outlining {
-        outline_jsx(&mut hir, &mut env);
+        outline_jsx(&mut hir, env, scope);
     }
 
     if env.config.enable_name_anonymous_functions {
-        name_anonymous_functions(&mut hir, &mut env);
+        name_anonymous_functions(&mut hir, env);
     }
 
     if env.config.enable_function_outlining {
-        outline_functions(&mut hir, &mut env, &fbt_operands, &context.opts);
+        outline_functions(&mut hir, env, scope, &fbt_operands, &context.opts)?;
     }
 
-    align_method_call_scopes(&mut hir, &mut env);
+    let has_scopes = !env.scopes.is_empty();
+    if has_scopes {
+        align_method_call_scopes(&mut hir, env);
+    }
 
-    align_object_method_scopes(&mut hir, &mut env);
+    align_object_method_scopes(&mut hir, env);
 
     prune_unused_labels_hir(&mut hir);
 
-    align_reactive_scopes_to_block_scopes_hir(&mut hir, &mut env);
-
-    merge_overlapping_reactive_scopes_hir(&mut hir, &mut env);
-
-    assert_valid_block_nesting(&hir, &env)?;
-
-    build_reactive_scope_terminals_hir(&mut hir, &mut env)?;
-
-    assert_valid_block_nesting(&hir, &env)?;
-
-    flatten_reactive_loops_hir(&mut hir);
-
-    flatten_scopes_with_hooks_or_use_hir(&mut hir, &env)?;
-
-    assert_terminal_successors_exist(&hir)?;
-    assert_terminal_preds_exist(&hir)?;
-
-    propagate_scope_dependencies_hir(&mut hir, &mut env);
-
-    let mut reactive_fn = build_reactive_function(&hir, &env)?;
-
-    assert_well_formed_break_targets(&reactive_fn, &env);
-
-    prune_unused_labels(&mut reactive_fn, &env)?;
-
-    assert_scope_instructions_within_scopes(&reactive_fn, &env)?;
-
-    prune_non_escaping_scopes(&mut reactive_fn, &mut env)?;
-
-    prune_non_reactive_dependencies(&mut reactive_fn, &mut env);
-
-    prune_unused_scopes(&mut reactive_fn, &env)?;
-
-    merge_reactive_scopes_that_invalidate_together(&mut reactive_fn, &mut env)?;
-
-    prune_always_invalidating_scopes(&mut reactive_fn, &env)?;
-
-    propagate_early_returns(&mut reactive_fn, &mut env);
-
-    prune_unused_lvalues(&mut reactive_fn, &env);
-
-    promote_used_temporaries(&mut reactive_fn, &mut env);
-
-    extract_scope_declarations_from_destructuring(&mut reactive_fn, &mut env)?;
-
-    stabilize_block_ids(&mut reactive_fn, &mut env);
-
-    let unique_identifiers = rename_variables(&mut reactive_fn, &mut env);
-
-    for name in &unique_identifiers {
-        context.add_new_reference(*name);
+    if has_scopes && hir.body.blocks.len() > 1 {
+        align_reactive_scopes_to_block_scopes_hir(&mut hir, env);
     }
 
-    prune_hoisted_contexts(&mut reactive_fn, &env)?;
+    if env.scopes.len() > 1 {
+        merge_overlapping_reactive_scopes_hir(&mut hir, env);
+    }
+
+    if cfg!(debug_assertions) {
+        assert_valid_block_nesting(&hir, env)?;
+    }
+
+    if has_scopes {
+        build_reactive_scope_terminals_hir(&mut hir, env)?;
+    }
+
+    if cfg!(debug_assertions) {
+        assert_valid_block_nesting(&hir, env)?;
+    }
+
+    if has_scopes {
+        flatten_reactive_loops_hir(&mut hir);
+        flatten_scopes_with_hooks_or_use_hir(&mut hir, env)?;
+    }
+
+    if cfg!(debug_assertions) {
+        assert_terminal_successors_exist(&hir)?;
+        assert_terminal_preds_exist(&hir)?;
+    }
+
+    if has_scopes {
+        propagate_scope_dependencies_hir(&mut hir, env);
+    }
+
+    let mut reactive_fn = build_reactive_function(&hir, env)?;
+
+    assert_well_formed_break_targets(&reactive_fn, env);
+
+    prune_unused_labels(&mut reactive_fn, env)?;
+
+    if cfg!(debug_assertions) {
+        assert_scope_instructions_within_scopes(&reactive_fn, env)?;
+    }
+
+    if has_scopes {
+        prune_non_escaping_scopes(&mut reactive_fn, env)?;
+        prune_non_reactive_dependencies(&mut reactive_fn, env);
+        prune_unused_scopes(&mut reactive_fn, env)?;
+        if env.scopes.len() > 1 {
+            merge_reactive_scopes_that_invalidate_together(&mut reactive_fn, env)?;
+        }
+        prune_always_invalidating_scopes(&mut reactive_fn, env)?;
+        propagate_early_returns(&mut reactive_fn, env);
+    }
+
+    prune_unused_lvalues(&mut reactive_fn, env);
+
+    promote_used_temporaries(&mut reactive_fn, env);
+
+    if has_scopes {
+        extract_scope_declarations_from_destructuring(&mut reactive_fn, env)?;
+    }
+
+    stabilize_block_ids(&mut reactive_fn, env);
+
+    let unique_identifiers = rename_variables(&mut reactive_fn, env);
+
+    if EMIT {
+        for name in &unique_identifiers {
+            if !env.has_uid_known_name(name.as_str()) {
+                context.add_new_reference_str(name.as_str());
+            }
+        }
+    }
+
+    prune_hoisted_contexts(&mut reactive_fn, env)?;
 
     if env.config.enable_preserve_existing_memoization_guarantees
         || env.config.validate_preserve_existing_memoization_guarantees
     {
-        validate_preserved_manual_memoization(&reactive_fn, &mut env);
+        validate_preserved_manual_memoization(&reactive_fn, env);
     }
 
     // NOTE: we intentionally do NOT register the memo cache import here.
@@ -377,8 +447,16 @@ pub fn compile_fn<'a, const EMIT: bool>(
 
     let output = if EMIT {
         Some(
-            codegen_function(ast, &reactive_fn, &mut env, unique_identifiers, fbt_operands)
-                .map_err(Diagnostics::from)?,
+            codegen_function(
+                ast,
+                &reactive_fn,
+                env,
+                scope,
+                unique_identifiers,
+                fbt_operands,
+                &context.opts,
+            )
+            .map_err(Diagnostics::from)?,
         )
     } else {
         None
@@ -389,19 +467,7 @@ pub fn compile_fn<'a, const EMIT: bool>(
     }
 
     if env.has_errors() {
-        // Merge UIDs even on error: in TS, Babel's scope.generateUid() permanently
-        // registers names in the scope's `uids` map regardless of whether the function
-        // compilation succeeds or fails. Without this merge, failed compilations would
-        // "leak" _temp names that subsequent successful compilations wouldn't see,
-        // causing numbering mismatches vs TS.
-        if let Some(uid_names) = env.take_uid_known_names() {
-            context.merge_uid_known_names(&uid_names);
-        }
         return Err(env.take_errors());
-    }
-
-    if let Some(uid_names) = env.take_uid_known_names() {
-        context.merge_uid_known_names(&uid_names);
     }
 
     if let Some(reason) = env.skip_compilation_reason {
@@ -416,44 +482,18 @@ fn log_errors_as_events(errors: &Diagnostics, context: &mut ProgramContext) {
     context.diagnostics.extend(errors.iter().cloned());
 }
 
-fn hir_has_start_memoize(hir: &HirFunction<'_>) -> bool {
+fn has_start_memoize(hir: &HirFunction<'_>) -> bool {
     hir.instructions
         .iter()
         .any(|instruction| matches!(instruction.value, InstructionValue::StartMemoize { .. }))
 }
 
-/// Whether `hir` calls an effect hook, by type — the calls
-/// [`validate_exhaustive_dependencies`] checks. Nested functions are not
-/// scanned because the validator does not check effect calls inside them.
-fn calls_effect_hook(hir: &HirFunction<'_>, env: &Environment<'_>) -> bool {
-    hir.instructions.iter().any(|instruction| {
-        let callee = match &instruction.value {
-            InstructionValue::CallExpression { callee, .. } => callee,
-            InstructionValue::MethodCall { property, .. } => property,
-            _ => return false,
-        };
-        let ty = &env.types[env.identifiers[callee.identifier].type_];
-        is_use_effect_hook_type(ty)
-            || is_use_layout_effect_hook_type(ty)
-            || is_use_insertion_effect_hook_type(ty)
-    })
-}
-
-fn finish_lint_fn<'a>(
-    env: &mut Environment<'a>,
-    context: &mut ProgramContext<'a>,
-) -> Result<FunctionCompile<'a>, Diagnostics> {
+fn finish_lint_fn<'a>(env: &mut Environment<'_>) -> Result<FunctionCompile<'a>, Diagnostics> {
     if env.config.throw_unknown_exception_testonly {
         return Err(Diagnostics::from(diagnostics::invariant_unexpected_error()));
     }
     if env.has_errors() {
-        if let Some(uid_names) = env.take_uid_known_names() {
-            context.merge_uid_known_names(&uid_names);
-        }
         return Err(env.take_errors());
-    }
-    if let Some(uid_names) = env.take_uid_known_names() {
-        context.merge_uid_known_names(&uid_names);
     }
     Ok(env.skip_compilation_reason.map_or(FunctionCompile::Analyzed, FunctionCompile::Skipped))
 }

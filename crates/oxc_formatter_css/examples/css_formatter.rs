@@ -36,7 +36,7 @@ fn main() {
         options.line_width = width.try_into().unwrap();
     }
     if single_quote {
-        options.single_quote = true.into();
+        options.quote_style = oxc_formatter_css::QuoteStyle::Single;
     }
 
     let allocator = Allocator::new();

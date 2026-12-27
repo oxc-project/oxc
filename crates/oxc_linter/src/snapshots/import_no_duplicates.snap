@@ -676,3 +676,43 @@ source: crates/oxc_linter/src/tester.rs
    ·          ╰── It is first imported here
    ╰────
   help: Merge these imports into a single import statement
+
+  ⚠ import(no-duplicates): Module './bar' is imported more than once in this file
+   ╭─[index.ts:1:19]
+ 1 │ import { x } from './bar'; import { y } from './bar.js';
+   ·                   ───┬───                    ──────────
+   ·                      ╰── It is first imported here
+   ╰────
+  help: Merge these imports into a single import statement
+
+  ⚠ import(no-duplicates): Module 'someImport' is imported more than once in this file
+   ╭─[index.ts:1:21]
+ 1 │ import { Foo } from "someImport";
+   ·                     ──────┬─────
+   ·                           ╰── It is first imported here
+ 2 │ import {
+   ╰────
+   ╭─[index.ts:5:8]
+ 4 │   BazManLongNameToEnsureLineBreak,
+ 5 │ } from "someImport";
+   ·        ────────────
+ 6 │ import { Qux } from "someImport";
+   ·                     ────────────
+   ╰────
+  help: Merge these imports into a single import statement
+
+  ⚠ import(no-duplicates): Module './foo' is imported more than once in this file
+   ╭─[index.ts:1:29]
+ 1 │ import type * as React from './foo'; import type * as ReactDOM from './foo'
+   ·                             ───┬───                                 ───────
+   ·                                ╰── It is first imported here
+   ╰────
+  help: Merge these imports into a single import statement
+
+  ⚠ import(no-duplicates): Module './foo' is imported more than once in this file
+   ╭─[index.ts:1:31]
+ 1 │ import type {Observable} from './foo'; import {from} from './foo'
+   ·                               ───┬───                     ───────
+   ·                                  ╰── It is first imported here
+   ╰────
+  help: Merge these imports into a single import statement

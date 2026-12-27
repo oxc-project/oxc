@@ -16,8 +16,6 @@ mod generated {
     mod derive_full_eq;
 }
 
-// `oxc_lexer` only supports little endian at present
-#[cfg(target_endian = "little")]
 mod lexer_diff;
 
 use std::{
@@ -334,8 +332,6 @@ impl AppArgs {
     fn run_conformance_suites(&self, data: &TestData) {
         self.run_parser(data);
         self.run_unambiguous(data);
-        // `oxc_lexer` only supports little endian at present
-        #[cfg(target_endian = "little")]
         self.run_lexer(data);
         self.run_semantic(data);
         self.run_codegen(data);
@@ -416,34 +412,16 @@ impl AppArgs {
     ///
     /// Compare `oxc_lexer`'s token spans and comments against the parser's over the corpora.
     /// Lexes each fixture with every CPU feature set the CPU supports, and checks their outputs match.
-    /// `oxc_lexer` only supports little endian at present.
-    ///
-    /// # Panics
-    /// Panics on a big endian machine.
     pub fn run_lexer(&self, data: &TestData) {
-        #[cfg(target_endian = "little")]
-        {
-            self.run_tool(
-                "lexer_test262",
-                TEST262_PATH,
-                &data.test262,
-                lexer_diff::run_lexer_test262,
-            );
-            self.run_tool("lexer_babel", BABEL_PATH, &data.babel, lexer_diff::run_lexer_babel);
-            self.run_tool(
-                "lexer_typescript",
-                TYPESCRIPT_PATH,
-                &data.typescript,
-                lexer_diff::run_lexer_typescript,
-            );
-            self.run_tool("lexer_misc", MISC_PATH, &data.misc, lexer_diff::run_lexer_misc);
-        }
-
-        #[cfg(not(target_endian = "little"))]
-        {
-            let _ = (self, data);
-            panic!("`lexer` conformance requires a little-endian system");
-        }
+        self.run_tool("lexer_test262", TEST262_PATH, &data.test262, lexer_diff::run_lexer_test262);
+        self.run_tool("lexer_babel", BABEL_PATH, &data.babel, lexer_diff::run_lexer_babel);
+        self.run_tool(
+            "lexer_typescript",
+            TYPESCRIPT_PATH,
+            &data.typescript,
+            lexer_diff::run_lexer_typescript,
+        );
+        self.run_tool("lexer_misc", MISC_PATH, &data.misc, lexer_diff::run_lexer_misc);
     }
 
     pub fn run_semantic(&self, data: &TestData) {
@@ -566,29 +544,6 @@ impl AppArgs {
         }
         let files = load::load_test262(filter);
         self.run_tool("runtime", TEST262_PATH, &files, runtime::run);
-    }
-
-    /// Run the TypeScript baseline conformance suites against the `.symbols`, `.errors.txt`,
-    /// and `.types` baselines. `.types` is a scaffold (reports ~0%) until oxc has a type checker.
-    pub fn run_types(&self, data: &TestData) {
-        self.run_tool(
-            "symbols_typescript",
-            TYPESCRIPT_PATH,
-            &data.typescript,
-            typescript::type_symbol_baseline::run_symbols_typescript,
-        );
-        self.run_tool(
-            "errors_typescript",
-            TYPESCRIPT_PATH,
-            &data.typescript,
-            typescript::error_baseline::run_errors_typescript,
-        );
-        self.run_tool(
-            "types_typescript",
-            TYPESCRIPT_PATH,
-            &data.typescript,
-            typescript::type_symbol_baseline::run_types_typescript,
-        );
     }
 }
 

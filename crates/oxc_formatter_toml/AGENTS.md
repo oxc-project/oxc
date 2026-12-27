@@ -1,5 +1,7 @@
 # Coding agent guides for `crates/oxc_formatter_toml`
 
+Follow @../oxc_formatter_core/FORMATTER_POLICY.md but for its Prettier parts (Prettier has no TOML, see below); this file holds only the TOML-specific rules.
+
 ## Overview
 
 TOML formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
@@ -8,9 +10,6 @@ TOML formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
   - `oxc-toml` also ships a string formatter for its other users; this crate does not use it
   - A CST shape that needs a workaround here is fixed in `oxc-toml` instead
 - Prettier has no TOML support (`prettier-plugin-toml` runs Taplo), so `tests/fixtures/` is the spec
-- Entry points:
-  - `format()`: standalone files
-  - `format_to_ir()`: embedded use via the dispatcher (TOML front matter, Markdown code blocks)
 
 ### Layout
 
@@ -25,6 +24,10 @@ Based on Taplo's default style, aligned with the other languages where they agre
   - Except with a comment of its own, then one entry or comment per line (TOML 1.1), blank lines dropped
 - Blank lines: up to 1 is kept, whitespace-only lines included (`blank-lines.toml`, `whitespace-only-lines.toml`)
   - None at the file start and end, between a table header and its first entry, and after `[` / before `]` of a multi-line array
+- A `'...'` value prints in `"`, unless a `\` or a `"` is inside (`strings.toml`)
+  - Such a string is kept, never re-escaped
+  - Aligned with the other languages, which settle on one quote; Taplo keeps them as written
+  - Keys and multi-line strings keep their quotes
 - Comments keep their text, without trailing whitespace
   - A second comment on an array value's line moves to its own line (`arrays.toml`)
 - `# prettier-ignore` / `# oxfmt-ignore` keeps the next root entry, table header, or array value as written (`ignore.toml`)
@@ -33,18 +36,12 @@ Based on Taplo's default style, aligned with the other languages where they agre
 Not decided yet:
 
 - A commented inline table printed one entry per line gets no trailing comma, unlike arrays (`inline-tables.toml`)
-- `singleQuote` is ignored, strings and keys keep their quotes (`strings.toml`, `keys.toml`);
-  a basic and a literal string are only interchangeable when no escape (or `\`) and no quote of the other kind is inside
 
-Not aligned on purpose:
+Not aligned with the other languages on purpose:
 
-- `bracketSpacing` is ignored (`prettier-plugin-toml` does not pass it)
+- `bracketSpacing` is ignored, `{ a = 1 }` is always printed: no demand for `{a = 1}`, almost no TOML is written that way
+- `singleQuote` is ignored, `"` is always preferred: little demand for `'`, even projects that set it for JS write their TOML with `"`
 
 ## Verification
-
-```sh
-cargo c -p oxc_formatter_toml
-cargo test -p oxc_formatter_toml  # fixture snapshots, review with `cargo insta review`
-```
 
 Embedded behavior is covered by `apps/oxfmt`'s fixtures (`apps/oxfmt/conformance/fixtures/front-matter/`, `apps/oxfmt/conformance/fixtures/xxx-in-md/`).

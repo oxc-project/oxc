@@ -13,6 +13,8 @@ pub mod memoize_fbt_and_macro_operands_in_same_scope;
 pub mod merge_overlapping_reactive_scopes_hir;
 pub mod propagate_scope_dependencies_hir;
 
+use crate::react_compiler_hir::{Effect, Place, environment::Environment, type_config::ValueKind};
+
 pub use align_method_call_scopes::align_method_call_scopes;
 pub use align_object_method_scopes::align_object_method_scopes;
 pub use align_reactive_scopes_to_block_scopes_hir::align_reactive_scopes_to_block_scopes_hir;
@@ -27,10 +29,6 @@ pub use infer_reactive_scope_variables::infer_reactive_scope_variables;
 pub use memoize_fbt_and_macro_operands_in_same_scope::memoize_fbt_and_macro_operands_in_same_scope;
 pub use merge_overlapping_reactive_scopes_hir::merge_overlapping_reactive_scopes_hir;
 pub use propagate_scope_dependencies_hir::propagate_scope_dependencies_hir;
-
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::type_config::ValueKind;
-use crate::react_compiler_hir::{Effect, Place};
 
 /// Whether a tagged-template call has enough configured effect information to be memoized.
 ///
