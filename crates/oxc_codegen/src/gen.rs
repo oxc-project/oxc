@@ -2077,9 +2077,24 @@ impl Gen for ObjectProperty<'_> {
         }
 
         p.print_expression_comments(&self.value, print_key);
-        self.value.print_expr(p, Precedence::Comma, Context::empty());
-        p.print_inline_trailing_comments(self.value.node_id());
+        if print_key {
+            self.value.print_expr(p, Precedence::Comma, Context::empty());
+            p.print_inline_trailing_comments(self.value.node_id());
+        } else {
+            print_shorthand_value(&self.value, p);
+            p.print_inline_dangling_comments(self.node_id());
+        }
     }
+}
+
+// Shorthand requires a bare identifier. Emit trailing comments from the inside out.
+fn print_shorthand_value(value: &Expression<'_>, p: &mut Codegen) {
+    if let Expression::ParenthesizedExpression(paren) = value {
+        print_shorthand_value(&paren.expression, p);
+    } else {
+        value.print_expr(p, Precedence::Comma, Context::empty());
+    }
+    p.print_inline_trailing_comments(value.node_id());
 }
 
 impl Gen for ObjectMethodProperty<'_> {

@@ -29,6 +29,9 @@ fn test_comments_preserved_once_and_idempotent() {
     }
 
     for source in [
+        "const o = { x: (x /* trailing */) };",
+        "const o = { x: ((/* leading */ x)) };",
+        "const o = { x: ((x) // trailing\n) };",
         "export type A = number; /** @deprecated */\nexport type B = string;",
         "export /* keep */ default /* value */ 1; // trailing",
         "import { a // a\n as // b\n b // c\n} from // source\n'm' // end\n;",
@@ -1118,6 +1121,11 @@ object[/* #__KEY__ */ `_field`];
 // webpack's `source: /** @type {string} */ (source)` shorthand collapse).
 #[test]
 fn test_object_property_value_comments() {
+    test("const o = { x: (x /* trailing */) };", "const o = { x /* trailing */ };\n");
+    test(
+        "const o = { x: ((x /* inner */) /* outer */) };",
+        "const o = { x /* inner */ /* outer */ };\n",
+    );
     test_with_parse_options(
         "const o = { prop: (/* v8 ignore start */ value() /* v8 ignore stop */) };",
         "const o = { prop: /* v8 ignore start */ value() /* v8 ignore stop */ };\n",
