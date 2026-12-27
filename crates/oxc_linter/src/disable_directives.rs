@@ -373,6 +373,10 @@ impl DisableDirectives {
     }
 
     pub fn contains(&self, rule_name: &str, span: Span) -> bool {
+        self.matches_rule(rule_name, span, true)
+    }
+
+    pub(crate) fn matches_rule(&self, rule_name: &str, span: Span, mark_used: bool) -> bool {
         // For `eslint-disable-next-line` and `eslint-disable-line` directives, we only check
         // if the diagnostic's starting position falls within the disabled interval.
         // This prevents suppressing diagnostics for larger constructs (like functions) that
@@ -426,6 +430,9 @@ impl DisableDirectives {
             };
 
             if span_covered {
+                if !mark_used {
+                    return true;
+                }
                 self.mark_disable_directive_used(interval.val.clone());
                 has_match = true;
             }
