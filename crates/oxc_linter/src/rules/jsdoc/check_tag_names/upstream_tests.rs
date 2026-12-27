@@ -4,7 +4,7 @@
 use std::{path::Path, sync::Arc};
 
 use oxc_allocator::Allocator;
-use oxc_parser::Source;
+use oxc_parser::{ParseOptions, Source};
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use rustc_hash::FxHashMap;
@@ -79,7 +79,8 @@ fn check_case(case: &Case, case_id: &str) {
     let path = Path::new(case.filename.as_deref().unwrap_or("file.js"));
     let source_type = SourceType::from_path(path).unwrap().with_module(true);
     let allocator = Allocator::default();
-    let parsed = Source::from_str(&case.code, source_type, &allocator).parse();
+    let parsed = Source::from_str(&case.code, source_type, &allocator)
+        .parse_with_options(ParseOptions { build_module_record: true, ..ParseOptions::default() });
     // These two upstream fixtures exercise @abstract in ambient contexts. The
     // TypeScript ESLint parser accepts their input; Oxc diagnoses the invalid
     // statements but still returns the AST needed to exercise the rule.
@@ -97,7 +98,7 @@ fn check_case(case: &Case, case_id: &str) {
         .with_check_syntax_error(false)
         .build(allocator.alloc(parsed.program));
     assert!(built.diagnostics.is_empty(), "{case_id}: {:?}", built.diagnostics);
-    let module = ModuleRecord::new(path, &parsed.module_record, &built.semantic);
+    let module = ModuleRecord::new(path, parsed.module_record.as_ref().unwrap(), &built.semantic);
     let context =
         ContextSubHost::new(built.semantic, Arc::new(module), 0, ContextSubHostOptions::default());
     let mut messages = linter.run(path, vec![context], &allocator);
