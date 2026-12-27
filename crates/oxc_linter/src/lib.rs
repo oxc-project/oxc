@@ -551,6 +551,11 @@ impl Linter {
 
         let ctx_host = Rc::get_mut(ctx_host).unwrap();
 
+        if self.options.with_ignore_fixes {
+            // JS diagnostics arrive after the AST and comment references have been cleared.
+            ctx_host.current_sub_host().prepare_disable_fixes();
+        }
+
         // We need a `&mut Program` here, but `Semantic` only contains a `&Program`, along with `&` references
         // to all other nodes in the AST.
         //
