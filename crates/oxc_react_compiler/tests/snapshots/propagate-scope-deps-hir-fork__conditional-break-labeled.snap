@@ -5,8 +5,8 @@ input_file: crates/oxc_react_compiler/fixtures/propagate-scope-deps-hir-fork/con
 import { c as _c } from "react/compiler-runtime";
 // @enablePropagateDepsInHIR
 /**
-* props.b *does* influence `a`
-*/
+ * props.b *does* influence `a`
+ */
 function Component(props) {
 	const $ = _c(5);
 	let a;

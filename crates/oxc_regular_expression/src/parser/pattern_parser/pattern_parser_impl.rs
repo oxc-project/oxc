@@ -212,6 +212,26 @@ impl<'a> PatternParser<'a> {
     // ```
     // (Annex B)
     fn parse_term(&mut self) -> Result<Option<ast::Term<'a>>> {
+        // Fast path, not part of the grammar above.
+        // A non-SyntaxCharacter can only be a PatternCharacter in Atom,
+        // or an ExtendedPatternCharacter in ExtendedAtom (Annex B), and both parse the same.
+        let span_start = self.reader.offset();
+        if let Some(character) = self.parse_pattern_character(span_start) {
+            let Some(((min, max), greedy)) = self.consume_quantifier()? else {
+                return Ok(Some(character));
+            };
+            return Ok(Some(ast::Term::Quantifier(ArenaBox::new_in(
+                ast::Quantifier {
+                    span: self.span_factory.create(span_start, self.reader.offset()),
+                    greedy,
+                    min,
+                    max,
+                    body: character,
+                },
+                self,
+            ))));
+        }
+
         // [+UnicodeMode] Assertion
         // [+UnicodeMode] Atom Quantifier
         // [+UnicodeMode] Atom
@@ -395,19 +415,7 @@ impl<'a> PatternParser<'a> {
         let span_start = self.reader.offset();
 
         // PatternCharacter
-        if let Some(cp) = self.reader.peek().filter(|&cp| !character::is_syntax_character(cp)) {
-            let kind = Self::escape_kind_to_character_kind(self.reader.peek_escape_kind());
-            self.reader.advance();
-
-            return Ok(Some(ast::Term::Character(ArenaBox::new_in(
-                ast::Character {
-                    span: self.span_factory.create(span_start, self.reader.offset()),
-                    kind,
-                    value: cp,
-                },
-                self,
-            ))));
-        }
+        // Handled by the fast path in `parse_term()`.
 
         // .
         if self.reader.eat('.') {
@@ -444,6 +452,25 @@ impl<'a> PatternParser<'a> {
         }
 
         Ok(None)
+    }
+
+    // ```
+    // PatternCharacter ::
+    //   SourceCharacter but not SyntaxCharacter
+    // ```
+    fn parse_pattern_character(&mut self, span_start: u32) -> Option<ast::Term<'a>> {
+        let cp = self.reader.peek().filter(|&cp| !character::is_syntax_character(cp))?;
+        let kind = Self::escape_kind_to_character_kind(self.reader.peek_escape_kind());
+        self.reader.advance();
+
+        Some(ast::Term::Character(ArenaBox::new_in(
+            ast::Character {
+                span: self.span_factory.create(span_start, self.reader.offset()),
+                kind,
+                value: cp,
+            },
+            self,
+        )))
     }
 
     // ```

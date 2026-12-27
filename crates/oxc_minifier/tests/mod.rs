@@ -2,6 +2,7 @@
 
 mod ecmascript;
 mod mangler;
+mod node_ids;
 mod peephole;
 
 use oxc_allocator::Allocator;

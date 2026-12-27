@@ -4,6 +4,32 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.84.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- d970b18 oxfmt: [**BREAKING**] Format `.svelte` natively (#31593) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 910aa93 build: Target baseline x86-64 on Linux by upgrading cc to 1.15.0 (#31845) (Cameron)
+- 0d3ba58 formatter_htmlish,oxfmt: Parse embedded JS as an ES module where its reader runs it as one (#31794) (Yuji Sugiura)
+- 9d78176 formatter_htmlish,formatter: Lay out markup in an Astro `{}` in parens as JSX's in every `compressHTML` mode (#31787) (Yuji Sugiura)
+- adbd1e3 formatter_htmlish,formatter: Follow `jsxSingleQuote` for the attributes htmlish writes in an Astro `jsx` template (#31608) (Yuji Sugiura)
+- d0a48f3 formatter_htmlish,formatter: Astro start-tag comments, custom element classes, and whitespace that renders (#31600) (Yuji Sugiura)
+- e21033d formatter: Do not indent a binary expression again in a `with` object (#31786) (Yuji Sugiura)
+- 5646f1b formatter: Print a comment in right-edge dropped parens after the expression on the first pass (#31603) (Yuji Sugiura)
+- 7c6c075 formatter_graphql: Keep escapes in string literals as written (#31596) (Yuji Sugiura)
+- e66a51b oxfmt: Keep `.editorconfig` `max_line_length` in `--migrate prettier` (#31537) (Yuji Sugiura)
+- ae820fe parser: Reject parameter initializers in TypeScript signatures without bodies (#31494) (Cameron)
+- 0893376 parser: Reject trailing commas in TypeScript type argument lists (#31491) (Cameron)
+- 3e14cc1 formatter_htmlish,formatter,oxfmt: Resolve the htmlish known issues (#31467) (Yuji Sugiura)
+- 11cbda8 formatter_htmlish,oxfmt: Lay out hugged interpolations by one rule across dialects (#31465) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 62ac508 formatter_core: Propagate group expansion lazily in the printer, and skip flat groups by their summary in fits (#31065) (Yuji Sugiura)
+
 ## [0.83.0] - 2026-12-14
 
 ### 💥 BREAKING CHANGES

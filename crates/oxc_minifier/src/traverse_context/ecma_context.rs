@@ -300,6 +300,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.symbols.init_value(symbol_id, symbol_value);
     }
 
+    /// Like `Scoping::symbol_is_mutated`, including writes dropped during this pass.
+    #[inline]
+    pub fn symbol_is_mutated(&self, symbol_id: SymbolId) -> bool {
+        let scoping = self.scoping();
+        if scoping.symbol_flags(symbol_id).is_const_variable() {
+            return false;
+        }
+        // Scoping retains dropped references until the pass flush. A live write
+        // is conclusive, and matching counts rule out any dropped writes.
+        let usage = self.state.symbols.usage(symbol_id);
+        let mutated = usage.has_writes()
+            || (usage.live_count() != scoping.get_resolved_reference_ids(symbol_id).len()
+                && scoping.symbol_is_mutated(symbol_id));
+        debug_assert_eq!(mutated, scoping.symbol_is_mutated(symbol_id));
+        mutated
+    }
+
     /// Count the resolved references to `symbol_id` that are still live, by
     /// walking `Scoping`. Only the debug check below uses this; everything else
     /// reads the usage table.
@@ -662,21 +679,21 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         name
     }
 
-    pub(crate) fn new_iife_assignment(
+    pub(crate) fn new_local_assignment(
         &mut self,
-        id: &BindingIdentifier<'a>,
+        span: Span,
         name: Ident<'a>,
+        symbol_id: SymbolId,
         value: Expression<'a>,
     ) -> Expression<'a> {
-        let symbol_id = id.symbol_id();
         let reference_id = self.create_reference(name, Some(symbol_id), ReferenceFlags::Write);
         let target = AssignmentTarget::new_assignment_target_identifier_with_reference_id(
-            id.span,
+            span,
             name,
             reference_id,
             self,
         );
-        self.new_assignment_expression(id.span, AssignmentOperator::Assign, target, value)
+        self.new_assignment_expression(span, AssignmentOperator::Assign, target, value)
     }
 
     #[cfg_attr(debug_assertions, track_caller)]
@@ -734,6 +751,20 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         let ctx = &mut *self;
         slot.replace_with(|old| replacer(old, ctx));
         self.state.record_ast_change();
+    }
+
+    /// Rewrite a known conditional, moving its branches without building dummy expressions.
+    /// As with [`Self::replace_expression_with`], report only the discarded subtrees.
+    #[inline]
+    pub fn replace_conditional_with(
+        &mut self,
+        slot: &mut Expression<'a>,
+        replacer: impl FnOnce(ConditionalExpression<'a>, &mut Self) -> Expression<'a>,
+    ) {
+        self.replace_expression_with(slot, |old, ctx| {
+            let Expression::ConditionalExpression(cond) = old else { unreachable!() };
+            replacer(cond.unbox(), ctx)
+        });
     }
 
     /// Replace a statement slot. Marks the pass as having mutated the AST.
@@ -824,6 +855,14 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.record_ast_change();
     }
 
+    /// Discard the write side of an assignment whose value is retained.
+    #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn drop_assignment_target(&mut self, target: &AssignmentTarget<'a>) {
+        self.dropped_subtree_collector().visit_assignment_target(target);
+        self.state.record_ast_change();
+    }
+
     /// Mark an expression subtree as about to be dropped (popped from a collection,
     /// taken out of an Option, etc.). Walks the subtree to record dead references
     /// and dropped direct-eval calls into the per-pass `PassChanges` accumulator.
@@ -844,6 +883,15 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_statement(&mut self, stmt: &Statement<'a>) {
         self.dropped_subtree_collector().visit_statement(stmt);
+        self.state.record_ast_change();
+    }
+
+    /// Mark an object property subtree as about to be dropped. Same contract as
+    /// `drop_expression`.
+    #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn drop_object_property(&mut self, property: &ObjectPropertyKind<'a>) {
+        self.dropped_subtree_collector().visit_object_property_kind(property);
         self.state.record_ast_change();
     }
 

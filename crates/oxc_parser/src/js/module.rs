@@ -5,7 +5,7 @@ use rustc_hash::FxHashMap;
 
 use super::FunctionKind;
 use crate::{
-    ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
+    Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
     lexer::Kind,
     modifiers::{Modifier, ModifierKind, Modifiers},
 };
@@ -435,16 +435,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Check the parse goal and placement of the `import` / `export` declaration at the current token.
     pub(crate) fn check_module_declaration(&mut self, stmt_ctx: StatementContext) {
-        // TypeScript cannot tell script from module by syntax,
-        // and permits module declarations in namespaces and ambient modules.
+        let statement = if self.at(Kind::Import) { "import statement" } else { "export statement" };
+        let span = self.cur_token().span();
+        if !matches!(
+            stmt_ctx,
+            StatementContext::Program | StatementContext::TSNamespace | StatementContext::TSModule
+        ) {
+            self.error(diagnostics::top_level(statement, span));
+            return;
+        }
+
+        // TypeScript cannot tell script from module by syntax.
         if self.is_ts {
             return;
         }
-        let statement = if self.at(Kind::Import) { "import statement" } else { "export statement" };
-        let span = self.cur_token().span();
-        if stmt_ctx != StatementContext::Program {
-            self.error(diagnostics::top_level(statement, span));
-        } else if self.source_type.is_script() || self.source_type.is_commonjs() {
+        if self.source_type.is_script() || self.source_type.is_commonjs() {
             self.error(diagnostics::module_code(statement, span));
         } else if self.source_type.is_unambiguous()
             && !self.module_record_builder.has_module_syntax()
@@ -690,7 +695,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let reserved_ctx = self.ctx;
         let modifiers =
             if self.is_ts { self.eat_modifiers_before_declaration() } else { Modifiers::empty() };
-        self.ctx = self.ctx.union_ambient_if(modifiers.contains_declare());
+        if modifiers.contains_declare() {
+            self.ctx = self.ctx.union(Context::Ambient).and_await(false);
+        }
 
         let declaration = self.parse_declaration(decl_start, &modifiers, decorators);
         self.ctx = reserved_ctx;

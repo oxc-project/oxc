@@ -285,11 +285,11 @@ fn js_parser_test() {
     test("while(1) { async function* x() {} }", "for (;;) { async function* x() { }}");
     test(
         "function _() { x(); switch (y) { case z: return w; } }",
-        "function _() { switch (x(), y) { case z:  return w; }}",
+        "function _() { if (x(), y === z) return w; }",
     );
     test(
         "function _() { if (t) { x(); switch (y) { case z: return w; } } }",
-        "function _() { if (t) switch (x(), y) { case z:  return w; } }",
+        "function _() { if (t && (x(), y === z)) return w; }",
     );
     test("a = '' + 0", "a = '0';");
     test("a = 0 + ''", "a = '0';");
@@ -2294,15 +2294,15 @@ fn test_remove_dead_expr_other() {
     test("if (1) { let a = 1} else a()", "{ let a = 1;}");
     test("if (0) a(); else { let a = 1}", "{ let a = 1;}");
     test("if (1) a(); else { let a = 1}", "a();");
-    test("if (1) a(); else { var a = b }", "if (1) a(); else var a;");
-    test("if (1) a(); else { var [a] = b }", "if (1) a(); else var a;");
-    test("if (1) a(); else { var {x: a} = b }", "if (1) a(); else var a;");
+    test("if (1) a(); else { var a = b }", "var a; a();");
+    test("if (1) a(); else { var [a] = b }", "var a; a();");
+    test("if (1) a(); else { var {x: a} = b }", "var a; a();");
     test("if (1) a(); else { var [] = b }", "a();");
     test("if (1) a(); else { var {} = b }", "a();");
     // test("if (1) a(); else { function a() {} }", "if (1) a(); else var a;");
-    test("if (1) a(); else { for(;;){var a} }", "if (1) a(); else var a;");
-    test("if (1) { a(); b() } else { var a; var b; }", "if (1) a(), b(); else var a, b;");
-    test("if (1) a(); else { switch (1) { case 1: case 2: var a } }", "if (1) a(); else var a;");
+    test("if (1) a(); else { for(;;){var a} }", "var a; a();");
+    test("if (1) { a(); b() } else { var a; var b; }", "var a, b; a(), b();");
+    test("if (1) a(); else { switch (1) { case 1: case 2: var a } }", "var a; a();");
     // test("import 'x' assert {'type': 'json'}", "import 'x' assert { type: 'json' };");
     test("import 'x' assert {'ty pe': 'json'}", "import 'x' assert { 'ty pe': 'json' };");
     test(

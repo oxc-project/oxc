@@ -134,10 +134,9 @@ impl NoEmptyPattern {
         if self.allow_object_patterns_as_parameters
             && let AstKind::FormalParameter(parameter) = ctx.nodes().parent_kind(node.id())
         {
-            return parameter
-                .initializer
-                .as_ref()
-                .is_none_or(|expr| matches!(&**expr, Expression::ObjectExpression(expr) if expr.properties.is_empty()));
+            return parameter.initializer.as_ref().is_none_or(|expr| {
+                matches!(expr.without_parentheses(), Expression::ObjectExpression(object) if object.properties.is_empty())
+            });
         }
         false
     }
@@ -182,6 +181,14 @@ fn test() {
             "var foo = ({} = {}) => {}",
             Some(serde_json::json!([{ "allowObjectPatternsAsParameters": true }])),
         ), // { "ecmaVersion": 6 }
+        (
+            "function foo({} = ({})) {}",
+            Some(serde_json::json!([{ "allowObjectPatternsAsParameters": true }])),
+        ),
+        (
+            "({} = (({}))) => {}",
+            Some(serde_json::json!([{ "allowObjectPatternsAsParameters": true }])),
+        ),
     ];
 
     let fail = vec![
@@ -223,6 +230,11 @@ fn test() {
             "var foo = ([]) => {}",
             Some(serde_json::json!([{ "allowObjectPatternsAsParameters": true }])),
         ), // { "ecmaVersion": 6 }
+        ("function foo({} = ({})) {}", None),
+        (
+            "({} = ({ a: 1 })) => {}",
+            Some(serde_json::json!([{ "allowObjectPatternsAsParameters": true }])),
+        ),
     ];
 
     Tester::new(NoEmptyPattern::NAME, NoEmptyPattern::PLUGIN, pass, fail).test_and_snapshot();

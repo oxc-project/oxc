@@ -1,5 +1,5 @@
-commit: e4a5a93b
+commit: 3bdf15a6
 
 estree_test262_tokens Summary:
-AST Parsed     : 47442/47442 (100.00%)
-Positive Passed: 47442/47442 (100.00%)
+AST Parsed     : 47541/47541 (100.00%)
+Positive Passed: 47541/47541 (100.00%)

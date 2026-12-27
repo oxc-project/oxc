@@ -18,11 +18,9 @@ use rustc_hash::FxHashMap;
 use oxc_allocator::Allocator;
 use oxc_str::{Ident, format_ident};
 
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::object_shape::HookKind;
 use crate::react_compiler_hir::{
     FunctionId, HirFunction, IdentifierId, IdentifierName, Instruction, InstructionValue,
-    JsxAttribute, JsxTag, PlaceOrSpread,
+    JsxAttribute, JsxTag, PlaceOrSpread, environment::Environment, object_shape::HookKind,
 };
 
 /// Assign generated names to anonymous function expressions.

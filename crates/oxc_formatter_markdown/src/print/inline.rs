@@ -9,7 +9,7 @@ use cow_utils::CowUtils;
 
 use oxc_formatter_core::arena_cow_str;
 use oxc_markdown_parser::{
-    Constructs, Span,
+    Span,
     ast::{CodeSpan, Emphasis, HardBreakKind, Inline, LinkKind, ReferenceKind, Strong},
     escapes_next, lexical, unicode,
 };
@@ -95,7 +95,12 @@ pub fn collect_phrasing<'a>(
                 f.context().source_text().slice_range(first.span().start, last.span().end),
             )
         });
-        as_written || pairing::consistent(parts.flat(f.allocator()), &parts.marks)
+        as_written
+            || pairing::consistent(
+                f.context().constructs(),
+                parts.flat(f.allocator()),
+                &parts.marks,
+            )
     };
     let initial = if raw { Raw::Text } else { Raw::No };
     let mut parts = collect(initial, f);
@@ -330,8 +335,8 @@ pub fn collect_inlines<'a>(
                 // Edge characters matter only inside emphasis (escaping)
                 let (edge_prev, edge_next) = if f.context().delimiter_depth().get() > 0 {
                     (
-                        edge_char(children, i, parent.delimiter, true, f),
-                        edge_char(children, i, parent.delimiter, false, f),
+                        edge_char(children, i, parent, true, f),
+                        edge_char(children, i, parent, false, f),
                     )
                 } else {
                     (None, None)
@@ -343,16 +348,14 @@ pub fn collect_inlines<'a>(
                 if i == 0
                     && parent.paragraph
                     && !parent.after_checkbox
-                    && (line_opens_block(source_line_at(children, t.span.start, f).1, false)
-                        || (parent.first_in_document
-                            && (raw.starts_with("---") || raw.starts_with("+++"))))
+                    && (line_opens_block(
+                        f.context().constructs(),
+                        source_line_at(children, t.span.start, f).1,
+                        false,
+                    ) || (parent.first_in_document
+                        && (raw.starts_with("---") || raw.starts_with("+++"))))
                 {
-                    let digits = raw.bytes().take_while(u8::is_ascii_digit).count();
-                    if digits > 0 && matches!(raw.as_bytes().get(digits), Some(b'.' | b')')) {
-                        parts.push_str(&raw[..digits]);
-                        raw = &raw[digits..];
-                    }
-                    parts.push_str("\\");
+                    raw = escape_block_start(raw, parts);
                 }
                 let autolink_stretch = autolink_stretch(children, i, raw);
                 // A text never spans a line, so only `always` breaks its whitespace
@@ -374,11 +377,7 @@ pub fn collect_inlines<'a>(
                         children.get(i + 1),
                         None | Some(Inline::SoftBreak(_) | Inline::HardBreak(_))
                     ),
-                    next_word: if always {
-                        next_word_of(children, i, parent.delimiter, f)
-                    } else {
-                        None
-                    },
+                    next_word: if always { next_word_of(children, i, parent, f) } else { None },
                     glued_last_word: if always {
                         glued_last_word(children, i, raw, f)
                     } else {
@@ -403,7 +402,7 @@ pub fn collect_inlines<'a>(
                     let has_cjk =
                         *sentence_has_cjk.get_or_insert_with(|| sentence_has_cjk_at(children, i));
                     let cx = words::TextContext {
-                        next_word: next_word_of(children, i, parent.delimiter, f),
+                        next_word: next_word_of(children, i, parent, f),
                         after_liquid: follows_liquid(children, i),
                         // Only the CJK rules look back (a trailing `\` was escaped by the text),
                         // and `preserve` keeps the break anyway
@@ -559,7 +558,10 @@ fn tail_line_risky<'a>(
     let newline = f.context().source_text().slice_range(start, end).rfind('\n')?;
     let line_start = start + u32::try_from(newline).unwrap_or(0) + 1;
     let line = line_from(children, line_start, tail.map(|tail| (tail, end)), f);
-    Some(is_line_shape_start(&line.text) || line_or_prefix_opens_block(&line, true, f))
+    Some(
+        is_line_shape_start(f.context().constructs(), &line.text)
+            || line_or_prefix_opens_block(&line, true, f),
+    )
 }
 
 /// Records a delimiter node whose opening marker was pushed at `open` and whose closing marker
@@ -622,11 +624,10 @@ fn collapse_tabs_and_newlines<'a>(s: &str, f: &MarkdownFormatter<'_, 'a>) -> &'a
 
 /// The first word the next sibling starts, for the whitespace that ends this one
 /// (any node wrapped to a line start may open a block: `<!--`, `<div>`, `$$`, `{% t %}`, `[[toc]]`).
-/// `delimiter`: the enclosing emphasis marker, the edge character past the last sibling.
 fn next_word_of<'a>(
     children: &'a [Inline<'a>],
     i: usize,
-    delimiter: Option<u8>,
+    parent: InlineParent,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<words::NextWord<'a>> {
     let next = children.get(i + 1)?;
@@ -646,14 +647,14 @@ fn next_word_of<'a>(
         && escape::leading_run_escaped(
             word,
             Some(' '),
-            edge_char(children, i + 1, delimiter, false, f),
+            edge_char(children, i + 1, parent, false, f),
         );
     // A delimiter row makes a table only under a matching header: the line above, under `preserve`
     let header = if f.options().prose_wrap == ProseWrap::Preserve
         && matches!(children[i], Inline::SoftBreak(_))
         // A delimiter row starts with one of these: the printed line has no leading whitespace (`source_line_at`)
         && matches!(line.as_bytes().first(), Some(b'|' | b'-' | b':'))
-        && lexical::line_start(&Constructs::markdown(), line, true)
+        && lexical::line_start(f.context().constructs(), line, true)
             == Some(lexical::LineStart::TableDelimiterRow)
     {
         line_above(children, i, f)
@@ -673,7 +674,7 @@ fn first_word(line: &str) -> Option<&str> {
 fn edge_char<'a>(
     children: &'a [Inline<'a>],
     i: usize,
-    delimiter: Option<u8>,
+    parent: InlineParent,
     before: bool,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<char> {
@@ -688,7 +689,7 @@ fn edge_char<'a>(
             if before { raw.chars().next_back() } else { raw.chars().next() }
         }
         // A paragraph edge is a boundary, whitespace to the flanking rules
-        None => delimiter.map_or(Some(' '), |m| Some(char::from(m))),
+        None => parent.delimiter.map_or(Some(' '), |m| Some(char::from(m))),
     }
 }
 
@@ -734,6 +735,18 @@ fn autolink_stretch(children: &[Inline<'_>], i: usize, raw: &str) -> usize {
 
 fn follows_liquid(children: &[Inline<'_>], i: usize) -> bool {
     matches!(children.get(i.wrapping_sub(1)), Some(Inline::Liquid(_)))
+}
+
+/// Pushes the `\` that keeps a text from opening a block (`\- x`, `1\. x`); returns what is left of it.
+fn escape_block_start<'a>(raw: &'a str, parts: &mut Parts<'a>) -> &'a str {
+    let digits = raw.bytes().take_while(u8::is_ascii_digit).count();
+    let mut rest = raw;
+    if digits > 0 && matches!(raw.as_bytes().get(digits), Some(b'.' | b')')) {
+        parts.push_str(&raw[..digits]);
+        rest = &raw[digits..];
+    }
+    parts.push_str("\\");
+    rest
 }
 
 /// The sentence (run of texts and soft breaks) containing node `i` has CJK text;

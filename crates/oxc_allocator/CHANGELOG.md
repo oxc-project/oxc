@@ -4,6 +4,25 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+
+### 🚀 Features
+
+- 2788916 allocator: Implement `CloneIn` for tuples (#31590) (overlookmotel)
+- 53675d7 allocator: Add `Allocator::used_ranges` method (#31456) (overlookmotel)
+- e4bc240 allocator: Fixed-size allocators never allocate at very start of block (#31445) (overlookmotel)
+- 560afe3 parser: Align `Source`'s contents on 64 (#31369) (overlookmotel)
+
+### ⚡ Performance
+
+- cd7728a allocator: Vectorize ArenaVec extension from owned iterators (#31672) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
 ## [0.163.0] - 2026-12-14
 
 ### 💥 BREAKING CHANGES

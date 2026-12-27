@@ -621,7 +621,7 @@ impl ValueContext<'_> {
 /// Inline up to 4 groups: most values have one.
 pub(super) fn split_comma_groups<'b, 'a>(
     values: &'b [ComponentValue<'a>],
-) -> SmallVec<[(&'b [ComponentValue<'a>], Option<u32>); 4]> {
+) -> SmallVec<(&'b [ComponentValue<'a>], Option<u32>), 4> {
     let mut groups = SmallVec::new();
     let mut start = 0;
     let mut depth = 0i32;

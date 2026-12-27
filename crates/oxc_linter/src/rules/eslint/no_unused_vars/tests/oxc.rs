@@ -517,6 +517,14 @@ fn test_vars_destructure() {
             "const { a, ...rest } = obj; console.log(rest)",
             Some(json!( [{ "ignoreRestSiblings": true, "vars": "local" }] )),
         ),
+        (
+            "const {a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r: [x, ,_y], ...rest} = obj; use(x, rest)",
+            Some(json!([{ "ignoreRestSiblings": true, "destructuredArrayIgnorePattern": "^_" }])),
+        ),
+        (
+            "const [,,,,,,,,,,,,,,,,,_x,{y, ...tail}] = xs; use(tail)",
+            Some(json!([{ "ignoreRestSiblings": true, "destructuredArrayIgnorePattern": "^_" }])),
+        ),
         // https://github.com/oxc-project/oxc/issues/4888
         (
             "const { text, ...dbEntry } = entry; return doSomething({ ...dbEntry, someOtherProp });",
@@ -1090,6 +1098,9 @@ fn test_self_call() {
             if (count === 0) return () => count
             return () => createThunk(count - 1)()
         })()",
+        "const f = () => f(); f();",
+        "export function run(cb) { cb = () => cb(); return cb(); }",
+        "export function outer(value) { return () => value; }",
     ];
 
     let fail = vec![
@@ -1129,6 +1140,8 @@ fn test_self_call() {
         //         }
         //     }
         // }",
+        "let f; f = () => f();",
+        "var f; var f = () => f();",
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)
@@ -1412,6 +1425,9 @@ fn test_react() {
 #[test]
 fn test_arguments() {
     let pass = vec![
+        ("function f(a, b, c, d) { return () => d } f()", None),
+        ("function f(a, b, c, ...[d]) { return () => d } f()", None),
+        ("function f(a, b, c = (x, y) => y, d = c) { return d } f()", None),
         ("function foo(a) { return a } foo()", None),
         ("function foo(a, b) { return b } foo()", Some(json!([{ "args": "after-used" }]))),
         ("function foo(_) {} foo()", Some(json!([{ "argsIgnorePattern": "^_" }]))),

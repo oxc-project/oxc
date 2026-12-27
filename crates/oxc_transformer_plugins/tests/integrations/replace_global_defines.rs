@@ -121,6 +121,31 @@ fn replacements_use_fresh_program_node_ids() {
 }
 
 #[test]
+fn full_rebuild_preserves_only_surviving_define_comment_owners() {
+    for (source, expected_owner) in
+        [("foo(/*keep*/ x); DEBUG;", Some("x")), ("const x = /*drop*/ DEBUG;", None)]
+    {
+        let allocator = Allocator::default();
+        let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        let scoping = SemanticBuilder::new_compiler().build(&program).semantic.into_scoping();
+        assert!(program.comments[0].node_id.get().is_some());
+        let defines = config(&[("DEBUG", "1 + 2")]);
+        let ret = ReplaceGlobalDefines::new(&allocator, defines).build(scoping, &mut program);
+        assert!(ret.changed);
+
+        let full = SemanticBuilder::new().with_build_nodes(true).build(&program);
+        assert!(full.diagnostics.is_empty());
+        let owner = program.comments[0].node_id.get().map(|id| {
+            let AstKind::IdentifierReference(ident) = full.semantic.nodes().kind(id) else {
+                panic!("unexpected comment owner for {source}");
+            };
+            ident.name.as_str()
+        });
+        assert_eq!(owner, expected_owner, "{source}");
+    }
+}
+
+#[test]
 fn simple() {
     let config = config(&[("id", "text"), ("str", "'text'")]);
     test("foo([id, str])", "foo([text, 'text'])", &config);

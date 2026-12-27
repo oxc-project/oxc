@@ -1,6 +1,7 @@
-use std::{io::Write, str};
+use std::{array, io::Write, str};
 
-use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{Avx2, BASELINE, Cpu, Vec256, VecData256, cpu_multiversion, cpu_version};
+use oxc_span::Span;
 use oxc_syntax::identifier::is_identifier_start;
 
 use crate::{error::DiagCode, token::StringSpan};
@@ -37,32 +38,61 @@ impl Lanes {
     }
 
     #[cpu_multiversion]
-    #[inline]
+    #[inline(always)]
     pub(crate) fn push_number(&mut self, src: &[u8], s: usize, e: usize, cpu: impl Cpu) {
-        let len = e - s;
-        if len.wrapping_sub(1) <= 7 && !(len > 1 && src[s] == b'0') {
-            let keep = KEEP[len];
-            let raw = u64::from_le_bytes(src[s..s + 8].try_into().unwrap());
-            let w = raw & keep;
-            let f0 = 0xF0F0_F0F0_F0F0_F0F0 & keep;
-            let three = 0x3030_3030_3030_3030 & keep;
-            let digits =
-                (w & f0) == three && (w.wrapping_add(0x0606_0606_0606_0606 & keep) & f0) == three;
-            if digits {
-                let mut d = (w.wrapping_sub(three)) << ((8 - len) * 8);
-                d = ((d & 0x0f00_0f00_0f00_0f00) >> 8) + (d & 0x000f_000f_000f_000f) * 10;
-                d = ((d & 0x00ff_0000_00ff_0000) >> 16) + (d & 0x0000_00ff_0000_00ff) * 100;
-                d = ((d & 0x0000_ffff_0000_0000) >> 32) + (d & 0x0000_0000_0000_ffff) * 10000;
-                self.numbers.push(d as f64);
-                return;
+        let value = match short_decimal(src, s, e, cpu) {
+            Some(value) => value,
+            None => self.other_number(src, s, e, cpu),
+        };
+        self.numbers.push(value);
+    }
+
+    /// Push the values of 4 numbers.
+    #[cpu_version(Avx2)]
+    #[inline(always)]
+    pub(crate) fn push_four_numbers(&mut self, src: &[u8], spans: [Span; 4], cpu: Avx2) {
+        // `.opaque()` makes LLVM keep the spans in one vector.
+        let halves = spans.map(|span| u64::from(span.start) | (u64::from(span.end) << 32));
+        let halves = Vec256::read_unaligned(&halves, cpu).opaque().to_u64s();
+        let (mut values, others) =
+            four_short_decimals(src, spans.map(|span| span.start as usize), halves, cpu);
+        if others != 0 {
+            values = self.other_numbers(src, halves, values, others, cpu);
+        }
+        self.numbers.extend_from_slice(&values);
+    }
+
+    /// Replace the values that have a bit in `others`, which [`four_short_decimals`] can't parse.
+    #[cpu_version(Avx2)]
+    #[inline(never)]
+    fn other_numbers(
+        &mut self,
+        src: &[u8],
+        spans: [u64; 4],
+        mut values: [f64; 4],
+        others: u32,
+        cpu: Avx2,
+    ) -> [f64; 4] {
+        for (i, (value, span)) in values.iter_mut().zip(spans).enumerate() {
+            if (others >> i) & 1 != 0 {
+                *value = self.other_number(src, span as u32 as usize, (span >> 32) as usize, cpu);
             }
         }
-        // Only numbers the SWAR path can't parse reach the validation walk.
+        values
+    }
+
+    /// The value of a number which [`short_decimal`] can't parse. Flags it if it's invalid.
+    #[cpu_multiversion]
+    #[inline(never)]
+    fn other_number(&mut self, src: &[u8], s: usize, e: usize, cpu: impl Cpu) -> f64 {
+        if let Some(value) = short_exponent(src, s, e, cpu) {
+            return value;
+        }
         let code = validate_number(src, s, e, cpu);
         if code != DiagCode::Ok {
             self.push_diag(s as u32, (e - s) as u32, code);
         }
-        self.numbers.push(parse_number(src, s, e, cpu));
+        parse_number(src, s, e, cpu)
     }
 
     /// BigInt value as decimal digits in the cooked bytes, without separators or the `n`.
@@ -100,17 +130,133 @@ impl Lanes {
     }
 }
 
-static KEEP: [u64; 9] = [
-    0x0000_0000_0000_0000,
-    0x0000_0000_0000_00ff,
-    0x0000_0000_0000_ffff,
-    0x0000_0000_00ff_ffff,
-    0x0000_0000_ffff_ffff,
-    0x0000_00ff_ffff_ffff,
-    0x0000_ffff_ffff_ffff,
-    0x00ff_ffff_ffff_ffff,
-    0xffff_ffff_ffff_ffff,
-];
+/// The value of src[s..e] if it's at most 8 digits and dots, like most numbers, and not `07`.
+#[cpu_multiversion]
+#[inline(always)]
+fn short_decimal(src: &[u8], s: usize, e: usize, _cpu: impl Cpu) -> Option<f64> {
+    let chars = short_chars(src, s, e)?;
+    // The lowest bit of each char that isn't a digit, so of the dot if there is one.
+    let dot = ((chars | chars.wrapping_add(ONES * (0x80 - 10))) >> 7) & ONES;
+    // All bits of the chars before the dot, or of all chars without one.
+    let before = dot.wrapping_sub(1);
+    // These bits are zero if it is a dot.
+    let digits = chars ^ dot.wrapping_mul(u64::from(b'.' ^ b'0'));
+    if (digits & dot.wrapping_mul(0xFF)) | (dot & before) != 0 {
+        return None; // another char, or a second dot
+    }
+    // The chars after the dot move over it, which leaves a zero at the end.
+    let digits = (digits & before) | ((digits >> 8) & !before);
+    // Join the digits to pairs, those to groups of 4, and those to the whole number.
+    let pairs = digits.wrapping_mul(1 + (10 << 8)) >> 8;
+    let fours = (pairs & 0x00FF_00FF_00FF_00FF).wrapping_mul(1 + (100 << 16)) >> 16;
+    let value = (fours & 0x0000_FFFF_0000_FFFF).wrapping_mul(1 + (10_000 << 32)) >> 32;
+    // Both operands are exact, so the division rounds to the double nearest to the number.
+    Some(value as f64 / DIVISORS[dot.leading_zeros() as usize / 8])
+}
+
+/// The chars of src[s..e] with the first in the lowest byte, padded to 8 with zeros before it.
+///
+/// Digits have their value, and other chars more than 9.
+/// `None` if there are more than 8 chars, or a zero with a digit after it.
+#[inline(always)]
+fn short_chars(src: &[u8], s: usize, e: usize) -> Option<u64> {
+    let len = e - s;
+    if !(1..=8).contains(&len) {
+        return None;
+    }
+    let raw = u64::from_le_bytes(src[s..s + 8].try_into().unwrap());
+    let chars = raw ^ (ONES * u64::from(b'0'));
+    if len > 1 + 8 * (chars & 0xF0FF) as usize {
+        return None;
+    }
+    Some(chars << (64 - len * 8))
+}
+
+const ONES: u64 = 0x0101_0101_0101_0101;
+
+/// [`short_decimal`] for 4 numbers. The second result has a bit for each which it can't parse.
+///
+/// Each of `spans` has the start in the lower half and the end in the upper half.
+#[cpu_version(Avx2)]
+#[inline(always)]
+fn four_short_decimals(
+    src: &[u8],
+    starts: [usize; 4],
+    spans: [u64; 4],
+    cpu: Avx2,
+) -> ([f64; 4], u32) {
+    // The upper halves of the powers of 10 as `f64`s. The lower halves are zero.
+    static POWERS_HIGH: VecData256 = VecData256::from_u32s([
+        high_half(1e0),
+        high_half(1e1),
+        high_half(1e2),
+        high_half(1e3),
+        high_half(1e4),
+        high_half(1e5),
+        high_half(1e6),
+        high_half(1e7),
+    ]);
+
+    const TWO_POW_52: f64 = 4_503_599_627_370_496.0;
+
+    // As in `short_chars`, but without a branch. The 0xFF bytes aren't digits.
+    let raw = starts.map(|s| u64::from_le_bytes(src[s..s + 8].try_into().unwrap()));
+    let chars: [u64; 4] = array::from_fn(|i| {
+        let len = (spans[i] >> 32) as i64 - (spans[i] & 0xFFFF_FFFF) as i64;
+        let chars = raw[i] ^ (ONES * u64::from(b'0'));
+        let max_len = if chars & 0xF0FF == 0 { 1 } else { 8 };
+        if len > max_len { u64::MAX } else { chars << ((-8 * len) & 63) }
+    });
+    let chars = Vec256::read_unaligned(&chars, cpu);
+    let dots = chars.eq_u8(b'.' ^ b'0');
+    // All bits of the chars before the first dot, or of all chars without one.
+    let before = dots.add_u64(Vec256::splat(0xFF, cpu)) & !dots;
+    // The chars after the dot move over it, which leaves a zero at the end.
+    let next = Vec256::read_unaligned(&chars.to_u64s().map(|chars| chars >> 8), cpu);
+    let digits = next.blend(chars, before);
+    // The number of chars from the dot on.
+    let decimals = (!before & 1).sum_u8s();
+    // There is no power for 8 of them, as in `.1234567`.
+    let others = !(digits.saturating_sub_u8(9) | (decimals & 8)).zero_u64s() & 0b1111;
+    // Join the digits to pairs, those to groups of 4, and those to the whole number.
+    let pairs = digits.mul_add_u8s(Vec256::splat_u16(10 | (1 << 8), cpu));
+    let fours = pairs.mul_add_i16s(Vec256::splat_u32(100 | (1 << 16), cpu)).to_u64s();
+    let powers = Vec256::read(&POWERS_HIGH, cpu).shuffle_u32s(decimals).to_u64s();
+    // Both operands are exact, so the division rounds to the double nearest to the number.
+    let values = array::from_fn(|i| {
+        let number = (fours[i] & 0xFFFF_FFFF) * 10_000 + (fours[i] >> 32);
+        // Below 2^52, a number is the lower bits of the `f64` that is 2^52 more.
+        let number = f64::from_bits(number | TWO_POW_52.to_bits()) - TWO_POW_52;
+        number / f64::from_bits(powers[i] << 32)
+    });
+    (values, others)
+}
+
+/// The upper half of the bits of an `f64` whose lower half is zero.
+const fn high_half(value: f64) -> u32 {
+    let bits = value.to_bits();
+    assert!(bits.trailing_zeros() >= 32);
+    (bits >> 32) as u32
+}
+
+/// The value of src[s..e] if it's at most 8 digits, an `e` and a digit, like a minified `1e3`.
+#[cpu_multiversion]
+#[inline(always)]
+fn short_exponent(src: &[u8], s: usize, e: usize, cpu: impl Cpu) -> Option<f64> {
+    let [digits @ .., b'e', exponent] = &src[s..e] else { return None };
+    let power = POWERS.get(usize::from(exponent.wrapping_sub(b'0')))?;
+    if digits.contains(&b'.') {
+        return None; // the value of the digits may not be exact
+    }
+    // Both operands are exact, so the product rounds to the double nearest to the number.
+    Some(short_decimal(src, s, e - 2, cpu)? * power)
+}
+
+/// The powers of 10 that a digit can be the exponent of.
+static POWERS: [f64; 10] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9];
+
+/// By the number of chars after the dot, where 8 means no dot. The zero counts as a decimal.
+static DIVISORS: [f64; 9] = [1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1.0];
 
 /// End of the run of identifier start chars from i, where a digit ends the run.
 #[cpu_version(Generic)]

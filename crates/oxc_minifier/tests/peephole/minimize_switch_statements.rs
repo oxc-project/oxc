@@ -3,31 +3,42 @@ use oxc_span::SourceType;
 use crate::{default_options, test, test_same, test_same_options_source_type};
 
 #[test]
+fn test_drop_break_only_switch_cases() {
+    test("switch (x) { case 1: break; case 2: y() }", "x === 2 && y();");
+    test(
+        "switch (x()) { case 'a': case 'b': case 'c': break; case 'd': y() }",
+        "x() === 'd' && y();",
+    );
+    test(
+        "switch (x) { case 0: break; case 1: a(); break; case 2: break; case 3: b() }",
+        "switch (x) { case 1: a(); break; case 3: b() }",
+    );
+
+    test_same("switch (x) { case 0: a(); case 1: case 2: break; case 3: b() }");
+    test_same("switch (x) { case 1: break; case 2: y(); break; default: z() }");
+    test_same("switch (x) { case 1: break; case 1: y() }");
+    test_same("switch (x) { case 0: break; case -0: y() }");
+    test_same("switch (x) { case 1: case 2: break; case 1: y() }");
+    test_same("switch (x) { case 1: break; case a: y() }");
+    test_same("switch (x) { case 1: break; case f(): y() }");
+    test_same("switch (x) { case f(): break; case 2: y() }");
+    test_same("outer: { switch (x) { case 1: break outer; case 2: y() } z() }");
+}
+
+#[test]
 fn test_drop_unreachable_switch_cases_with_sequence_expressions() {
     test("switch (c, b) { case 2: switch (a) { case 2: foo()}}", "c, b === 2 && a === 2 && foo();");
     test("switch ((a(), 1)) { case 1: b(); break; default: c(); break; }", "a(), b();");
     test("switch (1) { case 1: foo(); case (a(), 2): bar(); }", "foo(), bar();");
-    test(
-        "switch (2) { case (a(), 1): foo(); break; case 2: bar(); break; }",
-        "switch (2) { case a(), 2: bar(); }",
-    );
+    test("switch (2) { case (a(), 1): foo(); break; case 2: bar(); break; }", "a(), bar();");
     test(
         "switch (3) { case (a(), 1): foo(); break; case (b(), 2): bar(); break; case 3: baz(); break; }",
-        "switch (3) { case a(), b(), 3: baz(); }",
+        "a(), b(), baz();",
     );
-    test(
-        "switch ((a(), 1)) { case (b(), 1): c(); break; default: d(); break; }",
-        "switch (a(), 1) { case b(), 1: c(); }",
-    );
+    test("switch ((a(), 1)) { case (b(), 1): c(); break; default: d(); break; }", "a(), b(), c();");
     // no case matches and there is no `default`, but the tests still run
-    test(
-        "switch (3) { case (a(), 1): foo(); break; case 2: bar(); break; }",
-        "switch (3) { case a(), 1: }",
-    );
-    test(
-        "switch (4) { case (a(), 1): foo(); case (b(), 2): bar(); case 3: baz(); }",
-        "switch (4) { case a(), b(), 2: }",
-    );
+    test("switch (3) { case (a(), 1): foo(); break; case 2: bar(); break; }", "a();");
+    test("switch (4) { case (a(), 1): foo(); case (b(), 2): bar(); case 3: baz(); }", "a(), b();");
     // all tests run before `default` are run
     test("switch (3) { default: foo(); break; case (a(), 1): bar(); break; }", "a(), foo();");
     test("switch (3) { default: foo(); case (a(), 1): bar(); }", "a(), foo(), bar();");
@@ -39,10 +50,7 @@ fn test_drop_unreachable_switch_cases_with_sequence_expressions() {
 
 #[test]
 fn test_drop_unreachable_switch_cases_with_hoisted_vars() {
-    test(
-        "switch (3) { case 1: var q = 1; break; case 2: w(); } return q;",
-        "if (0) var q; return;",
-    );
+    test("switch (3) { case 1: var q = 1; break; case 2: w(); } return q;", "var q; return;");
     test("switch (3) { case 1: var q = 1; break; default: w(); } return q;", "w(); var q; return;");
     test("switch (3) { default: w(); break; case 1: var q = 1; } return q;", "w(); var q; return;");
     test("switch (2) { case 1: var q = 1; break; case 2: w(); } return q;", "w(); var q; return;");

@@ -31,6 +31,9 @@ pub(super) struct StackFrame {
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub(super) struct PrintElementArgs {
     mode: PrintMode,
+    /// Set by an `indent_if_group_breaks` on its own frame: whether its start tag indented,
+    /// so that its end tag undoes exactly that (its group can change mode in between)
+    indented: bool,
 }
 
 impl PrintElementArgs {
@@ -46,11 +49,20 @@ impl PrintElementArgs {
         self.mode = mode;
         self
     }
+
+    pub(super) fn indented(self) -> bool {
+        self.indented
+    }
+
+    pub(super) fn with_indented(mut self, indented: bool) -> Self {
+        self.indented = indented;
+        self
+    }
 }
 
 impl Default for PrintElementArgs {
     fn default() -> Self {
-        Self { mode: PrintMode::Expanded }
+        Self { mode: PrintMode::Expanded, indented: false }
     }
 }
 

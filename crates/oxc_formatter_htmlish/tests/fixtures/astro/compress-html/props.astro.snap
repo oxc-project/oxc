@@ -2,59 +2,82 @@
 source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
-<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), but a custom element's `class` and a slot's attribute as HTML's -->
 <Card class="  a   b
   c  " style="color:red" />
 <my-el class=" a  b"></my-el>
 <slot style="color:red" class=" a  b " />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el class="a\
+b  c"></my-el>
 
 ==================== Output ====================
 ---------------------------------------------
 { astroCompressHTML: "html", printWidth: 80 }
 ---------------------------------------------
-<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), but a custom element's `class` and a slot's attribute as HTML's -->
 <Card
   class="  a   b
   c  "
   style="color:red"
 />
-<my-el class=" a  b"></my-el>
+<my-el class="a b"></my-el>
 <slot style="color:red" class="a b" />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el
+  class="a\
+b  c"
+></my-el>
 
 ----------------------------------------------
 { astroCompressHTML: "html", printWidth: 100 }
 ----------------------------------------------
-<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), but a custom element's `class` and a slot's attribute as HTML's -->
 <Card
   class="  a   b
   c  "
   style="color:red"
 />
-<my-el class=" a  b"></my-el>
+<my-el class="a b"></my-el>
 <slot style="color:red" class="a b" />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el
+  class="a\
+b  c"
+></my-el>
 
 ---------------------------------------------
 { astroCompressHTML: "none", printWidth: 80 }
 ---------------------------------------------
-<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), but a custom element's `class` and a slot's attribute as HTML's -->
 <Card
   class="  a   b
   c  "
   style="color:red"
 />
-<my-el class=" a  b"></my-el>
+<my-el class="a b"></my-el>
 <slot style="color:red" class="a b" />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el
+  class="a\
+b  c"
+></my-el>
 
 ----------------------------------------------
 { astroCompressHTML: "none", printWidth: 100 }
 ----------------------------------------------
-<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), a slot's attribute as HTML's -->
+<!-- A component's or a custom element's prop value prints as written (a string the compiler reads as JS's), but a custom element's `class` and a slot's attribute as HTML's -->
 <Card
   class="  a   b
   c  "
   style="color:red"
 />
-<my-el class=" a  b"></my-el>
+<my-el class="a b"></my-el>
 <slot style="color:red" class="a b" />
+<my-el class='x " y' data-a="a &apos; b"></my-el>
+<my-el
+  class="a\
+b  c"
+></my-el>
 
 ===================== End =====================

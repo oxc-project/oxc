@@ -12,18 +12,21 @@ use rustc_hash::FxHashSet;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::dominator::compute_unconditional_blocks;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::is_set_state_type;
-use crate::react_compiler_hir::{
-    BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, Type, TypeId,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, Type, TypeId,
+        dominator::compute_unconditional_blocks, environment::Environment, is_set_state_type,
+    },
 };
 
 pub fn validate_no_set_state_in_render(
     func: &HirFunction,
     env: &mut Environment,
 ) -> Result<(), OxcDiagnostic> {
+    if !env.types.iter().any(is_set_state_type) {
+        return Ok(());
+    }
     let mut unconditional_set_state_functions: FxHashSet<IdentifierId> = FxHashSet::default();
     let next_block_id = env.next_block_id().index() as u32;
     let diagnostics = validate_impl(

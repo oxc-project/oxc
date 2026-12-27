@@ -115,6 +115,17 @@ const colors = ["red", "yellow", "blue"];
    <head>
      <title>My site</title>
    </head>
+@@ -15,7 +15,9 @@
+     <h1>{title}</h1>
+ 
+     {"I'm some super long text and oh boy I sure do hope this formatter doesn't break me!"}
+ 
+-    {colors.map((color) => <div><Color name={color} /></div>)}
++    {colors.map((color) => (
++      <div><Color name={color} /></div>
++    ))}
+   </body>
+ </html>
 
 `````
 
@@ -139,7 +150,9 @@ const colors = ['red', 'yellow', 'blue']
 
     {"I'm some super long text and oh boy I sure do hope this formatter doesn't break me!"}
 
-    {colors.map((color) => <div><Color name={color} /></div>)}
+    {colors.map((color) => (
+      <div><Color name={color} /></div>
+    ))}
   </body>
 </html>
 

@@ -607,7 +607,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         first: &StatementCheckpoint<'a>,
     ) -> (ModuleRecordBuilder<'a>, Vec<DynamicImport>, Vec<Span>) {
-        let module_record_builder = ModuleRecordBuilder::new(self.allocator(), self.source_type);
+        let module_record_builder = ModuleRecordBuilder::new(
+            self.allocator(),
+            self.source_type,
+            self.options.build_module_record,
+        );
         let mut declarations = mem::replace(&mut self.module_record_builder, module_record_builder);
         let (mut dynamic_imports, mut import_metas) = declarations.take_expression_records();
         let later_dynamic_imports =

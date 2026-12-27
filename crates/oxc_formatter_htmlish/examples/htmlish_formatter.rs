@@ -48,6 +48,7 @@ fn main() -> Result<(), String> {
     let variant = match std::path::Path::new(&name).extension().and_then(|ext| ext.to_str()) {
         Some("vue") => HtmlishVariant::Vue,
         Some("astro") => HtmlishVariant::Astro,
+        Some("svelte") => HtmlishVariant::Svelte,
         Some("xhtml" | "xht") => HtmlishVariant::Xhtml,
         _ if name.ends_with(".component.html") => HtmlishVariant::Angular,
         _ => HtmlishVariant::Html,

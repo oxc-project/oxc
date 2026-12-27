@@ -87,7 +87,9 @@ if (!items) return Astro.redirect("/404");
 
 <div class="p-4 flex bg-red-500">
   <Foo title={"x"} />
-  {items.map((i) => <p>{i}</p>)}
+  {items.map((i) => (
+    <p>{i}</p>
+  ))}
 </div>
 <script>
   const x = 1;

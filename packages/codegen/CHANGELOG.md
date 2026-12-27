@@ -4,6 +4,21 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 🚀 Features
+
+- 7858c4c codegen: Preserve `@__NOINLINE__` annotations on call expressions (#31679) (Cameron)
+
+### 🐛 Bug Fixes
+
+- eaa004a codegen: Parenthesize destructuring arguments in minified output (#31480) (Cameron)
+- 0f85391 codegen: Parenthesize destructuring assignments in argument lists (#31477) (Cameron)
+- a0c3962 codegen: Parenthesize `as` expressions before bitwise OR and AND (#31475) (Cameron)
+- 4eb3753 codegen: Cover generated lines which no mapping reaches (#31388) (Dunqing)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
 ## [0.163.0] - 2026-12-14
 
 ### 🚀 Features

@@ -28,7 +28,7 @@ use crate::{
     ALLOCATOR_CRATE_PATH, Generator, NAPI_PARSER_PACKAGE_PATH, OXLINT_APP_PATH,
     codegen::{Codegen, DeriveId},
     derives::estree::{
-        get_fieldless_variant_value, get_struct_field_name, should_flatten_field,
+        get_fieldless_variant_value, get_struct_field_name, is_ts_field, should_flatten_field,
         should_skip_enum_variant, should_skip_field,
     },
     output::{Output, javascript::VariantGenerator},
@@ -697,7 +697,7 @@ impl<'s> StructDeserializerGenerator<'s> {
 
         if field.estree.is_js {
             deser_type = DeserializerType::JsOnly;
-        } else if field.estree.is_ts {
+        } else if is_ts_field(field, struct_def, self.schema) {
             deser_type = DeserializerType::TsOnly;
         }
 
@@ -981,7 +981,6 @@ fn generate_enum(
         return;
     }
 
-    let type_name = enum_def.name();
     let fn_name = enum_def.deser_name(schema);
     let payload_offset = enum_def.layout_64().align;
 
@@ -1018,7 +1017,7 @@ fn generate_enum(
             } else if let Some(variant_type) = variant.field_type(schema) {
                 let deser = if all_boxed {
                     let inner_type = boxed_inner_type(variant_type, schema).unwrap();
-                    generate_deser_expr(inner_type, PosExpr::Offset(0), schema)
+                    generate_deser_expr(inner_type, PosExpr::Expr("payloadPos"), schema)
                 } else {
                     generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), schema)
                 };
@@ -1032,20 +1031,20 @@ fn generate_enum(
             }
         }
 
-        let (prelude, tag_expr) = if all_boxed {
+        let prelude = if all_boxed {
             assert!(payload_offset.is_multiple_of(4));
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            (format!("const tag = uint8[pos];\npos = int32[{ptr_pos32}];"), "tag")
+            format!("const payloadPos = int32[{ptr_pos32}];")
         } else {
-            (String::new(), "uint8[pos]")
+            String::new()
         };
 
         format!(
             "
             {prelude}
-            switch({tag_expr}) {{
+            switch(uint8[pos]) {{
                 {switch_cases}
-                default: throw new Error(`Unexpected discriminant ${{{tag_expr}}} for {type_name}`);
+                default: return null;
             }}
             "
         )
@@ -1893,6 +1892,14 @@ struct Constants {
     comment_deserialized_flag_offset: u32,
     /// Discriminant value for `CommentKind::Line`
     comment_line_kind: u8,
+    /// Offset of `source_type.module_kind` field, relative to position of `Program`
+    module_kind_offset: u32,
+    /// Discriminant value for `ModuleKind::Script`
+    module_kind_script: u8,
+    /// Discriminant value for `ModuleKind::Module`
+    module_kind_module: u8,
+    /// Discriminant value for `ModuleKind::CommonJS`
+    module_kind_commonjs: u8,
     /// Size of `RawTransferMetadata` in bytes
     raw_metadata_size: u32,
     /// Alignment of `RawTransferMetadata`
@@ -1919,6 +1926,10 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         comment_kind_offset,
         comment_deserialized_flag_offset,
         comment_line_kind,
+        module_kind_offset,
+        module_kind_script,
+        module_kind_module,
+        module_kind_commonjs,
         raw_metadata_size,
         raw_metadata_align,
         ..
@@ -2052,6 +2063,26 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
          * Discriminant value for `CommentKind::Line`.
          */
         export const COMMENT_LINE_KIND = {comment_line_kind};
+
+        /**
+         * Byte offset of `source_type.module_kind` field, relative to start of `Program`.
+         */
+        export const MODULE_KIND_OFFSET = {module_kind_offset};
+
+        /**
+         * Discriminant value for `ModuleKind::Script`.
+         */
+        export const MODULE_KIND_SCRIPT = {module_kind_script};
+
+        /**
+         * Discriminant value for `ModuleKind::Module`.
+         */
+        export const MODULE_KIND_MODULE = {module_kind_module};
+
+        /**
+         * Discriminant value for `ModuleKind::CommonJS`.
+         */
+        export const MODULE_KIND_COMMONJS = {module_kind_commonjs};
     ");
 
     let block_size = number_lit(BLOCK_SIZE);
@@ -2184,6 +2215,19 @@ fn get_constants(schema: &Schema) -> Constants {
     let comment_line_kind =
         comment_kind_enum.variants.iter().find(|v| v.name() == "Line").unwrap().discriminant;
 
+    let source_type_offset = program_struct.field_by_name("source_type").offset_64();
+    let source_type_struct = schema.type_by_name("SourceType").as_struct().unwrap();
+    let module_kind_offset =
+        source_type_offset + source_type_struct.field_by_name("module_kind").offset_64();
+
+    let module_kind_enum = schema.type_by_name("ModuleKind").as_enum().unwrap();
+    let module_kind_script =
+        module_kind_enum.variants.iter().find(|v| v.name() == "Script").unwrap().discriminant;
+    let module_kind_module =
+        module_kind_enum.variants.iter().find(|v| v.name() == "Module").unwrap().discriminant;
+    let module_kind_commonjs =
+        module_kind_enum.variants.iter().find(|v| v.name() == "CommonJS").unwrap().discriminant;
+
     Constants {
         buffer_size,
         active_size,
@@ -2204,6 +2248,10 @@ fn get_constants(schema: &Schema) -> Constants {
         comment_kind_offset,
         comment_deserialized_flag_offset,
         comment_line_kind,
+        module_kind_offset,
+        module_kind_script,
+        module_kind_module,
+        module_kind_commonjs,
         raw_metadata_size,
         raw_metadata_align,
     }

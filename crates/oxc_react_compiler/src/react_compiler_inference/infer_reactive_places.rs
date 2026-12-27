@@ -15,26 +15,28 @@
 //! 5. Mutation with reactive operands
 //! 6. Conditional assignment based on reactive control flow
 
-use oxc_diagnostics::OxcDiagnostic;
-use oxc_index::IndexVec;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::diagnostics;
-use crate::react_compiler_hir::dominator::{
-    PostDominatorFrontiers, compute_normal_flow_post_dominator_frontiers,
-    compute_post_dominator_frontiers,
-};
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::object_shape::HookKind;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::{
-    BlockId, Effect, FunctionId, HirFunction, IdentifierId, Instruction, InstructionId,
-    InstructionValue, ParamPattern, Terminal, Type, instruction_contains_hook_or_use,
-};
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_index::IndexVec;
 
-use crate::react_compiler_utils::DisjointSet;
-
-use crate::react_compiler_inference::infer_reactive_scope_variables::find_disjoint_mutable_values;
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        BlockId, Effect, FunctionId, HirFunction, IdentifierId, Instruction, InstructionId,
+        InstructionValue, ParamPattern, Terminal, Type,
+        dominator::{
+            PostDominatorFrontiers, compute_normal_flow_post_dominator_frontiers,
+            compute_post_dominator_frontiers,
+        },
+        environment::Environment,
+        instruction_contains_hook_or_use,
+        object_shape::HookKind,
+        visitors,
+    },
+    react_compiler_inference::infer_reactive_scope_variables::find_disjoint_mutable_values,
+    react_compiler_utils::DisjointSet,
+};
 
 // =============================================================================
 // Public API

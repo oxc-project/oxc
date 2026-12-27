@@ -121,6 +121,9 @@ pub enum CommentContent {
     /// `/* @__KEY__ */` or `/* #__KEY__ */`
     /// <https://esbuild.github.io/api/#mangle-key>
     PropertyKey = 13,
+
+    /// Prevents inlining the following call, e.g. `/* @__NOINLINE__ */ f()`.
+    NoInline = 14,
 }
 
 bitflags! {
@@ -338,6 +341,12 @@ impl Comment {
     #[inline]
     pub fn is_property_key_annotation(&self) -> bool {
         self.content == CommentContent::PropertyKey && self.is_leading()
+    }
+
+    /// Is a leading `/* @__NOINLINE__ */` or `/* #__NOINLINE__ */` annotation.
+    #[inline]
+    pub fn is_no_inline_annotation(&self) -> bool {
+        self.content == CommentContent::NoInline && self.is_leading()
     }
 
     /// Is webpack magic comment.

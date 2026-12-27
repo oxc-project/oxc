@@ -1,5 +1,6 @@
 pub mod debug;
 pub mod document;
+pub(crate) mod flat;
 pub(crate) mod formatted;
 pub(crate) mod group_id;
 pub mod tag;
@@ -51,7 +52,8 @@ pub enum FormatElement<'a> {
 
     /// Prevents that line suffixes move past this boundary. Forces the printer to print any pending
     /// line suffixes, potentially by inserting a hard line break.
-    LineSuffixBoundary,
+    /// `ends_line`: what is before it fits when a line suffix waits, except in flat mode.
+    LineSuffixBoundary { ends_line: bool },
 
     /// An interned format element. Useful when the same content must be emitted multiple times to avoid
     /// deep cloning the IR when using the `best_fitting!` macro or `if_group_fits_on_line` and `if_group_breaks`.
@@ -84,7 +86,7 @@ impl std::fmt::Debug for FormatElement<'_> {
             FormatElement::ExpandParent => fmt.write_str("ExpandParent"),
             FormatElement::Token { text } => fmt.debug_tuple("Token").field(text).finish(),
             FormatElement::Text { text, .. } => fmt.debug_tuple("Text").field(text).finish(),
-            FormatElement::LineSuffixBoundary => fmt.write_str("LineSuffixBoundary"),
+            FormatElement::LineSuffixBoundary { .. } => fmt.write_str("LineSuffixBoundary"),
             FormatElement::BestFitting(best_fitting) => {
                 fmt.debug_tuple("BestFitting").field(&best_fitting).finish()
             }
@@ -134,8 +136,7 @@ impl LineMode {
         )
     }
 
-    /// The line forces enclosing groups to expand at build time.
-    /// See `Document::propagate_expand`:
+    /// The line forces enclosing groups to expand (the printer's group analysis, `format_element/flat.rs`):
     /// every always-breaking mode except the `without_expand_parent` ones.
     pub const fn propagates_expand(self) -> bool {
         self.will_break()
@@ -235,7 +236,7 @@ impl FormatElements for FormatElement<'_> {
             FormatElement::BestFitting(best_fitting) => best_fitting.most_flat().will_break(),
             // `FormatElement::Token` cannot contain line breaks
             FormatElement::Token { .. }
-            | FormatElement::LineSuffixBoundary
+            | FormatElement::LineSuffixBoundary { .. }
             | FormatElement::Space
             | FormatElement::Tag(_)
             | FormatElement::TailwindClass(_)
@@ -413,7 +414,7 @@ impl TextWidth {
 
     /// Bit mask for the "multiline but does not expand enclosing groups" flag.
     /// Equivalent to Prettier's `literallineWithoutBreakParent`: the newlines still
-    /// print literally, but `Document::propagate_expand` / `will_break` ignore them.
+    /// print literally, but the printer's group analysis and `will_break` ignore them.
     const NO_EXPAND_MASK: u8 = 1 << 1;
 
     /// The maximum width value, larger widths saturate to it
@@ -491,8 +492,8 @@ impl TextWidth {
         (width, false)
     }
 
-    /// Creates width from a string known to not contain whitespace.
-    /// More efficient than `from_text` when whitespace is guaranteed absent.
+    /// Creates width from a string known to contain no tab or line break.
+    /// More efficient than `from_text` when those are guaranteed absent.
     #[expect(clippy::cast_possible_truncation)]
     pub(crate) fn from_non_whitespace_str(name: &str) -> TextWidth {
         if is_all_printable_ascii(name) {

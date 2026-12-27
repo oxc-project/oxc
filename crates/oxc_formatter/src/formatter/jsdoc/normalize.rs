@@ -3,6 +3,7 @@ use std::fmt::Write as _;
 
 use cow_utils::CowUtils;
 
+use oxc_syntax::identifier::is_identifier_part;
 use oxc_syntax::line_terminator::{LineTerminatorSplitter, is_line_terminator};
 
 use crate::options::QuoteStyle;
@@ -349,7 +350,7 @@ fn normalize_type_inner(type_str: &str) -> String {
         if !rest.is_empty() {
             let normalized = normalize_type_inner(rest);
             // Wrap in parens if contains top-level union
-            if needs_parens_for_union(&normalized) {
+            if split_at_top_level_pipe(&normalized).len() > 1 {
                 let mut s = String::with_capacity(5 + normalized.len());
                 s.push_str("...(");
                 s.push_str(&normalized);
@@ -574,44 +575,19 @@ pub fn strip_optional_type_suffix(type_str: &str) -> (&str, bool) {
     (trimmed, false)
 }
 
-/// Check if a type string needs parenthesization when used as an array element type.
-/// This includes top-level unions (`|`) and function types (`=>`).
+/// Check if a type string needs parentheses to be an array element type.
+///
+/// Only names, member access and bracketed groups are known to bind as tightly as the postfix `[]`,
+/// so anything else at the top level (`A & B`, `keyof T`, `(A) | (B)`, ...) needs them.
+/// When in doubt, this returns `true`:
+/// redundant parentheses are harmless (the TS formatter removes them when it runs), but missing ones change the type.
 fn needs_parens_for_array(type_str: &str) -> bool {
-    if type_str.starts_with('(') && type_str.ends_with(')') {
-        return false;
-    }
-    needs_parens_for_union(type_str) || contains_top_level_arrow(type_str)
-}
-
-/// Check if a type string contains a top-level `=>` (function type).
-fn contains_top_level_arrow(type_str: &str) -> bool {
-    if !type_str.contains("=>") {
-        return false;
-    }
-    let bytes = type_str.as_bytes();
-    let mut depth = 0i32;
-    let mut prev = 0u8;
-    for (i, &b) in bytes.iter().enumerate() {
-        match b {
-            b'(' | b'<' | b'[' | b'{' => depth += 1,
-            b')' | b']' | b'}' => depth -= 1,
-            // Skip `>` when preceded by `=` (part of `=>` arrow, not a closing bracket)
-            b'>' if prev != b'=' => depth -= 1,
-            b'=' if depth == 0 && i + 1 < bytes.len() && bytes[i + 1] == b'>' => return true,
-            _ => {}
-        }
-        prev = b;
-    }
-    false
-}
-
-/// Check if a type string contains a top-level `|` (union) that needs parenthesization.
-fn needs_parens_for_union(type_str: &str) -> bool {
-    if !type_str.contains('|') {
-        return false;
-    }
-    if type_str.starts_with('(') && type_str.ends_with(')') {
-        return false;
+    // `keyof(T)`, `readonly[A, B]`: without a space, these look like a name and a group
+    if type_str
+        .split_once(['(', '[', '{'])
+        .is_some_and(|(head, _)| matches!(head, "keyof" | "readonly"))
+    {
+        return true;
     }
 
     let mut depth = 0i32;
@@ -620,8 +596,11 @@ fn needs_parens_for_union(type_str: &str) -> bool {
         match ch {
             '(' | '<' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth -= 1,
+            // Don't count `=>` as closing bracket
             '>' if prev != '=' => depth -= 1,
-            '|' if depth == 0 => return true,
+            _ if depth == 0 && !(is_identifier_part(ch) || ch == '.') => {
+                return true;
+            }
             _ => {}
         }
         prev = ch;
@@ -1167,6 +1146,11 @@ mod tests {
             normalize_type("Array<(element: HTMLElement) => boolean>"),
             "((element: HTMLElement) => boolean)[]"
         );
+        // Correct even when the TS formatter doesn't run on the result, e.g. `@type{...}`
+        assert_eq!(normalize_type("Array<A & B>"), "(A & B)[]");
+        assert_eq!(normalize_type("Array<(A) | (B)>"), "((A) | (B))[]");
+        assert_eq!(normalize_type("Array<readonly[A, B]>"), "(readonly[A, B])[]");
+        assert_eq!(normalize_type("Array<Foo<() => void>>"), "Foo<() => void>[]");
         // Array conversion inside union members
         assert_eq!(normalize_type("Array<number> | Array<string>"), "number[] | string[]");
         assert_eq!(
@@ -1183,6 +1167,7 @@ mod tests {
         assert_eq!(normalize_type("... number"), "...number");
         assert_eq!(normalize_type("... (string|number)"), "...(string | number)");
         assert_eq!(normalize_type("... string|number"), "...(string | number)");
+        assert_eq!(normalize_type("...(A) | (B)"), "...((A) | (B))");
     }
 
     #[test]

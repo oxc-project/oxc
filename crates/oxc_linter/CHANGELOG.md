@@ -4,6 +4,44 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.99.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 4c3aa93 parser: [**BREAKING**] Skip module records by default (#31819) (Dunqing)
+- 2a29148 syntax: [**BREAKING**] Replace PHF sets with `matches!` for reserved keywords and global objects (#31514) (Cameron)
+
+### 🚀 Features
+
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 9c2aca2 linter/typescript/explicit-module-boundary-types: Skip template tags and interpolations (#31651) (Cameron)
+- c0bee9b linter/oxc/no-accumulating-spread: Return the accumulator in examples and correct the array help (#31631) (Maximilian Fabian Kirchner)
+
+### ⚡ Performance
+
+- ead609a linter/eslint/no-unused-vars: Skip ancestor walks for variables with no writes (#31842) (Cameron)
+- 900e687 linter: Replace no-op `JsonSchema` shim with inlined derives from oxc-schemars 0.9.3 (#31817) (Boshen)
+- 229173f linter/eslint/no-obj-calls: Skip files without candidate globals (#31821) (Cameron)
+- 7e4e4d9 linter/oxc: Skip `matchAll` and `replaceAll` checks in files without regex candidates (#31811) (Cameron)
+- ee0c372 linter: Skip compiling `JsonSchema` derives unless `ruledocs` (#31799) (Boshen)
+- a9bf029 linter: Stop compiling rule docs and config schemas in normal builds (#31796) (Boshen)
+- e5f5a5f linter/eslint/no-useless-escape: Scan for backslashes before checking escapes (#31774) (Cameron)
+- ef41afd linter/eslint/no-duplicate-case: Index common labels in large switches (#31772) (Cameron)
+- cb69959 linter/eslint/no-invalid-regexp: Skip files without global RegExp references (#31771) (Cameron)
+- cff6bb2 linter/eslint: Skip regex rules in files without potential matches (#31770) (Cameron)
+- 2022724 linter: Limit infinite loop checks to reachable backedge targets (#31763) (Cameron)
+- f273ec2 linter/eslint/no-unused-vars: Skip ancestor walks for same-scope references (#31761) (Cameron)
+- 2b23d90 react-compiler,linter: Exit early on files without React code (#31661) (lauren)
+- a5c4556 linter: Skip AST nodes and CFG for files only parsed as imports (#31692) (Sebastian)
+- 420193a napi/parser, linter/plugins: Check 16 bytes at a time for non-ASCII when deserializing strings (#31370) (overlookmotel)
+
+### 📚 Documentation
+
+- b71df86 agents: Scope lint rule development guidance to the linter (#31743) (Cameron)
+
 ## [1.98.0] - 2026-12-14
 
 ### 🚀 Features

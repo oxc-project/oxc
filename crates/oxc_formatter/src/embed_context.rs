@@ -11,6 +11,8 @@
 
 use oxc_formatter_core::Placeholder;
 
+use crate::QuoteStyle;
+
 /// Parent→child parse-mode context for CSS dispatched from a JS template literal (css-in-js).
 ///
 /// Requests SCSS grammar + `${}` placeholder markers + top-level declarations.
@@ -73,16 +75,25 @@ pub enum JsRoot {
     Program { semicolons: ProgramSemicolons, layout: ProgramLayout },
     /// An expression (Vue `{{ a }}`, `:a="b"`).
     Expression(ExpressionRoot),
-    /// Function params in a binding position (Vue `v-slot`, `v-for` left), in a group.
-    FunctionParams {
-        /// More than one, or a rest element, print in parens (Vue `v-for` left: `(item, index)`).
-        parens_when_many: bool,
-    },
+    /// Function params in a binding position (Vue `v-slot`, `v-for` left, Svelte's `{#snippet f(…)}`), in a group.
+    FunctionParams { parens: ParamsParens },
     /// Type parameters without their angle brackets (Vue `<script generic>`), on their own lines when they break.
     TypeParameters,
     /// What is between a JSX expression container's braces when it holds no expression, only comments (Astro's `{/* c */}`),
     /// laid out as JSX lays out an empty container's.
     EmptyJsxContainer,
+}
+
+/// Where [`JsRoot::FunctionParams`] print parens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParamsParens {
+    /// None, the host's delimiters around them (Vue `v-slot`: `#default="{ item }"`).
+    Never,
+    /// Around more than one, or a rest element (Vue `v-for` left: `(item, index)`).
+    WhenMany,
+    /// The code's own, laid out as a function's: a lone pattern hugged, comments in empty parens, a trailing comma by `trailingComma`
+    /// (Svelte's `{#snippet f(…)}`, its code from `(` to `)`).
+    Function,
 }
 
 /// How a program's top-level statements end.
@@ -94,6 +105,8 @@ pub enum ProgramSemicolons {
     LoneJsxOmitted,
     /// A lone expression statement prints without its `;` (an event handler attribute).
     LoneExpressionOmitted,
+    /// A lone variable declaration prints without its `;` (Svelte's `{let a = 1}`, which its tag ends).
+    LoneDeclarationOmitted,
     /// `;` tells statements from an expression: the host reads code holding one as statements,
     /// other code as an expression it calls or evaluates (Vue's `@click`).
     ///
@@ -129,16 +142,31 @@ pub struct ExpressionRoot {
     /// The root starts a statement: the host reads code holding a `;` as statements (Vue's `@click`), and its bodies may print one.
     /// A leading `{`, `function`, `class` or `let[` (an object pattern's assignment too) prints in parens, as in an expression statement.
     pub reads_as_statements: bool,
-    /// The host puts the code in parens (Vue's `v-if`, an event handler's `$event => (…)`):
-    /// a top-level sequence reads as one value there, and prints in parens as anywhere.
-    pub in_parens: bool,
-    /// The host reads the code as a JSX container's or spread's expression (Astro's `{a}`, `a={b}`, `{...a}`),
+    /// How the host reads a top-level sequence (`a, b`).
+    pub sequence: HostSequence,
+    /// The host reads the code as a JSX container's or spread's expression (Astro's or Svelte's `{a}`, `a={b}`, `{...a}`, `{#if a}`),
     /// whatever its layout: what JSX parens there prints in parens (`{(a = b)}`).
     pub in_jsx_braces: bool,
+    /// The host reads a `/` after the `{` before the code, whitespace between too, as its own (Svelte's block closing tag, `{/if}`):
+    /// a regular expression starting the code with no comment before it prints in parens (`{(/a/).source}`),
+    /// as a leading `{` does in a statement.
+    pub regex_start_in_parens: bool,
     /// The last `host_suffix` bytes of the text are the host's, not code (an Angular alias, ` as x`):
     /// they print as written right after the root, inside its layout (`{⏎  a: 1,⏎} as x` when it hugs),
     /// and the other fields' "after the code" is after them. Left as written when the code ends in a line comment.
     pub host_suffix: usize,
+}
+
+/// How a host reads an expression root's top-level sequence (`a, b`, [`ExpressionRoot::sequence`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostSequence {
+    /// As the code reads it, one value: it prints in parens as anywhere,
+    /// but as written where the host inlines the code, which reads more values there ([`JsEmbeddedIn::inlines_code`]).
+    Code,
+    /// One value in the host's parens (Vue's `v-if`, an event handler's `$event => (…)`): it prints in parens as anywhere.
+    InHostParens,
+    /// The host's values (Svelte's `bind:value={get, set}`, a getter and a setter): in no parens, the host's delimiters around it.
+    Values,
 }
 
 /// The layout an expression prints in, inside its host's delimiters.
@@ -167,12 +195,12 @@ pub enum ExpressionLayout {
 /// The default neither quotes the code nor inlines it (a `<script>`, a Markdown code block).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct JsEmbeddedIn {
-    /// The code is a `"`-quoted HTML attribute's value: strings print in `'`.
-    pub in_html_attribute: bool,
+    /// The code is an HTML attribute's value, quoted in this: strings print in the other quote, whatever they hold.
+    pub html_attribute_quote: Option<QuoteStyle>,
     /// The host puts the code in its output as written (Vue makes a render function around it):
     /// a line comment the code ends in must be closed by a line break,
     /// and a top-level sequence (`a, b`), which there reads as more than one value, is left as written
-    /// (but in parens, the source's or the host's: [`ExpressionRoot::in_parens`]).
+    /// (but in parens, the source's or the host's: [`HostSequence::InHostParens`]).
     pub inlines_code: bool,
     /// The host reads the code with a parser of its own, for a subset of JS (Angular's expressions):
     /// code holding syntax outside it, which the host reads otherwise or not at all, is left as written (`delete(x)` calls `delete`, `/* a */` is a regex),
@@ -183,10 +211,7 @@ pub struct JsEmbeddedIn {
     /// (`~`, which the host's code never holds, tells it from a `|` the code holds as written):
     /// it prints as the host writes it, the left side in no parens of its precedence (`a && b | p`), see `print/embedded/host_pipe.rs`.
     pub pipes: bool,
-    /// The host lays out the markup around the code as HTML, not as JSX (Astro's `html` / `none`, as `prettier-plugin-astro` prints them):
-    /// a hole of its markup (`format_to_ir`'s `preformatted`) hugs the code around it, in no parens when it breaks (`=> <li>…</li>`, `&& <b>…</b>`), as HTML has none.
-    pub markup_as_html: bool,
-    /// The JSX elements in the code are the host's markup (Astro's `jsx`), which it reads so.
+    /// The JSX elements in the code are the host's markup (Astro's, in every mode), which it reads so.
     pub jsx_markup: Option<JsxMarkup>,
     /// An attribute whose value holds Tailwind classes in the host's language when it is an expression, besides `class`, `className` and the listed ones,
     /// by name as written (Astro's `class:list={…}`; a namespaced name matches by its whole, as a listed one does).

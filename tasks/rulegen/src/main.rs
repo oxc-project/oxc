@@ -5,6 +5,7 @@ use std::{
     fmt::{self, Display, Formatter},
     fs,
     path::Path,
+    str::FromStr,
 };
 
 use convert_case::{Case, Casing};
@@ -1399,10 +1400,10 @@ pub enum RuleKind {
     Vue,
 }
 
-impl TryFrom<&str> for RuleKind {
-    type Error = String;
+impl FromStr for RuleKind {
+    type Err = String;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "eslint" => Ok(Self::ESLint),
             "jest" => Ok(Self::Jest),
@@ -1452,9 +1453,8 @@ fn main() {
     args.next();
 
     let rule_name = args.next().expect("expected rule name").to_case(Case::Snake);
-    let rule_kind = args.next().map_or(RuleKind::ESLint, |kind| {
-        RuleKind::try_from(kind.as_str()).expect("Invalid `RuleKind`")
-    });
+    let rule_kind =
+        args.next().map_or(RuleKind::ESLint, |kind| kind.parse().expect("Invalid `RuleKind`"));
 
     let update_tests_only = std::env::args().any(|arg| arg == "--update-tests");
     let kebab_rule_name = rule_name.to_case(Case::Kebab);

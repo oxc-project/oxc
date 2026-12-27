@@ -102,3 +102,21 @@ a.b
 // c
 = // d
   1;
+// Behind a logical operator before an object or an array, not behind its `{`
+x = options.events || // c
+{ state: "presence_state", diff: "presence_diff", more: "presence_more", others: [1, 2] };
+x = a ?? // c
+[1];
+x = a || b // c
+|| { a: 1 };
+f(a && // c
+{ a: 1 });
+x = a || // c
+{ a: 1 } || // d
+{ b: 2 };
+x = a && b || // c
+{ e: 1 };
+x = a || (b || // c
+[1]);
+a || // c
+{ b: 1 };

@@ -5,6 +5,10 @@
 #![expect(clippy::mutable_key_type)]
 // Rule::from_configuration returns Result but documenting errors is not useful here.
 #![expect(clippy::missing_errors_doc)]
+#![expect(
+    clippy::try_from_instead_of_from_str,
+    reason = "Replacing TryFrom<&str> would break existing callers of the linter API"
+)]
 
 use std::{path::Path, rc::Rc};
 
@@ -355,27 +359,16 @@ impl Linter {
         js_allocator_pool: Option<&AllocatorPool>,
         rule_timing_store: Option<&RuleTimingStore>,
     ) -> (Vec<Message>, Option<DisableDirectives>) {
-        let ResolvedLinterState { rules, config, external_rules } = self.config.resolve(path);
+        let ResolvedLinterState { rules, config, external_rules, react_compiler_env_options } =
+            self.config.resolve(path);
         let mut timing_recorder = TIMINGS.then(|| RuleTimingRecorder::with_capacity(rules.len()));
 
-        // The shared React Compiler run takes its environment additions from the
-        // `react/capitalized-calls` rule's resolved options, and runs the passes
-        // that only report `Todo` and `Invariant` when their rules are enabled.
-        let mut react_compiler_env_options = rules
-            .iter()
-            .find_map(|(rule, _)| match rule {
-                RuleEnum::ReactCapitalizedCalls(rule) => Some(rule.react_compiler_env_options()),
-                _ => None,
-            })
-            .unwrap_or_default();
-        react_compiler_env_options.report_todo_and_invariant = rules
-            .iter()
-            .any(|(rule, _)| matches!(rule, RuleEnum::ReactTodo(_) | RuleEnum::ReactInvariant(_)));
-
-        let mut ctx_host = Rc::new(
-            ContextHost::new(path, context_sub_hosts, allocator, self.options, config)
-                .with_react_compiler_env_options(react_compiler_env_options),
-        );
+        let mut host = ContextHost::new(path, context_sub_hosts, allocator, self.options, config)
+            .with_react_compiler_env_options(react_compiler_env_options);
+        if self.options.fix.is_some() && !self.options.with_ignore_fixes {
+            host.automatic_fix_rules = Some(std::sync::Arc::clone(&rules));
+        }
+        let mut ctx_host = Rc::new(host);
 
         #[cfg(debug_assertions)]
         let mut current_diagnostic_index = 0;
@@ -557,6 +550,11 @@ impl Linter {
         }
 
         let ctx_host = Rc::get_mut(ctx_host).unwrap();
+
+        if self.options.with_ignore_fixes {
+            // JS diagnostics arrive after the AST and comment references have been cleared.
+            ctx_host.current_sub_host().prepare_disable_fixes();
+        }
 
         // We need a `&mut Program` here, but `Semantic` only contains a `&Program`, along with `&` references
         // to all other nodes in the AST.
@@ -968,6 +966,10 @@ impl Linter {
             }
             Err(LintFileFailure { message: error, timings }) => {
                 self.record_external_timings(rule_timing_store, external_rules, timings);
+
+                // All JS plugin diagnostics for this file are lost, including those from rules which
+                // did not throw, so we can't tell which directives would have suppressed one.
+                ctx_host.disable_directives().mark_all_disable_directives_used();
 
                 let message =
                     format!("Error running JS plugin.\nFile path: {path_string}\n{error}");

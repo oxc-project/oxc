@@ -61,6 +61,7 @@ pub const PS_LAST_2_BYTES: [u8; 2] = [PS_BYTES[1], PS_BYTES[2]];
 /// Standard split would turn `"line1\r\nline2"` into `["line1", "", "line2"]` because
 /// it treats `\r` and `\n` as separate terminators. This iterator correctly produces
 /// `["line1", "line2"]` by treating `\r\n` as a single terminator.
+#[derive(Clone)]
 pub struct LineTerminatorSplitter<'a> {
     text: &'a str,
 }
@@ -80,8 +81,9 @@ impl<'a> Iterator for LineTerminatorSplitter<'a> {
             return None;
         }
 
-        for (index, &byte) in self.text.as_bytes().iter().enumerate() {
-            match byte {
+        let bytes = self.text.as_bytes();
+        for index in memchr::memchr3_iter(b'\n', b'\r', LS_OR_PS_FIRST_BYTE, bytes) {
+            match bytes[index] {
                 b'\n' => {
                     // SAFETY: Byte at `index` is `\n`, so `index` and `index + 1` are both UTF-8 char boundaries.
                     // Therefore, slices up to `index` and from `index + 1` are both valid `&str`s.

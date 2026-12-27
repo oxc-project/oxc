@@ -20,6 +20,10 @@ use super::{
 impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_type(&mut self) -> TSType<'a> {
         self.context_remove(Context::Await | Context::Yield, |p| {
+            if p.at(Kind::Ident) {
+                let (span, name) = p.parse_identifier_kind(Kind::Ident);
+                return p.parse_ts_type_from_identifier(span, name);
+            }
             if p.is_start_of_function_type_or_constructor_type() {
                 return p.parse_function_or_constructor_type();
             }
@@ -1462,13 +1466,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn parse_parenthesized_type(&mut self) -> TSType<'a> {
-        let start = self.cur_start();
+        let opening = self.cur_token();
         self.bump_any(); // bump `(`
         let ty = self.parse_ts_type();
         self.expect(Kind::RParen);
         if self.options.preserve_parens {
-            TSType::new_ts_parenthesized_type(self.end_span(start), ty, self)
+            TSType::new_ts_parenthesized_type(self.end_span(opening.start()), ty, self)
         } else {
+            self.record_stripped_parens(opening, &ty);
             ty
         }
     }
@@ -1782,14 +1787,22 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Some(parameter_name)
     }
 
+    fn parse_signature_parameters(
+        &mut self,
+    ) -> (Option<ArenaBox<'a, TSThisParameter<'a>>>, ArenaBox<'a, FormalParameters<'a>>) {
+        self.context_remove(Context::Await | Context::Yield, |parser| {
+            parser
+                .parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature)
+        })
+    }
+
     pub(super) fn parse_signature_member(
         &mut self,
         start: u32,
         kind: CallOrConstructorSignature,
     ) -> TSSignature<'a> {
         let type_parameters = self.parse_ts_type_parameters();
-        let (this_param, params) =
-            self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
+        let (this_param, params) = self.parse_signature_parameters();
         if kind == CallOrConstructorSignature::Constructor
             && let Some(this_param) = &this_param
         {
@@ -1832,8 +1845,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.error(diagnostics::ts_property_or_signature_expected(first.span()));
         }
         let key = self.parse_property_name();
-        let (this_param, params) =
-            self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
+        let (this_param, params) = self.parse_signature_parameters();
         let return_type = self.parse_ts_return_type_annotation();
         self.parse_type_member_semicolon();
 
@@ -1901,8 +1913,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
 
             let type_parameters = self.parse_ts_type_parameters();
-            let (this_param, params) = self
-                .parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
+            let (this_param, params) = self.parse_signature_parameters();
             let return_type = self.parse_ts_return_type_annotation();
             self.parse_type_member_semicolon();
             TSSignature::new_ts_method_signature(

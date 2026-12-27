@@ -4,7 +4,7 @@
 //!
 //! - The node lists here decide which fragments of the `fmt` skeleton are EMITTED (comment-printing ownership, parentheses frames)
 //!   - they change the shape of the generated code, nothing else
-//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `leading_comments_start`)
+//! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `binding_comment`, `write_before_leading_comments`, `is_suppressed`)
 //!   - defaults cover the common case, overrides sit next to the node's `write` and need no regeneration
 //! - A suppressed node prints its whole span verbatim here (an expression-shaped one through `write_suppressed_expression`);
 //!   a node owning its terminator is decided before its own `fmt`, by its container
@@ -104,11 +104,11 @@ impl Generator for FormatterFormatGenerator {
 
             ///@@line_break
             use crate::{
-                formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, trivia::{format_leading_comments, format_trailing_comments}},
-                parentheses::NeedsParentheses,
-                ast_nodes::AstNode,
-                utils::{suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{TypeCast, classify_type_cast, format_type_cast_comment_node, format_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
-                print::{FormatWrite, semicolon::write_suppressed_statement},
+                formatter::{JsFormatContext, JsFormatter, JsFormatterExt as _, prelude::format_with, trivia::{format_leading_comments, format_trailing_comments}},
+                parentheses::{NeedsParentheses, suppressed_node_keeps_parens},
+                ast_nodes::{AstNode, AstNodes},
+                utils::{expression::write_in_kept_parens, suppressed::{FormatSuppressedNode, write_suppressed_expression}, typecast::{BindingComment, TypeCast, classify_type_cast, format_type_cast_comment_node, format_node_leading_comments_and_open_paren, format_outer_leading_comments_and_open_paren}},
+                print::{FormatWrite, semicolon::{write_comments_inside_source_parens, write_suppressed_statement}},
             };
 
             #impls
@@ -140,6 +140,7 @@ fn generate_struct_implementation(
     // not as a standalone step.
     let leading_comments = (!do_not_print_leading_comment && !needs_parentheses).then(|| {
         quote! {
+            self.write_before_leading_comments(f);
             self.format_leading_comments(f);
         }
     });
@@ -148,6 +149,16 @@ fn generate_struct_implementation(
             self.format_trailing_comments(f);
         }
     });
+
+    let node_ident = struct_def.ident();
+    // A comment binding to what follows it stays inside the parens added to an expression, not to a type
+    let (binding_comment, suppressed_binding_comment) =
+        if AST_NODE_NEEDS_PARENTHESES.contains(&struct_name) {
+            let outside = quote! { BindingComment::Outside };
+            (outside.clone(), outside)
+        } else {
+            (quote! { self.binding_comment() }, quote! { BindingComment::Inside })
+        };
 
     let bare_open_paren = quote! {
         let needs_parentheses = self.needs_parentheses(f);
@@ -174,26 +185,43 @@ fn generate_struct_implementation(
             // or the cast would rebind to them.
             quote! {
                 let needs_parentheses = self.needs_parentheses(f);
-                format_leading_comments_and_open_paren(self.span(), self.leading_comments_start(), needs_parentheses, f);
+                format_node_leading_comments_and_open_paren(&AstNodes::#node_ident(self), needs_parentheses, #binding_comment, f);
             }
         }
     } else {
         quote! {}
     };
 
-    let needs_parentheses_after = if needs_parentheses {
-        quote! {
-            if needs_parentheses {
-                ")".fmt(f);
+    let close_paren = |comments_inside: Option<TokenStream>| {
+        needs_parentheses.then(|| {
+            quote! {
+                if needs_parentheses {
+                    #comments_inside
+                    ")".fmt(f);
+                }
             }
-        }
-    } else {
-        quote! {}
+        })
     };
+    let needs_parentheses_after = close_paren(None);
+    // A node re-printing its source pair keeps the comments inside it (see `write_comments_inside_source_parens`);
+    // a node owning all its comment printing is left to its `write`
+    let needs_parentheses_after_with_comments = close_paren((!do_not_print_comment).then(|| {
+        quote! { write_comments_inside_source_parens(self.span(), self.parent(), f); }
+    }));
 
     let fmt_implementation = {
-        let write_call = quote! {
-            self.write(f);
+        // An expression re-printing its source pair may print as a block in it (see `write_in_kept_parens`)
+        let write_call = if needs_parentheses
+            && !do_not_print_leading_comment
+            && !AST_NODE_NEEDS_PARENTHESES.contains(&struct_name)
+        {
+            quote! {
+                write_in_kept_parens(&AstNodes::#node_ident(self), needs_parentheses, &format_with(|f| self.write(f)), f);
+            }
+        } else {
+            quote! {
+                self.write(f);
+            }
         };
 
         // `Program` can't be suppressed.
@@ -210,7 +238,12 @@ fn generate_struct_implementation(
                 | "ExportDeclaration"
                 | "ExportDefaultDeclaration"
         ))
-        .then(|| quote! { let is_suppressed = f.comments().is_span_suppressed(self.span()); });
+        .then(|| quote! { let is_suppressed = self.is_suppressed(f); });
+
+        // Not for a type, which starts no statement
+        let or_keeps_parens = (!AST_NODE_NEEDS_PARENTHESES.contains(&struct_name)).then(|| {
+            quote! { || suppressed_node_keeps_parens(self.span(), self.parent(), f) }
+        });
 
         // Expression-shaped nodes (formatter parens + own comment printing) hand the whole suppressed sequence to one owner,
         // so the cast-target decision is made once while every comment is still unprinted (see `write_suppressed_expression`).
@@ -221,8 +254,8 @@ fn generate_struct_implementation(
                     if is_suppressed {
                         write_suppressed_expression(
                             self.span(),
-                            self.leading_comments_start(),
-                            self.needs_parentheses(f),
+                            self.needs_parentheses(f) #or_keeps_parens,
+                            #suppressed_binding_comment,
                             f,
                         );
                         self.format_trailing_comments(f);
@@ -283,7 +316,7 @@ fn generate_struct_implementation(
         // Only nodes that may get parentheses can be a cast target
         let quiet = (suppressed_check.is_some() && !do_not_print_leading_comment).then(|| {
             let open_paren = needs_parentheses.then_some(&bare_open_paren);
-            // The type cast handling it skips (`format_type_cast_comment_node`, `format_leading_comments_and_open_paren`)
+            // The type cast handling it skips (`format_type_cast_comment_node`, `format_node_leading_comments_and_open_paren`)
             let no_type_cast = needs_parentheses.then(|| {
                 quote! {
                     debug_assert!(
@@ -318,7 +351,7 @@ fn generate_struct_implementation(
                 #leading_comments
                 #needs_parentheses_before
                 #write_implementation
-                #needs_parentheses_after
+                #needs_parentheses_after_with_comments
                 #trailing_comments
             }
         }

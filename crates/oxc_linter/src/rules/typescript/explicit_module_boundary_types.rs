@@ -344,10 +344,10 @@ struct ExplicitTypesChecker<'a, 'c> {
     // struct is large, but reserving space for it is just a offset op from the
     // stack pointer.
     /// function stack
-    fns: SmallVec<[Fn<'a>; 8]>,
+    fns: SmallVec<Fn<'a>, 8>,
     /// Return statements we've seen inside visited functions. Keys are the
     /// [`Address`]es of those functions.
-    fn_returns: FxHashMap<Address, SmallVec<[&'a ReturnStatement<'a>; 2]>>,
+    fn_returns: FxHashMap<Address, SmallVec<&'a ReturnStatement<'a>, 2>>,
     scope_flags: ScopeFlags,
     /// Spans of methods that have overload signatures in the current class.
     /// Pre-computed in `visit_class` to avoid storing a reference to `ClassBody`.
@@ -360,7 +360,7 @@ impl<'a, 'c> ExplicitTypesChecker<'a, 'c> {
             rule,
             ctx,
             target_symbol: None,
-            fns: smallvec::smallvec![],
+            fns: SmallVec::new(),
             fn_returns: FxHashMap::default(),
             scope_flags: ScopeFlags::empty(),
             overloaded_methods: FxHashSet::default(),
@@ -694,6 +694,10 @@ impl<'a> VisitJs<'a> for ExplicitTypesChecker<'a, '_> {
     fn visit_call_expression(&mut self, _it: &CallExpression<'a>) {
         // ignore
     }
+
+    fn visit_tagged_template_expression(&mut self, _it: &TaggedTemplateExpression<'a>) {}
+
+    fn visit_template_literal(&mut self, _it: &TemplateLiteral<'a>) {}
 
     fn visit_new_expression(&mut self, it: &NewExpression<'a>) {
         // Constructor arguments are implementation details of the exported value,
@@ -1748,6 +1752,17 @@ mod test {
             ",
                 None,
             ),
+            (
+                "
+            import styled from 'styled-components';
+            export const Button = styled.button<{ $size: 'sm' | 'md' }>`
+              padding: ${({ $size }) => ($size === 'sm' ? '4px' : '8px')};
+            `;
+            ",
+                None,
+            ),
+            ("export const text = ((strings: TemplateStringsArray) => strings.join(''))`hello`;", None),
+            ("export const text = `value: ${x => x}`;", None),
         ];
 
         let fail = vec![

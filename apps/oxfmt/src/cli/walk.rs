@@ -17,8 +17,7 @@ use oxc_diagnostics::{DiagnosticSender, OxcDiagnostic};
 
 use super::reporter::wrap_diagnostics;
 use crate::core::{
-    ConfigResolver, ConfigScopes, FormatPlan, ResolveOutcome, build_global_ignore_matchers,
-    is_ignored,
+    ConfigResolver, ConfigScopes, FormatPlan, build_global_ignore_matchers, is_ignored,
 };
 
 /// Orchestrates file discovery with nested config and ignore handling.
@@ -674,7 +673,7 @@ impl ignore::ParallelVisitor for WalkVisitor {
 
 /// Classify `path`, resolve its scope, and return the format plan if any.
 ///
-/// `None` means "not a formatting target" or "missing plugin"; resolve errors
+/// `None` means "not a formatting target"; resolve errors
 /// are reported via `tx_error` and also yield `None` so callers can move on
 /// to the next file.
 fn resolve_format_plan(
@@ -685,8 +684,7 @@ fn resolve_format_plan(
 ) -> Option<FormatPlan> {
     let strategy = resolver.classify(path, None)?;
     match resolver.resolve(path, strategy) {
-        Ok(ResolveOutcome::Format(plan)) => Some(plan),
-        Ok(ResolveOutcome::MissingPlugin(_)) => None,
+        Ok(plan) => Some(plan),
         Err(err) => {
             // Report a per-file config resolve error via the diagnostic channel.
             let error = OxcDiagnostic::error("Invalid resolved configuration").with_help(err);

@@ -4,7 +4,6 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType},
     side_effects::MayHaveSideEffects,
 };
-use oxc_span::GetSpan;
 use oxc_syntax::{
     keyword::is_reserved_keyword,
     symbol::{SymbolFlags, SymbolId},
@@ -13,22 +12,27 @@ use oxc_syntax::{
 use crate::TraverseCtx;
 use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin};
 
-use super::PeepholeOptimizations;
+use super::{InlineFunction, PeepholeOptimizations};
 
 impl<'a> PeepholeOptimizations {
-    pub fn init_symbol_value(decl: &VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
+    pub fn init_symbol_value(decl: &mut VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
         let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.parent() else {
             unreachable!();
         };
         let declaration_kind = *declaration.kind();
         let BindingPattern::BindingIdentifier(ident) = &decl.id else { return };
+        if let Some(Expression::ObjectExpression(object)) = &mut decl.init {
+            Self::init_object_properties(ident, object, ctx);
+        }
         let symbol_id = ident.symbol_id();
         // An absent initializer can imply `undefined`, but only explicit
         // constants establish the falsy fact.
         let init = decl.init.as_ref();
         let init_constant = init.and_then(|e| e.evaluate_value(ctx));
-        let falsy_init = init_constant.as_ref().is_some_and(Self::is_falsy_constant);
         let parent = ctx.ancestor(1);
+        // `for (var x = 0 in y)` writes `x` on every iteration without a reference.
+        let falsy_init = !parent.is_parent_of_for_statement_left()
+            && init_constant.as_ref().is_some_and(Self::is_falsy_constant);
         // Exporting a declaration doesn't change whether it executes unconditionally.
         // A brace-less conditional, however, need not introduce its own scope.
         let is_body_statement = matches!(
@@ -75,6 +79,14 @@ impl<'a> PeepholeOptimizations {
             init.is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
         let origin =
             Self::declarator_origin(decl, declaration_kind, is_straight_line, symbol_id, ctx);
+        if is_body_statement
+            && matches!(
+                init,
+                Some(Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_))
+            )
+        {
+            InlineFunction::initialize(ident, ctx);
+        }
         ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
     }
 
@@ -178,6 +190,10 @@ impl<'a> PeepholeOptimizations {
         if !scoping.symbol_redeclarations(alias).is_empty()
             || symbols.references(source).has_writes()
             || !scoping.symbol_redeclarations(source).is_empty()
+            || (!ctx.current_scope_flags().is_strict_mode()
+                && (symbols.is_implicitly_observable(source)
+                    || Self::has_sloppy_alias_hazard(source, ctx)
+                    || Self::has_sloppy_alias_hazard(alias, ctx)))
             || !Self::is_initialized_local(source, ctx)
         {
             return None;
@@ -198,13 +214,26 @@ impl<'a> PeepholeOptimizations {
         Some(InitializedValue::LocalAlias(ident.name, source))
     }
 
-    fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn has_sloppy_alias_hazard(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        let name = scoping.symbol_ident(symbol);
+        ctx.state.body_frames.last().annex_b_functions.contains(&name)
+            || match name.as_str() {
+                "eval" | "arguments" => true,
+                // CommonJS wrapper parameters can be written through mapped arguments.
+                "exports" | "require" | "module" | "__filename" | "__dirname" => {
+                    scoping.symbol_scope_id(symbol) == scoping.root_scope_id()
+                }
+                name => is_reserved_keyword(name),
+            }
+    }
+
+    pub(super) fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
         let body = ctx.current_hoist_scope_id();
         let flags = scoping.scope_flags(body);
         let scope = scoping.symbol_scope_id(source);
-        if !flags.is_strict_mode()
-            || !(flags.is_function() || (flags.is_top() && ctx.source_type().is_module()))
+        if !(flags.is_function() || (flags.is_top() && !ctx.source_type().is_script()))
             || (scope != body && !scoping.scope_is_descendant_of(scope, body))
         {
             return false;
@@ -293,7 +322,7 @@ impl<'a> PeepholeOptimizations {
             return (allow_local && allow_closure)
                 .then(|| InitializedValue::StablePrimitive(init.value_type(ctx)));
         };
-        if allow_local && SymbolValue::can_inline_constant(&constant, references) {
+        if allow_local && SymbolValue::can_inline_constant(&constant, references, None) {
             return (allow_closure || Self::only_reachable_after_init(symbol_id, ctx))
                 .then_some(InitializedValue::Constant(constant));
         }
@@ -310,7 +339,7 @@ impl<'a> PeepholeOptimizations {
             .then_some(InitializedValue::Constant(constant))
     }
 
-    fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn only_reachable_after_init(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         const MAX_SYMBOLS: usize = 32;
         const MAX_CALLER_REFERENCES: usize = 128;
 
@@ -346,6 +375,8 @@ impl<'a> PeepholeOptimizations {
                     || len == pending.len()
                     || symbols.seen_references.has_bit(owner.index())
                     || symbols.is_implicitly_observable(owner)
+                    || (!ctx.current_scope_flags().is_strict_mode()
+                        && Self::has_sloppy_alias_hazard(owner, ctx))
                     || scoping.symbol_scope_id(owner) != body
                     || !scoping.symbol_redeclarations(owner).is_empty()
                 {
@@ -459,9 +490,9 @@ impl<'a> PeepholeOptimizations {
         let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
             return;
         };
-        if ident.name == "__proto__"
-            && matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand())
-        {
+        let shorthand =
+            matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand());
+        if ident.name == "__proto__" && shorthand {
             return;
         }
         match &symbol_value.initialized_value {
@@ -469,13 +500,54 @@ impl<'a> PeepholeOptimizations {
                 ctx.replace_identifier_read(ident, *name, *source);
             }
             Some(InitializedValue::Constant(constant))
-                if symbol_value
-                    .can_inline_initialized_constant(ctx.state.symbols.references(symbol_id)) =>
+                if symbol_value.can_inline_initialized_constant(
+                    ctx.state.symbols.references(symbol_id),
+                    // A shorthand property keeps printing the name as its key.
+                    Self::retained_name_len(symbol_id, ident.name, ctx).map(|len| {
+                        if shorthand {
+                            0
+                        } else {
+                            let needs_parens = matches!(
+                                ctx.parent(),
+                                Ancestor::BinaryExpressionLeft(parent)
+                                    if *parent.operator()
+                                        == oxc_syntax::operator::BinaryOperator::Exponential
+                            );
+                            len.saturating_sub(usize::from(needs_parens))
+                        }
+                    }),
+                ) =>
             {
-                let new_expr = ctx.value_to_expr(expr.span(), constant.clone());
+                let new_expr = ctx.value_to_expr(ident.span, constant.clone());
+                new_expr.set_node_id(ident.node_id());
                 ctx.replace_expression(expr, new_expr);
             }
             _ => {}
         }
+    }
+
+    /// For a binding whose declaration stays in the output whatever its
+    /// references, the length its name is expected to print with; `None` when
+    /// the declaration can be removed. Export declarations and Script globals
+    /// keep their names unless top-level mangling is forced on a Script, while
+    /// other bindings, such as an exported local (`export { a as name }`), can
+    /// be renamed, so count them as one byte.
+    pub(super) fn retained_name_len(
+        symbol_id: SymbolId,
+        name: Ident<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<usize> {
+        let symbols = &ctx.state.symbols;
+        if !symbols.is_implicitly_observable(symbol_id) {
+            return None;
+        }
+        // Exported declaration names and Script-root names cannot be changed by
+        // the mangler. Other retained bindings may be shortened after
+        // compression, so use one byte as the conservative name length.
+        let scoping = ctx.scoping();
+        let keeps_name = symbols.is_exported_declaration(symbol_id)
+            || (ctx.source_type().is_script()
+                && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id());
+        Some(if keeps_name { name.len() } else { 1 })
     }
 }

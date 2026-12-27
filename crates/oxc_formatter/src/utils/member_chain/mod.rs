@@ -14,8 +14,9 @@ use crate::{
     JsLabels,
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     best_fitting,
-    formatter::{Comments, JsFormatter, prelude::*},
+    formatter::{JsFormatter, prelude::*},
     parentheses::NeedsParentheses,
+    print::semicolon::kept_parens_content_end,
     utils::{
         is_long_curried_call,
         member_chain::{
@@ -23,6 +24,7 @@ use crate::{
             groups::{ChainMembers, MemberChainGroup, MemberChainGroupsBuilder, TailChainGroups},
             simple_argument::SimpleArgument,
         },
+        typecast::breaks_line,
     },
     write,
 };
@@ -45,7 +47,8 @@ impl<'a, 'b> MemberChain<'a, 'b> {
         chain_members.reverse();
 
         // as explained before, the first group is particular, so we calculate it
-        let remaining_members_start_index = get_split_index_of_head_and_tail_groups(&chain_members);
+        let remaining_members_start_index =
+            get_split_index_of_head_and_tail_groups(&chain_members, f);
 
         // `flattened_items` now contains only the nodes that should have a sequence of
         // `[ StaticMemberExpression -> AnyNode + CallExpression ]`
@@ -84,7 +87,7 @@ impl<'a, 'b> MemberChain<'a, 'b> {
         let has_comment = first_group
             .members()
             .first()
-            .is_some_and(|member| Self::has_comment_in_member(member, f.comments()));
+            .is_some_and(|member| Self::has_comment_in_member(member, f));
 
         if has_comment {
             return false;
@@ -169,11 +172,8 @@ impl<'a, 'b> MemberChain<'a, 'b> {
     fn last_call_breaks(&self, f: &JsFormatter<'_, 'a>) -> bool {
         let last_group = self.last_group();
 
-        if matches!(last_group.members().last(), Some(ChainMember::CallExpression { .. })) {
-            last_group.will_break(f)
-        } else {
-            false
-        }
+        matches!(last_group.members().last(), Some(ChainMember::CallExpression { .. }))
+            && last_group.will_break(f)
     }
 
     fn last_group(&self) -> &MemberChainGroup<'a, 'b> {
@@ -186,23 +186,26 @@ impl<'a, 'b> MemberChain<'a, 'b> {
     }
 
     /// Check if a member has comments between object and property or end-of-line comments after it
-    fn has_comment_in_member(member: &ChainMember, comments: &Comments) -> bool {
+    fn has_comment_in_member(member: &ChainMember<'a, '_>, f: &JsFormatter<'_, 'a>) -> bool {
+        let comments = f.comments();
         member.as_non_computed_member().is_some_and(|(object, property_span, _)| {
             comments.has_comment_in_range(object.span().end, property_span.start)
-                || comments.has_end_of_line_comment_after(member.span().end)
+                // One inside the parens the object keeps is not between them
+                && comments
+                    .has_comment_in_range(kept_parens_content_end(&object, f), property_span.start)
+                // The next member asks for the ones before its opener (`starts_line_behind_comment`)
+                || (!matches!(member.parent(),
+                    AstNodes::CallExpression(_) | AstNodes::ComputedMemberExpression(_))
+                    && comments.has_end_of_line_comment_after(member.span().end))
         })
     }
 
     fn has_comment(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        let comments = f.comments();
-
-        for member in self.members() {
-            if Self::has_comment_in_member(member, comments) {
-                return true;
-            }
-        }
-
-        false
+        // The common case, no comment in the whole chain
+        f.comments().has_comment_before(self.root.span.end)
+            && (self.members().any(|member| Self::has_comment_in_member(member, f))
+                // What follows one ending its line is indented, as the tail is
+                || self.tail.members().any(|member| member.starts_line_behind_comment(f)))
     }
 }
 
@@ -258,7 +261,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for MemberChain<'a, '_> {
 }
 
 /// Returns the index where the head group ends and the tail groups begin.
-fn get_split_index_of_head_and_tail_groups(members: &[ChainMember<'_, '_>]) -> usize {
+fn get_split_index_of_head_and_tail_groups(
+    members: &[ChainMember<'_, '_>],
+    f: &JsFormatter<'_, '_>,
+) -> usize {
     // This where we apply the first two points explained in the description of the main public function.
     // We want to keep iterating over the items until we have call expressions
     // - `something()()()()`
@@ -301,6 +307,19 @@ fn get_split_index_of_head_and_tail_groups(members: &[ChainMember<'_, '_>]) -> u
                 // `index - 1` is the last member of the group
                 index - 1
             });
+        // A member with an own-line or a line comment before its `.` starts the tail, so it keeps its own line
+        // like outside a chain (DIVERGENCES.md#member-property-own-line-comment):
+        // the head prints on one line, which would glue the comment to the object (`a/* c */` + break + `.b`)
+        let member_end = rest[..member_end]
+            .iter()
+            .position(|member| {
+                member.as_non_computed_member().is_some_and(|(object, property_span, _)| {
+                    f.comments()
+                        .all_comments_in_range(object.span().end, property_span.start)
+                        .any(breaks_line)
+                })
+            })
+            .unwrap_or(member_end);
 
         non_call_or_array_member_access_start + member_end
     }
@@ -318,8 +337,13 @@ fn compute_remaining_groups<'a, 'b>(
         let span = member.span();
         let has_trailing_comment =
             f.comments().comments_after(span.end).first().is_some_and(|comment| {
-                f.source_text().bytes_range(span.end, comment.span.start).trim_ascii().is_empty()
+                // One behind the next `.` too, unless something follows it on its line: it prints before that `.`
+                let gap = f.source_text().bytes_range(span.end, comment.span.start).trim_ascii();
+                gap.is_empty() || (matches!(gap, b"." | b"?.") && breaks_line(comment))
             });
+
+        let is_callee =
+            has_trailing_comment && matches!(member.parent(), AstNodes::CallExpression(_));
 
         match member {
             // [0] should be appended at the end of the group instead of the
@@ -354,8 +378,9 @@ fn compute_remaining_groups<'a, 'b>(
 
         // Close the group immediately if the node had any trailing comments to
         // ensure those are printed in a trailing position for the token they
-        // were originally commenting
-        if has_trailing_comment {
+        // were originally commenting.
+        // Not between a member and its call, whose `(` continues it
+        if has_trailing_comment && !is_callee {
             groups_builder.close_group();
             has_seen_call_expression = false;
         }
@@ -441,7 +466,11 @@ fn chain_members_iter<'a, 'b>(
 
         let expression = next.take()?;
 
-        if is_cast_target(expression.span(), f) {
+        // The parens of a pure annotation too (`is_limited_pure_annotation_target`)
+        if is_cast_target(expression.span(), f)
+            || (f.comments().is_preceded_by_pure_comment(expression.span().start)
+                && expression.needs_parentheses(f))
+        {
             return ChainMember::Node(expression.in_arena(allocator)).into();
         }
 

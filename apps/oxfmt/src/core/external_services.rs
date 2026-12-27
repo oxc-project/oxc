@@ -233,7 +233,7 @@ impl ExternalServices {
 // for the whole time it blocks:
 // - Calling `block_on` directly panics with nested async runtime access
 // - Other blocking (e.g. `mpsc` recv) keeps the worker's core,
-//   and tasks it waits on (e.g. `jsTextToDoc()` from Prettier workers) never run with a single worker
+//   and tasks it waits on never run with a single worker
 //
 // `rayon` threads (Mode::Cli formatting) are separate from the `tokio` runtime, so they can call these directly.
 

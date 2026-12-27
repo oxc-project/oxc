@@ -78,7 +78,6 @@ impl FunctionNode<'_, '_> {
 // The main lower() function - delegates to build_hir
 pub use build_hir::lower;
 pub use hir_builder::{
-    create_temporary_place, get_reverse_postordered_blocks, mark_instruction_ids,
-    mark_predecessors, remove_dead_do_while_statements, remove_unnecessary_try_catch,
-    remove_unreachable_for_updates,
+    cleanup_unreachable_terminals, create_temporary_place, mark_instruction_ids, mark_predecessors,
+    reverse_postorder_blocks_in_place,
 };

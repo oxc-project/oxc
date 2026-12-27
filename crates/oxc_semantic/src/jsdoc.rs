@@ -213,13 +213,18 @@ mod test {
 
     #[test]
     fn found_ts() {
-        let source_texts = [(
-            "class Foo {
+        let source_texts = [
+            ("interface I { /** jsdoc */ run(x: string): void }", "run(x: string): void"),
+            ("type T = { /** jsdoc */ run: (x: string) => void }", "run: (x: string) => void"),
+            (
+                "class Foo {
             /** jsdoc */
             bar: string;
         }",
-            "bar: string;",
-        )];
+                "bar: string;",
+            ),
+            ("class Foo { /** jsdoc */ accessor value: string; }", "accessor value: string;"),
+        ];
 
         let source_type = SourceType::default().with_typescript(true);
         for (source_text, target) in source_texts {

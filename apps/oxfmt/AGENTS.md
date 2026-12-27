@@ -27,7 +27,6 @@ Cross-cutting behavior is applied through several entry points:
 - Stdin: `src/cli/stdin_runner.rs`
 - LSP: `src/lsp/server_formatter.rs`
 - NAPI direct-document API: `src/api/format_api.rs`
-- NAPI `textToDoc()` API for `prettier-plugin-oxfmt`: `src/api/text_to_doc_api.rs`
 
 Check the relevant path before assuming that behavior is shared across entry points.
 
@@ -69,7 +68,7 @@ Oxfmt utilizes different implementations depending on the file extension and fil
 
 - Tier 1: Rust implementations using `oxc_formatter`, `oxc_formatter_json`, etc found in this repository
 - Tier 2: Delegations to Prettier via NAPI-JS calls (e.g., for MDX or Handlebars)
-- Tier 3: Delegations to Prettier that require additional Prettier plugins (e.g., for Svelte, Astro code blocks in MDX)
+- Tier 3: Delegations to Prettier that require additional Prettier plugins (e.g., for Svelte and Astro code blocks in MDX)
 
 NOTE: Rust written formatters never fall back to Prettier, since they exist to reduce the dependency on Prettier.
 
@@ -103,13 +102,13 @@ Embedded languages (e.g. css-in-js, CSS front matter YAML) go through the `Forma
 Routing is ONE table (`route_embedded` in `src/core/language.rs`, which also maps the LSP `languageId`):
 
 - `Native` languages (js/ts/css/graphql/yaml/json/markdown/toml/html/vue/angular/astro/...) get a Rust branch
-- `Prettier` set (svelte/handlebars/mdx) goes to the Prettier Doc→IR channel (`embed/prettier_doc.rs`)
+- `Prettier` set (handlebars/mdx) goes to the Prettier Doc→IR channel (`embed/prettier_doc.rs`)
 - everything else is deliberately preserved
 
 Language-pair data crosses as `DispatchRequest::parent_context` markers the dispatcher translates for the child, so no language crate depends on another.
 
 Vocabulary: "fallback" = the dispatcher's optional `PrettierDocFallback` slot (a build/root may not install one).
-The pure Rust build runs fallback-less, so non-native embeds (e.g. a ` ```svelte ` code block, custom front matter) deliberately stay verbatim.
+The pure Rust build runs fallback-less, so non-native embeds (e.g. a ` ```hbs ` code block, custom front matter) deliberately stay verbatim.
 
 Every root installs its `SessionServices` through `src/core/embed/services.rs::for_root`, one definition per build (see its docs for what each build installs).
 
@@ -137,7 +136,7 @@ Tailwind class sorting (`sortTailwindcss`) splits responsibilities:
 
 - Rust collects classes into `FormatElement::TailwindClass`
   - `className` etc. in JS/TS, `@apply` in CSS — incl. css-in-js and JSDoc fenced blocks
-  - `class` and the listed attributes in HTML / Vue / Angular / Astro, and as JS their bindings (Vue's `:a`, Angular's `[a]` and `[ngClass]`, Astro's `a={…}` and `class:list={…}`), read per dialect as prettier-plugin-tailwindcss reads `tailwindAttributes` (`oxc_formatter_htmlish`'s `TailwindAttributes`)
+  - `class` and the listed attributes in HTML / Vue / Angular / Astro / Svelte, and as JS their bindings (Vue's `:a`, Angular's `[a]` and `[ngClass]`, Astro's and Svelte's `a={…}`, Astro's `class:list={…}`), read per dialect as prettier-plugin-tailwindcss reads `tailwindAttributes` (`oxc_formatter_htmlish`'s `TailwindAttributes`)
 - and the JS side sorts them in one batch
   - `sortTailwindClasses` → tailwind's `getClassOrder`, which needs the resolved Tailwind config
 
@@ -145,7 +144,7 @@ Embedded children add classes into the `FormatSession`'s class scope, shared wit
 
 The four data paths (JS/TS top-level / other standalone roots / embedded parts / JSDoc fenced blocks) are documented at `embed::services::for_root` (napi definition).
 No CSS goes to Prettier for this; the pure Rust build never collects at all (the JS, CSS and HTML mappers gate collection behind napi, since no sorter exists there).
-The languages Prettier formats (Svelte, ...) sort with `prettier-plugin-tailwindcss` instead.
+The languages Prettier formats (Handlebars, ...) sort with `prettier-plugin-tailwindcss` instead.
 
 ## Verification
 

@@ -283,7 +283,7 @@ fn parse_source(
     // Parse
     let ret = parse_impl(source, options);
     let mut program = ret.program;
-    let mut module_record = ret.module_record;
+    let mut module_record = ret.module_record.unwrap();
     // Same bytes in the buffer which `source` was created from
     let source_text = program.source_text;
 

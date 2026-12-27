@@ -13,7 +13,7 @@ use oxc_syntax::{
 };
 
 use crate::{
-    ExpressionLayout, ExpressionRoot, JsEmbeddedIn, JsRoot,
+    ExpressionLayout, ExpressionRoot, HostSequence, JsEmbeddedIn, JsRoot,
     ast_nodes::{AstNode, AstNodes},
     formatter::{
         JsFormatContext, JsFormatter, TailwindContextEntry, comments::gap_segments, prelude::*,
@@ -57,7 +57,7 @@ pub(super) fn check(
     // the parens it prints in would change it, so it is left as written.
     // In the source's parens or the host's, it reads as one value, as printed
     if embedded_in.inlines_code
-        && !root.in_parens
+        && root.sequence == HostSequence::Code
         && matches!(statement.expression, Expression::SequenceExpression(_))
         && skip_trivia(program, &source, source.start) == span.start as usize
     {
@@ -190,8 +190,8 @@ pub(super) fn write_expression<'a>(
         f.context_mut().push_tailwind_context(context);
     }
     let hugs = match (root.layout, expression.as_ref()) {
-        (ExpressionLayout::JsxContainer { child }, expression) => {
-            container_inlines(expression, child, program.span.end, f)
+        (ExpressionLayout::JsxContainer { child }, _) => {
+            container_inlines(&expression, child, program.span.end, f)
         }
         (_, Expression::ObjectExpression(_) | Expression::ArrayExpression(_)) => true,
         (_, Expression::StringLiteral(_) | Expression::TemplateLiteral(_)) => {

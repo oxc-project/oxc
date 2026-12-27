@@ -50,7 +50,6 @@ fn main() {
         "runtime" => app_args.run_runtime(),
         "estree" => app_args.run_estree(&load()),
         "estree_tokens" => app_args.run_estree_tokens(&load()),
-        "types" => app_args.run_types(&load()),
         "all" => app_args.run_all_with(&load()),
         "default" => app_args.run_all(),
         task => panic!("Unknown coverage task: {task:?}"),

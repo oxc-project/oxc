@@ -696,7 +696,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
-        let is_definite = self.eat(Kind::Bang);
+        let is_definite = !self.cur_token().is_on_new_line() && self.eat(Kind::Bang);
         let definite = is_definite.then_some(self.prev_token_end - 1);
 
         if let (Some(optional_span), Some(definite_start)) = (optional_span, definite) {
