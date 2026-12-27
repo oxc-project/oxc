@@ -690,7 +690,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::unwrap_iife_with_local(expr, ctx);
+        // Keep the non-inlined IIFE helper off the hot path for non-call expressions.
+        if expr.is_call_expression() {
+            Self::unwrap_iife_with_local(expr, ctx);
+        }
     }
 
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
