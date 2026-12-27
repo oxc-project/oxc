@@ -3,7 +3,7 @@ use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use oxc_allocator::GetAddress;
 use oxc_ast::{AstKind, ast::*};
-use oxc_ecmascript::{BoundNames, IsSimpleParameterList, PropName};
+use oxc_ecmascript::{IsSimpleParameterList, PropName};
 use oxc_span::{GetSpan, Span, best_match};
 use oxc_str::Ident;
 use oxc_syntax::{
@@ -607,41 +607,6 @@ pub fn check_function_declaration_in_labeled_statement<'a>(
     }
 }
 
-// It is a Syntax Error if any element of the LexicallyDeclaredNames of
-// StatementList also occurs in the VarDeclaredNames of StatementList.
-pub fn check_variable_declarator_redeclaration(
-    decl: &VariableDeclarator,
-    ctx: &SemanticBuilder<'_>,
-) {
-    let AstKind::VariableDeclaration(declaration) = ctx.ancestry().parent_kind() else {
-        unreachable!();
-    };
-    if declaration.kind != VariableDeclarationKind::Var {
-        return;
-    }
-
-    let scope_flags = ctx.current_scope_flags();
-    // `function a() {}; var a;` and `function b() { function a() {}; var a; }` are valid
-    // in script mode, but in module mode at the top level, function declarations are
-    // lexically scoped, so `function a() {}; var a;` is a redeclaration error.
-    if scope_flags.intersects(ScopeFlags::Top | ScopeFlags::Function)
-        && !(ctx.source_type.is_module() && scope_flags.is_top())
-    {
-        return;
-    }
-
-    decl.id.bound_names(&mut |ident| {
-        let redeclarations = ctx.scoping.symbol_redeclarations(ident.symbol_id());
-        let Some(rd) = redeclarations.iter().nth_back(1) else { return };
-
-        // `{ function f() {}; var f; }` is invalid in both strict and non-strict mode.
-        // In module mode at the top level, `function f() {}; var f;` is also invalid.
-        if rd.flags.is_function() {
-            ctx.error(diagnostics::redeclaration(&ident.name, rd.span, decl.span));
-        }
-    });
-}
-
 /// Check for Annex B `if (foo) function a() {} else function b() {}`
 pub fn is_function_decl_part_of_if_statement(
     function: &Function,
@@ -701,10 +666,32 @@ fn check_redeclared_function(
         return;
     }
 
-    // The current declaration is the last entry; `prev` is the one before it.
-    // The list always has 2+ entries here (see `check_function_redeclaration`), so a previous declaration exists.
-    debug_assert!(redeclarations.len() >= 2);
-    let prev = &redeclarations[redeclarations.len() - 2];
+    let previous_declarations = &redeclarations[..redeclarations.len() - 1];
+    // A function directly in an `if` clause is in its own implicit block.
+    // It must not hide a `var` hoisted through the surrounding block.
+    if previous_declarations
+        .last()
+        .is_some_and(|rd| rd.flags.contains(SymbolFlags::IfStatementFunction))
+        && let Some(&hoisted) = ctx.hoisting_variables.get(&(ctx.current_scope_id, id.name))
+        && ctx.scoping.symbol_flags(hoisted).is_function_scoped_declaration()
+    {
+        let span = ctx
+            .scoping
+            .symbol_redeclarations(hoisted)
+            .iter()
+            .rev()
+            .find(|rd| rd.flags.is_function_scoped_declaration())
+            .map_or_else(|| ctx.scoping.symbol_span(hoisted), |rd| rd.span);
+        ctx.error(diagnostics::redeclaration(&id.name, span, id.span));
+        return;
+    }
+    let Some(prev) = previous_declarations
+        .iter()
+        .rev()
+        .find(|rd| !rd.flags.contains(SymbolFlags::IfStatementFunction))
+    else {
+        return;
+    };
 
     // Already checked in `check_redeclaration`, because it is also not allowed in TypeScript.
     // `let a; function a() {}` is invalid in both strict and non-strict mode.
@@ -739,7 +726,6 @@ fn check_redeclared_function(
             if ctx.source_type.is_typescript() {
                 return;
             }
-            let previous_declarations = &redeclarations[..redeclarations.len() - 1];
             let Some(culprit) = previous_declarations
                 .iter()
                 .find(|decl| decl.flags.contains(SymbolFlags::AsyncOrGeneratorFunction))

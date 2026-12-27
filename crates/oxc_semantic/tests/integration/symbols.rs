@@ -869,6 +869,40 @@ fn test_function_var_redeclaration_in_module() {
     // Both orderings should produce a redeclaration error in module mode
     SemanticTester::js("function a() {} var a = ''").has_error("already been declared");
     SemanticTester::js("var a = ''; function a() {}").has_error("already been declared");
+    SemanticTester::js("function a() {} { var a; }").has_error("already been declared");
+    SemanticTester::js("function f() { { function a() {} var a; } }")
+        .has_error("already been declared");
+    SemanticTester::js("class C { static { { function a() {} var a; } } }")
+        .has_error("already been declared");
+
+    SemanticTester::js("class C { static { function a() {} var a; } }").build();
+    SemanticTester::js("class C { static { function a() {} { var a; } } }").build();
+    SemanticTester::js("function f() { function a() {} for (var a of xs) {} }").build();
+    SemanticTester::js("{ function a() {} { var a; } }")
+        .with_script(true)
+        .has_error("already been declared");
+    SemanticTester::js("function a() {} { var a; }").with_script(true).build();
+    SemanticTester::js("{ if (ok) function a() {} var a; }").with_script(true).build();
+    SemanticTester::js("function f(a) { { if (ok) ; else function a() {} var a; } }")
+        .with_script(true)
+        .build();
+    SemanticTester::js("{ function a() {} if (ok) function a() {} var a; }")
+        .with_script(true)
+        .has_error("already been declared");
+    SemanticTester::js("function f(a) { { if (ok) function a() {} var a; function a() {} } }")
+        .with_script(true)
+        .has_error("already been declared");
+    SemanticTester::js("{ function a() {} try {} catch (a) { var a; } }")
+        .has_error("already been declared");
+    SemanticTester::js("function f() { function a() {} try {} catch (a) { var a; } }").build();
+    SemanticTester::js(
+        "{ if (ok) function a() {} async function a() {} try {} catch (a) { var a; } }",
+    )
+    .with_script(true)
+    .has_error("already been declared");
+    SemanticTester::js("try {} catch ({a}) { if (ok) function a() {} var a; }")
+        .with_script(true)
+        .has_error("already been declared");
 }
 
 #[test]
