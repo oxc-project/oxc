@@ -2,7 +2,7 @@ commit: 3b0ad9e9
 
 node: v26.15.1
 
-Passed: 531 of 656 (80.95%)
+Passed: 533 of 656 (81.25%)
 
 Failures:
 
@@ -305,16 +305,6 @@ TypeError: attempted to use private field on non-instance
 AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-strict-mode-exec.test.js:19:18
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-strict-mode-exec.test.js:13:7
-
-./fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-assignment-shadowed-block-scoped-bindings-exec.test.js
-ReferenceError: Cannot access 'a' before initialization
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-assignment-shadowed-block-scoped-bindings-exec.test.js:7:20
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-assignment-shadowed-block-scoped-bindings-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-declaration-shadowed-block-scoped-bindings-exec.test.js
-ReferenceError: Cannot access 'a' before initialization
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-declaration-shadowed-block-scoped-bindings-exec.test.js:6:12
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-declaration-shadowed-block-scoped-bindings-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-spread-assumption-ignoreFunctionLength-pureGetters-setSpreadProperties-expression-exec.test.js
 Error: Transform error

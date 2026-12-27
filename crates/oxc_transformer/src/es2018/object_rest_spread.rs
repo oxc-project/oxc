@@ -854,7 +854,11 @@ impl<'a> ObjectRestSpread<'a> {
         parent_scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> ScopeId {
-        if let Statement::BlockStatement(block) = stmt {
+        // A binding in the original body could shadow a computed key, default, or
+        // assignment target moved out of the loop head. Keep that scope nested.
+        if let Statement::BlockStatement(block) = stmt
+            && ctx.scoping().get_bindings(block.scope_id()).is_empty()
+        {
             return block.scope_id();
         }
         let scope_id = ctx.create_child_scope(parent_scope_id, ScopeFlags::empty());
