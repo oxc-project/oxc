@@ -709,7 +709,7 @@ impl<'a> PeepholeOptimizations {
     pub fn remove_dead_code_call_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(e) = expr else { return };
         let returns_undefined = match &e.callee {
-            Expression::Identifier(ident) => {
+            Expression::Identifier(ident) if !ctx.reference_crosses_with(ident.reference_id()) => {
                 ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_some_and(
                     |symbol_id| ctx.state.symbols.function_summary(symbol_id).returns_undefined(),
                 )
@@ -759,14 +759,14 @@ impl<'a> PeepholeOptimizations {
             }
             Ancestor::CallExpressionCallee(_) | Ancestor::TaggedTemplateExpressionTag(_) => {
                 access_value.get_member_expr().is_some()
-                    || matches!(access_value, Expression::Identifier(id) if id.name == "eval" && ctx.is_global_reference(id))
+                    || matches!(access_value, Expression::Identifier(id) if ctx.reference_crosses_with(id.reference_id()) || (id.name == "eval" && ctx.is_global_reference(id)))
             }
             Ancestor::DecoratorExpression(_) => access_value.get_member_expr().is_some(),
             Ancestor::UnaryExpressionArgument(unary) => match unary.operator() {
                 UnaryOperator::Typeof => {
                     // Example case: `typeof (0, foo)` (error) -> `typeof foo` (no error)
                     if let Expression::Identifier(id) = access_value {
-                        ctx.is_global_reference(id)
+                        !ctx.is_local_reference(id)
                     } else {
                         false
                     }

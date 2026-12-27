@@ -33,6 +33,13 @@ fn test_minimize_expr_condition() {
 
     test("foo ? bar : bar", "foo, bar");
     test_same("foo ? bar : baz");
+    for source in [
+        "function f(o, x) { with (o) return x ? x : 1; }",
+        "function f(o) { with (o) return x ? 1 : x; }",
+        "function f(o, x) { with (o) return x == null ? 1 : x; }",
+    ] {
+        test_same_options_source_type(source, SourceType::script(), &CompressOptions::smallest());
+    }
     test("foo() ? bar : bar", "foo(), bar");
 
     test_same("var k = () => !!x;");

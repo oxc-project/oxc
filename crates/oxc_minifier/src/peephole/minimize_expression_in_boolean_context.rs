@@ -108,6 +108,7 @@ impl<'a> PeepholeOptimizations {
                 let span = ident.span;
                 if let Some(symbol_id) = ctx.scoping().get_reference(reference_id).symbol_id()
                     && ctx.state.symbols.value(symbol_id).is_some_and(|sv| sv.boolean_falsy)
+                    && !ctx.reference_crosses_with(reference_id)
                 {
                     let new_expr = Expression::new_number_0(span, ctx);
                     ctx.replace_expression(expr, new_expr);

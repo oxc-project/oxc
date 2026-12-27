@@ -388,6 +388,14 @@ fn remove_unreachable() {
 #[test]
 fn remove_unused_expressions_in_sequence() {
     test("true, foo();", "foo();");
+    for source in [
+        "function f(o) { with (o) return typeof (0, missing); }",
+        "function f(o) { with (o) return (0, method)(); }",
+        "function f(o) { with (o) return (0, method)?.(); }",
+        "function f(o) { with (o) return (0, method)`ok`; }",
+    ] {
+        test_same_options_source_type(source, SourceType::script(), &CompressOptions::smallest());
+    }
     test("(0, foo)();", "foo();");
     test("(0, foo)``;", "foo``;");
     test("(0, foo)?.();", "foo?.();");

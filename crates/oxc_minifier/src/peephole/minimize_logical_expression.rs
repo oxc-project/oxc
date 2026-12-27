@@ -174,9 +174,7 @@ impl<'a> PeepholeOptimizations {
                 return false;
             }
             let has_same_object = match &write_expr.object() {
-                // It should also return false when the reference might refer to a reference value created by a with statement
-                // when the minifier supports with statements
-                Expression::Identifier(ident) => !ctx.is_global_reference(ident),
+                Expression::Identifier(ident) => ctx.is_local_reference(ident),
                 Expression::ThisExpression(_) => {
                     expr.as_member_expression().is_some_and(|read_expr| {
                         matches!(read_expr.object(), Expression::ThisExpression(_))

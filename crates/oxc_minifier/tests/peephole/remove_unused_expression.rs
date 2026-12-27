@@ -25,6 +25,19 @@ fn test_remove_unused_expression() {
     test("x", "x");
     test("void 0", "");
     test("void x", "x");
+    let script = SourceType::script();
+    let options = CompressOptions::smallest();
+    for source in [
+        "function f(o, x) { with (o) x; }",
+        "function f(o, x) { with (o) typeof x; }",
+        "function f(o, x) { with (o) return void x; }",
+        "function f(o) { with (o) return [undefined, Infinity, NaN]; }",
+        "function f(o) { with (o) return Math.pow(2, 3); }",
+        "function f(o) { function g() {} with (o) return g(); }",
+        "function f(o) { function g() { return 3; } with (o) g(); }",
+    ] {
+        test_same_options_source_type(source, script, &options);
+    }
 }
 
 #[test]
@@ -835,6 +848,11 @@ fn remove_unused_assignment_keeps_eval_visible_catch_writes() {
 fn remove_unused_assignment_expression() {
     use oxc_span::SourceType;
     let options = CompressOptions::smallest();
+    test_same_options_source_type(
+        "function f(o) { var x = 1; with (o) x = 2; }",
+        SourceType::script(),
+        &options,
+    );
     test_options("var x = 1; x = 2;", "", &options);
     test_options("var x = 1; x = foo();", "foo()", &options);
     test_same_options("var x = 1; x = 2, eval('x')", &options);
@@ -1285,6 +1303,17 @@ fn test_drop_write_only_property_assignments_by_default() {
     );
 
     // Pure RHS: the whole statement drops, for every fresh-value init shape.
+    test_same_options_source_type(
+        "function f(o) { let x = {}; with (o) x.a = 3; }",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+    test_options_source_type(
+        "function f(o) { with (o) { let x = {}; x.a = 3; } }",
+        "function f(o) { with (o) {} }",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
     test_smallest("var o = {}; o.x = 1;", "");
     test_smallest("var o = []; o.x = 1;", "");
     test_smallest("var o = () => {}; o.x = 1;", "");

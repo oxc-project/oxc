@@ -135,6 +135,20 @@ fn remove_unused_variable_declaration() {
     test_options("var x", "", &options);
     test_options("var x = 1", "", &options);
     test_options("var x = foo", "foo", &options);
+    let script = SourceType::script();
+    test_same_options_source_type("function f(o) { with (o) var x = 1; }", script, &options);
+    test_same_options_source_type(
+        "function f(o) { with (o) { var x = 1; return x; } }",
+        script,
+        &options,
+    );
+    test_same_options_source_type("function f(o) { with (o) var x = read(); }", script, &options);
+    test_options_source_type(
+        "function f(o) { with (o) { var x = 1, y; let z = 2; } }",
+        "function f(o) { with (o) var x = 1; }",
+        script,
+        &options,
+    );
 
     test_options("var [] = []", "", &options);
     test_options("var [] = [1]", "", &options);

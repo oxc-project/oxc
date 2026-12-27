@@ -140,6 +140,8 @@ pub struct MinifierState<'a> {
     /// reachability data indexed by semantic symbols.
     pub(crate) symbols: SymbolState<'a>,
 
+    pub(crate) with_environments: Option<&'a [ScopeId]>,
+
     /// Private-name usage scoped by nested classes. This tracks `#name`
     /// strings, not semantic `SymbolId`s, so it deliberately stays outside
     /// `SymbolState`.
@@ -194,6 +196,7 @@ impl<'a> MinifierState<'a> {
             comment_moves: (!program.comments.is_empty()).then(Vec::new),
             preserved_comments: PreservedComments::new(&program.comments),
             symbols,
+            with_environments: None,
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
             reprocessing_statements: false,

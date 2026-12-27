@@ -61,7 +61,7 @@ impl<'a> PeepholeOptimizations {
                 ctx.replace_expression_with(&mut expr.test, Self::unwrap_unary);
                 return Self::minimize_conditional_expression(slot, ctx);
             }
-            Expression::Identifier(id) => {
+            Expression::Identifier(id) if !ctx.reference_crosses_with(id.reference_id()) => {
                 // "a ? a : b" => "a || b"
                 if let Expression::Identifier(id2) = &expr.consequent
                     && id.name == id2.name
@@ -244,7 +244,7 @@ impl<'a> PeepholeOptimizations {
             && test_binary.operator == BinaryOperator::Equality
             && let Some(value_expr) = Self::extract_null_comparison_operand(test_binary)
             && let Some(target_id_name) = Self::extract_id_or_assign_to_id(value_expr)
-                .filter(|id| !ctx.is_global_reference(id))
+                .filter(|id| ctx.is_local_reference(id))
                 .map(|id| id.name)
         {
             if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator)

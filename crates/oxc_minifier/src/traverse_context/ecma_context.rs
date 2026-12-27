@@ -40,6 +40,7 @@ use crate::{oracle_journal::ReferenceEventKind, symbol_value::ReferenceCounts};
 impl<'a> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
     fn is_global_reference(&self, ident: &IdentifierReference<'_>) -> bool {
         ident.is_global_reference(self.scoping())
+            && !self.reference_crosses_with(ident.reference_id())
     }
 
     fn get_constant_value_for_reference_id(
@@ -82,6 +83,10 @@ impl<'a> MayHaveSideEffectsContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
         self.options().treeshake.property_write_side_effects
     }
 
+    fn may_resolve_through_with(&self, ident: &IdentifierReference<'_>) -> bool {
+        self.reference_crosses_with(ident.reference_id())
+    }
+
     fn unknown_global_side_effects(&self) -> bool {
         self.options().treeshake.unknown_global_side_effects
     }
@@ -119,7 +124,32 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     }
 
     pub fn is_global_reference(&self, ident: &IdentifierReference<'a>) -> bool {
-        ident.is_global_reference(self.scoping())
+        GlobalContext::is_global_reference(self, ident)
+    }
+
+    // A lookup through a `with` object is neither a known global nor a stable local.
+    pub(crate) fn is_local_reference(&self, ident: &IdentifierReference<'_>) -> bool {
+        !ident.is_global_reference(self.scoping())
+            && !self.reference_crosses_with(ident.reference_id())
+    }
+
+    pub(crate) fn reference_crosses_with(&self, id: ReferenceId) -> bool {
+        if self.state.with_environments.is_none() {
+            return false;
+        }
+        let reference = self.scoping().get_reference(id);
+        self.lookup_crosses_with(reference.scope_id(), reference.symbol_id())
+    }
+
+    pub(crate) fn lookup_crosses_with(&self, scope: ScopeId, symbol: Option<SymbolId>) -> bool {
+        let Some(environments) = self.state.with_environments else { return false };
+        let scoping = self.scoping();
+        let binding =
+            symbol.map_or_else(|| scoping.root_scope_id(), |id| scoping.symbol_scope_id(id));
+        // Scopes synthesized after normalization aren't in the original table.
+        environments
+            .get(scope.index())
+            .is_none_or(|environment| Some(environment) != environments.get(binding.index()))
     }
 
     fn tracked_value_for_reference_id(
@@ -127,7 +157,9 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         reference_id: ReferenceId,
     ) -> Option<&SymbolValue<'a>> {
         let symbol_id = self.scoping().get_reference(reference_id).symbol_id()?;
-        if self.state.symbols.references(symbol_id).has_writes() {
+        if self.state.symbols.references(symbol_id).has_writes()
+            || self.reference_crosses_with(reference_id)
+        {
             return None;
         }
         self.state.symbols.value(symbol_id)
@@ -220,7 +252,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
 
     #[inline]
     pub fn is_identifier_undefined(&self, ident: &IdentifierReference) -> bool {
-        ident.name == "undefined" && ident.is_global_reference(self.scoping())
+        ident.name == "undefined" && GlobalContext::is_global_reference(self, ident)
     }
 
     pub fn init_value(

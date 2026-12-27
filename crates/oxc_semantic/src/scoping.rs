@@ -1040,6 +1040,27 @@ impl Scoping {
         self.scope_table.iter_ids()
     }
 
+    /// Map each scope to its nearest enclosing `with` (including itself), or the root.
+    /// A reference can resolve to a property of a `with` object if its environment
+    /// differs from that of its statically resolved binding.
+    pub fn with_scope_environments<'a>(&self, allocator: &'a Allocator) -> &'a [ScopeId] {
+        let mut environments = ArenaVec::with_capacity_in(self.scopes_len(), &allocator);
+        for scope in self.scope_descendants_from_root() {
+            let environment = self
+                .scope_ancestors(scope)
+                .find_map(|id| {
+                    if self.scope_flags(id).is_with() {
+                        Some(id)
+                    } else {
+                        environments.get(id.index()).copied()
+                    }
+                })
+                .unwrap_or_else(|| self.root_scope_id());
+            environments.push(environment);
+        }
+        environments.into_arena_slice()
+    }
+
     /// Get the root [`Program`] scope id.
     ///
     /// [`Program`]: oxc_ast::ast::Program

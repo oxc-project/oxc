@@ -83,10 +83,12 @@ impl<'a> MayHaveSideEffects<'a> for Expression<'a> {
 
 impl<'a> MayHaveSideEffects<'a> for IdentifierReference<'a> {
     fn may_have_side_effects(&self, ctx: &impl MayHaveSideEffectsContext<'a>) -> bool {
+        if ctx.may_resolve_through_with(self) {
+            return true;
+        }
         match self.name.as_str() {
             "NaN" | "Infinity" | "undefined" => false,
             // Reading global variables may have a side effect.
-            // NOTE: It should also return true when the reference might refer to a reference value created by a with statement
             // NOTE: we ignore TDZ errors
             _ => {
                 ctx.unknown_global_side_effects()
@@ -116,8 +118,8 @@ impl<'a> MayHaveSideEffects<'a> for UnaryExpression<'a> {
                 self.argument.may_have_side_effects(ctx)
             }
             UnaryOperator::Typeof => {
-                if matches!(&self.argument, Expression::Identifier(_)) {
-                    false
+                if let Expression::Identifier(ident) = &self.argument {
+                    ctx.may_resolve_through_with(ident)
                 } else {
                     self.argument.may_have_side_effects(ctx)
                 }

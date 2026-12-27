@@ -122,6 +122,14 @@ impl<'a> PeepholeOptimizations {
         match &decl.id {
             BindingPattern::BindingIdentifier(ident) => {
                 let symbol_id = ident.symbol_id();
+                // A hoisted `var` initializer still performs a name lookup at the
+                // declaration site and can write to the `with` object.
+                if kind.is_var()
+                    && decl.init.is_some()
+                    && ctx.lookup_crosses_with(ctx.current_scope_id(), Some(symbol_id))
+                {
+                    return false;
+                }
                 // A catch-local `var` also declares the enclosing binding (its identifier
                 // carries the catch parameter). Keep it while that binding is used.
                 if kind.is_var()

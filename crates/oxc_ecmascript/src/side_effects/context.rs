@@ -1,4 +1,4 @@
-use oxc_ast::ast::Expression;
+use oxc_ast::ast::{Expression, IdentifierReference};
 use oxc_compat::EngineTargets;
 
 use crate::GlobalContext;
@@ -50,6 +50,11 @@ pub trait MayHaveSideEffectsContext<'a>: GlobalContext<'a> {
         true
     }
 
+    /// Whether looking up this reference can consult a `with` object.
+    fn may_resolve_through_with(&self, _ident: &IdentifierReference<'_>) -> bool {
+        false
+    }
+
     /// Whether accessing a global variable has side effects.
     ///
     /// Accessing a non-existing global variable will throw an error.
@@ -86,6 +91,11 @@ impl<'a, T: MayHaveSideEffectsContext<'a>> MayHaveSideEffectsContext<'a> for &T 
     }
 
     #[inline]
+    fn may_resolve_through_with(&self, ident: &IdentifierReference<'_>) -> bool {
+        (**self).may_resolve_through_with(ident)
+    }
+
+    #[inline]
     fn unknown_global_side_effects(&self) -> bool {
         (**self).unknown_global_side_effects()
     }
@@ -115,6 +125,11 @@ impl<'a, T: MayHaveSideEffectsContext<'a>> MayHaveSideEffectsContext<'a> for &mu
     #[inline]
     fn property_write_side_effects(&self) -> bool {
         (**self).property_write_side_effects()
+    }
+
+    #[inline]
+    fn may_resolve_through_with(&self, ident: &IdentifierReference<'_>) -> bool {
+        (**self).may_resolve_through_with(ident)
     }
 
     #[inline]

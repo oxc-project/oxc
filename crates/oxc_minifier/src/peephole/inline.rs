@@ -187,7 +187,8 @@ impl<'a> PeepholeOptimizations {
         }
         let scoping = ctx.scoping();
         let source = scoping.get_reference(ident.reference_id()).symbol_id()?;
-        if !scoping.symbol_redeclarations(alias).is_empty()
+        if ctx.reference_crosses_with(ident.reference_id())
+            || !scoping.symbol_redeclarations(alias).is_empty()
             || symbols.references(source).has_writes()
             || !scoping.symbol_redeclarations(source).is_empty()
             || (!ctx.current_scope_flags().is_strict_mode()
@@ -490,6 +491,9 @@ impl<'a> PeepholeOptimizations {
         let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
             return;
         };
+        if ctx.reference_crosses_with(reference_id) {
+            return;
+        }
         let shorthand =
             matches!(ctx.parent(), Ancestor::ObjectPropertyValue(prop) if *prop.shorthand());
         if ident.name == "__proto__" && shorthand {

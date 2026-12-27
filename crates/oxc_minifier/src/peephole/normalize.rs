@@ -1,5 +1,5 @@
 use crate::generated::ancestor::Ancestor;
-use oxc_allocator::{ArenaVec, ReplaceWith};
+use oxc_allocator::{ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{
@@ -7,7 +7,6 @@ use oxc_ecmascript::{
     constant_evaluation::ConstantValue,
     side_effects::{MayHaveSideEffects, is_pure_global_constructor},
 };
-use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
@@ -73,6 +72,13 @@ impl<'a> Traverse<'a> for Normalize {
     // current semantic references.
     fn enter_function(&mut self, node: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
         symbol_liveness::register_function(node, ctx);
+    }
+
+    fn enter_with_statement(&mut self, _: &mut WithStatement<'a>, ctx: &mut TraverseCtx<'a>) {
+        if ctx.state.with_environments.is_none() {
+            ctx.state.with_environments =
+                Some(ctx.scoping().with_scope_environments(ctx.allocator()));
+        }
     }
 
     fn enter_variable_declaration(
@@ -369,7 +375,7 @@ impl<'a> Normalize {
     ) -> Option<Expression<'a>> {
         let name = ident.name.as_str();
         if !matches!(name, "undefined" | "Infinity" | "NaN")
-            || !ident.is_global_reference(ctx.scoping())
+            || !ctx.is_global_reference(ident)
             // `delete undefined` / `delete Infinity` / `delete NaN` returns `false`,
             // whereas `delete void 0` / `delete (1/0)` / `delete (0/0)` returns `true`.
             || Self::is_unary_delete_ancestor(ctx.ancestors())
@@ -401,7 +407,7 @@ impl<'a> Normalize {
     fn fold_void_ident(e: &mut UnaryExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         debug_assert!(e.operator.is_void());
         let Expression::Identifier(ident) = &e.argument else { return };
-        if ident.is_global_reference(ctx.scoping()) {
+        if !ctx.is_local_reference(ident) {
             return;
         }
         // `replace_expression` walks the dropped ident into `PassChanges`, so

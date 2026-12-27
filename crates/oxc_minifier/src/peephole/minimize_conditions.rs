@@ -233,9 +233,7 @@ impl<'a> PeepholeOptimizations {
         else {
             return;
         };
-        // It should also early return when the reference might refer to a reference value created by a with statement
-        // when the minifier supports with statements
-        if write_id_ref.name != read_id_ref.name || ctx.is_global_reference(write_id_ref) {
+        if write_id_ref.name != read_id_ref.name || !ctx.is_local_reference(write_id_ref) {
             return;
         }
 

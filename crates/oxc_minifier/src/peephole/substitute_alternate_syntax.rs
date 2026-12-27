@@ -285,7 +285,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let new_value = if let Expression::Identifier(ident) = &unary_expr.argument
-            && ctx.is_global_reference(ident)
+            && !ctx.is_local_reference(ident)
         {
             e.operator = new_comp_op;
             Expression::new_string_literal(e.right.span(), "u", None, ctx)
@@ -589,9 +589,7 @@ impl<'a> PeepholeOptimizations {
         if typeof_id_ref.name != is_null_id_ref.name {
             return None;
         }
-        // It should also return None when the reference might refer to a reference value created by a with statement
-        // when the minifier supports with statements
-        if ctx.is_global_reference(typeof_id_ref) {
+        if !ctx.is_local_reference(typeof_id_ref) {
             return None;
         }
 

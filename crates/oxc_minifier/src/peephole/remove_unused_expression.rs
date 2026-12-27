@@ -87,8 +87,8 @@ impl<'a> PeepholeOptimizations {
                 Self::remove_unused_expression(e, ctx)
             }
             UnaryOperator::Typeof => {
-                if unary_expr.argument.is_identifier_reference() {
-                    true
+                if let Expression::Identifier(ident) = &unary_expr.argument {
+                    !ctx.reference_crosses_with(ident.reference_id())
                 } else {
                     ctx.replace_expression_with(e, Self::unwrap_unary);
                     Self::remove_unused_expression(e, ctx)
@@ -159,7 +159,7 @@ impl<'a> PeepholeOptimizations {
                     {
                         if let Some(value_expr) = Self::extract_null_comparison_operand(binary_expr)
                             && let Some(name) = match value_expr {
-                                Expression::Identifier(id) if !ctx.is_global_reference(id) => {
+                                Expression::Identifier(id) if ctx.is_local_reference(id) => {
                                     Some(id.name)
                                 }
                                 _ => None,
@@ -673,7 +673,9 @@ impl<'a> PeepholeOptimizations {
             (call_expr.pure && ctx.annotations())
                 || ctx.manual_pure_functions(&call_expr.callee)
                 || match &call_expr.callee {
-                    Expression::Identifier(id) => {
+                    Expression::Identifier(id)
+                        if !ctx.reference_crosses_with(id.reference_id()) =>
+                    {
                         ctx.scoping().get_reference(id.reference_id()).symbol_id().is_some_and(
                             |symbol_id| {
                                 ctx.state.symbols.function_summary(symbol_id).is_side_effect_free()
@@ -754,7 +756,7 @@ impl<'a> PeepholeOptimizations {
             return Self::remove_unused_member_assignment(e, ctx);
         };
         // Identifier assignments (e.g. `A = expr`).
-        if Self::is_script_root_scope(ctx) {
+        if Self::is_script_root_scope(ctx) || ctx.reference_crosses_with(ident.reference_id()) {
             return false;
         }
         let reference_id = ident.reference_id();
@@ -969,6 +971,9 @@ impl<'a> PeepholeOptimizations {
             _ => return None,
         };
         let Expression::Identifier(ident) = object else { return None };
+        if ctx.reference_crosses_with(ident.reference_id()) {
+            return None;
+        }
         ctx.scoping().get_reference(ident.reference_id()).symbol_id()
     }
 

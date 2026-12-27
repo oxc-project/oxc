@@ -804,6 +804,39 @@ fn readonly_var_same_body() {
     test_smallest("var __proto__ = 1; log({__proto__}, __proto__);", "log({['__proto__']: 1}, 1);");
     test_smallest("var large = 1001; log(large, large);", "log(1001, 1001);");
     let options = CompressOptions::smallest();
+    let script = SourceType::cjs().with_script(true);
+    test_same_options_source_type(
+        "function f(o) { var x = 1; with (o) return x; }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(o) { var x = 1; with (o) return () => x; }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(o) { var x = 1; with (o) return typeof x; }",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function f(o) { var x = 1; with (o) delete x; return x; }",
+        "function f(o) { var x = 1; with (o) delete x; return 1; }",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function f(o) { var x = 1; with (o) { let y = 2; return [x, y, x + 1]; } }",
+        "function f(o) { var x = 1; with (o) return [x, 2, x + 1]; }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(o, p) { with (o) { let x = 2; with (p) return x; } }",
+        script,
+        &options,
+    );
     test_same_options("var large = 1234567891; log(large, large);", &options);
     test_same_options("var label = 'long string'; log(label, label + '!');", &options);
     test_same_options("log(flag); var flag = 1; log(flag, flag);", &options);
