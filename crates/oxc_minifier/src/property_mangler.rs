@@ -212,6 +212,28 @@ impl<'a> PropertyMangleCollection<'a> {
     }
 }
 
+/// A [`PropertyMangleCollection`] copied out of its allocator, so the program can be dropped.
+#[derive(Debug, Default)]
+pub struct OwnedPropertyMangleCollection {
+    frequencies: Vec<(CompactStr, u32)>,
+    occupied: Vec<CompactStr>,
+}
+
+impl PropertyMangleCollection<'_> {
+    /// Copy the collected names so they outlive the program and its allocator.
+    pub fn to_owned(&self) -> OwnedPropertyMangleCollection {
+        OwnedPropertyMangleCollection {
+            frequencies: self
+                .0
+                .frequencies
+                .iter()
+                .map(|(name, count)| (name.to_compact_str(), *count))
+                .collect(),
+            occupied: self.0.occupied.iter().map(|name| name.to_compact_str()).collect(),
+        }
+    }
+}
+
 struct PropertyCollector<'o, 'a> {
     options: &'o ManglePropertiesOptions,
     key_annotated: &'o FxHashSet<u32>,
@@ -871,6 +893,18 @@ impl<'a> PropertyMangler<'a> {
             *total = total.saturating_add(frequency);
         }
         self.state.occupied.extend(collection.0.occupied.iter().copied());
+    }
+
+    /// Merge candidates from a program that no longer exists.
+    pub fn merge_owned(&mut self, collection: &OwnedPropertyMangleCollection) {
+        for (name, frequency) in &collection.frequencies {
+            let name = Ident::from_str_in(name.as_str(), &self.allocator);
+            let total = self.state.frequencies.entry(name).or_default();
+            *total = total.saturating_add(*frequency);
+        }
+        for name in &collection.occupied {
+            self.state.occupied.insert(Ident::from_str_in(name.as_str(), &self.allocator));
+        }
     }
 
     /// Assign deterministic names by descending occurrence frequency and lexical tie-break.

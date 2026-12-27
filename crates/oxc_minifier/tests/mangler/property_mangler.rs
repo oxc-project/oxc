@@ -555,6 +555,30 @@ fn independently_collected_programs_can_be_merged_before_assignment() {
 }
 
 #[test]
+fn owned_collections_outlive_their_programs() {
+    let options = options("^_");
+    let collect = |source: &str| {
+        let allocator = Allocator::default();
+        let program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        PropertyMangleCollection::from_program(&options, &program, &allocator).to_owned()
+    };
+    let collected_a = collect("a._shared; a._local;");
+    let collected_b = collect("b._shared; b._shared; b['_quoted'];");
+
+    let allocator = Allocator::default();
+    let mut mangler = PropertyMangler::new_in(options.clone(), &allocator);
+    mangler.merge_owned(&collected_a);
+    mangler.merge_owned(&collected_b);
+    mangler.assign();
+    let mut program =
+        Source::from_str("c._shared; c._local;", SourceType::mjs(), &allocator).parse().program;
+    mangler.rewrite(&mut program);
+
+    assert_eq!(Codegen::new().build(&program).code, codegen("c.e; c.t;", SourceType::mjs()));
+    assert_eq!(mangler.cache().get("_quoted"), None);
+}
+
+#[test]
 fn shared_mapping_rewrites_programs_in_their_own_allocators() {
     let source_a = "a._shared; a._local; ({ _shared } = a);";
     let source_b = "b._shared; b._shared; b['_quoted']; ({ _shared });";
