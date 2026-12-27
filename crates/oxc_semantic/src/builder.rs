@@ -115,6 +115,7 @@ pub struct SemanticBuilder<'a> {
 
     /// Should enum member values be evaluated?
     enum_eval: bool,
+    enum_uses_const: bool,
 
     /// Should additional syntax checks be performed?
     ///
@@ -174,6 +175,7 @@ impl<'a> SemanticBuilder<'a> {
             stats: None,
             excess_capacity: 0.0,
             enum_eval: false,
+            enum_uses_const: false,
             check_syntax_error: false,
             #[cfg(feature = "cfg")]
             cfg: None,
@@ -1079,6 +1081,9 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         // Resolve all remaining unresolved references by walking up the scope chain.
         // This replaces the old bubble-up approach where references were merged on every scope exit.
         self.resolve_all_references();
+        if self.enum_uses_const {
+            crate::ts_enum::eval::resolve_string_constants(program, &mut self.scoping);
+        }
 
         self.leave_node(kind);
         self.leave_ambient_context(is_ambient);
@@ -2896,7 +2901,8 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         // Evaluate enum member values after all members are bound
         if self.enum_eval {
             let is_ambient = self.in_ambient_context();
-            crate::ts_enum::eval::evaluate_enum_members(decl, is_ambient, &mut self.scoping);
+            self.enum_uses_const |=
+                crate::ts_enum::eval::evaluate_enum_members(decl, is_ambient, &mut self.scoping);
         }
         self.leave_node(kind);
         self.leave_ambient_context(decl.declare);

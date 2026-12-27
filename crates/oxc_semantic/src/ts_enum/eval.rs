@@ -1,5 +1,12 @@
+use rustc_hash::FxHashSet;
+
 use oxc_ast::ast::{
-    BinaryExpression, Expression, IdentifierReference, TSEnumDeclaration, UnaryExpression,
+    BinaryExpression, BindingPattern, Expression, IdentifierReference, Program, TSEnumDeclaration,
+    UnaryExpression, VariableDeclaration, VariableDeclarationKind,
+};
+use oxc_ast_visit::{
+    Visit,
+    walk::{walk_ts_enum_declaration, walk_variable_declaration},
 };
 use oxc_ecmascript::{ToInt32, ToUint32};
 use oxc_str::{CompactStr, Ident, JSStr};
@@ -12,6 +19,62 @@ use oxc_syntax::{
 };
 
 use crate::scoping::Scoping;
+
+// Only revisit programs whose enum initializers reference const bindings.
+// Resolve shadowing first, then propagate string kinds in declaration order
+// without folding away the runtime reads.
+pub fn resolve_string_constants(program: &Program<'_>, scoping: &mut Scoping) {
+    StringConstants { scoping, strings: FxHashSet::default() }.visit_program(program);
+}
+
+struct StringConstants<'s> {
+    scoping: &'s mut Scoping,
+    strings: FxHashSet<SymbolId>,
+}
+
+impl<'a> Visit<'a> for StringConstants<'_> {
+    fn visit_variable_declaration(&mut self, decl: &VariableDeclaration<'a>) {
+        if decl.kind != VariableDeclarationKind::Const {
+            return walk_variable_declaration(self, decl);
+        }
+        for var in &decl.declarations {
+            self.visit_variable_declarator(var);
+            if var.type_annotation.is_none()
+                && let BindingPattern::BindingIdentifier(id) = &var.id
+                && let Some(init) = &var.init
+            {
+                let id = id.symbol_id();
+                let ctx = EnumEvalCtx {
+                    scope_id: self.scoping.symbol_scope_id(id),
+                    enum_symbol_id: None,
+                    scoping: self.scoping,
+                };
+                if is_string_expression(init, &ctx, &mut |id| self.strings.contains(&id)) {
+                    self.strings.insert(id);
+                }
+            }
+        }
+    }
+
+    fn visit_ts_enum_declaration(&mut self, decl: &TSEnumDeclaration<'a>) {
+        walk_ts_enum_declaration(self, decl);
+        let scope_id = decl.body.scope_id();
+        for member in &decl.body.members {
+            let Some(init) = &member.initializer else { continue };
+            let name = member.id.static_name();
+            let ctx = EnumEvalCtx {
+                scope_id,
+                enum_symbol_id: decl.id.symbol_id.get(),
+                scoping: self.scoping,
+            };
+            if !self.scoping.is_string_enum_member(scope_id, name)
+                && is_string_expression(init, &ctx, &mut |id| self.strings.contains(&id))
+            {
+                self.scoping.add_string_enum_member(scope_id, name);
+            }
+        }
+    }
+}
 
 /// Immutable context shared across recursive evaluation calls.
 struct EnumEvalCtx<'s> {
@@ -32,6 +95,7 @@ enum SiblingLookup {
 /// to emit constant literals and decide whether const enum declarations can be removed.
 ///
 /// Members without initializers in ambient non-const enums have unknown values.
+/// Returns whether a const binding may determine a member's string kind after reference resolution.
 ///
 /// ```ts
 /// enum Color { Red, Green, Blue }
@@ -47,8 +111,9 @@ pub fn evaluate_enum_members(
     decl: &TSEnumDeclaration<'_>,
     is_ambient: bool,
     scoping: &mut Scoping,
-) {
-    let Some(scope_id) = decl.body.scope_id.get() else { return };
+) -> bool {
+    let Some(scope_id) = decl.body.scope_id.get() else { return false };
+    let mut uses_const = false;
 
     let enum_symbol_id = decl.id.symbol_id.get();
     if let Some(id) = enum_symbol_id {
@@ -63,8 +128,8 @@ pub fn evaluate_enum_members(
     let mut prev_value: Option<ConstantValue> = Some(ConstantValue::Number(-1.0));
 
     for member in &decl.body.members {
+        let ctx = EnumEvalCtx { scope_id, enum_symbol_id, scoping };
         let value = if let Some(init) = &member.initializer {
-            let ctx = EnumEvalCtx { scope_id, enum_symbol_id, scoping };
             evaluate_expression(init, &ctx)
         } else if auto_increment {
             match &prev_value {
@@ -81,7 +146,10 @@ pub fn evaluate_enum_members(
         let is_string = matches!(value, Some(ConstantValue::String(_)))
             || (value.is_none()
                 && member.initializer.as_ref().is_some_and(|init| {
-                    is_string_expression(init, &EnumEvalCtx { scope_id, enum_symbol_id, scoping })
+                    is_string_expression(init, &ctx, &mut |id| {
+                        uses_const |= scoping.symbol_flags(id).is_const_variable();
+                        false
+                    })
                 }));
         if let Some(ref value) = value
             && let Some(symbol_id) = member_symbol
@@ -94,14 +162,20 @@ pub fn evaluate_enum_members(
 
         prev_value = value;
     }
+    uses_const
 }
 
-/// Determine string kind once, alongside constant evaluation, before transformation rewrites references.
-fn is_string_expression(expr: &Expression<'_>, ctx: &EnumEvalCtx<'_>) -> bool {
+/// Determine string kind before transformation rewrites references.
+fn is_string_expression(
+    expr: &Expression<'_>,
+    ctx: &EnumEvalCtx<'_>,
+    is_string_const: &mut impl FnMut(SymbolId) -> bool,
+) -> bool {
     match expr.without_parentheses() {
         Expression::StringLiteral(_) | Expression::TemplateLiteral(_) => true,
         Expression::BinaryExpression(expr) if expr.operator == BinaryOperator::Addition => {
-            is_string_expression(&expr.left, ctx) || is_string_expression(&expr.right, ctx)
+            is_string_expression(&expr.left, ctx, is_string_const)
+                || is_string_expression(&expr.right, ctx, is_string_const)
         }
         Expression::Identifier(ident) => {
             if let Some(scopes) =
@@ -116,10 +190,11 @@ fn is_string_expression(expr: &Expression<'_>, ctx: &EnumEvalCtx<'_>) -> bool {
                 }
             }
             resolve_identifier_symbol(ident, ctx).is_some_and(|symbol_id| {
-                ctx.scoping.is_string_enum_member(
-                    ctx.scoping.symbol_scope_id(symbol_id),
-                    ident.name.into(),
-                )
+                is_string_const(symbol_id)
+                    || ctx.scoping.is_string_enum_member(
+                        ctx.scoping.symbol_scope_id(symbol_id),
+                        ident.name.into(),
+                    )
             })
         }
         Expression::StaticMemberExpression(member) => {
