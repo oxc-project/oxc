@@ -48,18 +48,19 @@ describe("LSP code actions", () => {
   ])(
     "disables a line containing multiline text in %s (%s) %s",
     async (ext, language, source, expected) => {
-      await checkLineDisable("multiline", ext, language, source, expected);
+      const text = await applyLineDisable("multiline", ext, language, source);
+      expect(text).toBe(expected);
     },
   );
 
   it("keeps template locations for JS plugin diagnostics", async () => {
-    await checkLineDisable(
+    const text = await applyLineDisable(
       "js-plugin-fix",
       "js",
       "javascript",
       "const msg = `😀\n${(() => {debugger;})()}`",
-      "// oxlint-disable-next-line fixes-plugin/fixes\n",
     );
+    expect(text).toBe("// oxlint-disable-next-line fixes-plugin/fixes\n");
   });
 
   describe("basic code actions", () => {
@@ -136,13 +137,7 @@ describe("LSP code actions", () => {
   });
 });
 
-async function checkLineDisable(
-  fixture: string,
-  ext: string,
-  language: string,
-  source: string,
-  expected: string,
-) {
+async function applyLineDisable(fixture: string, ext: string, language: string, source: string) {
   const uri = pathToFileURL(join(FIXTURES_DIR, fixture)).href;
   await using client = createLspConnection();
   await client.initialize([{ name: fixture, uri }], PULL_DIAGNOSTICS_CAPABILITY, [
@@ -158,8 +153,8 @@ async function checkLineDisable(
   if (!action || !("edit" in action)) throw new Error("Missing disable edit");
   const edits = action.edit?.changes?.[file];
   if (!edits) throw new Error("Expected an edit for this file");
-  expect(edits[0].newText).toBe(expected);
   const doc = TextDocument.create(file, language, 1, source);
   await client.didChange(file, TextDocument.applyEdits(doc, edits));
   expect(await client.diagnostic(file)).toMatchObject({ items: [] });
+  return edits[0].newText;
 }

@@ -127,6 +127,7 @@ impl<'a> ContextSubHost<'a> {
         })
     }
 
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
     pub(crate) fn prepare_disable_fixes(&self) {
         self.disable_fix_spans();
     }
