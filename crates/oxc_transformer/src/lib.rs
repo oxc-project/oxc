@@ -700,16 +700,17 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
                 | Statement::ClassDeclaration(_)
                 | Statement::ExportDeclaration(_)
                 | Statement::ExportDefaultDeclaration(_)
+                | Statement::DoWhileStatement(_)
+                | Statement::ForInStatement(_)
                 | Statement::ForOfStatement(_)
                 | Statement::ForStatement(_)
+                | Statement::WhileStatement(_)
                 | Statement::LabeledStatement(_)
                 | Statement::SwitchStatement(_)
                 | Statement::TSEnumDeclaration(_)
                 | Statement::TSExportAssignment(_)
         ) {
             self.enter_statement_impl(stmt, ctx);
-        } else if self.x2_es2022.needs_all_statement_entry() {
-            self.x2_es2022.enter_statement(stmt, ctx);
         }
     }
 

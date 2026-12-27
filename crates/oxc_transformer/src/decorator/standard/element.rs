@@ -39,8 +39,6 @@ use super::{
 
 impl<'a> StandardDecoratorState<'a> {
     /// Give loop evaluations a fresh scope for decorator state and private names.
-    ///
-    /// Runs on every statement, so the cheap checks are inlined into the caller.
     #[inline]
     pub(crate) fn scope_class_loop(
         &mut self,
@@ -56,28 +54,30 @@ impl<'a> StandardDecoratorState<'a> {
         ) {
             Self::scope_class_loop_header(statement, ctx);
         }
-        if !matches!(statement, Statement::BlockStatement(_))
-            && matches!(
-                ctx.parent(),
-                Ancestor::ForStatementBody(_)
-                    | Ancestor::ForInStatementBody(_)
-                    | Ancestor::ForOfStatementBody(_)
-                    | Ancestor::WhileStatementBody(_)
-                    | Ancestor::DoWhileStatementBody(_)
-            )
-        {
-            self.wrap_loop_body_if_needed(statement, ctx);
+        let address = statement.address();
+        let (scope_id, body) = match statement {
+            Statement::ForStatement(s) => (s.scope_id(), &mut s.body),
+            Statement::ForInStatement(s) => (s.scope_id(), &mut s.body),
+            Statement::ForOfStatement(s) => (s.scope_id(), &mut s.body),
+            Statement::WhileStatement(s) => (ctx.current_scope_id(), &mut s.body),
+            Statement::DoWhileStatement(s) => (ctx.current_scope_id(), &mut s.body),
+            _ => return,
+        };
+        if !matches!(body, Statement::BlockStatement(_)) {
+            self.wrap_loop_body_if_needed(address, scope_id, body, ctx);
         }
     }
 
     #[inline(never)]
     fn wrap_loop_body_if_needed(
         &mut self,
+        address: Address,
+        parent_scope_id: ScopeId,
         statement: &mut Statement<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         // A loop nested in an unbraced loop body was already searched with its parent.
-        let found = self.loop_classes.remove(&ctx.parent().address()).unwrap_or_else(|| {
+        let found = self.loop_classes.remove(&address).unwrap_or_else(|| {
             let mut finder = ScopedClassFinder {
                 found: false,
                 loop_classes: Some(&mut self.loop_classes),
@@ -87,7 +87,11 @@ impl<'a> StandardDecoratorState<'a> {
             finder.found
         });
         if found {
-            let scope_id = ctx.insert_scope_below_statement(statement, ScopeFlags::empty());
+            let scope_id = ctx.insert_scope_below_statement_from_scope_id(
+                statement,
+                parent_scope_id,
+                ScopeFlags::empty(),
+            );
             let body = statement.take_in(ctx);
             *statement = Statement::new_block_statement_with_scope_id(SPAN, [body], scope_id, ctx);
         }

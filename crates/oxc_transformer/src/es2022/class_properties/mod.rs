@@ -329,7 +329,6 @@ impl ClassProperties<'_> {
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for ClassProperties<'a> {
-    // `#[inline]` because this runs on every statement.
     #[inline]
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         self.transform_anonymous_export_default_class(stmt, ctx);
