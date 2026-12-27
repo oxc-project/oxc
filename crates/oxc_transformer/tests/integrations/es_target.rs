@@ -394,3 +394,23 @@ fn legacy_and_lower_options_emit_a_warning() {
         );
     }
 }
+
+#[test]
+fn nullish_coalescing_preserves_anonymous_name() {
+    let options = TransformOptions::from(ESTarget::ES2019);
+    for (source, expected_rhs) in [
+        ("var y; (function () {} ?? y).name;", "(0, function() {})"),
+        ("var y; ((() => {}) ?? y).name;", "(0, (() => {}))"),
+        ("var y; (class {} ?? y).name;", "(0, class {})"),
+        ("var y; (function named() {} ?? y).name;", "function named() {}"),
+        ("var y; (class Named {} ?? y).name;", "class Named {}"),
+    ] {
+        let output = test(source, &options).unwrap();
+        assert!(
+            output.contains(&format!("= {expected_rhs}) !== null")),
+            "expected `{expected_rhs}` in output for `{source}`, got:\n{output}"
+        );
+    }
+    let output = test("var a, y; a.b ?? y;", &options).unwrap();
+    assert!(!output.contains("(0,"), "unexpected sequence wrapper in:\n{output}");
+}
