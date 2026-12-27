@@ -971,7 +971,7 @@ impl Runtime {
                             return;
                         }
 
-                        let (mut messages, disable_directives) =
+                        let (mut messages, mut disable_directives) =
                             me.linter.run_with_disable_directives::<TIMINGS>(
                                 path,
                                 context_sub_hosts,
@@ -979,14 +979,6 @@ impl Runtime {
                                 me.js_allocator_pool(),
                                 rule_timing_store,
                             );
-
-                        // Store the disable directives for this file
-                        if let Some(mut disable_directives) = disable_directives {
-                            if me.linter.options().fix.is_some() {
-                                disable_directives.record_source(dep.source_text);
-                            }
-                            me.directives_store.insert(path.to_path_buf(), disable_directives);
-                        }
 
                         if me.linter.options().fix.is_some() {
                             let fix_result = Fixer::new(
@@ -997,6 +989,20 @@ impl Runtime {
                                 }),
                             )
                             .fix();
+                            if let Some(disable_directives) = disable_directives.as_mut() {
+                                // Record the source text the directives refer to: the
+                                // text on disk, i.e. the fixed code when fixes applied.
+                                if fix_result.fixed {
+                                    // The file is rewritten with the fixed code, so spans
+                                    // recorded against the pre-fix source no longer line up
+                                    // with it. Remap them so passes that lint the fixed text
+                                    // (e.g. type-aware linting) still see the directives.
+                                    disable_directives.remap_after_fixes(&fix_result.applied_fixes);
+                                    disable_directives.record_source(&fix_result.fixed_code);
+                                } else {
+                                    disable_directives.record_source(dep.source_text);
+                                }
+                            }
                             if fix_result.fixed {
                                 // write to file, replacing only the changed part
                                 let start = 0;
@@ -1007,6 +1013,11 @@ impl Runtime {
                             }
 
                             messages = fix_result.messages;
+                        }
+
+                        // Store the disable directives for this file
+                        if let Some(disable_directives) = disable_directives {
+                            me.directives_store.insert(path.to_path_buf(), disable_directives);
                         }
 
                         if !diff_manager.skip() {
