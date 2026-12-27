@@ -1069,10 +1069,7 @@ impl<'a> Codegen<'a> {
                 self.print_indent();
                 self.add_source_mapping(stmt.span);
             }
-            self.print_non_directive_string(stmt, string);
-            if let Some(comments) = self.take_comments(stmt.node_id(), Slot::Dangling) {
-                self.print_after_token(&comments);
-            }
+            self.print_non_directive_string(&stmt.expression, string);
             self.print_semicolon_after_statement();
             self.print_statement_trailing_comments(stmt.node_id());
             self.print_statement_newline();
@@ -1083,14 +1080,11 @@ impl<'a> Codegen<'a> {
         self.print_stmts(rest, ctx);
     }
 
-    // Keep parentheses with comments on either side. With stripped parentheses the
-    // statement itself can own a comment between the closing parenthesis and semicolon.
     fn print_non_directive_string(
         &mut self,
-        stmt: &ExpressionStatement<'_>,
+        mut expr: &Expression<'_>,
         string: &StringLiteral<'_>,
     ) {
-        let mut expr = &stmt.expression;
         while let Expression::ParenthesizedExpression(paren) = expr {
             if !self.comments.is_empty()
                 && (self.has_leading_or_trailing_comments(expr.node_id())
@@ -1101,10 +1095,7 @@ impl<'a> Codegen<'a> {
             }
             expr = &paren.expression;
         }
-        if self.options.minify
-            && !self.has_trailing_comments(string.node_id())
-            && !self.has_dangling_comments(stmt.node_id())
-        {
+        if self.options.minify && !self.has_trailing_comments(string.node_id()) {
             self.print_inline_leading_comments(string.node_id());
             self.print_string_literal_as_template(string);
         } else {
