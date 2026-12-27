@@ -37,7 +37,6 @@
       "ignoreReplacesDocs": true,
       "overrideReplacesDocs": true,
       "augmentsExtendsReplacesDocs": false,
-      "implementsReplacesDocs": false,
       "exemptDestructuredRootsFromChecks": false,
       "tagNamePreference": {}
     },
