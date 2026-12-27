@@ -21,9 +21,8 @@ use crate::{
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
     utils::{
-        get_function_nearest_jsdoc_node, is_duplicated_special_tag, is_missing_special_tag,
-        should_ignore_as_avoid, should_ignore_as_custom_skip, should_ignore_as_internal,
-        should_ignore_as_private,
+        get_function_nearest_jsdoc_node, should_ignore_as_avoid, should_ignore_as_custom_skip,
+        should_ignore_as_internal, should_ignore_as_private,
     },
 };
 
@@ -65,6 +64,12 @@ pub struct RequireYieldsConfig {
     force_require_yields: bool,
     /// When `true`, require `@yields` when a `@generator` tag is present.
     with_generator_tag: bool,
+    /// Require `@next` when a variable receives the result of a `yield` expression.
+    next: bool,
+    /// Require `@next` on all documented generators, even when they do not receive a value.
+    force_require_next: bool,
+    /// Require `@next` when the documentation contains `@generator`.
+    next_with_generator_tag: bool,
 }
 
 impl Default for RequireYieldsConfig {
@@ -72,7 +77,10 @@ impl Default for RequireYieldsConfig {
         Self {
             exempted_by: vec!["inheritdoc".to_string()],
             force_require_yields: false,
-            with_generator_tag: false,
+            with_generator_tag: true,
+            next: false,
+            force_require_next: false,
+            next_with_generator_tag: false,
         }
     }
 }
@@ -81,7 +89,8 @@ declare_oxc_lint!(
     /// ### What it does
     ///
     /// Requires that yields are documented.
-    /// Will also report if multiple `@yields` tags are present.
+    /// Reports duplicate `@yields` tags and optionally checks `@next` tags for values
+    /// passed back into a generator.
     ///
     /// ### Why is this bad?
     ///
@@ -120,10 +129,12 @@ impl Rule for RequireYields {
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        let AstKind::Function(func) = node.kind() else {
-            return;
+        let generator = match node.kind() {
+            AstKind::Function(func) if func.body.is_some() => func.generator.then_some(func),
+            AstKind::ArrowFunctionExpression(_) => None,
+            _ => return,
         };
-        if !func.generator || !(func.is_expression() || func.is_declaration()) {
+        if generator.is_none() && !self.with_generator_tag && !self.next_with_generator_tag {
             return;
         }
 
@@ -144,35 +155,75 @@ impl Rule for RequireYields {
             return;
         }
 
-        let resolved_yields_tag_name = settings.resolve_tag_name("yields");
-
-        if let Some(span) =
-            is_duplicated_special_tag(jsdocs.iter().flat_map(JSDoc::tags), resolved_yields_tag_name)
-        {
-            ctx.diagnostic(duplicate_yields(span));
+        let generator_name = settings.resolve_tag_name("generator");
+        let generator_tag =
+            jsdocs.iter().flat_map(JSDoc::tags).find(|tag| tag.kind.parsed() == generator_name);
+        if generator.is_none() && generator_tag.is_none() {
             return;
         }
 
-        if !is_missing_special_tag(jsdocs.iter().flat_map(JSDoc::tags), resolved_yields_tag_name) {
-            return;
-        }
-
-        if self.force_require_yields || function_body_has_yield(func, ctx, YieldKind::Value) {
-            ctx.diagnostic(missing_yields(func.span));
-            return;
-        }
-
-        if self.with_generator_tag {
-            let resolved_generator_tag_name = settings.resolve_tag_name("generator");
-
-            if let Some(tag) = jsdocs
-                .iter()
-                .flat_map(JSDoc::tags)
-                .rfind(|tag| tag.kind.parsed() == resolved_generator_tag_name)
-            {
-                ctx.diagnostic(missing_yields_with_generator(tag.kind.span));
+        let yield_name = settings.resolve_tag_name("yields");
+        let mut yields = jsdocs.iter().flat_map(JSDoc::tags).filter(|tag| {
+            matches!(tag.kind.parsed(), "yield" | "yields") || tag.kind.parsed() == yield_name
+        });
+        if yields.next().is_some() {
+            if let Some(duplicate) = yields.next() {
+                ctx.diagnostic(duplicate_yields(duplicate.kind.span));
             }
+        } else if let Some(func) = generator
+            && (self.force_require_yields || function_body_has_yield(func, ctx, YieldKind::Value))
+        {
+            ctx.diagnostic(missing_yields(func.span));
+        } else if self.with_generator_tag
+            && let Some(tag) = generator_tag
+        {
+            ctx.diagnostic(missing_yields_with_generator(tag.kind.span));
         }
+
+        if !(self.next || self.force_require_next || self.next_with_generator_tag) {
+            return;
+        }
+        let next_name = settings.resolve_tag_name("next");
+        let mut tags = jsdocs
+            .iter()
+            .flat_map(JSDoc::tags)
+            .filter(|tag| tag.kind.parsed() == next_name || tag.kind.parsed() == "next");
+        if let Some(first) = tags.next() {
+            if let Some(reason) = settings.check_blocked_tag_name("next") {
+                ctx.diagnostic(
+                    OxcDiagnostic::warn(reason.into_owned()).with_label(first.kind.span),
+                );
+            } else if let Some(duplicate) = tags.next() {
+                ctx.diagnostic(
+                    OxcDiagnostic::warn(format!("Duplicate `@{next_name}` tags."))
+                        .with_help("Remove the redundant tag.")
+                        .with_label(duplicate.kind.span),
+                );
+            }
+            return;
+        }
+        if settings.check_blocked_tag_name("next").is_some() {
+            return;
+        }
+
+        let span = if self.next_with_generator_tag
+            && let Some(tag) = generator_tag
+        {
+            tag.kind.span
+        } else if let Some(func) = generator
+            && (self.force_require_next
+                || (self.next && function_body_has_yield(func, ctx, YieldKind::Next)))
+        {
+            func.span
+        } else {
+            return;
+        };
+
+        ctx.diagnostic(
+            OxcDiagnostic::warn(format!("Missing JSDoc `@{next_name}` declaration."))
+                .with_help("Document the value passed to next().")
+                .with_label(span),
+        );
     }
 }
 
@@ -247,6 +298,8 @@ pub(super) fn function_body_has_yield(
 
 #[test]
 fn test() {
+    use serde_json::json;
+
     use crate::tester::Tester;
 
     let pass = vec![
@@ -686,6 +739,38 @@ fn test() {
             None,
             None,
         ),
+        ("/** @yield {number} */ function* f() { yield 1; }", None, None),
+        ("/** @yields {void} */ function* f() { yield; }", Some(json!([{"next":true}])), None),
+        (
+            "/** @yields {void} */ function* f() { function* inner() { const value = yield; } }",
+            Some(json!([{"next":true}])),
+            None,
+        ),
+        ("/** @yields {number} */ function* f() { yield 1; }", Some(json!([{"next":true}])), None),
+        (
+            "/** @yields {number}\n * @next {string} */ function* f() { const reply = yield 1; }",
+            Some(json!([{"next":true}])),
+            None,
+        ),
+        (
+            "/** @yields {void}\n * @next {void} */ function* f() {}",
+            Some(json!([{"forceRequireNext":true}])),
+            None,
+        ),
+        ("/** @generator */ function* f() {}", Some(json!([{"withGeneratorTag":false}])), None),
+        (
+            "/** @generator\n * @yield {void}\n * @next {void} */ function* f() {}",
+            Some(json!([{"nextWithGeneratorTag":true}])),
+            None,
+        ),
+        ("/** @generator */", Some(json!([{"nextWithGeneratorTag":true}])), None),
+        (
+            "/** @yields\n * @input {string} */ function* f() { const x = yield; }",
+            Some(json!([{"next":true}])),
+            Some(json!({"settings":{"jsdoc":{"tagNamePreference":{"next":"input"}}}})),
+        ),
+        ("/** @abstract */ function* f() {}", Some(json!([{"forceRequireNext":true}])), None),
+        ("/** Documented. */ function f() {}", Some(json!([{"forceRequireNext":true}])), None),
     ];
 
     let fail = vec![
@@ -1456,6 +1541,50 @@ fn test() {
                           ",
             Some(serde_json::json!([{ "withGeneratorTag": true, }])),
             None,
+        ),
+        (
+            "/** @yields */ function* f() { const reply = yield 1; }",
+            Some(json!([{"next":true}])),
+            None,
+        ),
+        (
+            "/** @yields */ function* f() { const reply = yield; }",
+            Some(json!([{"next":true}])),
+            None,
+        ),
+        ("/** @yields {void} */ function* f() {}", Some(json!([{"forceRequireNext":true}])), None),
+        (
+            "/** @yields {void} */ function* f() { yield; }",
+            Some(json!([{"forceRequireNext":true}])),
+            None,
+        ),
+        (
+            "/** @generator\n * @yields */ function* f() {}",
+            Some(json!([{"nextWithGeneratorTag":true}])),
+            None,
+        ),
+        ("/** @generator */ function* f() {}", None, None),
+        (
+            "/** @generator */ const f = () => values();",
+            Some(json!([{"nextWithGeneratorTag":true}])),
+            None,
+        ),
+        (
+            "/** Documented. */ function* f() { const reply = yield 1; }",
+            Some(json!([{"next":true}])),
+            None,
+        ),
+        ("/** @yields\n * @next\n * @next */ function* f() {}", Some(json!([{"next":true}])), None),
+        ("/** @yield\n * @yields */ function* f() {}", None, None),
+        (
+            "/** @yields */ function* f() { const reply = yield 1; }",
+            Some(json!([{"next":true}])),
+            Some(json!({"settings":{"jsdoc":{"tagNamePreference":{"next":"input"}}}})),
+        ),
+        (
+            "/** @yields\n * @next */ function* f() { const reply = yield 1; }",
+            Some(json!([{"next":true}])),
+            Some(json!({"settings":{"jsdoc":{"tagNamePreference":{"next":false}}}})),
         ),
     ];
 
