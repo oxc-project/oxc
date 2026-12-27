@@ -62,6 +62,7 @@ fn test_comments_preserved_once_and_idempotent() {
         "const a = [.../* spread */ xs, /* end */];",
         "[a, (/* before */ b, c /* after */), d];",
         "[(// before\na, b // after\n)];",
+        "tag`${/* a */ (/* b */ x /* c */) /* d */}text${// e\n(y) // f\n}`;",
         "const t = tag /* tag */ `value = ${x /* inner */}`;",
         "(x // trailing\n)++;",
         "++ /* outer */ (/* before */ x /* after */);",
