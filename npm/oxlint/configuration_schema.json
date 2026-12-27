@@ -9490,6 +9490,9 @@
         "unicorn/no-unreadable-iife": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "unicorn/no-unused-builtin-method-return": {
+          "$ref": "#/definitions/RuleNoConfig"
+        },
         "unicorn/no-useless-collection-argument": {
           "$ref": "#/definitions/RuleNoConfig"
         },
