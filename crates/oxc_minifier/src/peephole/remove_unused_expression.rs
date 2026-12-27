@@ -23,6 +23,7 @@ impl<'a> PeepholeOptimizations {
     /// `SimplifyUnusedExpr`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L534>
     pub fn remove_unused_expression(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         match e {
+            Expression::Identifier(id) if Self::in_loop_head_tdz(id, ctx) => false,
             Expression::ArrayExpression(_) => Self::remove_unused_array_expr(e, ctx),
             Expression::AssignmentExpression(_) => Self::remove_unused_assignment_expr(e, ctx),
             Expression::BinaryExpression(_) => Self::remove_unused_binary_expr(e, ctx),
@@ -79,6 +80,25 @@ impl<'a> PeepholeOptimizations {
         None
     }
 
+    // The right side of a lexical for-in/of loop sees an uninitialized
+    // binding distinct from the bindings created for each iteration. Even
+    // a closure called after the loop observes that uninitialized binding.
+    fn in_loop_head_tdz(id: &IdentifierReference<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        let Some(symbol) = scoping.get_reference(id.reference_id()).symbol_id() else {
+            return false;
+        };
+        if !scoping.symbol_flags(symbol).is_block_scoped() {
+            return false;
+        }
+        let scope = scoping.symbol_scope_id(symbol);
+        ctx.ancestors().any(|ancestor| match ancestor {
+            Ancestor::ForInStatementRight(stmt) => stmt.scope_id().get() == Some(scope),
+            Ancestor::ForOfStatementRight(stmt) => stmt.scope_id().get() == Some(scope),
+            _ => false,
+        })
+    }
+
     fn remove_unused_unary_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         let Expression::UnaryExpression(unary_expr) = e else { return false };
         match unary_expr.operator {
@@ -87,8 +107,8 @@ impl<'a> PeepholeOptimizations {
                 Self::remove_unused_expression(e, ctx)
             }
             UnaryOperator::Typeof => {
-                if unary_expr.argument.is_identifier_reference() {
-                    true
+                if let Expression::Identifier(ident) = &unary_expr.argument {
+                    !Self::in_loop_head_tdz(ident, ctx)
                 } else {
                     ctx.replace_expression_with(e, Self::unwrap_unary);
                     Self::remove_unused_expression(e, ctx)

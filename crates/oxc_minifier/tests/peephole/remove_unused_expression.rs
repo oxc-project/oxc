@@ -406,6 +406,9 @@ fn test_array_spread_drop_walks_argument_refs() {
 
 #[test]
 fn test_fold_unary_expression_statement() {
+    test_same("for (let x of save(() => { typeof x; }));");
+    test("for (const [x] in save(() => { x; }));", "for (let [x] in save(() => { x; }));");
+    test("for (let x of save(x => { typeof x; }));", "for (let x of save(x => {}));");
     test("typeof x", "");
     test("typeof x?.y", "x?.y");
     test("typeof x.y", "x.y");
