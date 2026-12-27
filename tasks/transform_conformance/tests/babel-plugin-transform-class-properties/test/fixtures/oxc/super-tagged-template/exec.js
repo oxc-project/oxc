@@ -34,3 +34,16 @@ class Derived extends Base {
 expect(Derived.saved).toEqual([Derived, ["a", "b"], 1]);
 Derived.test(new Derived());
 expect(calls).toBe(2);
+
+Base.tag.bind = null;
+let substitutions = 0;
+class WithCustomBind extends Base {
+  static result = super.tag`a${++substitutions}b`;
+}
+expect(WithCustomBind.result).toEqual([WithCustomBind, ["a", "b"], 1]);
+expect(() => {
+  class Missing extends Base {
+    static result = super.missing`${++substitutions}`;
+  }
+}).toThrow(TypeError);
+expect(substitutions).toBe(2);
