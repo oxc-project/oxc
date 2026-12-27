@@ -726,13 +726,13 @@ impl<'s> ScopeResolver<'s> {
             return None;
         }
         let child_scopes = self.child_scopes();
-        let mut stack: SmallVec<[ScopeId; 16]> = SmallVec::new();
-        stack.extend_from_slice(child_scopes.direct_children(ancestor));
+        let mut stack: SmallVec<ScopeId, 16> = SmallVec::new();
+        stack.extend(child_scopes.direct_children(ancestor));
         while let Some(scope_id) = stack.pop() {
             if let Some(symbol_id) = self.get_binding(scope_id, name) {
                 return Some(symbol_id);
             }
-            stack.extend_from_slice(child_scopes.direct_children(scope_id));
+            stack.extend(child_scopes.direct_children(scope_id));
         }
         None
     }

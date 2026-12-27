@@ -849,8 +849,7 @@ impl Scoping {
             };
             ids.as_slice()
         };
-        let moved =
-            ids.iter().copied().filter(|&id| matches(self, id)).collect::<SmallVec<[_; 4]>>();
+        let moved = ids.iter().copied().filter(|&id| matches(self, id)).collect::<SmallVec<_, 4>>();
         if moved.is_empty() {
             return;
         }
@@ -1382,7 +1381,7 @@ impl Scoping {
                 declarations.len() > 1
             });
 
-            let mut erased = SmallVec::<[SymbolId; 4]>::new();
+            let mut erased = SmallVec::<SymbolId, 4>::new();
             for bindings in &mut cell.bindings {
                 bindings.retain(|_name, &mut id| {
                     let flags = *self.symbol_table.symbol_flags(id);

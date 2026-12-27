@@ -1,5 +1,5 @@
 use rustc_hash::FxHashSet;
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 
 use oxc_ast::{
     AstKind,
@@ -95,7 +95,13 @@ impl Rule for NoDangerWithChildren {
                 {
                     return;
                 }
-                check_props(ctx, call.span, call.arguments.len() > 2, false, smallvec![props]);
+                check_props(
+                    ctx,
+                    call.span,
+                    call.arguments.len() > 2,
+                    false,
+                    SmallVec::from([props]),
+                );
             }
             _ => {}
         }
@@ -107,7 +113,7 @@ fn check_props<'a>(
     span: Span,
     mut has_children: bool,
     mut has_danger: bool,
-    mut pending: SmallVec<[&'a Expression<'a>; 4]>,
+    mut pending: SmallVec<&'a Expression<'a>, 4>,
 ) {
     // Follow each binding once, even when aliases and spreads form a cycle.
     let mut seen = FxHashSet::default();

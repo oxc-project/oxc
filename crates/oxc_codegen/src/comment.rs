@@ -12,7 +12,7 @@ use oxc_syntax::node::NodeId;
 
 use crate::{Codegen, LegalComment, options::CommentOptions};
 
-pub type CommentList = SmallVec<[Comment; 1]>;
+pub type CommentList = SmallVec<Comment, 1>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Slot {

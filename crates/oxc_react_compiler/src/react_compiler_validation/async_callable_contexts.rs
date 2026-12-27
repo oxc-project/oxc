@@ -660,7 +660,7 @@ impl Values {
     fn update_context(&mut self, binding: IdentifierId, values: &Rc<FxHashSet<IdentifierId>>) {
         let b_key = id_key(binding);
         if !self.contexts.is_empty() {
-            let mut keys: SmallVec<[u32; 4]> = SmallVec::new();
+            let mut keys: SmallVec<u32, 4> = SmallVec::new();
             self.contexts.for_each(|k, c| {
                 if c.watches_binding(binding)
                     && c.context_values
@@ -677,7 +677,7 @@ impl Values {
             }
         }
         if !self.iterators.is_empty() {
-            let mut keys: SmallVec<[u32; 4]> = SmallVec::new();
+            let mut keys: SmallVec<u32, 4> = SmallVec::new();
             self.iterators.for_each(|k, c| {
                 if c.watches_binding(binding)
                     && c.context_values
@@ -1123,7 +1123,7 @@ impl CallableState {
         visiting: &mut FxHashSet<IdentifierId>,
         invocations: &mut Vec<AsyncInvocation>,
     ) {
-        let mut entries: SmallVec<[(IdentifierId, Rc<Callable>); 4]> = SmallVec::new();
+        let mut entries: SmallVec<(IdentifierId, Rc<Callable>), 4> = SmallVec::new();
         call.callees.contexts.for_each(|k, c| {
             entries.push((key_id(k), Rc::clone(c)));
         });
@@ -1339,7 +1339,7 @@ impl CallableState {
                 let key = argument(0);
                 let value = if name == "Map.set" { argument(1) } else { key.clone() };
                 let is_single = objects.identities.has_single_entry();
-                let mut object_keys: SmallVec<[u32; 4]> = SmallVec::new();
+                let mut object_keys: SmallVec<u32, 4> = SmallVec::new();
                 objects.identities.for_each(|k, ()| object_keys.push(k));
                 for obj_key in object_keys {
                     if let Some(contents_rc) = self.collections.get_mut(obj_key) {
@@ -1417,7 +1417,7 @@ impl CallableState {
         }
 
         if !self.callable_value_ids.is_empty() {
-            let mut val_keys: SmallVec<[u32; 8]> = SmallVec::new();
+            let mut val_keys: SmallVec<u32, 8> = SmallVec::new();
             self.callable_value_ids.for_each(|k, ()| val_keys.push(k));
             for k in val_keys {
                 if let Some(v) = self.values.get_mut(k) {
@@ -1426,7 +1426,7 @@ impl CallableState {
             }
         }
         if !self.callable_collection_ids.is_empty() {
-            let mut col_keys: SmallVec<[u32; 4]> = SmallVec::new();
+            let mut col_keys: SmallVec<u32, 4> = SmallVec::new();
             self.callable_collection_ids.for_each(|k, ()| col_keys.push(k));
             for k in col_keys {
                 if let Some(contents) = self.collections.get_mut(k) {
@@ -1437,7 +1437,7 @@ impl CallableState {
             }
         }
         if !self.callable_property_ids.is_empty() {
-            let mut prop_keys: SmallVec<[u32; 4]> = SmallVec::new();
+            let mut prop_keys: SmallVec<u32, 4> = SmallVec::new();
             self.callable_property_ids.for_each(|k, ()| prop_keys.push(k));
             for k in prop_keys {
                 if let Some(props) = self.properties.get_mut(k) {
@@ -1534,7 +1534,7 @@ impl CallableState {
         if !self.projections.is_empty()
             && let Some(obj_vals) = self.values.get(obj_key)
         {
-            let mut proj_objs: SmallVec<[IdentifierId; 4]> = SmallVec::new();
+            let mut proj_objs: SmallVec<IdentifierId, 4> = SmallVec::new();
             obj_vals.identities.for_each(|k, ()| {
                 if self.projections.contains_key(k) {
                     proj_objs.push(key_id(k));
@@ -1673,7 +1673,7 @@ impl CallableState {
             }
             let mut arguments = call.arguments.clone();
             for values in arguments.elements.values_mut() {
-                let idents: SmallVec<[IdentifierId; 4]> = {
+                let idents: SmallVec<IdentifierId, 4> = {
                     let mut v = SmallVec::new();
                     values.identities.for_each(|k, ()| v.push(key_id(k)));
                     v
@@ -1750,7 +1750,7 @@ impl CallableState {
             bound
         };
         for values in arguments.elements.values_mut() {
-            let idents: SmallVec<[IdentifierId; 4]> = {
+            let idents: SmallVec<IdentifierId, 4> = {
                 let mut v = SmallVec::new();
                 values.identities.for_each(|k, ()| v.push(key_id(k)));
                 v
@@ -2031,7 +2031,7 @@ impl CallableState {
     fn store(&mut self, object: IdentifierId, key: Option<String>, values: Values) {
         let objects = self.values(object);
         let definite = objects.identities.has_single_entry() && key.is_some();
-        let mut obj_keys: SmallVec<[u32; 4]> = SmallVec::new();
+        let mut obj_keys: SmallVec<u32, 4> = SmallVec::new();
         objects.identities.for_each(|k, ()| obj_keys.push(k));
         let val_has_callables = values.has_callables();
         for obj_key in obj_keys {
@@ -2072,7 +2072,7 @@ impl CallableState {
         }
         // Update only pending reads touched by this write. Recomputing every
         // capture after a CFG join would mix in stores from non-invoking paths.
-        let mut affected: SmallVec<[u32; 4]> = SmallVec::new();
+        let mut affected: SmallVec<u32, 4> = SmallVec::new();
         self.pending.for_each(|binding, capture| {
             let mut matched = false;
             objects.identities.for_each(|obj_key, ()| {
@@ -2347,7 +2347,7 @@ impl CallableState {
 /// defined solely by `InstructionValue::Primitive` (so its returned `Values`
 /// is provably empty when no async/generator callable exists).
 fn returns_only_primitives(func: &HirFunction) -> bool {
-    let mut return_ids: SmallVec<[IdentifierId; 4]> = SmallVec::new();
+    let mut return_ids: SmallVec<IdentifierId, 4> = SmallVec::new();
     for block in func.body.blocks.values() {
         if let Terminal::Return { value, .. } = &block.terminal {
             return_ids.push(value.identifier);
@@ -2651,10 +2651,10 @@ pub(super) fn infer_async_callable_contexts(
     );
 
     // Compact 0..num_blocks representation (avoids sizing by `env.next_block_id_counter`).
-    let block_ids: SmallVec<[BlockId; 16]> = func.body.blocks.keys().copied().collect();
-    let mut block_preds: Vec<SmallVec<[usize; 2]>> = vec![SmallVec::new(); num_blocks];
-    let mut block_all_deps: Vec<SmallVec<[usize; 2]>> = vec![SmallVec::new(); num_blocks];
-    let mut block_succs: Vec<SmallVec<[usize; 2]>> = vec![SmallVec::new(); num_blocks];
+    let block_ids: SmallVec<BlockId, 16> = func.body.blocks.keys().copied().collect();
+    let mut block_preds: Vec<SmallVec<usize, 2>> = vec![SmallVec::new(); num_blocks];
+    let mut block_all_deps: Vec<SmallVec<usize, 2>> = vec![SmallVec::new(); num_blocks];
+    let mut block_succs: Vec<SmallVec<usize, 2>> = vec![SmallVec::new(); num_blocks];
     let mut has_back_edge = false;
 
     for (b_idx, (_, block)) in func.body.blocks.iter().enumerate() {
@@ -2718,7 +2718,7 @@ pub(super) fn infer_async_callable_contexts(
         }
         for phi in &block.phis {
             let mut values = Values::default();
-            let mut keys: SmallVec<[Option<&Rc<str>>; 4]> = SmallVec::new();
+            let mut keys: SmallVec<Option<&Rc<str>>, 4> = SmallVec::new();
             for (predecessor, operand) in &phi.operands {
                 if let Some(p_idx) = func.body.blocks.get_index_of(predecessor)
                     && let Some(pred_state) = &states[p_idx]

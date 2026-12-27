@@ -115,7 +115,7 @@ impl GraphicalReportHandler {
             .copied()
             .zip(self.theme.styles.highlights.iter().copied().cycle())
             .map(|(label, style)| FancySpan::new(label.label(), label.span(), style))
-            .collect::<SmallVec<[_; 2]>>();
+            .collect::<SmallVec<_, 2>>();
 
         // Find the maximum number of active gutter lines to determine indentation.
         let mut max_gutter = 0usize;
@@ -212,7 +212,7 @@ impl GraphicalReportHandler {
             self.render_line_gutter(f, max_gutter, line, &labels)?;
             Self::render_line_text(f, line.text)?;
 
-            let (single_line, multi_line): (SmallVec<[_; 2]>, SmallVec<[_; 2]>) = labels
+            let (single_line, multi_line): (SmallVec<_, 2>, SmallVec<_, 2>) = labels
                 .iter()
                 .filter(|hl| line.span_applies(hl))
                 .partition(|hl| line.span_line_only(hl));

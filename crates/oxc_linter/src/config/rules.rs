@@ -157,7 +157,7 @@ pub struct ESLintRule {
     pub severity: AllowWarnDeny,
     /// JSON configuration for the rule, if any.
     /// `SmallVec` with inline capacity 1, because most rules have only one options object.
-    pub config: SmallVec<[serde_json::Value; 1]>,
+    pub config: SmallVec<serde_json::Value, 1>,
 }
 
 impl OxlintRules {
@@ -221,7 +221,7 @@ impl OxlintRules {
                         continue;
                     }
 
-                    // Configs are stored as `SmallVec<[Value; 1]>`, but `from_configuration` expects
+                    // Configs are stored as `SmallVec<Value, 1>`, but `from_configuration` expects
                     // a single `Value` with `Value::Null` being the equivalent of empty config
                     let config = if rule_config.config.is_empty() {
                         serde_json::Value::Null
@@ -744,7 +744,7 @@ pub(super) fn unalias_plugin_name(plugin_name: &str, rule_name: &str) -> (String
 
 fn parse_rule_value(
     value: serde_json::Value,
-) -> Result<(AllowWarnDeny, SmallVec<[serde_json::Value; 1]>), Error> {
+) -> Result<(AllowWarnDeny, SmallVec<serde_json::Value, 1>), Error> {
     match value {
         serde_json::Value::String(_) | serde_json::Value::Number(_) => {
             let severity = AllowWarnDeny::try_from(&value)?;
@@ -765,13 +765,12 @@ fn parse_rule_value(
                 // e.g. ["warn"], [0]
                 [] => SmallVec::new(),
                 // e.g. ["error", { type: "whatever" }]
-                // Separate branch for this common case which uses the faster `SmallVec::from_buf`,
-                // and avoids shifting the first element off the vector.
-                [config] => SmallVec::from_buf([config.take()]),
+                // Avoid shifting the first element off the vector in this common case.
+                [config] => SmallVec::from([config.take()]),
                 // e.g. ["error", { type: "whatever" }, ["len", "also"]]
                 _ => {
                     v.remove(0);
-                    SmallVec::from_vec(v)
+                    SmallVec::from(v)
                 }
             };
 

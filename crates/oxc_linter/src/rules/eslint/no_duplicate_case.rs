@@ -100,13 +100,15 @@ enum CaseKey<'a> {
 
 impl Rule for NoDuplicateCase {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
+        const INLINE_CASES: usize = 8;
+
         let Some(ss) = node.kind().as_switch_statement() else { return };
-        let mut previous_tests: SmallVec<[&Expression<'_>; 8]> = SmallVec::new();
+        let mut previous_tests: SmallVec<&Expression<'_>, INLINE_CASES> = SmallVec::new();
         let mut seen = FxHashMap::default();
         for test in ss.cases.iter().filter_map(|c| c.test.as_ref()) {
             let test = test.without_parentheses();
             // Keep small switches entirely on the stack.
-            if ss.cases.len() > previous_tests.inline_size() {
+            if ss.cases.len() > INLINE_CASES {
                 let key = match test {
                     Expression::NumericLiteral(n) => Some(CaseKey::Number(n.value.to_bits())),
                     Expression::StringLiteral(s) => Some(CaseKey::String(s.value)),
