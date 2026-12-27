@@ -517,6 +517,14 @@ fn test_vars_destructure() {
             "const { a, ...rest } = obj; console.log(rest)",
             Some(json!( [{ "ignoreRestSiblings": true, "vars": "local" }] )),
         ),
+        (
+            "const {a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r: [x, ,_y], ...rest} = obj; use(x, rest)",
+            Some(json!([{ "ignoreRestSiblings": true, "destructuredArrayIgnorePattern": "^_" }])),
+        ),
+        (
+            "const [,,,,,,,,,,,,,,,,,_x,{y, ...tail}] = xs; use(tail)",
+            Some(json!([{ "ignoreRestSiblings": true, "destructuredArrayIgnorePattern": "^_" }])),
+        ),
         // https://github.com/oxc-project/oxc/issues/4888
         (
             "const { text, ...dbEntry } = entry; return doSomething({ ...dbEntry, someOtherProp });",
