@@ -320,6 +320,12 @@ fn iife_scope_is_dissolved_in_the_same_pass() {
 
 #[test]
 fn function_iife_scope() {
+    test_same_options_source_type(
+        "function f() { let x; return (() => eval('var x'))() }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test("use((() => eval(code))())", "use(eval(code))");
     test_same("use((function f() { return f })())");
     test_same("use((function f() { return () => f })())");
     test_same("use((function() { return eval(code) })())");
