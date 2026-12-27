@@ -1,6 +1,6 @@
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -82,6 +82,10 @@ pub struct Config {
 
     /// An optional set of overrides to apply to the base state depending on the file being linted.
     pub(crate) overrides: ResolvedOxlintOverrides,
+
+    /// Cache only single matches so the number of cached states is bounded by the
+    /// number of overrides, even when many file patterns overlap.
+    single_override_states: Box<[OnceLock<ResolvedLinterState>]>,
 }
 
 impl Config {
@@ -118,6 +122,7 @@ impl Config {
             },
             base_rules: rules,
             categories,
+            single_override_states: overrides.iter().map(|_| OnceLock::new()).collect(),
             overrides,
         }
     }
@@ -204,17 +209,26 @@ impl Config {
 
         let path = relative_path.to_string_lossy();
         let path = path.as_ref();
-        let overrides_to_apply = self
-            .overrides
-            .iter()
-            .filter(|config| config.files.is_match(path) && !config.exclude_files.is_match(path));
-
-        let mut overrides_to_apply = overrides_to_apply.peekable();
-
-        if overrides_to_apply.peek().is_none() {
+        let mut matching = self.overrides.iter().enumerate().filter(|(_, config)| {
+            config.files.is_match(path) && !config.exclude_files.is_match(path)
+        });
+        let Some((index, first)) = matching.next() else {
             return self.base.clone();
+        };
+        let mut remaining = matching.map(|(_, config)| config).peekable();
+        let single = remaining.peek().is_none();
+        let resolve = || self.resolve_overrides(std::iter::once(first).chain(remaining));
+        if single {
+            self.single_override_states[index].get_or_init(resolve).clone()
+        } else {
+            resolve()
         }
+    }
 
+    fn resolve_overrides<'a>(
+        &self,
+        overrides_to_apply: impl Iterator<Item = &'a ResolvedOxlintOverride> + Clone,
+    ) -> ResolvedLinterState {
         let mut env = self.base.config.env.clone();
         let mut globals = self.base.config.globals.clone();
         let mut plugins = self.base.config.plugins;
@@ -1913,6 +1927,11 @@ mod test {
             generated.rules.iter().any(|(rule, _)| rule.name() == "no-console"),
             "excludeFiles should not globally ignore the file"
         );
+
+        let other = config.apply_overrides(Path::new("src/other.generated.js"));
+        assert!(Arc::ptr_eq(&generated.rules, &other.rules));
+        let regular_again = config.apply_overrides(Path::new("src/other.js"));
+        assert!(regular_again.rules.iter().any(|(rule, _)| rule.name() == "no-var"));
     }
 
     #[test]
