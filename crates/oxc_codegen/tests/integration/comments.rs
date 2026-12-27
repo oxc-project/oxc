@@ -83,6 +83,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "class C { constructor(@d /* a */ public /* b */ readonly x: X, @e // c\n ...xs: X[]) {} }",
         "class C { static // a\n readonly [x] // b\n = 1; public /* c */ readonly y? /* d */; }",
         "class C { @d /* a */ accessor x /* b */ = /* c */ y /* d */; }",
+        "class C { #x; f(b) { return #x in ((b) // c\n); } }",
+        "class C { #x; f(b) { return #x in (b /* c */) && b; } }",
         "class C { static async /* a */ * /* b */ m /* c */(arg /* d */) /* e */ {} }",
         "class C { async * // keep\n [k]() { await f(); } }",
         "class C { async /* a */ * // b\n m() {} }",

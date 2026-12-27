@@ -2351,7 +2351,11 @@ impl GenExpr for PrivateInExpression<'_> {
             p.print_str("in ");
             p.print_dangling_operand_comments(self.node_id());
             p.print_leading_comments_before_expression(&self.right);
-            self.right.print_expr(p, Precedence::Compare, Context::FORBID_IN);
+            if p.has_trailing_comments(self.right.node_id()) {
+                p.print_parenthesized_expression(&self.right, Context::empty());
+            } else {
+                self.right.print_expr(p, Precedence::Compare, Context::FORBID_IN);
+            }
         });
     }
 }
