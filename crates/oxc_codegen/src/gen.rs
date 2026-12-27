@@ -615,8 +615,13 @@ impl Gen for SwitchCase<'_> {
             p.indent();
             p.print_stmts(rest, ctx);
             p.print_semicolon_if_needed();
+            // After DCE flattens a block, standalone trailing comments reparse at case level.
+            let trailing = p.take_comments(last.node_id(), Slot::Trailing);
             last.gen_statement(p, ctx);
             p.dedent();
+            if let Some(comments) = trailing {
+                p.print_statement_comment_group(&comments);
+            }
         }
         p.print_statement_trailing_comments(self.node_id());
         p.print_statement_newline();
