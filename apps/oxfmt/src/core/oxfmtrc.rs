@@ -925,6 +925,11 @@ pub struct JsdocConfig {
     /// - Default: `false`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bracket_spacing: Option<bool>,
+    /// Print each named import on its own line when a JSDoc `@import` tag has multiple named imports.
+    ///
+    /// - Default: `true`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_import_line_splitting: Option<bool>,
     /// Emit `@description` tag instead of inline description.
     ///
     /// - Default: `false`

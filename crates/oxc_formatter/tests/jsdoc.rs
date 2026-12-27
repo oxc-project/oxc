@@ -173,6 +173,9 @@ fn parse_jsdoc_options(path: &Path) -> (JsdocOptions, QuoteStyle, Option<u16>) {
     if json.get("bracket_spacing").and_then(serde_json::Value::as_bool) == Some(true) {
         options.bracket_spacing = true;
     }
+    if json.get("named_import_line_splitting").and_then(serde_json::Value::as_bool) == Some(false) {
+        options.named_import_line_splitting = false;
+    }
     if json.get("single_line_when_possible").and_then(serde_json::Value::as_bool) == Some(false) {
         options.comment_line_strategy = CommentLineStrategy::Multiline;
     }

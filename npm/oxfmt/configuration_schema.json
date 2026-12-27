@@ -653,6 +653,11 @@
           ],
           "markdownDescription": "Strategy for wrapping description lines at print width.\n\n- `\"greedy\"`: Always re-wrap text to fit within print width\n- `\"balance\"`: Preserve original line breaks if all lines fit within print width\n\nBy default, description lines are always re-wrapped.\n\n- Default: `\"greedy\"`"
         },
+        "namedImportLineSplitting": {
+          "description": "Print each named import on its own line when a JSDoc `@import` tag has multiple named imports.\n\n- Default: `true`",
+          "type": "boolean",
+          "markdownDescription": "Print each named import on its own line when a JSDoc `@import` tag has multiple named imports.\n\n- Default: `true`"
+        },
         "preferCodeFences": {
           "description": "Use fenced code blocks (```` ``` ````) instead of 4-space indentation for code without a language tag.\n\n- Default: `false`",
           "type": "boolean",
