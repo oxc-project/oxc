@@ -38,18 +38,15 @@ use super::{
 };
 
 impl<'a> StandardDecoratorState<'a> {
-    /// Give an unbraced loop body a scope for per-evaluation decorator state.
+    /// Give loop evaluations a fresh scope for decorator state and private names.
     ///
     /// Runs on every statement, so the cheap checks are inlined into the caller.
     #[inline]
-    pub(crate) fn wrap_decorated_loop_body(
+    pub(crate) fn scope_class_loop(
         &mut self,
         statement: &mut Statement<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if !self.enabled {
-            return;
-        }
         if matches!(
             statement,
             Statement::WhileStatement(_)
@@ -57,7 +54,7 @@ impl<'a> StandardDecoratorState<'a> {
                 | Statement::DoWhileStatement(_)
                 | Statement::LabeledStatement(_)
         ) {
-            Self::scope_decorated_loop_header(statement, ctx);
+            Self::scope_class_loop_header(statement, ctx);
         }
         if !matches!(statement, Statement::BlockStatement(_))
             && matches!(
@@ -69,19 +66,19 @@ impl<'a> StandardDecoratorState<'a> {
                     | Ancestor::DoWhileStatementBody(_)
             )
         {
-            self.wrap_loop_body_if_decorated(statement, ctx);
+            self.wrap_loop_body_if_needed(statement, ctx);
         }
     }
 
     #[inline(never)]
-    fn wrap_loop_body_if_decorated(
+    fn wrap_loop_body_if_needed(
         &mut self,
         statement: &mut Statement<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         // A loop nested in an unbraced loop body was already searched with its parent.
         let found = self.loop_classes.remove(&ctx.parent().address()).unwrap_or_else(|| {
-            let mut finder = DecoratedClassFinder {
+            let mut finder = ScopedClassFinder {
                 found: false,
                 loop_classes: Some(&mut self.loop_classes),
                 state: &ctx.state,
@@ -99,10 +96,10 @@ impl<'a> StandardDecoratorState<'a> {
     /// Move repeated header evaluations into a fresh block without introducing a function.
     /// This keeps await/yield and lexical this/arguments/super in their original context.
     #[inline(never)]
-    fn scope_decorated_loop_header(statement: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn scope_class_loop_header(statement: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let needs_first = match Self::loop_statement(statement) {
             Statement::WhileStatement(loop_stmt) => {
-                if !Self::header_has_decorated_class(&loop_stmt.test, ctx) {
+                if !Self::header_needs_class_scope(&loop_stmt.test, ctx) {
                     return;
                 }
                 false
@@ -111,19 +108,19 @@ impl<'a> StandardDecoratorState<'a> {
                 let move_update = loop_stmt
                     .update
                     .as_ref()
-                    .is_some_and(|update| Self::header_has_decorated_class(update, ctx));
+                    .is_some_and(|update| Self::header_needs_class_scope(update, ctx));
                 if !move_update
                     && !loop_stmt
                         .test
                         .as_ref()
-                        .is_some_and(|test| Self::header_has_decorated_class(test, ctx))
+                        .is_some_and(|test| Self::header_needs_class_scope(test, ctx))
                 {
                     return;
                 }
                 move_update
             }
             Statement::DoWhileStatement(loop_stmt) => {
-                if !Self::header_has_decorated_class(&loop_stmt.test, ctx) {
+                if !Self::header_needs_class_scope(&loop_stmt.test, ctx) {
                     return;
                 }
                 true
@@ -194,9 +191,8 @@ impl<'a> StandardDecoratorState<'a> {
         statement
     }
 
-    fn header_has_decorated_class(expression: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
-        let mut finder =
-            DecoratedClassFinder { found: false, loop_classes: None, state: &ctx.state };
+    fn header_needs_class_scope(expression: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let mut finder = ScopedClassFinder { found: false, loop_classes: None, state: &ctx.state };
         finder.visit_expression(expression);
         finder.found
     }
@@ -900,22 +896,22 @@ impl<'a> ClassDecoratorTables<'a> {
     }
 }
 
-/// Finds a class that needs standard decorator lowering, outside nested functions.
+/// Finds a class that needs per-iteration temporaries, outside nested functions.
 ///
 /// With `loop_classes`, it also caches the result for each unbraced loop body it searches.
-struct DecoratedClassFinder<'s, 'a> {
+struct ScopedClassFinder<'s, 'a> {
     found: bool,
     loop_classes: Option<&'s mut FxHashMap<Address, bool>>,
     state: &'s TransformState<'a>,
 }
 
-impl<'a> Visit<'a> for DecoratedClassFinder<'_, 'a> {
+impl<'a> Visit<'a> for ScopedClassFinder<'_, 'a> {
     fn visit_statement(&mut self, statement: &Statement<'a>) {
         let Some(loop_classes) = self.loop_classes.as_deref_mut() else {
             oxc_ast_visit::walk::walk_statement(self, statement);
             return;
         };
-        // Only unbraced loop bodies are visited by `wrap_loop_body_if_decorated`, which
+        // Only unbraced loop bodies are visited by `wrap_loop_body_if_needed`, which
         // consumes the cached result. Braced loops are not cached, so nothing is left over.
         let loop_address = match statement {
             Statement::ForStatement(s) => Some(&s.body),
@@ -946,7 +942,13 @@ impl<'a> Visit<'a> for DecoratedClassFinder<'_, 'a> {
     }
 
     fn visit_class(&mut self, class: &Class<'a>) {
-        self.found |= self.state.class_lowering_before_entry(class).needs_per_evaluation_state();
+        let lowering = self.state.class_lowering_before_entry(class);
+        self.found |= lowering.needs_per_evaluation_state()
+            || (lowering.lowers_fields()
+                && class.r#type == ClassType::ClassExpression
+                && class.body.body.iter().any(|element| {
+                    element.property_key().is_some_and(PropertyKey::is_private_identifier)
+                }));
         if !self.found {
             oxc_ast_visit::walk::walk_class(self, class);
         }
