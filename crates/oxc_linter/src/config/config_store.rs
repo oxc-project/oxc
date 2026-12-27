@@ -4,6 +4,7 @@ use std::{
 };
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use smallvec::SmallVec;
 
 use crate::{
     AllowWarnDeny,
@@ -66,6 +67,15 @@ pub struct ResolvedOxlintOverrideRules {
 }
 
 #[derive(Debug, Clone)]
+struct OverrideCombination {
+    indices: Box<[usize]>,
+    state: ResolvedLinterState,
+}
+
+// Limit retained rule sets even if overlapping globs yield many distinct combinations.
+const MAX_OVERRIDE_COMBINATIONS: usize = 8;
+
+#[derive(Debug, Clone)]
 pub struct Config {
     /// The basic linter state for this configuration.
     /// For files that match no overrides, this lint config will be used.
@@ -83,9 +93,10 @@ pub struct Config {
     /// An optional set of overrides to apply to the base state depending on the file being linted.
     pub(crate) overrides: ResolvedOxlintOverrides,
 
-    /// Cache only single matches so the number of cached states is bounded by the
-    /// number of overrides, even when many file patterns overlap.
     single_override_states: Box<[OnceLock<ResolvedLinterState>]>,
+    /// Allocated only when at least two overrides match the same file.
+    override_combinations:
+        OnceLock<Box<[OnceLock<OverrideCombination>; MAX_OVERRIDE_COMBINATIONS]>>,
 }
 
 impl Config {
@@ -122,6 +133,7 @@ impl Config {
             },
             base_rules: rules,
             categories,
+            override_combinations: OnceLock::new(),
             single_override_states: overrides.iter().map(|_| OnceLock::new()).collect(),
             overrides,
         }
@@ -215,14 +227,29 @@ impl Config {
         let Some((index, first)) = matching.next() else {
             return self.base.clone();
         };
-        let mut remaining = matching.map(|(_, config)| config).peekable();
-        let single = remaining.peek().is_none();
-        let resolve = || self.resolve_overrides(std::iter::once(first).chain(remaining));
-        if single {
-            self.single_override_states[index].get_or_init(resolve).clone()
-        } else {
-            resolve()
+        let Some((second, _)) = matching.next() else {
+            return self.single_override_states[index]
+                .get_or_init(|| self.resolve_overrides(std::iter::once(first)))
+                .clone();
+        };
+
+        // Preserve config order and evaluate each glob only once, including on cache misses.
+        let mut indices = SmallVec::<[usize; 8]>::new();
+        indices.extend([index, second]);
+        indices.extend(matching.map(|(index, _)| index));
+        let resolve = || self.resolve_overrides(indices.iter().map(|&i| &self.overrides.0[i]));
+
+        let combinations = self.override_combinations.get_or_init(Box::default).as_ref();
+        for slot in combinations {
+            let entry = slot.get_or_init(|| OverrideCombination {
+                indices: indices.as_slice().into(),
+                state: resolve(),
+            });
+            if *entry.indices == *indices {
+                return entry.state.clone();
+            }
         }
+        resolve()
     }
 
     fn resolve_overrides<'a>(
@@ -1902,6 +1929,10 @@ mod test {
                     {
                         "files": ["**/*.js"],
                         "rules": { "no-console": "error" }
+                    },
+                    {
+                        "files": ["test/**/*.js"],
+                        "rules": { "no-var": "off", "no-debugger": "error" }
                     }
                 ]
             }
@@ -1930,8 +1961,13 @@ mod test {
 
         let other = config.apply_overrides(Path::new("src/other.generated.js"));
         assert!(Arc::ptr_eq(&generated.rules, &other.rules));
+        let test_file = config.apply_overrides(Path::new("test/app.js"));
+        assert!(!test_file.rules.iter().any(|(rule, _)| rule.name() == "no-var"));
+        assert!(test_file.rules.iter().any(|(rule, _)| rule.name() == "no-debugger"));
+        assert!(!Arc::ptr_eq(&regular.rules, &test_file.rules));
         let regular_again = config.apply_overrides(Path::new("src/other.js"));
         assert!(regular_again.rules.iter().any(|(rule, _)| rule.name() == "no-var"));
+        assert!(Arc::ptr_eq(&regular.rules, &regular_again.rules));
     }
 
     #[test]
