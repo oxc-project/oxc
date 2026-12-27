@@ -845,7 +845,7 @@ fn resolve_line_ends(code: &str, map: &oxc_sourcemap::SourceMap) -> Vec<Option<(
         .enumerate()
         .map(|(line, text)| {
             let line = u32::try_from(line).unwrap();
-            let column = u32::try_from(text.len().saturating_sub(1)).unwrap();
+            let column = u32::try_from(text.encode_utf16().count().saturating_sub(1)).unwrap();
             map.lookup_token(&table, line, column)
                 .filter(|token| token.get_source_id().is_some())
                 .map(|token| (token.get_src_line(), token.get_src_col()))
@@ -888,6 +888,10 @@ fn template_literal_lines_are_covered() {
     assert_eq!(code, "let t=`a\nb\nc`;foo(t);");
     let template = Some((0, 8));
     assert_eq!(lines, [template, template, Some((3, 5))]);
+
+    let (code, lines) = print_and_resolve_line_ends("let t = `a\nb\n🔥`;", true);
+    assert_eq!(code, "let t=`a\nb\n🔥`;");
+    assert_eq!(lines, [template; 3]);
 }
 
 #[test]
