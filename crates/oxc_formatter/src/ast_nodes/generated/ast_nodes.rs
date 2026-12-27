@@ -1503,6 +1503,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, Program<'a>> {
         AstNode { inner: &self.inner.body, parent: AstNodes::Program(self), following_span_start }
     }
 
+    #[inline]
+    pub fn next_node_id(&self) -> NodeIdCounter<'a> {
+        self.inner.next_node_id
+    }
+
     pub fn format_leading_comments(&self, f: &mut JsFormatter<'_, 'a>) {
         format_leading_comments(self.span()).fmt(f);
     }

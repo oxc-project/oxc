@@ -238,7 +238,7 @@ pub struct OxcFormatterOptions {
     pub bracket_spacing: Option<bool>,
     /// Put > of multi-line elements at the end of the last line (default: false)
     pub bracket_same_line: Option<bool>,
-    /// Object wrapping style: "preserve" | "collapse" | "always" (default: "preserve")
+    /// Object wrapping style: "preserve" | "collapse" (default: "preserve")
     pub object_wrap: Option<String>,
     /// Put each attribute on its own line (default: false)
     pub single_attribute_per_line: Option<bool>,

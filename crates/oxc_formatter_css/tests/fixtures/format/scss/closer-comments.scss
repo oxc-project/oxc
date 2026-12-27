@@ -1,0 +1,13 @@
+// A comment before a closer stays inside it, empty parens included
+a {
+  b: echo(/* e */);
+  c: url(/* f */);
+  d: url("#{$a}" /* g */);
+  e: url(if($a, "x", "y") /* h */);
+  f: c(d(/* e */) /* f */);
+  g: echo(/* a */ /* b */);
+}
+@include m(/* c */);
+@mixin n(/* c */) {}
+@function o(/* c */) { @return 1; }
+@include m() using (/* c */) {}

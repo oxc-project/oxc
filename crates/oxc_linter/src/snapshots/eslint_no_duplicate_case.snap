@@ -3,6 +3,51 @@ source: crates/oxc_linter/src/tester.rs
 ---
 
   ⚠ eslint(no-duplicate-case): Duplicate case label
+   ╭─[no_duplicate_case.tsx:1:18]
+ 1 │ switch(a) { case 1: case 0x1: case (1): case 'a': case '\x61': case foo: case (foo): case obj.x: case obj.x: }
+   ·                  ┬       ─┬─
+   ·                  │        ╰── is duplicated here
+   ·                  ╰── This label here
+   ╰────
+  help: Remove the duplicated case
+
+  ⚠ eslint(no-duplicate-case): Duplicate case label
+   ╭─[no_duplicate_case.tsx:1:18]
+ 1 │ switch(a) { case 1: case 0x1: case (1): case 'a': case '\x61': case foo: case (foo): case obj.x: case obj.x: }
+   ·                  ┬                  ┬
+   ·                  │                  ╰── is duplicated here
+   ·                  ╰── This label here
+   ╰────
+  help: Remove the duplicated case
+
+  ⚠ eslint(no-duplicate-case): Duplicate case label
+   ╭─[no_duplicate_case.tsx:1:46]
+ 1 │ switch(a) { case 1: case 0x1: case (1): case 'a': case '\x61': case foo: case (foo): case obj.x: case obj.x: }
+   ·                                              ─┬─       ───┬──
+   ·                                               │           ╰── is duplicated here
+   ·                                               ╰── This label here
+   ╰────
+  help: Remove the duplicated case
+
+  ⚠ eslint(no-duplicate-case): Duplicate case label
+   ╭─[no_duplicate_case.tsx:1:69]
+ 1 │ switch(a) { case 1: case 0x1: case (1): case 'a': case '\x61': case foo: case (foo): case obj.x: case obj.x: }
+   ·                                                                     ─┬─        ─┬─
+   ·                                                                      │          ╰── is duplicated here
+   ·                                                                      ╰── This label here
+   ╰────
+  help: Remove the duplicated case
+
+  ⚠ eslint(no-duplicate-case): Duplicate case label
+   ╭─[no_duplicate_case.tsx:1:91]
+ 1 │ switch(a) { case 1: case 0x1: case (1): case 'a': case '\x61': case foo: case (foo): case obj.x: case obj.x: }
+   ·                                                                                           ──┬──       ──┬──
+   ·                                                                                             │           ╰── is duplicated here
+   ·                                                                                             ╰── This label here
+   ╰────
+  help: Remove the duplicated case
+
+  ⚠ eslint(no-duplicate-case): Duplicate case label
    ╭─[no_duplicate_case.tsx:1:29]
  1 │ var a = 1; switch (a) {case 1: break; case 1: break; case 2: break; default: break;}
    ·                             ┬              ┬

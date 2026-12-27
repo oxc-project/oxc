@@ -359,12 +359,12 @@ impl Rule for RulesOfHooks {
                 //         useState(0);
                 //     }
                 // }
-                if ident.is_some_and(|name| !is_react_component_or_hook_name(&name)) {
+                if let Some(name) = ident.filter(|name| !is_react_component_or_hook_name(name)) {
                     return ctx.diagnostic(diagnostics::function_error(
                         call.callee.span(),
                         *span,
                         hook_name,
-                        "Anonymous",
+                        name.as_ref(),
                     ));
                 }
             }
@@ -965,9 +965,17 @@ fn get_declaration_identifier<'a>(
                     expr.left.get_identifier_name().map(std::convert::Into::into)
                 }
                 // const {useHook = () => {}} = {};
-                // ({useHook = () => {}} = {});
                 AstKind::AssignmentPattern(patt) => {
                     patt.left.get_identifier_name().map(|id| Cow::Borrowed(id.as_str()))
+                }
+                // ({useHook = () => {}} = {});
+                AstKind::AssignmentTargetPropertyIdentifier(target) => {
+                    Some(Cow::Borrowed(target.binding.name.as_str()))
+                }
+                // ({a: useHook = () => {}} = {});
+                // [useHook = () => {}] = [];
+                AstKind::AssignmentTargetWithDefault(target) => {
+                    target.binding.get_identifier_name().map(Cow::Borrowed)
                 }
                 // { useHook: () => {} }
                 // { useHook() {} }
@@ -976,8 +984,7 @@ fn get_declaration_identifier<'a>(
                     key, ..
                 }) => {
                     let name = key.name()?;
-                    // The name is only classified as a component or hook name. A lone surrogate
-                    // is neither an uppercase letter nor a digit, and neither is U+FFFD.
+                    // Replace lone surrogates with U+FFFD without affecting component/hook classification.
                     let replaced = name.as_str().is_none().then(|| {
                         name.as_js_str()
                             .chars()
@@ -1740,6 +1747,11 @@ fn test() {
                 });
             }
         ",
+        r"({ useHook = () => { useState(); } } = {});",
+        r"({ Component = () => { useState(); } } = {});",
+        r"({ a: useHook = () => { useState(); } } = {});",
+        r"({ a: Component = () => { useState(); } } = {});",
+        r"[Component = () => { useState(); }] = [];",
     ];
 
     let pass_additional_effect_hooks = vec![
@@ -2694,6 +2706,8 @@ fn test() {
   const onEvent = useEffectEvent(() => {});
   return onEvent;
 }",
+        r"({ a: k = () => { useState(); } } = {});",
+        r"[k = () => { useState(); }] = [];",
     ];
 
     let fail_additional_effect_hooks = vec![

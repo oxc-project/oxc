@@ -2,6 +2,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, SPAN};
 use oxc_str::{Ident, Str};
+use oxc_syntax::node::NodeId;
 
 use crate::{IsolatedDeclarations, diagnostics::default_export_inferred};
 
@@ -10,28 +11,32 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         prev_decl: &ExportAllDeclaration<'a>,
     ) -> ArenaBox<'a, ExportAllDeclaration<'a>> {
-        ExportAllDeclaration::boxed(
+        let declaration = ExportAllDeclaration::boxed(
             prev_decl.span,
-            prev_decl.exported.clone_in(self.allocator()),
-            prev_decl.source.clone_in(self.allocator()),
+            prev_decl.exported.clone_in_with_semantic_ids(self.allocator()),
+            prev_decl.source.clone_in_with_semantic_ids(self.allocator()),
             None,
             prev_decl.export_kind,
             self,
-        )
+        );
+        declaration.set_node_id(prev_decl.node_id());
+        declaration
     }
 
     pub(crate) fn transform_export_from_declaration(
         &self,
         prev_decl: &ExportFromDeclaration<'a>,
     ) -> ArenaBox<'a, ExportFromDeclaration<'a>> {
-        ExportFromDeclaration::boxed(
+        let declaration = ExportFromDeclaration::boxed(
             prev_decl.span,
-            prev_decl.specifiers.clone_in(self.allocator()),
-            prev_decl.source.clone_in(self.allocator()),
+            prev_decl.specifiers.clone_in_with_semantic_ids(self.allocator()),
+            prev_decl.source.clone_in_with_semantic_ids(self.allocator()),
             prev_decl.export_kind,
             None,
             self,
-        )
+        );
+        declaration.set_node_id(prev_decl.node_id());
+        declaration
     }
 
     pub(crate) fn transform_export_declaration(
@@ -39,7 +44,9 @@ impl<'a> IsolatedDeclarations<'a> {
         prev_decl: &ExportDeclaration<'a>,
     ) -> Option<ArenaBox<'a, ExportDeclaration<'a>>> {
         let decl = self.transform_declaration(&prev_decl.declaration, false)?;
-        Some(ExportDeclaration::boxed(prev_decl.span, decl, self))
+        let export = ExportDeclaration::boxed(prev_decl.span, decl, self);
+        export.set_node_id(prev_decl.node_id());
+        Some(export)
     }
 
     pub(crate) fn create_unique_name(&self, name: &str) -> Str<'a> {
@@ -70,10 +77,10 @@ impl<'a> IsolatedDeclarations<'a> {
                 ),
             )),
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => {
-                Some((None, decl.declaration.clone_in(self.allocator())))
+                Some((None, decl.declaration.clone_in_with_semantic_ids(self.allocator())))
             }
             declaration @ match_expression!(ExportDefaultDeclarationKind) => self
-                .transform_export_expression(decl.span, declaration.to_expression())
+                .transform_export_expression(decl.span, decl.node_id(), declaration.to_expression())
                 .map(|(var_decl, expr)| (var_decl, ExportDefaultDeclarationKind::from(expr))),
         };
 
@@ -99,8 +106,14 @@ impl<'a> IsolatedDeclarations<'a> {
             // export default _default;
             // ```
 
-            let span = if var_decl.is_some() { SPAN } else { decl.span };
-            let declaration = Statement::new_export_default_declaration(span, declaration, self);
+            let declaration = if var_decl.is_some() {
+                Statement::new_export_default_declaration(SPAN, declaration, self)
+            } else {
+                let export =
+                    Statement::new_export_default_declaration(decl.span, declaration, self);
+                export.set_node_id(decl.node_id());
+                export
+            };
             (var_decl, declaration)
         })
     }
@@ -108,6 +121,7 @@ impl<'a> IsolatedDeclarations<'a> {
     fn transform_export_expression(
         &self,
         decl_span: Span,
+        decl_id: NodeId,
         expr: &Expression<'a>,
     ) -> Option<(Option<Statement<'a>>, Expression<'a>)> {
         if matches!(expr, Expression::Identifier(_)) {
@@ -134,6 +148,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 self.is_declare(),
                 self,
             );
+            variable_statement.set_node_id(decl_id);
             Some((Some(variable_statement), Expression::new_identifier(SPAN, name, self)))
         }
     }
@@ -142,9 +157,9 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         decl: &TSExportAssignment<'a>,
     ) -> Option<(Option<Statement<'a>>, Statement<'a>)> {
-        self.transform_export_expression(decl.span, &decl.expression).map(|(var_decl, expr)| {
-            (var_decl, Statement::new_ts_export_assignment(SPAN, expr, self))
-        })
+        self.transform_export_expression(decl.span, decl.node_id(), &decl.expression).map(
+            |(var_decl, expr)| (var_decl, Statement::new_ts_export_assignment(SPAN, expr, self)),
+        )
     }
 
     pub(crate) fn transform_import_declaration(
@@ -157,7 +172,7 @@ impl<'a> IsolatedDeclarations<'a> {
         specifiers.iter().for_each(|specifier| {
             let is_referenced = self.scope.has_reference(specifier.name());
             if is_referenced {
-                new_specifiers.push(specifier.clone_in(self.allocator()));
+                new_specifiers.push(specifier.clone_in_with_semantic_ids(self.allocator()));
             }
         });
 
@@ -165,15 +180,17 @@ impl<'a> IsolatedDeclarations<'a> {
             // We don't need to print this import statement
             None
         } else {
-            Some(ImportDeclaration::boxed(
+            let import = ImportDeclaration::boxed(
                 decl.span,
                 Some(new_specifiers),
                 decl.source.clone(),
                 None,
-                decl.with_clause.clone_in(self.allocator()),
+                decl.with_clause.clone_in_with_semantic_ids(self.allocator()),
                 decl.import_kind,
                 self,
-            ))
+            );
+            import.set_node_id(decl.node_id());
+            Some(import)
         }
     }
 
@@ -188,11 +205,14 @@ impl<'a> IsolatedDeclarations<'a> {
     /// const a = 1;
     /// function b() {}
     /// ```
-    pub(crate) fn strip_export_keyword(stmts: &mut ArenaVec<'a, Statement<'a>>) {
+    pub(crate) fn strip_export_keyword(&self, stmts: &mut ArenaVec<'a, Statement<'a>>) {
         stmts.iter_mut().for_each(|stmt| {
             if let Statement::ExportDeclaration(_) = stmt {
                 stmt.replace_with(|stmt| {
                     let Statement::ExportDeclaration(decl) = stmt else { unreachable!() };
+                    self.extra_jsdoc_owners
+                        .borrow_mut()
+                        .insert(decl.node_id(), decl.declaration.node_id());
                     Statement::from(decl.unbox().declaration)
                 });
             }

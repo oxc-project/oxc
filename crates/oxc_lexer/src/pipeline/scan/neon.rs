@@ -1,64 +1,43 @@
 use oxc_simd::{Neon, Vec128, cpu_version};
 
-use crate::pipeline::{bytes::is_ls_ps_tail, chunk::mm32, source::Source};
+use crate::pipeline::{bytes::is_ls_ps_tail, chunk::mm32, find::in_set_neon, source::Source};
 
-use super::common::{first_license_at, window_bits};
+use super::common::LICENSE_MARKS;
 
 #[cpu_version(Neon)]
-pub fn scan_block_comment_neon(src: Source, mut i: usize, cpu: Neon) -> (usize, bool, Option<u32>) {
-    let n = src.len();
-    let mut saw_nl = false;
-    let mut license_at = None;
-    while i < n {
-        let v0 = Vec128::read_unaligned(src.window(i), cpu);
-        let v1 = Vec128::read_unaligned(src.window(i + 16), cpu);
-        let w0 = Vec128::read_unaligned(src.window(i + 1), cpu);
-        let w1 = Vec128::read_unaligned(src.window(i + 17), cpu);
-        let term = mm32(v0.eq_u8(b'*') & w0.eq_u8(b'/'), v1.eq_u8(b'*') & w1.eq_u8(b'/'));
-        let nl = if saw_nl {
-            0
-        } else {
-            mm32(v0.eq_u8(b'\n') | v0.eq_u8(b'\r'), v1.eq_u8(b'\n') | v1.eq_u8(b'\r'))
-        };
-        let at = if license_at.is_none() { mm32(v0.eq_u8(b'@'), v1.eq_u8(b'@')) } else { 0 };
-        if term != 0 {
-            let j = term.trailing_zeros() as usize;
-            // A star at or past n is in the padding, so no comment ends in this window.
-            if i + j < n {
-                let bodymask: u32 = if j > 0 { (1u32 << j) - 1 } else { 0 };
-                saw_nl |= (nl & bodymask) != 0;
-                if license_at.is_none() {
-                    let am = at & bodymask;
-                    if am != 0 {
-                        license_at = first_license_at(src, i, am, cpu);
-                    }
-                }
-                return (i + j + 1, saw_nl, license_at);
+pub fn scan_block_comment_neon(src: Source, mut i: usize, cpu: Neon) -> (usize, bool) {
+    let mut marks = Vec128::zero(cpu);
+    while i < src.len() {
+        // One window for all reads, as each would have a bounds check of its own.
+        let window = src.window::<35>(i);
+        let read = |at: usize| Vec128::read_unaligned(window[at..].first_chunk().unwrap(), cpu);
+        let (v0, v1) = (read(0), read(16));
+        marks |= v0.eq_u8(b'@') & in_set_neon(read(3), &LICENSE_MARKS);
+        marks |= v1.eq_u8(b'@') & in_set_neon(read(19), &LICENSE_MARKS);
+        let ends =
+            mm32(v0.eq_u8(b'*') & read(1).eq_u8(b'/'), v1.eq_u8(b'*') & read(17).eq_u8(b'/'));
+        if ends != 0 {
+            let star = i + ends.trailing_zeros() as usize;
+            // A star past the end of the source is in the padding, so no comment ends here.
+            if star < src.len() {
+                return (star + 1, !marks.is_zero());
             }
-        }
-        if nl != 0 {
-            saw_nl |= (nl & window_bits(n - i)) != 0;
-        }
-        if license_at.is_none() && at != 0 {
-            license_at = first_license_at(src, i, at & window_bits(n - i), cpu);
         }
         i += 32;
     }
-    (n, saw_nl, license_at)
+    (src.len(), !marks.is_zero())
 }
 
-/// Scan a `//` line comment to its LineTerminator (LF, CR, or LS/PS),
-/// tracking the first `@license` / `@preserve` position for comment
-/// metadata. A 0xE2 that isn't LS/PS (typographic punctuation in prose) is
-/// cleared from the mask and the scan continues; the LS/PS confirm can read
-/// the pad, which never matches 0x80.
+/// A 0xE2 that isn't LS/PS (typographic punctuation in prose) is cleared from the mask and the
+/// scan continues; the LS/PS confirm can read the pad, which never matches 0x80.
 #[cpu_version(Neon)]
-pub fn scan_line_comment_neon(src: Source, mut i: usize, cpu: Neon) -> (usize, Option<u32>) {
+pub fn scan_line_comment_neon(src: Source, mut i: usize, cpu: Neon) -> (usize, bool) {
     let n = src.len();
-    let mut license_at = None;
+    let mut has_at = false;
     while i < n {
-        let v0 = Vec128::read_unaligned(src.window(i), cpu);
-        let v1 = Vec128::read_unaligned(src.window(i + 16), cpu);
+        let (halves, _) = src.window::<32>(i).as_chunks();
+        let v0 = Vec128::read_unaligned(&halves[0], cpu);
+        let v1 = Vec128::read_unaligned(&halves[1], cpu);
         let term0 = v0.eq_u8(b'\n') | v0.eq_u8(b'\r') | v0.eq_u8(0xE2);
         let term1 = v1.eq_u8(b'\n') | v1.eq_u8(b'\r') | v1.eq_u8(0xE2);
         let mut term = mm32(term0, term1);
@@ -74,18 +53,10 @@ pub fn scan_line_comment_neon(src: Source, mut i: usize, cpu: Neon) -> (usize, O
                 term &= term - 1; // not LS/PS: clear and keep scanning
                 continue;
             }
-            if license_at.is_none() {
-                let am = at & if t > 0 { (1u32 << t) - 1 } else { 0 };
-                if am != 0 {
-                    license_at = first_license_at(src, i, am, cpu);
-                }
-            }
-            return (i + t, license_at);
+            return (i + t, has_at || at & ((1 << t) - 1) != 0);
         }
-        if license_at.is_none() && at != 0 {
-            license_at = first_license_at(src, i, at & window_bits(n - i), cpu);
-        }
+        has_at |= at != 0;
         i += 32;
     }
-    (n, license_at)
+    (n, has_at)
 }

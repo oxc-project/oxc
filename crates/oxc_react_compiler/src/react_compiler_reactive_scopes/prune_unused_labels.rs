@@ -12,13 +12,14 @@ use rustc_hash::FxHashSet;
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::react_compiler_hir::{
-    BlockId, ReactiveFunction, ReactiveStatement, ReactiveTerminal, ReactiveTerminalStatement,
-    ReactiveTerminalTargetKind, environment::Environment,
-};
-
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionTransform, Transformed, transform_reactive_function,
+use crate::{
+    react_compiler_hir::{
+        BlockId, ReactiveFunction, ReactiveStatement, ReactiveTerminal, ReactiveTerminalStatement,
+        ReactiveTerminalTargetKind, environment::Environment,
+    },
+    react_compiler_reactive_scopes::visitors::{
+        ReactiveFunctionTransform, Transformed, transform_reactive_function,
+    },
 };
 
 /// Prune unused labels from a reactive function.

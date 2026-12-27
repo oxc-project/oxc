@@ -44,7 +44,7 @@ function Component(t0) {
 	useLayoutEffect(_temp, t1);
 	let t2;
 	if ($[2] !== onAction) {
-		const handleAction = () => onAction();
+		const handleAction = _temp2(onAction);
 		t2 = { onAction: handleAction };
 		$[2] = onAction;
 		$[3] = t2;
@@ -53,10 +53,7 @@ function Component(t0) {
 	}
 	let t3;
 	if ($[4] !== label || $[5] !== onAction || $[6] !== t2) {
-		const renderContent = function renderContent(t4) {
-			const { children } = t4;
-			return <div ref={listRef}><span>{label}</span><ActionContext value={t2}>{children}</ActionContext></div>;
-		};
+		const renderContent = _renderContent(listRef, label, t2);
 		let t5;
 		if ($[8] !== onAction) {
 			t5 = { children: <Consumer expected={onAction} /> };
@@ -74,6 +71,15 @@ function Component(t0) {
 		t3 = $[7];
 	}
 	return t3;
+}
+function _renderContent(listRef, label, t2) {
+	return function renderContent(t4) {
+		const { children } = t4;
+		return <div ref={listRef}><span>{label}</span><ActionContext value={t2}>{children}</ActionContext></div>;
+	};
+}
+function _temp2(onAction) {
+	return () => onAction();
 }
 function _temp() {}
 const fn1 = () => {

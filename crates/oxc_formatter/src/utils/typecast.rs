@@ -17,8 +17,8 @@
 //!    so only a further unprinted cast can bind now (the inner one of a nest, which repeats step 2);
 //!    with none, the offer is declined and the node prints itself.
 //!
-//! A cast whose paren closes inside the node ([`TypeCast::BindsInner`]) is kept adjacent to its target
-//! by [`format_leading_comments_and_open_paren`].
+//! A cast whose paren closes inside the node (`/** T */ (a).b ?? c`) is kept adjacent to its target
+//! by [`format_node_leading_comments_and_open_paren`] (`paren_comments_start` in `expression.rs`).
 //!
 //! # Layout decisions
 //!
@@ -30,16 +30,21 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     Format,
-    ast_nodes::AstNode,
+    ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::{
         JsFormatter,
         comments::gap_segments,
         prelude::*,
-        trivia::{FormatLeadingComments, format_leading_comments, format_trailing_comments},
+        trivia::{
+            FormatCommentBeforeContent, FormatLeadingComments, format_leading_comments,
+            format_trailing_comments,
+        },
     },
+    parentheses::NeedsParentheses,
     print::write_comments_before_closing_paren,
     utils::{
+        expression::{LeftSide, inner_comments_end, left_edge_comments_start, paren_block_start},
         format_node_without_trailing_comments::format_content_without_comments_after,
         suppressed::FormatSuppressedNode,
     },
@@ -61,30 +66,19 @@ pub enum TypeCast<'a> {
     /// (re-entry from [`format_type_cast_comment_node`], or printed by an ancestor).
     /// `cast_comment` is the cast comment either way.
     Target { pending: &'a [Comment], cast_comment: &'a Comment },
-    /// The node's unprinted leading comments end with a cast comment that binds
-    /// to an inner expression (its parenthesis closes before the node ends):
+    /// Not a target: no adjacent cast comment, one without a following `(` (`/** @type {N} */ value`),
+    /// or one binding to an inner expression, as its parenthesis closes before the node ends:
     /// ```js
     /// /** @type {Number} */ (bar).zoo
-    ///                       ^^^^^^^^^ BindsInner (the member expression)
+    ///                       ^^^^^^^^^ the member expression is none
     ///                       ^^^^^ the cast target is inside it
-    /// x ? y : /** @type {D} */ (a).b ?? c
-    ///                          ^^^^^^^^^^ BindsInner (the `??` expression)
     /// ```
-    /// Formatter-added parentheses around the node must not separate the
-    /// comment from its target (see [`format_leading_comments_and_open_paren`]).
-    /// The slice holds the node's leading comments, ending with the cast comment.
-    BindsInner(&'a [Comment]),
-    /// No cast is involved with this node:
-    /// no adjacent cast comment, a cast-shaped comment without following `(`
-    /// (`/** @type {N} */ value`), or an already-printed cast settled at an
-    /// inner level (`.zoo` in the `BindsInner` example above, once the comment is printed).
     None,
 }
 
 /// Classifies how a type cast comment relates to the node at `span`, for printing:
 /// which comments are still pending is a cursor question,
 /// so this reads the printed state (the first unprinted cast comment, or the last printed one).
-/// Both [`format_type_cast_comment_node`] and [`format_leading_comments_and_open_paren`] consume it.
 pub fn classify_type_cast<'a>(span: Span, f: &JsFormatter<'_, 'a>) -> TypeCast<'a> {
     let comments = f.context().comments();
 
@@ -110,9 +104,6 @@ pub fn classify_type_cast<'a>(span: Span, f: &JsFormatter<'_, 'a>) -> TypeCast<'
         let type_cast_comment = &unprinted_comments[type_cast_comment_index];
 
         return match classify_cast_comment_gap(type_cast_comment.span.end, span.start, f) {
-            CastCommentGap::Trivia => {
-                TypeCast::BindsInner(&unprinted_comments[..=type_cast_comment_index])
-            }
             CastCommentGap::ParensAndTrivia if comments.is_followed_by_closing_paren(span.end) => {
                 TypeCast::Target {
                     pending: &unprinted_comments[..=type_cast_comment_index],
@@ -128,37 +119,49 @@ pub fn classify_type_cast<'a>(span: Span, f: &JsFormatter<'_, 'a>) -> TypeCast<'
 
 /// Whether the node at `span` is a cast target (see [`TypeCast::Target`]), for layout decisions.
 /// Position-based (source only, no printed state), so every frame agrees, the target mid-format included.
-/// Every cast target closes with `)`: the byte peek rejects the common case before any comment lookup.
+/// Printing makes no cast of a call's sole argument behind `f /** @type {T} */ (`, this takes it for one.
 pub fn is_cast_target(span: Span, f: &JsFormatter<'_, '_>) -> bool {
-    let source = f.source_text();
-    // A target is preceded by its `(` or by the `/` closing a comment:
-    // one byte peek rejects most nodes before the `)` peek (true for every last argument and parenthesized test)
-    // and the comment lookup.
-    if !matches!(source.previous_non_whitespace_byte(span.start), Some(b'(' | b'/')) {
-        return false;
-    }
+    cast_comments_start(span, f).is_some()
+}
+
+/// Where the comments inside the parens of a cast target start, `None` for any other node ([`is_cast_target`]):
+/// behind the `(` of its outermost cast (`/** @type {A} */ (/** @type {B} */ (a))`), whose comment leads what the target starts.
+#[inline]
+pub fn cast_comments_start(span: Span, f: &JsFormatter<'_, '_>) -> Option<u32> {
+    // Asked for most expressions, most files have none
+    if f.comments().has_type_cast() { find_cast_comments_start(span, f) } else { None }
+}
+
+#[cold]
+fn find_cast_comments_start(span: Span, f: &JsFormatter<'_, '_>) -> Option<u32> {
     let comments = f.context().comments();
-    if !comments.is_followed_by_closing_paren(span.end) {
-        return false;
+    // Every target closes with `)`, and is preceded by its `(`, by the `/` closing a comment, or by a line comment:
+    // the bytes reject most nodes before the comment lookups
+    let is_behind_paren_or_block =
+        matches!(f.source_text().previous_non_whitespace_byte(span.start), Some(b'(' | b'/'));
+    if !comments.is_followed_by_closing_paren(span.end)
+        || (!is_behind_paren_or_block
+            && !comments.all_comments_before(span.start).last().is_some_and(Comment::is_line))
+    {
+        return None;
     }
-    // Walk back over the comments before the node, one gap segment at a time, stopping at the first code byte.
-    // A cast comment with no `(` between it and the node binds to an inner node, and the walk continues:
-    // an earlier cast may still wrap this one (`/** @type {U} */ (/** @type {T} */ (a).b)`).
-    let mut cursor = span.start;
-    let mut has_paren = false;
+    // Walk back over the comments before the node, stopping at the first code byte.
+    // A cast around less or more than the node is passed: an earlier one may still wrap this
+    // (`/** @type {U} */ (/** @type {T} */ (a).b)`, `/** @type {T} */ (/* c */ (a || b)())`).
+    let mut inside_start = None;
+    let mut next_start = span.start;
     for comment in comments.all_comments_before(span.start).iter().rev() {
-        let Some(segment_has_paren) =
-            classify_gap_segment(source.bytes_range(comment.span.end, cursor))
-        else {
-            return false;
-        };
-        has_paren |= segment_has_paren;
-        if has_paren && comments.is_type_cast_comment_followed_by_paren(comment) {
-            return true;
+        if !comments.is_only_parens_between(comment.span.end, next_start) {
+            break;
         }
-        cursor = comment.span.start;
+        if comments.is_type_cast_comment_followed_by_paren(comment)
+            && cast_parens_span(comment.span.end, span, f).is_some()
+        {
+            inside_start = Some(next_start);
+        }
+        next_start = comment.span.start;
     }
-    false
+    inside_start
 }
 
 /// A cast target's pending comments and the span of its cast parentheses
@@ -202,7 +205,7 @@ pub fn format_type_cast_comment_node<'a, 'b, T: GetSpan>(
     f: &mut JsFormatter<'_, 'a>,
 ) -> bool
 where
-    AstNode<'b, 'a, T>: Format<'a, JsFormatContext<'a>>,
+    AstNode<'b, 'a, T>: Format<'a, JsFormatContext<'a>> + NeedsParentheses<'a>,
 {
     // Check if this node is a cast target and get the comments to print
     let TypeCast::Target { pending: type_cast_comments, cast_comment } =
@@ -261,12 +264,10 @@ where
 /// so a plain verbatim range would print `/** @type {A} */ x`, silently breaking the cast.
 /// Leading comments print only up to the cast comment (`pending` ends with it, see [`TypeCast::Target`]);
 /// the in-paren comments (`(/* c */ x)`) print in place via the verbatim text, which also marks them.
-/// An empty `pending` (the cast comment printed by an ancestor) cannot reach here suppressed,
-/// and falls through regardless.
+/// `pending` is empty when an ancestor starting at the same position printed the cast comment
+/// (`/** @type {A} */ (/* prettier-ignore */ x).b`).
 pub fn write_suppressed_cast_target(span: Span, f: &mut JsFormatter<'_, '_>) -> bool {
-    if let Some((pending, verbatim_span)) = cast_target_parens(span, f)
-        && !pending.is_empty()
-    {
+    if let Some((pending, verbatim_span)) = cast_target_parens(span, f) {
         write!(f, [FormatLeadingComments::Comments(pending)]);
         FormatSuppressedNode(verbatim_span).fmt(f);
         true
@@ -275,12 +276,11 @@ pub fn write_suppressed_cast_target(span: Span, f: &mut JsFormatter<'_, '_>) -> 
     }
 }
 
-/// The verbatim range for a suppressed cast target:
-/// from the first `(` after the cast comment to after the matching `)`.
+/// The span of the parens right after a cast comment:
+/// from the first `(` after it to after the matching `)`, `None` when that one closes behind more than the node.
 ///
-/// The gap is already classified as parens and trivia ([`CastCommentGap::ParensAndTrivia`]);
+/// Only parens and trivia are between the comment and the node;
 /// comments are skipped by span ([`gap_segments`]), so `(` `)` bytes inside them don't count.
-/// The parser guarantees each counted `(` wraps the node and closes after it (see [`CastCommentGap`]).
 #[expect(clippy::cast_possible_truncation)] // Offsets fit in `u32`, source length does
 fn cast_parens_span(cast_comment_end: u32, span: Span, f: &JsFormatter<'_, '_>) -> Option<Span> {
     let comments = f.context().comments();
@@ -290,7 +290,7 @@ fn cast_parens_span(cast_comment_end: u32, span: Span, f: &JsFormatter<'_, '_>) 
     // Find the first `(` between the cast comment and the node and count them
     let mut open_parens = 0usize;
     let mut first_open_paren = None;
-    let backward_comments = comments.comments_in_range(cast_comment_end, span.start);
+    let backward_comments = comments.all_comments_in_range(cast_comment_end, span.start);
     for (from, to) in gap_segments(backward_comments, cast_comment_end, span.start) {
         for (offset, &byte) in source.bytes_range(from, to).iter().enumerate() {
             if byte == b'(' {
@@ -303,67 +303,107 @@ fn cast_parens_span(cast_comment_end: u32, span: Span, f: &JsFormatter<'_, '_>) 
 
     // Consume the matching `)`s after the node (only trivia sits between them);
     // `)` bytes inside comments don't count.
-    for (from, to) in gap_segments(comments.comments_after(span.end), span.end, source_end) {
+    for (from, to) in gap_segments(comments.all_comments_after(span.end), span.end, source_end) {
         for (offset, &byte) in source.bytes_range(from, to).iter().enumerate() {
-            if byte == b')' {
-                open_parens -= 1;
-                if open_parens == 0 {
-                    return Some(Span::new(start, from + offset as u32 + 1));
+            match byte {
+                b')' => {
+                    open_parens -= 1;
+                    if open_parens == 0 {
+                        return Some(Span::new(start, from + offset as u32 + 1));
+                    }
                 }
+                _ if byte.is_ascii_whitespace() => {}
+                // The cast is around more than the node: `/** @type {T} */ ((a || b)())`
+                _ => return None,
             }
         }
     }
     None
 }
 
-/// Prints a node's leading comments and the formatter-added `(` in the correct order.
-/// The caller prints the matching `)` when `needs_parentheses` is true.
+/// Where a comment binding to what follows it (`Comments::is_binding_comment`), right before a node, prints
+/// when the node gets formatter-added parentheses.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BindingComment {
+    /// Before the `(`, like any other comment: a type (its suppression covers the whole of the parentheses).
+    Outside,
+    /// Right after the `(`.
+    Inside,
+    /// By the child expression the node starts with (see `LeftSide`) or the node's `write`, in the block the node may indent.
+    LeftToChild,
+}
+
+/// [`format_leading_comments_and_open_paren`] for a node's generated `fmt`.
 ///
-/// `leading_comments_start` bounds the leading-comments query
-/// (see `FormatWrite::leading_comments_start`; usually `span.start`).
-/// Type-cast classification always uses the node's real `span`.
-///
-/// When the leading comments end with a cast comment binding into the node (see [`TypeCast::BindsInner`]),
-/// printing them all first would insert the added `(` between the comment and its cast target,
-/// rebinding the cast and changing the type semantics:
-/// ```js
-/// x ? y : /** @type {D} */ (a).b ?? c
-/// ```
-/// must become:
-/// ```js
-/// x ? y : (/** @type {D} */ (a).b ?? c)
-/// ```
-/// Not
-/// ```js
-/// x ? y : /** @type {D} */ ((a).b ?? c)
-/// ```
-/// So the cast comment is printed inside the added parenthesis.
+/// Unlike a type (`BindingComment::Outside`), an expression claims the comments in the dropped parens at its left edge,
+/// and leaves a binding one to the child expression it starts with.
+pub fn format_node_leading_comments_and_open_paren<'a>(
+    node: &AstNodes<'_, 'a>,
+    needs_parentheses: bool,
+    binding_comment: BindingComment,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if binding_comment == BindingComment::Outside {
+        return format_leading_comments_and_open_paren(node.span(), needs_parentheses, f);
+    }
+    let start = if needs_parentheses {
+        left_edge_comments_start(node, f)
+    } else {
+        // The parens of a cast target are printed already (`format_type_cast_comment_node`)
+        inner_comments_end(node, f)
+    };
+    let comments = f.context().comments().comments_before(start);
+    // A `(` comes next, also one added to what the node starts with.
+    // The break behind a block comment on the line of the token before it is dropped there, a comment that goes inside in between or not
+    let (comments, last) = match comments.split_last() {
+        Some((last, rest))
+            if (needs_parentheses || start < node.span().start)
+                && last.is_block()
+                && !f.comments().is_line_or_own_line_comment(last) =>
+        {
+            (rest, Some(last))
+        }
+        _ => (comments, None),
+    };
+    write!(f, FormatLeadingComments::CommentsOfNode(comments, start));
+    if let Some(last) = last {
+        write!(f, [FormatCommentBeforeContent::new(last), space()]);
+    }
+    if !needs_parentheses {
+        return;
+    }
+    write!(f, "(");
+    // `write_in_kept_parens` prints the ones inside, in the block
+    if binding_comment != BindingComment::LeftToChild
+        && LeftSide::of(node, false).is_none()
+        && paren_block_start(node, f).is_none()
+    {
+        let comments = f.context().comments().comments_before(node.span().start);
+        write!(f, FormatLeadingComments::Comments(comments));
+    }
+}
+
+/// Prints a type's leading comments and the formatter-added `(`, whose `)` the caller prints:
+/// all of them before it, unlike an expression's ([`format_node_leading_comments_and_open_paren`]), whose binding ones go inside.
 pub fn format_leading_comments_and_open_paren(
     span: Span,
-    leading_comments_start: u32,
     needs_parentheses: bool,
     f: &mut JsFormatter<'_, '_>,
 ) {
-    let leading_span = Span::new(leading_comments_start, span.end);
+    write!(f, format_leading_comments(span));
     if needs_parentheses {
-        if let TypeCast::BindsInner(comments) = classify_type_cast(span, f)
-            && let Some((cast_comment, rest)) = comments.split_last()
-        {
-            // Only the cast comment moves inside; earlier comments stay outside.
-            write!(
-                f,
-                [
-                    FormatLeadingComments::Comments(rest),
-                    "(",
-                    FormatLeadingComments::Comments(std::slice::from_ref(cast_comment))
-                ]
-            );
-        } else {
-            write!(f, [format_leading_comments(leading_span), "("]);
-        }
-    } else {
-        write!(f, format_leading_comments(leading_span));
+        write!(f, "(");
     }
+}
+
+/// A block comment on the line of the code after it (`(` + break + `/* c */ a || b)` too, as broken parens print it).
+pub fn is_inline_block(comment: &Comment) -> bool {
+    comment.is_block() && !comment.followed_by_newline()
+}
+
+/// A comment that does not stay between two tokens on a line: a line one, or one starting its line.
+pub fn breaks_line(comment: &Comment) -> bool {
+    comment.is_line() || comment.preceded_by_newline()
 }
 
 /// Variant of [`format_leading_comments_and_open_paren`] for nodes
@@ -400,7 +440,7 @@ pub fn format_leading_comments_and_open_paren(
 /// when the node expands, the added `(` takes the directive's former target line.
 /// Matches Prettier; keeping such comments inside would need a `(`-then-break block rendering that does not exist today.
 ///
-/// No type-cast handling ([`TypeCast::BindsInner`]): casts target expressions, and this path currently serves only `TSUnionType`.
+/// No type-cast handling: casts target expressions, and this path currently serves only `TSUnionType`.
 pub fn format_outer_leading_comments_and_open_paren(
     span: Span,
     needs_parentheses: bool,

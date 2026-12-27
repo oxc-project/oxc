@@ -931,12 +931,12 @@ mod tests {
 
     #[test]
     fn static_member_names_preserve_utf16() {
-        use crate::builder::AstBuilder;
+        use crate::builder::DummyAstBuilder;
         use oxc_allocator::Allocator;
         use oxc_str::JSStrBuilder;
 
         let allocator = Allocator::new();
-        let builder = AstBuilder::new(&allocator);
+        let builder = DummyAstBuilder::new(&allocator);
         let property_span = Span::new(4, 12);
         let cases: &[&[u16]] = &[
             &[],

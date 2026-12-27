@@ -18,6 +18,8 @@ fn merge_assignments_to_declarations_var() {
 
     test("var a, b, c; a = 0, b = 1, c = 2", "var a = 0, b = 1, c = 2");
     test("var a, b; a = 0, b = 1, foo()", "var a = 0, b = 1; foo()");
+    test("var a, b; (a = args, b = toArray(a)), use(b)", "var a = args, b = toArray(a); use(b)");
+    test("var a, b; (a = f(), g()), b = h()", "var a = f(), b; g(), b = h()");
     test("var a; a = 0, foo(), bar()", "var a = 0; foo(), bar()");
     test_same("var a, b; foo(), bar()");
 }
@@ -59,6 +61,10 @@ fn take_leading_assignments_from_statements() {
     test_same("function f() { var a; return foo(), a = 1, b }");
     // the last expression is never taken, its value is needed
     test_same("function f() { var a; return a = 1 }");
+    test(
+        "function f() { var a, b; return (a = 1, b = 2), c }",
+        "function f() { var a = 1, b = 2; return c }",
+    );
 
     test("function f() { var a; throw a = 1, e }", "function f() { var a = 1; throw e }");
     test("function f() { var a; if (a = 1, c) foo() }", "function f() { var a = 1; c && foo() }");

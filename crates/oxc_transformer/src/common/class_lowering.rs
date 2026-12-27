@@ -23,8 +23,9 @@ use super::class_transform::ClassTransform;
 enum ClassLoweringMode {
     /// Class fields stay native; auto-accessors and static blocks may still be lowered.
     Native,
-    /// Class-properties lowers this class because the target requires class field lowering.
-    LowerAll,
+    /// Class-properties lowers this class's fields: the target requires class field lowering, or
+    /// standard decorators are lowered on this decorated class.
+    LowerFields,
     /// The class keeps its decorators and auto-accessors for a downstream transform.
     Preserve,
 }
@@ -40,24 +41,44 @@ pub struct ClassLowering {
 }
 
 impl ClassLowering {
-    fn compute(class_transform: ClassTransform, class: &Class<'_>) -> Self {
+    fn compute(
+        class_transform: ClassTransform,
+        decorator_mode: DecoratorMode,
+        class: &Class<'_>,
+    ) -> Self {
         let has_decorators = class_has_decorators(class);
         let has_auto_accessor = class_body_has_auto_accessors(&class.body);
-        // Classes with decorators or auto-accessors are preserved for a downstream transform.
-        let mode = if has_decorators || has_auto_accessor {
+        let mode = if decorator_mode == DecoratorMode::Preserve
+            && (has_decorators || has_auto_accessor)
+        {
             ClassLoweringMode::Preserve
         } else {
             match class_transform {
-                ClassTransform::ClassProperties { .. } => ClassLoweringMode::LowerAll,
+                ClassTransform::ClassProperties { .. } => ClassLoweringMode::LowerFields,
+                ClassTransform::StandardDecorators { .. } => {
+                    if has_decorators {
+                        ClassLoweringMode::LowerFields
+                    } else {
+                        ClassLoweringMode::Native
+                    }
+                }
                 ClassTransform::None | ClassTransform::StaticBlocks => ClassLoweringMode::Native,
             }
         };
         Self { mode, has_decorators, has_auto_accessor, class_binding_is_reassigned: false }
     }
 
+    /// Whether the class keeps native class fields.
+    pub fn is_native(self) -> bool {
+        self.mode == ClassLoweringMode::Native
+    }
+
     /// Whether class-properties lowers the fields of this class.
+    ///
+    /// This includes decorated classes that class-properties lowers for standard decorators
+    /// although the target supports class fields.
     pub fn lowers_fields(self) -> bool {
-        self.mode == ClassLoweringMode::LowerAll
+        self.mode == ClassLoweringMode::LowerFields
     }
 
     /// Whether a field or auto-accessor stays as written for the downstream transform.
@@ -115,6 +136,18 @@ impl ClassLowering {
         self.class_binding_is_reassigned
     }
 
+    /// Whether standard decorator lowering gives this class per-evaluation state: decorator
+    /// context or auto-accessor storage.
+    ///
+    /// Each evaluation of such a class needs its own block-scoped temporaries. This is the single
+    /// definition of that rule; loop scoping, initializer wrapping, and class temporaries all use
+    /// it.
+    pub fn needs_per_evaluation_state(self) -> bool {
+        self.mode != ClassLoweringMode::Preserve && self.depends_on_class_syntax()
+    }
+
+    /// Whether the decision depends on the class's decorators or auto-accessors, rather than
+    /// only on the options.
     fn depends_on_class_syntax(self) -> bool {
         self.has_decorators || self.has_auto_accessor
     }
@@ -156,10 +189,18 @@ impl ClassLoweringDecisions {
             }
             return;
         }
-        let lowering = ClassLowering::compute(self.class_transform, class);
+        let lowering = self.for_untransformed_class(class);
         if lowering.depends_on_class_syntax() {
             self.insert(class.scope_id(), lowering);
         }
+    }
+
+    /// Inspect a class before its entry hook records its lowering.
+    pub fn for_untransformed_class(&self, class: &Class<'_>) -> ClassLowering {
+        if self.decorator_mode.is_legacy() {
+            return self.default_decision();
+        }
+        ClassLowering::compute(self.class_transform, self.decorator_mode, class)
     }
 
     /// Look up the decision for an entered class, falling back to the program options.
@@ -190,8 +231,10 @@ impl ClassLoweringDecisions {
     /// auto-accessors.
     fn default_decision(&self) -> ClassLowering {
         let mode = match self.class_transform {
-            ClassTransform::ClassProperties { .. } => ClassLoweringMode::LowerAll,
-            ClassTransform::None | ClassTransform::StaticBlocks => ClassLoweringMode::Native,
+            ClassTransform::ClassProperties { .. } => ClassLoweringMode::LowerFields,
+            ClassTransform::None
+            | ClassTransform::StaticBlocks
+            | ClassTransform::StandardDecorators { .. } => ClassLoweringMode::Native,
         };
         ClassLowering {
             mode,

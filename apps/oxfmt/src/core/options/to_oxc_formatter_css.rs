@@ -1,5 +1,5 @@
 use oxc_formatter_core::{CoreFormatOptions, FormatOptions};
-use oxc_formatter_css::{CssFormatOptions, CssVariant, SingleQuote, TrailingCommas};
+use oxc_formatter_css::{CssFormatOptions, CssVariant, QuoteStyle, TrailingCommas};
 
 use super::super::oxfmtrc::{FormatConfig, TrailingCommaConfig};
 
@@ -20,7 +20,7 @@ pub fn to_oxc_formatter_css(
 
     // [Prettier] singleQuote: boolean
     if let Some(single_quote) = config.single_quote {
-        options.single_quote = SingleQuote::from(single_quote);
+        options.quote_style = if single_quote { QuoteStyle::Single } else { QuoteStyle::Double };
     }
     // [Prettier] trailingComma: "all" | "es5" | "none"
     // `all`/`es5` are indistinguishable for CSS (SCSS maps only check "not none")

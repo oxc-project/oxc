@@ -86,11 +86,11 @@ where
 {
     fn fmt(&self, f: &mut Formatter<'_, 'a, C>) {
         use Tag::{
-            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndIndent,
-            EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix, EndMarkAsRoot, EndPrefix,
-            StartAlign, StartConditionalContent, StartDedent, StartEntry, StartFill, StartGroup,
-            StartIndent, StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot,
-            StartPrefix,
+            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndHostFrame,
+            EndHostPart, EndIndent, EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix,
+            EndMarkAsRoot, EndPrefix, StartAlign, StartConditionalContent, StartDedent, StartEntry,
+            StartFill, StartGroup, StartHostFrame, StartHostPart, StartIndent,
+            StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot, StartPrefix,
         };
 
         w!(f, [ContentArrayStart]);
@@ -187,7 +187,7 @@ where
                     w!(f, [token("expand_parent")]);
                 }
 
-                FormatElement::LineSuffixBoundary => {
+                FormatElement::LineSuffixBoundary { .. } => {
                     w!(f, [token("line_suffix_boundary")]);
                 }
 
@@ -337,7 +337,7 @@ where
                             );
                         }
 
-                        StartLineSuffix => {
+                        StartLineSuffix(_) => {
                             w!(f, [token("line_suffix(")]);
                         }
 
@@ -431,6 +431,16 @@ where
                             );
                         }
 
+                        StartHostFrame(depth) => {
+                            let depth = f.allocator().alloc_str(&depth.to_string());
+                            w!(f, [token("host_frame("), text(depth), token(","), space()]);
+                        }
+
+                        StartHostPart(depth) => {
+                            let depth = f.allocator().alloc_str(&depth.to_string());
+                            w!(f, [token("host_part("), text(depth), token(","), space()]);
+                        }
+
                         StartEntry => {
                             // handled after the match for all start tags
                         }
@@ -446,6 +456,8 @@ where
                         | EndGroup
                         | EndLineSuffix
                         | EndMarkAsRoot
+                        | EndHostFrame
+                        | EndHostPart
                         | EndDedent(_) => {
                             w!(f, [ContentArrayEnd, token(")")]);
                         }

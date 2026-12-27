@@ -1,0 +1,73 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/outline-captured-closures-arrow-outer-lexical.jsx
+---
+import { c as _c } from "react/compiler-runtime";
+// @compilationMode:"infer"
+import { Stringify } from "shared-runtime";
+// An arrow-function component appends outlined helpers to module scope, so a
+// closure that references an enclosing function's binding stays inline while
+// sibling closures without outer lexical references are outlined.
+function makeComponent(secret) {
+	const Component = (t0) => {
+		const $ = _c(7);
+		const { a, b } = t0;
+		let t1;
+		if ($[0] !== a) {
+			t1 = () => [a, secret];
+			$[0] = a;
+			$[1] = t1;
+		} else {
+			t1 = $[1];
+		}
+		const readA = t1;
+		let t2;
+		if ($[2] !== b) {
+			t2 = _temp(b);
+			$[2] = b;
+			$[3] = t2;
+		} else {
+			t2 = $[3];
+		}
+		const readB = t2;
+		let t3;
+		if ($[4] !== readA || $[5] !== readB) {
+			t3 = <Stringify onClick={_temp2(readA, readB)} shouldInvokeFns={true} />;
+			$[4] = readA;
+			$[5] = readB;
+			$[6] = t3;
+		} else {
+			t3 = $[6];
+		}
+		return t3;
+	};
+	return Component;
+}
+const Configured = makeComponent("outer");
+export const FIXTURE_ENTRYPOINT = {
+	fn: Configured,
+	params: [{
+		a: "a1",
+		b: "b1"
+	}],
+	sequentialRenders: [
+		{
+			a: "a1",
+			b: "b1"
+		},
+		{
+			a: "a2",
+			b: "b1"
+		},
+		{
+			a: "a2",
+			b: "b2"
+		}
+	]
+};
+function _temp(b) {
+	return () => b;
+}
+function _temp2(readA, readB) {
+	return () => [readA(), readB()];
+}

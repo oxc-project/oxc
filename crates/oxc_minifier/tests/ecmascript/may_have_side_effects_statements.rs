@@ -87,7 +87,11 @@ fn test_block() {
 fn test_do_while() {
     test("do { foo() } while (true)", true);
     test("do {} while (foo())", true);
-    test("do {} while (true)", false);
+    test("do {} while (true)", true);
+    test("do {} while (flag)", true);
+    test("do {} while (false)", false);
+    test("do { foo() } while (0)", true);
+    test("do {} while (foo(), false)", true);
 }
 
 #[test]
@@ -136,7 +140,11 @@ fn test_try() {
 fn test_while() {
     test("while (true) { foo() }", true);
     test("while (foo()) {}", true);
-    test("while (true) {}", false);
+    test("while (true) {}", true);
+    test("while (flag) {}", true);
+    test("while (false) {}", false);
+    test("while (0) { foo() }", false);
+    test("while (foo(), false) {}", true);
 }
 
 #[test]

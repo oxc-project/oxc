@@ -343,6 +343,17 @@ pub struct DecoratorOptions {
     /// @default false
     pub legacy: Option<bool>,
 
+    /// Lower standard decorators and auto-accessors.
+    ///
+    /// When omitted, lowering follows the target: a concrete target lowers them, and `esnext`
+    /// or no target preserves them. Set to `false` to preserve this syntax for a later transform
+    /// at any target while stripping TypeScript types. Set to `true` to lower it regardless of
+    /// target. Other target-selected transforms still run on unrelated syntax.
+    /// `legacy: true` takes precedence over this option.
+    ///
+    /// @default undefined
+    pub lower: Option<bool>,
+
     /// Enables emitting decorator metadata.
     ///
     /// This option the same as [emitDecoratorMetadata](https://www.typescriptlang.org/tsconfig/#emitDecoratorMetadata)
@@ -368,6 +379,7 @@ impl From<DecoratorOptions> for oxc::transformer::DecoratorOptions {
     fn from(options: DecoratorOptions) -> Self {
         oxc::transformer::DecoratorOptions {
             legacy: options.legacy.unwrap_or_default(),
+            lower: options.lower,
             emit_decorator_metadata: options.emit_decorator_metadata.unwrap_or_default(),
             strict_null_checks: options.strict_null_checks.unwrap_or(true),
         }
@@ -633,6 +645,10 @@ impl From<Es2015Options> for oxc::transformer::ES2015Options {
 #[napi(object)]
 #[derive(Default)]
 pub struct Helpers {
+    /// How helper functions are loaded. Defaults to `Runtime`.
+    ///
+    /// Lowered decorators, legacy or standard, call helpers that only `@oxc-project/runtime`
+    /// provides and Babel's helpers lack, so use the `Runtime` mode when decorators are lowered.
     pub mode: Option<HelperMode>,
 }
 
@@ -650,6 +666,9 @@ pub enum HelperMode {
     #[default]
     Runtime,
     /// External mode: Helper functions are accessed from a global `babelHelpers` object.
+    ///
+    /// Lowered decorators, legacy or standard, call helpers that only `@oxc-project/runtime`
+    /// provides and Babel's helpers lack, so use the `Runtime` mode when decorators are lowered.
     ///
     /// Example:
     ///

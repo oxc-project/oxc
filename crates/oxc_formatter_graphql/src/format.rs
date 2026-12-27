@@ -71,7 +71,7 @@ pub fn parse_for_format<'a>(
     // but an empty file formats to empty, like the other languages
     if stripped.trim().is_empty() {
         let document = allocator.alloc(GraphQLDocument {
-            definitions: ArenaVec::new_in(&allocator),
+            definitions: &[],
             span: oxc_graphql_parser::ast::Span::default(),
         });
         return Ok(ParsedGraphql { document, comments: &[], source: "", has_bom });

@@ -14,22 +14,24 @@
 
 use std::mem::replace;
 
-use oxc_allocator::Vec as ArenaVec;
-use oxc_str::format_ident;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::options::PluginOptions;
-use crate::react_compiler::entrypoint::program::find_directive_disabling_memoization;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::{
-    ArrayElement, BlockId, BlockKind, DeclarationId, Effect, EvaluationOrder, FunctionId,
-    HirFunction, IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
-    InstructionValue, JsxAttribute, JsxTag, ObjectProperty, ObjectPropertyKey,
-    ObjectPropertyOrSpread, ObjectPropertyType, ParamPattern, Place, PlaceOrSpread, Terminal,
+use oxc_allocator::ArenaVec;
+use oxc_str::format_ident;
+
+use crate::{
+    options::PluginOptions,
+    react_compiler::entrypoint::program::find_directive_disabling_memoization,
+    react_compiler_hir::{
+        ArrayElement, BlockId, BlockKind, DeclarationId, Effect, EvaluationOrder, FunctionId,
+        HirFunction, IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
+        InstructionValue, JsxAttribute, JsxTag, ObjectProperty, ObjectPropertyKey,
+        ObjectPropertyOrSpread, ObjectPropertyType, ParamPattern, Place, PlaceOrSpread, Terminal,
+        environment::Environment, visitors,
+    },
+    react_compiler_lowering::mark_instruction_ids,
+    react_compiler_ssa::enter_ssa::placeholder_function,
 };
-use crate::react_compiler_lowering::mark_instruction_ids;
-use crate::react_compiler_ssa::enter_ssa::placeholder_function;
 
 /// Hoist pure outer-scope object and array literals passed as JSX props out of
 /// nested `FunctionExpression`s into their enclosing function.
@@ -38,16 +40,18 @@ pub fn hoist_jsx_prop_literals<'a>(
     env: &mut Environment<'a>,
     opts: &PluginOptions,
 ) {
-    // Cheap early exit: nothing to hoist if `func` has no nested FunctionExpressions.
-    let has_nested_fn = func.body.blocks.values().any(|block| {
-        block.instructions.iter().any(|&iid| {
-            matches!(
-                func.instructions[iid.index()].value,
-                InstructionValue::FunctionExpression { .. }
-            )
-        })
-    });
-    if !has_nested_fn {
+    // The first hoist needs a literal and a JSX sink in the same nested
+    // function. Forwarded hoists can only arise after that first one.
+    if !env.functions.iter().any(|inner| {
+        inner.instructions.iter().any(|i| matches!(i.value, InstructionValue::JsxExpression { .. }))
+            && inner.instructions.iter().any(|i| {
+                matches!(
+                    i.value,
+                    InstructionValue::ObjectExpression { .. }
+                        | InstructionValue::ArrayExpression { .. }
+                )
+            })
+    }) {
         return;
     }
 

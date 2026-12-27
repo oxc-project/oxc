@@ -90,7 +90,7 @@ declare_oxc_lint!(
     style,
     fix,
     config = RequireHyphenBeforeParamDescriptionConfig,
-    version = "next",
+    version = "1.97.0",
     short_description = "Require or disallow a hyphen before JSDoc parameter descriptions.",
 );
 

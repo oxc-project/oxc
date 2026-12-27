@@ -21,7 +21,7 @@ impl<'a> PeepholeOptimizations {
     /// resolved references.
     pub(super) fn symbol_is_unused_by_count(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         !ctx.state.symbols.is_implicitly_observable(symbol_id)
-            && ctx.scoping().symbol_is_unused(symbol_id)
+            && ctx.symbol_has_no_live_references(symbol_id)
     }
 
     /// Function declarations additionally consume graph deadness, allowing
@@ -121,20 +121,18 @@ impl<'a> PeepholeOptimizations {
         }
         match &decl.id {
             BindingPattern::BindingIdentifier(ident) => {
-                if let Some(symbol_id) = ident.symbol_id.get() {
-                    // A catch-local `var` also declares the enclosing binding (its identifier
-                    // carries the catch parameter). Keep it while that binding is used.
-                    if kind.is_var()
-                        && let Some(outer) = ctx.scoping().catch_var_binding(symbol_id)
-                        && !Self::symbol_is_unused_by_count(outer, ctx)
-                    {
-                        return false;
-                    }
-                    let is_unused = Self::symbol_is_unused_by_count(symbol_id, ctx)
-                        || Self::self_recursive_function_declarator_is_unused(decl, symbol_id, ctx);
-                    return is_unused && !Self::class_initializer_name_needs_to_be_kept(decl, ctx);
+                let symbol_id = ident.symbol_id();
+                // A catch-local `var` also declares the enclosing binding (its identifier
+                // carries the catch parameter). Keep it while that binding is used.
+                if kind.is_var()
+                    && let Some(outer) = ctx.scoping().catch_var_binding(symbol_id)
+                    && !Self::symbol_is_unused_by_count(outer, ctx)
+                {
+                    return false;
                 }
-                false
+                let is_unused = Self::symbol_is_unused_by_count(symbol_id, ctx)
+                    || Self::self_recursive_function_declarator_is_unused(decl, symbol_id, ctx);
+                is_unused && !Self::class_initializer_name_needs_to_be_kept(decl, ctx)
             }
             BindingPattern::ArrayPattern(ident) => {
                 ident.is_empty()
@@ -188,8 +186,7 @@ impl<'a> PeepholeOptimizations {
             let scoping = ctx.scoping.scoping();
             let removed = &mut ctx.state.pass_changes.removed_declarations;
             decl.id.bound_names(&mut |ident| {
-                let Some(symbol_id) = ident.symbol_id.get() else { return };
-                for symbol_id in redeclared_symbols(symbol_id, scoping, false) {
+                for symbol_id in redeclared_symbols(ident.symbol_id(), scoping, false) {
                     removed.insert((symbol_id, ident.span));
                 }
             });
@@ -203,11 +200,17 @@ impl<'a> PeepholeOptimizations {
 
     pub fn remove_unused_function_declaration(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::FunctionDeclaration(f) = stmt else { return };
-        if ctx.options().unused == CompressOptionsUnused::Keep {
-            return;
-        }
         let Some(id) = &f.id else { return };
-        let Some(symbol_id) = id.symbol_id.get() else { return };
+        if Self::can_remove_unused_function(id.symbol_id(), ctx) {
+            let new_stmt = Statement::new_empty_statement(f.span, ctx);
+            ctx.replace_statement(stmt, new_stmt);
+        }
+    }
+
+    pub(super) fn can_remove_unused_function(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        if ctx.options().unused == CompressOptionsUnused::Keep {
+            return false;
+        }
         if Self::is_script_root_scope(ctx)
             || (ctx.current_scope_flags().contains_direct_eval()
                 && ctx.state.symbols.liveness().is_none_or(|l| {
@@ -215,13 +218,9 @@ impl<'a> PeepholeOptimizations {
                         || l.has_live_direct_eval(ctx.scoping().symbol_scope_id(symbol_id))
                 }))
         {
-            return;
+            return false;
         }
-        if !Self::function_has_no_live_references(symbol_id, ctx) {
-            return;
-        }
-        let new_stmt = Statement::new_empty_statement(f.span, ctx);
-        ctx.replace_statement(stmt, new_stmt);
+        Self::function_has_no_live_references(symbol_id, ctx)
     }
 
     pub fn remove_unused_class_declaration(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -230,7 +229,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let Some(id) = &c.id else { return };
-        let Some(symbol_id) = id.symbol_id.get() else { return };
+        let symbol_id = id.symbol_id();
         if Self::is_script_root_scope(ctx) || ctx.current_scope_flags().contains_direct_eval() {
             return;
         }

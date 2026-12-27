@@ -6,11 +6,11 @@ import { c as _c } from "react/compiler-runtime";
 import * as SharedRuntime from "shared-runtime";
 import { makeArray } from "shared-runtime";
 /**
-* Here, we don't need to memoize SharedRuntime.Stringify as it is a PropertyLoad
-* off of a global.
-* TODO: in PropagateScopeDeps (hir), we should produce a sidemap of global rvals
-* and avoid adding them to `temporariesUsedOutsideDefiningScope`.
-*/
+ * Here, we don't need to memoize SharedRuntime.Stringify as it is a PropertyLoad
+ * off of a global.
+ * TODO: in PropagateScopeDeps (hir), we should produce a sidemap of global rvals
+ * and avoid adding them to `temporariesUsedOutsideDefiningScope`.
+ */
 function Component(t0) {
 	const $ = _c(6);
 	const { num } = t0;

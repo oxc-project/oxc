@@ -155,6 +155,20 @@ export type AllowKind =
   | "protectedConstructors"
   | "decoratedFunctions"
   | "overrideMethods";
+export type NoExtraBooleanCast =
+  | {
+      /**
+       * Check casts in logical operands, the right side of `??`, conditional branches,
+       * and the last expression of a sequence used in a boolean context.
+       */
+      enforceForInnerExpressions?: boolean;
+    }
+  | {
+      /**
+       * Deprecated. Only check additional casts in operands of `&&` and `||`.
+       */
+      enforceForLogicalOperands?: boolean;
+    };
 /**
  * Determines what type of declarations to check.
  */
@@ -216,6 +230,12 @@ export type OneVarConfig = OneVarMode | OneVarOptions;
 export type OneVarMode = "always" | "never" | "consecutive";
 export type Destructuring = "any" | "all";
 export type PreferDestructuringOption = PreferDestructuringTargetOption | PreferDestructuringAssignmentConfig;
+export type ErrorClassName =
+  | string
+  | {
+      argumentPosition: number;
+      name: string;
+    };
 export type TerminationMethod = string | string[];
 export type RadixType = "always" | "as-needed";
 export type NativeAllowList = AllKeyword | string[];
@@ -3028,7 +3048,7 @@ export interface HyphenTagOptions {
 }
 export interface RequireParamConfig {
   /**
-   * Whether to check constructor methods.
+   * Whether to check constructor methods. Defaults to `true`.
    */
   checkConstructors?: boolean;
   /**
@@ -3043,7 +3063,7 @@ export interface RequireParamConfig {
    */
   checkDestructuredRoots?: boolean;
   /**
-   * Whether to check getter methods.
+   * Whether to check getter methods. Defaults to `false`.
    */
   checkGetters?: boolean;
   /**
@@ -3051,7 +3071,7 @@ export interface RequireParamConfig {
    */
   checkRestProperty?: boolean;
   /**
-   * Whether to check setter methods.
+   * Whether to check setter methods. Defaults to `false`.
    */
   checkSetters?: boolean;
   /**
@@ -3433,6 +3453,10 @@ export interface MaxLinesPerFunctionConfig {
 }
 export interface MaxNestedCallbacks {
   /**
+   * Count callbacks passed to constructors such as `new Promise(callback)`.
+   */
+  checkConstructorCallCallbacks?: boolean;
+  /**
    * The `max` enforces a maximum depth that callbacks can be nested.
    */
   max?: number;
@@ -3558,9 +3582,9 @@ export interface NoConstantCondition {
 }
 export interface NoDuplicateImports {
   /**
-   * When `true`, imports with only type specifiers (inline types or type imports) are
-   * considered separate from imports with value specifiers, so they can be imported from the
-   * same module on separate import statements.
+   * When `true`, check `import type` and `export type` declarations separately from
+   * value declarations. Inline type specifiers such as `import { type Foo }` belong
+   * to the value declaration group.
    *
    * Examples of **correct** code when `allowSeparateTypeImports` is set to `true`:
    * ```js
@@ -3575,10 +3599,9 @@ export interface NoDuplicateImports {
    */
   allowSeparateTypeImports?: boolean;
   /**
-   * When `true` this rule will also look at exports to see if there is both a re-export of a
-   * module as in `export ... from 'module'` and also a standard import statement for the same
-   * module. This would count as a rule violation because there are in a sense two statements
-   * importing from the same module.
+   * When `true`, check re-exports such as `export { foo } from "module"` against
+   * earlier imports and re-exports from the same module. Also check imports
+   * against earlier re-exports.
    *
    * Examples of **incorrect** code when `includeExports` is set to `true`:
    * ```js
@@ -3690,16 +3713,6 @@ export interface NoExtendNativeConfig {
    * A list of objects which are allowed to be exceptions to the rule.
    */
   exceptions?: string[];
-}
-export interface NoExtraBooleanCast {
-  /**
-   * when set to `true`, in addition to checking default contexts, checks
-   * whether extra boolean casts are present in expressions whose result is
-   * used in a boolean context. See examples below. Default is `false`,
-   * meaning that this rule by default does not warn about extra booleans
-   * cast inside inner expressions.
-   */
-  enforceForInnerExpressions?: boolean;
 }
 export interface NoFallthroughConfig {
   /**
@@ -4872,6 +4885,11 @@ export interface PreferRegexLiteralsConfig {
 }
 export interface PreserveCaughtErrorOptions {
   /**
+   * Additional error classes to check. A name alone uses the second argument for options.
+   * Use an object with a one-based `argumentPosition` to choose another argument.
+   */
+  errorClassNames?: ErrorClassName[];
+  /**
    * When set to `true`, requires catch clauses that throw a new error to have a
    * caught error parameter, so the caught error is not discarded when re-throwing.
    */
@@ -5691,6 +5709,10 @@ export interface SortKeysOptions {
    * Whether the sort comparison is case-sensitive (A < a when true).
    */
   caseSensitive?: boolean;
+  /**
+   * Ignore computed keys and sort the groups on either side independently.
+   */
+  ignoreComputedKeys?: boolean;
   /**
    * Minimum number of properties required in an object before sorting is enforced.
    */

@@ -1,0 +1,159 @@
+---
+source: crates/oxc_formatter_graphql/tests/fixtures/mod.rs
+---
+==================== Input ====================
+union BeforePipe =
+  # a
+  | A
+  # b1
+  # b2
+
+  | B # trailing
+  # c
+  | C
+  # end
+
+union AfterPipe =
+  | # a
+    A
+  | # b
+    B
+
+union OwnLineAfterPipe =
+  |
+    # a
+    A
+  |
+    # b
+    B
+
+union AfterEquals = # a
+  | A
+  | B
+
+union AfterEqualsNoPipe = # a
+  A | B
+
+union NoFirstPipe =
+  # a
+  A
+  # b
+  | B
+
+union Both = A # a
+  # b
+  | # c
+  B
+
+extend union Ext @d =
+  # a
+  | A
+
+union Flat = A | B
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+union BeforePipe =
+  # a
+  | A
+  # b1
+  # b2
+
+  | B # trailing
+  # c
+  | C
+# end
+
+union AfterPipe =
+  | # a
+    A
+  | # b
+    B
+
+union OwnLineAfterPipe =
+  | # a
+    A
+  | # b
+    B
+
+union AfterEquals = # a
+  | A
+  | B
+
+union AfterEqualsNoPipe = # a
+  | A
+  | B
+
+union NoFirstPipe =
+  # a
+  | A
+  # b
+  | B
+
+union Both =
+  | A # a
+  # b
+  | # c
+    B
+
+extend union Ext @d =
+  # a
+  | A
+
+union Flat = A | B
+
+-------------------
+{ printWidth: 100 }
+-------------------
+union BeforePipe =
+  # a
+  | A
+  # b1
+  # b2
+
+  | B # trailing
+  # c
+  | C
+# end
+
+union AfterPipe =
+  | # a
+    A
+  | # b
+    B
+
+union OwnLineAfterPipe =
+  | # a
+    A
+  | # b
+    B
+
+union AfterEquals = # a
+  | A
+  | B
+
+union AfterEqualsNoPipe = # a
+  | A
+  | B
+
+union NoFirstPipe =
+  # a
+  | A
+  # b
+  | B
+
+union Both =
+  | A # a
+  # b
+  | # c
+    B
+
+extend union Ext @d =
+  # a
+  | A
+
+union Flat = A | B
+
+===================== End =====================

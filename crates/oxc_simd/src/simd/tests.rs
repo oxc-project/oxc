@@ -49,6 +49,22 @@ pub(super) fn to_bytes256<C: CpuSimd>(v: Vec256<C>) -> [u8; 32] {
     out
 }
 
+/// Get the `u16`s of a [`Vec128`].
+fn to_u16s128<C: CpuSimd>(v: Vec128<C>) -> [u16; 8] {
+    let mut out = [0; 8];
+    // SAFETY: `out` is valid for writing 16 bytes
+    unsafe { v.store_unaligned(out.as_mut_ptr().cast::<u8>()) };
+    out
+}
+
+/// Get the `u16`s of a [`Vec256`].
+fn to_u16s256<C: CpuSimd>(v: Vec256<C>) -> [u16; 16] {
+    let mut out = [0; 16];
+    // SAFETY: `out` is valid for writing 32 bytes
+    unsafe { v.store_unaligned(out.as_mut_ptr().cast::<u8>()) };
+    out
+}
+
 /// Get the `u32`s of a [`Vec128`].
 pub(super) fn to_u32s128<C: CpuSimd>(v: Vec128<C>) -> [u32; 4] {
     let mut out = [0; 4];
@@ -102,6 +118,9 @@ fn vec128_create() {
 
     assert_eq!(to_bytes128(Vec128::zero(cpu)), [0; 16]);
     assert_eq!(to_bytes128(Vec128::splat(0x85, cpu)), [0x85; 16]);
+
+    assert_eq!(to_u32s128(Vec128::splat_u16(0x8234, cpu)), [0x8234_8234; 4]);
+    assert_eq!(to_u32s128(0x8234u16.into_vec128(cpu)), [0x8234_8234; 4]);
 
     assert_eq!(to_u32s128(Vec128::splat_u32(0x8234_5678, cpu)), [0x8234_5678; 4]);
     assert_eq!(to_u32s128(0x8234_5678u32.into_vec128(cpu)), [0x8234_5678; 4]);
@@ -289,11 +308,26 @@ fn vec128_add_sub() {
     assert_eq!(to_bytes128(va.saturating_add_u8(vb)), map2(a, b, u8::saturating_add));
     assert_eq!(to_bytes128(va.sub_u8(vb)), map2(a, b, u8::wrapping_sub));
     assert_eq!(to_bytes128(va.saturating_sub_u8(vb)), map2(a, b, u8::saturating_sub));
+    assert_eq!(to_bytes128(va.max_u8(vb)), map2(a, b, u8::max));
 
     assert_eq!(to_bytes128(va.add_u8(0x90)), a.map(|x| x.wrapping_add(0x90)));
     assert_eq!(to_bytes128(va.saturating_add_u8(0x90)), a.map(|x| x.saturating_add(0x90)));
     assert_eq!(to_bytes128(va.sub_u8(0x90)), a.map(|x| x.wrapping_sub(0x90)));
     assert_eq!(to_bytes128(va.saturating_sub_u8(0x90)), a.map(|x| x.saturating_sub(0x90)));
+}
+
+#[test]
+fn vec128_add_u16() {
+    let Some(cpu) = simd_cpu() else { return };
+
+    // `a[4]` is the low half of a `u32`, whose high half must not change if it wraps around
+    let a: [u16; 8] = [1, 2, 3, 4, u16::MAX, 6, 7, u16::MAX];
+    let b: [u16; 8] = [10, 20, 0x100, 40, 2, 60, 70, 3];
+    let sum = Vec128::read_unaligned(&a, cpu).add_u16(Vec128::read_unaligned(&b, cpu));
+    assert_eq!(to_u16s128(sum), [11, 22, 0x103, 44, 1, 66, 77, 2]);
+
+    let sum = Vec128::read_unaligned(&a, cpu).add_u16(16);
+    assert_eq!(to_u16s128(sum), [17, 18, 19, 20, 15, 22, 23, 15]);
 }
 
 #[test]
@@ -307,6 +341,15 @@ fn vec128_add_u32() {
 
     let sum = Vec128::read_unaligned(&a, cpu).add_u32(16);
     assert_eq!(to_u32s128(sum), [17, 18, 19, 15]);
+}
+
+#[test]
+fn vec128_add_u64() {
+    let Some(cpu) = simd_cpu() else { return };
+
+    let a: [u64; 2] = [u64::from(u32::MAX), u64::MAX];
+    let sum = Vec128::read_unaligned(&a, cpu).add_u64(Vec128::read_unaligned(&[1_u64, 2], cpu));
+    assert_eq!((sum.get_u64::<0>(), sum.get_u64::<1>()), (1 << 32, 1));
 }
 
 #[test]
@@ -446,6 +489,7 @@ fn vec256_create() {
     assert_eq!(to_bytes256(Vec256::zero(Vec256::zero(cpu).cpu())), [0; 32]);
     assert_eq!(to_bytes256(Vec256::splat(0x85, cpu)), [0x85; 32]);
     assert_eq!(to_bytes256(Vec256::splat(0x85, cpu).eq_u8(0x85)), [0xFF; 32]);
+    assert_eq!(to_u32s256(Vec256::splat_u16(0x8234, cpu)), [0x8234_8234; 8]);
     assert_eq!(to_u32s256(Vec256::splat_u32(0x8234_5678, cpu)), [0x8234_5678; 8]);
 
     let bytes = pattern(37, 11);
@@ -465,6 +509,16 @@ fn vec256_from_vec128() {
     let splatted = to_bytes256(Vec256::splat_v128(v));
     assert_eq!(splatted[..16], bytes);
     assert_eq!(splatted[16..], bytes);
+
+    // All of these are in range or have the top bit set, so every CPU gives the same result
+    let mut control: [u8; 32] = array::from_fn(|i| u8::try_from((i * 7 + 3) % 16).unwrap());
+    control[5] = 0x80;
+    control[21] = 0xFF;
+    let shuffled = Vec256::shuffle_v128(v, Vec256::read_unaligned(&control, cpu));
+    let expected = control.map(|c| if c < 16 { bytes[c as usize] } else { 0 });
+    assert_eq!(to_bytes256(shuffled), expected);
+
+    assert_eq!(to_u16s256(Vec256::widen_u8_to_u16(v)), bytes.map(u16::from));
 
     let expected: [u32; 8] = array::from_fn(|i| u32::from(bytes[i]));
     assert_eq!(to_u32s256(Vec256::widen_u8_to_u32(v)), expected);
@@ -603,11 +657,25 @@ fn vec256_add_sub() {
     assert_eq!(to_bytes256(va.saturating_add_u8(vb)), map2(a, b, u8::saturating_add));
     assert_eq!(to_bytes256(va.sub_u8(vb)), map2(a, b, u8::wrapping_sub));
     assert_eq!(to_bytes256(va.saturating_sub_u8(vb)), map2(a, b, u8::saturating_sub));
+    assert_eq!(to_bytes256(va.max_u8(vb)), map2(a, b, u8::max));
 
     assert_eq!(to_bytes256(va.add_u8(0x90)), a.map(|x| x.wrapping_add(0x90)));
     assert_eq!(to_bytes256(va.saturating_add_u8(0x90)), a.map(|x| x.saturating_add(0x90)));
     assert_eq!(to_bytes256(va.sub_u8(0x90)), a.map(|x| x.wrapping_sub(0x90)));
     assert_eq!(to_bytes256(va.saturating_sub_u8(0x90)), a.map(|x| x.saturating_sub(0x90)));
+}
+
+#[test]
+fn vec256_add_u16() {
+    let Some(cpu) = simd_cpu() else { return };
+
+    let a: [u16; 16] = array::from_fn(|i| u16::try_from(i * 0x1111).unwrap());
+    let b: [u16; 16] = array::from_fn(|i| u16::try_from(0xFFFF - i * 0x0333).unwrap());
+    let sum = Vec256::read_unaligned(&a, cpu).add_u16(Vec256::read_unaligned(&b, cpu));
+    assert_eq!(to_u16s256(sum), array::from_fn(|i| a[i].wrapping_add(b[i])));
+
+    let sum = Vec256::read_unaligned(&a, cpu).add_u16(0x1234);
+    assert_eq!(to_u16s256(sum), a.map(|x| x.wrapping_add(0x1234)));
 }
 
 #[test]

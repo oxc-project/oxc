@@ -101,6 +101,9 @@ impl Rule for NoImportTypeSideEffects {
             }
             type_specifiers.push(specifier);
         }
+        if type_specifiers.is_empty() {
+            return;
+        }
         // Can report and fix only if all specifiers are inline `type` qualifier:
         // `import { type A, type B } from 'foo.js'`
         ctx.diagnostic_with_suggestion(
@@ -118,10 +121,13 @@ impl Rule for NoImportTypeSideEffects {
                 for specifier in type_specifiers {
                     // import { type    A } from 'foo.js'
                     //          ^^^^^^^^
-                    fix.push(Fix::delete(Span::new(
-                        specifier.span.start,
-                        specifier.imported.span().start,
-                    )));
+                    let start = specifier.span.start;
+                    let imported = specifier.imported.span().start;
+                    let end = ctx
+                        .comments_range(start..imported)
+                        .next()
+                        .map_or(imported, |comment| comment.span.start);
+                    fix.push(Fix::delete(Span::new(start, end)));
                 }
 
                 fix.push(Fix::new("", Span::empty(import_decl.span.end)));
@@ -152,6 +158,8 @@ fn test() {
         "import T, { type U } from 'mod';",
         "import type * as T from 'mod';",
         "import 'mod';",
+        "import {} from 'polyfill';",
+        "import { /* initialize */ } from 'mod';",
     ];
 
     let fail = vec![
@@ -183,6 +191,12 @@ fn test() {
         (
             "import { type A as AA, type B as BB } from 'mod';",
             "import type { A as AA, B as BB } from 'mod';",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "import { type /* keep */ A, type // keep\n B as C } from 'mod';",
+            "import type { /* keep */ A, // keep\n B as C } from 'mod';",
             None,
             FixKind::Suggestion,
         ),

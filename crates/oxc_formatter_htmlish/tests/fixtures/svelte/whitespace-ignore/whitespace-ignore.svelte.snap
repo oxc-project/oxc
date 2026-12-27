@@ -1,0 +1,62 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p><ExternalLink href="https://www.buymeacoffee.com">buy</ExternalLink>!</p>
+<p><a href="https://www.buymeacoffee.com">buy</a>!</p>
+<div>
+  Foo <Tag />
+
+  <Tag />
+</div>
+<p>
+  You pay
+  {#if a}Once your credits run out,{:else}Then{/if} you will be charged
+</p>
+
+==================== Output ====================
+-------------------------------------------------------
+{ htmlWhitespaceSensitivity: "ignore", printWidth: 80 }
+-------------------------------------------------------
+<p>
+  <ExternalLink href="https://www.buymeacoffee.com">buy</ExternalLink>
+  !
+</p>
+<p>
+  <a href="https://www.buymeacoffee.com">buy</a>
+  !
+</p>
+<div>
+  Foo
+  <Tag />
+
+  <Tag />
+</div>
+<p>
+  You pay
+  {#if a}Once your credits run out,{:else}Then{/if} you will be charged
+</p>
+
+--------------------------------------------------------
+{ htmlWhitespaceSensitivity: "ignore", printWidth: 100 }
+--------------------------------------------------------
+<p>
+  <ExternalLink href="https://www.buymeacoffee.com">buy</ExternalLink>
+  !
+</p>
+<p>
+  <a href="https://www.buymeacoffee.com">buy</a>
+  !
+</p>
+<div>
+  Foo
+  <Tag />
+
+  <Tag />
+</div>
+<p>
+  You pay
+  {#if a}Once your credits run out,{:else}Then{/if} you will be charged
+</p>
+
+===================== End =====================

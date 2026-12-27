@@ -14,7 +14,8 @@ const t2 = {
   // Comment
   Record<string, number>;
 
-// A line-ending multiline block is paragraph-like and breaks too, jsdoc re-indented
+// A multiline block on lines of its own keeps its breaks, jsdoc re-indented;
+// behind the operator it drops the one after it
 1 as
 /**
  * jsdoc

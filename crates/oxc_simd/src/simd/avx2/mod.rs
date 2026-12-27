@@ -108,6 +108,101 @@ impl Vec256<Avx2> {
         })
     }
 
+    /// Get which of the 4 `u64`s of this [`Vec256`] are 0.
+    ///
+    /// Bit N of the result is set if `u64` N is 0. Bits 4-31 of the result are zero.
+    #[inline(always)]
+    pub fn zero_u64s(self) -> u32 {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                unsafe {
+                    let zeros = _mm256_cmpeq_epi64(self.inner(), _mm256_setzero_si256());
+                    _mm256_movemask_pd(_mm256_castsi256_pd(zeros)).cast_unsigned()
+                }
+            }
+            _ => unused!(self)
+        })
+    }
+
+    /// Get the 4 `u64`s of this [`Vec256`].
+    #[inline(always)]
+    pub fn to_u64s(self) -> [u64; 4] {
+        let mut out = [0; 4];
+        // SAFETY: `out` is 32 bytes
+        unsafe { self.store_unaligned(out.as_mut_ptr().cast::<u8>()) };
+        out
+    }
+
+    /// Add up the 8 bytes of each `u64` of this [`Vec256`]. Each sum is a `u64`, at most 2040.
+    #[inline(always)]
+    pub fn sum_u8s(self) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                let sums = unsafe { _mm256_sad_epu8(self.inner(), _mm256_setzero_si256()) };
+                Self::new(sums, self.cpu())
+            }
+            _ => unused!(self)
+        })
+    }
+
+    /// Add each `u64` of `other` to the `u64` at the same position, wrapping on overflow.
+    #[inline(always)]
+    pub fn add_u64(self, other: Self) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                Self::new(unsafe { _mm256_add_epi64(self.inner(), other.inner()) }, self.cpu())
+            }
+            _ => unused!(self, other)
+        })
+    }
+
+    /// Shift each of the 4 `u64`s of this [`Vec256`] left by `BITS` bits.
+    ///
+    /// `BITS` must be between 1 and 63 (inclusive).
+    #[inline(always)]
+    pub fn shl_u64<const BITS: i32>(self) -> Self {
+        const { assert!(BITS >= 1 && BITS <= 63, "`BITS` must be 1 to 63") };
+
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                Self::new(unsafe { _mm256_slli_epi64::<BITS>(self.inner()) }, self.cpu())
+            }
+            _ => unused!(self)
+        })
+    }
+
+    /// Multiply each `u8` by the `i8` at the same position in `factors`,
+    /// and add up the 2 products of each `u16`, as an `i16`. The sums saturate.
+    #[inline(always)]
+    pub fn mul_add_u8s(self, factors: Self) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                let sums = unsafe { _mm256_maddubs_epi16(self.inner(), factors.inner()) };
+                Self::new(sums, self.cpu())
+            }
+            _ => unused!(self, factors)
+        })
+    }
+
+    /// Multiply each `i16` by the `i16` at the same position in `factors`,
+    /// and add up the 2 products of each `u32`, as an `i32`.
+    #[inline(always)]
+    pub fn mul_add_i16s(self, factors: Self) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                let sums = unsafe { _mm256_madd_epi16(self.inner(), factors.inner()) };
+                Self::new(sums, self.cpu())
+            }
+            _ => unused!(self, factors)
+        })
+    }
+
     /// Rearrange the bytes of this [`Vec256`].
     ///
     /// The low and high 128 bits are treated as 2 separate 16-byte vectors,

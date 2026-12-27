@@ -23,7 +23,7 @@ impl<'a> JSDocBuilder<'a> {
         for comment in comments.iter().filter(|comment| comment.is_jsdoc()) {
             not_attached_docs
                 .entry(comment.attached_to)
-                .or_default()
+                .or_insert_with(|| Vec::with_capacity(1))
                 .push(Self::parse_jsdoc_comment(comment, source_text));
         }
         Self { not_attached_docs, attached_docs: FxHashMap::default() }

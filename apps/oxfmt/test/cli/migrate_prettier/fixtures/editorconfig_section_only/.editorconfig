@@ -1,0 +1,4 @@
+root = true
+
+[*.md]
+max_line_length = 60
