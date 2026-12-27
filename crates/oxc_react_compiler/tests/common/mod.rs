@@ -1,6 +1,7 @@
 //! Fixture configuration shared by compiler snapshots and Sprout.
 
 use convert_case::{Case, Casing};
+
 use oxc_react_compiler::{
     AliasingEffectConfig, AliasingSignatureConfig, BuiltInTypeRef, CompilationMode,
     DynamicGatingConfig, Effect, EnvironmentConfig, ExhaustiveEffectDepsMode,

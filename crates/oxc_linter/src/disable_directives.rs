@@ -365,6 +365,13 @@ impl DisableDirectives {
         self.used_disable_comments.borrow_mut().push(disable_directive);
     }
 
+    /// Mark every disable directive as used, so that none are reported or removed as unused.
+    pub fn mark_all_disable_directives_used(&self) {
+        self.used_disable_comments
+            .borrow_mut()
+            .extend(self.intervals.iter().map(|interval| interval.val.clone()));
+    }
+
     pub fn contains(&self, rule_name: &str, span: Span) -> bool {
         // For `eslint-disable-next-line` and `eslint-disable-line` directives, we only check
         // if the diagnostic's starting position falls within the disabled interval.
@@ -1494,7 +1501,7 @@ mod tests {
     use oxc_allocator::Allocator;
     use oxc_ast::Comment;
     use oxc_diagnostics::OxcDiagnostic;
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_semantic::{Semantic, SemanticBuilder};
     use oxc_span::{SourceType, Span};
 
@@ -1505,9 +1512,9 @@ mod tests {
 
     use super::{DisableDirectives, DisableDirectivesBuilder};
 
-    fn process_source<'a>(allocator: &'a Allocator, source_text: &'a str) -> Semantic<'a> {
+    fn process_source<'a>(allocator: &'a Allocator, source_text: &str) -> Semantic<'a> {
         let source_type = SourceType::default();
-        let parser_ret = Parser::new(allocator, source_text, source_type).parse();
+        let parser_ret = Source::from_str(source_text, source_type, allocator).parse();
         assert!(parser_ret.diagnostics.is_empty());
         let semantic_ret = SemanticBuilder::new_linter().build(allocator.alloc(parser_ret.program));
         semantic_ret.semantic

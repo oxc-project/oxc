@@ -1,6 +1,6 @@
 //! Value printers (scalars, variables, lists, objects).
 //!
-//! `StringValue` cooking and re-encoding lives in the sibling [`super::string`] module.
+//! `StringValue` printing lives in the sibling [`super::string`] module.
 
 use oxc_formatter_core::{
     FormatContext,
@@ -12,9 +12,9 @@ use oxc_graphql_parser::ast::{ListValue, ObjectValue, Value};
 use crate::comments::{flush_leading_comments, flush_trailing_inside_comments};
 
 use super::{
-    GraphqlFormatter, SeparatorKind, common, flush_trailing_before_literal, format_with,
+    GraphqlFormatter, SeparatorKind, common, format_with,
     span::{close_delim_start, to_span},
-    string, write_sequence,
+    string, verbatim, write_sequence,
 };
 
 pub(super) fn write_value<'a>(value: &'a Value<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
@@ -22,11 +22,11 @@ pub(super) fn write_value<'a>(value: &'a Value<'a>, f: &mut GraphqlFormatter<'_,
     match value {
         Value::Variable(variable) => common::write_variable(variable, f),
         Value::String(sv) => string::write_string_value(sv, f),
-        Value::Float(v) => write!(f, text(v.raw)),
-        Value::Int(v) => write!(f, text(v.raw)),
+        Value::Float(_) | Value::Int(_) | Value::Enum(_) => {
+            verbatim::write_slice(to_span(value.span()), f);
+        }
         Value::Boolean(v) => write!(f, text(if v.value { "true" } else { "false" })),
         Value::Null(_) => write!(f, "null"),
-        Value::Enum(v) => write!(f, text(v.name.value)),
         Value::List(list) => write_list_value(list, f),
         Value::Object(object) => write_object_value(object, f),
         Value::Missing(_) => {}
@@ -34,7 +34,7 @@ pub(super) fn write_value<'a>(value: &'a Value<'a>, f: &mut GraphqlFormatter<'_,
 }
 
 fn write_list_value<'a>(list: &'a ListValue<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
-    let values = list.values.as_slice();
+    let values = list.values;
     let r_brack = close_delim_start(list.span);
 
     write!(f, "[");
@@ -57,7 +57,7 @@ fn write_list_value<'a>(list: &'a ListValue<'a>, f: &mut GraphqlFormatter<'_, 'a
 }
 
 fn write_object_value<'a>(object: &'a ObjectValue<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
-    let fields = object.fields.as_slice();
+    let fields = object.fields;
     let r_curly = close_delim_start(object.span);
 
     write!(f, "{");
@@ -70,13 +70,7 @@ fn write_object_value<'a>(object: &'a ObjectValue<'a>, f: &mut GraphqlFormatter<
     let bracket_spacing = f.context().options().bracket_spacing.value();
     let body = format_with(|f: &mut GraphqlFormatter<'_, 'a>| {
         let last_end = write_sequence(f, fields, SeparatorKind::CommaSoftline, false, |i, f| {
-            let field = &fields[i];
-            common::write_name(&field.name, f);
-            flush_trailing_before_literal(to_span(field.name.span).end, f);
-            write!(f, ": ");
-            if let Some(v) = field.value.as_ref() {
-                write_value(v, f);
-            }
+            verbatim::write_colon_pair(fields[i].name, fields[i].value.as_ref(), f);
         });
         if let Some(last_end) = last_end {
             flush_trailing_inside_comments(last_end, r_curly, f);

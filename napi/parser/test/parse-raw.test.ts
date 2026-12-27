@@ -240,6 +240,8 @@ describe.concurrent("edge cases", () => {
     // Hashbangs
     "#!/usr/bin/env node\nlet x;",
     "#!/usr/bin/env node\nlet x;\n// foo",
+    // Only 3-byte UTF-8 characters, which puts source text as close to end of buffer as it can get
+    "日本語",
   ])("%s", (sourceText) => {
     // oxlint-disable-next-line jest/expect-expect
     it("JS", () => runCaseInWorker(TEST_TYPE_INLINE_FIXTURE, { filename: "dummy.js", sourceText }));
@@ -315,8 +317,7 @@ describe("`parse`", { concurrent: false }, () => {
       const filename = basename(path),
         sourceText = await readFile(pathJoin(ROOT_DIR_PATH, path), "utf8");
       const programStandard = parseSync(filename, sourceText).program;
-      const programRaw = (await parse(filename, sourceText, { experimentalRawTransfer: true }))
-        .program;
+      const programRaw = (await parse(filename, sourceText, { rawTransfer: true })).program;
       expect(programRaw).toEqual(programStandard);
     });
   });
@@ -338,7 +339,7 @@ describe("`parse`", { concurrent: false }, () => {
     const promises = [];
     for (let i = 0; i < iterations; i++) {
       const code = `let x = ${i}`;
-      promises.push(parse("test.js", code, { experimentalRawTransfer: true }));
+      promises.push(parse("test.js", code, { rawTransfer: true }));
     }
     const results = await Promise.all(promises);
 
@@ -355,10 +356,10 @@ describe("`parse`", { concurrent: false }, () => {
 it.concurrent("checks semantic", async () => {
   const code = "let x; let x;";
 
-  let ret = parseSync("test.js", code, { experimentalRawTransfer: true });
+  let ret = parseSync("test.js", code, { rawTransfer: true });
   expect(ret.errors.length).toBe(0);
 
-  ret = parseSync("test.js", code, { experimentalRawTransfer: true, showSemanticErrors: true });
+  ret = parseSync("test.js", code, { rawTransfer: true, showSemanticErrors: true });
   expect(ret.errors.length).toBe(1);
 });
 
@@ -367,10 +368,7 @@ describe.concurrent("`preserveParens` option", () => {
     it.concurrent("JS", async () => {
       const code = "let x = (1 + 2);";
 
-      const ret = parseSync("test.js", code, {
-        experimentalRawTransfer: true,
-        preserveParens: false,
-      });
+      const ret = parseSync("test.js", code, { rawTransfer: true, preserveParens: false });
       expect(ret.errors.length).toBe(0);
       const firstStatement = ret.program.body[0] as VariableDeclaration;
       expect(firstStatement.declarations[0].init.type).toBe("BinaryExpression");
@@ -379,10 +377,7 @@ describe.concurrent("`preserveParens` option", () => {
     it.concurrent("TS", async () => {
       const code = "let x = (1 + 2); type T = (string);";
 
-      const ret = parseSync("test.ts", code, {
-        experimentalRawTransfer: true,
-        preserveParens: false,
-      });
+      const ret = parseSync("test.ts", code, { rawTransfer: true, preserveParens: false });
       expect(ret.errors.length).toBe(0);
       const firstStatement = ret.program.body[0] as VariableDeclaration;
       expect(firstStatement.declarations[0].init.type).toBe("BinaryExpression");
@@ -395,10 +390,7 @@ describe.concurrent("`preserveParens` option", () => {
     it.concurrent("JS", async () => {
       const code = "let x = (1 + 2);";
 
-      const ret = parseSync("test.js", code, {
-        experimentalRawTransfer: true,
-        preserveParens: true,
-      });
+      const ret = parseSync("test.js", code, { rawTransfer: true, preserveParens: true });
       expect(ret.errors.length).toBe(0);
       const firstStatement = ret.program.body[0] as VariableDeclaration;
       expect(firstStatement.declarations[0].init.type).toBe("ParenthesizedExpression");
@@ -407,10 +399,7 @@ describe.concurrent("`preserveParens` option", () => {
     it.concurrent("TS", async () => {
       const code = "let x = (1 + 2); type T = (string);";
 
-      const ret = parseSync("test.ts", code, {
-        experimentalRawTransfer: true,
-        preserveParens: true,
-      });
+      const ret = parseSync("test.ts", code, { rawTransfer: true, preserveParens: true });
       expect(ret.errors.length).toBe(0);
       const firstStatement = ret.program.body[0] as VariableDeclaration;
       expect(firstStatement.declarations[0].init.type).toBe("ParenthesizedExpression");
@@ -425,7 +414,7 @@ describe.concurrent("`range` option", () => {
     it.concurrent("JS", async () => {
       const code = "let x = 1;";
 
-      const ret = parseSync("test.js", code, { experimentalRawTransfer: true, range: false });
+      const ret = parseSync("test.js", code, { rawTransfer: true, range: false });
       expect(ret.errors.length).toBe(0);
       const { program } = ret;
       expect(program).not.toHaveProperty("range");
@@ -440,7 +429,7 @@ describe.concurrent("`range` option", () => {
     it.concurrent("TS", async () => {
       const code = "let x = 1;";
 
-      const ret = parseSync("test.ts", code, { experimentalRawTransfer: true, range: false });
+      const ret = parseSync("test.ts", code, { rawTransfer: true, range: false });
       expect(ret.errors.length).toBe(0);
       const { program } = ret;
       expect(program).not.toHaveProperty("range");
@@ -457,7 +446,7 @@ describe.concurrent("`range` option", () => {
     it.concurrent("JS", async () => {
       const code = "let x = 1;";
 
-      const ret = parseSync("test.js", code, { experimentalRawTransfer: true, range: true });
+      const ret = parseSync("test.js", code, { rawTransfer: true, range: true });
       expect(ret.errors.length).toBe(0);
       const { program } = ret;
       expect(program.range).toEqual([0, 10]);
@@ -472,7 +461,7 @@ describe.concurrent("`range` option", () => {
     it.concurrent("TS", async () => {
       const code = "let x = 1;";
 
-      const ret = parseSync("test.ts", code, { experimentalRawTransfer: true, range: true });
+      const ret = parseSync("test.ts", code, { rawTransfer: true, range: true });
       expect(ret.errors.length).toBe(0);
       const { program } = ret;
       expect(program.range).toEqual([0, 10]);
@@ -491,10 +480,7 @@ describe.concurrent("`experimentalParent` option", () => {
     it.concurrent("JS", async () => {
       const code = "let x = 1;";
 
-      const ret = parseSync("test.js", code, {
-        experimentalRawTransfer: true,
-        experimentalParent: false,
-      });
+      const ret = parseSync("test.js", code, { rawTransfer: true, experimentalParent: false });
       expect(ret.errors.length).toBe(0);
       const { program } = ret;
       expect(program).not.toHaveProperty("parent");
@@ -509,10 +495,7 @@ describe.concurrent("`experimentalParent` option", () => {
     it.concurrent("TS", async () => {
       const code = "let x = 1;";
 
-      const ret = parseSync("test.ts", code, {
-        experimentalRawTransfer: true,
-        experimentalParent: false,
-      });
+      const ret = parseSync("test.ts", code, { rawTransfer: true, experimentalParent: false });
       expect(ret.errors.length).toBe(0);
       const { program } = ret;
       expect(program).not.toHaveProperty("parent");
@@ -529,10 +512,7 @@ describe.concurrent("`experimentalParent` option", () => {
     it.concurrent("JS", async () => {
       const code = "let x = 1;";
 
-      const ret = parseSync("test.js", code, {
-        experimentalRawTransfer: true,
-        experimentalParent: true,
-      });
+      const ret = parseSync("test.js", code, { rawTransfer: true, experimentalParent: true });
       expect(ret.errors.length).toBe(0);
       const { program } = ret;
       expect(program.parent).toBe(null);
@@ -547,10 +527,7 @@ describe.concurrent("`experimentalParent` option", () => {
     it.concurrent("TS", async () => {
       const code = "let x = 1;";
 
-      const ret = parseSync("test.ts", code, {
-        experimentalRawTransfer: true,
-        experimentalParent: true,
-      });
+      const ret = parseSync("test.ts", code, { rawTransfer: true, experimentalParent: true });
       expect(ret.errors.length).toBe(0);
       const { program } = ret;
       expect(program.parent).toBe(null);

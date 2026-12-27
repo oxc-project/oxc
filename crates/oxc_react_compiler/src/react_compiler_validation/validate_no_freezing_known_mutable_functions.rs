@@ -9,15 +9,17 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors::{each_instruction_value_operand, each_terminal_operand};
-use crate::react_compiler_hir::{
-    AliasingEffect, Effect, FunctionId, HirFunction, Identifier, IdentifierId, IdentifierName,
-    InstructionValue, Place, Type, TypeId,
-};
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        AliasingEffect, Effect, FunctionId, HirFunction, Identifier, IdentifierId, IdentifierName,
+        InstructionValue, Place, Type, TypeId,
+        environment::Environment,
+        visitors::{each_instruction_value_operand, each_terminal_operand},
+    },
+};
 
 /// Information about a known mutation effect: which identifier is mutated, and
 /// the source location of the mutation.

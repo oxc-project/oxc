@@ -6,10 +6,7 @@ use oxc_formatter_core::{
     spec::{FrontMatter, blank_front_matter, parse_front_matter, split_bom},
     write, write_front_matter,
 };
-use oxc_htmlish_parser::{
-    Dialect, Parser, ParserOptions,
-    ast::{NodeId, Root},
-};
+use oxc_htmlish_parser::{Dialect, Parser, ParserOptions, ast::Root};
 
 use crate::{
     context::HtmlishFormatContext,
@@ -24,7 +21,7 @@ use crate::{
 /// Returns an [`OxcDiagnostic`] when the parser reports broken structure.
 pub fn format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: HtmlishFormatOptions,
 ) -> Result<Formatted<'a, HtmlishFormatContext<'a>>, OxcDiagnostic> {
     // A service-less session: front matter stays as-is.
@@ -43,7 +40,7 @@ pub fn format<'a>(
 /// Same as [`format()`].
 pub fn format_with_session<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: HtmlishFormatOptions,
 ) -> Result<Formatted<'a, HtmlishFormatContext<'a>>, OxcDiagnostic> {
     debug_assert!(
@@ -64,7 +61,13 @@ pub fn format_with_session<'a>(
     write!(&mut buffer, FormatHtmlishRoot { parsed: &parsed });
 
     let elements = buffer.into_vec();
-    let context = state.into_context();
+    let mut context = state.into_context();
+    if let Some(mut err) = context.take_syntax_error() {
+        let stripped = split_bom(source_text).1;
+        oxc_formatter_core::restore_crlf_labels(&mut err.labels, stripped);
+        oxc_formatter_core::rebase_labels(&mut err.labels, source_text, stripped);
+        return Err(err);
+    }
 
     let ir = Document::new(elements, session.take_sorted_tailwind_classes());
 
@@ -74,7 +77,7 @@ pub fn format_with_session<'a>(
 /// [`parse_for_format`] output: the AST, plus the envelope [`format()`] prints around it.
 pub struct ParsedHtmlish<'a> {
     pub root: &'a Root<'a>,
-    /// The arena source every span indexes into, `\r` normalized away and the front matter blanked.
+    /// The source every span indexes into, `\r` normalized away and the front matter blanked.
     pub source: &'a str,
     /// The leading `---` / `+++` block (it is not markup), sliced from the unblanked source.
     pub front_matter: Option<FrontMatter<'a>>,
@@ -91,7 +94,7 @@ pub struct ParsedHtmlish<'a> {
 /// Same as [`format()`].
 pub fn parse_for_format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: &HtmlishFormatOptions,
 ) -> Result<ParsedHtmlish<'a>, OxcDiagnostic> {
     let (has_bom, stripped) = split_bom(source_text);
@@ -113,7 +116,7 @@ pub fn parse_for_format<'a>(
 /// Same as [`format()`], and when a fragment starts with front matter.
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: HtmlishFormatOptions,
     embedded_in: Option<HtmlishEmbeddedIn>,
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
@@ -136,7 +139,12 @@ pub fn format_to_ir<'a>(
 
     write!(&mut buffer, FormatHtmlishEmbedded { parsed: &parsed });
 
-    Ok(EmbeddedIr { ir: buffer.into_vec() })
+    let ir = buffer.into_vec();
+    if let Some(mut err) = state.into_context().take_syntax_error() {
+        oxc_formatter_core::restore_crlf_labels(&mut err.labels, source_text);
+        return Err(err);
+    }
+    Ok(EmbeddedIr { ir })
 }
 
 /// What the HTML is embedded in, for the print rules that depend on it.
@@ -173,20 +181,24 @@ impl HtmlishEmbeddedIn {
 
 /// Parse the source into the AST, bailing out on any diagnostic.
 ///
-/// Copies the source into the arena so every slice taken from it carries `'a`.
 /// Entries own the BOM strip; this layer assumes BOM-free input (see [`split_bom`]).
 fn parse_root<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     has_bom: bool,
     dialect: Dialect,
     options: ParserOptions,
 ) -> Result<ParsedHtmlish<'a>, OxcDiagnostic> {
     // The printer slices verbatim text from the source, and the IR forbids `\r`.
-    let unblanked: &'a str =
-        allocator.alloc_str(&oxc_formatter_core::normalize_newlines(source_text, ['\r']));
+    let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
     // Blanked byte for byte, so every span still indexes the same source.
-    let front_matter = parse_front_matter(unblanked);
+    // Astro's frontmatter is the parser's (`NodeKind::AstroFrontmatter`): code, and not only at the start;
+    // Svelte's compiler reads a front matter as text
+    let front_matter = if matches!(dialect, Dialect::Astro | Dialect::Svelte) {
+        None
+    } else {
+        parse_front_matter(unblanked)
+    };
     let source: &'a str = match &front_matter {
         Some(fm) => allocator.alloc_str(&blank_front_matter(unblanked, fm.raw.len())),
         None => unblanked,
@@ -216,7 +228,9 @@ fn build_context<'a>(
         options.whitespace_sensitivity,
         options.variant,
         standalone,
-        options.sort_tailwindcss.as_deref(),
+        options.astro_compress_html,
+        options.svelte_sort_order,
+        options.sort_tailwindcss.as_ref().map(|tw| tw.attributes.as_slice()),
     ));
     HtmlishFormatContext::new(options, tree, embedded_in)
 }
@@ -235,7 +249,7 @@ impl<'a> Format<'a, HtmlishFormatContext<'a>> for FormatHtmlishRoot<'_, 'a> {
         write_document(self.parsed, f);
 
         // Prettier prints an empty document as the empty string, not `\n`.
-        let has_body = f.context().tree()[NodeId::DOCUMENT].first_child.is_some();
+        let has_body = f.context().tree().has_body();
         if self.parsed.front_matter.is_some() || has_body {
             write!(f, hard_line_break());
         }
@@ -257,8 +271,8 @@ impl<'a> Format<'a, HtmlishFormatContext<'a>> for FormatHtmlishEmbedded<'_, 'a> 
 /// The front matter (a blank line after it when a body follows) and the nodes,
 /// indented when the parent asks for it and more than one prints at the root.
 fn write_document<'a>(parsed: &ParsedHtmlish<'a>, f: &mut HtmlishFormatter<'_, 'a>) {
-    let document = &f.context().tree()[NodeId::DOCUMENT];
-    let has_body = document.first_child.is_some();
+    let t = f.context().tree();
+    let has_body = t.has_body();
     if let Some(fm) = &parsed.front_matter {
         write_front_matter(fm, &["yaml", "toml"], f);
         if has_body {
@@ -268,8 +282,8 @@ fn write_document<'a>(parsed: &ParsedHtmlish<'a>, f: &mut HtmlishFormatter<'_, '
     if !has_body {
         return;
     }
-    let indent_body = f.context().embedded_in().is_some_and(|e| e.indent_multiple_roots)
-        && document.only_child().is_none();
+    let indent_body =
+        f.context().embedded_in().is_some_and(|e| e.indent_multiple_roots) && t.has_many_roots();
     if indent_body {
         write!(f, indent(&format_with(print::write_root)));
     } else {

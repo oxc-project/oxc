@@ -57,21 +57,19 @@ export function defineConfig<T extends OxfmtConfig>(config: T & OxfmtConfig): T 
   return config;
 }
 
-// NOTE: Native bindings are loaded lazily on first `format()`/`jsTextToDoc()` call,
+// NOTE: Native bindings are loaded lazily on first `format()` call,
 // instead of via a static `import "./bindings"`.
 //
 // A static import would run `requireNative()` which `dlopen`s the native `.node` addon.
 // That is wasteful (and sometimes harmful),
-// because the two paths that import this entry don't always need the binding:
-// 1. Config loading: config files do `import { defineConfig } from "oxfmt"`,
-//    where `defineConfig` is a plain identity function needing no native code.
-//    Normally the binding is already cached there (the CLI's own copy),
-//    so an eager load is just a harmless cache hit.
-//    But when a nested config resolves "oxfmt" to a separate install (its own `node_modules`),
-//    it triggers a fresh re-entrant `dlopen` on the main thread, which hangs (observed on WSL2).
-//    See https://github.com/oxc-project/oxc/issues/23125
-// 2. `jsTextToDoc` (via prettier-plugin-oxfmt, runs in a worker thread where the binding is NOT loaded yet):
-//    deferring the load until it's actually called avoids the per-thread addon init on runs that have no embedded code to format.
+// because config loading imports this entry without needing the binding:
+// config files do `import { defineConfig } from "oxfmt"`,
+// where `defineConfig` is a plain identity function needing no native code.
+// Normally the binding is already cached there (the CLI's own copy),
+// so an eager load is just a harmless cache hit.
+// But when a nested config resolves "oxfmt" to a separate install (its own `node_modules`),
+// it triggers a fresh re-entrant `dlopen` on the main thread, which hangs (observed on WSL2).
+// See https://github.com/oxc-project/oxc/issues/23125
 let BINDINGS_CACHE = null as typeof import("./bindings") | null;
 
 /**
@@ -90,25 +88,6 @@ export async function format(fileName: string, sourceText: string, options?: For
     sourceText,
     options ?? {},
     (options, code) => toFormatFileResult(formatFile({ options, code })),
-    (options, code) => toNullable(formatEmbeddedDoc({ options, code })),
-    (options, classes) => toNullable(sortTailwindClasses({ options, classes })),
-  );
-}
-
-/**
- * Format a JS/TS snippet for Prettier `textToDoc()` plugin flow.
- */
-export async function jsTextToDoc(
-  sourceExt: string,
-  sourceText: string,
-  oxfmtPluginOptionsJson: string,
-) {
-  BINDINGS_CACHE ??= await import("./bindings");
-  return BINDINGS_CACHE.jsTextToDoc(
-    sourceExt,
-    sourceText,
-    oxfmtPluginOptionsJson,
-    () => toFormatFileResult(Promise.reject("formatFile is unavailable for jsTextToDoc")),
     (options, code) => toNullable(formatEmbeddedDoc({ options, code })),
     (options, classes) => toNullable(sortTailwindClasses({ options, classes })),
   );

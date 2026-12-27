@@ -5,10 +5,10 @@ input_file: crates/oxc_react_compiler/fixtures/nested-optional-chains.ts
 import { c as _c } from "react/compiler-runtime";
 import { identity } from "shared-runtime";
 /**
-* identity(...)?.toString() is the outer optional, and prop?.value is the inner
-* one.
-* Note that prop?.
-*/
+ * identity(...)?.toString() is the outer optional, and prop?.value is the inner
+ * one.
+ * Note that prop?.
+ */
 function useFoo(t0) {
 	const $ = _c(15);
 	const { prop1, prop2, prop3, prop4, prop5, prop6 } = t0;

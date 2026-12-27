@@ -33,17 +33,20 @@ fn comment_scans_match_generic(cpu: DynCpu) {
         let i = (xorshift(&mut s) % n as u64) as usize;
         let src = Source::new(&src, n);
 
-        assert_eq!(
-            scan_block_comment(src, i, cpu),
-            scan_block_comment_generic(src, i),
-            "block comment, case {case}"
-        );
-        assert_eq!(
-            scan_line_comment(src, i, cpu),
-            scan_line_comment_generic(src, i),
-            "line comment, case {case}"
-        );
+        // The license flags only have to be set if there is a license
+        let (end, license) = scan_block_comment(src, i, cpu);
+        assert_eq!(end, scan_block_comment_generic(src, i).0, "block comment, case {case}");
+        assert!(license || !has_license(&src[i..end]), "block comment, case {case}");
+
+        let (end, license) = scan_line_comment(src, i, cpu);
+        assert_eq!(end, scan_line_comment_generic(src, i).0, "line comment, case {case}");
+        assert!(license || !has_license(&src[i..end]), "line comment, case {case}");
     }
+}
+
+fn has_license(comment: &[u8]) -> bool {
+    let starts_at = |tag: &[u8]| comment.windows(tag.len()).any(|bytes| bytes == tag);
+    starts_at(b"@license") || starts_at(b"@preserve")
 }
 
 fn xorshift(s: &mut u64) -> u64 {

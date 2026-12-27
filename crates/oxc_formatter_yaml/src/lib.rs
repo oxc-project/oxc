@@ -24,5 +24,5 @@ pub use crate::{
     comments::SourceComment,
     context::YamlFormatContext,
     format::{ParsedYaml, format, format_to_ir, parse_for_format},
-    options::{BracketSpacing, ProseWrap, SingleQuote, TrailingCommas, YamlFormatOptions},
+    options::{BracketSpacing, ProseWrap, QuoteStyle, TrailingCommas, YamlFormatOptions},
 };

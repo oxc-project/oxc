@@ -286,6 +286,26 @@ export function printExpression(
   }
 }
 
+// Like Rust's `print_chain_operand`, handle common callees and member bases here.
+function printChainOperand(node: ESTree.Expression, state: State, ctx: number): void {
+  switch (node.type) {
+    case "Identifier":
+      printSpaceBeforeIdentifier(state);
+      writeWithMapNamed(state, node.name, node.start, node.end, node);
+      return;
+    case "MemberExpression":
+      // Computed members need printExpression's end mapping after the closing bracket.
+      if (SOURCEMAPS && node.computed) break;
+      printMemberExpression(node, state, ctx);
+      return;
+    case "ThisExpression":
+      printSpaceBeforeIdentifier(state);
+      writeWithMap(state, "this", CAT_IDENT, node.start, node.end, node);
+      return;
+  }
+  printExpression(node, state, PREC_POSTFIX, ctx);
+}
+
 /**
  * The object is printed at `PREC_POSTFIX` and only `CTX_FORBID_CALL` is carried into it, so a member chain
  * beneath a `new` keeps that restriction while a computed property, printed from `PREC_LOWEST`, starts clean.
@@ -308,7 +328,7 @@ export function printMemberExpression(
     const wrap = isLetIdentifier(object, object.type);
 
     if (wrap) write(state, "(", CAT_OTHER);
-    printExpression(object, state, PREC_POSTFIX, ctx & CTX_FORBID_CALL);
+    printChainOperand(object, state, ctx & CTX_FORBID_CALL);
     if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
 
     if (node.optional) write(state, "?.", CAT_OTHER);
@@ -317,7 +337,7 @@ export function printMemberExpression(
     printExpression(node.property, state, PREC_LOWEST, CTX_NONE);
     write(state, "]", CAT_CLOSE_BRACKET);
   } else {
-    printExpression(object, state, PREC_POSTFIX, ctx & CTX_FORBID_CALL);
+    printChainOperand(object, state, ctx & CTX_FORBID_CALL);
 
     debugAssertLastFresh(state);
     write(
@@ -374,7 +394,7 @@ function printCallExpression(
     if (DEBUG) state.lastIsStale = false;
   }
 
-  printExpression(node.callee, state, PREC_POSTFIX, CTX_NONE);
+  printChainOperand(node.callee, state, CTX_NONE);
 
   if (node.optional) write(state, "?.", CAT_OTHER);
 
@@ -405,8 +425,28 @@ function printArguments(
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);
 
-    // `printExpression` prints a spread too
-    printExpression(args[i], state, PREC_COMMA, CTX_NONE);
+    const arg = args[i];
+    const { type } = arg;
+    // Neither form needs the destructuring check. The `(` or `, ` already separates identifiers.
+    if (type === "Identifier") {
+      writeWithMapNamed(state, arg.name, arg.start, arg.end, arg);
+      continue;
+    }
+    if (type === "Literal") {
+      printLiteral(arg, state, PREC_COMMA, CTX_NONE);
+      continue;
+    }
+
+    let inner = type === "SpreadElement" ? arg.argument : arg;
+    while (true) {
+      if (inner.type === "ParenthesizedExpression") inner = inner.expression;
+      else if (inner.type === "YieldExpression" && inner.argument) inner = inner.argument;
+      else break;
+    }
+    const destructuring =
+      inner.type === "AssignmentExpression"
+      && (inner.left.type === "ArrayPattern" || inner.left.type === "ObjectPattern");
+    printExpression(arg, state, destructuring ? PREC_ASSIGN : PREC_COMMA, CTX_NONE);
   }
 
   writeWithMapEnd(state, ")", CAT_CLOSE_BRACKET, node.start, node.end, node);
@@ -848,6 +888,7 @@ function printConditionalExpression(
 
 /**
  * Wraps from `PREC_COMMA` upwards.
+ * Parentheses around the sequence allow `in` even in a `for` initializer.
  * `CTX_FORBID_CALL` is cleared for the elements, since every position which sets that flag
  * also passes a precedence at or above `PREC_COMMA`, so the parens are already written by then.
  *
@@ -865,7 +906,7 @@ function printSequenceExpression(
   const wrap = precedence >= PREC_COMMA;
   if (wrap) write(state, "(", CAT_OTHER);
 
-  const innerCtx = ctx & ~CTX_FORBID_CALL;
+  const innerCtx = wrap ? ctx & ~(CTX_FORBID_CALL | CTX_FORBID_IN) : ctx & ~CTX_FORBID_CALL;
   const { expressions } = node;
   const { length } = expressions;
   for (let i = 0; i < length; i++) {
@@ -877,8 +918,9 @@ function printSequenceExpression(
 }
 
 /**
- * Wraps from `PREC_ASSIGN` upwards, and when it does the parens fence the body, so `CTX_FORBID_IN`
- * is dropped on the way in.
+ * Wraps from `PREC_ASSIGN` upwards, and in a `for` init (`CTX_FORBID_IN`), where JavaScriptCore
+ * rejects an `in` in the params or block body (https://bugs.webkit.org/show_bug.cgi?id=313669).
+ * The parens fence the body, so `CTX_FORBID_IN` is dropped on the way in.
  *
  * A concise body marks `last`, which is how an object literal body knows to parenthesize itself.
  * A TS return type has to sit between the parameters and the arrow, so those are printed separately,
@@ -895,8 +937,8 @@ function printArrowFunctionExpression(
   precedence: number,
   ctx: number,
 ): void {
-  const wrap = precedence >= PREC_ASSIGN;
-  const bodyCtx = wrap ? ctx & ~CTX_FORBID_IN : ctx;
+  const wrap = precedence >= PREC_ASSIGN || (ctx & CTX_FORBID_IN) !== 0;
+  const bodyCtx = ctx & ~CTX_FORBID_IN;
 
   if (wrap) write(state, "(", CAT_OTHER);
 

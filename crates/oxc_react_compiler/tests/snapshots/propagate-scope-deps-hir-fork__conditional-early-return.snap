@@ -5,8 +5,8 @@ input_file: crates/oxc_react_compiler/fixtures/propagate-scope-deps-hir-fork/con
 import { c as _c } from "react/compiler-runtime";
 // @enablePropagateDepsInHIR
 /**
-* props.b does *not* influence `a`
-*/
+ * props.b does *not* influence `a`
+ */
 function ComponentA(props) {
 	const $ = _c(5);
 	let a_DEBUG;
@@ -37,8 +37,8 @@ function ComponentA(props) {
 	return a_DEBUG;
 }
 /**
-* props.b *does* influence `a`
-*/
+ * props.b *does* influence `a`
+ */
 function ComponentB(props) {
 	const $ = _c(5);
 	let a;
@@ -60,8 +60,8 @@ function ComponentB(props) {
 	return a;
 }
 /**
-* props.b *does* influence `a`, but only in a way that is never observable
-*/
+ * props.b *does* influence `a`, but only in a way that is never observable
+ */
 function ComponentC(props) {
 	const $ = _c(6);
 	let a;
@@ -94,8 +94,8 @@ function ComponentC(props) {
 	return a;
 }
 /**
-* props.b *does* influence `a`
-*/
+ * props.b *does* influence `a`
+ */
 function ComponentD(props) {
 	const $ = _c(6);
 	let a;

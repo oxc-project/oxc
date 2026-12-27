@@ -1,10 +1,11 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{AstKind, ast::*};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_syntax::operator::{AssignmentOperator, BinaryOperator, LogicalOperator, UnaryOperator};
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -202,10 +203,19 @@ impl NoConstantBinaryExpression {
             {
                 unary_expr.argument.get_inner_expression().is_literal()
             }
-            Expression::Identifier(ident) => {
-                ident.is_undefined() && ctx.is_reference_to_global_variable(ident)
-            }
+            Expression::Identifier(ident) => Self::is_global_undefined(ident, ctx),
             expr => expr.is_literal() || expr.is_no_substitution_template(),
+        }
+    }
+
+    fn is_global_undefined(ident: &IdentifierReference<'_>, ctx: &LintContext<'_>) -> bool {
+        ident.is_undefined() && ctx.is_reference_to_global_variable(ident)
+    }
+
+    fn is_null_or_undefined(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
+        match expr.get_inner_expression() {
+            Expression::Identifier(ident) => Self::is_global_undefined(ident, ctx),
+            expr => expr.is_null() || expr.is_void(),
         }
     }
 
@@ -218,7 +228,7 @@ impl NoConstantBinaryExpression {
         non_nullish: bool,
         ctx: &LintContext<'a>,
     ) -> bool {
-        if non_nullish && (expr.is_null() || expr.evaluate_to_undefined()) {
+        if non_nullish && Self::is_null_or_undefined(expr, ctx) {
             return false;
         }
         match expr.get_inner_expression() {
@@ -235,7 +245,8 @@ impl NoConstantBinaryExpression {
             expr if expr.is_literal() => true,
             Expression::CallExpression(call_expr) => {
                 if let Expression::Identifier(ident) = &call_expr.callee {
-                    return ["Boolean", "String", "Number"].contains(&ident.name.as_str())
+                    return ["Boolean", "String", "Number", "Symbol", "BigInt"]
+                        .contains(&ident.name.as_str())
                         && ctx.is_reference_to_global_variable(ident);
                 }
                 false
@@ -257,7 +268,7 @@ impl NoConstantBinaryExpression {
                 .iter()
                 .last()
                 .is_some_and(|last| Self::has_constant_nullishness(last, non_nullish, ctx)),
-            Expression::Identifier(_) => expr.evaluate_to_undefined(),
+            Expression::Identifier(ident) => Self::is_global_undefined(ident, ctx),
             _ => false,
         }
     }
@@ -271,7 +282,7 @@ impl NoConstantBinaryExpression {
     ) -> Option<&'a Expression<'a>> {
         match operator {
             BinaryOperator::Equality | BinaryOperator::Inequality
-                if ((a.is_null_or_undefined()
+                if ((Self::is_null_or_undefined(a, ctx)
                     && Self::has_constant_nullishness(b, false, ctx))
                     || (ast_util::is_static_boolean(a, ctx)
                         && Self::has_constant_loose_boolean_comparison(b, ctx))) =>
@@ -279,7 +290,7 @@ impl NoConstantBinaryExpression {
                 return Some(b);
             }
             BinaryOperator::StrictEquality | BinaryOperator::StrictInequality
-                if ((a.is_null_or_undefined()
+                if ((Self::is_null_or_undefined(a, ctx)
                     && Self::has_constant_nullishness(b, false, ctx))
                     || (ast_util::is_static_boolean(a, ctx)
                         && Self::has_constant_strict_boolean_comparison(b, ctx))) =>
@@ -328,7 +339,7 @@ impl NoConstantBinaryExpression {
                 Self::has_constant_loose_boolean_comparison(&paren_expr.expression, ctx)
             }
             expr if expr.is_literal() => true,
-            expr if expr.evaluate_to_undefined() => true,
+            Expression::Identifier(ident) => Self::is_global_undefined(ident, ctx),
             _ => false,
         }
     }
@@ -390,7 +401,7 @@ impl NoConstantBinaryExpression {
             Expression::ParenthesizedExpression(paren_expr) => {
                 Self::has_constant_strict_boolean_comparison(&paren_expr.expression, ctx)
             }
-            Expression::Identifier(_) => expr.evaluate_to_undefined(),
+            Expression::Identifier(ident) => Self::is_global_undefined(ident, ctx),
             _ => false,
         }
     }
@@ -406,7 +417,8 @@ impl NoConstantBinaryExpression {
             | Expression::RegExpLiteral(_) => true,
             Expression::NewExpression(call_expr) => {
                 if let Expression::Identifier(ident) = &call_expr.callee {
-                    return ctx.is_ecma_script_global(&ident.name);
+                    return ctx.is_ecma_script_global(&ident.name)
+                        && ctx.is_reference_to_global_variable(ident);
                 }
                 false
             }
@@ -447,6 +459,8 @@ fn test() {
         "<p /> ?? foo",
         "<></> ?? foo",
         "arbitraryFunction(n) ?? foo",
+        "Object(); function same(Object, value) { return new Object() === value; }",
+        "function f(Symbol, BigInt) { return [Symbol() ?? a, BigInt(b) ?? c]; }",
         "foo.Boolean(n) ?? foo",
         "(x += 1) && foo",
         "`${bar}` && foo",
@@ -472,11 +486,6 @@ fn test() {
         "new Foo() === x",
         "x === new someObj.Promise()",
         "Boolean(foo) === true",
-        // TODO: `undefined` is matched by name, so a shadowed binding is still treated as
-        // the global. See `Expression::is_undefined` usage in this rule.
-        // "function foo(undefined) { undefined ?? bar;}",
-        // "function foo(undefined) { undefined == true;}",
-        // "function foo(undefined) { undefined === true;}",
         "[...arr, 1] == true",
         "[,,,] == true",
         // { code: "new Foo() === bar;", globals: { Foo: "writable" } },
@@ -484,6 +493,15 @@ fn test() {
         "foo ?? null ?? bar",
         "a ?? (doSomething(), undefined) ?? b",
         "a ?? (something = null) ?? b",
+        "function foo(undefined) { undefined ?? bar; }",
+        "function foo(undefined) { undefined == true; }",
+        "function foo(undefined) { undefined === true; }",
+        "try {} catch (undefined) { typeof x === undefined; }",
+        "class C { static { const undefined = maybe(); undefined == null; } }",
+        "const f = (undefined) => (x, undefined) ?? y;",
+        "function f(undefined) { return (x = undefined) === false; }",
+        "a ?? (null) ?? b",
+        "a ?? (void x) ?? b",
     ]
     .into_iter()
     .map(Into::into)
@@ -516,6 +534,9 @@ fn test() {
     );
 
     let mut fail = vec![
+        "const id = Symbol() ?? fallback;",
+        "const count = BigInt(input) ?? fallback;",
+        "function same(value) { return new Object() === value; }",
         // Error messages
         "[] && greeting",
         "[] || greeting",
@@ -753,6 +774,10 @@ fn test() {
         "window.abc && false && anything",
         "window.abc || true || anything",
         "window.abc ?? 'non-nullish' ?? anything",
+        "(undefined) ?? fallback",
+        "typeof x === (undefined)",
+        "typeof x === (void x)",
+        "typeof x === (null)",
     ]
     .into_iter()
     .map(Into::into)

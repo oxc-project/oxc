@@ -1,5 +1,5 @@
 codegen_misc Summary:
-AST Parsed     : 172/172 (100.00%)
-Positive Passed: 171/172 (99.42%)
+AST Parsed     : 223/223 (100.00%)
+Positive Passed: 222/223 (99.55%)
 Normal: tasks/coverage/misc/pass/for-using-escaped-of.js
 

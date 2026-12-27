@@ -1,6 +1,6 @@
 use oxc_allocator::Allocator;
 use oxc_ast::{
-    AstKind,
+    AstKind, AstType,
     ast::{Argument, Expression, RegExpFlags},
 };
 use oxc_regular_expression::{ConstructorParser, LiteralParser, Options, ast::Pattern};
@@ -8,7 +8,21 @@ use oxc_semantic::IsGlobalReference;
 use oxc_span::Span;
 use oxc_str::static_ident;
 
-use crate::{AstNode, context::LintContext};
+use crate::{
+    AstNode,
+    context::{ContextHost, LintContext},
+};
+
+/// A regex visitor can match a literal or one of the global constructors
+/// recognized by `is_regexp_callee`.
+pub fn has_regex_nodes(ctx: &ContextHost) -> bool {
+    let semantic = ctx.semantic();
+    if semantic.nodes().contains(AstType::RegExpLiteral) {
+        return true;
+    }
+    let globals = semantic.scoping().root_unresolved_references();
+    ["RegExp", "globalThis", "window", "global"].iter().any(|name| globals.contains_key(*name))
+}
 
 pub fn run_on_regex_node<'a, 'b, M>(node: &'a AstNode<'b>, ctx: &'a LintContext<'b>, cb: M)
 where
@@ -216,7 +230,7 @@ mod test {
 
     use oxc_allocator::Allocator;
     use oxc_ast::AstKind;
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_semantic::SemanticBuilder;
     use oxc_span::SourceType;
 
@@ -259,7 +273,7 @@ mod test {
 
     fn is_first_call_or_new_regexp(source: &str) -> Option<bool> {
         let allocator = Allocator::default();
-        let parser_ret = Parser::new(&allocator, source, SourceType::default()).parse();
+        let parser_ret = Source::from_str(source, SourceType::default(), &allocator).parse();
         assert!(parser_ret.diagnostics.is_empty(), "Parse error in: {source}");
 
         let program = allocator.alloc(parser_ret.program);

@@ -23,6 +23,9 @@ fn vec128_shift_u8(cpu: Neon) {
 
     assert_eq!(to_bytes128(v.shl_u8::<3>()), bytes.map(|x| x << 3));
     assert_eq!(to_bytes128(v.shr_u8::<3>()), bytes.map(|x| x >> 3));
+    // The ends of the allowed range
+    assert_eq!(to_bytes128(v.shl_u8::<1>()), bytes.map(|x| x << 1));
+    assert_eq!(to_bytes128(v.shr_u8::<7>()), bytes.map(|x| x >> 7));
 }
 
 #[test_cpus]

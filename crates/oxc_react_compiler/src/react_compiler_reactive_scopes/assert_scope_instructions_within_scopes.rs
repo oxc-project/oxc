@@ -8,17 +8,17 @@
 //!
 //! Corresponds to `src/ReactiveScopes/AssertScopeInstructionsWithinScope.ts`.
 
-use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::FxHashSet;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    EvaluationOrder, Place, ReactiveFunction, ReactiveScopeBlock, ScopeId,
-};
+use oxc_diagnostics::OxcDiagnostic;
 
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionVisitor, visit_reactive_function,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        EvaluationOrder, Place, ReactiveFunction, ReactiveScopeBlock, ScopeId,
+        environment::Environment,
+    },
+    react_compiler_reactive_scopes::visitors::{ReactiveFunctionVisitor, visit_reactive_function},
 };
 
 /// Assert that scope instructions are within their scopes.

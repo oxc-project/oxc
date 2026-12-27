@@ -1,8 +1,11 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{
         ArrayExpressionElement, AssignmentTarget, AssignmentTargetMaybeDefault,
-        AssignmentTargetProperty, Expression, MemberExpression, ObjectProperty, ObjectPropertyKind,
+        AssignmentTargetProperty, Expression, MemberExpression, ObjectPropertyKind,
         SimpleAssignmentTarget, match_assignment_target, match_simple_assignment_target,
     },
 };
@@ -10,8 +13,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::AssignmentOperator;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -167,7 +168,7 @@ impl NoSelfAssign {
                 let end = std::cmp::min(array_pattern.elements.len(), array_expr.elements.len());
                 let mut i = 0;
                 while i < end {
-                    let left = array_pattern.elements[i].as_ref();
+                    let left = array_pattern.elements[i].as_assignment_target_maybe_default();
                     let right = &array_expr.elements[i];
 
                     if let Some(left) = left
@@ -179,10 +180,18 @@ impl NoSelfAssign {
 
                     // After a spread element, those indices are unknown.
                     if let ArrayExpressionElement::SpreadElement(_) = right {
-                        break;
+                        return;
                     }
 
                     i += 1;
+                }
+
+                if let Some(rest) = &array_pattern.rest
+                    && array_expr.elements.len() == array_pattern.elements.len() + 1
+                    && let Some(ArrayExpressionElement::SpreadElement(spread)) =
+                        array_expr.elements.last()
+                {
+                    self.each_self_assignment(&rest.target, &spread.argument, ctx);
                 }
             }
 
@@ -289,19 +298,15 @@ impl NoSelfAssign {
             AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(id1)
                 if id1.init.is_none() =>
             {
-                let ObjectPropertyKind::ObjectProperty(obj_prop) = right else {
-                    return;
-                };
-
-                let ObjectProperty { method: false, value: expr, span, key, .. } = &**obj_prop
-                else {
-                    return;
-                };
+                let ObjectPropertyKind::ObjectProperty(obj_prop) = right else { return };
+                let expr = &obj_prop.value;
+                let span = obj_prop.span;
+                let key = &obj_prop.key;
                 if key.is_specific_static_name(id1.binding.name.as_str())
                     && let Expression::Identifier(id2) = expr.without_parentheses()
                     && id1.binding.name == id2.name
                 {
-                    ctx.diagnostic(no_self_assign_diagnostic(*span));
+                    ctx.diagnostic(no_self_assign_diagnostic(span));
                 }
             }
             AssignmentTargetProperty::AssignmentTargetPropertyProperty(property) => {
@@ -311,12 +316,9 @@ impl NoSelfAssign {
                     }
                     AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(_) => return,
                 };
-                let ObjectPropertyKind::ObjectProperty(obj_prop) = right else {
-                    return;
-                };
-                let ObjectProperty { method: false, value: expr, key, .. } = &**obj_prop else {
-                    return;
-                };
+                let ObjectPropertyKind::ObjectProperty(obj_prop) = right else { return };
+                let expr = &obj_prop.value;
+                let key = &obj_prop.key;
 
                 let property_name = property.name.static_name();
                 let key_name = key.static_name();
@@ -391,6 +393,9 @@ fn test() {
         ("foo |= foo;", None),
         ("foo &= foo;", None),
         ("let foo = foo;", None),
+        ("[...x] = [...y]", None),
+        ("[a, ...x] = [...b, ...x]", None),
+        ("[...obj.x] = [...obj.x]", Some(serde_json::json!([{ "props": false }]))),
     ];
 
     let fail = vec![
@@ -440,6 +445,11 @@ fn test() {
         ("a &&= a", None),
         ("a ||= a", None),
         ("a ??= a", None),
+        ("[...x] = [...x]", None),
+        ("[a, ...b] = [x, ...b]", None),
+        ("[,, ...x] = [a, b, ...x]", None),
+        ("[...obj.x] = [...obj.x]", None),
+        ("[...[x]] = [...[x]]", None),
     ];
 
     Tester::new(NoSelfAssign::NAME, NoSelfAssign::PLUGIN, pass, fail).test_and_snapshot();

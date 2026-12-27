@@ -17,7 +17,6 @@
 
 [![MIT licensed][license-badge]][license-url]
 [![Build Status][ci-badge]][ci-url]
-[![CodSpeed Badge](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://codspeed.io/oxc-project/oxc)
 
 [![Discord chat][discord-badge]][discord-url]
 [![Playground][playground-badge]][playground-url]

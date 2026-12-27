@@ -4,6 +4,7 @@
 use oxc_ast::ast::*;
 
 use crate::{
+    ParamsParens,
     ast_nodes::AstNode,
     format_args,
     formatter::{JsFormatter, prelude::*, trivia::format_dangling_comments},
@@ -13,14 +14,20 @@ use crate::{
 
 use super::super::parameters::{ParameterLayout, ParameterList};
 
-/// Writes `params` in a group, in parens when `parens_when_many` and more than one or a rest element.
+/// Writes `params` in a group, in parens as `parens` says;
+/// [`ParamsParens::Function`]'s as a function's, which closes a line comment before its `)` itself.
 pub(super) fn write_function_params<'a>(
     params: &AstNode<'_, 'a, FormalParameters<'a>>,
-    parens_when_many: bool,
+    parens: ParamsParens,
     ends_in_line_comment: bool,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    let with_parens = parens_when_many && (1 < params.items.len() || params.rest.is_some());
+    if parens == ParamsParens::Function {
+        write!(f, group(params));
+        return;
+    }
+    let with_parens =
+        parens == ParamsParens::WhenMany && (1 < params.items.len() || params.rest.is_some());
     // Trailing commas only at the list's level: nested patterns follow `trailingComma`
     let list = ParameterList::with_layout(params, None, ParameterLayout::Default)
         .with_omit_trailing_separator();

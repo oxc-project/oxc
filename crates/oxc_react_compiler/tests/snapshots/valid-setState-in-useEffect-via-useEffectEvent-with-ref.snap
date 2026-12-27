@@ -13,13 +13,7 @@ function Component(t0) {
 	const [data, setData] = useState(null);
 	let t1;
 	if ($[0] !== x || $[1] !== y) {
-		t1 = () => {
-			const data_0 = load({
-				x,
-				y
-			});
-			setData(data_0);
-		};
+		t1 = _temp(x, y, setData);
 		$[0] = x;
 		$[1] = y;
 		$[2] = t1;
@@ -29,15 +23,7 @@ function Component(t0) {
 	const effectEvent = useEffectEvent(t1);
 	let t2;
 	if ($[3] !== effectEvent || $[4] !== x || $[5] !== y) {
-		t2 = () => {
-			const previousX = previousXRef.current;
-			previousXRef.current = x;
-			const previousY = previousYRef.current;
-			previousYRef.current = y;
-			if (!areEqual(x, previousX) || !areEqual(y, previousY)) {
-				effectEvent();
-			}
-		};
+		t2 = _temp2(previousXRef, x, previousYRef, y, effectEvent);
 		$[3] = effectEvent;
 		$[4] = x;
 		$[5] = y;
@@ -57,19 +43,7 @@ function Component(t0) {
 	useEffect(t2, t3);
 	let t4;
 	if ($[10] === Symbol.for("react.memo_cache_sentinel")) {
-		t4 = (xx, yy) => {
-			const previousX_0 = previousXRef.current;
-			previousXRef.current = xx;
-			const previousY_0 = previousYRef.current;
-			previousYRef.current = yy;
-			if (!areEqual(xx, previousX_0) || !areEqual(yy, previousY_0)) {
-				const data_1 = load({
-					x: xx,
-					y: yy
-				});
-				setData(data_1);
-			}
-		};
+		t4 = _temp3(previousXRef, previousYRef, setData);
 		$[10] = t4;
 	} else {
 		t4 = $[10];
@@ -77,9 +51,7 @@ function Component(t0) {
 	const effectEvent2 = useEffectEvent(t4);
 	let t5;
 	if ($[11] !== effectEvent2 || $[12] !== x || $[13] !== y) {
-		t5 = () => {
-			effectEvent2(x, y);
-		};
+		t5 = _temp4(effectEvent2, x, y);
 		$[11] = effectEvent2;
 		$[12] = x;
 		$[13] = y;
@@ -98,6 +70,46 @@ function Component(t0) {
 	}
 	useEffect(t5, t6);
 	return data;
+}
+function _temp4(effectEvent2, x, y) {
+	return () => {
+		effectEvent2(x, y);
+	};
+}
+function _temp3(previousXRef, previousYRef, setData) {
+	return (xx, yy) => {
+		const previousX_0 = previousXRef.current;
+		previousXRef.current = xx;
+		const previousY_0 = previousYRef.current;
+		previousYRef.current = yy;
+		if (!areEqual(xx, previousX_0) || !areEqual(yy, previousY_0)) {
+			const data_1 = load({
+				x: xx,
+				y: yy
+			});
+			setData(data_1);
+		}
+	};
+}
+function _temp2(previousXRef, x, previousYRef, y, effectEvent) {
+	return () => {
+		const previousX = previousXRef.current;
+		previousXRef.current = x;
+		const previousY = previousYRef.current;
+		previousYRef.current = y;
+		if (!areEqual(x, previousX) || !areEqual(y, previousY)) {
+			effectEvent();
+		}
+	};
+}
+function _temp(x, y, setData) {
+	return () => {
+		const data_0 = load({
+			x,
+			y
+		});
+		setData(data_0);
+	};
 }
 function areEqual(a, b) {
 	return a === b;

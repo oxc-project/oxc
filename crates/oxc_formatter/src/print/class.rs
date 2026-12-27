@@ -2,11 +2,11 @@ use std::ops::Deref;
 
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     Semicolons, TrailingSeparator,
-    ast_nodes::{AstNode, AstNodes},
+    ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         prelude::*,
         separated::FormatSeparatedIter,
@@ -22,20 +22,23 @@ use crate::{
             function_content_end, function_signature_end, should_group_function_parameters,
         },
         semicolon::{
-            OptionalSemicolon, assignment_chain_leaf_end,
-            trailing_comments_to_move_behind_semicolon,
+            OptionalSemicolon, right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
         },
     },
     utils::{
         assignment_like::AssignmentLike,
-        expression::is_member_expression_without_chain_wrappers,
+        expression::{expression_comments_start, is_member_expression_without_chain_wrappers},
         format_node_without_trailing_comments::{
-            FormatNodeWithoutTrailingComments, format_content_without_comments_after,
+            FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
+            format_content_hiding_comments_after, format_content_without_comments_after,
         },
         is_keyword_property_key,
-        object::{format_property_key, should_preserve_quote},
-        statement_body::write_head_body_separator,
+        object::{format_property_key, property_key_end, should_preserve_quote},
+        statement_body::{
+            FormatBeforeOpener, write_comments_before_opener, write_head_body_separator,
+        },
         suppressed::write_suppressed_content,
+        typecast::breaks_line,
     },
     write,
 };
@@ -83,6 +86,18 @@ impl<'a> Format<'a, JsFormatContext<'a>>
     }
 }
 
+/// Writes a member's `static`, and the comments right behind it:
+/// behind the next modifier, one ending its line would make that modifier a member (`static async` + break + `a() {}`).
+pub fn write_static(name_start: u32, f: &mut JsFormatter<'_, '_>) {
+    write!(f, ["static", space()]);
+    let comments = f.context().comments().comments_before(name_start);
+    let count = comments
+        .iter()
+        .rposition(|comment| f.comments().word_before(comment.span.start) == b"static")
+        .map_or(0, |index| index + 1);
+    write!(f, FormatLeadingComments::Comments(&comments[..count]));
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, [self.decorators()]);
@@ -91,7 +106,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
             write!(f, [accessibility.as_str(), space()]);
         }
         if self.r#static {
-            write!(f, ["static", space()]);
+            write_static(self.key.span().start, f);
         }
         if self.r#type.is_abstract() {
             write!(f, ["abstract", space()]);
@@ -118,10 +133,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
         }
         format_property_key(&self.key(), f);
 
-        if self.optional {
-            write!(f, "?");
-        }
-
         format_grouped_parameters_with_return_type_for_method(
             value.type_parameters(),
             value.this_param.as_deref(),
@@ -131,7 +142,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
         );
 
         if let Some(body) = &value.body() {
-            write!(f, body);
+            write!(f, [space(), body]);
             return;
         }
 
@@ -191,7 +202,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AccessorProperty<'a>> {
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSIndexSignature<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if self.r#static {
-            write!(f, ["static", space()]);
+            write_static(self.parameter.span.start, f);
         }
         if self.readonly {
             write!(f, ["readonly", space()]);
@@ -235,9 +246,23 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSClas
     }
 }
 
+/// An `implements` class or an `extends` interface: the comments before its `<` stay there, as a call's
+/// (DIVERGENCES.md#callee-arguments-gap-comment).
+pub fn write_heritage<'a>(
+    name: &(impl Format<'a, JsFormatContext<'a>> + GetSpan),
+    type_arguments: Option<AstNode<'_, 'a, TSTypeParameterInstantiation<'a>>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if let Some(type_arguments) = type_arguments {
+        write!(f, [FormatBeforeOpener(name, b'<'), type_arguments]);
+    } else {
+        write!(f, name);
+    }
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSClassImplements<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.expression(), self.type_arguments()]);
+        write_heritage(&self.expression(), self.type_arguments(), f);
     }
 }
 
@@ -251,6 +276,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Class<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if self.r#type == ClassType::ClassExpression
             && (!self.decorators.is_empty() && self.needs_parentheses(f))
+            // The block of its parens indents it already (`write_in_kept_parens`)
+            && !f.comments().is_in_paren_block(self.span)
         {
             write!(f, soft_block_indent(&FormatClass(self)));
         } else {
@@ -304,12 +331,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
         let head = format_with(|f| {
             if let Some(id) = self.id() {
                 write!(f, space());
-                if type_parameters.is_none() && super_class.is_none() && implements.is_empty() {
+                if type_parameters.is_none() {
                     // The id's trailing pass would claim an end-of-line comment
-                    // and flush it past the body's `{`; leave it for the head-body separator.
+                    // and flush it past the body's `{`, or past a heritage keyword;
+                    // leave it for the head-body separator or the split below.
                     FormatNodeWithoutTrailingComments(&id).fmt(f);
                 } else {
-                    write!(f, id);
+                    write!(f, FormatBeforeOpener(&id, b'<'));
                 }
             }
 
@@ -325,9 +353,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                         }
                     )
                 );
-                if super_class.is_some() || !implements.is_empty() {
-                    type_parameters.format_trailing_comments(f);
-                }
             }
 
             // Handle comments that appear between the class name and the extends keyword.
@@ -338,10 +363,18 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
             //
             // The logic here ensures these comments are formatted as trailing comments
             // after the class name, maintaining their position before the extends clause.
-            if let Some(super_class) = &super_class {
-                let comments = f.context().comments().comments_before(super_class.span().start);
+            // Only those before the first heritage keyword: the ones after it lead the heritage (`extends // c` + break + `B`),
+            // so `B` still starts the line after an own-line one (FORMATTER_POLICY "Comment placement")
+            let first_heritage = super_class
+                .as_ref()
+                .map(|super_class| super_class.span().start)
+                .or_else(|| implements.first().map(|implements| implements.span().start));
+            if let Some(first_heritage) = first_heritage {
+                let (comments, _) = f.context().comments().split_at_token_before(first_heritage);
                 if comments.iter().any(Comment::preceded_by_newline) {
                     indent(&FormatTrailingComments::Comments(comments)).fmt(f);
+                } else {
+                    FormatTrailingComments::Comments(comments).fmt(f);
                 }
             }
         });
@@ -354,26 +387,18 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                 let format_super = format_with(|f| {
                     let type_arguments = super_type_arguments;
 
-                    // Collect comments after the extends expression (and type arguments if present)
-                    // These comments need careful handling to preserve their association
-                    // with the extends clause rather than the class body
-                    let comments = if type_arguments.is_some() || !implements.is_empty() {
-                        &[]
-                    } else {
-                        f.context()
-                            .comments()
-                            .comments_in_range(extends.span().end, body.span.start)
-                    };
-
-                    // Check if there are trailing line comments after the extends clause
-                    // These comments need special handling to ensure they're placed correctly
-                    // relative to the extends expression and any type arguments
-                    let has_trailing_line_comments = comments.iter().any(Comment::is_line);
-
-                    if type_arguments.is_none() && implements.is_empty() {
-                        FormatNodeWithoutTrailingComments(&extends).fmt(f);
-                        // Line comments are handled separately to ensure proper placement
-                        if !has_trailing_line_comments {
+                    if type_arguments.is_some() {
+                        // They stay before the `<`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
+                        FormatExpressionWithoutTrailingComments(&extends).fmt(f);
+                        write_comments_before_opener(extends.span().end, b'<', f);
+                    } else if implements.is_empty() {
+                        FormatExpressionWithoutTrailingComments(&extends).fmt(f);
+                        // A line or an own-line comment prints before the body's `{` (`write_head_body_separator`)
+                        let comments = f.context().comments().comments_before(body.span.start);
+                        if !comments.iter().any(breaks_line) {
+                            f.context_mut()
+                                .comments_mut()
+                                .carry_suppression(comments, body.span.start);
                             FormatTrailingComments::Comments(comments).fmt(f);
                         }
                     } else {
@@ -383,15 +408,16 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     // After the superclass and its own parens: `extends (B<T>)` would make `B<T>` the superclass
                     if let Some(type_arguments) = type_arguments {
                         if implements.is_empty() {
-                            type_arguments.write(f);
+                            FormatNodeWithoutTrailingComments(&type_arguments).fmt(f);
                         } else {
                             type_arguments.fmt(f);
                         }
                     }
                 });
 
-                let format_extends =
-                    format_with(|f| write!(f, ["extends", space(), &format_super]));
+                let format_extends = format_with(|f| {
+                    write!(f, ["extends", space(), format_super]);
+                });
 
                 if group_mode {
                     write!(f, [soft_line_break_or_space(), group(&format_extends)]);
@@ -401,8 +427,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
             }
 
             if !implements.is_empty() {
-                let leading_comments =
-                    f.context().comments().comments_before(implements[0].span().start);
+                // After a superclass, those before the keyword lead it; the ones after it lead the first type
+                let (leading_comments, _) =
+                    f.context().comments().split_at_token_before(implements[0].span().start);
 
                 if usize::from(super_class.is_some()) + implements.len() > 1 {
                     write!(
@@ -423,7 +450,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                                 FormatLeadingComments::Comments(leading_comments),
                                 "implements",
                                 space(),
-                                implements,
+                                implements
                             ]
                         );
                     });
@@ -474,6 +501,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
 /// 5. There are trailing line comments after type parameters
 fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>) -> bool {
     let heritage = class.heritage.as_ref();
+    if heritage.is_none() && class.implements.is_empty() {
+        return false;
+    }
 
     if usize::from(heritage.is_some()) + class.implements.len() > 1 {
         return true;
@@ -490,9 +520,23 @@ fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>)
 
     let comments = f.comments();
 
+    let super_class_span = class.heritage().map(|heritage| {
+        let expression = heritage.expression();
+        Span::new(expression_comments_start(&expression, f), expression.span().end)
+    });
+    // Without an id the span walk below sees nothing before the first heritage
+    let first_heritage = super_class_span
+        .map(|span| span.start)
+        .or_else(|| class.implements.first().map(|implements| implements.span().start));
+    if class.id.is_none()
+        && class.type_parameters.is_none()
+        && first_heritage.is_some_and(|start| comments.has_comment_before(start))
+    {
+        return true;
+    }
+
     let id_span = class.id.as_ref().map(GetSpan::span);
     let type_parameters_span = class.type_parameters.as_ref().map(|t| t.span);
-    let super_class_span = heritage.map(|heritage| heritage.expression.span());
     let super_type_arguments_span =
         heritage.and_then(|heritage| heritage.type_arguments.as_deref()).map(GetSpan::span);
     let implements_span = class.implements.first().map(GetSpan::span);
@@ -593,26 +637,32 @@ fn is_binary_keyword_key(key: &PropertyKey<'_>) -> bool {
     }
 }
 
-impl FormatClassElementWithSemicolon<'_, '_> {
+impl<'a> FormatClassElementWithSemicolon<'a, '_> {
     /// Where the element's content ends and its `;` takes over, for the kinds that take one:
     /// a property's value (the chain leaf, like an expression statement), type annotation or key,
     /// a bodyless method's signature, an index signature's type.
     /// A definite/optional marker may sit between it and the `;` (`z? /* e */;`);
     /// a comment there still ends up behind the semicolon like Prettier.
-    fn content_end(&self, f: &JsFormatter<'_, '_>) -> Option<u32> {
-        let (value, type_annotation, key) = match self.element.as_ref() {
-            ClassElement::PropertyDefinition(def) => (&def.value, &def.type_annotation, &def.key),
-            ClassElement::AccessorProperty(def) => (&def.value, &def.type_annotation, &def.key),
-            ClassElement::MethodDefinition(def) => return function_content_end(&def.value, f),
-            ClassElement::TSIndexSignature(def) => return Some(def.type_annotation.span.end),
-            ClassElement::StaticBlock(_) => return None,
+    fn content_end(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+        let (value_end, type_annotation, key) = match self.element.as_kind() {
+            AstNodeKind::PropertyDefinition(def) => (
+                def.value().map(|value| right_edge_leaf_end(&value, f)),
+                &def.inner().type_annotation,
+                &def.inner().key,
+            ),
+            AstNodeKind::AccessorProperty(def) => (
+                def.value().map(|value| right_edge_leaf_end(&value, f)),
+                &def.inner().type_annotation,
+                &def.inner().key,
+            ),
+            AstNodeKind::MethodDefinition(def) => return function_content_end(&def.value, f),
+            AstNodeKind::TSIndexSignature(def) => return Some(def.type_annotation.span.end),
+            _ => return None,
         };
         Some(
-            value
-                .as_ref()
-                .map(|value| assignment_chain_leaf_end(value, f))
+            value_end
                 .or_else(|| type_annotation.as_ref().map(|ta| ta.span.end))
-                .unwrap_or_else(|| key.span().end),
+                .unwrap_or_else(|| property_key_end(key, f)),
         )
     }
 }
@@ -645,16 +695,15 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
             let verbatim_end = self
                 .content_end(f)
                 .map(|end| f.comments().end_including_source_parens(end, span.end));
-            if write_suppressed_content(span, verbatim_end, f) {
-                if is_property {
-                    if needs_semi {
-                        write!(f, ";");
-                    }
-                } else {
+            let terminator = format_with(|f| {
+                if needs_semi {
+                    write!(f, ";");
+                } else if !is_property {
                     // A bodyless method / index signature: the formatter's `;`, per `semi`
                     OptionalSemicolon.fmt(f);
                 }
-            }
+            });
+            write_suppressed_content(span, verbatim_end, terminator, f);
         } else {
             // Same-line comments between the content end and the source semicolon
             // move behind it like Prettier: `x = 1 /* c */;` -> `x = 1; /* c */`
@@ -689,12 +738,20 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
     return_type: Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    write!(f, type_parameters);
+    // The comments behind them print before the `(` (`FormalParameters`)
+    write!(f, type_parameters.as_ref().map(FormatNodeWithoutTrailingComments));
 
     group(&format_with(|f| {
         let format_parameters = params.memoized();
-        let format_return_type =
-            return_type.as_ref().map(FormatNodeWithoutTrailingComments).memoized();
+        let format_return_type = return_type
+            .as_ref()
+            .map(|return_type| {
+                // The ones behind it are for the body
+                format_with(|f| {
+                    format_content_hiding_comments_after(return_type, return_type.span.end, f);
+                })
+            })
+            .memoized();
 
         // Inspect early, in case the `return_type` is formatted before `parameters`
         // in `should_group_function_parameters`.

@@ -1,14 +1,14 @@
 use std::ptr;
 
 use oxc_ast::ast::*;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     ast_nodes::{AstNode, AstNodes},
     embed_context::is_html_placeholder,
     formatter::{JsFormatter, JsFormatterExt as _},
     print::{
-        BinaryLikeOperator, object_prints_double_brace, should_flatten,
+        BinaryLikeOperator, host_pipe, object_prints_double_brace, should_flatten,
         unary_argument_takes_comment_parens,
     },
     utils::{expression::ExpressionLeftSide, typecast::is_cast_target},
@@ -77,10 +77,13 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, IdentifierReference<'_>> {
         if f.comments().is_marked_as_type_cast_node(self) {
             return false;
         }
+        if is_limited_pure_annotation_target(self.span, self.parent(), f) {
+            return true;
+        }
         // An html-in-js placeholder (reaching JS through HTML's `<script>` or Angular's bindings, a dispatch deep)
         // stands in for an expression of any precedence: the parens around it in the source stay
         if f.session().dispatch_depth() > 0 && is_html_placeholder(self.name.as_str()) {
-            return is_parenthesized_in_source(self, f);
+            return is_parenthesized_in_source(self.span, self.parent(), f);
         }
 
         // `(type) satisfies never;` and similar keyword-at-statement-start cast cases
@@ -128,72 +131,103 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, IdentifierReference<'_>> {
                     _ => false,
                 }
             }
+            // DIVERGENCES.md#await-yield-identifier-parens: some only TypeScript needs, our parser does not
+            "await" | "yield" => match self.parent() {
+                AstNodes::TSAsExpression(_) | AstNodes::TSSatisfiesExpression(_) => true,
+                AstNodes::BinaryExpression(b) => {
+                    b.operator.is_keyword() && b.left.span() == self.span
+                }
+                AstNodes::ForOfStatement(s) => s.left.span() == self.span,
+                AstNodes::ForInStatement(s) => s.left.span() == self.span,
+                _ => false,
+            },
             name => {
-                matches!(
-                    name,
-                    "await"
-                        | "interface"
-                        | "module"
-                        | "using"
-                        | "yield"
-                        | "component"
-                        | "hook"
-                        | "type"
-                ) && needs_parens_in_cast_chain()
+                matches!(name, "interface" | "module" | "using" | "component" | "hook" | "type")
+                    && needs_parens_in_cast_chain()
             }
         }
     }
 }
 
-/// Whether the source wraps `node` in parentheses of its own (the AST keeps none),
+/// Whether the source wraps the node at `span`, a child of `parent`, in parentheses of its own (the AST keeps none),
 /// besides those of the syntax around it (a sole call argument, an `if` test, ...).
 /// Comments between them are skipped (`f((a) /* c */)`).
 #[expect(clippy::cast_possible_truncation)] // Offsets fit in `u32`, source length does
-fn is_parenthesized_in_source(
-    node: &AstNode<'_, '_, IdentifierReference<'_>>,
+pub fn is_parenthesized_in_source(
+    span: Span,
+    parent: &AstNodes<'_, '_>,
     f: &JsFormatter<'_, '_>,
 ) -> bool {
-    let bytes = f.source_text().as_str().as_bytes();
     let comments = f.context().comments();
-    // The last byte before `pos` that is neither whitespace nor in a comment
-    let before = |mut pos: u32| -> Option<u32> {
-        loop {
-            let i = bytes[..pos as usize].iter().rposition(|b| !b.is_ascii_whitespace())? as u32;
-            match comments.all_comments_before(pos).last() {
-                Some(comment) if comment.span.end > i => pos = comment.span.start,
-                _ => return Some(i),
-            }
-        }
-    };
-    let (mut start, mut end) = (node.span.start, node.span.end);
+    let (mut start, mut end) = (span.start, span.end);
     let mut pairs = 0;
-    while let Some(open) = before(start)
-        && bytes[open as usize] == b'('
+    while let Some(before) = comments.code_before(start).strip_suffix(b"(")
         && comments.is_followed_by_closing_paren(end)
     {
         pairs += 1;
-        start = open;
+        start = before.len() as u32;
         end = comments.position_after_character(end, b')');
     }
-    let span = node.span;
-    let syntax_parens = match node.parent() {
+    // An argument list's own pair ends the call, a trailing comma keeps the walk before it (`f((a, b),)`)
+    let syntax_parens = match parent {
         AstNodes::CallExpression(call) => {
-            matches!(call.arguments.as_slice(), [only] if only.span() == span)
+            end == call.span.end
+                && matches!(call.arguments.as_slice(), [only] if only.span() == span)
         }
         AstNodes::NewExpression(new) => {
-            matches!(new.arguments.as_slice(), [only] if only.span() == span)
+            end == new.span.end && matches!(new.arguments.as_slice(), [only] if only.span() == span)
         }
         AstNodes::ImportExpression(import) => {
-            import.source.span() == span && import.options.is_none()
+            end == import.span.end && import.source.span() == span && import.options.is_none()
         }
         AstNodes::IfStatement(statement) => statement.test.span() == span,
         AstNodes::WhileStatement(statement) => statement.test.span() == span,
         AstNodes::DoWhileStatement(statement) => statement.test.span() == span,
         AstNodes::SwitchStatement(statement) => statement.discriminant.span() == span,
         AstNodes::WithStatement(statement) => statement.object.span() == span,
-        _ => false,
+        // An embedded expression's root, parsed inside the wrapper's parens (`root_wrapper`)
+        parent => f.context().is_embedded_root(parent),
     };
     pairs > usize::from(syntax_parens)
+}
+
+/// Whether the source parens around the node at `span` limit a pure annotation inside them to it.
+/// Without them, it applies to the outermost call (or tag) starting there:
+/// ```js
+/// (/* @__PURE__ */ a()).b(); // `a()`
+/// /* @__PURE__ */ a().b(); // the whole of it, which may then be dropped
+/// ```
+#[inline]
+fn is_limited_pure_annotation_target(
+    span: Span,
+    parent: &AstNodes<'_, '_>,
+    f: &JsFormatter<'_, '_>,
+) -> bool {
+    f.comments().is_preceded_by_pure_comment(span.start) && has_limiting_parens(span, parent, f)
+}
+
+/// [`is_limited_pure_annotation_target`] of a node behind a pure annotation.
+#[cold]
+fn has_limiting_parens(mut span: Span, parent: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> bool {
+    // A chain answers for the member or call it wraps
+    if matches!(parent, AstNodes::ChainExpression(_))
+        || !is_parenthesized_in_source(span, parent, f)
+    {
+        return false;
+    }
+    let mut ancestor = parent;
+    loop {
+        match ancestor {
+            AstNodes::CallExpression(call) => return call.is_callee_span(span),
+            AstNodes::NewExpression(new) => return new.is_callee_span(span),
+            AstNodes::TaggedTemplateExpression(template) => return template.tag.span() == span,
+            AstNodes::ChainExpression(_) | AstNodes::TSNonNullExpression(_) => {}
+            _ if ancestor.is_member_object_span(span) => {}
+            _ => return false,
+        }
+        span = ancestor.span();
+        ancestor = ancestor.parent();
+    }
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, BooleanLiteral> {
@@ -219,8 +253,13 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, BigIntLiteral<'_>> {
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, RegExpLiteral<'_>> {
     #[inline]
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
-        false
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
+        // An embedded expression's root, starting it where its host reads a `/` (`ExpressionRoot::regex_start_in_parens`);
+        // a comment before it starts the code instead (`{/* c */ /a/}`, a JSDoc cast's own parens)
+        f.context().expression_root().is_some_and(|root| root.regex_start_in_parens)
+            && f.comments().all_comments_before(self.span().start).is_empty()
+            && leftmost_container(self.span(), self.parent(), f)
+                .is_some_and(|(node, _)| f.context().is_embedded_root(node))
     }
 }
 
@@ -331,13 +370,14 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, ObjectExpression<'_>> {
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, TaggedTemplateExpression<'_>> {
     #[inline]
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
         // `class A extends (tag`x`) {}`; keep in sync with the wrapped-in-`!` case
         // in `class_extends_needs_parens_through_non_null`.
         is_class_extends(self.span, self.parent())
             // `new (import("foo")`bar`)()`; a tag containing a call/import
             // cannot appear in a new callee without parens
             || (self.is_new_callee() && member_chain_callee_needs_parens(&self.tag))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -349,8 +389,9 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, MemberExpression<'_>> {
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, ComputedMemberExpression<'_>> {
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
-        self.is_new_callee() && (self.optional || member_chain_callee_needs_parens(&self.object))
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
+        (self.is_new_callee() && (self.optional || member_chain_callee_needs_parens(&self.object)))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -360,14 +401,16 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, StaticMemberExpression<'_>> {
             return false;
         }
 
-        self.is_new_callee() && member_chain_callee_needs_parens(&self.object)
+        (self.is_new_callee() && member_chain_callee_needs_parens(&self.object))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, PrivateFieldExpression<'_>> {
     #[inline]
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
-        self.is_new_callee() && (self.optional || member_chain_callee_needs_parens(&self.object))
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
+        (self.is_new_callee() && (self.optional || member_chain_callee_needs_parens(&self.object)))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -377,7 +420,7 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, CallExpression<'_>> {
             return false;
         }
 
-        self.is_new_callee()
+        self.is_new_callee() || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -388,6 +431,7 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, NewExpression<'_>> {
         }
 
         is_class_extends(self.span, self.parent())
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -456,6 +500,9 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, BinaryExpression<'_>> {
             return true;
         }
 
+        if host_pipe::is_pipe(self, f) {
+            return host_pipe::needs_parens(self, f);
+        }
         binary_like_needs_parens(self.span, self.operator.into(), parent, f)
     }
 }
@@ -558,7 +605,8 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, ConditionalExpression<'_>> {
         }
 
         let parent = self.parent();
-        if parent.is_binary_like()
+        // A pipe's argument too, as Prettier prints it (`a | p: (b ? c : d)`)
+        if host_pipe::parent_as_read(parent, f).is_binary_like()
             || matches!(
                 parent,
                 AstNodes::UnaryExpression(_)
@@ -569,6 +617,8 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, ConditionalExpression<'_>> {
                     | AstNodes::SpreadElement(_)
                     | AstNodes::JSXSpreadAttribute(_)
             )
+            // An embedded expression's root, laid out as a JSX spread's argument (Astro's `{...a}`)
+            || f.context().is_jsx_spread_root(parent)
         {
             return true;
         }
@@ -598,8 +648,10 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, Function<'_>> {
             return true;
         }
 
-        matches!(parent, AstNodes::TaggedTemplateExpression(_))
-            || self.is_call_like_callee()
+        // Only for the style there: not where they would make a cast of the function
+        // (`/** @type {T} */ function () {}()`, DIVERGENCES.md#annotated-function-callee)
+        ((matches!(parent, AstNodes::TaggedTemplateExpression(_)) || self.is_call_like_callee())
+            && !f.comments().is_right_behind_type_cast_comment(self.span.start))
             || is_first_in_statement(
                 self.span,
                 parent,
@@ -622,10 +674,12 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, AssignmentExpression<'_>> {
             AstNodes::ExpressionStatement(_) => {
                 matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_))
             }
-            // An embedded expression's root too, where it starts one (`starts_statement`)
+            // An embedded expression's root too, where it starts one (`starts_statement`),
+            // and always in JSX's braces (`ExpressionRoot::in_jsx_braces`), as a JSX container's falls to the default
             parent if f.context().is_embedded_root(parent) => {
-                starts_statement(parent, f)
-                    && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_))
+                f.context().expression_root().is_some_and(|root| root.in_jsx_braces)
+                    || (starts_statement(parent, f)
+                        && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_)))
             }
             // Concise arrow bodies always need parens,
             // otherwise the `{` of an object pattern would parse as a block body
@@ -703,6 +757,12 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, SequenceExpression<'_>> {
             | AstNodes::ArrowFunctionExpression(_)
             // There's a precedence for writing `x++, y++`
             | AstNodes::ForStatement(_) => false,
+            // An embedded root whose host reads its values (`ExpressionRoot::sequence_in_no_parens`)
+            parent if f.context().is_embedded_root(parent) => {
+                !f.context()
+                    .expression_root()
+                    .is_some_and(|root| root.sequence == crate::HostSequence::Values)
+            }
             _ => true,
         }
     }
@@ -725,6 +785,7 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, ChainExpression<'_>> {
         }
         // Check if chain expression needs parens based on how it's being accessed
         chain_expression_needs_parens(self.span, self.parent())
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -873,19 +934,19 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, JSXEmptyExpression> {
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, TSAsExpression<'_>> {
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
-        ts_as_or_satisfies_needs_parens(self.span(), self.parent())
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
+        ts_as_or_satisfies_needs_parens(self.span(), self.parent(), f)
     }
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, TSSatisfiesExpression<'_>> {
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
-        ts_as_or_satisfies_needs_parens(self.span(), self.parent())
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
+        ts_as_or_satisfies_needs_parens(self.span(), self.parent(), f)
     }
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, TSTypeAssertion<'_>> {
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
         match self.parent() {
             AstNodes::TSAsExpression(_) | AstNodes::TSSatisfiesExpression(_) => true,
             AstNodes::BinaryExpression(binary) => {
@@ -896,12 +957,16 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, TSTypeAssertion<'_>> {
                     || (binary.operator == BinaryOperator::Exponential
                         && binary.left.span() == self.span())
             }
-            _ => type_cast_like_needs_parens(self.span(), self.parent()),
+            _ => type_cast_like_needs_parens(self.span(), self.parent(), f),
         }
     }
 }
 
-fn type_cast_like_needs_parens(span: Span, parent: &AstNodes<'_, '_>) -> bool {
+fn type_cast_like_needs_parens(
+    span: Span,
+    parent: &AstNodes<'_, '_>,
+    f: &JsFormatter<'_, '_>,
+) -> bool {
     #[expect(clippy::match_same_arms)] // for better readability
     match parent {
         AstNodes::TSTypeAssertion(_)
@@ -917,6 +982,8 @@ fn type_cast_like_needs_parens(span: Span, parent: &AstNodes<'_, '_>) -> bool {
         | AstNodes::JSXSpreadAttribute(_) => true,
         // assignment left hand side
         AstNodes::UpdateExpression(_) | AstNodes::AssignmentTargetWithDefault(_) => true,
+        // An embedded expression's root, laid out as a JSX spread's argument (Astro's `{...a}`)
+        parent if f.context().is_jsx_spread_root(parent) => true,
         AstNodes::AssignmentExpression(assignment) => {
             assignment.left.span() == span
         }
@@ -929,12 +996,13 @@ fn type_cast_like_needs_parens(span: Span, parent: &AstNodes<'_, '_>) -> bool {
 }
 
 impl NeedsParentheses<'_> for AstNode<'_, '_, TSNonNullExpression<'_>> {
-    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
+    fn needs_parentheses(&self, f: &JsFormatter<'_, '_>) -> bool {
         (self.is_new_callee() && member_chain_callee_needs_parens(&self.expression))
             // `class A extends ({}!) {}` needs parens, `class A extends B! {}` does not:
             // like Prettier, judge by the expression under the `!`, not the `!` itself.
             || (is_class_extends(self.span, self.parent())
                 && class_extends_needs_parens_through_non_null(&self.expression))
+            || is_limited_pure_annotation_target(self.span, self.parent(), f)
     }
 }
 
@@ -1039,6 +1107,10 @@ fn binary_like_needs_parens(
     parent: &AstNodes<'_, '_>,
     f: &JsFormatter<'_, '_>,
 ) -> bool {
+    // Read as the code before the pipe, whatever its precedence
+    if host_pipe::is_left_of_pipe(span, parent, f) {
+        return false;
+    }
     let (parent_operator, parent_right): (BinaryLikeOperator, Span) = match parent {
         // NOTE: The unary adds the parentheses itself when comments are involved.
         // Deliberately binary-like-only: Prettier keeps the inner parentheses for every other argument type (`!((x, y) /* c */)`)
@@ -1057,6 +1129,8 @@ fn binary_like_needs_parens(
         | AstNodes::JSXSpreadAttribute(_)
         | AstNodes::ChainExpression(_)
         | AstNodes::TaggedTemplateExpression(_) => return true,
+        // An embedded expression's root, laid out as a JSX spread's argument (Astro's `{...a}`)
+        parent if f.context().is_jsx_spread_root(parent) => return true,
         AstNodes::Class(class) => {
             return class.heritage().is_some_and(|heritage| {
                 let super_class = heritage.expression();
@@ -1187,6 +1261,26 @@ fn is_first_in_statement(
     }
 }
 
+/// Whether a suppressed node keeps the parens around it, which its text does not have:
+/// where it starts a statement, an `export default` or an arrow's body with a token that starts something else there
+/// (`(function () {}())`, `(let[a])`, `() => ({}.a)`). A name starting like one keeps them too, which is harmless.
+#[cold]
+pub fn suppressed_node_keeps_parens(
+    span: Span,
+    parent: &AstNodes<'_, '_>,
+    f: &JsFormatter<'_, '_>,
+) -> bool {
+    let text = f.source_text().text_for(&span);
+    let mode = if text.starts_with('{') {
+        FirstInStatementMode::ExpressionStatementOrArrow
+    } else if ["async", "class", "function", "let"].iter().any(|token| text.starts_with(token)) {
+        FirstInStatementMode::ExpressionOrExportDefault
+    } else {
+        return false;
+    };
+    is_parenthesized_in_source(span, parent, f) && is_first_in_statement(span, parent, mode, f)
+}
+
 /// `node` is a statement an expression it holds starts: an expression statement,
 /// or an embedded expression's root the host reads as statements ([`crate::ExpressionRoot::reads_as_statements`]).
 fn starts_statement(node: &AstNodes<'_, '_>, f: &JsFormatter<'_, '_>) -> bool {
@@ -1255,10 +1349,14 @@ fn await_or_yield_needs_parens(span: Span, node: &AstNodes<'_, '_>) -> bool {
     }
 }
 
-fn ts_as_or_satisfies_needs_parens(span: Span, parent: &AstNodes<'_, '_>) -> bool {
+fn ts_as_or_satisfies_needs_parens(
+    span: Span,
+    parent: &AstNodes<'_, '_>,
+    f: &JsFormatter<'_, '_>,
+) -> bool {
     parent.is_binary_like()
         || matches!(parent, AstNodes::ConditionalExpression(_))
-        || type_cast_like_needs_parens(span, parent)
+        || type_cast_like_needs_parens(span, parent, f)
 }
 
 fn is_class_extends(span: Span, parent: &AstNodes<'_, '_>) -> bool {

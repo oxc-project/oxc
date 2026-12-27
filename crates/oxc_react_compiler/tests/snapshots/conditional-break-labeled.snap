@@ -4,8 +4,8 @@ input_file: crates/oxc_react_compiler/fixtures/conditional-break-labeled.js
 ---
 import { c as _c } from "react/compiler-runtime";
 /**
-* props.b *does* influence `a`
-*/
+ * props.b *does* influence `a`
+ */
 function Component(props) {
 	const $ = _c(5);
 	let a;

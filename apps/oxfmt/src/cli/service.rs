@@ -9,10 +9,12 @@ use cow_utils::CowUtils;
 use rayon::prelude::*;
 use tracing::debug_span;
 
-use oxc_diagnostics::{DiagnosticSender, DiagnosticService};
+use oxc_allocator::AllocatorPool;
+use oxc_diagnostics::{DiagnosticSender, OxcDiagnostic};
+use oxc_formatter::{Source, SourceType};
 
-use super::command::OutputMode;
-use crate::core::{FormatPlan, FormatResult, SourceFormatter, utils};
+use super::{command::OutputMode, reporter::wrap_diagnostics};
+use crate::core::{FormatPlan, FormatResult, SourceFormatter};
 
 pub enum SuccessResult {
     /// Path with elapsed time, only measured in check mode
@@ -24,14 +26,25 @@ pub struct FormatService {
     cwd: Box<Path>,
     format_mode: OutputMode,
     formatter: SourceFormatter,
+    /// Pool of allocators. Each file is read into an allocator from the pool, and formatted in it.
+    allocator_pool: AllocatorPool,
 }
 
 impl FormatService {
-    pub fn new<T>(cwd: T, format_mode: OutputMode, formatter: SourceFormatter) -> Self
+    /// Create a [`FormatService`].
+    ///
+    /// `num_of_threads` is the number of threads which files are formatted on.
+    pub fn new<T>(
+        cwd: T,
+        format_mode: OutputMode,
+        formatter: SourceFormatter,
+        num_of_threads: usize,
+    ) -> Self
     where
         T: Into<Box<Path>>,
     {
-        Self { cwd: cwd.into(), format_mode, formatter }
+        let allocator_pool = AllocatorPool::new(num_of_threads);
+        Self { cwd: cwd.into(), format_mode, formatter, allocator_pool }
     }
 
     /// Process entries as they are received from the channel
@@ -45,37 +58,22 @@ impl FormatService {
             let start_time = matches!(self.format_mode, OutputMode::Check).then(Instant::now);
 
             let path = Arc::clone(&plan.path);
-            let Ok(source_text) = debug_span!("oxfmt::read", path = %path.display())
-                .in_scope(|| utils::read_to_string(&path))
-            else {
-                // This happens if binary file is attempted to be formatted
-                // e.g. `.ts` for MPEG-TS video file
-                let diagnostics = DiagnosticService::wrap_diagnostics(
-                    self.cwd.clone(),
-                    &path,
-                    "",
-                    vec![
-                        oxc_diagnostics::OxcDiagnostic::error(format!(
-                            "Failed to read file: {}",
-                            path.display()
-                        ))
-                        .with_help("This may be due to the file being a binary or inaccessible."),
-                    ],
-                );
-                let _ = tx_error.send(diagnostics);
+            // Read the file directly into the arena
+            let allocator = self.allocator_pool.get();
+            let source = debug_span!("oxfmt::read", path = %path.display()).in_scope(|| {
+                Source::read_from_file_with_source_type(&path, SourceType::default(), &allocator)
+            });
+            let Ok(source) = source else {
+                let error = OxcDiagnostic::error("Failed to read file");
+                let _ = tx_error.send(wrap_diagnostics(&self.cwd, &path, "", vec![error]));
                 return;
             };
 
-            let (code, is_changed) = match self.formatter.format(&source_text, plan) {
-                FormatResult::Success { code, is_changed } => (code, is_changed),
-                FormatResult::Error(diagnostics) => {
-                    let errors = DiagnosticService::wrap_diagnostics(
-                        self.cwd.clone(),
-                        &path,
-                        &source_text,
-                        diagnostics,
-                    );
-                    let _ = tx_error.send(errors);
+            let (code, is_changed) = match self.formatter.format(source, plan) {
+                FormatResult::Success { code, is_changed, .. } => (code, is_changed),
+                FormatResult::Error { source_text, diagnostics } => {
+                    let _ =
+                        tx_error.send(wrap_diagnostics(&self.cwd, &path, source_text, diagnostics));
                     return;
                 }
             };
@@ -85,16 +83,9 @@ impl FormatService {
                 match fs::write(&path, &code) {
                     Ok(()) => (),
                     Err(err) => {
-                        let diagnostics = DiagnosticService::wrap_diagnostics(
-                            self.cwd.clone(),
-                            &path,
-                            "",
-                            vec![oxc_diagnostics::OxcDiagnostic::error(format!(
-                                "Failed to save '{}': {err}",
-                                path.display()
-                            ))],
-                        );
-                        let _ = tx_error.send(diagnostics);
+                        let error =
+                            OxcDiagnostic::error("Failed to save file").with_help(err.to_string());
+                        let _ = tx_error.send(wrap_diagnostics(&self.cwd, &path, "", vec![error]));
                         return;
                     }
                 }

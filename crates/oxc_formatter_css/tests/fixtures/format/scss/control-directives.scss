@@ -24,3 +24,7 @@ p {
         color: green;
     }
 }
+// A comment before an `@each` binding leads it, never moved past `in`
+@each $k, /* c */ $v in $map {
+  a: $k;
+}

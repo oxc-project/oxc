@@ -1,4 +1,5 @@
 use cow_utils::CowUtils;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -51,7 +52,7 @@ declare_oxc_lint!(
     ///
     /// Examples of **incorrect** code for this rule:
     ///
-    /// <!-- prettier-ignore-start -->
+    /// <!-- oxfmt-ignore-start -->
     /// ```javascript
     /// const foo = 0XFF;
     /// const foo = 0xff;
@@ -75,7 +76,7 @@ declare_oxc_lint!(
     /// const foo = 0xFFn;
     /// const foo = 2e+5;
     /// ```
-    /// <!-- prettier-ignore-end -->
+    /// <!-- oxfmt-ignore-end -->
     NumberLiteralCase,
     unicorn,
     style,

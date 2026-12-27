@@ -1,5 +1,8 @@
 use itertools::Itertools;
 use lazy_regex::{Lazy, Regex, lazy_regex};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_allocator::Allocator;
 use oxc_ast::{
     AstKind,
@@ -13,12 +16,10 @@ use oxc_regular_expression::{
     visit::{RegExpAstKind, Visit},
 };
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
-    context::LintContext,
+    context::{ContextHost, LintContext},
     fixer::{RuleFix, RuleFixer},
     rule::{DefaultRuleConfig, Rule},
     utils::{
@@ -193,6 +194,10 @@ impl<'ast> Visit<'ast> for CharacterSequenceCollector<'ast> {
 impl Rule for NoMisleadingCharacterClass {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
         DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
+    }
+
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        crate::utils::has_regex_nodes(ctx)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {

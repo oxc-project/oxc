@@ -9,9 +9,9 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::SymbolId;
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 
-use crate::{AstNode, ast_util::is_method_call, context::LintContext, rule::Rule};
+use crate::{AstNode, context::LintContext, rule::Rule, utils::is_import_symbol};
 
 fn no_array_index_key_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Usage of Array index in keys is not allowed")
@@ -87,43 +87,59 @@ fn check_jsx_element<'a>(jsx: &'a JSXElement, node: &'a AstNode, ctx: &'a LintCo
     }
 }
 
-fn check_react_clone_element<'a>(
+fn check_react_create_or_clone_element<'a>(
     call_expr: &'a CallExpression,
     node: &'a AstNode,
     ctx: &'a LintContext,
 ) {
-    if !is_method_call(call_expr, Some(&["React"]), Some(&["cloneElement"]), Some(2), Some(3)) {
-        return;
-    }
     let Some(Argument::ObjectExpression(obj_expr)) = call_expr.arguments.get(1) else {
         return;
     };
+    if !is_create_or_clone_element_call(call_expr, ctx) {
+        return;
+    }
 
-    let mut key_props = obj_expr
-        .properties
-        .iter()
-        .filter_map(|prop_kind| {
-            let ObjectPropertyKind::ObjectProperty(prop) = prop_kind else {
-                return None;
-            };
-            let PropertyKey::StaticIdentifier(key_ident) = &prop.key else {
-                return None;
-            };
-            (key_ident.name.as_str() == "key").then_some((prop.span, &prop.value))
-        })
-        .peekable();
-
-    if key_props.peek().is_none() {
+    if !obj_expr.properties.iter().any(is_key_property) {
         return;
     }
     let Some(index_param_symbol_id) = find_index_param_symbol_id(node, ctx) else {
         return;
     };
 
-    for (span, value) in key_props {
-        if expression_uses_index(ctx, index_param_symbol_id, value) {
-            ctx.diagnostic(no_array_index_key_diagnostic(span));
+    for prop in obj_expr.properties.iter().filter(|prop| is_key_property(prop)) {
+        let uses_index = match prop {
+            ObjectPropertyKind::ObjectProperty(prop) => {
+                expression_uses_index(ctx, index_param_symbol_id, &prop.value)
+            }
+            ObjectPropertyKind::MethodProperty(_) | ObjectPropertyKind::SpreadProperty(_) => false,
+        };
+        if uses_index {
+            ctx.diagnostic(no_array_index_key_diagnostic(prop.span()));
         }
+    }
+}
+
+fn is_key_property(property: &ObjectPropertyKind<'_>) -> bool {
+    matches!(
+        property.key(),
+        Some(PropertyKey::StaticIdentifier(key_ident)) if key_ident.name == "key"
+    )
+}
+
+/// Matches `React.createElement`/`React.cloneElement` calls and bare
+/// identifiers resolving to a named `createElement`/`cloneElement` import
+/// from "react", like eslint-plugin-react's `isCreateCloneElement`.
+fn is_create_or_clone_element_call(call_expr: &CallExpression, ctx: &LintContext<'_>) -> bool {
+    match call_expr.callee.get_inner_expression() {
+        Expression::StaticMemberExpression(member) => {
+            member.object.is_specific_id("React")
+                && matches!(member.property.name.as_ref(), "createElement" | "cloneElement")
+        }
+        Expression::Identifier(ident) => {
+            is_import_symbol(ident, "react", "createElement", ctx)
+                || is_import_symbol(ident, "react", "cloneElement", ctx)
+        }
+        _ => false,
     }
 }
 
@@ -247,7 +263,7 @@ impl Rule for NoArrayIndexKey {
                 check_jsx_element(jsx, node, ctx);
             }
             AstKind::CallExpression(call_expr) => {
-                check_react_clone_element(call_expr, node, ctx);
+                check_react_create_or_clone_element(call_expr, node, ctx);
             }
             _ => (),
         }
@@ -329,6 +345,12 @@ fn test() {
             React.cloneElement(thing, { key: `abc${index.toString()}` })
           ));
         ",
+        r#"
+            import { cloneElement } from "./util";
+            things.map((thing, index) => (
+              cloneElement(thing, { key: index })
+            ));
+        "#,
     ];
 
     let fail = vec![
@@ -426,6 +448,22 @@ fn test() {
             React.cloneElement(thing, { key: String(index) })
           ));
         ",
+        r"things.map((thing, index) => (
+            React.createElement('div', { key: index })
+          ));
+        ",
+        r#"
+            import { cloneElement } from "react";
+            things.map((thing, index) => (
+              cloneElement(thing, { key: index })
+            ));
+        "#,
+        r#"
+            import { createElement } from "react";
+            things.map((thing, index) => (
+              createElement('div', { key: index })
+            ));
+        "#,
     ];
 
     Tester::new(NoArrayIndexKey::NAME, NoArrayIndexKey::PLUGIN, pass, fail).test_and_snapshot();

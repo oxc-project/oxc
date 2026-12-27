@@ -737,8 +737,7 @@ fn sort_tags_by_groups<'a>(
     for tag in tags {
         let kind = normalize_tag_kind(tag.kind.parsed());
         if is_tags_group_head(kind) && can_group_next_tags && !current_group.is_empty() {
-            groups.push(current_group);
-            current_group = Vec::new();
+            groups.push(std::mem::take(&mut current_group));
             can_group_next_tags = false;
         }
         if is_tags_group_condition(kind) {
@@ -1217,8 +1216,19 @@ mod tests {
 
     #[test]
     fn test_format_type_via_formatter_rest() {
-        assert_eq!(fmt_type("...any"), Some("...any".to_string()));
-        assert_eq!(fmt_type("...number"), Some("...number".to_string()));
-        assert_eq!(fmt_type("...(string | number)"), Some("...(string | number)".to_string()));
+        // Unchanged by formatting
+        assert_eq!(fmt_type("...any"), None);
+        assert_eq!(fmt_type("...number"), None);
+        assert_eq!(fmt_type("...(string | number)"), None);
+
+        assert_eq!(fmt_type("... number"), Some("...number".to_string()));
+        assert_eq!(fmt_type("...(number)"), Some("...number".to_string()));
+        assert_eq!(fmt_type("...string|number"), Some("...(string | number)".to_string()));
+
+        // Already formatted, but needs parentheses to be an array element
+        assert_eq!(fmt_type("...A | B"), Some("...(A | B)".to_string()));
+        assert_eq!(fmt_type("...A & B"), Some("...(A & B)".to_string()));
+        assert_eq!(fmt_type("...() => void"), Some("...(() => void)".to_string()));
+        assert_eq!(fmt_type("...keyof T"), Some("...(keyof T)".to_string()));
     }
 }

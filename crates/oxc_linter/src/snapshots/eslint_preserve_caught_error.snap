@@ -382,3 +382,45 @@ source: crates/oxc_linter/src/tester.rs
    ·                                          ────────────────────────────────────────────────────
    ╰────
   help: Preserve the original error by using the `cause` property when re-throwing errors.
+
+  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+   ╭─[preserve_caught_error.tsx:1:20]
+ 1 │ try {} catch (e) { throw new AppError(msg); }
+   ·                    ────────────────────────
+   ╰────
+  help: Preserve the original error by using the `cause` property when re-throwing errors.
+
+  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+   ╭─[preserve_caught_error.tsx:1:20]
+ 1 │ try {} catch (e) { throw errors.FirstError(); }
+   ·                    ──────────────────────────
+   ╰────
+  help: Preserve the original error by using the `cause` property when re-throwing errors.
+
+  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+   ╭─[preserve_caught_error.tsx:1:20]
+ 1 │ try {} catch (e) { throw new HttpError(500, msg, { cause: other }); }
+   ·                    ────────────────────────────────────────────────
+   ╰────
+  help: Preserve the original error by using the `cause` property when re-throwing errors.
+
+  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+   ╭─[preserve_caught_error.tsx:1:20]
+ 1 │ try {} catch (e) { throw new HttpError(500); }
+   ·                    ─────────────────────────
+   ╰────
+  help: Preserve the original error by using the `cause` property when re-throwing errors.
+
+  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+   ╭─[preserve_caught_error.tsx:1:40]
+ 1 │ function f(Error) { try {} catch (e) { throw new Error({}); } }
+   ·                                        ────────────────────
+   ╰────
+  help: Preserve the original error by using the `cause` property when re-throwing errors.
+
+  ⚠ eslint(preserve-caught-error): The caught error is not accessible because the catch clause has no error parameter.
+   ╭─[preserve_caught_error.tsx:1:16]
+ 1 │ try {} catch { throw new AppError(msg); }
+   ·                ────────────────────────
+   ╰────
+  help: Add an error parameter to the catch clause to access the caught error.

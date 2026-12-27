@@ -14,17 +14,16 @@ use crate::{context::TomlFormatContext, options::TomlFormatOptions, print::write
 /// Returns an [`OxcDiagnostic`] when the parse produces any error.
 pub fn format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: TomlFormatOptions,
 ) -> Result<Formatted<'a, TomlFormatContext<'a>>, OxcDiagnostic> {
     let (has_bom, stripped) = split_bom(source_text);
-    let source = allocator.alloc_str(stripped);
-    let parse = parse_for_format(source).map_err(|mut err| {
+    let parse = parse_for_format(stripped).map_err(|mut err| {
         oxc_formatter_core::rebase_labels(&mut err.labels, source_text, stripped);
         err
     })?;
 
-    let mut state = FormatState::new(TomlFormatContext::new(options, source), allocator);
+    let mut state = FormatState::new(TomlFormatContext::new(options, stripped), allocator);
     let mut buffer = Formatter::new(&mut state);
     if has_bom {
         write!(&mut buffer, text("\u{feff}"));
@@ -45,14 +44,13 @@ pub fn format<'a>(
 /// Returns an [`OxcDiagnostic`] when the parse produces any error.
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: TomlFormatOptions,
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
-    let source = session.allocator().alloc_str(source_text);
-    let parse = parse_for_format(source)?;
+    let parse = parse_for_format(source_text)?;
 
-    let mut state =
-        FormatState::new_with_session(TomlFormatContext::new(options, source), session.clone());
+    let context = TomlFormatContext::new(options, source_text);
+    let mut state = FormatState::new_with_session(context, session.clone());
     let mut buffer = Formatter::new(&mut state);
     write_root(&parse.root, false, &mut buffer);
 

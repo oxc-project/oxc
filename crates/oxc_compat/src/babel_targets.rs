@@ -39,7 +39,7 @@ impl TryFrom<BabelTargets> for EngineTargets {
             BabelTargets::String(s) => BrowserslistQuery::Single(s).exec(),
             BabelTargets::Array(v) => BrowserslistQuery::Multiple(v).exec(),
             BabelTargets::Map(map) => {
-                let mut engine_targets = Self::default();
+                let mut engine_targets = FxHashMap::default();
                 for (key, value) in map {
                     // TODO: Implement these targets.
                     if matches!(key.as_str(), "esmodules" | "browsers") {
@@ -75,7 +75,7 @@ impl TryFrom<BabelTargets> for EngineTargets {
                         }
                     }
                 }
-                Ok(engine_targets)
+                Ok(Self::new(engine_targets))
             }
         }
     }

@@ -673,6 +673,7 @@ fn reference_wtf8(units: &[u16]) -> Vec<u8> {
 fn assert_invariants(value: JSStr<'_>) {
     let bytes = value.as_bytes();
     let units = value.encode_utf16().collect::<Vec<_>>();
+    assert_eq!(value.len_utf16(), units.len());
     assert_eq!(bytes, reference_wtf8(&units), "bytes are not canonical WTF-8");
     let paired = bytes.windows(5).any(|window| {
         window[0] == 0xED

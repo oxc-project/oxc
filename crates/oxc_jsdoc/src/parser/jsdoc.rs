@@ -25,6 +25,12 @@ impl<'a> JSDoc<'a> {
         self.parse().0
     }
 
+    /// Returns the full `/** ... */` comment span, including the opening `/**`
+    /// and closing `*/` delimiters excluded from [`JSDoc::span`].
+    pub fn comment_span(&self) -> Span {
+        Span::new(self.span.start.saturating_sub(3), self.span.end.saturating_add(2))
+    }
+
     pub fn tags(&self) -> &Vec<JSDocTag<'a>> {
         &self.parse().1
     }
@@ -79,5 +85,17 @@ mod test {
         assert_eq!(tags[0].kind.parsed(), "param");
         assert_eq!(tags[1].kind.parsed(), "param");
         assert_eq!(tags[2].kind.parsed(), "returns");
+    }
+
+    #[test]
+    fn comment_span_includes_delimiters() {
+        let source = "/**\n * @throws\n */";
+        let content = &source[3..source.len() - 2];
+        #[expect(clippy::cast_possible_truncation)]
+        let jsdoc = super::JSDoc::new(content, Span::new(3, (source.len() - 2) as u32));
+        assert_eq!(jsdoc.comment_span().source_text(source), source);
+
+        let synthetic = super::JSDoc::new("", Span::new(0, 0));
+        assert_eq!(synthetic.comment_span(), Span::new(0, 2));
     }
 }

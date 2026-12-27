@@ -1,0 +1,92 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// A block comment at the end of kept parens is inside the block they indent
+(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa as unknown as Bbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */).x();
+(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa satisfies Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */).x;
+(await aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) /* c */).x();
+(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa || bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */).x();
+(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */)();
+(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ? bbbbbbbbbbbbbbbbbbbbbbbbbbb : cccccccccccccccccccccccc /* c */).x();
+x = (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ? bbbbbbbbbbbbbbbbbbbbbbbbbbb : cccccccccccccccccccccccc /* c */) ? 1 : 2;
+async () => {
+  await (await source.load(request) /* c */).select(options).finish();
+};
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// A block comment at the end of kept parens is inside the block they indent
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa as unknown as Bbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
+).x();
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa satisfies Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
+).x;
+(
+  await aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+  ) /* c */
+).x();
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ||
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
+).x();
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
+)();
+(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  ? bbbbbbbbbbbbbbbbbbbbbbbbbbb
+  : cccccccccccccccccccccccc /* c */
+).x();
+x = (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    ? bbbbbbbbbbbbbbbbbbbbbbbbbbb
+    : cccccccccccccccccccccccc /* c */
+)
+  ? 1
+  : 2;
+async () => {
+  await (await source.load(request) /* c */).select(options).finish();
+};
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// A block comment at the end of kept parens is inside the block they indent
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa as unknown as Bbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
+).x();
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa satisfies Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
+).x;
+(
+  await aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) /* c */
+).x();
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ||
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
+).x();
+(
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /* c */
+)();
+(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  ? bbbbbbbbbbbbbbbbbbbbbbbbbbb
+  : cccccccccccccccccccccccc /* c */
+).x();
+x = (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    ? bbbbbbbbbbbbbbbbbbbbbbbbbbb
+    : cccccccccccccccccccccccc /* c */
+)
+  ? 1
+  : 2;
+async () => {
+  await (await source.load(request) /* c */).select(options).finish();
+};
+
+===================== End =====================
