@@ -1466,13 +1466,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn parse_parenthesized_type(&mut self) -> TSType<'a> {
-        let start = self.cur_start();
+        let opening = self.cur_token();
         self.bump_any(); // bump `(`
         let ty = self.parse_ts_type();
         self.expect(Kind::RParen);
         if self.options.preserve_parens {
-            TSType::new_ts_parenthesized_type(self.end_span(start), ty, self)
+            TSType::new_ts_parenthesized_type(self.end_span(opening.start()), ty, self)
         } else {
+            self.record_stripped_parens(opening, &ty);
             ty
         }
     }

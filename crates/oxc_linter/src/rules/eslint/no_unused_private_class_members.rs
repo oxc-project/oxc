@@ -249,7 +249,7 @@ struct TsPrivateMember<'a> {
 #[derive(Default)]
 struct TsPrivateMembers<'a> {
     list: Vec<TsPrivateMember<'a>>,
-    by_name: FxHashMap<&'a str, SmallVec<[usize; 2]>>,
+    by_name: FxHashMap<&'a str, SmallVec<usize, 2>>,
     remaining_unused: usize,
 }
 

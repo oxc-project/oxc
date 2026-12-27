@@ -1,0 +1,16 @@
+{
+  "plugins": ["import"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
+    "import/no-duplicates": ["error", { "prefer-inline": true }]
+  },
+  "overrides": [
+    {
+      "files": ["compatible.ts"],
+      "rules": {
+        "import/consistent-type-specifier-style": ["error", "prefer-top-level-if-only-type-imports"]
+      }
+    }
+  ]
+}

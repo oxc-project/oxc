@@ -254,14 +254,6 @@ impl<'a> PeepholeOptimizations {
 
     /// Whether reading a resolved symbol again could produce a different value.
     /// Imported bindings and Script-root globals can change externally.
-    ///
-    /// Uses the O(1) cached reference counts from `SymbolValue` when available,
-    /// falling back to the O(num_refs) scan in `Scoping::symbol_is_mutated` for
-    /// symbols without cached values.
-    ///
-    /// Only variable declarators have cached values (populated during
-    /// `exit_variable_declarator` → `init_symbol_value`); function declarations
-    /// and other binding kinds still take the fallback path.
     fn symbol_value_may_change(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
         if scoping.symbol_flags(symbol_id).is_import()
@@ -274,7 +266,7 @@ impl<'a> PeepholeOptimizations {
         if ctx.state.symbols.value(symbol_id).is_some() {
             ctx.state.symbols.references(symbol_id).has_writes()
         } else {
-            scoping.symbol_is_mutated(symbol_id)
+            ctx.symbol_is_mutated(symbol_id)
         }
     }
 
@@ -690,7 +682,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::unwrap_iife_with_local(expr, ctx);
+        // Keep the non-inlined IIFE helper off the hot path for non-call expressions.
+        if expr.is_call_expression() {
+            Self::unwrap_iife_with_local(expr, ctx);
+        }
     }
 
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {

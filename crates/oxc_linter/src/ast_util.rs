@@ -364,7 +364,7 @@ pub fn resolve_regex_flags<'a>(
 fn resolve_regex_flags_impl<'a>(
     expr: &'a Expression<'a>,
     ctx: &LintContext<'a>,
-    resolved_symbols: &mut SmallVec<[SymbolId; 4]>,
+    resolved_symbols: &mut SmallVec<SymbolId, 4>,
 ) -> Option<(RegExpFlags, Span)> {
     match expr.without_parentheses() {
         Expression::RegExpLiteral(regexp_literal) => {

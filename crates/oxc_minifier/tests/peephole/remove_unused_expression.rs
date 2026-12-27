@@ -737,6 +737,11 @@ fn no_side_effects() {
 /// <https://github.com/oxc-project/oxc/issues/29972>
 #[test]
 fn no_side_effects_reassigned() {
+    test(
+        "/* @__NO_SIDE_EFFECTS__ */ function f() {} if (false) f = other; f(); new f()",
+        "/* @__NO_SIDE_EFFECTS__ */ function f() {}",
+    );
+
     // `function` declaration (function bindings are mutable, like `var`)
     test(
         "/* @__NO_SIDE_EFFECTS__ */ function f() {} f = () => console.log('x'); f()",

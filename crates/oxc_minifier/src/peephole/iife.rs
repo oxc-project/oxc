@@ -510,8 +510,13 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let flags = ctx.scoping().scope_flags(scope_id);
+        // Sloppy eval can declare `var` in the arrow's own scope. Moving it to
+        // the caller could conflict with a lexical binding there.
         if flags.contains_direct_eval()
-            && (!flags.is_arrow() || params.has_parameter() || !call.arguments.is_empty())
+            && (!flags.is_arrow()
+                || !flags.is_strict_mode()
+                || params.has_parameter()
+                || !call.arguments.is_empty())
         {
             return None;
         }

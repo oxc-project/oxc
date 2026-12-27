@@ -693,6 +693,12 @@ fn check_equal_chain_depth(value: &str) {
 
 #[test]
 fn chain_equal_local_reads() {
+    test_smallest(
+        "export let x, y; export function setVars(value) { x = value; y = value; }",
+        "export let x, y; export function setVars(value) { y = x = value; }",
+    );
+    test_same_smallest("export let x, y; export function copy(value) { x = value, y = x }");
+    test_same_smallest("export let x, y; export function setVars(a, b) { x = a, y = b }");
     test_options_with_iterations(
         "function f(a,b,c,x) { a = x; b = x; return c = x }",
         "function f(a,b,c,x) { return c = b = a = x }",

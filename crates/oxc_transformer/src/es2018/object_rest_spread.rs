@@ -1153,12 +1153,15 @@ impl<'a> ObjectRestSpread<'a> {
     ) -> Vec<VariableDeclarator<'a>> {
         match pat {
             BindingPattern::BindingIdentifier(_) => vec![],
-            BindingPattern::ArrayPattern(array_pat) => array_pat
-                .elements
-                .iter_mut()
-                .filter_map(ArrayPatternElement::as_binding_pattern_mut)
-                .flat_map(|p| self.recursive_walk_binding_pattern(p, state, ctx))
-                .collect::<Vec<_>>(),
+            BindingPattern::ArrayPattern(array_pat) => {
+                let ArrayPattern { elements, rest, .. } = &mut **array_pat;
+                elements
+                    .iter_mut()
+                    .filter_map(ArrayPatternElement::as_binding_pattern_mut)
+                    .chain(rest.iter_mut().map(|rest| &mut rest.argument))
+                    .flat_map(|p| self.recursive_walk_binding_pattern(p, state, ctx))
+                    .collect()
+            }
             BindingPattern::AssignmentPattern(assign_pat) => {
                 self.recursive_walk_binding_pattern(&mut assign_pat.left, state, ctx)
             }

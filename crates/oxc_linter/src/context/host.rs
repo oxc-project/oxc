@@ -9,11 +9,11 @@ use std::{
 use oxc_allocator::{Allocator, ArenaBox};
 use oxc_parser::Token;
 use oxc_semantic::Semantic;
-use oxc_span::SourceType;
+use oxc_span::{SourceType, Span};
 
 use crate::{
     AllowWarnDeny, FrameworkFlags,
-    config::{LintConfig, LintPlugins, OxlintEnv, OxlintGlobals, OxlintSettings},
+    config::{LintConfig, LintPlugins, OxlintEnv, OxlintGlobals, OxlintSettings, RuleConfig},
     disable_directives::{
         DisableDirectives, DisableDirectivesBuilder, create_unused_directives_messages,
     },
@@ -32,6 +32,14 @@ use crate::frameworks::{
 
 use super::LintContext;
 
+#[derive(Default)]
+struct DisableFixSpans {
+    jsx_text: Vec<Span>,
+    jsx_opening_tags: Vec<Span>,
+    literals: Vec<Span>,
+    comments: Vec<Span>,
+}
+
 /// Stores shared information about a script block being linted.
 pub struct ContextSubHost<'a> {
     /// Semantic information about the file being linted, which includes scopes, symbols and AST nodes.
@@ -49,6 +57,7 @@ pub struct ContextSubHost<'a> {
     pub(super) parser_tokens: ArenaBox<'a, [Token]>,
     /// The source text offset of the sub host
     pub(super) source_text_offset: u32,
+    disable_fix_spans: OnceCell<Box<DisableFixSpans>>,
 }
 
 impl<'a> ContextSubHost<'a> {
@@ -80,10 +89,87 @@ impl<'a> ContextSubHost<'a> {
             semantic,
             module_record,
             source_text_offset,
+            disable_fix_spans: OnceCell::new(),
             disable_directives,
             framework_options: options.framework_options,
             parser_tokens: options.parser_tokens,
         }
+    }
+
+    fn disable_fix_spans(&self) -> &DisableFixSpans {
+        self.disable_fix_spans.get_or_init(|| {
+            let source = self.source_text();
+            let mut spans = Box::<DisableFixSpans>::default();
+            spans.comments.extend(self.semantic.comments().iter().map(|c| c.span));
+            if !self.semantic.source_type().is_jsx() && !source.contains(['`', '\\']) {
+                return spans;
+            }
+            for node in self.semantic.nodes().iter() {
+                let span = match node.kind() {
+                    oxc_ast::AstKind::JSXOpeningElement(tag) => {
+                        // Keep only outermost tags so the spans stay disjoint for binary search.
+                        if spans
+                            .jsx_opening_tags
+                            .last()
+                            .is_none_or(|prev| prev.end <= tag.span.start)
+                        {
+                            spans.jsx_opening_tags.push(tag.span);
+                        }
+                        continue;
+                    }
+                    oxc_ast::AstKind::JSXText(text) => {
+                        spans.jsx_text.push(text.span);
+                        continue;
+                    }
+                    oxc_ast::AstKind::StringLiteral(lit) => lit.span,
+                    // Include the opening ` or } and the closing ` or ${.
+                    oxc_ast::AstKind::TemplateElement(part) => Span::new(
+                        part.span.start - 1,
+                        part.span.end + if part.tail { 1 } else { 2 },
+                    ),
+                    _ => continue,
+                };
+                if span.source_text(source).contains(['\n', '\r']) {
+                    spans.literals.push(span);
+                }
+            }
+            // Outer quasis may be visited before the nested interpolations.
+            spans.literals.sort_unstable_by_key(|span| span.start);
+            spans
+        })
+    }
+
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    pub(crate) fn prepare_disable_fixes(&self) {
+        self.disable_fix_spans();
+    }
+
+    pub(crate) fn comment_span_at(&self, offset: u32) -> Option<Span> {
+        let spans = &self.disable_fix_spans().comments;
+        let index = spans.partition_point(|span| span.end <= offset);
+        spans.get(index).copied().filter(|span| span.start <= offset)
+    }
+
+    // Include JSX text ending at the start of the next line, even at column zero.
+    pub(crate) fn jsx_text_at_line_start(&self, offset: u32) -> Option<Span> {
+        if offset == 0 || !self.semantic.source_type().is_jsx() {
+            return None;
+        }
+        let spans = &self.disable_fix_spans().jsx_text;
+        let index = spans.partition_point(|span| span.end < offset);
+        spans.get(index).copied().filter(|span| span.start < offset)
+    }
+
+    pub(crate) fn inside_jsx_opening_tag(&self, offset: u32) -> bool {
+        let spans = &self.disable_fix_spans().jsx_opening_tags;
+        let index = spans.partition_point(|span| span.end <= offset);
+        spans.get(index).is_some_and(|span| span.start < offset)
+    }
+
+    pub(crate) fn multiline_literal_at(&self, offset: u32) -> Option<Span> {
+        let spans = &self.disable_fix_spans().literals;
+        let index = spans.partition_point(|span| span.end <= offset);
+        spans.get(index).copied().filter(|span| span.start < offset)
     }
 
     /// Shared reference to the [`Semantic`] analysis
@@ -166,6 +252,8 @@ pub struct ContextHost<'a> {
     /// Global linter configuration, such as globals to include and the target
     /// environments, and other settings.
     pub(super) config: Arc<LintConfig>,
+    /// Native rules in an automatic fix pass, after resolving file overrides.
+    pub(crate) automatic_fix_rules: Option<Arc<[(RuleEnum, RuleConfig)]>>,
     /// Front-end frameworks that might be in use in the target file.
     pub(super) frameworks: FrameworkFlags,
     /// If true, the linter will create "ignore this section / line" fixes for all diagnostics
@@ -215,6 +303,7 @@ impl<'a> ContextHost<'a> {
             file_path,
             file_extension,
             config,
+            automatic_fix_rules: None,
             frameworks: options.framework_hints,
             with_ignore_fixes: options.with_ignore_fixes,
             react_compiler_results: OnceCell::new(),
@@ -348,8 +437,8 @@ impl<'a> ContextHost<'a> {
     #[inline]
     pub(crate) fn push_diagnostic(&self, mut diagnostic: Message) {
         if self.with_ignore_fixes {
-            let source_text = self.source_text();
-            diagnostic.add_ignore_fix(self.current_sub_host().source_text_offset, source_text);
+            let host = self.current_sub_host();
+            diagnostic.add_ignore_fix(host.source_text_offset, host.source_text(), Some(self));
         }
         if self.current_sub_host().source_text_offset != 0 {
             diagnostic.move_offset(self.current_sub_host().source_text_offset);
@@ -360,9 +449,9 @@ impl<'a> ContextHost<'a> {
     // Append a list of diagnostics. Only used in report_unused_directives.
     fn append_diagnostics(&self, mut diagnostics: Vec<Message>) {
         if self.with_ignore_fixes {
-            let source_text = self.source_text();
+            let host = self.current_sub_host();
             for diagnostic in &mut diagnostics {
-                diagnostic.add_ignore_fix(self.current_sub_host().source_text_offset, source_text);
+                diagnostic.add_ignore_fix(host.source_text_offset, host.source_text(), Some(self));
             }
         }
         if self.current_sub_host().source_text_offset != 0 {

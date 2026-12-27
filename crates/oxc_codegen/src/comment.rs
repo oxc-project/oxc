@@ -12,7 +12,7 @@ use oxc_syntax::node::NodeId;
 
 use crate::{Codegen, LegalComment, options::CommentOptions};
 
-pub type CommentList = SmallVec<[Comment; 1]>;
+pub type CommentList = SmallVec<Comment, 1>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Slot {
@@ -221,17 +221,29 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn take_comments(&mut self, id: NodeId, slot: Slot) -> Option<CommentList> {
+        if self.take_comment_slot(id, slot) { self.remove_comments(id, slot) } else { None }
+    }
+
+    #[inline]
+    fn take_comment_slot(&mut self, id: NodeId, slot: Slot) -> bool {
         if !self.has_any_comments_in_slot(slot) {
-            return None;
+            return false;
         }
         if let Some(bits) = self.comment_slots.get_mut(id.index()) {
             let mask = slot.mask();
             if *bits & mask == 0 {
-                return None;
+                return false;
             }
             *bits &= !mask;
         }
-        self.remove_comments(id, slot)
+        true
+    }
+
+    #[cold]
+    fn print_removed_comments(&mut self, id: NodeId, slot: Slot, print: fn(&mut Self, &[Comment])) {
+        if let Some(comments) = self.remove_comments(id, slot) {
+            print(self, &comments);
+        }
     }
 
     #[cold]
@@ -466,13 +478,13 @@ impl Codegen<'_> {
     /// next statement on reparse and could turn into JSDoc for that statement.
     #[inline]
     pub(crate) fn print_statement_trailing_comments(&mut self, id: NodeId) {
-        if let Some(comments) = self.take_comments(id, Slot::Trailing) {
-            self.print_statement_comment_group(&comments);
+        if self.take_comment_slot(id, Slot::Trailing) {
+            self.print_removed_comments(id, Slot::Trailing, Self::print_statement_comment_group);
         }
     }
 
     #[cold]
-    fn print_statement_comment_group(&mut self, comments: &[Comment]) {
+    pub(crate) fn print_statement_comment_group(&mut self, comments: &[Comment]) {
         self.print_semicolon_if_needed();
         self.clear_pending_indent_space();
         for comment in comments {
@@ -514,10 +526,14 @@ impl Codegen<'_> {
 
     #[inline]
     fn print_inline_comments(&mut self, id: NodeId, slot: Slot) {
-        if let Some(comments) = self.take_comments(id, slot) {
-            self.print_after_token(&comments);
-            self.inline_comment_end = self.code_len();
+        if self.take_comment_slot(id, slot) {
+            self.print_removed_comments(id, slot, Self::print_inline_after_token);
         }
+    }
+
+    fn print_inline_after_token(&mut self, comments: &[Comment]) {
+        self.print_after_token(comments);
+        self.inline_comment_end = self.code_len();
     }
 
     #[cold]
@@ -555,8 +571,8 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_inline_leading_comments(&mut self, id: NodeId) {
-        if let Some(comments) = self.take_comments(id, Slot::Leading) {
-            self.print_inline_comment_group(&comments);
+        if self.take_comment_slot(id, Slot::Leading) {
+            self.print_removed_comments(id, Slot::Leading, Self::print_inline_comment_group);
         }
     }
 

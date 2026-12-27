@@ -180,9 +180,9 @@ pub(super) fn process_import_tags(
     tags: &[(&oxc_jsdoc::parser::JSDocTag<'_>, &str)],
     quote_style: QuoteStyle,
     named_import_line_splitting: bool,
-) -> (LineBuffer, smallvec::SmallVec<[usize; 4]>) {
+) -> (LineBuffer, smallvec::SmallVec<usize, 4>) {
     let mut imports = Vec::new();
-    let mut parsed_indices = smallvec::SmallVec::<[usize; 4]>::new();
+    let mut parsed_indices = smallvec::SmallVec::<usize, 4>::new();
 
     for (idx, &(tag, kind)) in tags.iter().enumerate() {
         if kind != "import" {

@@ -462,7 +462,7 @@ fn evaluate_string_addition<'a>(
         return Some(ConstantValue::String(concat_two_js_strs(lval, rval, ctx)));
     }
 
-    let mut chain = SmallVec::<[&BinaryExpression<'a>; 8]>::new();
+    let mut chain = SmallVec::<&BinaryExpression<'a>, 8>::new();
     chain.push(first_bin);
     let mut leftmost = &first_bin.left;
     while let Expression::BinaryExpression(bin) = leftmost
@@ -483,7 +483,7 @@ fn evaluate_string_addition<'a>(
         return Some(ConstantValue::String(concat_two_js_strs(lval, rval, ctx)));
     };
 
-    let mut parts = SmallVec::<[JSStr<'a>; 8]>::with_capacity(string_ops.len() + 2);
+    let mut parts = SmallVec::<JSStr<'a>, 8>::with_capacity(string_ops.len() + 2);
     parts.push(rval);
     for bin in string_ops {
         parts.push(bin.right.evaluate_value_to_string(ctx)?);

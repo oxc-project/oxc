@@ -1,4 +1,4 @@
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 
 use oxc_ast::{
     AstKind,
@@ -130,7 +130,7 @@ impl Rule for NoDupeElseIf {
             return;
         }
 
-        let mut conditions_to_check: SmallVec<[_; 2]> = smallvec![&if_stmt.test];
+        let mut conditions_to_check: SmallVec<_, 2> = SmallVec::from([&if_stmt.test]);
 
         if let Expression::LogicalExpression(expr) = &if_stmt.test
             && expr.operator == LogicalOperator::And
@@ -138,7 +138,7 @@ impl Rule for NoDupeElseIf {
             conditions_to_check.extend(split_by_and(&if_stmt.test));
         }
 
-        let mut list_to_check: SmallVec<[Alternatives<'_, '_>; 1]> = conditions_to_check
+        let mut list_to_check: SmallVec<Alternatives<'_, '_>, 1> = conditions_to_check
             .iter()
             .map(|expr| split_by_or(expr).into_iter().map(split_by_and).collect())
             .collect();
@@ -176,8 +176,8 @@ impl Rule for NoDupeElseIf {
     }
 }
 
-type Operands<'a, 'b> = SmallVec<[&'a Expression<'b>; 2]>;
-type Alternatives<'a, 'b> = SmallVec<[Operands<'a, 'b>; 1]>;
+type Operands<'a, 'b> = SmallVec<&'a Expression<'b>, 2>;
+type Alternatives<'a, 'b> = SmallVec<Operands<'a, 'b>, 1>;
 
 fn split_by_or<'a, 'b>(expr: &'a Expression<'b>) -> Operands<'a, 'b> {
     split_by_logical_operator(expr, LogicalOperator::Or)
