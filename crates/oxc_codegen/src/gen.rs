@@ -3015,7 +3015,9 @@ impl Gen for Class<'_> {
             if self.r#abstract {
                 p.print_str("abstract ");
             }
-            p.print_dangling_comments_before_token(self.node_id());
+            if !self.is_expression() {
+                p.print_dangling_comments_before_token(self.node_id());
+            }
             p.print_str("class");
             if let Some(id) = &self.id {
                 p.print_hard_space();
@@ -3025,6 +3027,10 @@ impl Gen for Class<'_> {
             }
             if let Some(type_parameters) = self.type_parameters.as_ref() {
                 type_parameters.print(p, ctx);
+            }
+            // Moving a line break before a class expression can terminate a return or yield.
+            if self.is_expression() {
+                p.print_dangling_comments_after_token(self.node_id());
             }
             if let Some(heritage) = &self.heritage {
                 p.print_soft_space_after_comments();
