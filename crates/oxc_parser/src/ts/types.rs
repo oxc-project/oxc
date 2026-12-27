@@ -780,8 +780,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         this_ty: ArenaBox<'a, TSThisType>,
     ) -> TSType<'a> {
         self.bump_any(); // bump `is`
+        let type_start = self.cur_start();
         let ty = self.parse_ts_type();
-        let type_annotation = Some(TSTypeAnnotation::boxed(ty.span(), ty, self));
+        let type_annotation = Some(TSTypeAnnotation::boxed(self.end_span(type_start), ty, self));
         TSType::new_ts_type_predicate(
             self.end_span(start),
             TSTypePredicateName::This(this_ty),
@@ -1757,9 +1758,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             _ => self.parse_type_predicate_prefix(),
         };
 
+        let type_start = self.cur_start();
         let ty = self.parse_ts_type();
         if let Some(parameter_name) = type_predicate_variable {
-            let type_annotation = Some(TSTypeAnnotation::boxed(ty.span(), ty, self));
+            let type_annotation =
+                Some(TSTypeAnnotation::boxed(self.end_span(type_start), ty, self));
             return TSType::new_ts_type_predicate(
                 self.end_span(start),
                 parameter_name,
