@@ -216,18 +216,27 @@ pub struct RuleCommentRule {
     pub name_span: Span,
 }
 
+// A newline inside a block comment can trigger automatic semicolon insertion.
+fn preserve_line_terminators(text: &str, fallback: &'static str) -> Cow<'static, str> {
+    let newlines: String = text.chars().filter(|&ch| is_line_terminator(ch)).collect();
+    if newlines.is_empty() { Cow::Borrowed(fallback) } else { Cow::Owned(newlines) }
+}
+
 impl RuleCommentRule {
     #[expect(clippy::cast_possible_truncation)] // for `as u32`
     pub fn create_fix(&self, source_text: &str, comment_span: Span) -> Fix {
+        let remove = |span: Span| {
+            Fix::new(preserve_line_terminators(span.source_text(source_text), ""), span)
+                .with_kind(self.directive_prefix.unused_directive_fix_kind())
+        };
         let before_source =
             &source_text[comment_span.start as usize..self.name_span.start as usize];
         let before_trimmed = before_source.trim_end();
         if before_trimmed.ends_with(',') {
-            return Fix::delete(Span::new(
+            return remove(Span::new(
                 comment_span.start + before_trimmed.len() as u32 - 1,
                 self.name_span.end,
-            ))
-            .with_kind(self.directive_prefix.unused_directive_fix_kind());
+            ));
         }
 
         let after_source = &source_text[self.name_span.end as usize..comment_span.end as usize];
@@ -235,11 +244,10 @@ impl RuleCommentRule {
         let whitespace_after = after_source.len() - after_trimmed.len();
         if let Some(after_comma) = after_trimmed.strip_prefix(',') {
             let whitespace_after_comma = after_comma.len() - after_comma.trim_start().len();
-            return Fix::delete(Span::new(
+            return remove(Span::new(
                 self.name_span.start,
                 self.name_span.end + whitespace_after as u32 + 1 + whitespace_after_comma as u32,
-            ))
-            .with_kind(self.directive_prefix.unused_directive_fix_kind());
+            ));
         }
 
         // A leading hyphen can be part of the next rule. Match the same
@@ -252,20 +260,18 @@ impl RuleCommentRule {
             && !description
             && after_trimmed != "*/"
         {
-            return Fix::delete(Span::new(
+            return remove(Span::new(
                 self.name_span.start,
                 self.name_span.end + whitespace_after as u32,
-            ))
-            .with_kind(self.directive_prefix.unused_directive_fix_kind());
+            ));
         }
 
         let whitespace_before = before_source.len() - before_trimmed.len();
         if whitespace_before > 0 && Self::has_previous_rule(before_trimmed) {
-            return Fix::delete(Span::new(
+            return remove(Span::new(
                 self.name_span.start - whitespace_before as u32,
                 self.name_span.end,
-            ))
-            .with_kind(self.directive_prefix.unused_directive_fix_kind());
+            ));
         }
 
         unreachable!(
@@ -315,17 +321,7 @@ impl DisableRuleComment {
             .next()
             .is_some_and(|text| !text.trim().is_empty());
         let replacement = if has_code_before || has_code_after {
-            let line_terminators: String = self
-                .span
-                .source_text(source_text)
-                .chars()
-                .filter(|&ch| is_line_terminator(ch))
-                .collect();
-            if line_terminators.is_empty() {
-                Cow::Borrowed(" ")
-            } else {
-                Cow::Owned(line_terminators)
-            }
+            preserve_line_terminators(self.span.source_text(source_text), " ")
         } else {
             Cow::Borrowed("")
         };
@@ -2094,6 +2090,42 @@ mod tests {
             apply_delete(source_text, no_implicit_fix.span),
             "// eslint-disable-next-line no-bitwise"
         );
+    }
+
+    #[test]
+    fn partial_unused_fix_preserves_line_terminators() {
+        for newline in ["\n", "\r\n", "\r", "\u{2028}", "\u{2029}"] {
+            for comma in ["", ","] {
+                for (first, second) in [("no-alert", "no-debugger"), ("no-debugger", "no-alert")] {
+                    test_directives(
+                        |prefix| {
+                            format!(
+                                "function f() {{ return/* {prefix}-disable {first}{comma}{newline} {second} */42; }} debugger;"
+                            )
+                        },
+                        |source, _, directives| {
+                            let start = u32::try_from(source.rfind("debugger;").unwrap()).unwrap();
+                            assert!(directives.contains("no-debugger", Span::sized(start, 9)));
+                            let unused = directives.collect_unused_disable_comments();
+                            let RuleCommentType::Single(rules) = &unused[0].r#type else {
+                                panic!()
+                            };
+                            let fix = rules[0].create_fix(source, unused[0].span);
+                            assert_eq!(fix.content, newline);
+                            let messages = vec![Message::new(
+                                OxcDiagnostic::warn("Unused directive"),
+                                PossibleFixes::Single(fix),
+                            )];
+                            let result =
+                                Fixer::new(source, messages, Some(SourceType::default())).fix();
+                            assert!(!result.fixed_code.contains("no-alert"));
+                            assert!(result.fixed_code.contains("no-debugger"));
+                            assert!(result.fixed_code.contains(newline));
+                        },
+                    );
+                }
+            }
+        }
     }
 
     #[test]
