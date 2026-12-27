@@ -361,21 +361,20 @@ impl<'a> SourcemapBuilder<'a> {
         lines.len() - 1
     }
 
+    #[cold]
     fn search_original_line_backwards(&self, position: u32) -> usize {
         let lines = &self.line_offset_tables.lines;
-        let mut idx = self.last_line_lookup as usize;
+        let end = self.last_line_lookup as usize;
+        let start = end.saturating_sub(LINE_SEARCH_LINEAR_ITERATIONS);
 
-        while lines[idx].byte_offset_to_start_of_line > position {
-            idx -= 1;
+        if let Some(idx) =
+            lines[start..end].iter().rposition(|line| line.byte_offset_to_start_of_line <= position)
+        {
+            return start + idx;
         }
 
-        if lines[idx].byte_offset_to_start_of_line < position {
-            idx = lines
-                .partition_point(|table| table.byte_offset_to_start_of_line <= position)
-                .saturating_sub(1);
-        }
-
-        idx
+        // Line zero starts at byte zero, so the remaining prefix contains a match.
+        lines[..start].partition_point(|line| line.byte_offset_to_start_of_line <= position) - 1
     }
 
     /// Cover the current generated line, which is being left without a token: add one at its

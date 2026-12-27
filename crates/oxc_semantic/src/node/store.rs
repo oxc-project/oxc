@@ -187,11 +187,14 @@ impl Default for AstNodeStore<'_> {
 }
 
 impl<'a> AstNodeStore<'a> {
+    pub fn full() -> Self {
+        Self { kind: AstNodeStoreKind::Full(FullStore::default()) }
+    }
+
     /// Switch between the two mutually-exclusive modes. Called at construction
     /// before traversal starts.
     pub fn set_build_nodes(&mut self, yes: bool) {
-        self.kind =
-            if yes { AstNodeStoreKind::Full(FullStore::default()) } else { Self::default().kind };
+        *self = if yes { Self::full() } else { Self::default() };
     }
 
     /// Record entering the root `Program` node.

@@ -100,6 +100,14 @@ fn vec256_add_u64(cpu: Avx2) {
 }
 
 #[test_cpus]
+fn vec256_shl_u64(cpu: Avx2) {
+    let a = [1u64, u64::MAX, 0x0123_4567_89AB_CDEF, 1 << 63];
+    let v = Vec256::read_unaligned(&a, cpu);
+    assert_eq!(v.shl_u64::<1>().to_u64s(), a.map(|x| x << 1));
+    assert_eq!(v.shl_u64::<32>().to_u64s(), a.map(|x| x << 32));
+}
+
+#[test_cpus]
 fn vec256_mul_add_u8s(cpu: Avx2) {
     let (mut a, mut b): ([u8; 32], [u8; 32]) = (pattern(37, 11), pattern(101, 200));
     // Too much for an `i16`, both ways

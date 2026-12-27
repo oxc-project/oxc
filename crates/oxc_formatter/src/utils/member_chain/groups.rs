@@ -6,7 +6,11 @@ use oxc_ast::ast::Expression;
 use oxc_span::GetSpan;
 
 use super::chain_member::ChainMember;
-use crate::formatter::{JsFormatter, prelude::*};
+use crate::{
+    ast_nodes::AstNodes,
+    formatter::{JsFormatter, prelude::*, trivia::FormatTrailingComments},
+    write,
+};
 
 /// Sized for the common cases: `a.b()` (3 members) and `a.b.c()` (4).
 /// Longer chains spill to the heap, same as `Vec` did before.
@@ -157,10 +161,11 @@ impl<'a, 'b> MemberChainGroup<'a, 'b> {
         self.members.extend(members);
     }
 
+    /// `tail`: printed inside the indent of the chain's tail.
     pub(super) fn inspect(&self, tail: bool, f: &mut JsFormatter<'_, 'a>) {
         let mut cell = self.formatted.borrow_mut();
         if cell.is_none() {
-            let interned = f.intern(&FormatMemberChainGroup { group: self });
+            let interned = f.intern(&FormatMemberChainGroup { group: self, is_indented: tail });
 
             if tail {
                 self.set_needs_empty_line(self.needs_empty_line_before(f));
@@ -198,7 +203,7 @@ impl<'a, 'b> MemberChainGroup<'a, 'b> {
         // Prettier doesn't preserve blank lines after a terminal call like `fn()`
         // whose callee is not part of the chain: `fn()\n\n.bar()` becomes `fn().bar()`.
         // <https://github.com/prettier/prettier/blob/812a4d0071270f61a7aa549d625b618be7e09d71/src/language-js/print/member-chain.js#L101-L121>
-        if let Expression::CallExpression(call) = object
+        if let Expression::CallExpression(call) = object.inner()
             && !call.callee.is_member_expression()
             && !call.callee.is_call_expression()
         {
@@ -259,16 +264,45 @@ impl<'a> Format<'a, JsFormatContext<'a>> for MemberChainGroup<'a, '_> {
             return f.write_element(formatted.clone());
         }
 
-        FormatMemberChainGroup { group: self }.fmt(f);
+        FormatMemberChainGroup { group: self, is_indented: true }.fmt(f);
     }
 }
 
 pub struct FormatMemberChainGroup<'a, 'b, 'g> {
     group: &'g MemberChainGroup<'a, 'b>,
+    is_indented: bool,
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatMemberChainGroup<'a, '_, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        f.join().entries(self.group.members.iter());
+        let members = &self.group.members;
+        // What follows a comment ending its line is indented, as outside a chain.
+        // Only asked with a comment in it
+        if !self.is_indented
+            && let [first, .., last] = members.as_slice()
+            && f.comments().has_comment_in_range(first.span().start, last.span().end)
+            && let Some(index) =
+                members.iter().skip(1).position(|member| member.starts_line_behind_comment(f))
+        {
+            let (head, rest) = members.split_at(index + 1);
+            f.join().entries(head);
+            write!(
+                f,
+                indent(&format_with(|f| {
+                    f.join().entries(rest);
+                }))
+            );
+        } else {
+            f.join().entries(members.iter());
+        }
+        // The ones on the line of the group before the `[` the next one starts with
+        if let Some(last) = members.last()
+            && let AstNodes::ComputedMemberExpression(next) = last.parent()
+            && f.comments().has_comment_before(next.span.end)
+        {
+            let comments = f.context().comments().comments_before_character(last.span().end, b'[');
+            let len = comments.iter().take_while(|comment| !comment.preceded_by_newline()).count();
+            write!(f, FormatTrailingComments::Comments(&comments[..len]));
+        }
     }
 }

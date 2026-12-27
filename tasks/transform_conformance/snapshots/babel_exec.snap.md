@@ -2,7 +2,7 @@ commit: 3b0ad9e9
 
 node: v26.15.1
 
-Passed: 530 of 656 (80.79%)
+Passed: 531 of 656 (80.95%)
 
 Failures:
 
@@ -366,11 +366,6 @@ Error: Transform error
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-spread-assumption-pureGetters-setSpreadProperties-builtins-string-exec-exec.test.js:2:1
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-spread-assumption-pureGetters-setSpreadProperties-builtins-string-exec-exec.test.js:13:7
 
-./fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-general-parenthesized-member-tagged-template-exec.test.js
-AssertionError: expected [ { …(145), …(6) }, 'a' ] to deeply equal [ { …(2) }, 'a' ]
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-general-parenthesized-member-tagged-template-exec.test.js:9:20
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-general-parenthesized-member-tagged-template-exec.test.js:13:7
-
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-basic-exec.test.js
 ReferenceError: _Cl_brand is not defined
     at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-basic-exec.test.js:8:39)
@@ -402,9 +397,9 @@ AssertionError: expected +0 to be 1 // Object.is equality
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js
 ReferenceError: _Cl_brand is not defined
-    at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:9:39)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:14:7
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:21:7
+    at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:10:39)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:14:9
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:23:7
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-updates-exec.test.js
 ReferenceError: _Cl_brand is not defined
@@ -438,9 +433,9 @@ ReferenceError: _Cl_brand is not defined
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js
 ReferenceError: _Cl_brand is not defined
-    at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:9:39)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:14:7
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:21:7
+    at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:10:39)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:14:9
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:23:7
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-updates-exec.test.js
 ReferenceError: _Cl_brand is not defined

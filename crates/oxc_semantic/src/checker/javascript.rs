@@ -3,8 +3,8 @@ use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use oxc_allocator::GetAddress;
 use oxc_ast::{AstKind, ast::*};
-use oxc_ecmascript::{BoundNames, IsSimpleParameterList, PropName};
-use oxc_span::{Span, best_match};
+use oxc_ecmascript::{IsSimpleParameterList, PropName};
+use oxc_span::{GetSpan, Span, best_match};
 use oxc_str::Ident;
 use oxc_syntax::{
     class::{ClassId, ElementKind},
@@ -171,10 +171,16 @@ pub fn check_identifier(name: &str, span: Span, ctx: &SemanticBuilder<'_>) {
         "await" => {
             if ctx.in_ambient_context()
                 || (ctx.source_type.is_typescript()
-                    && ctx
-                        .ancestry()
-                        .ancestor_kinds()
-                        .any(|kind| matches!(kind, AstKind::TSInterfaceBody(_))))
+                    // Signature parameters and types have their own await context.
+                    // Computed keys are evaluated in the enclosing context.
+                    && ctx.ancestry().ancestor_kinds().any(|kind| match kind {
+                        AstKind::TSMethodSignature(sig) => !sig.key.span().contains_inclusive(span),
+                        AstKind::TSPropertySignature(sig) => !sig.key.span().contains_inclusive(span),
+                        AstKind::TSCallSignatureDeclaration(_)
+                        | AstKind::TSConstructSignatureDeclaration(_)
+                        | AstKind::TSIndexSignature(_) => true,
+                        _ => false,
+                    }))
             {
                 return;
             }
@@ -423,9 +429,15 @@ pub fn check_number_literal(lit: &NumericLiteral, ctx: &SemanticBuilder<'_>) {
     // `raw` is `None` if AST did not come from the parser. Skip checks in that case.
     let Some(raw) = lit.raw else { return };
 
+    // TypeScript disallows both productions even in non-strict scripts.
     // Both productions begin with `0` followed by a decimal digit
+    let is_ts = ctx.source_type.is_typescript();
     let bytes = raw.as_bytes();
-    if bytes.len() < 2 || bytes[0] != b'0' || !bytes[1].is_ascii_digit() || !ctx.strict_mode() {
+    if bytes.len() < 2
+        || bytes[0] != b'0'
+        || !bytes[1].is_ascii_digit()
+        || !(ctx.strict_mode() || is_ts)
+    {
         return;
     }
 
@@ -433,9 +445,9 @@ pub fn check_number_literal(lit: &NumericLiteral, ctx: &SemanticBuilder<'_>) {
     // `NonOctalDecimalIntegerLiteral` contains an `8` or `9` (`08`), and may be followed by
     // a fraction or exponent (`08.5`, `08e1`).
     if bytes[1..].iter().all(|&b| matches!(b, b'0'..=b'7')) {
-        ctx.error(diagnostics::legacy_octal(lit.span));
+        ctx.error(diagnostics::octal_literal(lit.span, is_ts));
     } else {
-        ctx.error(diagnostics::leading_zero_decimal(lit.span));
+        ctx.error(diagnostics::leading_zero_decimal(lit.span, is_ts));
     }
 }
 
@@ -447,10 +459,12 @@ pub fn check_string_literal(lit: &StringLiteral, ctx: &SemanticBuilder<'_>) {
     //   legacy_octalEscapeSequence
     //   non_octal_decimal_escape_sequence
     // It is a Syntax Error if the source text matched by this production is strict mode code.
+    // TypeScript also rejects these escapes in non-strict scripts.
     // Quotes contribute two bytes, and every escape contracts the cooked WTF-8 value.
     // Equal content lengths therefore prove that there are no escapes to check.
+    let is_ts = ctx.source_type.is_typescript();
     if lit.span.size() as usize != lit.value.len() + 2
-        && ctx.strict_mode()
+        && (ctx.strict_mode() || is_ts)
         && !matches!(ctx.ancestry().parent_kind(), AstKind::JSXAttribute(_))
     {
         let raw = lit.span.source_text(ctx.source_text);
@@ -483,14 +497,16 @@ pub fn check_string_literal(lit: &StringLiteral, ctx: &SemanticBuilder<'_>) {
                     b'0' => {
                         let following_byte = raw_bytes.get(backslash_index + 2);
                         if following_byte.is_some_and(u8::is_ascii_digit) {
-                            return ctx.error(diagnostics::legacy_octal(lit.span));
+                            return ctx.error(diagnostics::octal_escape(lit.span, is_ts));
                         }
                     }
                     b'1'..=b'7' => {
-                        return ctx.error(diagnostics::legacy_octal(lit.span));
+                        return ctx.error(diagnostics::octal_escape(lit.span, is_ts));
                     }
                     b'8'..=b'9' => {
-                        return ctx.error(diagnostics::non_octal_decimal_escape_sequence(lit.span));
+                        return ctx.error(diagnostics::non_octal_decimal_escape_sequence(
+                            lit.span, is_ts,
+                        ));
                     }
                     _ => {}
                 }
@@ -501,14 +517,15 @@ pub fn check_string_literal(lit: &StringLiteral, ctx: &SemanticBuilder<'_>) {
                 if b == b'\\' {
                     match bytes.next() {
                         Some(b'0') if bytes.peek().is_some_and(u8::is_ascii_digit) => {
-                            return ctx.error(diagnostics::legacy_octal(lit.span));
+                            return ctx.error(diagnostics::octal_escape(lit.span, is_ts));
                         }
                         Some(b'1'..=b'7') => {
-                            return ctx.error(diagnostics::legacy_octal(lit.span));
+                            return ctx.error(diagnostics::octal_escape(lit.span, is_ts));
                         }
                         Some(b'8'..=b'9') => {
-                            return ctx
-                                .error(diagnostics::non_octal_decimal_escape_sequence(lit.span));
+                            return ctx.error(diagnostics::non_octal_decimal_escape_sequence(
+                                lit.span, is_ts,
+                            ));
                         }
                         _ => {}
                     }
@@ -601,41 +618,6 @@ pub fn check_function_declaration_in_labeled_statement<'a>(
     }
 }
 
-// It is a Syntax Error if any element of the LexicallyDeclaredNames of
-// StatementList also occurs in the VarDeclaredNames of StatementList.
-pub fn check_variable_declarator_redeclaration(
-    decl: &VariableDeclarator,
-    ctx: &SemanticBuilder<'_>,
-) {
-    let AstKind::VariableDeclaration(declaration) = ctx.ancestry().parent_kind() else {
-        unreachable!();
-    };
-    if declaration.kind != VariableDeclarationKind::Var {
-        return;
-    }
-
-    let scope_flags = ctx.current_scope_flags();
-    // `function a() {}; var a;` and `function b() { function a() {}; var a; }` are valid
-    // in script mode, but in module mode at the top level, function declarations are
-    // lexically scoped, so `function a() {}; var a;` is a redeclaration error.
-    if scope_flags.intersects(ScopeFlags::Top | ScopeFlags::Function)
-        && !(ctx.source_type.is_module() && scope_flags.is_top())
-    {
-        return;
-    }
-
-    decl.id.bound_names(&mut |ident| {
-        let redeclarations = ctx.scoping.symbol_redeclarations(ident.symbol_id());
-        let Some(rd) = redeclarations.iter().nth_back(1) else { return };
-
-        // `{ function f() {}; var f; }` is invalid in both strict and non-strict mode.
-        // In module mode at the top level, `function f() {}; var f;` is also invalid.
-        if rd.flags.is_function() {
-            ctx.error(diagnostics::redeclaration(&ident.name, rd.span, decl.span));
-        }
-    });
-}
-
 /// Check for Annex B `if (foo) function a() {} else function b() {}`
 pub fn is_function_decl_part_of_if_statement(
     function: &Function,
@@ -695,10 +677,32 @@ fn check_redeclared_function(
         return;
     }
 
-    // The current declaration is the last entry; `prev` is the one before it.
-    // The list always has 2+ entries here (see `check_function_redeclaration`), so a previous declaration exists.
-    debug_assert!(redeclarations.len() >= 2);
-    let prev = &redeclarations[redeclarations.len() - 2];
+    let previous_declarations = &redeclarations[..redeclarations.len() - 1];
+    // A function directly in an `if` clause is in its own implicit block.
+    // It must not hide a `var` hoisted through the surrounding block.
+    if previous_declarations
+        .last()
+        .is_some_and(|rd| rd.flags.contains(SymbolFlags::IfStatementFunction))
+        && let Some(&hoisted) = ctx.hoisting_variables.get(&(ctx.current_scope_id, id.name))
+        && ctx.scoping.symbol_flags(hoisted).is_function_scoped_declaration()
+    {
+        let span = ctx
+            .scoping
+            .symbol_redeclarations(hoisted)
+            .iter()
+            .rev()
+            .find(|rd| rd.flags.is_function_scoped_declaration())
+            .map_or_else(|| ctx.scoping.symbol_span(hoisted), |rd| rd.span);
+        ctx.error(diagnostics::redeclaration(&id.name, span, id.span));
+        return;
+    }
+    let Some(prev) = previous_declarations
+        .iter()
+        .rev()
+        .find(|rd| !rd.flags.contains(SymbolFlags::IfStatementFunction))
+    else {
+        return;
+    };
 
     // Already checked in `check_redeclaration`, because it is also not allowed in TypeScript.
     // `let a; function a() {}` is invalid in both strict and non-strict mode.
@@ -733,7 +737,6 @@ fn check_redeclared_function(
             if ctx.source_type.is_typescript() {
                 return;
             }
-            let previous_declarations = &redeclarations[..redeclarations.len() - 1];
             let Some(culprit) = previous_declarations
                 .iter()
                 .find(|decl| decl.flags.contains(SymbolFlags::AsyncOrGeneratorFunction))

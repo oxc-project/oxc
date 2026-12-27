@@ -49,6 +49,9 @@ serde = { workspace = true, features = ["derive"] }
 similar = { workspace = true }
 walkdir = { workspace = true }
 
+# The fixtures and the comment gaps check their outputs with it
+oxc_formatter = { path = ".", features = ["detect_code_removal"] }
+
 [build-dependencies]
 oxc_formatter_tests = { workspace = true }
 

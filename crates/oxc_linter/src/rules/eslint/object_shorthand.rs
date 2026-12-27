@@ -156,7 +156,7 @@ declare_oxc_lint!(
     ObjectShorthand,
     eslint,
     style,
-    fix,
+    conditional_fix,
     config = ObjectShorthandTupleConfig,
     version = "1.59.0",
     short_description =
@@ -206,11 +206,7 @@ fn make_function_shorthand<'a>(
         Either::Right(func) => func.span(),
     };
     ctx.diagnostic_with_fix(expected_method_shorthand(span), |fixer| {
-        let has_comment = ctx.semantic().has_comments_between(Span::new(
-            property.key.span().start,
-            property.value.span().start,
-        ));
-        if has_comment {
+        if ctx.has_comments_between(Span::new(span.end, property.span.end)) {
             return fixer.noop();
         }
 
@@ -256,8 +252,11 @@ fn make_function_shorthand<'a>(
                 let Some(func_token) = next_token else {
                     return fixer.noop();
                 };
-                let body =
-                    ctx.source_range(Span::new(property_key_span.end + func_token, func.span.end));
+                let body_start = property_key_span.end + func_token;
+                if ctx.has_comments_between(Span::new(property_key_span.start, body_start)) {
+                    return fixer.noop();
+                }
+                let body = ctx.source_range(Span::new(body_start, func.span.end));
                 let ret = format!("{key_prefix}{key_text}{body}");
                 fixer.replace(property.span, ret)
             }
@@ -272,10 +271,16 @@ fn make_function_shorthand<'a>(
                     arrow_token,
                     property.value.without_parentheses().span().end,
                 ));
-                let old_param_text = ctx.source_range(Span::new(
+                let param_span = Span::new(
                     func.params.span.start,
                     func.return_type.as_ref().map_or(func.params.span.end, |p| p.span.end),
-                ));
+                );
+                if ctx.has_comments_between(Span::new(property_key_span.start, param_span.start))
+                    || ctx.has_comments_between(Span::new(param_span.end, arrow_token))
+                {
+                    return fixer.noop();
+                }
+                let old_param_text = ctx.source_range(param_span);
                 let should_add_parens = if func.r#async {
                     if let Some(first) = func.params.items.first()
                         && let Some(async_token) =
@@ -336,6 +341,9 @@ fn make_function_long_form<'a>(
         } else {
             property_key_span
         };
+        if ctx.has_comments_between(Span::new(property.span.start, key_text_range.start)) {
+            return fixer.noop();
+        }
         let key_text = ctx.source_range(key_text_range);
 
         let func = &property.value;
@@ -2088,6 +2096,35 @@ fn test() {
         (
             "({ ['__proto__']() {} })",
             "({ ['__proto__']: function() {} })",
+            Some(serde_json::json!(["never"])),
+        ),
+        ("({ f: (/* keep */ function() {}) })", "({ f: (/* keep */ function() {}) })", None),
+        ("({ f: (function() {} /* keep */) })", "({ f: (function() {} /* keep */) })", None),
+        (
+            "({ f: async /* keep */ function() {} })",
+            "({ f: async /* keep */ function() {} })",
+            None,
+        ),
+        ("({ f: function /* keep */ *() {} })", "({ f: function /* keep */ *() {} })", None),
+        ("({ f: function(/* keep */) {} })", "({ f(/* keep */) {} })", None),
+        (
+            "({ f: () /* keep */ => {} })",
+            "({ f: () /* keep */ => {} })",
+            Some(serde_json::json!(["always", { "avoidExplicitReturnArrows": true }])),
+        ),
+        (
+            "({ async /* α */ read() {} })",
+            "({ async /* α */ read() {} })",
+            Some(serde_json::json!(["never"])),
+        ),
+        (
+            "({ * // α\r\n gen() {} })",
+            "({ * // α\r\n gen() {} })",
+            Some(serde_json::json!(["never"])),
+        ),
+        (
+            "({ async [/* α */key]() {} })",
+            "({ [/* α */key]: async function() {} })",
             Some(serde_json::json!(["never"])),
         ),
     ];

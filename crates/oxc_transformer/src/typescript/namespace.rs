@@ -5,6 +5,7 @@ use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_syntax::{
     operator::{AssignmentOperator, LogicalOperator},
+    reference::ReferenceId,
     scope::{ScopeFlags, ScopeId},
     symbol::{SymbolFlags, SymbolId},
 };
@@ -48,6 +49,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
         // pass-through statements.
         let mut new_stmts = ArenaVec::with_capacity_in(program.body.len(), ctx);
 
+        Self::mark_type_only_aliases(&mut program.body, ctx);
         for stmt in program.body.take_in(ctx) {
             match stmt {
                 Statement::TSExternalModuleDeclaration(decl) => {
@@ -116,6 +118,78 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
 }
 
 impl<'a> TypeScriptNamespace<'a> {
+    fn namespace_alias<'s>(
+        stmt: &'s mut Statement<'a>,
+    ) -> Option<(&'s mut TSImportEqualsDeclaration<'a>, ReferenceId)> {
+        let import = match stmt {
+            Statement::ExportDeclaration(export) => {
+                let Declaration::TSImportEqualsDeclaration(import) = &mut export.declaration else {
+                    return None;
+                };
+                import
+            }
+            Statement::TSImportEqualsDeclaration(import) => import,
+            _ => return None,
+        };
+        let root = match &import.module_reference {
+            TSModuleReference::IdentifierReference(ident) => ident,
+            TSModuleReference::QualifiedName(name) => name.left.get_identifier_reference()?,
+            TSModuleReference::ExternalModuleReference(_) => return None,
+        };
+        let id = root.reference_id();
+        Some((import, id))
+    }
+
+    // Resolve aliases before lowering nested namespaces. An exported alias can refer to
+    // a later import, and lowering it would introduce both a read and a property assignment.
+    fn mark_type_only_aliases(stmts: &mut [Statement<'a>], ctx: &mut TraverseCtx<'a>) {
+        let scoping = ctx.scoping_mut();
+        let root_flags =
+            |id| scoping.get_reference(id).symbol_id().map(|id| scoping.symbol_flags(id));
+        // A namespace can merge with a class or another namespace that emits a value.
+        let is_type_only = |flags: SymbolFlags| {
+            !flags.is_value() && (flags.is_namespace_module() || flags.is_type_import())
+        };
+
+        // Only build the dependency map if an alias can start an erasure chain.
+        if !stmts
+            .iter_mut()
+            .filter_map(Self::namespace_alias)
+            .any(|(_, id)| root_flags(id).is_some_and(is_type_only))
+        {
+            return;
+        }
+
+        let mut erased = Vec::new();
+        let mut pending = FxHashMap::default();
+        for (import, id) in stmts.iter_mut().filter_map(Self::namespace_alias) {
+            let Some(flags) = root_flags(id) else { continue };
+            if is_type_only(flags) {
+                erased.push(import);
+            } else if flags.is_import() {
+                pending.insert(id, import);
+            }
+        }
+
+        while let Some(import) = erased.pop() {
+            import.import_kind = ImportOrExportKind::Type;
+            EraseReferences(scoping).visit_ts_module_reference(&import.module_reference);
+            let alias = import.id.symbol_id();
+            if scoping.symbol_redeclarations(alias).is_empty() {
+                *scoping.symbol_flags_mut(alias) = SymbolFlags::TypeImport;
+            } else {
+                scoping.remove_symbol_declaration(alias, import.id.span);
+            }
+            if !pending.is_empty() && !scoping.symbol_flags(alias).is_value() {
+                for id in scoping.get_resolved_reference_ids(alias) {
+                    if let Some(dependent) = pending.remove(id) {
+                        erased.push(dependent);
+                    }
+                }
+            }
+        }
+    }
+
     fn handle_external(decl: &TSExternalModuleDeclaration<'a>, ctx: &mut TraverseCtx<'a>) {
         EraseReferences(ctx.scoping_mut()).visit_ts_external_module_declaration(decl);
         if !decl.declare {
@@ -166,7 +240,7 @@ impl<'a> TypeScriptNamespace<'a> {
         let uid_binding =
             ctx.generate_uid(&binding.name, scope_id, SymbolFlags::FunctionScopedVariable);
 
-        let (directives, namespace_top_level) = match body {
+        let (directives, mut namespace_top_level) = match body {
             TSNamespaceDeclarationBody::TSModuleBlock(block) => {
                 let block = block.unbox();
                 (block.directives, block.body)
@@ -185,6 +259,7 @@ impl<'a> TypeScriptNamespace<'a> {
 
         let mut new_stmts = ArenaVec::new_in(ctx);
 
+        Self::mark_type_only_aliases(&mut namespace_top_level, ctx);
         for stmt in namespace_top_level {
             match stmt {
                 Statement::TSExternalModuleDeclaration(decl) => {
@@ -207,6 +282,9 @@ impl<'a> TypeScriptNamespace<'a> {
                     }
                     match decl {
                         Declaration::TSImportEqualsDeclaration(ref import_equals) => {
+                            if import_equals.import_kind.is_type() {
+                                continue;
+                            }
                             let binding = BoundIdentifier::from_binding_ident(&import_equals.id);
                             new_stmts.push(Statement::from(decl));
                             Self::add_declaration(&uid_binding, &binding, &mut new_stmts, ctx);
@@ -242,9 +320,12 @@ impl<'a> TypeScriptNamespace<'a> {
                                     ctx.state.error(namespace_exporting_non_const(decl.span));
                                 });
                             }
-                            let stmts =
-                                Self::handle_variable_declaration(var_decl, &uid_binding, ctx);
-                            new_stmts.extend(stmts);
+                            Self::handle_variable_declaration(
+                                var_decl,
+                                &uid_binding,
+                                &mut new_stmts,
+                                ctx,
+                            );
                         }
                         Declaration::TSExternalModuleDeclaration(module_decl) => {
                             Self::handle_external(&module_decl, ctx);
@@ -302,9 +383,15 @@ impl<'a> TypeScriptNamespace<'a> {
             ctx,
         ));
 
+        // Enum lowering and `delete_typescript_bindings` still need the original declarations
+        // to find the runtime binding. An augmentation of an ambient global only emits an
+        // assignment, so the namespace itself doesn't count as a separate binding.
         let redeclarations = ctx.scoping().symbol_redeclarations(symbol_id);
-        if !redeclarations.iter().any(|redeclaration| redeclaration.flags.is_enum())
-            && redeclarations.last().is_some_and(|redeclaration| redeclaration.span == ident.span)
+        if redeclarations.last().is_some_and(|rd| rd.span == ident.span)
+            && !redeclarations.iter().any(|rd| {
+                rd.flags.is_enum()
+                    || (rd.flags.is_runtime_declaration() && !rd.flags.is_value_module())
+            })
         {
             ctx.scoping_mut().clear_symbol_redeclarations(symbol_id);
         }
@@ -472,8 +559,9 @@ impl<'a> TypeScriptNamespace<'a> {
     fn handle_variable_declaration(
         mut var_decl: ArenaBox<'a, VariableDeclaration<'a>>,
         binding: &BoundIdentifier<'a>,
+        statements: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaVec<'a, Statement<'a>> {
+    ) {
         let is_all_binding_identifier =
             var_decl.declarations.iter().all(|declaration| declaration.id.is_binding_identifier());
 
@@ -503,31 +591,37 @@ impl<'a> TypeScriptNamespace<'a> {
                     });
                 }
             });
-            return ArenaVec::from_value_in(Statement::VariableDeclaration(var_decl), ctx);
+            statements.push(Statement::VariableDeclaration(var_decl));
+            return;
         }
 
-        // Now we have pattern in declarators
-        // `export const [a] = 1` transforms to `const [a] = 1; N.a = a`
-        let mut assignments = ArenaVec::new_in(ctx);
-        var_decl.bound_names(&mut |id| {
-            assignments.push(Self::create_assignment_statement(
-                binding,
-                &BoundIdentifier::from_binding_ident(id),
+        // A later initializer can read an earlier binding through the namespace.
+        // Publish each destructuring declaration before evaluating the next one.
+        statements.reserve(var_decl.declarations.len() * 2);
+        for declarator in var_decl.declarations.take_in(ctx) {
+            let mut assignments = ArenaVec::new_in(ctx);
+            declarator.id.bound_names(&mut |id| {
+                assignments.push(Self::create_assignment_statement(
+                    binding,
+                    &BoundIdentifier::from_binding_ident(id),
+                    ctx,
+                ));
+            });
+            statements.push(Statement::new_variable_declaration(
+                declarator.span,
+                var_decl.kind,
+                [declarator],
+                false,
                 ctx,
             ));
-        });
-
-        ArenaVec::from_array_in(
-            [
-                Statement::VariableDeclaration(var_decl),
-                Statement::new_expression_statement(
+            if !assignments.is_empty() {
+                statements.push(Statement::new_expression_statement(
                     SPAN,
                     Expression::new_sequence_expression(SPAN, assignments, ctx),
                     ctx,
-                ),
-            ],
-            ctx,
-        )
+                ));
+            }
+        }
     }
 
     /// Check the namespace binding identifier if it is a redeclaration

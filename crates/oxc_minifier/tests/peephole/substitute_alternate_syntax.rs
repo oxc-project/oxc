@@ -460,6 +460,12 @@ fn nullish_coalesce() {
 
 #[test]
 fn test_fold_arrow_function_return() {
+    test("const foo = () => void 0", "const foo = () => {}");
+    test("const foo = () => undefined", "const foo = () => {}");
+    test("const foo = value => void log(value)", "const foo = value => { log(value) }");
+    test("const foo = () => void (a(), b())", "const foo = () => { a(), b() }");
+    test("const foo = async () => void await f()", "const foo = async () => { await f() }");
+    test_same("const foo = undefined => undefined");
     test("const foo = () => { return 'baz' }", "const foo = () => 'baz'");
     test("const foo = () => { foo.foo; return 'baz' }", "const foo = () => (foo.foo, 'baz')");
 }

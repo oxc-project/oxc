@@ -779,3 +779,24 @@ source: crates/oxc_linter/src/tester.rs
    ·                 ───
    ╰────
   help: Use the `isNaN` function to check for NaN values.
+
+  ⚠ eslint(use-isnan): Checking equality with NaN will always return false
+   ╭─[use_isnan.tsx:1:1]
+ 1 │ NaN === NaN
+   · ───
+   ╰────
+  help: Use the `isNaN` function to compare with NaN.
+
+  ⚠ eslint(use-isnan): Comparison with NaN will always return false
+   ╭─[use_isnan.tsx:1:1]
+ 1 │ NaN > Number.NaN
+   · ───
+   ╰────
+  help: Use the `isNaN` function to compare with NaN.
+
+  ⚠ eslint(use-isnan): Checking equality with NaN will always return false
+   ╭─[use_isnan.tsx:1:1]
+ 1 │ (foo(), NaN) == Number.NaN
+   · ────────────
+   ╰────
+  help: Use the `isNaN` function to compare with NaN.

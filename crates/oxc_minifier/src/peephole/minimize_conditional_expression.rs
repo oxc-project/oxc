@@ -1,4 +1,4 @@
-use crate::TraverseCtx;
+use crate::{TraverseCtx, traverse_context::as_direct_eval_call};
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
@@ -657,6 +657,11 @@ impl<'a> PeepholeOptimizations {
                 (&mut e.optional, &mut e.object)
             }
             Expression::CallExpression(e) => {
+                // A local binding can hold the intrinsic eval. Making the call
+                // optional would turn direct eval into indirect eval.
+                if as_direct_eval_call(e).is_some() {
+                    return false;
+                }
                 let e = &mut **e;
                 (&mut e.optional, &mut e.callee)
             }
@@ -682,6 +687,11 @@ impl<'a> PeepholeOptimizations {
             let new_base = expr_to_inject.take_in(ctx);
             ctx.replace_expression(base, new_base);
             return true;
+        }
+        // In `(x.y?.z)[key()]`, a nullish `y` must still evaluate the key and throw.
+        // Extending the inner chain through a non-optional step would skip both.
+        if !*optional && matches!(base, Expression::ChainExpression(_)) {
+            return false;
         }
         Self::inject_optional_chaining_if_matched_inner(target_id_name, expr_to_inject, base, ctx)
     }

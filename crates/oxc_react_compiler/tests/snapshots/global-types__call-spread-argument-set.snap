@@ -5,9 +5,9 @@ input_file: crates/oxc_react_compiler/fixtures/global-types/call-spread-argument
 import { c as _c } from "react/compiler-runtime";
 import { useIdentity } from "shared-runtime";
 /**
-* Forked version of call-spread-argument-mutable-iterator that is known to not mutate
-* the spread argument since it is a Set
-*/
+ * Forked version of call-spread-argument-mutable-iterator that is known to not mutate
+ * the spread argument since it is a Set
+ */
 function useFoo() {
 	const $ = _c(2);
 	let t0;

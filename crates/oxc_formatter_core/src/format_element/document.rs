@@ -75,11 +75,12 @@ impl FormatElements for [FormatElement<'_>] {
         for element in self {
             match element {
                 // Line suffix: Ignore its content, except for direct `Line` elements (see below)
-                FormatElement::Tag(StartLineSuffix) => {
-                    ignore_depth += 1;
+                // and one that may print in place
+                FormatElement::Tag(StartLineSuffix(mode)) => {
+                    ignore_depth += usize::from(ignore_depth > 0 || !mode.in_place);
                 }
                 FormatElement::Tag(EndLineSuffix) => {
-                    ignore_depth -= 1;
+                    ignore_depth = ignore_depth.saturating_sub(1);
                 }
                 // No `ignore_depth` guard on purpose: like Prettier's `willBreak`,
                 // any always-breaking line counts — even directly inside a line suffix,
@@ -107,12 +108,12 @@ impl FormatElements for [FormatElement<'_>] {
         for element in self {
             match element {
                 // Line suffix
-                // Ignore if any of its content breaks
-                FormatElement::Tag(StartLineSuffix) => {
-                    ignore_depth += 1;
+                // Ignore if any of its content breaks, except for one that may print in place
+                FormatElement::Tag(StartLineSuffix(mode)) => {
+                    ignore_depth += usize::from(ignore_depth > 0 || !mode.in_place);
                 }
                 FormatElement::Tag(EndLineSuffix) => {
-                    ignore_depth -= 1;
+                    ignore_depth = ignore_depth.saturating_sub(1);
                 }
                 FormatElement::Interned(interned)
                     if ignore_depth == 0 && interned.may_directly_break() =>

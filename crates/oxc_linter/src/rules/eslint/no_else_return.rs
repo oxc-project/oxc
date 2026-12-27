@@ -249,8 +249,16 @@ fn no_else_return_diagnostic_fix(
     }
     ctx.diagnostic_with_fix(diagnostic, |fixer| {
         let target_start = if ctx.has_comments_between(else_keyword_span) {
-            ctx.find_next_token_within(else_keyword_span.start, else_keyword_span.end, "else")
-                .map_or(else_keyword_span.start, |offset| else_keyword_span.start + offset)
+            let Some(offset) =
+                ctx.find_next_token_within(else_keyword_span.start, else_keyword_span.end, "else")
+            else {
+                return fixer.noop();
+            };
+            let start = else_keyword_span.start + offset;
+            if ctx.has_comments_between(Span::new(start, else_keyword_span.end)) {
+                return fixer.noop();
+            }
+            start
         } else {
             else_keyword_span.start
         };
@@ -298,8 +306,9 @@ fn needs_trailing_statement_separator(
     else_stmt: &Statement,
     target_end: u32,
 ) -> bool {
+    // A closing brace can end an expression, such as an object literal initializer.
     if let Some(last_stmt) = last_statement(else_stmt)
-        && !ctx.source_range(last_stmt.span()).trim_end().ends_with([';', '}'])
+        && !ctx.source_range(last_stmt.span()).trim_end().ends_with(';')
     {
         let mut on_same_line = true;
         for ch in ctx.source_text()[target_end as usize..].chars() {
@@ -973,6 +982,21 @@ fn test() {
         (
             "function f() { if (x) return a\nelse (b)() }",
             "function f() { if (x) return a;(b)() }",
+            None,
+        ),
+        (
+            "function f(ok) { if (ok) return; else { settings = {} }\n[1].forEach(log); }",
+            "function f(ok) { if (ok) return; settings = {} ;\n[1].forEach(log); }",
+            None,
+        ),
+        (
+            "function f(ok) { if (ok) return; else { const opts = {} } log(); }",
+            "function f(ok) { if (ok) return; const opts = {} ; log(); }",
+            None,
+        ),
+        (
+            "function f(ok) { if (ok) return; else /* keep */ log(); }",
+            "function f(ok) { if (ok) return; else /* keep */ log(); }",
             None,
         ),
     ];

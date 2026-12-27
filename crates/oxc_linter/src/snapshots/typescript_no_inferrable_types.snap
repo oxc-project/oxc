@@ -362,3 +362,24 @@ source: crates/oxc_linter/src/tester.rs
  4 │             }
    ╰────
   help: Remove the type annotation
+
+  ⚠ typescript(no-inferrable-types): Type can be trivially inferred from the initializer
+   ╭─[no_inferrable_types.tsx:1:9]
+ 1 │ let name: string = ('dev');
+   ·         ────────
+   ╰────
+  help: Remove the type annotation
+
+  ⚠ typescript(no-inferrable-types): Type can be trivially inferred from the initializer
+   ╭─[no_inferrable_types.tsx:1:10]
+ 1 │ let count: (number) = (Number)(1);
+   ·          ──────────
+   ╰────
+  help: Remove the type annotation
+
+  ⚠ typescript(no-inferrable-types): Type can be trivially inferred from the initializer
+   ╭─[no_inferrable_types.tsx:1:12]
+ 1 │ let enabled: /* keep */ boolean = false;
+   ·            ────────────────────
+   ╰────
+  help: Remove the type annotation

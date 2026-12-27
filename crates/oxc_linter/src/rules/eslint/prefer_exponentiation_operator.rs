@@ -165,7 +165,10 @@ fn pad_adjacent_tokens(source_text: &str, span: Span, mut replacement: String) -
         .chars()
         .next_back()
         .zip(source_text[span.end as usize..].chars().next())
-        .is_some_and(|(last, after)| tokens_merge(last, after))
+        .is_some_and(|(last, after)| {
+            // A keyword following an unflagged regex would be parsed as flags.
+            tokens_merge(last, after) || (last == '/' && is_identifier_part(after))
+        })
     {
         replacement.push(' ');
     }
@@ -174,7 +177,7 @@ fn pad_adjacent_tokens(source_text: &str, span: Span, mut replacement: String) -
 
 fn tokens_merge(left: char, right: char) -> bool {
     (is_identifier_part(left) && (is_identifier_part(right) || right == '\\'))
-        || matches!((left, right), ('+', '+') | ('-', '-'))
+        || matches!((left, right), ('+', '+') | ('-', '-') | ('/', '/'))
 }
 
 fn does_base_need_parens(expr: &Expression) -> bool {
@@ -448,6 +451,12 @@ fn test() {
         ("a+Math.pow(--b, c)", "a+--b ** c"),
         ("Math.pow(a, b + c)in d", "a ** (b + c)in d"),
         ("x=Math.pow(a, b)", "x=a ** b"),
+        (
+            "const r = n/Math.pow(/a/.test(s), 2); record(r);",
+            "const r = n/ /a/.test(s) ** 2; record(r);",
+        ),
+        ("Math.pow(x, /a/)in obj", "x ** /a/ in obj"),
+        ("Math.pow(x, /a/)instanceof A", "x ** /a/ instanceof A"),
     ];
 
     Tester::new(

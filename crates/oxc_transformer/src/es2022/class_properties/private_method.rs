@@ -162,7 +162,11 @@ impl<'a, 'v> PrivateMethodVisitor<'a, 'v> {
             ClassPropertiesSuperConverterMode::PrivateMethod
         };
         Self {
-            super_converter: ClassPropertiesSuperConverter::new(mode, class_properties),
+            super_converter: ClassPropertiesSuperConverter::new(
+                mode,
+                ctx.current_scope_id(),
+                class_properties,
+            ),
             make_sloppy_mode,
             strict_scope_depth: 0,
             ctx,
@@ -186,6 +190,9 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
             Expression::CallExpression(call_expr) => {
                 self.super_converter
                     .transform_call_expression_for_super_member_expr(call_expr, self.ctx);
+            }
+            Expression::TaggedTemplateExpression(template) => {
+                self.super_converter.transform_super_tag(&mut template.tag, self.ctx);
             }
             // `super.prop = value`, `super.prop += value`, `super.prop ??= value`
             Expression::AssignmentExpression(_) => {
@@ -222,6 +229,7 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
 
     #[inline]
     fn enter_scope(&mut self, flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
+        self.super_converter.scope_id = scope_id.get().unwrap();
         if !self.make_sloppy_mode {
             return;
         }
@@ -236,6 +244,8 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
 
     #[inline]
     fn leave_scope(&mut self) {
+        self.super_converter.scope_id =
+            self.ctx.scoping().scope_parent_id(self.super_converter.scope_id).unwrap();
         self.strict_scope_depth = self.strict_scope_depth.saturating_sub(1);
     }
 }

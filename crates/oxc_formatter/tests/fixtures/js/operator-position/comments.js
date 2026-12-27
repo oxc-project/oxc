@@ -27,3 +27,17 @@ v = aaaaaaaaaaaaaaaaaaaaaa && bbbbbbbbbbbbbbbbbbbbbbbb &&
 
 // own line after blank
 cccccccccccccccccccccccccc;
+
+// A line comment behind an operand breaks the expression, with `start` too.
+u = a // one
+  || b // two
+  || c; // three
+t += (
+  + 1 // one
+  + 1 // two
+);
+
+// A block comment behind an operator stays there
+s = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  & /* c */
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;
