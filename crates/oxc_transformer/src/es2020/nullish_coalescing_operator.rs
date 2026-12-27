@@ -133,11 +133,18 @@ impl<'a> NullishCoalescingOperator {
             SymbolFlags::FunctionScopedVariable,
         );
 
+        // A temporary assignment would give an anonymous function or class the temp's name.
+        let left = if logical_expr.left.get_inner_expression().is_anonymous_function_definition() {
+            let zero = Expression::new_number_0(SPAN, ctx);
+            Expression::new_sequence_expression(SPAN, [zero, logical_expr.left], ctx)
+        } else {
+            logical_expr.left
+        };
         let assignment = Expression::new_assignment_expression(
             SPAN,
             AssignmentOperator::Assign,
             binding.create_write_target(ctx),
-            logical_expr.left,
+            left,
             ctx,
         );
         let mut new_expr = Self::create_conditional_expression(
