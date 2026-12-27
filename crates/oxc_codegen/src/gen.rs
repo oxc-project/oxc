@@ -783,7 +783,7 @@ impl Gen for VariableDeclarator<'_> {
             p.print_soft_space();
             p.print_equal();
             p.print_soft_space();
-            if !p.try_print_parenthesized_value(self.node_id(), init, ctx) {
+            if !p.try_print_parenthesized_value(init, ctx) {
                 if !p.comments.is_empty()
                     && !matches!(init.without_parentheses(), Expression::ObjectExpression(_))
                 {
@@ -1535,20 +1535,11 @@ impl Codegen<'_> {
         self.print_ascii_byte(b')');
     }
 
-    // With stripped parentheses the parent owns comments before the opening
-    // parenthesis and the value owns comments before the closing one.
-    fn try_print_parenthesized_value(
-        &mut self,
-        id: NodeId,
-        expr: &Expression<'_>,
-        ctx: Context,
-    ) -> bool {
+    fn try_print_parenthesized_value(&mut self, expr: &Expression<'_>, ctx: Context) -> bool {
         if self.comments.is_empty() {
             return false;
         }
-        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
-            self.print_inline_comment_group(&comments);
-        } else if !self.has_trailing_comments(expr.node_id()) {
+        if !self.has_trailing_comments(expr.node_id()) {
             if let Expression::ParenthesizedExpression(paren) = expr
                 && (self.has_leading_comments(paren.expression.node_id())
                     || (self.has_leading_comments(expr.node_id())
@@ -1567,8 +1558,8 @@ impl Codegen<'_> {
         true
     }
 
-    fn print_unary_operand(&mut self, id: NodeId, argument: &Expression<'_>, ctx: Context) {
-        if !self.try_print_parenthesized_value(id, argument, ctx) {
+    fn print_unary_operand(&mut self, argument: &Expression<'_>, ctx: Context) {
+        if !self.try_print_parenthesized_value(argument, ctx) {
             self.print_leading_comments_before_expression(argument);
             argument.print_expr(self, Precedence::Exponentiation, ctx);
         }
@@ -1878,8 +1869,7 @@ impl Gen for Argument<'_> {
             Self::SpreadElement(elem) => {
                 p.add_source_mapping(elem.span);
                 p.print_ellipsis();
-                if p.try_print_parenthesized_value(elem.node_id(), &elem.argument, Context::empty())
-                {
+                if p.try_print_parenthesized_value(&elem.argument, Context::empty()) {
                     return;
                 }
                 if !matches!(elem.argument, Expression::SequenceExpression(_)) {
@@ -1937,7 +1927,7 @@ impl Gen for SpreadElement<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_ellipsis();
-        if !p.try_print_parenthesized_value(self.node_id(), &self.argument, Context::empty()) {
+        if !p.try_print_parenthesized_value(&self.argument, Context::empty()) {
             p.print_leading_comments_before_expression(&self.argument);
             self.argument.print_expr(p, Precedence::Comma, Context::empty());
         }
@@ -2227,7 +2217,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                 }
                 expression @ match_expression!(ArrowFunctionBody) => {
                     let expression = expression.to_expression();
-                    if !p.try_print_parenthesized_value(self.node_id(), expression, inner_ctx) {
+                    if !p.try_print_parenthesized_value(expression, inner_ctx) {
                         p.print_leading_comments_before_expression(expression);
                         p.start_of_arrow_expr = p.code_len();
                         expression.print_expr(p, Precedence::Comma, inner_ctx);
@@ -2329,7 +2319,7 @@ impl GenExpr for UnaryExpression<'_> {
                 p.prev_op = Some(self.operator.into());
                 p.prev_op_end = p.code().len();
             }
-            p.print_unary_operand(self.node_id(), &self.argument, ctx);
+            p.print_unary_operand(&self.argument, ctx);
         });
     }
 }
@@ -2349,7 +2339,6 @@ impl GenExpr for PrivateInExpression<'_> {
             p.print_soft_space_after_comments();
             p.print_space_before_identifier();
             p.print_str("in ");
-            p.print_dangling_operand_comments(self.node_id());
             p.print_leading_comments_before_expression(&self.right);
             self.right.print_expr(p, Precedence::Compare, Context::FORBID_IN);
         });
@@ -2457,7 +2446,7 @@ impl GenExpr for AssignmentExpression<'_> {
             p.print_soft_space_after_comments();
             p.print_str(self.operator.as_str());
             p.print_soft_space();
-            if !p.try_print_parenthesized_value(self.node_id(), &self.right, ctx) {
+            if !p.try_print_parenthesized_value(&self.right, ctx) {
                 p.print_leading_comments_before_expression(&self.right);
                 self.right.print_expr(p, Precedence::Comma, ctx);
             }
@@ -2785,7 +2774,7 @@ impl GenExpr for AwaitExpression<'_> {
             p.add_source_mapping(self.span);
             p.print_str("await");
             p.print_soft_space();
-            p.print_unary_operand(self.node_id(), &self.argument, ctx);
+            p.print_unary_operand(&self.argument, ctx);
         });
     }
 }
@@ -2858,25 +2847,21 @@ impl GenExpr for NewExpression<'_> {
 }
 
 fn print_postfix_operand(
-    id: NodeId,
     expr: &Expression<'_>,
     p: &mut Codegen,
     precedence: Precedence,
     ctx: Context,
 ) {
-    // Stripping parentheses can leave a comment on the enclosing expression.
     // Keep line breaks inside the operand so the postfix operator stays attached.
-    let wrap = p.comments_break_line(id, Slot::Dangling)
-        || ((p.has_leading_comments(expr.node_id())
-            || p.trailing_comment_breaks_line(expr.node_id()))
-            && !crate::comment::is_pife_function(expr));
+    let wrap = (p.has_leading_comments(expr.node_id())
+        || p.trailing_comment_breaks_line(expr.node_id()))
+        && !crate::comment::is_pife_function(expr);
     p.wrap(wrap, |p| {
         if wrap {
             p.print_inline_leading_comments(expr.node_id());
         }
         expr.print_expr(p, if wrap { Precedence::Lowest } else { precedence }, ctx);
         p.print_inline_trailing_comments(expr.node_id());
-        p.print_inline_dangling_comments(id);
     });
 }
 
@@ -2892,7 +2877,7 @@ impl Codegen<'_> {
     ) {
         self.wrap(precedence >= Precedence::Compare, |p| {
             p.print_inline_leading_comments(id);
-            print_postfix_operand(id, expression, p, Precedence::Exponentiation, ctx);
+            print_postfix_operand(expression, p, Precedence::Exponentiation, ctx);
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str(keyword);
@@ -2937,7 +2922,7 @@ impl GenExpr for TSSatisfiesExpression<'_> {
 impl GenExpr for TSNonNullExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, _precedence: Precedence, ctx: Context) {
         p.print_inline_leading_comments(self.node_id());
-        print_postfix_operand(self.node_id(), &self.expression, p, Precedence::Postfix, ctx);
+        print_postfix_operand(&self.expression, p, Precedence::Postfix, ctx);
         p.print_ascii_byte(b'!');
         // Remember the `!` so a following `=` doesn't retokenize as `!=`/`!==`.
         p.prev_op = Some(Operator::Unary(UnaryOperator::LogicalNot));
@@ -2954,7 +2939,7 @@ impl GenExpr for TSInstantiationExpression<'_> {
         p.wrap(wrap, |p| {
             p.print_inline_leading_comments(self.node_id());
             // Wrap a lower-precedence operand so `(a ?? b)<T>` isn't emitted as `a ?? b<T>`.
-            print_postfix_operand(self.node_id(), &self.expression, p, Precedence::Postfix, ctx);
+            print_postfix_operand(&self.expression, p, Precedence::Postfix, ctx);
             self.type_arguments.print(p, ctx);
             p.print_inline_trailing_comments(self.node_id());
         });
@@ -3896,10 +3881,6 @@ impl Codegen<'_> {
 
 impl Gen for TSTypeAnnotation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        // In `x: /* c */ (A | B)`, the annotation owns the comment when parentheses are stripped.
-        if let Some(comments) = p.take_comments(self.node_id(), Slot::Dangling) {
-            p.print_inline_comment_group(&comments);
-        }
         self.type_annotation.print(p, ctx);
         p.print_inline_trailing_comments(self.node_id());
     }
@@ -4200,7 +4181,6 @@ impl Gen for TSConditionalType<'_> {
         } else {
             p.print_hard_space();
         }
-        p.print_dangling_operand_comments(self.node_id());
         p.wrap(extends_wrapped, |p| {
             self.extends_type.print(p, ctx);
         });
@@ -4341,7 +4321,6 @@ impl Gen for TSTypeOperator<'_> {
         } else {
             p.print_hard_space();
         }
-        p.print_dangling_operand_comments(self.node_id());
         p.wrap(wrap, |p| {
             self.type_annotation.print(p, ctx);
         });
