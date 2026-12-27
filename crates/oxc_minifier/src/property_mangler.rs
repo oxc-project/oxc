@@ -117,6 +117,9 @@ pub struct ManglePropertiesOptions {
     pub debug: bool,
     /// Stable input mappings and explicit `false`-equivalent reservations.
     pub cache: ManglePropertyCache,
+    /// Pick each name from a hash of the property, so a small change to the input renames few
+    /// properties. Frequent properties still get the shortest names.
+    pub stable: bool,
 }
 
 impl ManglePropertiesOptions {
@@ -128,6 +131,7 @@ impl ManglePropertiesOptions {
             mangle_quoted: false,
             debug: false,
             cache: ManglePropertyCache::default(),
+            stable: false,
         }
     }
 
@@ -445,6 +449,55 @@ fn collect<'a>(
     collector.state
 }
 
+/// Where each range of `base54` counters starts. A range is about four times the one before it,
+/// and none crosses a counter at which names get one character longer: 54, 3510, 224,694 and
+/// 14,380,470. Moving a start renames properties in every build that uses `stable`.
+const RANGE_STARTS: [u32; 12] =
+    [0, 54, 108, 324, 1188, 3510, 12_798, 49_950, 224_694, 923_670, 3_719_574, 14_380_470];
+/// Hashed names to try in the one-letter range.
+const FIRST_PROBES: u32 = 16;
+/// Hashed names to try in every later range.
+const PROBES: u32 = 4;
+
+fn splitmix(mut x: u64) -> u64 {
+    x ^= x >> 30;
+    x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x ^= x >> 27;
+    x = x.wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+/// FNV-1a, then a finalizer. Written out so names stay the same across platforms and releases.
+fn stable_hash(name: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for byte in name.bytes() {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+    }
+    splitmix(hash)
+}
+
+/// Counts within a factor of two share a class, so most count changes keep a property's class.
+fn frequency_class(count: u32) -> u32 {
+    count.max(1).ilog2()
+}
+
+/// Every counter a name may take, in the order it tries them: a few picked by its hash in each
+/// range, then every counter after the last range.
+fn hashed_counters(name: &str) -> impl Iterator<Item = u32> + use<> {
+    let hash = stable_hash(name);
+    let hashed = RANGE_STARTS.windows(2).zip(1u64..).flat_map(move |(range, number)| {
+        let (start, len) = (range[0], u64::from(range[1] - range[0]));
+        let probes = if start == 0 { FIRST_PROBES } else { PROBES };
+        let seed = hash.wrapping_add(number.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        (0..probes).map(move |attempt| {
+            #[expect(clippy::cast_possible_truncation)]
+            let offset = (splitmix(seed.wrapping_add(u64::from(attempt))) % len) as u32;
+            start + offset
+        })
+    });
+    hashed.chain(RANGE_STARTS[RANGE_STARTS.len() - 1]..=u32::MAX)
+}
+
 fn debug_name<'a>(original: &str, attempt: u32, allocator: &'a Allocator) -> Ident<'a> {
     if is_identifier_name(original) {
         if attempt == 0 {
@@ -465,9 +518,17 @@ fn assign<'a>(
     // Eligibility depends only on the name, so evaluate it once after collection.
     let mut names: Vec<_> =
         state.frequencies.iter().filter(|(name, _)| is_eligible(options, name.as_str())).collect();
-    names.sort_unstable_by(|(name_a, count_a), (name_b, count_b)| {
-        count_b.cmp(count_a).then_with(|| name_a.as_str().cmp(name_b.as_str()))
-    });
+    // Debug names come from the original name, so they need no hashing to be stable.
+    let stable = options.stable && !options.debug;
+    if stable {
+        names.sort_by_cached_key(|(name, count)| {
+            (std::cmp::Reverse(frequency_class(**count)), stable_hash(name.as_str()), name.as_str())
+        });
+    } else {
+        names.sort_unstable_by(|(name_a, count_a), (name_b, count_b)| {
+            count_b.cmp(count_a).then_with(|| name_a.as_str().cmp(name_b.as_str()))
+        });
+    }
 
     // Generated names must avoid collected names, reservations, cache keys, and pinned targets.
     let mut occupied = ArenaIdentHashSet::from_iter_in(state.occupied.iter().copied(), allocator);
@@ -496,8 +557,12 @@ fn assign<'a>(
         }
 
         let mut debug_attempt = 0u32;
+        let mut hashed = stable.then(|| hashed_counters(original.as_str()));
         let target = loop {
-            let candidate = if options.debug {
+            let candidate = if let Some(counters) = &mut hashed {
+                let name = base54(counters.next().expect("property name space exhausted"));
+                Ident::from_str_in(name.as_str(), &allocator)
+            } else if options.debug {
                 let candidate = debug_name(original.as_str(), debug_attempt, allocator);
                 debug_attempt =
                     debug_attempt.checked_add(1).expect("debug property name space exhausted");
@@ -1010,6 +1075,107 @@ mod tests {
         assert_eq!(mapping["_also_often"].as_str(), "e");
         assert_eq!(mapping["_often"].as_str(), "t");
         assert_eq!(mapping["_rare"].as_str(), "n");
+    }
+
+    fn stable_state(
+        allocator: &Allocator,
+        names: impl Iterator<Item = (String, u32)>,
+    ) -> PropertyCollectState<'_> {
+        let mut state = PropertyCollectState::new_in(allocator);
+        for (name, count) in names {
+            state.frequencies.insert(Ident::from_str_in(&name, &allocator), count);
+        }
+        state
+    }
+
+    fn many_names() -> impl DoubleEndedIterator<Item = (String, u32)> {
+        (0..5000u32).map(|i| (format!("_name{i}"), 1 + 2000 / (i + 1)))
+    }
+
+    #[test]
+    fn stable_assignment_is_unique_and_avoids_occupied_names() {
+        let allocator = Allocator::default();
+        let mut options = options("^_");
+        options.stable = true;
+        let mut state = stable_state(&allocator, many_names());
+        let occupied = ["e", "t", "n", "ee", "tn", "abc"];
+        state.occupied.extend(occupied.iter().map(|name| Ident::from_str_in(name, &&allocator)));
+        let (mapping, cache) = assign(&options, &state, &allocator);
+        let targets: FxHashSet<&str> = mapping.values().map(Ident::as_str).collect();
+        assert_eq!(mapping.len(), 5000);
+        assert_eq!(targets.len(), 5000);
+        assert_eq!(cache.iter().count(), 5000);
+        assert!(occupied.iter().all(|name| !targets.contains(name)));
+        assert!(targets.iter().all(|name| !name.starts_with("_name") && name.len() <= 3));
+        // The most used names get the one-letter names.
+        assert_eq!(mapping["_name0"].len(), 1);
+        assert!(mapping.values().filter(|name| name.len() == 1).count() > 40);
+    }
+
+    #[test]
+    fn stable_assignment_does_not_depend_on_collection_order() {
+        let allocator = Allocator::default();
+        let mut options = options("^_");
+        options.stable = true;
+        let forward = stable_state(&allocator, many_names());
+        let backward = stable_state(&allocator, many_names().rev());
+        let (first, _) = assign(&options, &forward, &allocator);
+        let (second, _) = assign(&options, &backward, &allocator);
+        assert!(first.iter().all(|(name, target)| second[name.as_str()] == *target));
+    }
+
+    #[test]
+    fn stable_assignment_keeps_most_names_when_the_input_changes() {
+        let allocator = Allocator::default();
+        let mut options = options("^_");
+        options.stable = true;
+        let before = stable_state(&allocator, many_names());
+        // One new name, and one more use of an existing name.
+        let edited = many_names()
+            .map(|(name, count)| if name == "_name700" { (name, count + 1) } else { (name, count) })
+            .chain(std::iter::once(("_added".to_string(), 3)));
+        let after = stable_state(&allocator, edited);
+        let (first, _) = assign(&options, &before, &allocator);
+        let (second, _) = assign(&options, &after, &allocator);
+        let renamed =
+            first.iter().filter(|(name, target)| second[name.as_str()] != **target).count();
+        // Ranked assignment renames more than a thousand of these.
+        assert!(renamed <= 20, "{renamed}");
+    }
+
+    #[test]
+    fn stable_assignment_honors_pinned_names() {
+        let allocator = Allocator::default();
+        let mut options = options("^_");
+        options.stable = true;
+        options.cache.insert("_name3".into(), Some("pinned".into())).unwrap();
+        options.cache.insert("_name4".into(), None).unwrap();
+        let state = stable_state(&allocator, many_names());
+        let (mapping, _) = assign(&options, &state, &allocator);
+        assert_eq!(mapping["_name3"].as_str(), "pinned");
+        assert!(!mapping.contains_key("_name4"));
+    }
+
+    #[test]
+    fn stable_assignment_matches_known_names() {
+        let allocator = Allocator::default();
+        let mut options = options("^_");
+        options.stable = true;
+        let state = stable_state(&allocator, many_names());
+        let (mapping, _) = assign(&options, &state, &allocator);
+        let names = ["_name0", "_name1", "_name60", "_name700", "_name4999"];
+        let targets: Vec<&str> = names.iter().map(|name| mapping[*name].as_str()).collect();
+        assert_eq!(targets, ["H", "_", "r", "Gc", "gYe"]);
+    }
+
+    #[test]
+    fn no_range_crosses_a_change_in_name_length() {
+        assert!(RANGE_STARTS.is_sorted());
+        for length in 1..=4 {
+            let longer = |counter: &u32| base54(*counter).len() > length;
+            let first_longer = RANGE_STARTS.iter().find(|counter| longer(counter)).unwrap();
+            assert_eq!(base54(first_longer - 1).len(), length);
+        }
     }
 
     #[test]
