@@ -649,6 +649,20 @@ impl<'a> ObjectRestSpread<'a> {
         params.items.iter().position(|p| Self::has_nested_object_rest(&p.pattern))
     }
 
+    // A body `var` may redeclare a parameter, but cannot redeclare a `let`.
+    fn parameter_binding_kind(
+        pattern: &BindingPattern<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> VariableDeclarationKind {
+        if pattern.any_binding_identifiers(&mut |id| {
+            !ctx.scoping().symbol_redeclarations(id.symbol_id()).is_empty()
+        }) {
+            VariableDeclarationKind::Var
+        } else {
+            VariableDeclarationKind::Let
+        }
+    }
+
     fn transform_parameters(
         params: &mut FormalParameters<'a>,
         body: &mut FunctionBody<'a>,
@@ -672,7 +686,7 @@ impl<'a> ObjectRestSpread<'a> {
         if !has_later_effects && !references.references_parameter && references.clashes.is_empty() {
             return Self::replace_rest_element(
                 VariableDeclarationKind::Var,
-                VariableDeclarationKind::Let,
+                Self::parameter_binding_kind(&params.items[index].pattern, ctx),
                 &mut params.items[index].pattern,
                 &mut body.statements,
                 scope_id,
@@ -694,14 +708,7 @@ impl<'a> ObjectRestSpread<'a> {
             .map(|p| (&mut p.pattern, p.initializer.take()));
         let rest = params.rest.iter_mut().map(|p| (&mut p.rest.argument, None));
         for (pattern, default) in items.chain(rest) {
-            // A body `var` may redeclare a parameter, but cannot redeclare a `let`.
-            let kind = if pattern.any_binding_identifiers(&mut |id| {
-                !ctx.scoping().symbol_redeclarations(id.symbol_id()).is_empty()
-            }) {
-                VariableDeclarationKind::Var
-            } else {
-                VariableDeclarationKind::Let
-            };
+            let kind = Self::parameter_binding_kind(pattern, ctx);
             body.statements.push(Self::create_temporary_reference_for_binding(
                 VariableDeclarationKind::Var,
                 kind,
