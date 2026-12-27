@@ -6,8 +6,8 @@ use std::{
 };
 
 use libc::{
-    _SC_PAGESIZE, MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_NONE, PROT_READ, PROT_WRITE, mmap,
-    mprotect, munmap, sysconf,
+    _SC_PAGESIZE, MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_NONE, PROT_READ, PROT_WRITE,
+    RLIM_INFINITY, RLIMIT_AS, getrlimit, mmap, mprotect, munmap, rlim_t, rlimit, sysconf,
 };
 
 /// Page size used by fixed-size allocators on Linux.
@@ -97,6 +97,30 @@ fn check_system_page_size_is_supported() -> io::Result<()> {
     } else {
         Err(io::Error::other("System page size is larger than `PAGE_SIZE`"))
     }
+}
+
+/// Check that the process has sufficient virtual address space (`RLIMIT_AS`) for fixed-size allocators.
+///
+/// Each fixed-size allocator reserves `CONTAINER_SIZE + CONTAINER_ALIGN` (6 GiB) of address space
+/// before trimming to 2 GiB. A host process (e.g. a JS runtime with V8 isolates, worker threads,
+/// and bundler/allocator mappings) typically already uses several GiB of virtual address space,
+/// so a finite `RLIMIT_AS` below 16 GiB risks either failing reservation or starving subsequent
+/// virtual memory allocations.
+///
+/// Normal hosts and containers that limit only physical memory (e.g. cgroup `MemoryMax`) have
+/// `RLIM_INFINITY`, which passes this check. If `getrlimit` fails (e.g. blocked by a sandbox),
+/// conservatively return `true`.
+#[cfg_attr(miri, expect(dead_code))]
+pub(super) fn has_sufficient_address_space() -> bool {
+    const MIN_ADDRESS_SPACE_LIMIT: rlim_t = 16 * 1024 * 1024 * 1024;
+
+    let mut limit = rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: `limit` is a valid mutable `libc::rlimit`, and `RLIMIT_AS` is a valid resource.
+    let res = unsafe { getrlimit(RLIMIT_AS, &raw mut limit) };
+    if res != 0 {
+        return true;
+    }
+    limit.rlim_cur == RLIM_INFINITY || limit.rlim_cur >= MIN_ADDRESS_SPACE_LIMIT
 }
 
 /// Linux-specific allocator wrapper around `mmap`, `mprotect`, and `munmap`. Also used on Android.

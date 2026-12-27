@@ -48,8 +48,9 @@ function loadPluginWrapper(
       return Promise.resolve(
         JSON.stringify({
           Failure:
-            "JS plugins are not supported in JS runtimes which do not support external "
-            + "`ArrayBuffer`s (e.g. Electron)",
+            "JS plugins are not supported in processes with a low virtual address space limit "
+            + "(e.g. `ulimit -v`) or JS runtimes which do not support external `ArrayBuffer`s "
+            + "(e.g. Electron)",
         }),
       );
     }

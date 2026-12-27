@@ -22,6 +22,7 @@ import { rawTransferSupported } from "./supported.js";
 if (!rawTransferSupported()) {
   throw new Error(
     "`rawTransfer` and `experimentalLazy` options are not supported on 32-bit or big-endian systems, "
+      + "processes with a low virtual address space limit (e.g. `ulimit -v`), "
       + "or runtimes that do not support external `ArrayBuffer`s (e.g. Electron)",
   );
 }
