@@ -331,12 +331,10 @@ function migrateBracketSameLine(
   jsFormatterConfig: BiomeJsFormatterConfig,
   oxfmtrc: Record<string, unknown>,
 ): void {
-  const value = jsFormatterConfig.bracketSameLine ?? formatterConfig.bracketSameLine;
-  if (value !== undefined) {
-    oxfmtrc.bracketSameLine = value;
-  } else {
-    oxfmtrc.bracketSameLine = BIOME_DEFAULTS.bracketSameLine;
-  }
+  oxfmtrc.bracketSameLine =
+    jsFormatterConfig.bracketSameLine
+    ?? formatterConfig.bracketSameLine
+    ?? BIOME_DEFAULTS.bracketSameLine;
 }
 
 // `bracketSpacing`
