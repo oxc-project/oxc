@@ -1096,6 +1096,18 @@ fn test_object_callee_indirect_call() {
 
 #[test]
 fn test_rewrite_arguments_copy_loop() {
+    test_same(
+        "async function f() { for (await using r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (const r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (using r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (var r = [], i = 0; i < arguments.length; i--) r[i] = arguments[i]; use(r) }",
+    );
     test(
         "function _() { for (var e = arguments.length, r = Array(e), a = 0; a < e; a++) r[a] = arguments[a]; console.log(r) }",
         "function _() { console.log([...arguments]) }",
