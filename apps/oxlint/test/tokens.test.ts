@@ -20,8 +20,10 @@ import {
   getTokenOrCommentAfter,
 } from "../src-js/plugins/tokens_methods.ts";
 import { setupFileContext, resetFileContext } from "../src-js/plugins/context.ts";
+import { allCommentsDeserialized } from "../src-js/plugins/comments.ts";
 import { buffers } from "../src-js/plugins/lint.ts";
 import {
+  SOURCE_CODE,
   initSourceText,
   resetSourceAndAst,
   setupSourceForFile,
@@ -213,6 +215,27 @@ describe("when calling getTokens", () => {
   it("should handle out of range nodes gracefully", () => {
     expect(getTokens({ range: [1000, 1001] } as Node).map((token) => token.value)).toEqual([]);
   });
+});
+
+it("preserves comment identity across partial and whole-file queries", () => {
+  setup("/*🐈*/foo();/*a*//*b*/bar();");
+  const { ast } = SOURCE_CODE;
+  const [first, second] = ast.body;
+  const leading = SOURCE_CODE.getCommentsBefore(first);
+  const middle = SOURCE_CODE.getCommentsAfter(first);
+  expect(leading.map((c) => c.value)).toEqual(["🐈"]);
+  expect(middle.map((c) => c.value)).toEqual(["a", "b"]);
+
+  const inside = SOURCE_CODE.getCommentsInside(ast);
+  expect(allCommentsDeserialized).toBe(true);
+  expect(inside[0]).toBe(leading[0]);
+  expect(inside[1]).toBe(middle[0]);
+  expect(inside[2]).toBe(middle[1]);
+  inside.pop();
+  leading.pop();
+  expect(SOURCE_CODE.getCommentsBefore(first)[0]).toBe(SOURCE_CODE.getAllComments()[0]);
+  expect(SOURCE_CODE.getCommentsBefore(second)).toEqual(middle);
+  expect(SOURCE_CODE.getCommentsInside(ast)).toHaveLength(3);
 });
 
 // https://github.com/eslint/eslint/blob/v9.39.1/tests/lib/languages/js/source-code/token-store.js#L157-L236

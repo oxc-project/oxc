@@ -3,11 +3,13 @@
  */
 
 import {
+  allCommentsDeserialized,
   cachedComments,
   comments,
   commentsInt32,
   commentsLen,
   COMMENT_SIZE32,
+  deserializeComments,
   getComment,
   initComments,
   initCommentsBuffer,
@@ -99,10 +101,7 @@ export function getCommentsBefore(nodeOrToken: NodeOrToken): Comment[] {
     ];
   const sliceEnd = sliceStart + (count32 >> MERGED_SIZE32_SHIFT);
 
-  for (let i = sliceStart; i < sliceEnd; i++) {
-    getComment(i);
-  }
-  return cachedComments.slice(sliceStart, sliceEnd);
+  return collectComments(sliceStart, sliceEnd);
 }
 
 /**
@@ -161,10 +160,7 @@ export function getCommentsAfter(nodeOrToken: NodeOrToken): Comment[] {
     ];
   const sliceEnd = sliceStart + (count32 >> MERGED_SIZE32_SHIFT);
 
-  for (let i = sliceStart; i < sliceEnd; i++) {
-    getComment(i);
-  }
-  return cachedComments.slice(sliceStart, sliceEnd);
+  return collectComments(sliceStart, sliceEnd);
 }
 
 /**
@@ -189,11 +185,22 @@ export function getCommentsInside(node: Node): Comment[] {
   // Its index is used as `sliceEnd`, which is exclusive of the slice.
   const sliceEnd = firstCommentAtOrAfter(commentsInt32, rangeEnd, sliceStart, commentsLen);
 
-  // Deserialize only the comments we're returning
-  for (let i = sliceStart; i < sliceEnd; i++) {
-    getComment(i);
+  return collectComments(sliceStart, sliceEnd);
+}
+
+/** Materialize the requested comments and return an independent array. */
+function collectComments(start: number, end: number): Comment[] {
+  if (start === end) return [];
+  if (end === start + 1) return [getComment(start)];
+
+  if (allCommentsDeserialized === false) {
+    if (start === 0 && end === commentsLen) {
+      deserializeComments();
+    } else {
+      for (let i = start; i < end; i++) getComment(i);
+    }
   }
-  return cachedComments.slice(sliceStart, sliceEnd);
+  return cachedComments.slice(start, end);
 }
 
 /**
