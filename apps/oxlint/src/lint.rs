@@ -227,7 +227,8 @@ impl CliRunner {
             paths.sort_unstable();
         }
 
-        let mut external_plugin_store = ExternalPluginStore::new(self.external_linter.is_some());
+        let mut external_plugin_store = ExternalPluginStore::new(self.external_linter.is_some())
+            .with_tsgolint_discovery(self.cwd.clone());
 
         // Setup JS workspace before loading any configs (config parsing can load JS plugins).
         if let Some(external_linter) = &external_linter {
@@ -403,9 +404,9 @@ impl CliRunner {
             return crate::mode::run_print_config(&config_store, stdout);
         }
 
-        // If no external rules, discard `ExternalLinter`
+        // If no JS external rules, discard `ExternalLinter`
         let mut external_linter = self.external_linter;
-        if config_store.external_plugin_store().is_empty() {
+        if !config_store.external_plugin_store().has_js_rules() {
             external_linter = None;
         }
 
@@ -3117,5 +3118,288 @@ mod suppression {
             .with_expected_file(false)
             .with_backup_file(false)
             .test(&["--suppress-all", "--type-check"]);
+    }
+}
+
+#[cfg(all(test, not(target_endian = "big")))]
+mod tsgolint_external_rules {
+    use std::{
+        fs,
+        path::Path,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+    };
+
+    use oxc_linter::{ExternalLinter, LintFileOutput, TsGoLintState};
+
+    use crate::cli::CliRunResult;
+
+    fn install_fake_tsrs_lint(dir: &Path, script: &str) {
+        let bin_dir = dir.join("node_modules").join(".bin");
+        fs::create_dir_all(&bin_dir).unwrap();
+        #[cfg(windows)]
+        {
+            let script_path = bin_dir.join("fake-tsrs-lint.cjs");
+            fs::write(&script_path, script).unwrap();
+            fs::write(bin_dir.join("tsrs-lint.cmd"), "@node \"%~dp0\\fake-tsrs-lint.cjs\" %*\r\n")
+                .unwrap();
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let bin_path = bin_dir.join("tsrs-lint");
+            fs::write(&bin_path, format!("#!/usr/bin/env node\n{script}")).unwrap();
+            let mut perms = fs::metadata(&bin_path).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&bin_path, perms).unwrap();
+        }
+    }
+
+    const FAKE_TSRS_LINT_SCRIPT: &str = r#"const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (args[0] === "headless" && args[1] === "--list-rules") {
+  process.stdout.write(JSON.stringify({
+    version: 1,
+    rules: [
+      { name: "custom/no-forbidden" },
+      { name: "@scope/pkg/no-warn-word" },
+    ],
+  }) + "\n");
+  process.exit(0);
+}
+if (args[0] !== "headless") {
+  process.exit(1);
+}
+const fix = args.includes("-fix") || args.includes("--fix");
+const fixSuggestions = args.includes("-fix-suggestions") || args.includes("--fix-suggestions");
+const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+function writeFrame(type, body) {
+  const buf = Buffer.from(JSON.stringify(body), "utf8");
+  const header = Buffer.alloc(5);
+  header.writeUInt32LE(buf.length, 0);
+  header.writeUInt8(type, 4);
+  process.stdout.write(Buffer.concat([header, buf]));
+}
+for (const cfg of payload.configs) {
+  for (const filePath of cfg.file_paths) {
+    const text = (payload.source_overrides && payload.source_overrides[filePath]) ?? fs.readFileSync(filePath, "utf8");
+    for (const rule of cfg.rules) {
+      let word = null;
+      if (rule.name === "custom/no-forbidden") {
+        word = (Array.isArray(rule.options) && rule.options[0] && rule.options[0].word) || "BAD";
+      } else if (rule.name === "@scope/pkg/no-warn-word") {
+        word = "WARNME";
+      }
+      if (!word) continue;
+      let idx = text.indexOf(word);
+      while (idx !== -1) {
+        const range = { pos: idx, end: idx + word.length };
+        const diag = {
+          kind: 0,
+          range,
+          rule: rule.name,
+          file_path: filePath,
+          message: { id: "match", description: `Avoid ${word}`, help: null },
+        };
+        if (fix && rule.name === "custom/no-forbidden") {
+          diag.fixes = [{ range, text: "SAFE" }];
+        }
+        if (fixSuggestions && rule.name === "@scope/pkg/no-warn-word") {
+          diag.suggestions = [{
+            message: { id: "suggest", description: "Replace with OK", help: null },
+            fixes: [{ range, text: "OK" }],
+          }];
+        }
+        writeFrame(1, diag);
+        idx = text.indexOf(word, idx + word.length);
+      }
+    }
+  }
+}
+"#;
+
+    #[test]
+    fn test_discover_external_rules_handles_v1_failing_and_unknown_version_binaries() {
+        let v1_dir = tempfile::tempdir().unwrap();
+        install_fake_tsrs_lint(v1_dir.path(), FAKE_TSRS_LINT_SCRIPT);
+        assert_eq!(
+            TsGoLintState::discover_external_rules(v1_dir.path()),
+            vec!["custom/no-forbidden".to_string(), "@scope/pkg/no-warn-word".to_string()]
+        );
+
+        let rejecting_dir = tempfile::tempdir().unwrap();
+        install_fake_tsrs_lint(
+            rejecting_dir.path(),
+            r#"process.stdout.write("flag provided but not defined: -list-rules\n"); process.exit(2);"#,
+        );
+        assert_eq!(
+            TsGoLintState::discover_external_rules(rejecting_dir.path()),
+            Vec::<String>::new()
+        );
+
+        let bad_version_dir = tempfile::tempdir().unwrap();
+        install_fake_tsrs_lint(
+            bad_version_dir.path(),
+            r#"process.stdout.write(JSON.stringify({ version: 99, rules: [{ name: "custom/x" }] }) + "\n");"#,
+        );
+        assert_eq!(
+            TsGoLintState::discover_external_rules(bad_version_dir.path()),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_external_rules_discovery_suppressions_severity_overrides_and_fix() {
+        let dir = tempfile::tempdir().unwrap();
+        install_fake_tsrs_lint(dir.path(), FAKE_TSRS_LINT_SCRIPT);
+
+        fs::write(
+            dir.path().join(".oxlintrc.json"),
+            serde_json::json!({
+                "categories": { "correctness": "off" },
+                "options": {
+                    "typeAware": true,
+                    "reportUnusedDisableDirectives": "error"
+                },
+                "rules": {
+                    "custom/no-forbidden": ["error", { "word": "FORBIDDEN" }],
+                    "@scope/pkg/no-warn-word": "warn"
+                },
+                "overrides": [
+                    {
+                        "files": ["override-off.ts"],
+                        "rules": {
+                            "custom/no-forbidden": "off"
+                        }
+                    },
+                    {
+                        "files": ["override-opt.ts"],
+                        "rules": {
+                            "custom/no-forbidden": ["warn", { "word": "ALTWORD" }]
+                        }
+                    }
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let sample_path = dir.path().join("sample.ts");
+        fs::write(
+            &sample_path,
+            "// oxlint-disable-next-line custom/no-forbidden\nexport const ok = 'FORBIDDEN';\nexport const bad = 'FORBIDDEN';\n// eslint-disable-next-line @scope/pkg/no-warn-word\nexport const okWarn = 'WARNME';\nexport const w = 'WARNME';\n",
+        )
+        .unwrap();
+        fs::write(dir.path().join("override-off.ts"), "export const x = 'FORBIDDEN';\n").unwrap();
+        fs::write(
+            dir.path().join("override-opt.ts"),
+            "export const a = 'FORBIDDEN';\nexport const b = 'ALTWORD';\n",
+        )
+        .unwrap();
+        let suppressed_path = dir.path().join("suppressed.ts");
+        fs::write(&suppressed_path, "export const s = 'FORBIDDEN';\n").unwrap();
+
+        let run_cli = |args: &[&str]| -> (String, CliRunResult) {
+            let options = crate::cli::lint_command().run_inner(args).unwrap();
+            let mut out = Vec::new();
+            let res = crate::cli::CliRunner::new(options, None)
+                .with_cwd(dir.path().to_path_buf())
+                .run(&mut out, &mut Vec::new());
+            (String::from_utf8(out).unwrap(), res)
+        };
+
+        let (json_out, result) = run_cli(&["--format", "json", "sample.ts"]);
+        assert!(matches!(result, CliRunResult::LintFoundErrors), "output: {json_out}");
+        let parsed: serde_json::Value = serde_json::from_str(&json_out).unwrap();
+        let diags = parsed["diagnostics"].as_array().unwrap();
+        assert_eq!(diags.len(), 2, "diagnostics: {diags:#?}");
+        let warn_diag = diags.iter().find(|d| d["code"] == "@scope/pkg(no-warn-word)").unwrap();
+        assert_eq!(warn_diag["severity"], "warning");
+        assert_eq!(warn_diag["message"], "Avoid WARNME");
+        let err_diag = diags.iter().find(|d| d["code"] == "custom(no-forbidden)").unwrap();
+        assert_eq!(err_diag["severity"], "error");
+        assert_eq!(err_diag["message"], "Avoid FORBIDDEN");
+
+        let (off_out, off_result) = run_cli(&["--format", "json", "override-off.ts"]);
+        assert!(matches!(off_result, CliRunResult::LintSucceeded), "output: {off_out}");
+        let off_parsed: serde_json::Value = serde_json::from_str(&off_out).unwrap();
+        assert_eq!(off_parsed["diagnostics"].as_array().unwrap().len(), 0);
+
+        let (opt_out, opt_result) = run_cli(&["--format", "json", "override-opt.ts"]);
+        assert!(matches!(opt_result, CliRunResult::LintSucceeded), "output: {opt_out}");
+        let opt_parsed: serde_json::Value = serde_json::from_str(&opt_out).unwrap();
+        let opt_diags = opt_parsed["diagnostics"].as_array().unwrap();
+        assert_eq!(opt_diags.len(), 1, "diagnostics: {opt_diags:#?}");
+        assert_eq!(opt_diags[0]["code"], "custom(no-forbidden)");
+        assert_eq!(opt_diags[0]["severity"], "warning");
+        assert_eq!(opt_diags[0]["message"], "Avoid ALTWORD");
+
+        let (fix_out, fix_result) = run_cli(&["--fix", "--format", "json", "sample.ts"]);
+        assert!(matches!(fix_result, CliRunResult::LintSucceeded), "output: {fix_out}");
+        assert_eq!(
+            fs::read_to_string(&sample_path).unwrap(),
+            "// oxlint-disable-next-line custom/no-forbidden\nexport const ok = 'FORBIDDEN';\nexport const bad = 'SAFE';\n// eslint-disable-next-line @scope/pkg/no-warn-word\nexport const okWarn = 'WARNME';\nexport const w = 'WARNME';\n"
+        );
+        let (sug_out, sug_result) =
+            run_cli(&["--fix-suggestions", "--format", "json", "sample.ts"]);
+        assert!(matches!(sug_result, CliRunResult::LintSucceeded), "output: {sug_out}");
+        assert_eq!(
+            fs::read_to_string(&sample_path).unwrap(),
+            "// oxlint-disable-next-line custom/no-forbidden\nexport const ok = 'FORBIDDEN';\nexport const bad = 'SAFE';\n// eslint-disable-next-line @scope/pkg/no-warn-word\nexport const okWarn = 'WARNME';\nexport const w = 'OK';\n"
+        );
+
+        let (sup_out, sup_result) = run_cli(&["--suppress-all", "suppressed.ts"]);
+        assert!(matches!(sup_result, CliRunResult::LintSucceeded), "output: {sup_out}");
+        let sup_file = fs::read_to_string(dir.path().join("oxlint-suppressions.json")).unwrap();
+        assert!(sup_file.contains("custom/no-forbidden"), "suppressions: {sup_file}");
+        let (after_sup_out, after_sup_result) = run_cli(&["--format", "json", "suppressed.ts"]);
+        assert!(matches!(after_sup_result, CliRunResult::LintSucceeded), "output: {after_sup_out}");
+    }
+
+    #[test]
+    fn test_external_rules_type_aware_off_loads_config_with_js_plugins_enabled() {
+        let dir = tempfile::tempdir().unwrap();
+        install_fake_tsrs_lint(dir.path(), FAKE_TSRS_LINT_SCRIPT);
+
+        fs::write(
+            dir.path().join(".oxlintrc.json"),
+            serde_json::json!({
+                "categories": { "correctness": "off" },
+                "options": { "typeAware": false },
+                "rules": {
+                    "custom/no-forbidden": ["error", { "word": "FORBIDDEN" }]
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(dir.path().join("sample.ts"), "export const bad = 'FORBIDDEN';\n").unwrap();
+
+        let js_calls = Arc::new(AtomicUsize::new(0));
+        let js_calls_clone = Arc::clone(&js_calls);
+        let mock_external_linter = ExternalLinter::new(
+            Arc::new(Box::new(|_, _, _, _| unreachable!("no JS plugins configured"))),
+            Arc::new(Box::new(|_| Ok(()))),
+            Arc::new(Box::new(move |_, _, _, _, _, _, _, _| {
+                js_calls_clone.fetch_add(1, Ordering::SeqCst);
+                Ok(LintFileOutput::default())
+            })),
+            Arc::new(Box::new(|_| Ok(()))),
+            Arc::new(Box::new(|_| Ok(()))),
+        );
+
+        let options =
+            crate::cli::lint_command().run_inner(&["--format", "json", "sample.ts"]).unwrap();
+        let mut out = Vec::new();
+        let res = crate::cli::CliRunner::new(options, Some(mock_external_linter))
+            .with_cwd(dir.path().to_path_buf())
+            .run(&mut out, &mut Vec::new());
+        let out_str = String::from_utf8(out).unwrap();
+        assert!(matches!(res, CliRunResult::LintSucceeded), "output: {out_str}");
+        let parsed: serde_json::Value = serde_json::from_str(&out_str).unwrap();
+        assert_eq!(parsed["diagnostics"].as_array().unwrap().len(), 0);
+        assert_eq!(js_calls.load(Ordering::SeqCst), 0);
     }
 }

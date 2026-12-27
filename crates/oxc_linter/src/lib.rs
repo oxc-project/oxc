@@ -281,6 +281,7 @@ pub struct Linter {
     config: ConfigStore,
     external_linter: Option<ExternalLinter>,
     workspace_uri: Option<Box<str>>,
+    type_aware: bool,
 }
 
 impl Linter {
@@ -289,12 +290,18 @@ impl Linter {
         config: ConfigStore,
         external_linter: Option<ExternalLinter>,
     ) -> Self {
-        Self { options, config, external_linter, workspace_uri: None }
+        Self { options, config, external_linter, workspace_uri: None, type_aware: false }
     }
 
     #[must_use]
     pub fn with_workspace_uri(mut self, workspace_uri: Option<&str>) -> Self {
         self.workspace_uri = workspace_uri.map(Box::from);
+        self
+    }
+
+    #[must_use]
+    pub fn with_type_aware(mut self, yes: bool) -> Self {
+        self.type_aware = yes;
         self
     }
 
@@ -543,9 +550,27 @@ impl Linter {
         js_allocator_pool: Option<&AllocatorPool>,
         rule_timing_store: Option<&RuleTimingStore>,
     ) {
-        if external_rules.is_empty() {
+        if external_rules.is_empty() || self.external_linter.is_none() {
             return;
         }
+        let store = self.config.external_plugin_store();
+        // Partial-loader files (`.vue`, `.astro`, `.svelte`) are not handled by `tsgolint`,
+        // so keep running their JS plugin implementations even when type-aware linting is on.
+        let handled_by_tsgolint = self.type_aware && SourceType::from_path(path).is_ok();
+        let js_external_rules: smallvec::SmallVec<
+            [(ExternalRuleId, ExternalOptionsId, AllowWarnDeny); 16],
+        > = external_rules
+            .iter()
+            .copied()
+            .filter(|(id, _, _)| {
+                store.js_rule_index(*id).is_some()
+                    && !(handled_by_tsgolint && store.is_tsgolint_rule(*id))
+            })
+            .collect();
+        if js_external_rules.is_empty() {
+            return;
+        }
+        let external_rules = js_external_rules.as_slice();
 
         let ctx_host = Rc::get_mut(ctx_host).unwrap();
 
@@ -862,10 +887,17 @@ impl Linter {
         let external_linter = self.external_linter.as_ref().unwrap();
 
         // Pass AST and rule IDs + options IDs to JS
+        let store = self.config.external_plugin_store();
         let result = (external_linter.lint_file)(
             path_string.to_owned(),
-            external_rules.iter().map(|(rule_id, _, _)| rule_id.raw()).collect(),
-            external_rules.iter().map(|(_, options_id, _)| options_id.raw()).collect(),
+            external_rules
+                .iter()
+                .map(|(rule_id, _, _)| store.js_rule_index(*rule_id).unwrap())
+                .collect(),
+            external_rules
+                .iter()
+                .map(|(_, options_id, _)| store.js_options_id(*options_id))
+                .collect(),
             settings_json,
             globals_json,
             rule_timing_store.is_some(),
@@ -1019,5 +1051,103 @@ impl Linter {
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
     fn duration_from_millis(duration_ms: f64) -> Option<Duration> {
         Duration::try_from_secs_f64(duration_ms / 1000.0).ok()
+    }
+}
+
+#[cfg(all(test, target_pointer_width = "64", target_endian = "little"))]
+mod external_routing_tests {
+    use std::{
+        path::Path,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+    };
+
+    use oxc_allocator::AllocatorPool;
+    use oxc_parser::{ParseOptions, Source};
+    use oxc_semantic::SemanticBuilder;
+    use oxc_span::SourceType;
+    use rustc_hash::FxHashMap;
+
+    use crate::{
+        ConfigStore, ConfigStoreBuilder, ContextSubHost, ContextSubHostOptions, ExternalLinter,
+        ExternalPluginStore, LintFileOutput, LintOptions, Linter, Oxlintrc,
+    };
+
+    fn make_mock_external_linter(calls: Arc<AtomicUsize>) -> ExternalLinter {
+        ExternalLinter::new(
+            Arc::new(Box::new(|_, _, _, _| unreachable!())),
+            Arc::new(Box::new(|_| Ok(()))),
+            Arc::new(Box::new(move |_, rule_ids, _, _, _, _, _, _| {
+                calls.fetch_add(rule_ids.len(), Ordering::SeqCst);
+                Ok(LintFileOutput::default())
+            })),
+            Arc::new(Box::new(|_| Ok(()))),
+            Arc::new(Box::new(|_| Ok(()))),
+        )
+    }
+
+    fn run_linter_on_path(linter: &Linter, path: &Path, source_text: &str) {
+        let pool = AllocatorPool::new_fixed_size(1);
+        let allocator = pool.get();
+        let source = Source::from_str(source_text, SourceType::ts(), &allocator);
+        let parsed = source.parse_with_options(ParseOptions::default());
+        let program = allocator.alloc(parsed.program);
+        let semantic = SemanticBuilder::new_linter().build(program).semantic;
+        let sub_host = ContextSubHost::new(
+            semantic,
+            std::sync::Arc::new(crate::ModuleRecord::default()),
+            0,
+            ContextSubHostOptions::default(),
+        );
+        let _ = linter.run(path, vec![sub_host], &allocator);
+    }
+
+    #[test]
+    fn test_tsgolint_external_rules_skip_js_for_ts_and_fallback_for_vue_astro() {
+        let mut store = ExternalPluginStore::new(true);
+        store.register_tsgolint_rules(["custom/no-foo".to_string()]);
+        store.register_plugin(
+            Path::new("/plugins/custom.js").to_path_buf(),
+            "custom".to_string(),
+            0,
+            vec!["no-foo".to_string()],
+        );
+        let oxlintrc: Oxlintrc = serde_json::from_value(serde_json::json!({
+            "rules": { "custom/no-foo": "error" }
+        }))
+        .unwrap();
+        let config = ConfigStoreBuilder::from_oxlintrc(true, oxlintrc, None, &mut store, None)
+            .unwrap()
+            .build(&mut store)
+            .unwrap();
+        let config_store = ConfigStore::new(config, FxHashMap::default(), store);
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let linter = Linter::new(
+            LintOptions::default(),
+            config_store.clone(),
+            Some(make_mock_external_linter(Arc::clone(&calls))),
+        )
+        .with_type_aware(true);
+
+        run_linter_on_path(&linter, Path::new("app.ts"), "const x = 1;\n");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        run_linter_on_path(&linter, Path::new("App.vue"), "const x = 1;\n");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        run_linter_on_path(&linter, Path::new("Page.astro"), "const x = 1;\n");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        let non_type_aware = Linter::new(
+            LintOptions::default(),
+            config_store,
+            Some(make_mock_external_linter(Arc::clone(&calls))),
+        )
+        .with_type_aware(false);
+        run_linter_on_path(&non_type_aware, Path::new("app.ts"), "const x = 1;\n");
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
     }
 }
