@@ -606,3 +606,104 @@ source: crates/oxc_linter/src/tester.rs
  10 │                               
     ╰────
   help: Add `@yields` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@next` declaration.
+   ╭─[require_yields.tsx:1:16]
+ 1 │ /** @yields */ function* f() { const reply = yield 1; }
+   ·                ────────────────────────────────────────
+   ╰────
+  help: Document the value passed to next().
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@next` declaration.
+   ╭─[require_yields.tsx:1:16]
+ 1 │ /** @yields */ function* f() { const reply = yield; }
+   ·                ──────────────────────────────────────
+   ╰────
+  help: Document the value passed to next().
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@next` declaration.
+   ╭─[require_yields.tsx:1:23]
+ 1 │ /** @yields {void} */ function* f() {}
+   ·                       ────────────────
+   ╰────
+  help: Document the value passed to next().
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@next` declaration.
+   ╭─[require_yields.tsx:1:23]
+ 1 │ /** @yields {void} */ function* f() { yield; }
+   ·                       ────────────────────────
+   ╰────
+  help: Document the value passed to next().
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@next` declaration.
+   ╭─[require_yields.tsx:1:5]
+ 1 │ /** @generator
+   ·     ──────────
+ 2 │  * @yields */ function* f() {}
+   ╰────
+  help: Document the value passed to next().
+
+  ⚠ jsdoc(require-yields): `@yields` tag is required when using `@generator` tag.
+   ╭─[require_yields.tsx:1:5]
+ 1 │ /** @generator */ function* f() {}
+   ·     ──────────
+   ╰────
+  help: Add `@yields` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-yields): `@yields` tag is required when using `@generator` tag.
+   ╭─[require_yields.tsx:1:5]
+ 1 │ /** @generator */ const f = () => values();
+   ·     ──────────
+   ╰────
+  help: Add `@yields` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@next` declaration.
+   ╭─[require_yields.tsx:1:5]
+ 1 │ /** @generator */ const f = () => values();
+   ·     ──────────
+   ╰────
+  help: Document the value passed to next().
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@yields` declaration for generator function.
+   ╭─[require_yields.tsx:1:20]
+ 1 │ /** Documented. */ function* f() { const reply = yield 1; }
+   ·                    ────────────────────────────────────────
+   ╰────
+  help: Add `@yields` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@next` declaration.
+   ╭─[require_yields.tsx:1:20]
+ 1 │ /** Documented. */ function* f() { const reply = yield 1; }
+   ·                    ────────────────────────────────────────
+   ╰────
+  help: Document the value passed to next().
+
+  ⚠ jsdoc(require-yields): Duplicate `@next` tags.
+   ╭─[require_yields.tsx:3:4]
+ 2 │  * @next
+ 3 │  * @next */ function* f() {}
+   ·    ─────
+   ╰────
+  help: Remove the redundant tag.
+
+  ⚠ jsdoc(require-yields): Duplicate `@yields` tags.
+   ╭─[require_yields.tsx:2:4]
+ 1 │ /** @yield
+ 2 │  * @yields */ function* f() {}
+   ·    ───────
+   ╰────
+  help: Remove redundant `@yields` tag.
+
+  ⚠ jsdoc(require-yields): Missing JSDoc `@input` declaration.
+   ╭─[require_yields.tsx:1:16]
+ 1 │ /** @yields */ function* f() { const reply = yield 1; }
+   ·                ────────────────────────────────────────
+   ╰────
+  help: Document the value passed to next().
+
+  ⚠ jsdoc(require-yields): Unexpected tag `@next`.
+   ╭─[require_yields.tsx:2:4]
+ 1 │ /** @yields
+ 2 │  * @next */ function* f() { const reply = yield 1; }
+   ·    ─────
+   ╰────

@@ -3140,9 +3140,21 @@ export interface RequireYieldsConfig {
    */
   exemptedBy?: string[];
   /**
+   * Require `@next` on all documented generators, even when they do not receive a value.
+   */
+  forceRequireNext?: boolean;
+  /**
    * When `true`, all generator functions must have a `@yields` tag, even if they don't yield a value or have an empty body.
    */
   forceRequireYields?: boolean;
+  /**
+   * Require `@next` when a variable receives the result of a `yield` expression.
+   */
+  next?: boolean;
+  /**
+   * Require `@next` when the documentation contains `@generator`.
+   */
+  nextWithGeneratorTag?: boolean;
   /**
    * When `true`, require `@yields` when a `@generator` tag is present.
    */
