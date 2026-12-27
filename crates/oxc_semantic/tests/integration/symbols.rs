@@ -882,6 +882,33 @@ fn test_function_var_redeclaration_in_module() {
         .with_script(true)
         .has_error("already been declared");
     SemanticTester::js("function a() {} { var a; }").with_script(true).build();
+    SemanticTester::js("{ function a() {} use(a); } let a; use(a);")
+        .with_script(true)
+        .has_root_symbol("a")
+        .equal_flags(SymbolFlags::BlockScopedVariable)
+        .has_number_of_reads(1)
+        .test();
+    SemanticTester::js("function f() { switch (v) { case 1: function a() {} } class a {} }")
+        .with_script(true)
+        .build();
+    SemanticTester::js("() => { { function a() {} } const { x: a } = obj; }")
+        .with_script(true)
+        .build();
+    for source in [
+        "{ { function a() {} } let a; }",
+        "switch (v) { case 0: { function a() {} } default: const a = 0; }",
+    ] {
+        let test = SemanticTester::js(source).with_script(true);
+        let semantic = test.build();
+        let scoping = semantic.scoping();
+        assert!(!scoping.scope_has_binding(scoping.root_scope_id(), "a".into()));
+    }
+    SemanticTester::js("{ function a() {} let a; }")
+        .with_script(true)
+        .has_error("already been declared");
+    SemanticTester::js("{ function a() {} } var a; let a;")
+        .with_script(true)
+        .has_error("already been declared");
     SemanticTester::js("{ if (ok) function a() {} var a; }").with_script(true).build();
     SemanticTester::js("function f(a) { { if (ok) ; else function a() {} var a; } }")
         .with_script(true)

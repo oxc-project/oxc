@@ -250,6 +250,7 @@ impl<'a> Binder<'a> for Function<'a> {
                     .find(|&id| builder.scoping.scope_flags(id).is_var());
                 if let Some(var_scope_id) = var_scope_id
                     && !builder.scoping.scope_has_binding(var_scope_id, ident.name)
+                    && !builder.annex_b_hoist_blocked(ident.name)
                 {
                     builder.scoping.move_binding_by_symbol_id(
                         block_scope_id,
