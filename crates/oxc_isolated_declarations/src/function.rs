@@ -43,7 +43,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub(crate) fn transform_formal_parameter(
         &self,
         param: &FormalParameter<'a>,
-        is_remaining_params_have_required: bool,
+        has_required_param: bool,
         in_private_constructor: bool,
     ) -> Option<FormalParameter<'a>> {
         let pattern = &param.pattern;
@@ -93,8 +93,7 @@ impl<'a> IsolatedDeclarations<'a> {
                     // marked optional. Preserve annotations whose resolved type is unknown: unlike
                     // TypeScript, isolated declaration emit does not have a type checker available
                     // to determine whether they already include `undefined`.
-                    if (is_remaining_params_have_required
-                        || (param.optional && param.has_modifier()))
+                    if (has_required_param || (param.optional && param.has_modifier()))
                         && !has_explicit_undefined_union_member(&ts_type)
                     {
                         let presence = undefined_presence(&ts_type);
@@ -123,8 +122,7 @@ impl<'a> IsolatedDeclarations<'a> {
                     TSTypeAnnotation::boxed(SPAN, ts_type, self)
                 });
 
-            let optional =
-                param.optional || (!is_remaining_params_have_required && is_assignment_pattern);
+            let optional = param.optional || (!has_required_param && is_assignment_pattern);
             let parameter = FormalParameter::new(
                 param.span,
                 [],
@@ -168,6 +166,8 @@ impl<'a> IsolatedDeclarations<'a> {
             return params.clone_in_with_semantic_ids(self.allocator());
         }
 
+        let last_required =
+            params.items.iter().rposition(|item| !item.optional && item.initializer.is_none());
         let items = ArenaVec::from_iter_in(
             params
                 .items
@@ -175,14 +175,9 @@ impl<'a> IsolatedDeclarations<'a> {
                 .enumerate()
                 .filter(|(_, item)| !in_private_constructor || item.has_modifier())
                 .filter_map(|(index, item)| {
-                    let is_remaining_params_have_required = params
-                        .items
-                        .iter()
-                        .skip(index)
-                        .any(|item| !(item.optional || item.initializer.is_some()));
                     self.transform_formal_parameter(
                         item,
-                        is_remaining_params_have_required,
+                        last_required.is_some_and(|last| index <= last),
                         in_private_constructor,
                     )
                 }),
