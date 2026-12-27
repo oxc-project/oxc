@@ -520,6 +520,9 @@ fn object_close_brace_lands_at_close_brace() {
 fn nested_call_outer_open_paren_resolves_to_source() {
     let tokens = sourcemap_tokens("factory()()", SourceType::mjs());
     assert!(has_mapping(&tokens, pos(0, 9), pos(0, 9)), "outer `(` of `factory()()`");
+
+    let tokens = sourcemap_tokens("factory() // call\n  ()", SourceType::mjs());
+    assert!(has_mapping(&tokens, pos(1, 2), pos(1, 0)));
 }
 
 // Member/getter access on a call result: reported at the `.` after the `)`.
@@ -527,6 +530,22 @@ fn nested_call_outer_open_paren_resolves_to_source() {
 fn member_access_after_call_resolves_to_source() {
     let tokens = sourcemap_tokens("expect(x).resolves", SourceType::mjs());
     assert!(has_mapping(&tokens, pos(0, 9), pos(0, 9)), "`.` after `expect(x)`");
+
+    for minify in [false, true] {
+        let source = "expect(x) /* 🔥 . */\r\n  .resolves";
+        let allocator = Allocator::default();
+        let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+        assert!(ret.diagnostics.is_empty());
+        let mut options = if minify { CodegenOptions::minify() } else { CodegenOptions::default() };
+        options.source_map_path = Some("test.js".into());
+        let output = Codegen::new().with_options(options).build(&ret.program);
+        let (prefix, _) = output.code.split_once(".resolves").unwrap();
+        let column = u32::try_from(prefix.encode_utf16().count()).unwrap();
+        let map = output.map.unwrap();
+        let token = map.lookup_token(&map.generate_lookup_table(), 0, column).unwrap();
+        assert_eq!((token.get_dst_line(), token.get_dst_col()), (0, column));
+        assert_eq!((token.get_src_line(), token.get_src_col()), (1, 2));
+    }
 }
 
 // Same gap for a computed-member result: reported at the `(` after the `]`.
@@ -534,6 +553,9 @@ fn member_access_after_call_resolves_to_source() {
 fn call_after_computed_member_resolves_to_source() {
     let tokens = sourcemap_tokens("arr[i]()", SourceType::mjs());
     assert!(has_mapping(&tokens, pos(0, 6), pos(0, 6)), "`(` after `arr[i]`");
+
+    let tokens = sourcemap_tokens("arr[i]\u{2028}\u{feff}()", SourceType::mjs());
+    assert!(has_mapping(&tokens, pos(1, 1), pos(0, 6)));
 }
 
 // A tagged template whose tag is a call result (`` f()`x` ``) is the same shape

@@ -12,6 +12,8 @@ use oxc_data_structures::{code_buffer::CodeBuffer, stack::Stack};
 use oxc_ecmascript::with_number_literal;
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
+#[cfg(feature = "sourcemap")]
+use oxc_span::GetSpan;
 use oxc_span::{SourceType, Span};
 use oxc_str::CompactStr;
 use oxc_syntax::{
@@ -1160,7 +1162,15 @@ impl<'a> Codegen<'a> {
     fn print_chain_operand(&mut self, expr: &Expression<'_>, ctx: Context) {
         if self.operand_has_comments(expr) {
             self.print_commented_call_operand(expr, Precedence::Postfix, ctx);
+            #[cfg(feature = "sourcemap")]
+            let operand_end = self.last_byte();
             self.print_inline_trailing_comments(expr.node_id());
+            #[cfg(feature = "sourcemap")]
+            if matches!(operand_end, Some(b')' | b']'))
+                && let Some(builder) = &mut self.sourcemap_builder
+            {
+                builder.add_postfix_mapping(self.code.as_bytes(), expr.span());
+            }
         } else {
             // These operands end in a name, so they never need a postfix mapping.
             match expr {
@@ -1224,7 +1234,8 @@ impl<'a> Codegen<'a> {
             self.print_ascii_byte(b')');
             return;
         }
-        expr.print_expr(self, precedence, ctx);
+        // The chain caller maps the punctuation after any trailing comments.
+        expr.gen_expr(self, precedence, ctx);
     }
 
     fn print_arguments(
@@ -1526,36 +1537,16 @@ impl<'a> Codegen<'a> {
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
     fn add_source_mapping_end(&mut self, _span: Span) {}
 
-    /// A postfix operand ending in `)` or `]` (a call or index result) leaves no
-    /// trailing identifier for a source-map consumer to anchor on, so the chain
-    /// punctuation after it (`.`/`[`/`(`/`` ` ``) would be unmapped and V8 would
-    /// resolve the stack frame one column too far left — the off-by-one in
-    /// `f(a)(b)` and `expect(x).resolves`. Map that punctuation back to the
-    /// operand's `span.end`. Called from `print_expr`, mirroring how Babel and TSC
-    /// give every node a trailing end-mapping. Synthesized nodes whose `span.end`
-    /// has no source byte are skipped.
+    /// V8 reports a call or property access on a call or index result at the
+    /// punctuation following the operand's closing bracket.
     #[cfg(feature = "sourcemap")]
     #[inline]
     fn add_source_mapping_after_postfix(&mut self, span: Span, precedence: Precedence) {
-        #[inline(never)]
-        fn add_mapping(
-            sourcemap_builder: &mut SourcemapBuilder<'_>,
-            output: &[u8],
-            source_text: Option<&str>,
-            span: Span,
-        ) {
-            if !span.is_empty()
-                && matches!(output.last(), Some(b')' | b']'))
-                && source_text.is_none_or(|src| (span.end as usize) < src.len())
-            {
-                sourcemap_builder.add_source_mapping(output, span.end, None);
-            }
-        }
-
         if precedence == Precedence::Postfix
-            && let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
+            && let Some(builder) = &mut self.sourcemap_builder
+            && matches!(self.code.last_byte(), Some(b')' | b']'))
         {
-            add_mapping(sourcemap_builder, self.code.as_bytes(), self.source_text, span);
+            builder.add_postfix_mapping(self.code.as_bytes(), span);
         }
     }
 

@@ -406,8 +406,11 @@ export function markMapStart(state: State, start: number, end: number, node: Map
   if (hasMappableSpan(start, end)) recordMapping(state, start);
 }
 
+// Match only trivia before chain punctuation, as in Rust's `postfix_after_trivia`.
+const POSTFIX_TRIVIA = /(?:\s+|\/\/[^\r\n\u2028\u2029]*|\/\*[\s\S]*?\*\/)/y;
+
 /**
- * Record a mapping for `node`'s end offset at the current output position.
+ * Record the chain punctuation following a postfix operand, skipping intervening trivia.
  *
  * The mapping is only recorded where the caller asked for source maps and `node` carries `start` / `end` offsets.
  * Builds without source map support have no use for this. In those builds, minifier removes it.
@@ -422,7 +425,18 @@ export function markMapAfter(state: State, start: number, end: number, node: Map
 
   debugAssertSpanMatches(node, start, end);
 
-  if (hasMappableSpan(start, end)) recordMapping(state, end);
+  if (!hasMappableSpan(start, end)) return;
+
+  const source = state.sourceText;
+  debugAssert(source !== null, "Source maps require source text");
+  const char = source.charCodeAt(end);
+  if (char <= 32 || char === 47 || char > 127) {
+    let offset = end;
+    POSTFIX_TRIVIA.lastIndex = offset;
+    while (POSTFIX_TRIVIA.test(source)) offset = POSTFIX_TRIVIA.lastIndex;
+    if ("([.`".includes(source[offset]) || source.startsWith("?.", offset)) end = offset;
+  }
+  recordMapping(state, end);
 }
 
 /**
