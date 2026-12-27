@@ -1,5 +1,4 @@
 use std::{
-    borrow::Cow,
     ffi::OsStr,
     fmt::Display,
     fs,
@@ -922,11 +921,6 @@ impl Runtime {
                 Some(tx_error),
                 move |me, mut module_to_lint| {
                     module_to_lint.content.with_dependent_mut(|allocator_guard, dep| {
-                        // If there are fixes, we will accumulate all of them and write to the file at the end.
-                        // This means we do not write multiple times to the same file if there are multiple sources
-                        // in the same file (for example, multiple scripts in an `.astro` file).
-                        let mut new_source_text = Cow::from(dep.source_text);
-
                         let path = Path::new(&module_to_lint.path);
 
                         assert_eq!(
@@ -988,7 +982,8 @@ impl Runtime {
                             me.directives_store.insert(path.to_path_buf(), disable_directives);
                         }
 
-                        if me.linter.options().fix.is_some() {
+                        // Fix all sections together, including files with multiple scripts.
+                        let new_source_text = if me.linter.options().fix.is_some() {
                             let fix_result = Fixer::new(
                                 dep.source_text,
                                 messages,
@@ -997,17 +992,11 @@ impl Runtime {
                                 }),
                             )
                             .fix();
-                            if fix_result.fixed {
-                                // write to file, replacing only the changed part
-                                let start = 0;
-                                let end = start + dep.source_text.len();
-                                new_source_text
-                                    .to_mut()
-                                    .replace_range(start..end, &fix_result.fixed_code);
-                            }
-
                             messages = fix_result.messages;
-                        }
+                            fix_result.fixed.then_some(fix_result.fixed_code)
+                        } else {
+                            None
+                        };
 
                         if !diff_manager.skip() {
                             messages = diff_manager.collect_file(path, &self.cwd, messages);
@@ -1024,9 +1013,7 @@ impl Runtime {
                             tx_error.send(diagnostics).unwrap();
                         }
 
-                        // If the new source text is owned, that means it was modified,
-                        // so we write the new source text to the file.
-                        if let Cow::Owned(new_source_text) = &new_source_text
+                        if let Some(new_source_text) = &new_source_text
                             && let Err(error) = file_system.write_file(path, new_source_text)
                         {
                             tx_error
