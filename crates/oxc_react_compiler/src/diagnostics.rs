@@ -2561,7 +2561,7 @@ pub fn derived_state_in_effect_from_dependencies(
             "This reactive value contributes to the derived state"
         };
         diagnostic.labels.push(span.label(label));
-        diagnostic.labels.extend(dependency_spans.map(Into::into));
+        diagnostic.labels.extend(dependency_spans.map(LabeledSpan::from));
     }
     diagnostic
 }

@@ -25,7 +25,7 @@ use crate::{
 /// nested functions.
 fn count_definitions(func: &HirFunction<'_>, env: &Environment<'_>) -> Vec<u8> {
     let mut def_counts = vec![0u8; env.identifiers.len()];
-    let mut worklist: SmallVec<[&HirFunction<'_>; 4]> = SmallVec::new();
+    let mut worklist: SmallVec<&HirFunction<'_>, 4> = SmallVec::new();
     worklist.push(func);
 
     let bump = |id: IdentifierId, counts: &mut [u8]| {
@@ -88,7 +88,7 @@ struct IncompletePhi {
 #[derive(Default)]
 struct State {
     defs: FxHashMap<IdentifierId, IdentifierId>,
-    incomplete_phis: SmallVec<[IncompletePhi; 2]>,
+    incomplete_phis: SmallVec<IncompletePhi, 2>,
     visited: bool,
 }
 
@@ -106,14 +106,14 @@ struct SSABuilder<'a> {
     block_id_to_local: Vec<u32>,
     /// Per-block SSA state indexed by local block index `0..num_registered_blocks`.
     states: Vec<State>,
-    /// Per-block predecessors stored inline (`SmallVec<[BlockId; 2]>`) to avoid cloning.
-    block_preds: Vec<SmallVec<[BlockId; 2]>>,
+    /// Per-block predecessors stored inline (`SmallVec<BlockId, 2>`) to avoid cloning.
+    block_preds: Vec<SmallVec<BlockId, 2>>,
     /// Remaining unsealed predecessor count per local block (`u32::MAX` = not yet tracked).
     unsealed_preds: Vec<u32>,
     /// Forward dominator Euler-tour interval per local block.
     euler: Vec<DominatorEulerEntry>,
     /// Parent enclosing block for each function's dominator tree (`tree_id -> parent block`).
-    tree_parent: SmallVec<[Option<BlockId>; 4]>,
+    tree_parent: SmallVec<Option<BlockId>, 4>,
     /// Reusable per-function dominator scratch buffers (sized strictly to each function's blocks).
     dom_scratch: ForwardDominatorScratch,
     /// Current `(BlockId, local_idx)`.
@@ -125,9 +125,9 @@ struct SSABuilder<'a> {
     /// Reusable stack for iterative single-predecessor chain walks.
     walk_path: Vec<usize>,
     /// Active sealed-join phi resolutions for cycle detection and inline trivial-phi elision.
-    active_phi_stack: SmallVec<[ActivePhi; 4]>,
+    active_phi_stack: SmallVec<ActivePhi, 4>,
     unknown: FxHashSet<IdentifierId>,
-    pending_phis: FxHashMap<BlockId, SmallVec<[Phi<'a>; 2]>>,
+    pending_phis: FxHashMap<BlockId, SmallVec<Phi<'a>, 2>>,
     processed_functions: Vec<FunctionId>,
 }
 
@@ -429,7 +429,7 @@ impl<'a> SSABuilder<'a> {
 
             self.active_phi_stack.push(ActivePhi { block_idx: cur_idx, old_id, lazy_new_id: None });
 
-            let mut pred_ids: SmallVec<[(BlockId, IdentifierId); 4]> =
+            let mut pred_ids: SmallVec<(BlockId, IdentifierId), 4> =
                 SmallVec::with_capacity(preds_len);
             for p_i in 0..preds_len {
                 let pred_block_id = self.block_preds[cur_idx][p_i];

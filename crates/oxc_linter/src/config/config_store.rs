@@ -525,7 +525,7 @@ mod test {
 
     use rustc_hash::FxHashMap;
     use serde_json::{Value, json};
-    use smallvec::smallvec;
+    use smallvec::SmallVec;
 
     use super::{ConfigStore, ExternalRuleId, ResolvedOxlintOverrides};
     use crate::{
@@ -1438,8 +1438,10 @@ mod test {
 
         // Base config has external rule with options A, severity warn
         let base_external_rule_id = store.lookup_rule_id("custom", "my-rule").unwrap();
-        let base_options_id =
-            store.add_options(ExternalRuleId::DUMMY, &smallvec![serde_json::json!({ "opt": "A" })]);
+        let base_options_id = store.add_options(
+            ExternalRuleId::DUMMY,
+            &SmallVec::from([serde_json::json!({ "opt": "A" })]),
+        );
 
         let base = Config::new(
             vec![],
@@ -1460,7 +1462,7 @@ mod test {
                         base_external_rule_id,
                         store.add_options(
                             ExternalRuleId::DUMMY,
-                            &smallvec![serde_json::json!({ "opt": "B" })],
+                            &SmallVec::from([serde_json::json!({ "opt": "B" })]),
                         ),
                         AllowWarnDeny::Deny,
                     )],

@@ -53,7 +53,7 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
             // Stack-allocated: nesting depth from a `var`/`let`/`const` to the
             // enclosing function (or program) scope is small in practice — 8
             // covers almost all real-world cases without heap allocation.
-            let mut var_scope_ids: SmallVec<[ScopeId; 8]> = SmallVec::new();
+            let mut var_scope_ids: SmallVec<ScopeId, 8> = SmallVec::new();
 
             // Collect all scopes where variable hoisting can occur
             for scope_id in builder.scoping.scope_ancestors(target_scope_id) {

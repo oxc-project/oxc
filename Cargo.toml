@@ -287,7 +287,7 @@ seq-macro = "0.3.6" # Sequence macros
 simdutf8 = { version = "0.1.5", features = ["aarch64_neon"] } # SIMD UTF-8 validation
 similar = "3.1.1" # Text diffing
 similar-asserts = "2.0.0" # Test diff assertions
-smallvec = { version = "1.15.2", features = ["union", "serde"] } # Stack-allocated vectors
+smallvec = { version = "2.0.0", features = ["serde"] } # Stack-allocated vectors
 sort-package-json = "1.0.0" # package.json key sorting
 tempfile = "3.27.0" # Temporary files
 textwrap = "0.16.2" # Text wrapping

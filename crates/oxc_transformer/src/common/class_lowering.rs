@@ -161,7 +161,7 @@ pub struct ClassLoweringDecisions {
     class_transform: ClassTransform,
     decorator_mode: DecoratorMode,
     /// The first few decisions fit inline without allocating.
-    entries: SmallVec<[(ScopeId, ClassLowering); INLINE_RECORDS]>,
+    entries: SmallVec<(ScopeId, ClassLowering), INLINE_RECORDS>,
     spilled: FxHashMap<ScopeId, ClassLowering>,
 }
 

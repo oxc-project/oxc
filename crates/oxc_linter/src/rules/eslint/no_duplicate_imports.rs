@@ -243,8 +243,8 @@ impl Rule for NoDuplicateImports {
 
 #[derive(Default)]
 struct ModuleDeclarations {
-    imports: SmallVec<[Declaration; 1]>,
-    exports: SmallVec<[Declaration; 1]>,
+    imports: SmallVec<Declaration, 1>,
+    exports: SmallVec<Declaration, 1>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

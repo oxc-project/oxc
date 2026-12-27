@@ -123,7 +123,7 @@ impl Rule for Export {
 
 #[derive(Default)]
 struct ExportNameSpans {
-    spans: SmallVec<[Span; 1]>,
+    spans: SmallVec<Span, 1>,
     has_specifier_or_star: bool,
 }
 
