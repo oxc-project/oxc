@@ -132,7 +132,8 @@ pub fn format_to_ir<'a>(
 
     // Fast path: a name, about half of a Vue template's values, prints as written with no parse (`FormatName`)
     if let Some(content) = print::FormatName::new(allocator, source_text, root, host_suffix) {
-        let js_context = JsFormatContext::new(content.name, source_type, &[], options);
+        let js_context =
+            JsFormatContext::new(content.name, source_type, &[], options, 0, allocator);
         let (ir, _) = formatter::build_ir(
             js_context,
             session,
@@ -172,13 +173,19 @@ pub fn format_to_ir<'a>(
     if embedded_in.template_expressions_only && options.trailing_commas == TrailingCommas::All {
         options.trailing_commas = TrailingCommas::Es5;
     }
-    let mut js_context =
-        JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    let code_start = u32::try_from(prefix.len()).unwrap_or(0);
+    let mut js_context = JsFormatContext::new(
+        program.source_text,
+        program.source_type,
+        &program.comments,
+        options,
+        code_start,
+        allocator,
+    );
     js_context.set_embedded_in(embedded_in);
     if let Some(preformatted) = preformatted {
         // Its offsets are the code's: the program's less the wrapper's start
-        let shift = u32::try_from(prefix.len()).unwrap_or(0);
-        js_context.set_host_text(formatter::HostText::new(preformatted, shift));
+        js_context.set_host_text(formatter::HostText::new(preformatted, code_start));
     }
 
     let node = AstNode::new(program, AstNodes::Dummy());
@@ -229,8 +236,14 @@ fn format_program_with_session<'a>(
 ) -> Formatted<'a, JsFormatContext<'a>> {
     let node = AstNode::new(program, AstNodes::Dummy());
     // The only site that invokes the IR `formatter::format`
-    let context =
-        JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    let context = JsFormatContext::new(
+        program.source_text,
+        program.source_type,
+        &program.comments,
+        options,
+        0,
+        session.allocator(),
+    );
     formatter::format(
         context,
         session,
@@ -252,18 +265,19 @@ pub fn parse_for_format(mut source: Source<'_>) -> ParserReturn<'_> {
         source.set_source_type(source_type.with_jsx(true));
     }
 
-    let options = ParseOptions {
-        parse_regular_expression: false, // the formatter doesn't need regexes parsed
-        allow_return_outside_function: true, // accept all syntax the formatter may be handed
-        allow_v8_intrinsics: true,
-        preserve_parens: false, // MUST be false: the formatter panics otherwise
-        // The formatter does not use `Ident` hashes, but `detect_code_removal` runs semantic
-        // analysis on this AST, and semantic requires hashed `Ident`s.
-        enable_ident_hashes: cfg!(feature = "detect_code_removal"),
-        build_module_record: false,
-    };
-    source.parse_with_options(options)
+    source.parse_with_options(PARSE_OPTIONS)
 }
+
+const PARSE_OPTIONS: ParseOptions = ParseOptions {
+    parse_regular_expression: false, // the formatter doesn't need regexes parsed
+    allow_return_outside_function: true, // accept all syntax the formatter may be handed
+    allow_v8_intrinsics: true,
+    preserve_parens: false, // MUST be false: the formatter panics otherwise
+    // The formatter does not use `Ident` hashes, but `detect_code_removal` runs semantic
+    // analysis on this AST, and semantic requires hashed `Ident`s.
+    enable_ident_hashes: cfg!(feature = "detect_code_removal"),
+    build_module_record: false,
+};
 
 /// Parse `source` and promote the `Program` to the arena lifetime.
 ///

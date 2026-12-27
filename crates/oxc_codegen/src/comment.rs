@@ -462,6 +462,38 @@ impl Codegen<'_> {
         }
     }
 
+    /// Keep the same-line prefix with its owner. On a separate line it would lead the
+    /// next statement on reparse and could turn into JSDoc for that statement.
+    #[inline]
+    pub(crate) fn print_statement_trailing_comments(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Trailing) {
+            self.print_statement_comment_group(&comments);
+        }
+    }
+
+    #[cold]
+    fn print_statement_comment_group(&mut self, comments: &[Comment]) {
+        self.print_semicolon_if_needed();
+        self.clear_pending_indent_space();
+        for comment in comments {
+            if comment.preceded_by_newline() && self.last_byte() != Some(b'\n') {
+                self.print_hard_newline();
+            }
+            if self.last_byte() == Some(b'\n') {
+                self.print_indent();
+            } else {
+                self.print_soft_space();
+            }
+            self.print_comment(comment);
+            if breaks_line_after(comment) {
+                self.print_hard_newline();
+            }
+        }
+        if self.last_byte() != Some(b'\n') {
+            self.print_hard_newline();
+        }
+    }
+
     #[inline]
     pub(crate) fn print_trailing_comments(&mut self, id: NodeId) {
         if let Some(comments) = self.take_comments(id, Slot::Trailing) {
@@ -700,16 +732,37 @@ impl Codegen<'_> {
                 };
                 self.print_str_escaping_script_close_tag(text);
             }
-            CommentKind::MultiLineBlock => {
-                for line in LineTerminatorSplitter::new(comment_source) {
-                    if !line.starts_with("/*") {
-                        self.print_indent();
-                    }
-                    self.print_str_escaping_script_close_tag(line.trim_start());
-                    if !line.ends_with("*/") {
-                        self.print_hard_newline();
-                    }
-                }
+            CommentKind::MultiLineBlock => self.print_multiline_comment(comment_source),
+        }
+    }
+
+    fn print_multiline_comment(&mut self, source: &str) {
+        let mut lines = LineTerminatorSplitter::new(source);
+        let Some(first) = lines.next() else { return };
+        self.print_str_escaping_script_close_tag(first);
+
+        // A single unstarred line means the entire block keeps its original indentation.
+        // Cache a bounded prefix so only the tail of long starred blocks needs a second scan.
+        let mut trimmed = lines.clone().map(str::trim_start);
+        let mut prefix = [""; 32];
+        let mut count = 0;
+        let align_stars = prefix.iter_mut().zip(&mut trimmed).all(|(slot, line)| {
+            *slot = line;
+            count += 1;
+            line.starts_with('*')
+        }) && trimmed.clone().all(|line| line.starts_with('*'));
+
+        if align_stars {
+            for line in prefix[..count].iter().copied().chain(trimmed) {
+                self.print_hard_newline();
+                self.print_indent();
+                self.print_soft_space();
+                self.print_str_escaping_script_close_tag(line);
+            }
+        } else {
+            for line in lines {
+                self.print_hard_newline();
+                self.print_str_escaping_script_close_tag(line);
             }
         }
     }
@@ -734,7 +787,7 @@ impl Codegen<'_> {
             let mut text = Cow::Borrowed(comment.span.source_text(source_text));
             if comment.is_multiline_block() {
                 let mut buffer = String::with_capacity(text.len());
-                // Print block comments with our own indentation.
+                // Ignore indentation when comparing copies of the same legal notice.
                 for line in LineTerminatorSplitter::new(&text) {
                     if !line.starts_with("/*") {
                         buffer.push('\t');

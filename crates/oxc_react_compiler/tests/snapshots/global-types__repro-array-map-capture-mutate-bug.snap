@@ -5,9 +5,9 @@ input_file: crates/oxc_react_compiler/fixtures/global-types/repro-array-map-capt
 import { c as _c } from "react/compiler-runtime";
 import { mutateAndReturn, Stringify, useIdentity } from "shared-runtime";
 /**
-* Copy of repro-array-map-capture-mutate-bug, showing that the same issue applies to any
-* function call which captures its callee when applying an operand.
-*/
+ * Copy of repro-array-map-capture-mutate-bug, showing that the same issue applies to any
+ * function call which captures its callee when applying an operand.
+ */
 function Component(t0) {
 	const $ = _c(7);
 	const { value } = t0;

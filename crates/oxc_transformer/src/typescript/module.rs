@@ -37,9 +37,21 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptModule {
     }
 
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
-        if let Statement::TSExportAssignment(export_assignment) = stmt {
-            *stmt = self.transform_ts_export_assignment(export_assignment, ctx);
+        let Statement::TSExportAssignment(export_assignment) = stmt else { return };
+        if let Expression::Identifier(ident) = &export_assignment.expression {
+            let scoping = ctx.scoping_mut();
+            let id = ident.reference_id();
+            // Namespace lowering can turn a value alias into a type import after resolution.
+            if let Some(symbol_id) = scoping.get_reference(id).symbol_id()
+                && !scoping.symbol_flags(symbol_id).is_value()
+            {
+                *scoping.get_reference_mut(id).flags_mut() = ReferenceFlags::Type;
+                return;
+            }
+            // Unresolved identifiers initially allow both type and value references.
+            *scoping.get_reference_mut(id).flags_mut() = ReferenceFlags::Read;
         }
+        *stmt = self.transform_ts_export_assignment(export_assignment, ctx);
     }
 
     fn enter_declaration(&mut self, decl: &mut Declaration<'a>, ctx: &mut TraverseCtx<'a>) {

@@ -449,6 +449,8 @@ fn test_fold_sequence_expr() {
 fn test_logical_expression() {
     test("v = function(a) { a != null && a.b() }", "v = function(a) { a?.b() }");
     test("v = function(a) { a == null || a.b() }", "v = function(a) { a?.b() }");
+    test_same("function f(x) { x != null && (x.y?.z)[key()] }");
+    test_same("function f(x) { x == null || (x.y?.z)(arg()) }");
     test_same("a != null && a.b()"); // a may have a getter
     test_same("a == null || a.b()"); // a may have a getter
     test("v = function(a) { null != a && a.b() }", "v = function(a) { a?.b() }");
@@ -621,6 +623,16 @@ fn test_remove_unused_uninitialized_module_var_expression() {
 
 #[test]
 fn test_fold_call_expression() {
+    test(
+        "export function f(foo) { Uint8Array.of(foo); BigInt64Array.of(foo); }",
+        "export function f(foo) {}",
+    );
+    test_same("Uint8Array.of(foo())");
+    test_same("Uint8Array.of(1n)");
+    test_same("BigInt64Array.of(1)");
+    test_same("BigUint64Array.of('invalid')");
+    test("Int32Array.of(1, 2)", "");
+    test("BigInt64Array.of(1n, '2')", "");
     test_same("foo()");
     test("/* @__PURE__ */ foo()", "");
     test("/* @__PURE__ */ foo(a)", "a");

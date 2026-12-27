@@ -1,0 +1,2 @@
+export = Shape;
+interface Shape {}

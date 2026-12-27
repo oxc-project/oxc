@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 474/527
+Passed: 491/536
 
 # All Passed:
 * babel-plugin-transform-explicit-resource-management
@@ -24,7 +24,7 @@ Passed: 474/527
 * plugin-tagged-template-transform
 
 
-# babel-plugin-transform-class-properties (44/48)
+# babel-plugin-transform-class-properties (45/48)
 * private-field-resolve-to-method/input.js
 x Output mismatch
 
@@ -34,11 +34,8 @@ x Output mismatch
 * static-super-assignment-target/input.js
 x Output mismatch
 
-* static-super-tagged-template/input.js
-x Output mismatch
 
-
-# babel-plugin-transform-typescript (71/81)
+# babel-plugin-transform-typescript (87/90)
 * computed-constant-value/input.ts
 x Output mismatch
 
@@ -63,58 +60,6 @@ x Output mismatch
  10 | }
     `----
 
-
-* enum-member-reference/input.ts
-Missing ReferenceId: "Foo"
-Missing ReferenceId: "Merge"
-Missing ReferenceId: "NestInner"
-Symbol reference IDs mismatch for "x":
-after transform: SymbolId(0): [ReferenceId(2), ReferenceId(4)]
-rebuilt        : SymbolId(0): [ReferenceId(7)]
-Symbol reference IDs mismatch for "Foo":
-after transform: SymbolId(14): [ReferenceId(8), ReferenceId(9), ReferenceId(10), ReferenceId(11), ReferenceId(12), ReferenceId(13), ReferenceId(14)]
-rebuilt        : SymbolId(2): [ReferenceId(0), ReferenceId(1), ReferenceId(2), ReferenceId(3), ReferenceId(4), ReferenceId(5), ReferenceId(6), ReferenceId(8)]
-Symbol reference IDs mismatch for "Merge":
-after transform: SymbolId(16): [ReferenceId(20), ReferenceId(21), ReferenceId(22)]
-rebuilt        : SymbolId(5): [ReferenceId(16), ReferenceId(17), ReferenceId(18), ReferenceId(19)]
-Symbol reference IDs mismatch for "NestInner":
-after transform: SymbolId(18): [ReferenceId(31), ReferenceId(32), ReferenceId(33), ReferenceId(34), ReferenceId(35)]
-rebuilt        : SymbolId(9): [ReferenceId(25), ReferenceId(26), ReferenceId(28), ReferenceId(29), ReferenceId(30), ReferenceId(31)]
-
-* enum-string-alias-member/input.ts
-Symbol reference IDs mismatch for "Color":
-after transform: SymbolId(4): [ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(12)]
-rebuilt        : SymbolId(0): [ReferenceId(6), ReferenceId(7), ReferenceId(8)]
-
-* enum-surrogate-string-value/input.ts
-Missing ReferenceId: "E"
-Missing ReferenceId: "E"
-Symbol reference IDs mismatch for "E":
-after transform: SymbolId(10): [ReferenceId(3), ReferenceId(4), ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(8), ReferenceId(9), ReferenceId(10)]
-rebuilt        : SymbolId(1): [ReferenceId(0), ReferenceId(1), ReferenceId(2), ReferenceId(3), ReferenceId(4), ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(8), ReferenceId(9)]
-
-* enum-template-literal/input.ts
-Symbol reference IDs mismatch for "Size":
-after transform: SymbolId(0): [ReferenceId(0), ReferenceId(2), ReferenceId(7)]
-rebuilt        : SymbolId(0): [ReferenceId(3)]
-Symbol reference IDs mismatch for "Animal":
-after transform: SymbolId(3): [ReferenceId(1), ReferenceId(3), ReferenceId(11)]
-rebuilt        : SymbolId(2): [ReferenceId(7)]
-
-* enum-template-literal-number/input.ts
-Symbol reference IDs mismatch for "NumberEnum":
-after transform: SymbolId(0): [ReferenceId(0), ReferenceId(1), ReferenceId(2), ReferenceId(3), ReferenceId(13)]
-rebuilt        : SymbolId(0): [ReferenceId(9)]
-
-* enum-template-literal-trailing-quasi/input.ts
-Symbol reference IDs mismatch for "NumberEnum":
-after transform: SymbolId(0): [ReferenceId(0), ReferenceId(1), ReferenceId(2), ReferenceId(8)]
-rebuilt        : SymbolId(0): [ReferenceId(5)]
-
-* optimize-enums/merged-enum/input.ts
-Unresolved references mismatch:
-after transform: ["A"]
-rebuilt        : []
 
 * ts-declaration-empty-output/input.d.ts
 x Output mismatch

@@ -29,6 +29,7 @@ fn test_comments_preserved_once_and_idempotent() {
     }
 
     for source in [
+        "export type A = number; /** @deprecated */\nexport type B = string;",
         "export /* keep */ default /* value */ 1; // trailing",
         "import { a // a\n as // b\n b // c\n} from // source\n'm' // end\n;",
         "export { x /* local */ as /* alias */ x } from 'm';",
@@ -170,6 +171,10 @@ fn test_comments_preserved_once_and_idempotent() {
         "const n /* count */: number /* units */ = 1;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
         "type Ctor = abstract /* a */ // b\nnew () => object;",
+        "export declare /* fn */ function f(/* params */): void;",
+        "export declare /* a */ abstract /* b */ class C {}",
+        "export declare /* a */ const /* b */ enum E { X }",
+        r#"export declare /* module */ module "m" with { /* attrs */ } {}"#,
         r#"declare module "m" with /* attrs */ { type: "css"; /* inside */ } /* end */;"#,
         "const x = value /* before */ as /* type */ T satisfies /* constraint */ U;",
         "const el = <Box /* attr */ id={/* value */ x}>{/* child */}</Box>;",
@@ -195,7 +200,19 @@ fn test_comments_preserved_once_and_idempotent() {
         }
     }
     test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
-    test("export /* keep */ default 1; // trailing", "/* keep */ export default 1;\n// trailing\n");
+    test("export /* keep */ default 1; // trailing", "/* keep */ export default 1; // trailing\n");
+}
+
+#[test]
+fn trailing_statement_comments() {
+    test_same("export type A = number; /** @deprecated */\nexport type B = string;\n");
+    test_same("export type A = number;\n/** @deprecated */\nexport type B = string;\n");
+    test_same("function f() {} /* first */ /** @deprecated */\nfunction g() {}\n");
+    test_same("class C {\n\ta: number; /** @deprecated */\n\tb: string;\n}\n");
+    test_same("if (x) foo(); // trailing\nbar();\n");
+    test_same(
+        "switch (x) {\n\tcase 1:\n\t\ta();\n\t\tb(); // fall through\n\tdefault: c(); // last\n}\n",
+    );
 }
 
 #[test]
@@ -204,8 +221,12 @@ fn minify_keeps_comments_in_place() {
     options.minify = true;
     for (source, expected) in [
         (
+            "export type A = number; /** @deprecated */\nexport type B = string;",
+            "export type A=number;/** @deprecated */\nexport type B=string;",
+        ),
+        (
             "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();",
-            "\"use strict\"/* a */;\n/* b */\n`use strict`;\n// end\nfoo();",
+            "\"use strict\"/* a */;/* b */\n`use strict`;// end\nfoo();",
         ),
         (
             "((\"text\" /* inner */) /* outer */); foo();",
@@ -446,7 +467,7 @@ fn class_comments() {
     );
     test(
         "class C { async * /* a\nb */ [k]() {} }",
-        "class C {\n\t/* a\n\tb */\n\tasync *[k]() {}\n}\n",
+        "class C {\n\t/* a\nb */\n\tasync *[k]() {}\n}\n",
     );
     test(
         "class C { x = 1; @dec static async * // before\n [k] /* after */() {} }",
@@ -557,8 +578,8 @@ fn trailing_comments_after_removing_else_or_finally() {
     stmt.finalizer = None;
 
     for (minify, expected) in [
-        (false, "if (x) {}\n/* if */\ntry {} catch {}\n/* keep */\n/* end */\n"),
-        (true, "if(x){}\n/* if */\ntry{}catch{}\n/* keep */\n/* end */\n"),
+        (false, "if (x) {} /* if */\ntry {} catch {} /* keep */\n/* end */\n"),
+        (true, "if(x){}/* if */\ntry{}catch{}/* keep */\n/* end */\n"),
     ] {
         let mut options = crate::default_options();
         options.minify = minify;
@@ -615,6 +636,24 @@ fn typescript_inline_type_comments() {
 
 #[test]
 fn typescript_declaration_comments() {
+    test_same("export declare /* keep */ function f(/* params */): void;\n");
+    test_same("export declare /* keep */ class C {}\n");
+    test_same("export abstract /* keep */ class A {}\n");
+    test(
+        "export declare /* first */ abstract /* second */ class B {}",
+        "export declare abstract /* first */ /* second */ class B {}\n",
+    );
+    test_same("export declare /* keep */ namespace N {\n\ttype T = string;\n}\n");
+    test_same("export declare /* keep */ enum E {\n\tX\n}\n");
+    test_same("export const /* keep */ enum F {\n\tX\n}\n");
+    test(
+        "export declare /* first */ const /* second */ enum G { X }",
+        "export declare const /* first */ /* second */ enum G {\n\tX\n}\n",
+    );
+    test_same("export declare /* keep */ interface I {}\n");
+    test_same("export declare /* keep */ type T = string;\n");
+    test_same("export declare /* keep */ module \"m\" {}\n");
+    test_same("export declare /* keep */ global {}\n");
     test_same("import /* before */ A /* after */ = B.C;\n");
     test_same("enum F {\n\tA /* live */ = 1\n}\n");
     test(
@@ -641,7 +680,7 @@ fn typescript_declaration_comments() {
     );
     test(
         "class C { static /* a\nb */ readonly [k: string]: number; }",
-        "class C {\n\t/* a\n\tb */\n\tstatic readonly [k: string]: number;\n}\n",
+        "class C {\n\t/* a\nb */\n\tstatic readonly [k: string]: number;\n}\n",
     );
     test(
         "class C { static /* a */ readonly /* b */ [k: string]: number; }",
@@ -2108,23 +2147,51 @@ fn test_comment_on_paren_protected_prologue_boundary() {
     test_same("\"use asm\";\n// leading comment\n(\"use strict\");\nfoo();\n");
     test(
         "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();",
-        "\"use strict\" /* a */;\n/* b */\n(\"use strict\");\n// end\nfoo();\n",
+        "\"use strict\" /* a */; /* b */\n(\"use strict\"); // end\nfoo();\n",
     );
     test_same("(\"use strict\" // inner\n);\nfoo();\n");
     test_same("((\"text\" /* inner */) /* outer */);\nfoo();\n");
     test_with_parse_options(
         "(\"text\" /* inside */) /* outside */; // after\nfoo();",
-        "(\"text\" /* inside */) /* outside */;\n// after\nfoo();\n",
+        "(\"text\" /* inside */) /* outside */; // after\nfoo();\n",
         oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
     );
 }
 
 #[test]
+fn test_block_comment_indentation() {
+    let source = "function f() {\n  /**\n* @example\n     *   g();\n */\n  h();\n}";
+    test(source, "function f() {\n\t/**\n\t * @example\n\t *   g();\n\t */\n\th();\n}\n");
+    test_idempotency(source);
+    test_same("/*\n * first\n   second\n */\n");
+    test_same(
+        "/** @example\n    if (ok) {\n      f();\n    }\n*/\nexport declare function f(): void;\n",
+    );
+    let nested = "function f() {\n\t/* first\n\t   second\n\t */\n\tg();\n}\n";
+    test_same(nested);
+    test_idempotency(nested);
+
+    test(
+        "function f() {\n  /** λ\r\n* one\u{2028}    * </script>\r  last line\n*/\n  g();\n}",
+        "function f() {\n\t/** λ\n* one\n    * <\\/script>\n  last line\n*/\n\tg();\n}\n",
+    );
+    for count in [31, 32, 33] {
+        let lines = "    * item\n".repeat(count);
+        let aligned = " * item\n".repeat(count);
+        test(&format!("/**\n{lines}*/"), &format!("/**\n{aligned} */"));
+        test_same(&format!("/*\n{lines}  last line\n*/\n"));
+    }
+}
+
+#[test]
 fn test_block_comment_line_terminators() {
+    test("/* a…b—c\u{2028}d…e\u{2029}f */", "/* a…b—c\nd…e\nf */");
     for separator in ["\u{2028}", "\u{2029}", "\n", "\r", "\r\n"] {
         let source = format!("function f(){{return (/* first{separator}second */ {{}});}}");
-        test(&source, "function f() {\n\treturn (/* first\n\tsecond */ {});\n}\n");
+        test(&source, "function f() {\n\treturn (/* first\nsecond */ {});\n}\n");
         test_idempotency(&source);
+        let source = format!("/**{separator}* first{separator}  */");
+        test(&source, "/**\n * first\n */");
     }
     for separator in ["", "\u{2027}", "\u{202a}", "\u{00a0}"] {
         let source = format!("function f(){{return (/* first{separator}second */ {{}});}}");

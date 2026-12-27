@@ -119,8 +119,8 @@ fn invalid_json_is_err() {
     // `json` / `jsonc` / `json5` share one printer, `json-stringify` has its own
     for variant in [JsonVariant::Json, JsonVariant::JsonStringify] {
         let options = JsonFormatOptions { variant, ..Default::default() };
-        // Unary other than `+` / `-` before a number, `Infinity` or `NaN`, computed keys and
-        // methods
+        // Unary other than `+` / `-` before a number, `Infinity` or `NaN`, computed keys,
+        // methods and shorthand properties
         for source in [
             "!true",
             "typeof Infinity",
@@ -132,6 +132,9 @@ fn invalid_json_is_err() {
             "{ [1]: 1 }",
             "{ [1n]: 1 }",
             "{ a() {} }",
+            "{ undefined }",
+            "{ NaN }",
+            "{ nested: { Infinity } }",
         ] {
             let allocator = Allocator::default();
             assert!(format(&allocator, source, options).is_err(), "{variant:?}: {source:?}");

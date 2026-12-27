@@ -52,7 +52,6 @@ fn misc_pre_impl<const VALIDATE_UTF8: bool>(
     // bounds the diag Vec on binary input).
     let mut skip_lo: u64 = 0;
     let mut utf8_bad = false;
-    let misc = misc.first(block_count);
     let mut next = 0;
     for first in (0..block_count).step_by(64) {
         let mut some = misc.nonzero_blocks(first, cpu);

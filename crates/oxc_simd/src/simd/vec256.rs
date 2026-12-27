@@ -637,6 +637,23 @@ impl<C: CpuSimd> Vec256<C> {
         })
     }
 
+    /// Get the larger of each byte of this [`Vec256`] and of another [`Vec256`] or a `u8`.
+    #[inline(always)]
+    pub fn max_u8(self, other: impl Operand256<u8, C>) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                let other = other.into_vec256(self.cpu());
+                // SAFETY: `Avx2` arm only runs if `self` is a `Vec256<Avx2>`, so CPU supports AVX2
+                Self::new(unsafe { _mm256_max_epu8(self.inner(), other.inner()) }, self.cpu())
+            }
+            _ => {
+                let (low, high) = self.into_halves();
+                let (other_low, other_high) = other.into_vec256(self.cpu()).into_halves();
+                Self::from_halves(low.max_u8(other_low), high.max_u8(other_high))
+            }
+        })
+    }
+
     /// Add either another [`Vec256`] or a `u16` to every `u16` of this [`Vec256`],
     /// wrapping on overflow.
     #[inline(always)]

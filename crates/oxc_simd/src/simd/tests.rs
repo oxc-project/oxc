@@ -308,6 +308,7 @@ fn vec128_add_sub() {
     assert_eq!(to_bytes128(va.saturating_add_u8(vb)), map2(a, b, u8::saturating_add));
     assert_eq!(to_bytes128(va.sub_u8(vb)), map2(a, b, u8::wrapping_sub));
     assert_eq!(to_bytes128(va.saturating_sub_u8(vb)), map2(a, b, u8::saturating_sub));
+    assert_eq!(to_bytes128(va.max_u8(vb)), map2(a, b, u8::max));
 
     assert_eq!(to_bytes128(va.add_u8(0x90)), a.map(|x| x.wrapping_add(0x90)));
     assert_eq!(to_bytes128(va.saturating_add_u8(0x90)), a.map(|x| x.saturating_add(0x90)));
@@ -340,6 +341,15 @@ fn vec128_add_u32() {
 
     let sum = Vec128::read_unaligned(&a, cpu).add_u32(16);
     assert_eq!(to_u32s128(sum), [17, 18, 19, 15]);
+}
+
+#[test]
+fn vec128_add_u64() {
+    let Some(cpu) = simd_cpu() else { return };
+
+    let a: [u64; 2] = [u64::from(u32::MAX), u64::MAX];
+    let sum = Vec128::read_unaligned(&a, cpu).add_u64(Vec128::read_unaligned(&[1_u64, 2], cpu));
+    assert_eq!((sum.get_u64::<0>(), sum.get_u64::<1>()), (1 << 32, 1));
 }
 
 #[test]
@@ -647,6 +657,7 @@ fn vec256_add_sub() {
     assert_eq!(to_bytes256(va.saturating_add_u8(vb)), map2(a, b, u8::saturating_add));
     assert_eq!(to_bytes256(va.sub_u8(vb)), map2(a, b, u8::wrapping_sub));
     assert_eq!(to_bytes256(va.saturating_sub_u8(vb)), map2(a, b, u8::saturating_sub));
+    assert_eq!(to_bytes256(va.max_u8(vb)), map2(a, b, u8::max));
 
     assert_eq!(to_bytes256(va.add_u8(0x90)), a.map(|x| x.wrapping_add(0x90)));
     assert_eq!(to_bytes256(va.saturating_add_u8(0x90)), a.map(|x| x.saturating_add(0x90)));

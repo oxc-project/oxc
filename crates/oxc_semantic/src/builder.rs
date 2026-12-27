@@ -19,7 +19,7 @@ use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_ecmascript::IsSimpleParameterList;
 use oxc_span::{SourceType, Span};
 use oxc_str::Ident;
-#[cfg(feature = "cfg")]
+#[cfg(doc)]
 use oxc_syntax::node::NodeId;
 use oxc_syntax::{
     node::NodeFlags,
@@ -128,9 +128,6 @@ pub struct SemanticBuilder<'a> {
     pub(crate) cfg: (),
 
     pub(crate) class_table_builder: ClassTableBuilder<'a>,
-
-    #[cfg(feature = "cfg")]
-    ast_node_records: Vec<NodeId>,
 }
 
 /// Data returned by [`SemanticBuilder::build`].
@@ -150,6 +147,10 @@ impl Default for SemanticBuilder<'_> {
 impl<'a> SemanticBuilder<'a> {
     /// Create a new semantic builder with default settings.
     pub fn new() -> Self {
+        Self::new_with_node_store(AstNodeStore::default())
+    }
+
+    fn new_with_node_store(node_store: AstNodeStore<'a>) -> Self {
         let scoping = Scoping::default();
         let current_scope_id = scoping.root_scope_id();
 
@@ -162,7 +163,7 @@ impl<'a> SemanticBuilder<'a> {
             ambient_depth: 0,
             current_scope_id,
             module_instance_state_cache: FxHashMap::default(),
-            node_store: AstNodeStore::default(),
+            node_store,
             hoisting_variables: FxHashMap::default(),
             catch_body_scope_id: None,
             scoping,
@@ -179,8 +180,6 @@ impl<'a> SemanticBuilder<'a> {
             #[cfg(not(feature = "cfg"))]
             cfg: (),
             class_table_builder: ClassTableBuilder::new(),
-            #[cfg(feature = "cfg")]
-            ast_node_records: Vec::new(),
         }
     }
 
@@ -196,7 +195,7 @@ impl<'a> SemanticBuilder<'a> {
     /// [`Compiler`]: https://docs.rs/oxc/latest/oxc/struct.Compiler.html
     #[must_use]
     pub fn new_compiler() -> Self {
-        Self::new().with_build_nodes(false).with_check_syntax_error(true)
+        Self::new().with_check_syntax_error(true)
     }
 
     /// Create a builder configured for the **linter**.
@@ -212,8 +211,7 @@ impl<'a> SemanticBuilder<'a> {
     /// instead.
     #[must_use]
     pub fn new_linter() -> Self {
-        Self::new()
-            .with_build_nodes(true)
+        Self::new_with_node_store(AstNodeStore::full())
             .with_cfg(true)
             .with_class_table(true)
             .with_check_syntax_error(true)
@@ -483,50 +481,12 @@ impl<'a> SemanticBuilder<'a> {
             cfg_id,
             flags,
         );
-        self.record_ast_node();
     }
 
     #[inline]
     fn pop_ast_node(&mut self) {
         self.node_store.leave_node();
     }
-
-    #[inline]
-    #[cfg(feature = "cfg")]
-    fn record_ast_nodes(&mut self) {
-        if self.cfg.is_some() {
-            self.ast_node_records.push(NodeId::DUMMY);
-        }
-    }
-
-    #[inline]
-    #[cfg(feature = "cfg")]
-    fn retrieve_recorded_ast_node(&mut self) -> Option<NodeId> {
-        if self.cfg.is_some() {
-            Some(self.ast_node_records.pop().expect("there is no ast node record to stop."))
-        } else {
-            None
-        }
-    }
-
-    #[inline]
-    #[cfg(feature = "cfg")]
-    fn record_ast_node(&mut self) {
-        // The `self.cfg.is_some()` check here could be removed, since `ast_node_records` is empty
-        // if CFG is disabled. But benchmarks showed removing the extra check is a perf regression.
-        // <https://github.com/oxc-project/oxc/pull/4273>
-        if self.cfg.is_some()
-            && let Some(record) = self.ast_node_records.last_mut()
-            && *record == NodeId::DUMMY
-        {
-            *record = self.node_store.current_node_id();
-        }
-    }
-
-    #[inline]
-    #[cfg(not(feature = "cfg"))]
-    #[expect(clippy::unused_self, clippy::needless_pass_by_ref_mut)]
-    fn record_ast_node(&mut self) {}
 
     #[inline]
     pub(crate) fn current_scope_flags(&self) -> ScopeFlags {
@@ -1033,8 +993,6 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         // Don't call `enter_node` here as `Program` is a special case - node has itself as `parent_id`.
         // Inline the specific logic for `Program` here instead.
         // This avoids `Nodes::add_node` having to handle the special case.
-        // We can also skip calling `self.enter_kind`, `self.record_ast_node`
-        // and `self.jsdoc.retrieve_attached_jsdoc`, as they are all no-ops for `Program`.
         #[cfg(feature = "cfg")]
         let cfg_id = control_flow!(self, |cfg| cfg.current_node_ix);
         let scope_id = self.current_scope_id;
@@ -1227,15 +1185,11 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         });
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.test);
-        #[cfg(feature = "cfg")]
-        let test_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         control_flow!(self, |cfg| {
-            cfg.append_condition_to(start_of_condition_graph_ix, test_node_id);
+            cfg.append_condition_to(start_of_condition_graph_ix, Some(stmt.test.node_id()));
             let end_of_condition_graph_ix = cfg.current_node_ix;
 
             let end_do_while_graph_ix = cfg.new_basic_block_normal();
@@ -1276,16 +1230,12 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         });
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&expr.left);
-        #[cfg(feature = "cfg")]
-        let left_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg  */
         #[cfg(feature = "cfg")]
         let (left_expr_end_ix, right_expr_start_ix) = control_flow!(self, |cfg| {
-            cfg.append_condition_to(start_of_condition_graph_ix, left_node_id);
+            cfg.append_condition_to(start_of_condition_graph_ix, Some(expr.left.node_id()));
             let left_expr_end_ix = cfg.current_node_ix;
             let right_expr_start_ix = cfg.new_basic_block_normal();
             (left_expr_end_ix, right_expr_start_ix)
@@ -1339,21 +1289,14 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             });
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        if expr.operator.is_logical() {
-            self.record_ast_nodes();
-        }
         self.visit_assignment_target(&expr.left);
-        #[cfg(feature = "cfg")]
-        let target_node_id =
-            if expr.operator.is_logical() { self.retrieve_recorded_ast_node() } else { None };
 
         /* cfg  */
         #[cfg(feature = "cfg")]
         let cfg_ixs = control_flow!(self, |cfg| {
             if expr.operator.is_logical() {
                 if let Some(condition_ix) = start_of_condition_graph_ix {
-                    cfg.append_condition_to(condition_ix, target_node_id);
+                    cfg.append_condition_to(condition_ix, Some(expr.left.node_id()));
                 }
                 let target_end_ix = cfg.current_node_ix;
                 let expr_start_ix = cfg.new_basic_block_normal();
@@ -1401,22 +1344,18 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             });
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         // The test of a conditional is always a pure read — strip MemberWriteTarget
         // so that `(a ? x : y).foo = 1` doesn't mark `a` as a property-write target.
         let saved_flags = self.current_reference_flags;
         self.current_reference_flags -= ReferenceFlags::MemberWriteTarget;
         self.visit_expression(&expr.test);
         self.current_reference_flags = saved_flags;
-        #[cfg(feature = "cfg")]
-        let test_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         #[cfg(feature = "cfg")]
         let (after_condition_graph_ix, before_consequent_expr_graph_ix) =
             control_flow!(self, |cfg| {
-                cfg.append_condition_to(start_of_condition_graph_ix, test_node_id);
+                cfg.append_condition_to(start_of_condition_graph_ix, Some(expr.test.node_id()));
                 let after_condition_graph_ix = cfg.current_node_ix;
                 // conditional expression basic block
                 let before_consequent_expr_graph_ix = cfg.new_basic_block_normal();
@@ -1483,14 +1422,10 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         /* cfg */
 
         if let Some(test) = &stmt.test {
-            #[cfg(feature = "cfg")]
-            self.record_ast_nodes();
             self.visit_expression(test);
-            #[cfg(feature = "cfg")]
-            let test_node_id = self.retrieve_recorded_ast_node();
 
             /* cfg */
-            control_flow!(self, |cfg| cfg.append_condition_to(test_graph_ix, test_node_id));
+            control_flow!(self, |cfg| cfg.append_condition_to(test_graph_ix, Some(test.node_id())));
             /* cfg */
         }
 
@@ -1551,11 +1486,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| (cfg.current_node_ix, cfg.new_basic_block_normal(),));
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.right);
-        #[cfg(feature = "cfg")]
-        let right_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         #[cfg(feature = "cfg")]
@@ -1563,7 +1494,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| {
                 let end_of_prepare_cond_graph_ix = cfg.current_node_ix;
                 let iteration_graph_ix = cfg.new_basic_block_normal();
-                cfg.append_iteration(right_node_id, IterationInstructionKind::In);
+                cfg.append_iteration(Some(stmt.right.node_id()), IterationInstructionKind::In);
                 let body_graph_ix = cfg.new_basic_block_normal();
 
                 cfg.ctx(None).default().allow_break().allow_continue();
@@ -1615,11 +1546,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| (cfg.current_node_ix, cfg.new_basic_block_normal()));
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.right);
-        #[cfg(feature = "cfg")]
-        let right_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         #[cfg(feature = "cfg")]
@@ -1627,7 +1554,7 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| {
                 let end_of_prepare_cond_graph_ix = cfg.current_node_ix;
                 let iteration_graph_ix = cfg.new_basic_block_normal();
-                cfg.append_iteration(right_node_id, IterationInstructionKind::Of);
+                cfg.append_iteration(Some(stmt.right.node_id()), IterationInstructionKind::Of);
                 let body_graph_ix = cfg.new_basic_block_normal();
                 cfg.ctx(None).default().allow_break().allow_continue();
                 (end_of_prepare_cond_graph_ix, iteration_graph_ix, body_graph_ix)
@@ -1675,16 +1602,12 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| (cfg.current_node_ix, cfg.new_basic_block_normal(),));
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.test);
-        #[cfg(feature = "cfg")]
-        let test_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg */
         #[cfg(feature = "cfg")]
         let (after_test_graph_ix, before_consequent_stmt_graph_ix) = control_flow!(self, |cfg| {
-            cfg.append_condition_to(start_of_condition_graph_ix, test_node_id);
+            cfg.append_condition_to(start_of_condition_graph_ix, Some(stmt.test.node_id()));
             (cfg.current_node_ix, cfg.new_basic_block_normal())
         });
         /* cfg */
@@ -1897,12 +1820,9 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         if let Some(expr) = &case.test {
             #[cfg(feature = "cfg")]
             let condition_block_ix = control_flow!(self, |cfg| cfg.current_node_ix);
-            #[cfg(feature = "cfg")]
-            self.record_ast_nodes();
             self.visit_expression(expr);
-            #[cfg(feature = "cfg")]
-            let test_node_id = self.retrieve_recorded_ast_node();
-            control_flow!(self, |cfg| cfg.append_condition_to(condition_block_ix, test_node_id));
+            control_flow!(self, |cfg| cfg
+                .append_condition_to(condition_block_ix, Some(expr.node_id())));
         }
 
         /* cfg */
@@ -2082,16 +2002,12 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
             control_flow!(self, |cfg| (cfg.current_node_ix, cfg.new_basic_block_normal()));
         /* cfg */
 
-        #[cfg(feature = "cfg")]
-        self.record_ast_nodes();
         self.visit_expression(&stmt.test);
-        #[cfg(feature = "cfg")]
-        let test_node_id = self.retrieve_recorded_ast_node();
 
         /* cfg - body basic block */
         #[cfg(feature = "cfg")]
         let (after_test_graph_ix, body_graph_ix) = control_flow!(self, |cfg| {
-            cfg.append_condition_to(condition_graph_ix, test_node_id);
+            cfg.append_condition_to(condition_graph_ix, Some(stmt.test.node_id()));
             let after_test_graph_ix = cfg.current_node_ix;
             let body_graph_ix = cfg.new_basic_block_normal();
 
@@ -2389,9 +2305,28 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         self.leave_node(kind);
     }
 
+    fn visit_sequence_expression(&mut self, it: &SequenceExpression<'a>) {
+        let kind = AstKind::SequenceExpression(self.alloc(it));
+        self.enter_node(kind);
+        self.visit_span(&it.span);
+        // Only the last expression can supply the object in `(sideEffect(), obj).x = 1`.
+        if let Some((last, prefix)) = it.expressions.split_last() {
+            let saved_flags = self.current_reference_flags;
+            self.current_reference_flags -= ReferenceFlags::MemberWriteTarget;
+            for expr in prefix {
+                self.visit_expression(expr);
+            }
+            self.current_reference_flags = saved_flags;
+            self.visit_expression(last);
+        }
+        self.leave_node(kind);
+    }
+
     fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
         let kind = AstKind::UnaryExpression(self.alloc(it));
         self.enter_node(kind);
+        // A unary expression never returns its operand as an object.
+        self.current_reference_flags -= ReferenceFlags::MemberWriteTarget;
         // `delete a.foo` — the argument is in a property-write context.
         // Set Write so `visit_member_expression` can detect it and mark MemberWriteTarget.
         // Only for member expressions — `delete x` (bare identifier in sloppy mode)

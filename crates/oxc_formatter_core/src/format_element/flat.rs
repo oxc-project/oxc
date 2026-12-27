@@ -278,7 +278,7 @@ impl Tag {
                 Some(_) => FlatTag::StartOpaque,
             },
             Tag::EndConditionalContent => FlatTag::EndConditional,
-            Tag::StartLineSuffix => FlatTag::StartOpaque,
+            Tag::StartLineSuffix(_) => FlatTag::StartOpaque,
             Tag::EndLineSuffix => FlatTag::EndLineSuffix,
             Tag::StartIndentIfGroupBreaks(id) => FlatTag::IndentIfGroupBreaks(*id),
             // Host and prefix tags: not looked into.
@@ -468,7 +468,7 @@ impl<'a> Analyzer<'a> {
                 },
                 FormatElement::ExpandParent => return Walk::Expands,
                 // A placeholder never reaches the printer: the normal path asserts it
-                FormatElement::LineSuffixBoundary
+                FormatElement::LineSuffixBoundary { .. }
                 | FormatElement::TailwindClass(_)
                 | FormatElement::EmbedPlaceholder(_) => {
                     flat.0 |= UNKNOWN;
