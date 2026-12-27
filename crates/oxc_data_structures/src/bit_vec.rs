@@ -129,7 +129,7 @@ impl BitVec {
             return 0;
         }
         let (word_index, bit_index) = (pos / WORD_BITS, pos % WORD_BITS);
-        let mask = if width == WORD_BITS { u64::MAX } else { (1 << width) - 1 };
+        let mask = u64::MAX >> (WORD_BITS - width);
 
         let low = self.words[word_index] >> bit_index;
         if bit_index + width <= WORD_BITS {
