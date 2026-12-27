@@ -1081,6 +1081,7 @@ export interface DummyRuleMap {
   "jsdoc/require-throws-description"?: RuleNoConfig;
   "jsdoc/require-throws-type"?: RuleNoConfig;
   "jsdoc/require-yields"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsConfig];
+  "jsdoc/require-yields-check"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsCheckConfig];
   "jsdoc/require-yields-description"?: RuleNoConfig;
   "jsdoc/require-yields-type"?: RuleNoConfig;
   "jsx-a11y/alt-text"?: RuleNoConfig | [AllowWarnDeny, AltTextConfigSchema];
@@ -1928,6 +1929,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireParamTypeConfig]
     | [AllowWarnDeny, RequireReturnsConfig]
     | [AllowWarnDeny, RequireYieldsConfig]
+    | [AllowWarnDeny, RequireYieldsCheckConfig]
     | [AllowWarnDeny, AltTextConfigSchema]
     | [AllowWarnDeny, AnchorAmbiguousTextConfig]
     | [AllowWarnDeny, AnchorHasContentConfig]
@@ -3145,6 +3147,16 @@ export interface RequireYieldsConfig {
    * When `true`, require `@yields` when a `@generator` tag is present.
    */
   withGeneratorTag?: boolean;
+}
+export interface RequireYieldsCheckConfig {
+  /**
+   * Also report tags on non-generators even when the documented type allows `undefined`.
+   */
+  checkGeneratorsOnly?: boolean;
+  /**
+   * Check that `@next` documents a value received by a variable initialized with `yield`.
+   */
+  next?: boolean;
 }
 export interface AltTextConfigSchema {
   /**

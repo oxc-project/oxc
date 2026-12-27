@@ -1,0 +1,183 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields */
+   ·     ───────
+ 2 │ function* quux(foo) {}
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields */
+   ·     ───────
+ 2 │ function quux (foo) {}
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@next` tag. No variable receives the result of a `yield` expression.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @next */
+   ·     ─────
+ 2 │ function quux (foo) {}
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@next` tag. No variable receives the result of a `yield` expression.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @next {SomeType} */
+   ·     ─────
+ 2 │ function* quux(foo) {}
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@next` tag. No variable receives the result of a `yield` expression.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @next {SomeType} */
+   ·     ─────
+ 2 │ function* quux(foo) {
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@next` tag. No variable receives the result of a `yield` expression.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @next {SomeType} */
+   ·     ─────
+ 2 │ function* quux(foo) {
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yield` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yield */
+   ·     ──────
+ 2 │ function* quux(foo) {}
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yield-returns` tag. No variable receives the result of a `yield` expression.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yield-returns {Something} */
+   ·     ──────────────
+ 2 │ function* quux(foo) {
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Duplicate `@yields` tags.
+   ╭─[require_yields_check.ts:3:4]
+ 2 │  * @yields {undefined} Foo.
+ 3 │  * @yields {String} Foo.
+   ·    ───────
+ 4 │  */
+   ╰────
+  help: Remove the redundant tag.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:2:7]
+ 1 │ class Foo {
+ 2 │   /** @yields {string} */
+   ·       ───────
+ 3 │   * bar () {}
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected tag `@yields`.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields */
+   ·     ───────
+ 2 │ function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): Unexpected tag `@next`.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @next */
+   ·     ─────
+ 2 │ function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields {string} */
+   ·     ───────
+ 2 │         function* f() {
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields {Promise<void>} */
+   ·     ───────
+ 2 │ async function * quux() {}
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields {Promise<void>} */
+   ·     ───────
+ 2 │ const quux = async function * () {}
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function yields a value despite the `never` type.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields {never} Foo. */
+   ·     ───────
+ 2 │ function* quux() {
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@next` tag. A variable receives the result of `yield` despite the `never` type.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @next {never} */
+   ·     ─────
+ 2 │ function* quux(foo) {
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:3:12]
+ 2 │          * Counts.
+ 3 │          * @yield {number} A number.
+   ·            ──────
+ 4 │          */
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields {number} */ const f = () => 1;
+   ·     ───────
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields {number} */ function* f() { yield; }
+   ·     ───────
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields {void} */ function f() {}
+   ·     ───────
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@next` tag. No variable receives the result of a `yield` expression.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @next {string} */ function* f() { function* inner() { const input = yield; } }
+   ·     ─────
+   ╰────
+  help: Update the documentation to match the function body.
+
+  ⚠ jsdoc(require-yields-check): Unexpected `@yields` tag. The function does not yield a value.
+   ╭─[require_yields_check.ts:1:5]
+ 1 │ /** @yields {Promise<string | undefined>} */ function* f() {}
+   ·     ───────
+   ╰────
+  help: Update the documentation to match the function body.

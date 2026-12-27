@@ -5,7 +5,10 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{ArrowFunctionExpression, Expression, Function, Statement, StaticBlock, YieldExpression},
+    ast::{
+        ArrowFunctionExpression, Expression, Function, Statement, StaticBlock, VariableDeclarator,
+        YieldExpression,
+    },
 };
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_diagnostics::OxcDiagnostic;
@@ -154,7 +157,7 @@ impl Rule for RequireYields {
             return;
         }
 
-        if self.force_require_yields || function_body_has_yield_with_value(func, ctx) {
+        if self.force_require_yields || function_body_has_yield(func, ctx, YieldKind::Value) {
             ctx.diagnostic(missing_yields(func.span));
             return;
         }
@@ -173,14 +176,38 @@ impl Rule for RequireYields {
     }
 }
 
-#[derive(Default)]
-struct YieldWithValueFinder {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum YieldKind {
+    Value,
+    Next,
+}
+
+struct YieldFinder {
+    kind: YieldKind,
     found: bool,
 }
 
-impl<'a> VisitJs<'a> for YieldWithValueFinder {
+impl<'a> VisitJs<'a> for YieldFinder {
     fn visit_yield_expression(&mut self, expr: &YieldExpression<'a>) {
-        self.found |= expr.argument.is_some();
+        if self.kind == YieldKind::Value {
+            self.found |= expr.argument.is_some();
+        } else {
+            walk_js::walk_yield_expression(self, expr);
+        }
+    }
+
+    fn visit_variable_declarator(&mut self, decl: &VariableDeclarator<'a>) {
+        // For @next, eslint-plugin-jsdoc looks for a binding initialized by yield.
+        if self.kind == YieldKind::Next
+            && matches!(
+                decl.init.as_ref().map(Expression::get_inner_expression),
+                Some(Expression::YieldExpression(_))
+            )
+        {
+            self.found = true;
+        } else {
+            walk_js::walk_variable_declarator(self, decl);
+        }
     }
 
     fn visit_statement(&mut self, stmt: &Statement<'a>) {
@@ -202,14 +229,18 @@ impl<'a> VisitJs<'a> for YieldWithValueFinder {
     fn visit_static_block(&mut self, _block: &StaticBlock<'a>) {}
 }
 
-fn function_body_has_yield_with_value(func: &Function<'_>, ctx: &LintContext<'_>) -> bool {
+pub(super) fn function_body_has_yield(
+    func: &Function<'_>,
+    ctx: &LintContext<'_>,
+    kind: YieldKind,
+) -> bool {
     let Some(body) = &func.body else {
         return false;
     };
     if body.statements.is_empty() || !ctx.source_range(body.span).contains("yield") {
         return false;
     }
-    let mut finder = YieldWithValueFinder::default();
+    let mut finder = YieldFinder { kind, found: false };
     finder.visit_function_body(body);
     finder.found
 }
