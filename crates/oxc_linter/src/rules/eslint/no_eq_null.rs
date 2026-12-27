@@ -78,17 +78,25 @@ impl Rule for NoEqNull {
                     & bad_operator
             {
                 let suggested_operator = if binary_expression.operator == BinaryOperator::Equality {
-                    " === "
+                    "==="
                 } else {
-                    " !== "
+                    "!=="
                 };
+                let operator = binary_expression.operator.as_str();
+                let left_end = binary_expression.left.span().end;
+                let right_start = binary_expression.right.span().start;
                 ctx.diagnostic_with_dangerous_fix(
-                    no_eq_null_diagnostic(binary_expression.span, suggested_operator.trim()),
+                    no_eq_null_diagnostic(binary_expression.span, suggested_operator),
                     |fixer| {
-                        let start = binary_expression.left.span().end;
-                        let end = binary_expression.right.span().start;
-                        let span = Span::new(start, end);
-                        fixer.replace(span, suggested_operator)
+                        let Some(offset) =
+                            fixer.find_next_token_within(left_end, right_start, operator)
+                        else {
+                            return fixer.noop();
+                        };
+                        let start = left_end + offset;
+                        #[expect(clippy::cast_possible_truncation)]
+                        let end = start + operator.len() as u32;
+                        fixer.replace(Span::new(start, end), suggested_operator)
                     },
                 );
             }
@@ -108,6 +116,11 @@ fn test() {
         ("if (x == null) { }", "if (x === null) { }"),
         ("if (x != null) { }", "if (x !== null) { }"),
         ("do {} while (null == x)", "do {} while (null === x)"),
+        (
+            "if (value == // undefined when the key is missing\nnull) { }",
+            "if (value === // undefined when the key is missing\nnull) { }",
+        ),
+        ("if (value /* a */ != null) { }", "if (value /* a */ !== null) { }"),
     ];
 
     Tester::new(NoEqNull::NAME, NoEqNull::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();
