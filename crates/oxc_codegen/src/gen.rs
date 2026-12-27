@@ -2044,8 +2044,17 @@ impl Gen for ObjectProperty<'_> {
         let mut shorthand = false;
         let mut computed_proto_key = false;
         if let PropertyKey::StaticIdentifier(key) = &self.key {
+            // Leading comments are moved out by print_expression_comments, but trailing
+            // comments keep parentheses that would be invalid in a shorthand property.
+            let mut value = &self.value;
+            while let Expression::ParenthesizedExpression(paren) = value {
+                if !p.comments.is_empty() && p.has_trailing_comments(paren.expression.node_id()) {
+                    break;
+                }
+                value = &paren.expression;
+            }
             let value_matches_key = matches!(
-                self.value.without_parentheses(),
+                value,
                 Expression::Identifier(ident) if key.name == p.get_identifier_reference_name(ident)
             );
             if key.name == "__proto__" {
@@ -2079,6 +2088,9 @@ impl Gen for ObjectProperty<'_> {
         p.print_expression_comments(&self.value, print_key);
         self.value.print_expr(p, Precedence::Comma, Context::empty());
         p.print_inline_trailing_comments(self.value.node_id());
+        if !print_key {
+            p.print_inline_dangling_comments(self.node_id());
+        }
     }
 }
 
