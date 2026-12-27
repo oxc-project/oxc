@@ -1117,7 +1117,12 @@ object[/* #__KEY__ */ `_field`];
 // grew indentation on every codegen pass (monitor-oxc caught this on
 // webpack's `source: /** @type {string} */ (source)` shorthand collapse).
 #[test]
-fn test_comment_before_indented_object_property_value() {
+fn test_object_property_value_comments() {
+    test_with_parse_options(
+        "const o = { prop: (/* v8 ignore start */ value() /* v8 ignore stop */) };",
+        "const o = { prop: /* v8 ignore start */ value() /* v8 ignore stop */ };\n",
+        oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
+    );
     test(
         "function f(source) {\n\treturn {\n\t\tsource: /** @type {string} */ (source),\n\t\tother: 1\n\t};\n}",
         "function f(source) {\n\treturn {\n\t\t/** @type {string} */ source,\n\t\tother: 1\n\t};\n}\n",
