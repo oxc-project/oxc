@@ -386,8 +386,15 @@ impl DisableDirectives {
         // we check if any part of the diagnostic span overlaps with the disabled interval.
         // This ensures that diagnostics starting before the disable comment (like no-empty-file)
         // are still suppressed.
+        // Plugins can report a position without a range. A half-open interval
+        // lookup would miss such a point at column zero or the end of the line.
+        let (start, end) = if span.is_empty() {
+            (span.start.saturating_sub(1), span.end.saturating_add(1))
+        } else {
+            (span.start, span.end)
+        };
         let mut has_match = false;
-        for interval in self.intervals.find(span.start, span.end) {
+        for interval in self.intervals.find(start, end) {
             // Check if this rule should be disabled
             let rule_matches = match &interval.val {
                 DisabledRule::All { .. } => true,
@@ -416,7 +423,10 @@ impl DisableDirectives {
             }
 
             // Check if the diagnostic span is covered by this interval
-            let span_covered = if interval.val.is_next_line() {
+            let span_covered = if span.is_empty() {
+                interval.start < interval.stop
+                    && (interval.start..=interval.stop).contains(&span.start)
+            } else if interval.val.is_next_line() {
                 // For next-line directives, only check if the diagnostic starts within the interval
                 // We intentionally only check span.start (not span.end) to avoid suppressing
                 // diagnostics for large constructs that merely contain the disabled line
@@ -2074,6 +2084,25 @@ mod tests {
             name_span: Span::sized(28, 10),
         }
         .create_fix(source_text, comment_span);
+    }
+
+    #[test]
+    fn plugin_point_diagnostics_at_directive_boundaries() {
+        for source in [
+            "debugger; // oxlint-disable-line local/rule",
+            "// oxlint-disable-next-line local/rule\ndebugger;\n",
+            "/* oxlint-disable local/rule */\ndebugger;",
+        ] {
+            let allocator = Allocator::default();
+            let semantic = process_source(&allocator, source);
+            let directives = DisableDirectivesBuilder::new().build(source, semantic.comments());
+            let start = u32::try_from(source.find("debugger;").unwrap()).unwrap();
+            for point in [start, start + 9] {
+                assert!(!directives.contains("other/rule", Span::empty(point)));
+                assert!(directives.contains("local/rule", Span::empty(point)), "{source}");
+            }
+            assert_eq!(directives.collect_unused_disable_comments(), []);
+        }
     }
 
     #[test]
