@@ -1,4 +1,4 @@
-//! Lookup tables which the SIMD implementations of `compress_blocks` use to turn
+//! Lookup tables which the Neon and SIMD128 implementations of `stage_tokens` use to turn
 //! the token-start bitmap into a list of token positions, 16 bits at a time.
 
 use std::{mem::offset_of, sync::OnceLock};
@@ -13,14 +13,14 @@ static PAIR_LUTS: OnceLock<Box<PairLuts>> = OnceLock::new();
 
 /// Lookup tables for converting a 16-bit mask into a list of the offsets of its set bits.
 ///
-/// `compress_blocks` splits each 16 bits of the token-start bitmap into 2 bytes,
+/// `stage_tokens` splits each 16 bits of the token-start bitmap into 2 bytes,
 /// `sub0` (low) and `sub1` (high), and looks each one up in its own table:
 ///
 /// * `lut0z[sub0]` is the offsets of `sub0`'s set bits (0-7) in ascending order, padded with zeros.
 /// * `lutpad[sub1]` is 32 bytes, made of 8 zeros, then the offsets of `sub1`'s set bits plus 8 (8-15)
 ///   in ascending order, padded with 0x80 up to byte 16, then 16 more zeros.
 ///
-/// `compress_blocks` loads 16 bytes of `lutpad[sub1]` starting at byte `8 - pc0`,
+/// `stage_tokens` loads 16 bytes of `lutpad[sub1]` starting at byte `8 - pc0`,
 /// where `pc0` is the number of bits set in `sub0`. This puts `pc0` zeros in front of `sub1`'s offsets,
 /// so OR-ing it with `lut0z[sub0]` gives the offsets of all the set bits in the 16-bit mask, in order.
 /// That is used as a byte shuffle control to gather the kinds of those tokens, and added to

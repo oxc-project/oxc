@@ -181,12 +181,20 @@ impl GetSpanMut for ObjectPropertyKind<'_> {
     fn span_mut(&mut self) -> &mut Span {
         match self {
             Self::ObjectProperty(it) => GetSpanMut::span_mut(&mut **it),
+            Self::MethodProperty(it) => GetSpanMut::span_mut(&mut **it),
             Self::SpreadProperty(it) => GetSpanMut::span_mut(&mut **it),
         }
     }
 }
 
 impl GetSpanMut for ObjectProperty<'_> {
+    #[inline]
+    fn span_mut(&mut self) -> &mut Span {
+        &mut self.span
+    }
+}
+
+impl GetSpanMut for ObjectMethodProperty<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
         &mut self.span
@@ -496,6 +504,25 @@ impl GetSpanMut for AssignmentTargetRest<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
         &mut self.span
+    }
+}
+
+impl GetSpanMut for ArrayAssignmentTargetElement<'_> {
+    fn span_mut(&mut self) -> &mut Span {
+        match self {
+            Self::Elision(it) => GetSpanMut::span_mut(&mut **it),
+            Self::AssignmentTargetWithDefault(it) => GetSpanMut::span_mut(&mut **it),
+            Self::AssignmentTargetIdentifier(it) => GetSpanMut::span_mut(&mut **it),
+            Self::TSAsExpression(it) => GetSpanMut::span_mut(&mut **it),
+            Self::TSSatisfiesExpression(it) => GetSpanMut::span_mut(&mut **it),
+            Self::TSNonNullExpression(it) => GetSpanMut::span_mut(&mut **it),
+            Self::TSTypeAssertion(it) => GetSpanMut::span_mut(&mut **it),
+            Self::ComputedMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
+            Self::StaticMemberExpression(it) => GetSpanMut::span_mut(&mut **it),
+            Self::PrivateFieldExpression(it) => GetSpanMut::span_mut(&mut **it),
+            Self::ArrayAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
+            Self::ObjectAssignmentTarget(it) => GetSpanMut::span_mut(&mut **it),
+        }
     }
 }
 
@@ -935,6 +962,18 @@ impl GetSpanMut for ArrayPattern<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {
         &mut self.span
+    }
+}
+
+impl GetSpanMut for ArrayPatternElement<'_> {
+    fn span_mut(&mut self) -> &mut Span {
+        match self {
+            Self::Elision(it) => GetSpanMut::span_mut(&mut **it),
+            Self::BindingIdentifier(it) => GetSpanMut::span_mut(&mut **it),
+            Self::ObjectPattern(it) => GetSpanMut::span_mut(&mut **it),
+            Self::ArrayPattern(it) => GetSpanMut::span_mut(&mut **it),
+            Self::AssignmentPattern(it) => GetSpanMut::span_mut(&mut **it),
+        }
     }
 }
 

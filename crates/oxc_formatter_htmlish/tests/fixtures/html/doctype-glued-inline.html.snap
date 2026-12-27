@@ -1,0 +1,23 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!doctype html><span>some long but otherwise ordinary inline content which goes past the width</span>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<!doctype html>
+<span
+  >some long but otherwise ordinary inline content which goes past the
+  width</span
+>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<!doctype html>
+<span>some long but otherwise ordinary inline content which goes past the width</span>
+
+===================== End =====================

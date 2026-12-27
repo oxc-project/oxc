@@ -107,13 +107,17 @@ export function generateSourceMap(state: State, output: string, options: Options
   for (let index = 0, positionIndex = 0; index < mappingCount; index++, positionIndex += 2) {
     const offset = mapPositions[positionIndex];
     while (offset >= nextLineStart) {
+      if (mappingLength + MAX_MAPPING_SEGMENT_LENGTH > mappingBuffer.length) {
+        mappingBuffer = growMappingBuffer(mappingBuffer, mappingLength);
+      }
+      // Leaving a line which no mapping reached. Cover it, like Rust's `SourcemapBuilder::cover_line`.
+      if (!hasSegmentOnLine && index > 0) {
+        mappingLength = writeCoverSegment(mappingBuffer, mappingLength);
+      }
       lineStart = nextLineStart;
       nextLineStart = findNextLineStart(output, lineStart, useOutputLineFeedFastPath);
       previousGeneratedColumn = 0;
       hasSegmentOnLine = false;
-      if (mappingLength === mappingBuffer.length) {
-        mappingBuffer = growMappingBuffer(mappingBuffer, mappingLength);
-      }
       mappingBuffer[mappingLength++] = 59; // `;`
     }
 
@@ -269,6 +273,21 @@ export function generateSourceMap(state: State, output: string, options: Options
     previousOriginalColumn = originalColumn;
   }
 
+  // Cover the lines after the last mapping, like Rust's `SourcemapBuilder::finalize`. Only a line
+  // which a line break leaves is covered, so the last line gets no segment and no `;` opens it.
+  while (nextLineStart !== Infinity) {
+    if (mappingLength + MAX_MAPPING_SEGMENT_LENGTH > mappingBuffer.length) {
+      mappingBuffer = growMappingBuffer(mappingBuffer, mappingLength);
+    }
+    if (!hasSegmentOnLine) {
+      mappingLength = writeCoverSegment(mappingBuffer, mappingLength);
+    }
+    lineStart = nextLineStart;
+    nextLineStart = findNextLineStart(output, lineStart, useOutputLineFeedFastPath);
+    hasSegmentOnLine = false;
+    if (nextLineStart !== Infinity) mappingBuffer[mappingLength++] = 59; // `;`
+  }
+
   return {
     version: 3,
     mappings: ASCII_DECODER.decode(mappingBuffer.subarray(0, mappingLength)),
@@ -276,6 +295,24 @@ export function generateSourceMap(state: State, output: string, options: Options
     sources: [options.sourceFilename ?? ""],
     sourcesContent: [sourceText],
   };
+}
+
+/**
+ * Write a segment at column 0 of a line which no mapping reached, repeating the previous mapping's
+ * original position: all deltas are zero, and there is no name.
+ *
+ * The caller must ensure the buffer has room for it.
+ *
+ * @param buffer - Mapping buffer
+ * @param length - Length of the buffer which is in use
+ * @returns New length
+ */
+function writeCoverSegment(buffer: Uint8Array, length: number): number {
+  buffer[length] = 65; // `A`: generated column 0
+  buffer[length + 1] = 65; // `A`: source index delta 0
+  buffer[length + 2] = 65; // `A`: original line delta 0
+  buffer[length + 3] = 65; // `A`: original column delta 0
+  return length + 4;
 }
 
 /**

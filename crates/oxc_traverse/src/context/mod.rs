@@ -720,7 +720,7 @@ impl<'a, State> TraverseCtx<'a, State> {
     pub(crate) fn new(state: State, scoping: Scoping, allocator: &'a Allocator) -> Self {
         let ancestry = TraverseAncestry::new();
         let scoping = TraverseScoping::new(scoping);
-        let ast = AstBuilder::new(allocator);
+        let ast = AstBuilder::new_fresh(allocator);
         Self { state, ancestry, scoping, ast }
     }
 

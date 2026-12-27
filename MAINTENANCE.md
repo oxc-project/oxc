@@ -17,7 +17,7 @@ In no specific order:
 
 ### E2E Testing
 
-- Run [Oxlint Ecosystem CI](https://github.com/oxc-project/oxc-ecosystem-ci/actions/workflows/ci.yml)
+- Run [Oxlint Ecosystem CI](https://github.com/oxc-project/oxc-ecosystem-ci/actions/workflows/oxlint-ci.yml)
 - Run [Oxfmt Ecosystem CI](https://github.com/oxc-project/oxc-ecosystem-ci/actions/workflows/oxfmt-ci.yml)
 
 ## Publish Crates
@@ -27,9 +27,3 @@ In no specific order:
 
 Note: [crates.io trusted publishing](https://crates.io/docs/trusted-publishing) is configured,
 a short lived token is used instead of a long-live token stored in github secrets.
-
-## Update `VSCE_PERSONAL_ACCESS_TOKEN`
-
-- Visit https://dev.azure.com/boshenc/_usersSettings/tokens
-- Change to "Access scope: All accessible organizations"
-- Edit Token

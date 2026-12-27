@@ -1,16 +1,17 @@
 use std::{borrow::Cow, cmp::Ordering, iter::Peekable};
 
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind, StaticPropertyName,
-    ast::{Expression, ObjectExpression, ObjectProperty, ObjectPropertyKind},
+    ast::{Expression, ObjectExpression, ObjectPropertyKind},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -41,6 +42,14 @@ pub struct SortKeysOptions {
     min_keys: u32,
     /// When true, groups of properties separated by a blank line are sorted independently.
     allow_line_separated_groups: bool,
+    /// Ignore computed keys and sort the groups on either side independently.
+    ignore_computed_keys: bool,
+}
+
+impl SortKeysOptions {
+    fn is_group_separator(&self, prop: &ObjectPropertyKind<'_>) -> bool {
+        prop.key().is_none_or(|key| self.ignore_computed_keys && key.is_computed())
+    }
 }
 
 impl Default for SortKeysOptions {
@@ -51,6 +60,7 @@ impl Default for SortKeysOptions {
             natural: false,
             min_keys: 2,
             allow_line_separated_groups: false,
+            ignore_computed_keys: false,
         }
     }
 }
@@ -152,47 +162,47 @@ fn is_object_sorted(
     let mut prev_key: Option<StaticPropertyName<'_>> = None;
 
     for (i, prop) in object.properties.iter().enumerate() {
-        match prop {
-            ObjectPropertyKind::SpreadProperty(_) => {
-                prev_key = None;
+        if options.is_group_separator(prop) {
+            prev_key = None;
+            continue;
+        }
+        let Some(property_key) = prop.key() else {
+            continue;
+        };
+        let Some(key) = property_key.static_name().or_else(|| {
+            match property_key.as_expression()?.without_parentheses() {
+                Expression::Identifier(ident) => Some(StaticPropertyName::from(ident.name)),
+                _ => None,
             }
-            ObjectPropertyKind::ObjectProperty(obj) => {
-                let Some(key) = obj.key.static_name().or_else(|| {
-                    match obj.key.as_expression()?.without_parentheses() {
-                        Expression::Identifier(ident) => Some(StaticPropertyName::from(ident.name)),
-                        _ => None,
-                    }
-                }) else {
-                    continue;
-                };
+        }) else {
+            continue;
+        };
 
-                if let Some(ref prev) = prev_key {
-                    let ordering = compare_keys(prev, &key, options);
-                    let is_ordered = match sort_order {
-                        SortOrder::Asc => ordering != Ordering::Greater,
-                        SortOrder::Desc => ordering != Ordering::Less,
-                    };
+        if let Some(ref prev) = prev_key {
+            let ordering = compare_keys(prev, &key, options);
+            let is_ordered = match sort_order {
+                SortOrder::Asc => ordering != Ordering::Greater,
+                SortOrder::Desc => ordering != Ordering::Less,
+            };
 
-                    if !is_ordered {
-                        return false;
-                    }
-                }
-
-                if options.allow_line_separated_groups && i + 1 < object.properties.len() {
-                    let text_between = extract_text_between_spans(
-                        source_text,
-                        prop.span(),
-                        object.properties[i + 1].span(),
-                    );
-                    if has_blank_line(text_between) {
-                        prev_key = None;
-                        continue;
-                    }
-                }
-
-                prev_key = Some(key);
+            if !is_ordered {
+                return false;
             }
         }
+
+        if options.allow_line_separated_groups && i + 1 < object.properties.len() {
+            let text_between = extract_text_between_spans(
+                source_text,
+                prop.span(),
+                object.properties[i + 1].span(),
+            );
+            if has_blank_line(text_between) {
+                prev_key = None;
+                continue;
+            }
+        }
+
+        prev_key = Some(key);
     }
 
     true
@@ -222,7 +232,7 @@ fn compare_key_names(a: JSStr<'_>, b: JSStr<'_>, options: &SortKeysOptions) -> O
 }
 
 /// Count contiguous groups of statically-named properties, separated by
-/// spreads or blank lines. Replaces the full `collect_property_groups`
+/// spreads, ignored computed keys, or blank lines. Replaces the full `collect_property_groups`
 /// call used only for the group-count check.
 fn count_static_groups(
     object: &ObjectExpression<'_>,
@@ -233,28 +243,25 @@ fn count_static_groups(
     let mut in_static_group = false;
 
     for (i, prop) in object.properties.iter().enumerate() {
-        match prop {
-            ObjectPropertyKind::SpreadProperty(_) => {
+        if options.is_group_separator(prop) {
+            in_static_group = false;
+            continue;
+        }
+        if prop.key().and_then(oxc_ast::ast::PropertyKey::static_name).is_none() {
+            continue;
+        }
+        if !in_static_group {
+            count += 1;
+            in_static_group = true;
+        }
+        if options.allow_line_separated_groups && i + 1 < object.properties.len() {
+            let text_between = extract_text_between_spans(
+                source_text,
+                prop.span(),
+                object.properties[i + 1].span(),
+            );
+            if has_blank_line(text_between) {
                 in_static_group = false;
-            }
-            ObjectPropertyKind::ObjectProperty(obj) => {
-                if obj.key.static_name().is_none() {
-                    continue;
-                }
-                if !in_static_group {
-                    count += 1;
-                    in_static_group = true;
-                }
-                if options.allow_line_separated_groups && i + 1 < object.properties.len() {
-                    let text_between = extract_text_between_spans(
-                        source_text,
-                        prop.span(),
-                        object.properties[i + 1].span(),
-                    );
-                    if has_blank_line(text_between) {
-                        in_static_group = false;
-                    }
-                }
             }
         }
     }
@@ -324,7 +331,7 @@ fn collect_fixable_properties<'a>(
     sort_order: &SortOrder,
     options: &SortKeysOptions,
 ) -> Option<Vec<FixableProperty<'a>>> {
-    enum SpreadPos {
+    enum SeparatorPos {
         Start,
         CanEnd,
         End,
@@ -355,48 +362,46 @@ fn collect_fixable_properties<'a>(
         return None;
     }
 
-    let mut spread_pos = SpreadPos::Start;
+    let mut separator_pos = SeparatorPos::Start;
     let mut props = Vec::with_capacity(object.properties.len());
 
     for (i, prop) in object.properties.iter().enumerate() {
         let gap_after = (i + 1 < object.properties.len())
             .then(|| Span::new(lifted[i].end, lifted[i + 1].start));
-        match prop {
-            ObjectPropertyKind::SpreadProperty(_) => {
-                if let Some(ObjectPropertyKind::ObjectProperty(_)) = object.properties.get(i + 1)
-                    && let Some(gap) = gap_after
-                    && ctx.has_comments_between(gap)
-                {
-                    return None;
-                }
-
-                match spread_pos {
-                    SpreadPos::Start | SpreadPos::End => {}
-                    SpreadPos::CanEnd => spread_pos = SpreadPos::End,
-                }
+        if options.is_group_separator(prop) {
+            if object.properties.get(i + 1).is_some_and(|next| !options.is_group_separator(next))
+                && let Some(gap) = gap_after
+                && ctx.has_comments_between(gap)
+            {
+                return None;
             }
-            ObjectPropertyKind::ObjectProperty(obj) => {
-                match spread_pos {
-                    SpreadPos::Start => spread_pos = SpreadPos::CanEnd,
-                    SpreadPos::CanEnd => {}
-                    SpreadPos::End => return None,
-                }
 
-                let key = obj.key.static_name()?;
-
-                props.push(FixableProperty {
-                    key,
-                    span: lifted[i],
-                    text: build_property_text(obj, lifted[i], ctx, sort_order, options),
-                    consumed_trailing_comma: lifted[i].end > prop.span().end,
-                });
-
-                if let Some(gap) = gap_after
-                    && ctx.has_comments_between(gap)
-                {
-                    return None;
-                }
+            match separator_pos {
+                SeparatorPos::Start | SeparatorPos::End => {}
+                SeparatorPos::CanEnd => separator_pos = SeparatorPos::End,
             }
+            continue;
+        }
+
+        match separator_pos {
+            SeparatorPos::Start => separator_pos = SeparatorPos::CanEnd,
+            SeparatorPos::CanEnd => {}
+            SeparatorPos::End => return None,
+        }
+
+        let key = prop.key()?.static_name()?;
+
+        props.push(FixableProperty {
+            key,
+            span: lifted[i],
+            text: build_property_text(prop, lifted[i], ctx, sort_order, options),
+            consumed_trailing_comma: lifted[i].end > prop.span().end,
+        });
+
+        if let Some(gap) = gap_after
+            && ctx.has_comments_between(gap)
+        {
+            return None;
         }
     }
 
@@ -451,12 +456,15 @@ fn sorted_property_indices(
 }
 
 fn build_property_text<'a>(
-    property: &'a ObjectProperty<'a>,
+    property: &'a ObjectPropertyKind<'a>,
     span: Span,
     ctx: &LintContext<'a>,
     sort_order: &SortOrder,
     options: &SortKeysOptions,
 ) -> Cow<'a, str> {
+    let ObjectPropertyKind::ObjectProperty(property) = property else {
+        return Cow::Borrowed(ctx.source_range(span));
+    };
     let Expression::ObjectExpression(object) = &property.value else {
         return Cow::Borrowed(ctx.source_range(span));
     };
@@ -583,6 +591,7 @@ fn has_blank_line(text: &str) -> bool {
 fn test() {
     use crate::tester::Tester;
 
+    let ignore_computed = Some(serde_json::json!(["asc", { "ignoreComputedKeys": true }]));
     let pass = vec![
         (
             r#"var obj = {"a1\uD800": 1, "a2": 2, "a10": 3}"#,
@@ -1077,6 +1086,9 @@ fn test() {
             Some(serde_json::json!(["asc", { "allowLineSeparatedGroups": true }])),
         ),
         ("var obj = {b:1, ...rest, [a]:2}", None),
+        ("const obj = {z: 1, ['b']: 2, a: 3}", ignore_computed.clone()),
+        ("const obj = {z: 1, [name]() {}, a: 3}", ignore_computed.clone()),
+        ("const obj = {z: 1, [a + b]: 2, a: 3}", ignore_computed.clone()),
     ];
 
     let fail = vec![
@@ -1470,6 +1482,12 @@ fn test() {
         ("var obj = {c:1, [a]:2, b:3}", Some(serde_json::json!(["desc"]))),
         ("var obj = {[c]:1, [B]:2}", Some(serde_json::json!(["asc", { "caseSensitive": false }]))),
         ("var obj = {[a10]:1, [a2]:2}", Some(serde_json::json!(["asc", { "natural": true }]))),
+        (
+            "const obj = {z: 1, ['b']: 2, a: 3}",
+            Some(serde_json::json!(["asc", { "ignoreComputedKeys": false }])),
+        ),
+        ("const obj = {z: 1, [name]: 2, b: 3, a: 4}", ignore_computed.clone()),
+        ("const obj = {b: 1, a: 2, ['x']: 3}", ignore_computed),
     ];
 
     // Add comprehensive fixer tests: the rule now advertises conditional fixes,
@@ -1735,7 +1753,7 @@ fn test() {
 }
 
 #[test]
-fn test_natural_fix() {
+fn test_fix_with_options() {
     use crate::tester::Tester;
     let fix = vec![
         (
@@ -1747,6 +1765,16 @@ fn test_natural_fix() {
             r#"var obj = {"a2": 2, "a10": 3, "a1\uD800": 1}"#,
             r#"var obj = {"a1\uD800": 1, "a2": 2, "a10": 3}"#,
             Some(serde_json::json!(["asc", { "natural": true }])),
+        ),
+        (
+            "const obj = {b: 1, a: 2, ['A']: 3}",
+            "const obj = {a: 2, b: 1, ['A']: 3}",
+            Some(serde_json::json!(["asc", { "ignoreComputedKeys": true }])),
+        ),
+        (
+            "const obj = {z: 1, ['x']: 2, b: 3, a: 4}",
+            "const obj = {z: 1, ['x']: 2, b: 3, a: 4}",
+            Some(serde_json::json!(["asc", { "ignoreComputedKeys": true }])),
         ),
     ];
     Tester::new::<&str>(SortKeys::NAME, SortKeys::PLUGIN, vec![], vec![]).expect_fix(fix).test();

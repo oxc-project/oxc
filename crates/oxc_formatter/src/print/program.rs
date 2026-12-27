@@ -6,13 +6,17 @@ use oxc_span::GetSpan;
 
 use crate::{
     Format,
-    ast_nodes::AstNode,
+    ast_nodes::{AstNode, AstNodes},
     formatter::{prelude::*, trivia::FormatTrailingComments},
     ir_transform::sort_imports_chunk,
-    print::semicolon::{OptionalSemicolon, suppressed_statement_content_end},
+    print::{
+        is_empty_block,
+        semicolon::{OptionalSemicolon, suppressed_statement_content_end},
+    },
     utils::{
         is_dropped_statement, statement_span,
         string::{FormatLiteralStringToken, StringLiteralParentKind},
+        suppressed::write_suppressed_content,
     },
     write,
 };
@@ -187,11 +191,39 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Direct
             .end_of_line_comments_after(last_directive.span.end)
             .last()
             .map_or(last_directive.span.end, |c| c.span.end);
-        let need_extra_empty_line = f.source_text().lines_after(check_pos) > 1;
+        // Nothing to separate when no statement follows
+        let has_statement = match last_directive.parent() {
+            AstNodes::Program(program) => !is_empty_block(&program.body),
+            AstNodes::FunctionBody(body) => !is_empty_block(&body.statements),
+            _ => true,
+        };
+        let need_extra_empty_line = has_statement && f.source_text().lines_after(check_pos) > 1;
 
-        f.join_nodes_with_hardline().entries(self);
+        let mut join = f.join_nodes_with_hardline();
+        for directive in self {
+            // Decided here like a statement (`write_suppressed_statement`), so a suppressed directive's `;` follows `semi`
+            let content_end = directive.expression.span.end;
+            join.entry(
+                directive.span,
+                &format_with(|f| {
+                    if f.comments().is_node_suppressed(directive.span, || Some(content_end)) {
+                        directive.format_leading_comments(f);
+                        write_suppressed_content(
+                            directive.span,
+                            Some(content_end),
+                            OptionalSemicolon,
+                            f,
+                        );
+                        directive.format_trailing_comments(f);
+                    } else {
+                        directive.fmt(f);
+                    }
+                }),
+            );
+        }
 
         write!(f, if need_extra_empty_line { empty_line() } else { hard_line_break() });
+        f.context_mut().comments_mut().set_comment_may_wait(false);
     }
 }
 

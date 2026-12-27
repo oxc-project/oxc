@@ -74,7 +74,8 @@ impl Rule for RequireYieldsDescription {
                 let (_, comment_part) = tag.type_comment();
 
                 if comment_part.parsed().is_empty() {
-                    ctx.diagnostic(require_yields_description_diagnostic(tag_name.span));
+                    ctx.diagnostic(require_yields_description_diagnostic(jsdoc.comment_span()));
+                    break;
                 }
             }
         }
@@ -113,6 +114,12 @@ fn test() {
                      */
                     export function *test1(): IterableIterator<string> { yield "hello"; }
                   "#, // { "parser": typescriptEslintParser, }
+        "
+                    // oxlint-disable-next-line jsdoc/require-yields-description
+                    /**
+                     * @yields {SomeType}
+                     */
+                  ",
     ];
 
     let fail = vec![
@@ -139,6 +146,12 @@ fn test() {
         "
                     /**
                      * @yields {T}   
+                     */
+                  ",
+        "
+                    /**
+                     * @yields {SomeType}
+                     * @yields {OtherType}
                      */
                   ",
     ];

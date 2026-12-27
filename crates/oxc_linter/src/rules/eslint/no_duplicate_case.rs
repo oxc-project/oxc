@@ -1,8 +1,13 @@
+use std::collections::hash_map::Entry;
+
+use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
+
 use oxc_ast::ast::Expression;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{ContentEq, GetSpan, Span};
-use smallvec::SmallVec;
+use oxc_str::{Ident, JSStr, Str};
 
 use crate::{AstNode, context::LintContext, rule::Rule};
 
@@ -83,12 +88,44 @@ declare_oxc_lint!(
     short_description = "Disallow duplicate case labels.",
 );
 
+// Match ContentEq for the common case labels, including numeric bit patterns
+// and decoded string values. Other expressions need structural comparison.
+#[derive(PartialEq, Eq, Hash)]
+enum CaseKey<'a> {
+    Number(u64),
+    String(JSStr<'a>),
+    BigInt(Str<'a>),
+    Identifier(Ident<'a>),
+}
+
 impl Rule for NoDuplicateCase {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let Some(ss) = node.kind().as_switch_statement() else { return };
         let mut previous_tests: SmallVec<[&Expression<'_>; 8]> = SmallVec::new();
+        let mut seen = FxHashMap::default();
         for test in ss.cases.iter().filter_map(|c| c.test.as_ref()) {
             let test = test.without_parentheses();
+            // Keep small switches entirely on the stack.
+            if ss.cases.len() > previous_tests.inline_size() {
+                let key = match test {
+                    Expression::NumericLiteral(n) => Some(CaseKey::Number(n.value.to_bits())),
+                    Expression::StringLiteral(s) => Some(CaseKey::String(s.value)),
+                    Expression::BigIntLiteral(n) => Some(CaseKey::BigInt(n.value)),
+                    Expression::Identifier(id) => Some(CaseKey::Identifier(id.name)),
+                    _ => None,
+                };
+                if let Some(key) = key {
+                    match seen.entry(key) {
+                        Entry::Occupied(first) => {
+                            ctx.diagnostic(no_duplicate_case_diagnostic(*first.get(), test.span()));
+                        }
+                        Entry::Vacant(entry) => {
+                            entry.insert(test.span());
+                        }
+                    }
+                    continue;
+                }
+            }
             if let Some(prev) = previous_tests.iter().find(|t| t.content_eq(test)) {
                 ctx.diagnostic(no_duplicate_case_diagnostic(prev.span(), test.span()));
             } else {
@@ -103,6 +140,7 @@ fn test() {
     use crate::tester::Tester;
 
     let pass = vec![
+        "switch(a) { case 1: case '1': case 1n: case foo: case 'foo': case obj.foo: case 0: case -1: default: }",
         "var a = 1; switch (a) {case 1: break; case 2: break; default: break;}",
         "var a = 1; switch (a) {case 1: break; case '1': break; default: break;}",
         "var a = 1; switch (a) {case 1: break; case true: break; default: break;}",
@@ -118,6 +156,7 @@ fn test() {
     ];
 
     let fail = vec![
+        r"switch(a) { case 1: case 0x1: case (1): case 'a': case '\x61': case foo: case (foo): case obj.x: case obj.x: }",
         "var a = 1; switch (a) {case 1: break; case 1: break; case 2: break; default: break;}",
         "var a = 1; switch (a) {case 1: break; case (1): break; case 2: break; default: break;}",
         "var a = '1'; switch (a) {case '1': break; case '1': break; case '2': break; default: break;}",

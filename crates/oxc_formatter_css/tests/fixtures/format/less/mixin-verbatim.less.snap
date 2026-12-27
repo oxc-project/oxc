@@ -32,6 +32,12 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 .commented(@a, /* keep me */ @b) {
   color: @a;
 }
+.each {
+  each(@list, {
+    // inside a verbatim function call
+    a: @value;
+  });
+}
 
 ==================== Output ====================
 ------------------
@@ -67,6 +73,12 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 .commented(@a, /* keep me */ @b) {
   color: @a;
 }
+.each {
+  each(@list, {
+    // inside a verbatim function call
+    a: @value;
+  });
+}
 
 -------------------
 { printWidth: 100 }
@@ -100,6 +112,12 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 }
 .commented(@a, /* keep me */ @b) {
   color: @a;
+}
+.each {
+  each(@list, {
+    // inside a verbatim function call
+    a: @value;
+  });
 }
 
 ===================== End =====================

@@ -21,6 +21,7 @@ mod selection;
 mod span;
 mod string;
 mod value;
+mod verbatim;
 
 use span::Spanned;
 pub use span::to_span;
@@ -70,6 +71,16 @@ fn flush_trailing_before_literal_break(prev_end: u32, f: &mut GraphqlFormatter<'
     }
     let upper = span::next_token_start_after(&f.context().source_text(), prev_end);
     flush_trailing_comment_before_break(upper, f);
+}
+
+/// Leading comments of a literal without a node (a union's `|`, a definition's keyword), written before it:
+/// the line after an own-line comment still starts with the literal.
+fn flush_leading_before_literal(prev_end: u32, f: &mut GraphqlFormatter<'_, '_>) {
+    if f.context().comments().peek().is_none() {
+        return;
+    }
+    let upper = span::next_token_start_after(&f.context().source_text(), prev_end);
+    flush_leading_comments(upper, f);
 }
 
 /// How consecutive sequence items are separated.
@@ -141,7 +152,7 @@ where
         } else {
             flush_leading_comments(start, f);
             write_item(i, f);
-            // Drain positions no inner printer claims (e.g. between a type and its `!`)
+            // Drain positions no inner printer claims (a safety net, see the helper)
             flush_overlooked_inside_comments(end, f);
         }
         prev_end = Some(end);
@@ -152,7 +163,7 @@ where
 /// Top-level document: definitions joined by hard lines (blank lines preserved),
 /// then any comments trailing the last definition.
 pub fn write_document<'a>(document: &'a Document<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
-    let defs = document.definitions.as_slice();
+    let defs = document.definitions;
     if defs.is_empty() {
         // Defensive: oxc-graphql-parser errors on empty/comments-only documents,
         // so this branch is unreachable on the normal path.

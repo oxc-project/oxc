@@ -27,8 +27,9 @@ pub fn generate() {
     let items = serde_json::from_str::<Vec<Item>>(&content).unwrap();
 
     let es_features = items.iter().map(Item::es_name).collect::<Vec<_>>();
+    let es_features_count = es_features.len();
 
-    let features = items.iter().map(|item| {
+    let feature_targets = items.iter().map(|item| {
         let key = item.es_name();
         let es_version =
             item.es.as_ref().map(|es| u16::from_str(es.trim_start_matches("ES")).unwrap());
@@ -44,32 +45,37 @@ pub fn generate() {
             })
             .chain(es_version.map(|version| quote! { (Es, Version(#version, 0, 0)) }));
         quote! {
-            (#key, EngineTargets::new(FxHashMap::from_iter([#(#targets),*])))
+            (#key, &[#(#targets),*])
         }
     });
 
     let code = quote! {
         #![allow(clippy::enum_glob_use, clippy::match_same_arms)]
-        use std::sync::OnceLock;
 
         use browserslist::Version;
-        use rustc_hash::FxHashMap;
 
-        use super::{Engine, EngineTargets};
+        use super::Engine;
 
         #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+        #[repr(u8)]
         pub enum ESFeature {
             #(#es_features,)*
         }
 
-        pub fn features() -> &'static FxHashMap<ESFeature, EngineTargets> {
+        impl ESFeature {
+            pub(crate) const COUNT: usize = #es_features_count;
+
+            #[inline]
+            pub(crate) const fn bit(self) -> u64 {
+                1u64 << (self as u8)
+            }
+        }
+
+        pub const FEATURE_TARGETS: [(ESFeature, &[(Engine, Version)]); #es_features_count] = {
             use ESFeature::*;
             use Engine::*;
-            static FEATURES: OnceLock<FxHashMap<ESFeature, EngineTargets>> = OnceLock::new();
-            FEATURES.get_or_init(|| {
-                FxHashMap::from_iter([#(#features),*])
-            })
-        }
+            [#(#feature_targets),*]
+        };
     };
 
     generate_file("crates/oxc_compat/src/es_features.rs", code);

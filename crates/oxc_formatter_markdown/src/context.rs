@@ -1,13 +1,15 @@
 use std::cell::{Cell, RefCell};
 
 use oxc_formatter_core::{FormatContext, SourceText};
-use oxc_markdown_parser::Span;
+use oxc_markdown_parser::{Constructs, Span};
 
 use crate::options::MarkdownFormatOptions;
 
 /// Formatting context for Markdown.
 pub struct MarkdownFormatContext<'a> {
     options: MarkdownFormatOptions,
+    /// The grammar the source is read by, for the questions about printed lines.
+    constructs: Constructs,
     source_text: SourceText<'a>,
     /// Every logical blank line, in source order (`ParserReturn::blanks`).
     /// Blank runs between siblings carry meaning (loose lists, HTML verbatim boundaries),
@@ -71,6 +73,7 @@ impl<'a> MarkdownFormatContext<'a> {
     ) -> Self {
         Self {
             options,
+            constructs: Constructs::markdown(),
             source_text: SourceText::new(source_code),
             blanks,
             lists: RefCell::new(Vec::new()),
@@ -90,6 +93,10 @@ impl<'a> MarkdownFormatContext<'a> {
     /// so they don't have to be re-allocated for `text(...)`.
     pub fn source_text(&self) -> SourceText<'a> {
         self.source_text
+    }
+
+    pub fn constructs(&self) -> &Constructs {
+        &self.constructs
     }
 
     pub fn slice(&self, span: Span) -> &'a str {

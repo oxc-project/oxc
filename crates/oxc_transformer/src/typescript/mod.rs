@@ -1,17 +1,21 @@
+use rustc_hash::FxHashMap;
+
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
 use oxc_ast_visit::VisitJs;
+use oxc_semantic::{ReferenceFlags, Scoping};
 use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::scope::ScopeId;
 use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{
-    common::class_lowering::ClassLowering, context::TraverseCtx, state::TransformState,
-    utils::decorated_class::PrivateNames,
+    common::class_lowering::ClassLowering, context::TraverseCtx, decorator::DecoratorMode,
+    state::TransformState, utils::decorated_class::PrivateNames,
 };
 
 mod annotations;
+mod block_functions;
 mod class;
 mod diagnostics;
 mod r#enum;
@@ -21,6 +25,7 @@ mod options;
 mod rewrite_extensions;
 
 use annotations::TypeScriptAnnotations;
+use block_functions::BlockFunctions;
 use r#enum::TypeScriptEnum;
 use module::TypeScriptModule;
 use namespace::TypeScriptNamespace;
@@ -58,6 +63,8 @@ pub struct TypeScript<'a> {
     source_type_is_typescript_definition: bool,
     set_public_class_fields: bool,
     remove_class_fields_without_initializer: bool,
+    /// Whether legacy decorators (`experimentalDecorators`) lower decorated members.
+    legacy_decorators: bool,
     /// Parameter properties of the entered classes, for [`Self::add_parameter_property_fields`].
     parameter_properties: Vec<(Span, Ident<'a>)>,
     /// Entered classes with parameter properties, and where theirs start in
@@ -65,12 +72,17 @@ pub struct TypeScript<'a> {
     parameter_properties_starts: Vec<(ScopeId, usize)>,
     /// See [`Self::computed_key_marker`].
     computed_key_marker: Option<BoundIdentifier<'a>>,
+    block_functions: FxHashMap<ScopeId, BlockFunctions<'a>>,
     /// Enclosing private declarations that direct eval could reference by string.
     eval_private_names: PrivateNames<'a>,
 }
 
 impl<'a> TypeScript<'a> {
-    pub fn new(options: &TypeScriptOptions, state: &TransformState<'a>) -> Self {
+    pub fn new(
+        options: &TypeScriptOptions,
+        decorator_mode: DecoratorMode,
+        state: &TransformState<'a>,
+    ) -> Self {
         Self {
             annotations: TypeScriptAnnotations::new(options),
             r#enum: TypeScriptEnum::new(options.optimize_const_enums, options.optimize_enums),
@@ -81,9 +93,11 @@ impl<'a> TypeScript<'a> {
             set_public_class_fields: state.assumptions.set_public_class_fields,
             remove_class_fields_without_initializer: !options.allow_declare_fields
                 || options.remove_class_fields_without_initializer,
+            legacy_decorators: decorator_mode.is_legacy(),
             parameter_properties: Vec::new(),
             parameter_properties_starts: Vec::new(),
             computed_key_marker: None,
+            block_functions: FxHashMap::default(),
             eval_private_names: PrivateNames::default(),
         }
     }
@@ -101,11 +115,11 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
             // Output empty file for TS definitions
             program.directives.clear();
             program.hashbang = None;
+            EraseReferences(ctx.scoping_mut()).visit_statements(&program.body);
             program.body.clear();
         } else {
             program.source_type = program.source_type.with_javascript(true);
             self.namespace.enter_program(program, ctx);
-            self.module.enter_program(program, ctx);
         }
     }
 
@@ -113,6 +127,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         self.annotations.exit_program(program, ctx);
         self.module.exit_program(program, ctx);
         ctx.scoping.delete_typescript_bindings();
+        for (scope, functions) in &self.block_functions {
+            functions.hoist(*scope, ctx);
+        }
     }
 
     fn enter_arrow_function_expression(
@@ -155,9 +172,11 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         if lowering.lowers_fields() {
             // Erase type-only fields before class-properties lowers the rest.
             self.remove_uninitialized_class_fields(class, ctx);
+            self.convert_decorated_declare_field_keys(class, lowering, ctx);
         } else if self.assigns_fields(lowering) {
             self.transform_class_fields(class, lowering, ctx);
         } else {
+            self.convert_decorated_declare_field_keys(class, lowering, ctx);
             // Define semantics: parameter properties also get field declarations.
             let start = self.parameter_properties.len();
             Self::collect_parameter_properties(class, &mut self.parameter_properties);
@@ -276,6 +295,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        self.module.finish_import_equals(stmts, &self.annotations, ctx);
         self.r#enum.exit_statements(stmts, ctx);
     }
 
@@ -341,6 +361,18 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
 
     fn enter_declaration(&mut self, node: &mut Declaration<'a>, ctx: &mut TraverseCtx<'a>) {
         self.module.enter_declaration(node, ctx);
+        if let Declaration::FunctionDeclaration(func) = node
+            && !func.r#async
+            && !func.generator
+            && ctx.current_scope_id() != ctx.current_hoist_scope_id()
+            && !ctx.current_scope_flags().is_strict_mode()
+            && let Some(id) = &func.id
+        {
+            self.block_functions
+                .entry(ctx.current_hoist_scope_id())
+                .or_insert_with(|| BlockFunctions::new(ctx))
+                .record(id, ctx);
+        }
     }
 
     fn enter_import_declaration(
@@ -393,5 +425,15 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
 
     fn enter_catch_parameter(&mut self, node: &mut CatchParameter<'a>, ctx: &mut TraverseCtx<'a>) {
         self.annotations.enter_catch_parameter(node, ctx);
+    }
+}
+
+/// Mark reads in discarded expressions for the same bulk removal as type references.
+/// VisitJs skips type annotations, which already have the right flags.
+pub struct EraseReferences<'s>(pub &'s mut Scoping);
+
+impl<'a> VisitJs<'a> for EraseReferences<'_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        *self.0.get_reference_mut(ident.reference_id()).flags_mut() = ReferenceFlags::Type;
     }
 }

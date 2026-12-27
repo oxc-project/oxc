@@ -1,5 +1,5 @@
 # Track Minification size
 
-See [minification-benchmarks](https://github.com/privatenumber/minification-benchmarks) for baseline.
+The fixtures come from [minification-benchmarks](https://github.com/privatenumber/minification-benchmarks).
 
-`cargo minsize` regenerates `minsize.snap`. Oxc sizes are exact byte counts, so any change in output shows up in the snapshot.
+`cargo minsize` minifies the fixtures with property mangling and regenerates `minsize.snap` with exact byte counts.

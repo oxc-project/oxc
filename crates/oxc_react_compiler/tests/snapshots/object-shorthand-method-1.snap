@@ -9,9 +9,7 @@ function useHook(t0) {
 	const { a, b } = t0;
 	let t1;
 	if ($[0] !== a) {
-		t1 = function() {
-			return [a];
-		};
+		t1 = _temp(a);
 		$[0] = a;
 		$[1] = t1;
 	} else {
@@ -21,9 +19,7 @@ function useHook(t0) {
 	if ($[2] !== b || $[3] !== t1) {
 		t2 = {
 			x: t1,
-			y() {
-				return [b];
-			}
+			y: _temp2(b)
 		};
 		$[2] = b;
 		$[3] = t1;
@@ -32,6 +28,16 @@ function useHook(t0) {
 		t2 = $[4];
 	}
 	return t2;
+}
+function _temp2(b) {
+	return { y() {
+		return [b];
+	} }.y;
+}
+function _temp(a) {
+	return function() {
+		return [a];
+	};
 }
 export const FIXTURE_ENTRYPOINT = {
 	fn: createHookWrapper(useHook),

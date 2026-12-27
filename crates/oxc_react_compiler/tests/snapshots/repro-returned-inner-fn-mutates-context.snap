@@ -5,9 +5,9 @@ input_file: crates/oxc_react_compiler/fixtures/repro-returned-inner-fn-mutates-c
 import { c as _c } from "react/compiler-runtime";
 import { Stringify } from "shared-runtime";
 /**
-* Example showing that returned inner function expressions should not be
-* typed with `freeze` effects.
-*/
+ * Example showing that returned inner function expressions should not be
+ * typed with `freeze` effects.
+ */
 function Foo(t0) {
 	"use memo";
 	const $ = _c(3);

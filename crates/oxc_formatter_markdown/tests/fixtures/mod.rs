@@ -2,7 +2,7 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_markdown::{
-    MarkdownFormatOptions, ProseWrap, SingleQuote, format, parse_for_format,
+    MarkdownFormatOptions, ProseWrap, QuoteStyle, format, parse_for_format,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 
@@ -28,7 +28,7 @@ impl FixtureFormatter for MarkdownHarness {
             }
             "singleQuote" => {
                 if let Some(b) = value.as_bool() {
-                    options.single_quote = SingleQuote::from(b);
+                    options.quote_style = if b { QuoteStyle::Single } else { QuoteStyle::Double };
                 }
             }
             _ => return false,

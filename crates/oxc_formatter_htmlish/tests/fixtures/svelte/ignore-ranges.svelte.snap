@@ -1,0 +1,107 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<div>
+    
+    I need to adhere sadly</div>
+
+<!-- prettier-ignore-start -->
+
+<div      > format madness here </div>
+
+<p>
+    I'm
+    freeeee!
+</p>
+
+<!-- prettier-ignore-end -->
+
+<div>I need to adhere sadly
+
+    
+</div>
+
+<!-- prettier-ignore-start -->
+
+<div      > format madness here </div>
+
+<p>
+    I'm
+    freeeee!
+</p>
+
+<!-- prettier-ignore-end -->
+
+<!-- prettier-ignore -->
+<p>
+    I'm
+    freeeee!
+</p>
+<div>I need to adhere sadly
+
+    
+</div>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<div>I need to adhere sadly</div>
+
+<!-- prettier-ignore-start -->
+
+<div>format madness here</div>
+
+<p>I'm freeeee!</p>
+
+<!-- prettier-ignore-end -->
+
+<div>I need to adhere sadly</div>
+
+<!-- prettier-ignore-start -->
+
+<div>format madness here</div>
+
+<p>I'm freeeee!</p>
+
+<!-- prettier-ignore-end -->
+
+<!-- prettier-ignore -->
+<p>
+    I'm
+    freeeee!
+</p>
+<div>I need to adhere sadly</div>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<div>I need to adhere sadly</div>
+
+<!-- prettier-ignore-start -->
+
+<div>format madness here</div>
+
+<p>I'm freeeee!</p>
+
+<!-- prettier-ignore-end -->
+
+<div>I need to adhere sadly</div>
+
+<!-- prettier-ignore-start -->
+
+<div>format madness here</div>
+
+<p>I'm freeeee!</p>
+
+<!-- prettier-ignore-end -->
+
+<!-- prettier-ignore -->
+<p>
+    I'm
+    freeeee!
+</p>
+<div>I need to adhere sadly</div>
+
+===================== End =====================

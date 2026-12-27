@@ -5,24 +5,32 @@ use oxc_span::{GetSpan, Span};
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     format_args,
-    formatter::{JsFormatContext, JsFormatter, prelude::*, trivia::FormatTrailingComments},
+    formatter::{
+        JsFormatContext, JsFormatter,
+        prelude::*,
+        trivia::{FormatLeadingComments, FormatTrailingComments},
+    },
     options::FormatTrailingCommas,
-    print::{embed_hug, function::FormatContentWithCacheMode},
+    parentheses::NeedsParentheses,
+    print::{
+        embed_hug,
+        function::FormatContentWithCacheMode,
+        semicolon::{arrow_right_edge_body, write_comments_inside_source_parens},
+    },
     utils::{
         assignment_like::AssignmentLikeLayout,
-        expression::ExpressionLeftSide,
-        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+        expression::{ExpressionLeftSide, left_edge_comments_start, left_edge_leaf_start},
+        format_node_without_trailing_comments::{
+            FormatNodeWithoutTrailingComments, write_right_edge,
+        },
         suppressed::write_suppressed_expression,
         tailwindcss::tailwind_collapses_template_line_breaks,
-        typecast::{format_leading_comments_and_open_paren, is_cast_target},
+        typecast::{BindingComment, is_cast_target},
     },
     write,
 };
 
-use super::{
-    FormatWrite, parameters::has_only_simple_parameters,
-    sequence_expression::sequence_leading_comments_start,
-};
+use super::{FormatWrite, parameters::has_only_simple_parameters};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrowFunctionExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
@@ -115,7 +123,7 @@ impl<'a, 'b> FormatJsArrowFunctionExpression<'a, 'b> {
                 });
 
                 let format_body =
-                    FormatContentWithCacheMode::new(body.span(), body, self.options.cache_mode);
+                    format_with(|f| write_body(arrow, body, self.options.cache_mode, f));
 
                 // With arrays, arrow self and objects, they have a natural line breaking strategy:
                 // Arrays and objects become blocks:
@@ -136,9 +144,11 @@ impl<'a, 'b> FormatJsArrowFunctionExpression<'a, 'b> {
                 // going to get broken anyways.
                 let arrow_expression = arrow.get_expression();
 
-                if let Some(Expression::SequenceExpression(sequence)) = arrow_expression {
+                if let Some(AstNodeKind::SequenceExpression(sequence)) =
+                    arrow.body().as_expression().map(|body| body.as_kind())
+                {
                     return if let Some(format_sequence) =
-                        format_sequence_with_leading_comment(sequence, &format_body, f)
+                        format_sequence_with_leading_comment(&sequence, &format_body, f)
                     {
                         write!(f, [group(&format_args!(formatted_signature, format_sequence))]);
                     } else {
@@ -200,9 +210,9 @@ impl<'a, 'b> FormatJsArrowFunctionExpression<'a, 'b> {
                     );
 
                     let should_add_soft_line = is_last_call_arg
-                        // if it's inside a JSXExpression (e.g. an attribute) we should align the expression's closing } with the line with the opening {.
-                        || (matches!(self.arrow.parent(), AstNodes::JSXExpressionContainer(container)
-                            if !f.context().comments().has_comment_in_range(arrow.span.end, container.span.end)));
+                        // if it's inside a JSXExpression (e.g. an attribute; or an embedded expression's root laid out as one) we should align the expression's closing } with the line with the opening {.
+                        || (f.context().reads_as_jsx_container(self.arrow.parent()).is_some()
+                            && !f.context().comments().has_comment_in_range(arrow.span.end, self.arrow.parent().span().end));
 
                     write!(
                         f,
@@ -371,7 +381,8 @@ pub fn is_multiline_template_starting_on_same_line(
 
     let source_text = f.source_text();
     template.quasis.iter().any(|quasi| source_text.contains_newline(quasi.span))
-        && !source_text.has_line_terminator_before(expression.span().start)
+        && (!source_text.has_line_terminator_before(expression.span().start)
+            || f.comments().inline_block_run_start(expression.span().start).is_some())
         && !tailwind_collapses_template_line_breaks(tag, f)
 }
 
@@ -417,7 +428,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         //        () => () =>
         //          a
         //      )();
-        let is_callee = self.head.is_call_like_callee();
+        // The block of its own parens indents it already (`write_in_kept_parens`)
+        let is_callee =
+            self.head.is_call_like_callee() && !f.comments().is_in_paren_block(self.head.span);
 
         // With arrays, objects, sequence expressions, and block function bodies,
         // the opening brace gives a convenient boundary to insert a line break,
@@ -574,17 +587,16 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         });
 
         let format_tail_body_inner = format_with(|f| {
-            let format_tail_body = FormatContentWithCacheMode::new(
-                tail_body.span(),
-                tail_body,
-                self.options.cache_mode,
-            );
+            let format_tail_body =
+                format_with(|f| write_body(tail, &tail_body, self.options.cache_mode, f));
 
             // Ensure that the parens of sequence expressions end up on their own line if the
             // body breaks
-            if let Some(Expression::SequenceExpression(sequence)) = tail.get_expression() {
+            if let Some(AstNodeKind::SequenceExpression(sequence)) =
+                tail.body().as_expression().map(|body| body.as_kind())
+            {
                 if let Some(format_sequence) =
-                    format_sequence_with_leading_comment(sequence, &format_tail_body, f)
+                    format_sequence_with_leading_comment(&sequence, &format_tail_body, f)
                 {
                     write!(f, format_sequence);
                 } else {
@@ -604,9 +616,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         });
 
         let format_tail_body = format_with(|f| {
-            // if it's inside a JSXExpression (e.g. an attribute) we should align the expression's closing } with the line with the opening {.
+            // if it's inside a JSXExpression (e.g. an attribute; or an embedded expression's root laid out as one) we should align the expression's closing } with the line with the opening {.
             let should_add_soft_line =
-                matches!(self.head.parent(), AstNodes::JSXExpressionContainer(_));
+                f.context().reads_as_jsx_container(self.head.parent()).is_some();
 
             if body_on_separate_line {
                 write!(
@@ -665,11 +677,29 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
             }
 
             if is_callee {
+                write_comments_inside_source_parens(self.head.span(), self.head.parent(), f);
                 write!(f, [if_group_breaks(&soft_line_break()).with_group_id(Some(group_id))]);
             }
         });
 
         write!(f, [group(&format_inner)]);
+    }
+}
+
+/// Writes an arrow's `body`, leaving the comments in the dropped parens at its right edge (`() => (x // c` + break + `)`)
+/// to the outermost trailing pass (`write_right_edge`), unless the body keeps them inside re-added parens.
+fn write_body<'a>(
+    arrow: &AstNode<'_, 'a, ArrowFunctionExpression<'a>>,
+    body: &AstNode<'_, 'a, ArrowFunctionBody<'a>>,
+    cache_mode: FunctionCacheMode,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let content = FormatContentWithCacheMode::new(body.span(), body, cache_mode);
+    if let Some(expression) = arrow_right_edge_body(arrow, f) {
+        let parens = |f: &JsFormatter<'_, 'a>| arrow.needs_parentheses(f);
+        write_right_edge(&expression, arrow.span, parens, &content, &content, f);
+    } else {
+        write!(f, content);
     }
 }
 
@@ -714,7 +744,7 @@ fn format_signature<'a, 'b>(
         let content = format_with(|f| {
             group(&format_args!(
                 arrow.r#async().then_some("async "),
-                arrow.type_parameters(),
+                arrow.type_parameters().as_ref().map(FormatNodeWithoutTrailingComments),
                 arrow.params(),
                 arrow.return_type().as_ref().map(FormatNodeWithoutTrailingComments),
             ))
@@ -768,15 +798,17 @@ fn format_signature<'a, 'b>(
 ///
 /// Handles `oxfmt-ignore` by preserving original source text when suppressed.
 fn format_sequence_with_leading_comment<'a, 'b>(
-    sequence: &SequenceExpression<'a>,
+    sequence: &'b AstNode<'b, 'a, SequenceExpression<'a>>,
     format_body: &'b impl Format<'a, JsFormatContext<'a>>,
     f: &JsFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, JsFormatContext<'a>> + 'b> {
     let sequence_span = sequence.span;
     // Comments inside the first element's dropped source parentheses lead the sequence
-    // (see `sequence_leading_comments_start`), so they take this path too.
-    let leading_comments_start = sequence_leading_comments_start(sequence);
-    if !f.comments().has_comment_before(leading_comments_start) {
+    // (see `left_edge_comments_start`), so they take this path too.
+    let sequence_node = AstNodes::SequenceExpression(sequence);
+    let leading_comments_start = left_edge_comments_start(&sequence_node, f);
+    // (one binding to the first element included, which prints inside the parens)
+    if !f.comments().has_comment_before(left_edge_leaf_start(&sequence_node, f)) {
         return None;
     }
 
@@ -786,10 +818,24 @@ fn format_sequence_with_leading_comment<'a, 'b>(
         if is_suppressed {
             // The single owner keeps a cast target's source parens (`() => /** @type {A} */ (a, b)`),
             // which double as the sequence-body parens this site otherwise forces.
-            write_suppressed_expression(sequence_span, leading_comments_start, true, f);
+            write_suppressed_expression(sequence_span, true, BindingComment::Inside, f);
         } else {
-            format_leading_comments_and_open_paren(sequence_span, leading_comments_start, true, f);
-            write!(f, format_body);
+            // From the one binding to the first element on, they are inside the parens, in a block when one needs a line of its own
+            let comments = f.context().comments();
+            let leading = comments.comments_before(leading_comments_start);
+            let outside_len = leading
+                .iter()
+                .position(|comment| comments.is_binding_comment(comment))
+                .unwrap_or(leading.len());
+            let (outside, inside) = leading.split_at(outside_len);
+            let is_block =
+                inside.iter().any(|comment| comments.is_line_or_own_line_comment(comment));
+            write!(f, [FormatLeadingComments::Comments(outside), "("]);
+            if is_block {
+                write!(f, block_indent(&format_body));
+            } else {
+                write!(f, format_body);
+            }
             write!(f, [")"]);
         }
     });

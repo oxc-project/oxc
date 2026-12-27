@@ -117,9 +117,12 @@ fn test_declare_oxc_lint() {
     // Shared config paths can be used as config schema sources.
     assert_eq!(TestRuleWithSharedConfig::FLAGS, RuleFlags::HAS_CONFIG);
 
-    let mut generator =
-        schemars::r#gen::SchemaGenerator::new(schemars::r#gen::SchemaSettings::default());
-    assert!(TestRuleWithSharedConfig::config_schema(&mut generator).is_some());
+    #[cfg(feature = "ruledocs")]
+    {
+        let mut generator =
+            schemars::r#gen::SchemaGenerator::new(schemars::r#gen::SchemaSettings::default());
+        assert!(TestRuleWithSharedConfig::config_schema(&mut generator).is_some());
+    }
 }
 
 #[test]

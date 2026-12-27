@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use oxc_allocator::Allocator;
 use oxc_ast::{
     ast::{Expression, Program, UnaryOperator},
-    builder::AstBuilder,
+    builder::DummyAstBuilder,
 };
 use oxc_ast_visit::{VisitMut, walk_mut};
 use oxc_codegen::Codegen;
@@ -14,7 +14,7 @@ use oxc_minifier::{
     CompressOptions, CompressOptionsKeepNames, Minifier, MinifierOptions, PropertyReadSideEffects,
     TreeShakeOptions,
 };
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 use crate::{logln, utils::write_it};
@@ -278,9 +278,9 @@ macro_rules! generate_variants {
 pub(crate) use generate_variants;
 
 /// Parse file.
-pub fn parse_js<'a>(source_text: &'a str, allocator: &'a Allocator) -> Program<'a> {
+pub fn parse_js<'a>(source_text: &str, allocator: &'a Allocator) -> Program<'a> {
     let source_type = SourceType::mjs();
-    let parser_ret = Parser::new(allocator, source_text, source_type).parse();
+    let parser_ret = Source::from_str(source_text, source_type, allocator).parse();
     assert!(parser_ret.diagnostics.is_empty(), "Parse errors: {:#?}", parser_ret.diagnostics);
     parser_ret.program
 }
@@ -364,12 +364,12 @@ pub fn print_minified<'a>(program: &mut Program<'a>, allocator: &'a Allocator) -
 
 /// Visitor which converts `!0` to `true` and `!1` to `false`.
 struct BooleanUnminifier<'a> {
-    ast: AstBuilder<'a>,
+    ast: DummyAstBuilder<'a>,
 }
 
 impl<'a> BooleanUnminifier<'a> {
     fn new(allocator: &'a Allocator) -> Self {
-        Self { ast: AstBuilder::new(allocator) }
+        Self { ast: DummyAstBuilder::new(allocator) }
     }
 }
 

@@ -10,7 +10,7 @@ use oxc::{
     allocator::Allocator,
     codegen::Codegen,
     diagnostics::{Diagnostics, NamedSource},
-    parser::{ParseOptions, Parser},
+    parser::{ParseOptions, Source},
     span::{SourceType, Span},
 };
 
@@ -344,7 +344,7 @@ impl TestCaseContent {
     //   * `filename(module=es2022).errors.txt`
     //   * `filename(target=esnext).errors.txt`
     //   * `filename.errors.txt`
-    pub(crate) fn get_error_files(path: &Path, options: &CompilerSettings) -> Vec<String> {
+    fn get_error_files(path: &Path, options: &CompilerSettings) -> Vec<String> {
         #[must_use]
         fn create_suffixes<T: Display>(name: &str, flags: &[T]) -> Option<Vec<String>> {
             if flags.len() < 2 {
@@ -439,9 +439,11 @@ impl Baseline {
     pub fn print_oxc(&mut self) {
         let allocator = Allocator::default();
         let source_type = SourceType::from_path(Path::new(&self.name)).unwrap_or_default();
-        let ret = Parser::new(&allocator, &self.original, source_type)
-            .with_options(ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() })
-            .parse();
+        let source = Source::from_str(&self.original, source_type, &allocator);
+        let ret = source.parse_with_options(ParseOptions {
+            enable_ident_hashes: false,
+            ..ParseOptions::default()
+        });
         let printed = Codegen::new().build(&ret.program).code;
         self.oxc_printed = printed;
     }

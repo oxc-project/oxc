@@ -28,6 +28,7 @@ impl FullEq for Program<'_> {
             && FullEq::full_eq(&self.directives, &other.directives)
             && FullEq::full_eq(&self.body, &other.body)
             && FullEq::full_eq(&self.scope_id, &other.scope_id)
+            && FullEq::full_eq(&self.next_node_id, &other.next_node_id)
     }
 }
 
@@ -244,6 +245,7 @@ impl FullEq for ObjectPropertyKind<'_> {
     fn full_eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::ObjectProperty(a), Self::ObjectProperty(b)) => FullEq::full_eq(a, b),
+            (Self::MethodProperty(a), Self::MethodProperty(b)) => FullEq::full_eq(a, b),
             (Self::SpreadProperty(a), Self::SpreadProperty(b)) => FullEq::full_eq(a, b),
             _ => false,
         }
@@ -254,11 +256,25 @@ impl FullEq for ObjectProperty<'_> {
     fn full_eq(&self, other: &Self) -> bool {
         FullEq::full_eq(&self.node_id, &other.node_id)
             && FullEq::full_eq(&self.span, &other.span)
+            && FullEq::full_eq(&self.key, &other.key)
+            && FullEq::full_eq(&self.value, &other.value)
+            && FullEq::full_eq(&self.shorthand, &other.shorthand)
+    }
+}
+
+impl FullEq for ObjectMethodProperty<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        FullEq::full_eq(&self.node_id, &other.node_id)
+            && FullEq::full_eq(&self.span, &other.span)
             && FullEq::full_eq(&self.kind, &other.kind)
             && FullEq::full_eq(&self.key, &other.key)
             && FullEq::full_eq(&self.value, &other.value)
-            && FullEq::full_eq(&self.method, &other.method)
-            && FullEq::full_eq(&self.shorthand, &other.shorthand)
+    }
+}
+
+impl FullEq for ObjectMethodKind {
+    fn full_eq(&self, other: &Self) -> bool {
+        self == other
     }
 }
 
@@ -336,12 +352,6 @@ impl FullEq for PropertyKey<'_> {
             }
             _ => false,
         }
-    }
-}
-
-impl FullEq for PropertyKind {
-    fn full_eq(&self, other: &Self) -> bool {
-        self == other
     }
 }
 
@@ -705,6 +715,42 @@ impl FullEq for AssignmentTargetRest<'_> {
         FullEq::full_eq(&self.node_id, &other.node_id)
             && FullEq::full_eq(&self.span, &other.span)
             && FullEq::full_eq(&self.target, &other.target)
+    }
+}
+
+impl FullEq for ArrayAssignmentTargetElement<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Elision(a), Self::Elision(b)) => FullEq::full_eq(a, b),
+            (Self::AssignmentTargetWithDefault(a), Self::AssignmentTargetWithDefault(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::AssignmentTargetIdentifier(a), Self::AssignmentTargetIdentifier(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::TSAsExpression(a), Self::TSAsExpression(b)) => FullEq::full_eq(a, b),
+            (Self::TSSatisfiesExpression(a), Self::TSSatisfiesExpression(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::TSNonNullExpression(a), Self::TSNonNullExpression(b)) => FullEq::full_eq(a, b),
+            (Self::TSTypeAssertion(a), Self::TSTypeAssertion(b)) => FullEq::full_eq(a, b),
+            (Self::ComputedMemberExpression(a), Self::ComputedMemberExpression(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::StaticMemberExpression(a), Self::StaticMemberExpression(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::PrivateFieldExpression(a), Self::PrivateFieldExpression(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::ArrayAssignmentTarget(a), Self::ArrayAssignmentTarget(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::ObjectAssignmentTarget(a), Self::ObjectAssignmentTarget(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            _ => false,
+        }
     }
 }
 
@@ -1320,6 +1366,19 @@ impl FullEq for ArrayPattern<'_> {
             && FullEq::full_eq(&self.span, &other.span)
             && FullEq::full_eq(&self.elements, &other.elements)
             && FullEq::full_eq(&self.rest, &other.rest)
+    }
+}
+
+impl FullEq for ArrayPatternElement<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Elision(a), Self::Elision(b)) => FullEq::full_eq(a, b),
+            (Self::BindingIdentifier(a), Self::BindingIdentifier(b)) => FullEq::full_eq(a, b),
+            (Self::ObjectPattern(a), Self::ObjectPattern(b)) => FullEq::full_eq(a, b),
+            (Self::ArrayPattern(a), Self::ArrayPattern(b)) => FullEq::full_eq(a, b),
+            (Self::AssignmentPattern(a), Self::AssignmentPattern(b)) => FullEq::full_eq(a, b),
+            _ => false,
+        }
     }
 }
 
@@ -2859,6 +2918,7 @@ impl FullEq for TSExternalModuleDeclaration<'_> {
         FullEq::full_eq(&self.node_id, &other.node_id)
             && FullEq::full_eq(&self.span, &other.span)
             && FullEq::full_eq(&self.id, &other.id)
+            && FullEq::full_eq(&self.attributes, &other.attributes)
             && FullEq::full_eq(&self.body, &other.body)
             && FullEq::full_eq(&self.declare, &other.declare)
             && FullEq::full_eq(&self.scope_id, &other.scope_id)
@@ -3524,6 +3584,12 @@ impl FullEq for SymbolId {
 impl FullEq for &str {
     fn full_eq(&self, other: &Self) -> bool {
         self == other
+    }
+}
+
+impl FullEq for NodeIdCounter<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        true
     }
 }
 

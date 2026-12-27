@@ -1,20 +1,21 @@
 use itertools::Either;
 use lazy_regex::Regex;
 use schemars::JsonSchema;
+use serde::Deserialize;
 
 use oxc_ast::{
     AstKind, StaticPropertyName,
     ast::{
         ArrowFunctionExpression, Expression, Function, IdentifierReference, NewTarget,
-        ObjectExpression, ObjectProperty, ObjectPropertyKind, PropertyKey, PropertyKind, Super,
-        ThisExpression,
+        ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
+        ObjectPropertyKind, PropertyKey, Super, ThisExpression,
     },
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_diagnostics::OxcDiagnostic;
+use oxc_ecmascript::ContainsSuper;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -155,7 +156,7 @@ declare_oxc_lint!(
     ObjectShorthand,
     eslint,
     style,
-    fix,
+    conditional_fix,
     config = ObjectShorthandTupleConfig,
     version = "1.59.0",
     short_description =
@@ -177,6 +178,9 @@ impl Rule for ObjectShorthand {
                 }
             }
             AstKind::ObjectProperty(property) => check_object_property(self, ctx, property),
+            AstKind::ObjectMethodProperty(property) => {
+                check_method_property(self, ctx, property);
+            }
             _ => {}
         }
     }
@@ -202,11 +206,7 @@ fn make_function_shorthand<'a>(
         Either::Right(func) => func.span(),
     };
     ctx.diagnostic_with_fix(expected_method_shorthand(span), |fixer| {
-        let has_comment = ctx.semantic().has_comments_between(Span::new(
-            property.key.span().start,
-            property.value.span().start,
-        ));
-        if has_comment {
+        if ctx.has_comments_between(Span::new(span.end, property.span.end)) {
             return fixer.noop();
         }
 
@@ -252,8 +252,11 @@ fn make_function_shorthand<'a>(
                 let Some(func_token) = next_token else {
                     return fixer.noop();
                 };
-                let body =
-                    ctx.source_range(Span::new(property_key_span.end + func_token, func.span.end));
+                let body_start = property_key_span.end + func_token;
+                if ctx.has_comments_between(Span::new(property_key_span.start, body_start)) {
+                    return fixer.noop();
+                }
+                let body = ctx.source_range(Span::new(body_start, func.span.end));
                 let ret = format!("{key_prefix}{key_text}{body}");
                 fixer.replace(property.span, ret)
             }
@@ -268,10 +271,16 @@ fn make_function_shorthand<'a>(
                     arrow_token,
                     property.value.without_parentheses().span().end,
                 ));
-                let old_param_text = ctx.source_range(Span::new(
+                let param_span = Span::new(
                     func.params.span.start,
                     func.return_type.as_ref().map_or(func.params.span.end, |p| p.span.end),
-                ));
+                );
+                if ctx.has_comments_between(Span::new(property_key_span.start, param_span.start))
+                    || ctx.has_comments_between(Span::new(param_span.end, arrow_token))
+                {
+                    return fixer.noop();
+                }
+                let old_param_text = ctx.source_range(param_span);
                 let should_add_parens = if func.r#async {
                     if let Some(first) = func.params.items.first()
                         && let Some(async_token) =
@@ -309,7 +318,7 @@ fn make_function_shorthand<'a>(
 fn make_function_long_form<'a>(
     rule: &ObjectShorthand,
     ctx: &LintContext<'a>,
-    property: &ObjectProperty<'a>,
+    property: &ObjectMethodProperty<'a>,
 ) {
     let diagnostic = if rule.apply_never {
         expected_method_longform(property.span)
@@ -332,11 +341,12 @@ fn make_function_long_form<'a>(
         } else {
             property_key_span
         };
+        if ctx.has_comments_between(Span::new(property.span.start, key_text_range.start)) {
+            return fixer.noop();
+        }
         let key_text = ctx.source_range(key_text_range);
 
-        let Expression::FunctionExpression(func) = &property.value.without_parentheses() else {
-            return fixer.noop();
-        };
+        let func = &property.value;
         let function_header = match (func.r#async, func.generator) {
             (true, true) => "async function*",
             (true, false) => "async function",
@@ -372,7 +382,7 @@ fn check_longform_methods<'a>(
         return;
     }
 
-    let is_key_string_literal = is_property_key_string_literal(property);
+    let is_key_string_literal = is_property_key_string_literal(&property.key);
     if rule.avoid_quotes && is_key_string_literal {
         return;
     }
@@ -403,7 +413,7 @@ fn check_longform_properties<'a>(
     ctx: &LintContext<'a>,
     property: &ObjectProperty<'a>,
 ) {
-    if rule.avoid_quotes && is_property_key_string_literal(property) {
+    if rule.avoid_quotes && is_property_key_string_literal(&property.key) {
         return;
     }
 
@@ -424,10 +434,7 @@ fn check_longform_properties<'a>(
         && property_name == value_identifier.name
     {
         ctx.diagnostic_with_fix(expected_property_shorthand(property.span), |fixer| {
-            if ctx.semantic().has_comments_between(Span::new(
-                property.key.span().start,
-                value_identifier.span.end,
-            )) {
+            if ctx.semantic().has_comments_between(property.span) {
                 return fixer.noop();
             }
             fixer.replace(property.span, property_name.to_string())
@@ -440,12 +447,8 @@ fn check_consistency<'a>(
     obj_expr: &ObjectExpression<'a>,
     check_redundancy: bool,
 ) {
-    let properties = obj_expr.properties.iter().filter_map(|property_kind| match property_kind {
-        ObjectPropertyKind::ObjectProperty(property) => {
-            can_property_have_shorthand(property).then_some(property)
-        }
-        ObjectPropertyKind::SpreadProperty(_) => None,
-    });
+    let properties =
+        obj_expr.properties.iter().filter(|property| is_consistency_candidate(property));
 
     let properties_count = properties.clone().count();
     if properties_count > 0 {
@@ -467,24 +470,34 @@ fn check_object_property<'a>(
     ctx: &LintContext<'a>,
     property: &ObjectProperty<'a>,
 ) {
-    let is_concise_property = property.shorthand || property.method;
+    let is_concise_property = property.shorthand;
 
-    if !can_property_have_shorthand(property) {
+    if !can_key_value_property_have_shorthand(property) {
         return;
     }
 
     if is_concise_property {
-        if property.method
-            && (rule.apply_never || rule.avoid_quotes && is_property_key_string_literal(property))
-        {
-            make_function_long_form(rule, ctx, property);
-        } else if rule.apply_never {
+        if rule.apply_never {
             check_shorthand_properties(ctx, property);
         }
     } else if rule.apply_to_methods && is_property_value_anonymous_function(property) {
         check_longform_methods(rule, ctx, property);
     } else if rule.apply_to_properties {
         check_longform_properties(rule, ctx, property);
+    }
+}
+
+fn check_method_property<'a>(
+    rule: &ObjectShorthand,
+    ctx: &LintContext<'a>,
+    property: &ObjectMethodProperty<'a>,
+) {
+    if property.kind == ObjectMethodKind::Method
+        && !property.key.is_specific_literal_name("__proto__")
+        && (rule.apply_never || rule.avoid_quotes && is_property_key_string_literal(&property.key))
+        && !property.value.contains_super()
+    {
+        make_function_long_form(rule, ctx, property);
     }
 }
 
@@ -580,15 +593,22 @@ fn is_property_value_anonymous_function(property: &ObjectProperty) -> bool {
     }
 }
 
-fn is_property_key_string_literal(property: &ObjectProperty) -> bool {
-    matches!(property.key, PropertyKey::StaticStringLiteral(_) | PropertyKey::StringLiteral(_))
+fn is_property_key_string_literal(key: &PropertyKey) -> bool {
+    matches!(key, PropertyKey::StaticStringLiteral(_) | PropertyKey::StringLiteral(_))
 }
 
-fn is_shorthand_property(property: &ObjectProperty) -> bool {
-    property.shorthand || property.method
+fn is_shorthand_property(property: &ObjectPropertyKind) -> bool {
+    matches!(property, ObjectPropertyKind::MethodProperty(_))
+        || matches!(property, ObjectPropertyKind::ObjectProperty(property) if property.shorthand)
 }
 
-fn is_redundant_property(property: &ObjectProperty) -> bool {
+fn is_redundant_property(property: &ObjectPropertyKind) -> bool {
+    let ObjectPropertyKind::ObjectProperty(property) = property else {
+        return matches!(property, ObjectPropertyKind::MethodProperty(_));
+    };
+    if property.key.is_specific_literal_name("__proto__") {
+        return false;
+    }
     match &property.value {
         Expression::FunctionExpression(func) => func.id.is_none(),
         Expression::Identifier(value_identifier) => {
@@ -604,9 +624,18 @@ fn is_redundant_property(property: &ObjectProperty) -> bool {
     }
 }
 
-fn can_property_have_shorthand(property: &ObjectProperty) -> bool {
-    property.kind == PropertyKind::Init
-        && !property.key.is_specific_literal_name("__proto__")
+/// Returns whether a property counts toward `consistent` and `consistent-as-needed`, which
+/// consider every property except getters, setters, and spreads.
+fn is_consistency_candidate(property: &ObjectPropertyKind) -> bool {
+    match property {
+        ObjectPropertyKind::ObjectProperty(_) => true,
+        ObjectPropertyKind::MethodProperty(property) => property.kind == ObjectMethodKind::Method,
+        ObjectPropertyKind::SpreadProperty(_) => false,
+    }
+}
+
+fn can_key_value_property_have_shorthand(property: &ObjectProperty) -> bool {
+    !property.key.is_specific_literal_name("__proto__")
         && (!property.key.is_computed() || is_property_value_function(property))
 }
 
@@ -615,6 +644,22 @@ fn test() {
     use crate::tester::Tester;
 
     let pass = vec![
+        ("const obj = { m() { return super.m(); } };", Some(serde_json::json!(["never"]))),
+        ("const obj = { m() { return () => super.m(); } };", Some(serde_json::json!(["never"]))),
+        ("const obj = { m(a = super.x) { return a; } };", Some(serde_json::json!(["never"]))),
+        ("const obj = { m() { class A extends super.B {} } };", Some(serde_json::json!(["never"]))),
+        (
+            r#"const obj = { "m"() { return super.m(); } };"#,
+            Some(serde_json::json!(["always", { "avoidQuotes": true }])),
+        ),
+        (
+            "const obj = { x: x, __proto__: foo };",
+            Some(serde_json::json!(["consistent-as-needed"])),
+        ),
+        (
+            "const obj = { __proto__: __proto__ };",
+            Some(serde_json::json!(["consistent-as-needed"])),
+        ),
         ("var x = {y() {}}", None),
         ("var x = {y}", None),
         ("var x = {a: b}", None),
@@ -988,6 +1033,17 @@ fn test() {
     ];
 
     let fail = vec![
+        (
+            "const obj = { m() { return { n() { return super.n(); } }; } };",
+            Some(serde_json::json!(["never"])),
+        ),
+        (
+            "const obj = { m() { class A extends B { x = super.y; } } };",
+            Some(serde_json::json!(["never"])),
+        ),
+        ("const obj = { x: (x /* keep */) };", Some(serde_json::json!(["always"]))),
+        ("const obj = { x, [key]: value };", Some(serde_json::json!(["consistent"]))),
+        ("const obj = { x, __proto__: foo };", Some(serde_json::json!(["consistent"]))),
         ("var x = {x: x}", None),
         ("var x = {'x': x}", None),
         ("var x = {y: y, x: x}", None),
@@ -1425,6 +1481,16 @@ fn test() {
     ];
 
     let fix = vec![
+        (
+            "const obj = { x: (x /* keep */) };",
+            "const obj = { x: (x /* keep */) };",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "const obj = { m() { return { n() { return super.n(); } }; } };",
+            "const obj = { m: function() { return { n() { return super.n(); } }; } };",
+            Some(serde_json::json!(["never"])),
+        ),
         ("var x = {x: x}", "var x = {x}", None),
         ("var x = {'x': x}", "var x = {x}", None),
         ("var x = {y: y, x: x}", "var x = {y, x}", None),
@@ -2030,6 +2096,35 @@ fn test() {
         (
             "({ ['__proto__']() {} })",
             "({ ['__proto__']: function() {} })",
+            Some(serde_json::json!(["never"])),
+        ),
+        ("({ f: (/* keep */ function() {}) })", "({ f: (/* keep */ function() {}) })", None),
+        ("({ f: (function() {} /* keep */) })", "({ f: (function() {} /* keep */) })", None),
+        (
+            "({ f: async /* keep */ function() {} })",
+            "({ f: async /* keep */ function() {} })",
+            None,
+        ),
+        ("({ f: function /* keep */ *() {} })", "({ f: function /* keep */ *() {} })", None),
+        ("({ f: function(/* keep */) {} })", "({ f(/* keep */) {} })", None),
+        (
+            "({ f: () /* keep */ => {} })",
+            "({ f: () /* keep */ => {} })",
+            Some(serde_json::json!(["always", { "avoidExplicitReturnArrows": true }])),
+        ),
+        (
+            "({ async /* α */ read() {} })",
+            "({ async /* α */ read() {} })",
+            Some(serde_json::json!(["never"])),
+        ),
+        (
+            "({ * // α\r\n gen() {} })",
+            "({ * // α\r\n gen() {} })",
+            Some(serde_json::json!(["never"])),
+        ),
+        (
+            "({ async [/* α */key]() {} })",
+            "({ [/* α */key]: async function() {} })",
             Some(serde_json::json!(["never"])),
         ),
     ];
