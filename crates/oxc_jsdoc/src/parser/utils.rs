@@ -32,8 +32,21 @@ pub fn find_type_range(s: &str) -> Option<(usize, usize)> {
 // Like a token but whitespace may appear inside of optional type syntax
 // e.g. `[foo = 1]`, `[bar="here inside of string"]`, `[ baz = [ "a b", "c" ] ]`
 pub fn find_type_name_range(s: &str) -> Option<(usize, usize)> {
+    let trimmed = s.trim_start();
+    if trimmed.starts_with('"') {
+        let offset = s.len() - trimmed.len();
+        let first_line = trimmed.split(is_line_terminator).next().unwrap_or(trimmed);
+        let quote_count = first_line.bytes().filter(|&b| b == b'"').count();
+        if quote_count >= 2
+            && quote_count.is_multiple_of(2)
+            && let Some(end) = first_line[1..].find('"')
+        {
+            return Some((offset, offset + 1 + end + 1));
+        }
+    }
+
     // Not optional type syntax
-    if !s.trim_start().starts_with('[') {
+    if !trimmed.starts_with('[') {
         return find_token_range(s);
     }
 
@@ -210,6 +223,9 @@ t9b: number;
             ("[n12[]\nc12]", Some("[n12[]\nc12]")),
             ("n12.n12", Some("n12.n12")),
             ("n13[].n13", Some("n13[].n13")),
+            (r#""quoted name" - desc"#, Some(r#""quoted name""#)),
+            (r#"  "quoted name" desc"#, Some(r#""quoted name""#)),
+            (r#""unclosed name desc"#, Some(r#""unclosed"#)),
             // if square brackets are unmatched, `None`
             ("[n12[]\nc12", None),
             ("[n12\nc12", None),
