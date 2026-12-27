@@ -554,6 +554,19 @@
         }
       ]
     },
+    "AllowedLicenses": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
     "AllowedOrDisallowInFunc": {
       "type": "string",
       "enum": [
@@ -1395,6 +1408,41 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "If typed is `true`, disallow tags that are unnecessary/duplicative of TypeScript functionality."
+        }
+      },
+      "additionalProperties": false
+    },
+    "CheckValuesConfig": {
+      "type": "object",
+      "properties": {
+        "allowedAuthors": {
+          "description": "Limit `@author` values to this list. By default any nonempty author is valid.",
+          "default": null,
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Limit `@author` values to this list. By default any nonempty author is valid."
+        },
+        "allowedLicenses": {
+          "description": "Use a list of allowed licenses instead of SPDX expressions, or true to allow any nonempty license.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AllowedLicenses"
+            }
+          ],
+          "markdownDescription": "Use a list of allowed licenses instead of SPDX expressions, or true to allow any nonempty license."
+        },
+        "licensePattern": {
+          "description": "Match license text with a regular expression. The first capture group, if present,\nselects the license within each match. By default only the first line is checked.",
+          "type": "string",
+          "markdownDescription": "Match license text with a regular expression. The first capture group, if present,\nselects the license within each match. By default only the first line is checked."
+        },
+        "numericOnlyVariation": {
+          "description": "Require `@variation` to be a positive integer.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Require `@variation` to be a positive integer."
         }
       },
       "additionalProperties": false
@@ -3688,6 +3736,26 @@
                 },
                 {
                   "$ref": "#/definitions/CheckTagNamesConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
+        "jsdoc/check-values": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/CheckValuesConfig"
                 }
               ],
               "maxItems": 2,
@@ -12425,6 +12493,15 @@
       },
       "additionalProperties": false
     },
+    "JSDocMode": {
+      "type": "string",
+      "enum": [
+        "typescript",
+        "jsdoc",
+        "closure",
+        "permissive"
+      ]
+    },
     "JSDocPluginSettings": {
       "type": "object",
       "properties": {
@@ -12463,6 +12540,15 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
+        },
+        "mode": {
+          "description": "JSDoc syntax mode. Defaults to `\"typescript\"`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/JSDocMode"
+            }
+          ],
+          "markdownDescription": "JSDoc syntax mode. Defaults to `\"typescript\"`."
         },
         "overrideReplacesDocs": {
           "description": "Only for `require-(yields|returns|description|example|param|throws)` rule",

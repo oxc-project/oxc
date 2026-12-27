@@ -6,9 +6,32 @@ use serde::{Deserialize, Serialize};
 
 use crate::utils::default_true;
 
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum JSDocMode {
+    #[default]
+    TypeScript,
+    JSDoc,
+    Closure,
+    Permissive,
+    #[serde(untagged)]
+    #[schemars(skip)]
+    Unrecognized(String),
+}
+
+impl JSDocMode {
+    const fn is_default(&self) -> bool {
+        matches!(self, Self::TypeScript)
+    }
+}
+
 // <https://github.com/gajus/eslint-plugin-jsdoc/blob/v50.5.0/docs/settings.md>
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, PartialEq)]
 pub struct JSDocPluginSettings {
+    /// JSDoc syntax mode. Defaults to `"typescript"`.
+    #[serde(default, skip_serializing_if = "JSDocMode::is_default")]
+    pub mode: JSDocMode,
+
     /// For all rules but NOT apply to `check-access` and `empty-tags` rule
     #[serde(default, rename = "ignorePrivate")]
     pub ignore_private: bool,
@@ -42,7 +65,6 @@ pub struct JSDocPluginSettings {
     // Not planning to support for now
     // min_lines: number
     // max_lines: number
-    // mode: string("typescript" | "closure" | "jsdoc")
     //
     // TODO: Need more investigation to understand these usage...
     //
@@ -83,6 +105,7 @@ pub struct JSDocPluginSettings {
 impl Default for JSDocPluginSettings {
     fn default() -> Self {
         Self {
+            mode: JSDocMode::default(),
             ignore_private: false,
             ignore_internal: false,
             // Exists only for these defaults
@@ -97,6 +120,21 @@ impl Default for JSDocPluginSettings {
 }
 
 impl JSDocPluginSettings {
+    /// Return the configured message or the rule's default message for a blocked tag.
+    pub fn blocked_tag_message<'a>(&'a self, name: &str, default: &'a str) -> Option<&'a str> {
+        let message = match self.tag_name_preference.get(name)? {
+            TagNamePreference::FalseOnly(false) => return Some(default),
+            TagNamePreference::ObjectWithMessage { message } => message,
+            TagNamePreference::ObjectWithMessageAndReplacement { message, replacement }
+                if replacement.is_empty() =>
+            {
+                message
+            }
+            _ => return None,
+        };
+        Some(if message.is_empty() { default } else { message })
+    }
+
     /// Only for `check-tag-names` rule
     /// Return `Some(reason)` if blocked
     pub fn check_blocked_tag_name(&self, tag_name: &str) -> Option<Cow<'_, str>> {
