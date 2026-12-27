@@ -753,7 +753,16 @@ impl Gen for VariableDeclaration<'_> {
         if !self.declarations.is_empty() {
             p.print_soft_space();
         }
-        p.print_dangling_operand_comments(self.node_id());
+        if !p.comments.is_empty()
+            && self.kind.is_using()
+            && let Some(first) = self.declarations.first()
+        {
+            // A newline here turns the using declaration into separate statements.
+            p.print_dangling_comments_before_token(self.node_id());
+            p.print_leading_comments_before_token(first.node_id());
+        } else {
+            p.print_dangling_operand_comments(self.node_id());
+        }
         p.print_list(&self.declarations, ctx);
     }
 }
