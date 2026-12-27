@@ -439,7 +439,7 @@ impl<'a> Normalize {
             && let Some(ident) = call_expr.callee.get_identifier_reference()
             && let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id()
             && no_side_effects.contains(&symbol_id)
-            && !scoping.symbol_is_mutated(symbol_id)
+            && !ctx.symbol_is_mutated(symbol_id)
         {
             call_expr.pure = true;
             ctx.notice_change();
@@ -461,7 +461,7 @@ impl<'a> Normalize {
         let scoping = ctx.scoping();
         let pure = if let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id()
         {
-            scoping.no_side_effects().contains(&symbol_id) && !scoping.symbol_is_mutated(symbol_id)
+            scoping.no_side_effects().contains(&symbol_id) && !ctx.symbol_is_mutated(symbol_id)
         } else {
             let name = ident.name.as_str();
             let args = &new_expr.arguments;
