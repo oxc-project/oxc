@@ -1417,6 +1417,9 @@ fn test_react() {
 #[test]
 fn test_arguments() {
     let pass = vec![
+        ("function f(a, b, c, d) { return () => d } f()", None),
+        ("function f(a, b, c, ...[d]) { return () => d } f()", None),
+        ("function f(a, b, c = (x, y) => y, d = c) { return d } f()", None),
         ("function foo(a) { return a } foo()", None),
         ("function foo(a, b) { return b } foo()", Some(json!([{ "args": "after-used" }]))),
         ("function foo(_) {} foo()", Some(json!([{ "argsIgnorePattern": "^_" }]))),
