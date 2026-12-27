@@ -704,7 +704,8 @@ impl<'a> PeepholeOptimizations {
             {
                 return false;
             }
-            let Some(slot) = Self::first_iife_read_mut(body, reference_id, ctx) else {
+            let Some(slot) = Self::first_iife_read_mut(body, reference_id, &arguments[index], ctx)
+            else {
                 return false;
             };
             ctx.replace_expression(slot, arguments[index].to_expression_mut().take_in(ctx));
@@ -744,6 +745,7 @@ impl<'a> PeepholeOptimizations {
     fn first_iife_read_mut<'b>(
         mut expr: &'b mut Expression<'a>,
         reference_id: ReferenceId,
+        argument: &Argument<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<&'b mut Expression<'a>> {
         loop {
@@ -752,9 +754,18 @@ impl<'a> PeepholeOptimizations {
                 Expression::LogicalExpression(logical) => &mut logical.left,
                 Expression::ConditionalExpression(conditional) => &mut conditional.test,
                 Expression::SequenceExpression(sequence) => sequence.expressions.first_mut()?,
-                Expression::UnaryExpression(unary)
-                    if !unary.operator.is_delete() && !unary.operator.is_typeof() =>
-                {
+                Expression::UnaryExpression(unary) if !unary.operator.is_delete() => {
+                    if unary.operator.is_typeof() {
+                        // Moving an unresolved name under typeof would suppress a ReferenceError.
+                        if !unary.argument.is_identifier_reference()
+                            || ctx
+                                .ancestor_scopes()
+                                .any(|scope| ctx.scoping().scope_flags(scope).is_with())
+                        {
+                            return None;
+                        }
+                        Self::stable_argument_binding(argument, ctx)?;
+                    }
                     &mut unary.argument
                 }
                 Expression::StaticMemberExpression(member) => &mut member.object,
