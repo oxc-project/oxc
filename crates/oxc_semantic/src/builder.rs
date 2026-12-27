@@ -559,6 +559,46 @@ impl<'a> SemanticBuilder<'a> {
         )
     }
 
+    /// A function at the top of a script, function body or static block shares the var
+    /// scope, even when the `var` is nested. Only module and block functions conflict.
+    pub(crate) fn check_var_function_redeclaration(
+        &self,
+        symbol_id: SymbolId,
+        name: Ident<'a>,
+        span: Span,
+        target_scope_id: ScopeId,
+        intervening_scopes: &[ScopeId],
+        found_in_block: bool,
+    ) {
+        if !self.check_syntax_error || self.source_type.is_typescript() {
+            return;
+        }
+        // Annex B.3.3 puts a function directly under `if` in an implicit block.
+        // Skip only those declarations, not a same-named function in this block.
+        let Some(previous) = self
+            .scoping
+            .symbol_redeclarations(symbol_id)
+            .iter()
+            .rev()
+            .skip(1)
+            .find(|rd| !rd.flags.contains(SymbolFlags::IfStatementFunction))
+        else {
+            return;
+        };
+        // Check before caching this `var` so we can distinguish a block function
+        // previously hoisted by Annex B from a function declared in the var scope.
+        if previous.flags.is_function()
+            && (found_in_block
+                || (self.source_type.is_module()
+                    && target_scope_id == self.scoping.root_scope_id())
+                || intervening_scopes
+                    .iter()
+                    .any(|&scope| self.hoisting_variables.get(&(scope, name)) == Some(&symbol_id)))
+        {
+            self.error(redeclaration(&name, previous.span, span));
+        }
+    }
+
     /// It is a Syntax Error if any element of the BoundNames of CatchParameter also occurs in the
     /// LexicallyDeclaredNames of Block. Annex B.3.4 relaxes this only for `var` declarations,
     /// which are never declared on the catch body scope.

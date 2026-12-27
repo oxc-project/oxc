@@ -93,6 +93,9 @@ bitflags! {
         /// A merged symbol can carry this flag even when it has an implementation.
         const FunctionOverloadSignature = 1 << 19;
 
+        /// A sloppy-mode function directly in an `if` or `else` clause (Annex B.3.3).
+        const IfStatementFunction = 1 << 20;
+
         const Enum = Self::ConstEnum.bits() | Self::RegularEnum.bits();
         const Variable = Self::FunctionScopedVariable.bits() | Self::BlockScopedVariable.bits();
 
