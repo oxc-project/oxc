@@ -1,6 +1,10 @@
-use oxc_ast::{AstKind, ast::Expression};
+use oxc_ast::{
+    AstKind,
+    ast::{BindingPattern, Expression, IdentifierReference},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
+use oxc_semantic::SymbolId;
 use oxc_span::{GetSpan, Span};
 
 use crate::{AstNode, context::LintContext, rule::Rule, utils::is_import_from_module};
@@ -10,6 +14,63 @@ fn no_clone_element_diagnostic(span: Span) -> OxcDiagnostic {
         .with_help("`React.cloneElement` is uncommon and leads to fragile React components.")
         .with_label(span)
         .with_note("https://react.dev/reference/react/cloneElement#alternatives")
+}
+
+/// Returns `true` when a bare `cloneElement` identifier is bound to the React `cloneElement`
+/// API: either imported from `"react"`, or declared as a local variable destructured from or
+/// assigned from the imported React object.
+fn is_clone_element_binding(ident: &IdentifierReference<'_>, ctx: &LintContext<'_>) -> bool {
+    if is_import_from_module(ident, "react", ctx) {
+        return true;
+    }
+
+    let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() else {
+        return false;
+    };
+    let AstKind::VariableDeclarator(declarator) =
+        ctx.semantic().symbol_declaration(symbol_id).kind()
+    else {
+        return false;
+    };
+    let Some(init) = &declarator.init else {
+        return false;
+    };
+
+    match &declarator.id {
+        // const cloneElement = React.cloneElement;
+        BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id => {
+            init.get_member_expr().is_some_and(|member_expr| {
+                member_expr.static_property_name().is_some_and(|name| name == "cloneElement")
+                    && is_react_object(member_expr.object(), ctx)
+            })
+        }
+        // const { cloneElement } = React;
+        BindingPattern::ObjectPattern(pattern) => {
+            is_react_object(init, ctx)
+                && pattern.properties.iter().any(|property| {
+                    property.key.is_specific_static_name("cloneElement")
+                        && binding_pattern_is_symbol(&property.value, symbol_id)
+                })
+        }
+        _ => false,
+    }
+}
+
+fn is_react_object(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
+    matches!(
+        expr.get_inner_expression(),
+        Expression::Identifier(ident) if is_import_from_module(ident, "react", ctx)
+    )
+}
+
+fn binding_pattern_is_symbol(pattern: &BindingPattern<'_>, symbol_id: SymbolId) -> bool {
+    match pattern {
+        BindingPattern::BindingIdentifier(id) => id.symbol_id() == symbol_id,
+        BindingPattern::AssignmentPattern(assign) => {
+            matches!(&assign.left, BindingPattern::BindingIdentifier(id) if id.symbol_id() == symbol_id)
+        }
+        _ => false,
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -82,9 +143,11 @@ impl Rule for NoCloneElement {
 
         // import { cloneElement } from 'react';
         // cloneElement(...) / (cloneElement)(...)
+        // const { cloneElement } = React; cloneElement(...)
+        // const cloneElement = React.cloneElement; cloneElement(...)
         if let Expression::Identifier(ident) = call_expr.callee.get_inner_expression()
             && ident.name == "cloneElement"
-            && is_import_from_module(ident, "react", ctx)
+            && is_clone_element_binding(ident, ctx)
         {
             ctx.diagnostic(no_clone_element_diagnostic(ident.span));
             return;
@@ -115,6 +178,9 @@ fn test() {
         "import { cloneElement } from 'something-else'; const clonedElement = cloneElement(<div />);",
         "import React from 'something-else'; const clonedElement = React.cloneElement(<div />);",
         "const cloneElement = () => {}; const clonedElement = cloneElement(<div />);",
+        "import React from 'react'; const cloneElement = React.createElement; const clonedElement = cloneElement(<div />);",
+        "import Other from 'something-else'; const { cloneElement } = Other; const clonedElement = cloneElement(<div />);",
+        "import React from 'react'; const { cloneElement: clone } = React; const clonedElement = clone(<div />);",
     ];
 
     let fail = vec![
@@ -140,6 +206,8 @@ fn test() {
         "import { cloneElement } from 'react'; const clonedElement = (cloneElement)(<div />);",
         r#"import React from 'react'; const clonedElement = React["cloneElement"](<div />);"#,
         "import React from 'react'; const clonedElement = React?.cloneElement(<div />);",
+        "import React from 'react'; const { cloneElement } = React; const clonedElement = cloneElement(<div />);",
+        "import React from 'react'; const cloneElement = React.cloneElement; const clonedElement = cloneElement(<div />);",
     ];
 
     Tester::new(NoCloneElement::NAME, NoCloneElement::PLUGIN, pass, fail).test_and_snapshot();
