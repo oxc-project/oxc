@@ -713,10 +713,12 @@ fn push_removal<'a>(
     ctx: &LintContext<'a>,
     span: Span,
 ) {
-    let mut end = span.end;
-    if ctx.semantic().source_text().as_bytes().get(end as usize) == Some(&b'\n') {
-        end += 1;
-    }
+    let end = span.end
+        + match &ctx.source_text().as_bytes()[span.end as usize..] {
+            [b'\r', b'\n', ..] => 2,
+            [b'\n', ..] => 1,
+            _ => 0,
+        };
     fixes.push(fixer.delete_range(Span::new(span.start, end)));
 }
 
@@ -1337,6 +1339,11 @@ import { Qux } from "someImport";
         (
             r"import type {Observable} from './foo'; import {from} from './foo'",
             r"import {type Observable,from} from './foo'; ",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (
+            "import { bar } from 'pkg';\r\nimport type { Foo } from 'pkg';\r\n",
+            "import { bar,type Foo } from 'pkg';\r\n",
             Some(json!([{ "prefer-inline": true }])),
         ),
     ];
