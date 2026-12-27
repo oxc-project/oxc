@@ -313,6 +313,17 @@ fn has_namespace(decl: &ImportDeclaration) -> bool {
     })
 }
 
+fn has_value_specifiers(decl: &ImportDeclaration) -> bool {
+    decl.import_kind.is_value()
+        && decl.specifiers.as_ref().is_some_and(|items| {
+            items.iter().any(|item| {
+                !matches!(
+                    item, ImportDeclarationSpecifier::ImportSpecifier(s) if s.import_kind.is_type()
+                )
+            })
+        })
+}
+
 fn has_named_specifiers(decl: &ImportDeclaration) -> bool {
     decl.specifiers.as_ref().is_some_and(|specifiers| {
         specifiers.iter().any(|s| matches!(s, ImportDeclarationSpecifier::ImportSpecifier(_)))
@@ -447,6 +458,19 @@ fn merge_imports_fix<'a>(
     let should_remove_unnecessary = !unnecessary.is_empty();
 
     if !(should_add_default || should_add_specifiers || should_remove_unnecessary) {
+        return fixer.noop();
+    }
+
+    // A mixed import would be split into separate type and value declarations again.
+    if prefer_inline
+        && (first.import_kind.is_type() && has_named_specifiers(first)
+            || specifiers.iter().any(|s| s.is_type && !s.is_empty))
+        && (has_value_specifiers(first) || mergeable.iter().any(|decl| has_value_specifiers(decl)))
+        && ctx.has_competing_fix(first.span, FixKind::SafeFix, |rule| {
+            matches!(rule, crate::RuleEnum::ImportConsistentTypeSpecifierStyle(style)
+                if style.splits_mixed_imports(first))
+        })
+    {
         return fixer.noop();
     }
 

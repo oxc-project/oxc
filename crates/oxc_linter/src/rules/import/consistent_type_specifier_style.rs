@@ -125,6 +125,12 @@ declare_oxc_lint!(
     short_description = "Enforces or bans the use of inline type-only markers for named imports.",
 );
 
+impl ConsistentTypeSpecifierStyle {
+    pub(super) fn splits_mixed_imports(&self, decl: &ImportDeclaration) -> bool {
+        self.0 == Mode::TopLevel || is_declaration_file_import(decl)
+    }
+}
+
 impl Rule for ConsistentTypeSpecifierStyle {
     fn from_configuration(value: Value) -> Result<Self, serde_json::error::Error> {
         DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)

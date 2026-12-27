@@ -104,6 +104,23 @@ impl<'a> LintContext<'a> {
         unsafe { self.parent.semantic().cfg().unwrap_unchecked() }
     }
 
+    /// Check for another fix in the same automatic pass. Individual editor actions
+    /// remain available, and probing a directive must not mark it as used.
+    pub(crate) fn has_competing_fix(
+        &self,
+        span: Span,
+        kinds: FixKind,
+        matches: impl Fn(&crate::RuleEnum) -> bool,
+    ) -> bool {
+        self.parent.fix.can_apply(kinds)
+            && self.parent.automatic_fix_rules.as_deref().is_some_and(|rules| {
+                rules.iter().any(|(rule, _)| {
+                    matches(rule)
+                        && !self.disable_directives().matches_rule(rule.name(), span, false)
+                })
+            })
+    }
+
     /// List of all disable directives in the file being linted.
     #[inline]
     pub fn disable_directives(&self) -> &DisableDirectives {

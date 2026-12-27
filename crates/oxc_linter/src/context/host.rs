@@ -13,7 +13,7 @@ use oxc_span::SourceType;
 
 use crate::{
     AllowWarnDeny, FrameworkFlags,
-    config::{LintConfig, LintPlugins, OxlintEnv, OxlintGlobals, OxlintSettings},
+    config::{LintConfig, LintPlugins, OxlintEnv, OxlintGlobals, OxlintSettings, RuleConfig},
     disable_directives::{
         DisableDirectives, DisableDirectivesBuilder, create_unused_directives_messages,
     },
@@ -166,6 +166,8 @@ pub struct ContextHost<'a> {
     /// Global linter configuration, such as globals to include and the target
     /// environments, and other settings.
     pub(super) config: Arc<LintConfig>,
+    /// Native rules in an automatic fix pass, after resolving file overrides.
+    pub(crate) automatic_fix_rules: Option<Arc<[(RuleEnum, RuleConfig)]>>,
     /// Front-end frameworks that might be in use in the target file.
     pub(super) frameworks: FrameworkFlags,
     /// If true, the linter will create "ignore this section / line" fixes for all diagnostics
@@ -215,6 +217,7 @@ impl<'a> ContextHost<'a> {
             file_path,
             file_extension,
             config,
+            automatic_fix_rules: None,
             frameworks: options.framework_hints,
             with_ignore_fixes: options.with_ignore_fixes,
             react_compiler_results: OnceCell::new(),
