@@ -362,10 +362,8 @@ impl<'a> Fixer<'a> {
         let mut output = String::with_capacity(source_text.len());
         let mut last_pos: u32 = 0;
 
-        // only keep messages that were not fixed
-        let mut filtered_messages = Vec::with_capacity(self.messages.len());
-
-        for m in self.messages {
+        // Keep unfixed messages in their sorted order without a second message buffer.
+        self.messages.retain(|m| {
             let fix = match &m.fixes {
                 PossibleFixes::None => None,
                 PossibleFixes::Single(fix) => Some(fix),
@@ -374,15 +372,13 @@ impl<'a> Fixer<'a> {
                 PossibleFixes::Multiple(multiple) => multiple.get(self.fix_index as usize),
             };
             let Some(Fix { content, span, .. }) = fix else {
-                filtered_messages.push(m);
-                continue;
+                return true;
             };
             let start = span.start;
             let end = span.end;
             debug_assert!(start <= end, "Negative range is invalid: {span:?}");
             if start > end {
-                filtered_messages.push(m);
-                continue;
+                return true;
             }
 
             // Skip fixes that overlap with a previously applied fix. Boundary-adjacent fixes
@@ -392,8 +388,7 @@ impl<'a> Fixer<'a> {
             // would incorrectly be considered as overlapping.
             let overlaps = fixed && last_pos >= start;
             if overlaps {
-                filtered_messages.push(m);
-                continue;
+                return true;
             }
 
             fixed = true;
@@ -401,7 +396,8 @@ impl<'a> Fixer<'a> {
             output.push_str(&source_text[offset..start as usize]);
             output.push_str(content);
             last_pos = end;
-        }
+            false
+        });
 
         output.push_str(&source_text[last_pos as usize..]);
 
@@ -425,7 +421,7 @@ impl<'a> Fixer<'a> {
             );
         }
 
-        FixResult { fixed, fixed_code: Cow::Owned(output), messages: filtered_messages }
+        FixResult { fixed, fixed_code: Cow::Owned(output), messages: self.messages }
     }
 }
 
