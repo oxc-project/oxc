@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
 use oxc_allocator::Allocator;
-use oxc_ast::ast::{ArrowFunctionBody, Expression, Statement};
+use oxc_ast::ast::{ArrowFunctionBody, BinaryOperator, Expression, Statement, UnaryOperator};
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_index::IndexVec;
 use oxc_parser::Source;
-use oxc_span::{SourceType, Span};
+use oxc_span::{SPAN, SourceType, Span};
 use oxc_str::CompactStr;
 use rustc_hash::FxHashMap;
 
@@ -142,6 +142,63 @@ fn generated_if_conditions_are_unmapped() {
                     if synthetic && matches!(name, "first" | "second") { None } else { Some(0) };
                 assert_eq!(source_id, expected, "{name}, minify={minify}, synthetic={synthetic}");
             }
+        }
+    }
+}
+
+// A fully synthesized conditional, such as the `typeof X === "undefined" ? Object : X` guard the
+// legacy decorator metadata transform emits, is not authored code. Its generated line must not
+// inherit the mapping of the last mapped token, which coverage remappers would read as a branch
+// of the user's code with an unreachable arm.
+// <https://github.com/oxc-project/oxc/issues/32471>
+#[test]
+fn generated_conditions_are_unmapped() {
+    let allocator = Allocator::default();
+    let ast = oxc_ast::builder::DummyAstBuilder::new(&allocator);
+    let source = "before();\nuser ? ok : no;\nafter();";
+    let parsed = Source::from_str(source, SourceType::mjs(), &allocator).parse();
+    assert!(parsed.diagnostics.is_empty());
+    let mut program = parsed.program;
+
+    // `typeof A === "undefined" ? Object : A`, every node generated with an empty span.
+    let identifier = |name| Expression::new_identifier(SPAN, name, &ast);
+    let typeof_a =
+        Expression::new_unary_expression(SPAN, UnaryOperator::Typeof, identifier("A"), &ast);
+    let undefined = Expression::new_string_literal(SPAN, "undefined", None, &ast);
+    let test = Expression::new_binary_expression(
+        SPAN,
+        typeof_a,
+        BinaryOperator::StrictEquality,
+        undefined,
+        &ast,
+    );
+    let guard = Expression::new_conditional_expression(
+        SPAN,
+        test,
+        identifier("Object"),
+        identifier("A"),
+        &ast,
+    );
+    let statement = Statement::new_expression_statement(SPAN, guard, &ast);
+    program.body.insert(1, statement);
+
+    for minify in [false, true] {
+        let output = Codegen::new()
+            .with_options(CodegenOptions { minify, ..default_options() })
+            .build(&program);
+        let code = &output.code;
+        let map = output.map.unwrap();
+        for token in ["typeof", "undefined", "Object", if minify { ":A" } else { ": A" }] {
+            assert!(
+                !is_mapped_at(code, &map, code.find(token).unwrap()),
+                "generated guard token `{token}` should not map to the source, minify={minify}"
+            );
+        }
+        for name in ["before", "user", "ok", "no", "after"] {
+            assert!(
+                is_mapped_at(code, &map, code.find(name).unwrap()),
+                "user token `{name}` should still map to the source, minify={minify}"
+            );
         }
     }
 }

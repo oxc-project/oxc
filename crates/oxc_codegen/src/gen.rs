@@ -2409,6 +2409,13 @@ impl GenExpr for ConditionalExpression<'_> {
         if wrap {
             ctx &= Context::FORBID_IN.not();
         }
+        // A synthetic conditional, such as a legacy decorator metadata guard
+        // `typeof X === "undefined" ? Object : X`, contains no authored code, but the
+        // generated lines after it would otherwise inherit the last mapped token and
+        // coverage tools would count its unreachable arm as a branch of the user's code.
+        if self.span.is_empty() {
+            p.add_unmapped_source_mapping();
+        }
         p.wrap(wrap, |p| {
             // Keep `as` and `satisfies` expressions grouped as the conditional test. Without
             // parentheses, a regexp consequent such as `(value as Type) ? /x/ : y` fails to
