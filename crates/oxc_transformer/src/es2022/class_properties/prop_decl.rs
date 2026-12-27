@@ -224,7 +224,13 @@ impl<'a> ClassProperties<'a> {
         let private_props = class_details.private_props.lowered().unwrap();
         let prop_binding = &private_props[&ident.name].binding;
 
-        if class_details.is_declaration {
+        if class_details.is_declaration && class_details.bindings.temps.is_per_evaluation() {
+            // A brand check before the field initializer must see undefined, not a TDZ.
+            class_details.bindings.temps.declare(prop_binding, ctx);
+            let assignment = create_assignment(prop_binding, obj, span, ctx);
+            self.insert_after_stmts
+                .push(Statement::new_expression_statement(span, assignment, ctx));
+        } else if class_details.is_declaration {
             // `var _prop = {_: value};`
             let var_decl = create_variable_declaration(prop_binding, obj, span, ctx);
             self.insert_after_stmts.push(var_decl);
