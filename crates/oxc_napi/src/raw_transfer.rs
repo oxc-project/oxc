@@ -318,12 +318,15 @@ impl ToNapiValue for RawTransferBuffer {
     }
 }
 
-/// Check if raw transfer is supported in this JS runtime.
+/// Check if raw transfer is supported in this JS runtime and this process.
 ///
 /// This module is only compiled on 64-bit little-endian platforms, so this function only checks
-/// requirements of the JS runtime. [`crate::raw_transfer_supported`] checks the platform.
+/// requirements of the JS runtime and the process.
+/// [`crate::raw_transfer_supported`] checks the platform.
 ///
-/// Checks that the JS runtime supports external `ArrayBuffer`s (see `external_array_buffers_supported`).
+/// Checks that the process's maximum address space (`RLIMIT_AS` on Unix) leaves room for
+/// [`create_buffer`]'s reservation (see `rlimit_as_is_sufficient`), and that the JS runtime
+/// supports external `ArrayBuffer`s (see `external_array_buffers_supported`).
 ///
 /// The checks are only performed once per process, and the result is cached.
 /// What's checked depends on how the JS runtime was built, so the result is the same for all
@@ -334,7 +337,50 @@ pub fn raw_transfer_supported(env: Env) -> bool {
 
     // If multiple threads call this function at the same time, only one performs the checks,
     // and the others wait for it to complete
-    *SUPPORTED.get_or_init(|| external_array_buffers_supported(env))
+    *SUPPORTED.get_or_init(|| rlimit_as_is_sufficient() && external_array_buffers_supported(env))
+}
+
+/// Minimum finite `RLIMIT_AS` (maximum address space) for which raw transfer is supported.
+///
+/// [`create_buffer`] reserves 6 GiB of address space: a 2 GiB buffer, aligned on 4 GiB
+/// (see [`oxc_allocator::fixed_size::BLOCK_SIZE`] and [`BLOCK_ALIGN`]).
+/// The JS runtime and the rest of the process need address space as well, on top of that.
+///
+/// `RLIMIT_AS` counts all of the process's mappings, including untouched reservations,
+/// so with a finite limit smaller than all of that combined, [`create_buffer`] will fail.
+///
+/// 16 GiB leaves ample headroom above the 6 GiB reservation for the rest of the process.
+/// It only affects processes with a finite `RLIMIT_AS` (`ulimit -v`), which are rare,
+/// and in those, falling back to parsing without raw transfer is better than failing.
+#[cfg(unix)]
+const MIN_RLIMIT_AS: u64 = 16 * 1024 * 1024 * 1024;
+
+/// Check that the process's `RLIMIT_AS` (maximum address space) is compatible with raw transfer.
+///
+/// If `RLIMIT_AS` is unlimited (the default on Linux), or large enough for [`create_buffer`]'s
+/// reservation with headroom for the rest of the process, returns `true`.
+/// Otherwise returns `false`, so [`raw_transfer_supported`] reports raw transfer as unsupported,
+/// and callers fall back to parsing without it, instead of getting an error from
+/// [`create_buffer`] later.
+///
+/// On non-Unix platforms there is no equivalent limit, so always returns `true`.
+#[cfg(unix)]
+fn rlimit_as_is_sufficient() -> bool {
+    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: `limit` is a valid pointer to a `libc::rlimit`.
+    // `getrlimit` does not allocate, lock, or block.
+    if unsafe { libc::getrlimit(libc::RLIMIT_AS, &raw mut limit) } != 0 {
+        // Cannot read the limit - assume it does not constrain raw transfer.
+        return true;
+    }
+
+    limit.rlim_cur == libc::RLIM_INFINITY || limit.rlim_cur >= MIN_RLIMIT_AS
+}
+
+#[cfg(not(unix))]
+fn rlimit_as_is_sufficient() -> bool {
+    // `RLIMIT_AS` is a Unix concept, and there is no cheap equivalent on other platforms.
+    true
 }
 
 /// Check if the JS runtime supports external `ArrayBuffer`s.

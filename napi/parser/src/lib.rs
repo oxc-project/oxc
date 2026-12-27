@@ -68,7 +68,12 @@ fn get_ast_type(source_type: SourceType, options: &ParserOptions) -> AstType {
     }
 }
 
-/// Check if raw transfer is supported on this platform.
+/// Check if raw transfer is supported on this platform and in this process.
+///
+/// Raw transfer requires a large chunk of the process's address space.
+/// Returns `false` if the process's maximum address space is too small for it
+/// (on Unix, a finite `RLIMIT_AS` / `ulimit -v` below 16 GiB), so callers can
+/// fall back to parsing without raw transfer.
 ///
 /// @returns `true` if raw transfer is supported, otherwise `false`.
 #[napi]

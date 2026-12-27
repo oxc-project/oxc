@@ -2424,6 +2424,7 @@ dependencies = [
 name = "oxc_napi"
 version = "0.164.0"
 dependencies = [
+ "libc",
  "napi",
  "napi-build",
  "napi-derive",
