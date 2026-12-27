@@ -14521,12 +14521,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Expected an identifier or a destructuring pattern.
 
-  × Decimals with leading zeros are not allowed in strict mode
+  × TS(1489): Decimals with leading zeros are not allowed
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/as-negative-legacy-octal/input.ts:1:7]
  1 │ x as -08;
    ·       ──
    ╰────
-  help: remove the leading zero
+  help: Remove the leading zero
 
   × Invalid rest element target in destructuring assignment
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/destructuring-assignent-rest-invalid/input.ts:1:9]
@@ -17977,12 +17977,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·          ─
    ╰────
 
-  × '0'-prefixed octal literals and octal escape sequences are deprecated
+  × TS(1121): Octal literals are not allowed
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-legacy-octal/input.ts:1:9]
  1 │ let x: -01;
    ·         ──
    ╰────
-  help: for octal literals use the '0o' prefix instead
+  help: Use the '0o' prefix instead
 
   × Unexpected token
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-legacy-octal-separator/input.ts:1:8]
