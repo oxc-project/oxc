@@ -2073,6 +2073,7 @@ impl Gen for ObjectProperty<'_> {
 
         p.print_expression_comments(&self.value, print_key);
         self.value.print_expr(p, Precedence::Comma, Context::empty());
+        p.print_inline_trailing_comments(self.value.node_id());
     }
 }
 
