@@ -10,16 +10,22 @@
 
 ## `{}`
 
-### Errors
+`````svelte
+<script>
+  let count = $state(0);
+</script>
 
-`````
-Cannot format `.svelte`: `svelte` plugin is not enabled in resolved config: fixtures/svelte/disabled/basic.svelte
+<p>{count}</p>
+
 `````
 
 ## `{"svelte":false}`
 
-### Errors
+`````svelte
+<script>
+  let count = $state(0);
+</script>
 
-`````
-Cannot format `.svelte`: `svelte` plugin is not enabled in resolved config: fixtures/svelte/disabled/basic.svelte
+<p>{count}</p>
+
 `````

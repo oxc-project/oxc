@@ -31,6 +31,7 @@ mod tests;
 ///
 /// The source bytes are always stored in the [`Allocator`]'s arena,
 /// followed by [`PADDING`] zero bytes.
+/// The bytes before them, back to the previous multiple of [`ALIGNMENT`], are always readable too.
 ///
 /// # Creating a `Source`
 ///
@@ -67,9 +68,11 @@ mod tests;
 /// ```
 ///
 /// [`PADDING`]: Self::PADDING
+/// [`ALIGNMENT`]: Self::ALIGNMENT
 /// [`from_str`]: Self::from_str
 /// [`from_strs`]: Self::from_strs
 /// [`from_bytes`]: Self::from_bytes
+/// [`from_raw_parts`]: Self::from_raw_parts
 /// [`read_from_file`]: Self::read_from_file
 /// [`read_from_file_with_source_type`]: Self::read_from_file_with_source_type
 /// [`read_from_reader`]: Self::read_from_reader
@@ -91,6 +94,10 @@ mod tests;
 //    (by ASTs of sections which have been parsed). Nothing writes to them.
 // 7. `sections_end <= len`.
 // 8. If `is_valid_utf8` is `true`, the first `len` bytes are valid UTF-8.
+// 9. The bytes from `ptr` rounded down to a multiple of `ALIGNMENT`, up to `ptr`,
+//    are initialized, and within the same allocation as the region.
+//    `ptr` is valid for reading them for the whole of `'a`. Nothing writes to them during `'a`.
+//    If `ptr` is aligned on `ALIGNMENT`, there are no such bytes.
 //
 // `Source` is not `Clone` or `Copy`. A 2nd copy would be a way to break invariant (5).
 pub struct Source<'a> {
@@ -114,15 +121,38 @@ impl<'a> Source<'a> {
     /// Number of zero bytes which follow the source bytes.
     pub const PADDING: usize = 64;
 
+    /// Alignment which readable memory before the source bytes extends back to.
+    ///
+    /// The source bytes do not necessarily start at a multiple of `ALIGNMENT`. If they don't,
+    /// the bytes before them, back to the previous multiple of `ALIGNMENT`, are readable too.
+    /// For example, if the source bytes start at address 200, the bytes at addresses 192 to 199
+    /// are readable.
+    ///
+    /// "Readable" means the bytes are initialized, are in the same allocation as the source bytes,
+    /// and can be read via the pointer to the source bytes.
+    ///
+    /// Together with the [`PADDING`] after the source bytes, this means the source can be read
+    /// in blocks of `ALIGNMENT` bytes, each starting at a multiple of `ALIGNMENT`.
+    ///
+    /// All constructors except [`from_raw_parts`] start the source bytes at a multiple of
+    /// `ALIGNMENT`, so there are no bytes before them which need to be readable.
+    /// [`from_raw_parts`] requires its caller to ensure they're readable.
+    ///
+    /// [`PADDING`]: Self::PADDING
+    /// [`from_raw_parts`]: Self::from_raw_parts
+    pub const ALIGNMENT: usize = 64;
+
     /// Create a [`Source`] from a `&str`.
     ///
     /// `source_text` is copied into `allocator`.
     ///
     /// # Panics
     ///
-    /// Panics if `source_text.len()` + [`PADDING`] exceeds `isize::MAX`.
+    /// Panics if `source_text.len()` + [`PADDING`], rounded up to a multiple of [`ALIGNMENT`],
+    /// exceeds `isize::MAX`.
     ///
     /// [`PADDING`]: Self::PADDING
+    /// [`ALIGNMENT`]: Self::ALIGNMENT
     pub fn from_str(source_text: &str, source_type: SourceType, allocator: &'a Allocator) -> Self {
         // SAFETY: A `&str` is valid UTF-8
         let source =
@@ -150,10 +180,12 @@ impl<'a> Source<'a> {
     ///
     /// # Panics
     ///
-    /// Panics if total length of the strings + [`PADDING`] exceeds `isize::MAX`.
+    /// Panics if total length of the strings + [`PADDING`], rounded up to a multiple of
+    /// [`ALIGNMENT`], exceeds `isize::MAX`.
     ///
     /// [`from_str`]: Self::from_str
     /// [`PADDING`]: Self::PADDING
+    /// [`ALIGNMENT`]: Self::ALIGNMENT
     //
     // `#[inline(always)]` because want compiler to be able to remove the overflow checks
     // where some of `strs` are statically known
@@ -195,7 +227,7 @@ impl<'a> Source<'a> {
         // so that compiler has knowledge to remove the overflow checks above.
         // Compiler can choose whether or not to inline `from_strs_with_len`.
         // SAFETY: `len` is the total length of `strs`, which was calculated correctly above.
-        // `padded_layout(len)` returned `Some`, so `len + PADDING <= isize::MAX`.
+        // `padded_layout(len)` returned `Some`.
         unsafe { Self::from_strs_with_len(strs, len, source_type, allocator) }
     }
 
@@ -207,17 +239,15 @@ impl<'a> Source<'a> {
     /// # SAFETY
     ///
     /// - `len` must be the total length of all the strings in `strs`.
-    /// - `len` + [`PADDING`] must not exceed `isize::MAX`.
-    ///
-    /// [`PADDING`]: Self::PADDING
+    /// - `padded_layout(len)` must return `Some`.
     unsafe fn from_strs_with_len<const N: usize>(
         strs: [&str; N],
         len: usize,
         source_type: SourceType,
         allocator: &'a Allocator,
     ) -> Self {
-        // SAFETY: Caller guarantees `len + PADDING <= isize::MAX`. Alignment is 1.
-        let layout = unsafe { Layout::from_size_align_unchecked(len + Self::PADDING, 1) };
+        // SAFETY: Caller guarantees `padded_layout(len)` returns `Some`
+        let layout = unsafe { padded_layout(len).unwrap_unchecked() };
         let ptr = allocator.alloc_layout(layout);
 
         let mut dest_ptr = ptr;
@@ -241,6 +271,8 @@ impl<'a> Source<'a> {
         // - The first `len` bytes were initialized just above.
         // - Each of the strings is valid UTF-8, and a concatenation of valid UTF-8 strings
         //   is valid UTF-8.
+        // - `padded_layout` aligns the allocation on `ALIGNMENT`, so there are no bytes before `ptr`
+        //   which must be readable.
         unsafe { Self::from_raw_parts(ptr, len, true, source_type, allocator) }
     }
 
@@ -250,9 +282,11 @@ impl<'a> Source<'a> {
     ///
     /// # Panics
     ///
-    /// Panics if `source_bytes.len()` + [`PADDING`] exceeds `isize::MAX`.
+    /// Panics if `source_bytes.len()` + [`PADDING`], rounded up to a multiple of [`ALIGNMENT`],
+    /// exceeds `isize::MAX`.
     ///
     /// [`PADDING`]: Self::PADDING
+    /// [`ALIGNMENT`]: Self::ALIGNMENT
     pub fn from_bytes(
         source_bytes: &[u8],
         source_type: SourceType,
@@ -278,8 +312,14 @@ impl<'a> Source<'a> {
     /// - The region must not be read or written during `'a`, except via the returned `Source`,
     ///   or references obtained from it.
     /// - If `is_valid_utf8` is `true`, the first `len` bytes must be valid UTF-8.
+    /// - The bytes from `ptr` rounded down to a multiple of [`ALIGNMENT`], up to `ptr`,
+    ///   must be initialized, and within the same allocation as the region.
+    ///   `ptr` must be valid for reading them for the whole of `'a`.
+    ///   No mutable reference to them may exist, and they must not be written to, during `'a`.
+    ///   If `ptr` is aligned on [`ALIGNMENT`], there are no such bytes, so this is always satisfied.
     ///
     /// [`PADDING`]: Self::PADDING
+    /// [`ALIGNMENT`]: Self::ALIGNMENT
     pub unsafe fn from_raw_parts(
         ptr: NonNull<u8>,
         len: usize,
@@ -580,6 +620,13 @@ impl<'a> Source<'a> {
         // - `start` was at or after the previous value of `sections_end`,
         //   so no reference to any byte of the section's region exists.
         // - `is_valid_utf8` is only `true` if the section's source bytes are valid UTF-8.
+        // - The bytes from the section's start rounded down to a multiple of `ALIGNMENT`, up to its
+        //   start, are this `Source`'s source bytes before offset `start`, and/or bytes before this
+        //   `Source`'s start which invariant (9) covers (rounding down `self.ptr + start` cannot
+        //   go below `self.ptr` rounded down). Either way, they're initialized, within the same
+        //   allocation, and readable via the section's pointer, which is derived from `self.ptr`.
+        //   Source bytes before offset `start` are before `sections_end`, so invariant (6) ensures
+        //   nothing writes to them during `'a`. Invariant (9) ensures nothing writes to the others.
         //
         // The section's `sections_end` is its length, so it cannot be split into sections itself.
         // Doing that would write to bytes of this `Source` which are before its `sections_end`,
@@ -635,13 +682,15 @@ impl<'a> Source<'a> {
 
     /// Copy `bytes` into `allocator`, and create a [`Source`] from the copy.
     ///
-    /// Returns `None` if `bytes.len()` + [`PADDING`] exceeds `isize::MAX`.
+    /// Returns `None` if `bytes.len()` + [`PADDING`], rounded up to a multiple of [`ALIGNMENT`],
+    /// exceeds `isize::MAX`.
     ///
     /// # SAFETY
     ///
     /// If `is_valid_utf8` is `true`, `bytes` must be valid UTF-8.
     ///
     /// [`PADDING`]: Self::PADDING
+    /// [`ALIGNMENT`]: Self::ALIGNMENT
     //
     // `#[inline(never)]` to keep code size down. Otherwise this is inlined into every call site
     // of `Source::from_str` and `Source::from_bytes`, which is about 100 bytes at each one.
@@ -666,18 +715,23 @@ impl<'a> Source<'a> {
         // - The first `len` bytes were initialized just above.
         // - Caller guarantees `bytes` is valid UTF-8 if `is_valid_utf8` is `true`.
         //   The first `len` bytes are a copy of `bytes`.
+        // - `padded_layout` aligns the allocation on `ALIGNMENT`, so there are no bytes before `ptr`
+        //   which must be readable.
         Some(unsafe { Self::from_raw_parts(ptr, len, is_valid_utf8, source_type, allocator) })
     }
 }
 
-/// Get [`Layout`] for `len` bytes of source, followed by [`PADDING`] bytes of padding.
+/// Get [`Layout`] for `len` bytes of source, followed by [`PADDING`] bytes of padding,
+/// aligned on [`ALIGNMENT`].
 ///
-/// Returns `None` if `len` + [`PADDING`] exceeds `isize::MAX` (the max size of an allocation).
+/// Returns `None` if `len` + [`PADDING`], rounded up to a multiple of [`ALIGNMENT`],
+/// exceeds `isize::MAX` (the max size of an allocation).
 ///
 /// [`PADDING`]: Source::PADDING
+/// [`ALIGNMENT`]: Source::ALIGNMENT
 fn padded_layout(len: usize) -> Option<Layout> {
     let size = len.checked_add(Source::PADDING)?;
-    Layout::from_size_align(size, 1).ok()
+    Layout::from_size_align(size, Source::ALIGNMENT).ok()
 }
 
 /// Check if a byte is a UTF-8 char boundary.

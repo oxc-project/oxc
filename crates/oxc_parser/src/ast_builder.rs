@@ -12,7 +12,7 @@ use oxc_syntax::node::NodeId;
 /// checkpoint can still survive in the returned AST.
 pub struct ParserAstBuilder<'a> {
     allocator: &'a Allocator,
-    next_node_id: Cell<u32>,
+    pub(super) next_node_id: Cell<u32>,
 }
 
 impl<'a> ParserAstBuilder<'a> {
@@ -37,6 +37,11 @@ impl<'a> AstBuild<'a> for ParserAstBuilder<'a> {
         self.next_node_id.set(id + 1);
         // SAFETY: `id != u32::MAX` was checked above.
         unsafe { NodeId::from_raw_unchecked(id) }
+    }
+
+    #[inline]
+    fn next_node_id(&self) -> u32 {
+        self.next_node_id.get()
     }
 }
 

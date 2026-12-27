@@ -26,6 +26,15 @@ type T {
     # a
     ! # b
 }
+# A default value is part of the unit's line: the comment follows it, in every position taking one
+input I {
+  withDefault: String # c
+    ! = "x"
+}
+query Q($withDefault: [Int # c
+]! = [1]) {
+  a
+}
 
 ==================== Output ====================
 ------------------
@@ -52,6 +61,15 @@ type T {
   # a
   # b
 }
+# A default value is part of the unit's line: the comment follows it, in every position taking one
+input I {
+  withDefault: String! = "x" # c
+}
+query Q(
+  $withDefault: [Int]! = [1] # c
+) {
+  a
+}
 
 -------------------
 { printWidth: 100 }
@@ -76,6 +94,15 @@ type T {
   merged: String!
   # a
   # b
+}
+# A default value is part of the unit's line: the comment follows it, in every position taking one
+input I {
+  withDefault: String! = "x" # c
+}
+query Q(
+  $withDefault: [Int]! = [1] # c
+) {
+  a
 }
 
 ===================== End =====================

@@ -13,7 +13,7 @@ use oxc_linter::{
     ConfigStore, ConfigStoreBuilder, ContextSubHost, ContextSubHostOptions, ExternalPluginStore,
     LintOptions, Linter, ModuleRecord, RuleTimingRecord, RuleTimingStore,
 };
-use oxc_parser::Source;
+use oxc_parser::{ParseOptions, Source};
 use oxc_semantic::SemanticBuilder;
 use oxc_tasks_common::{TestFiles, project_root};
 
@@ -33,12 +33,19 @@ pub fn run() -> Result<(), io::Error> {
 
     for file in TestFiles::complicated().files() {
         let allocator = Allocator::default();
-        let parser_ret = Source::from_str(&file.source_text, file.source_type, &allocator).parse();
+        let parser_ret =
+            Source::from_str(&file.source_text, file.source_type, &allocator).parse_with_options(
+                ParseOptions { build_module_record: true, ..ParseOptions::default() },
+            );
         assert!(parser_ret.diagnostics.is_empty());
 
         let path = Path::new(&file.file_name);
         let semantic = SemanticBuilder::new_linter().build(&parser_ret.program).semantic;
-        let module_record = Arc::new(ModuleRecord::new(path, &parser_ret.module_record, &semantic));
+        let module_record = Arc::new(ModuleRecord::new(
+            path,
+            parser_ret.module_record.as_ref().unwrap(),
+            &semantic,
+        ));
 
         let _ = linter.run_with_disable_directives::<true>(
             path,

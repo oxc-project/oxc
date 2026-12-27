@@ -9,6 +9,7 @@ use crate::{
     AllowWarnDeny,
     external_plugin_store::{ExternalOptionsId, ExternalPluginStore, ExternalRuleId},
     rules::{RULES, RuleEnum},
+    utils::ReactCompilerEnvOptions,
 };
 
 use super::{
@@ -25,6 +26,9 @@ pub struct ResolvedLinterState {
     pub config: Arc<LintConfig>,
 
     pub external_rules: Arc<[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)]>,
+    /// Precomputed shared React Compiler environment additions for `rules`,
+    /// avoiding per-file rule scans and option clones in `Linter::run`.
+    pub(crate) react_compiler_env_options: Arc<ReactCompilerEnvOptions>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -92,21 +96,25 @@ impl Config {
         config: LintConfig,
         overrides: ResolvedOxlintOverrides,
     ) -> Self {
+        let active_rules: Arc<[(RuleEnum, RuleConfig)]> = Arc::from(
+            rules
+                .iter()
+                .filter(|(_, config)| config.severity.is_warn_deny())
+                .cloned()
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+        );
+        let react_compiler_env_options =
+            Arc::new(ReactCompilerEnvOptions::from_rules(&active_rules));
         Config {
             base: ResolvedLinterState {
-                rules: Arc::from(
-                    rules
-                        .iter()
-                        .filter(|(_, config)| config.severity.is_warn_deny())
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                ),
+                rules: active_rules,
                 config: Arc::new(config),
                 external_rules: Arc::from({
                     external_rules.retain(|(_, _, sev)| sev.is_warn_deny());
                     external_rules.into_boxed_slice()
                 }),
+                react_compiler_env_options,
             },
             base_rules: rules,
             categories,
@@ -330,10 +338,12 @@ impl Config {
             .map(|(rule_id, (options_id, severity))| (rule_id, options_id, severity))
             .collect::<Vec<_>>();
 
+        let react_compiler_env_options = Arc::new(ReactCompilerEnvOptions::from_rules(&rules));
         ResolvedLinterState {
             rules: Arc::from(rules.into_boxed_slice()),
             config,
             external_rules: Arc::from(external_rules.into_boxed_slice()),
+            react_compiler_env_options,
         }
     }
 }

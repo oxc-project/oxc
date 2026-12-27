@@ -11,6 +11,7 @@
 //! - asserts the consumer's fingerprint of the input equals that of the output (lossless contract)
 //! - assembles the canonical `==== Input ==== ... ==== Output ==== ...` snapshot
 //! - returns the body for the consumer's `insta::assert_snapshot!`
+//!   (called there, so the recorded `source:` is the consumer's, as CI's `INSTA_REQUIRE_FULL_MATCH=1` requires)
 //!
 //! Each formatter crate provides language-specific behavior by implementing [`FixtureFormatter`].
 

@@ -493,6 +493,7 @@ pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
     "2877", // This import uses a '.ts' extension to resolve to an input TypeScript file, but will not be rewritten during emit because it is not a relative path.
     "2879", // Using JSX fragments requires fragment factory 'React' to be in scope, but it could not be found.
     "2881", // This expression is never nullish.
+    "2883", // The inferred type of 'v' cannot be named without a reference to 'L' from '../node_modules/pkg'. This is likely not portable. A type annotation is necessary.
     "4023", // Exported variable 'foo' has or is using name 'Foo' from external module "type" but cannot be named.
     "4025", // Exported variable 'b' has or is using private name 'a'.
     "4032", // Property 'val' of exported interface has or is using name 'I' from private module '"a"'.
@@ -547,9 +548,11 @@ pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
     "5108", // Option 'target=ES3' has been removed. Please remove it from your configuration.
     "5109", // Option 'moduleResolution' must be set to 'Node16' (or left unspecified) when option 'module' is set to 'Node18'.
     "5110", // Option 'module' must be set to 'Node16' when option 'moduleResolution' is set to 'Node16'.
+    "5115", // Instantiations of the following types appear infinitely circular: 'Box', 'U'.
     "6046", // Argument for '--target' option must be: 'es6', 'es2015', 'es2016', 'es2017', 'es2018', 'es2019', 'es2020', 'es2021', 'es2022', 'es2023', 'es2024', 'es2025', 'esnext'.
     "6053", // File 'invalid.ts' not found.
     "6054", // File 'b.js.map' has an unsupported extension. The only supported extensions are '.ts', '.tsx', '.d.ts', '.js', '.jsx', '.cts', '.d.cts', '.cjs', '.mts', '.d.mts', '.mjs'.
+    "6059", // File '/proj/SRC/b.ts' is not under 'rootDir' '/proj/src'. 'rootDir' is expected to contain all source files.
     "6082", // Only 'amd' and 'system' modules are supported alongside --outFile.
     "6131", // Cannot compile modules using option 'outFile' unless the '--module' flag is 'amd' or 'system'.
     "6133", // 'f1' is declared but its value is never read.
@@ -567,6 +570,7 @@ pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
     "6232", // Declaration augments declaration in another file. This cannot be serialized.
     "6234", // This expression is not callable because it is a 'get' accessor. Did you mean to use it without '()'?
     "6263", // Module './dir/native.node' was resolved to 'dir/native.d.node.ts', but '--allowArbitraryExtensions' is not set.
+    "6305", // Output file '/lib/dist/greet.d.foo.ts' has not been built from source file '/lib/greet.foo'.
     "6379", // Composite projects may not disable incremental compilation.
     "6424", // Multiple 'module.exports' assignments cannot be serialized for declaration emit.
     "7005", // Variable 'x' implicitly has an 'any' type.

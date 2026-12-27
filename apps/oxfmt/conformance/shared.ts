@@ -48,8 +48,8 @@ export function inputVariants(input: string, output: string) {
 /** Prettier's own suite, the `run_prettier.ts` part of the file paths (relative to `CONFORMANCE_DIR`) */
 export const PRETTIER_SUITE = "externals/prettier/";
 
-/** A file path (relative to `CONFORMANCE_DIR`) and the `<file>#<slug>` of the DIVERGENCES.md entry listing it */
-export type Divergence = [listed: string, ref: string];
+/** A file path (relative to `CONFORMANCE_DIR`), the `<file>#<slug>` of the DIVERGENCES.md entry listing it and its `Why` reason */
+export type Divergence = [listed: string, ref: string, why: string];
 
 /**
  * Every path listed in a `Conformance:` line, or its continuation lines.
@@ -62,16 +62,19 @@ export function collectDivergences(): Divergence[] {
     cwd: REPO_ROOT,
   })) {
     let slug = "";
+    let why = "";
     let inField = false;
     for (const line of readFileSync(join(REPO_ROOT, file), "utf8").split("\n")) {
-      if (line.startsWith("## ")) slug = line.slice(3).trim();
+      if (line.startsWith("## ")) [slug, why] = [line.slice(3).trim(), ""];
+      // The reason only, as `crates/oxc_formatter_core/tests/divergences.rs` checks it: `uniform-rule (...)` is `uniform-rule`
+      if (line.startsWith("- Why: ")) why = line.slice(7).replace(/^`+/, "").split(/[ (`]/)[0];
       if (line.startsWith("- ")) inField = line.startsWith("- Conformance:");
       else if (!line.startsWith("  ")) inField = false;
       if (!inField) continue;
       for (const [, name] of line.matchAll(
         /`(?:conformance\/)?((?:externals|fixtures)\/[^`]+)`/g,
       )) {
-        divergences.push([name, `${file}#${slug}`]);
+        divergences.push([name, `${file}#${slug}`, why]);
       }
     }
   }
@@ -83,7 +86,7 @@ const covers = (listed: string, name: string) =>
 
 /** The entries listing `name`. */
 export function divergencesOf(divergences: Divergence[], name: string) {
-  return divergences.flatMap(([listed, ref]) => (covers(listed, name) ? [ref] : []));
+  return divergences.filter(([listed]) => covers(listed, name));
 }
 
 /**
@@ -98,7 +101,11 @@ export function listDivergences(
     .map(([name, line]) => [line, divergencesOf(divergences, name)] as const)
     .sort(([, a], [, b]) => Number(a.length > 0) - Number(b.length > 0))
     .flatMap(([line, refs]) =>
-      [line].concat((refs.length > 0 ? refs : ["❓unclassified"]).map((ref) => `  - ${ref}`)),
+      [line].concat(
+        (refs.length > 0 ? refs.map(([, ref]) => ref) : ["❓unclassified"]).map(
+          (ref) => `  - ${ref}`,
+        ),
+      ),
     );
 }
 

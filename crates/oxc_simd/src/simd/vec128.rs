@@ -147,6 +147,26 @@ impl<C: CpuSimd> Vec128<C> {
         })
     }
 
+    /// Create a [`Vec128`] by repeating `n` 8 times.
+    #[inline(always)]
+    pub fn splat_u16(n: u16, cpu: C) -> Self {
+        cpu_select!(cpu, {
+            Avx2 => {
+                // SAFETY: `Avx2` arm only runs if `cpu` is an `Avx2`, so CPU supports AVX2,
+                // which includes SSE2
+                Self::new(unsafe { _mm_set1_epi16(n.cast_signed()) }, cpu)
+            }
+            Neon => {
+                // SAFETY: `Neon` arm only runs if `cpu` is a `Neon`, so CPU supports Neon
+                Self::new(unsafe { vreinterpretq_u8_u16(vdupq_n_u16(n)) }, cpu)
+            }
+            Simd128 => {
+                Self::new(u16x8_splat(n), cpu)
+            }
+            _ => unused!(n, cpu)
+        })
+    }
+
     /// Create a [`Vec128`] by repeating `n` 4 times.
     #[inline(always)]
     pub fn splat_u32(n: u32, cpu: C) -> Self {
@@ -677,6 +697,60 @@ impl<C: CpuSimd> Vec128<C> {
         })
     }
 
+    /// Get the larger of each byte of this [`Vec128`] and of another [`Vec128`] or a `u8`.
+    #[inline(always)]
+    pub fn max_u8(self, other: impl Operand128<u8, C>) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                let other = other.into_vec128(self.cpu());
+                // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
+                // which includes SSE2
+                Self::new(unsafe { _mm_max_epu8(self.inner(), other.inner()) }, self.cpu())
+            }
+            Neon => {
+                let other = other.into_vec128(self.cpu());
+                // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
+                Self::new(unsafe { vmaxq_u8(self.inner(), other.inner()) }, self.cpu())
+            }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(u8x16_max(self.inner(), other.inner()), self.cpu())
+            }
+            _ => unused!(self, other)
+        })
+    }
+
+    /// Add either another [`Vec128`] or a `u16` to every `u16` of this [`Vec128`],
+    /// wrapping on overflow.
+    #[inline(always)]
+    pub fn add_u16(self, other: impl Operand128<u16, C>) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                let other = other.into_vec128(self.cpu());
+                // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
+                // which includes SSE2
+                Self::new(unsafe { _mm_add_epi16(self.inner(), other.inner()) }, self.cpu())
+            }
+            Neon => {
+                let other = other.into_vec128(self.cpu());
+                // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
+                let inner = unsafe {
+                    let sum = vaddq_u16(
+                        vreinterpretq_u16_u8(self.inner()),
+                        vreinterpretq_u16_u8(other.inner()),
+                    );
+                    vreinterpretq_u8_u16(sum)
+                };
+                Self::new(inner, self.cpu())
+            }
+            Simd128 => {
+                let other = other.into_vec128(self.cpu());
+                Self::new(u16x8_add(self.inner(), other.inner()), self.cpu())
+            }
+            _ => unused!(self, other)
+        })
+    }
+
     /// Add either another [`Vec128`] or a `u32` to every `u32` of this [`Vec128`],
     /// wrapping on overflow.
     #[inline(always)]
@@ -703,6 +777,33 @@ impl<C: CpuSimd> Vec128<C> {
             Simd128 => {
                 let other = other.into_vec128(self.cpu());
                 Self::new(u32x4_add(self.inner(), other.inner()), self.cpu())
+            }
+            _ => unused!(self, other)
+        })
+    }
+
+    /// Add each `u64` of `other` to the `u64` at the same position, wrapping on overflow.
+    #[inline(always)]
+    pub fn add_u64(self, other: Self) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
+                // which includes SSE2
+                Self::new(unsafe { _mm_add_epi64(self.inner(), other.inner()) }, self.cpu())
+            }
+            Neon => {
+                // SAFETY: `Neon` arm only runs if `self` is a `Vec128<Neon>`, so CPU supports Neon
+                let inner = unsafe {
+                    let sum = vaddq_u64(
+                        vreinterpretq_u64_u8(self.inner()),
+                        vreinterpretq_u64_u8(other.inner()),
+                    );
+                    vreinterpretq_u8_u64(sum)
+                };
+                Self::new(inner, self.cpu())
+            }
+            Simd128 => {
+                Self::new(u64x2_add(self.inner(), other.inner()), self.cpu())
             }
             _ => unused!(self, other)
         })

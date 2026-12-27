@@ -21,7 +21,7 @@ pub(super) fn write_selection_set<'a>(
     selection_set: &'a SelectionSet<'a>,
     f: &mut GraphqlFormatter<'_, 'a>,
 ) {
-    let selections = selection_set.selections.as_slice();
+    let selections = selection_set.selections;
     let r_curly = close_delim_start(selection_set.span);
 
     write!(f, "{");
@@ -52,12 +52,12 @@ fn write_selection<'a>(selection: &'a Selection<'a>, f: &mut GraphqlFormatter<'_
 
 fn write_field<'a>(field: &'a Field<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     let content = format_with(|f: &mut GraphqlFormatter<'_, 'a>| {
-        match field.alias.as_ref() {
-            Some(alias) => verbatim::write_colon_pair(alias, Some(&field.name), f),
-            None => common::write_name(&field.name, f),
+        match field.alias {
+            Some(alias) => verbatim::write_colon_pair(alias, Some(field.name), f),
+            None => common::write_name(field.name, f),
         }
         common::write_arguments(field.arguments.as_ref(), f);
-        common::write_directives(&field.directives, DirectivesStyle::Attached, f);
+        common::write_directives(field.directives, DirectivesStyle::Attached, f);
         if let Some(selection_set) = field.selection_set.as_ref() {
             write!(f, space());
             flush_trailing_comment_before(to_span(selection_set.span).start, f);
@@ -76,18 +76,18 @@ fn write_field<'a>(field: &'a Field<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
 }
 
 fn write_fragment_spread<'a>(spread: &'a FragmentSpread<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
-    verbatim::write_sigil_name(spread.span, "...", &spread.name, f);
+    verbatim::write_sigil_name(spread.span, "...", spread.name, f);
     common::write_arguments(spread.arguments.as_ref(), f);
-    common::write_directives(&spread.directives, DirectivesStyle::Attached, f);
+    common::write_directives(spread.directives, DirectivesStyle::Attached, f);
 }
 
 fn write_inline_fragment<'a>(inline: &'a InlineFragment<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     write!(f, "...");
     if let Some(type_condition) = inline.type_condition.as_ref() {
         common::write_spaced_keyword(to_span(type_condition.span).start, "on ", f);
-        common::write_named_type(&type_condition.named_type, f);
+        common::write_named_type(type_condition.named_type, f);
     }
-    common::write_directives(&inline.directives, DirectivesStyle::Attached, f);
+    common::write_directives(inline.directives, DirectivesStyle::Attached, f);
     if let Some(selection_set) = inline.selection_set.as_ref() {
         write!(f, space());
         flush_trailing_comment_before(to_span(selection_set.span).start, f);

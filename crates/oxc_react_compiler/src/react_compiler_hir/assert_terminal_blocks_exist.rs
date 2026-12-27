@@ -9,12 +9,11 @@
 
 use oxc_diagnostics::OxcDiagnostic;
 
-use crate::diagnostics;
-
 use super::{
     HIR, HirFunction,
     visitors::{each_terminal_all_successors, each_terminal_successor},
 };
+use crate::diagnostics;
 
 pub fn assert_terminal_successors_exist(func: &HirFunction<'_>) -> Result<(), OxcDiagnostic> {
     assert_terminal_successors_exist_in_body(&func.body)

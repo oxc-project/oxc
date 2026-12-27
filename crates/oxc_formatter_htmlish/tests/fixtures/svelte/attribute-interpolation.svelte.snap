@@ -1,0 +1,24 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<div style="a{b}c{d}e"></div>
+<div class="{x}{y}"></div>
+<div title="{ok ? 'yes' : 'no'}"></div>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<div style="a{b}c{d}e"></div>
+<div class="{x}{y}"></div>
+<div title={ok ? 'yes' : 'no'}></div>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<div style="a{b}c{d}e"></div>
+<div class="{x}{y}"></div>
+<div title={ok ? 'yes' : 'no'}></div>
+
+===================== End =====================

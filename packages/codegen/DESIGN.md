@@ -518,7 +518,7 @@ const binary = { left, right, operator };
 
 ### Intended parser pairing
 
-The printer is meant to be used with `oxc-parser` with `experimentalRawTransfer` enabled.
+The printer is meant to be used with `oxc-parser` with `rawTransfer` enabled.
 
 Raw transfer builds the AST with a JS deserializer rather than via JSON. Node `type` strings then come out
 as source literals, so those big `switch`es compare interned strings by pointer, rather than character by character.

@@ -4,6 +4,39 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+
+### 🚀 Features
+
+- 9c7cc9e regular_expression: Add Unicode 18.0 script properties (#31466) (Dunqing)
+
+### 🐛 Bug Fixes
+
+- 3320ceb regular_expression: Allocate `General_Category` name in arena (#31455) (overlookmotel)
+
+### ⚡ Performance
+
+- 97b1a79 regular_expression: Skip atom checks for plain pattern characters (#31439) (Gal Be)
+- 8763d59 regular_expression: Preallocate and push regex literal units directly (#31342) (Gal Be)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+No significant changes.
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+No significant changes.
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 No significant changes.

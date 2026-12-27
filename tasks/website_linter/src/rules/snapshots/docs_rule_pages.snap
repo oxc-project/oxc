@@ -1455,6 +1455,7 @@ const [match] = users.filter(fn);
 
 const match = users.filter(fn).at(-1);
 const match = users.filter(fn).pop();
+const match = users.filter(fn).slice(-1)[0];
 ```
 
 Examples of **correct** code for this rule:

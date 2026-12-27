@@ -83,7 +83,7 @@ declare_oxc_lint!(
     style,
     fix,
     config = NoBadBlocksConfig,
-    version = "next",
+    version = "1.97.0",
     short_description = "Require JSDoc-like comments to begin with two asterisks.",
 );
 

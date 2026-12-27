@@ -1,0 +1,86 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<span>
+	{head.median - base.median >= 0 ? "+" : "−"}{formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<span>{head.median - base.median >= 0 ? "+" : "−"}{formatMs(Math.abs(head.median - base.median))}</span>
+
+<div>
+	{head.median - base.median >= 0 ? "+" : "−"}{formatMs(Math.abs(head.median - base.median))}
+</div>
+
+<span>{first}{second}{third}</span>
+
+<span>
+	{head.median - base.median >= 0 ? "+" : "−"} {formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<span>
+	{head.median - base.median >= 0 ? "+" : "−"}
+	{formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<span><!-- before -->{first}<!-- between -->{second}<!-- after --></span>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<span>
+  {head.median - base.median >= 0 ? "+" : "−"}{formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<span>
+  {head.median - base.median >= 0 ? "+" : "−"}{formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<div>
+  {head.median - base.median >= 0 ? "+" : "−"}{formatMs(Math.abs(head.median - base.median))}
+</div>
+
+<span>{first}{second}{third}</span>
+
+<span>
+  {head.median - base.median >= 0 ? "+" : "−"}
+  {formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<span>
+  {head.median - base.median >= 0 ? "+" : "−"}
+  {formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<span><!-- before -->{first}<!-- between -->{second}<!-- after --></span>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<span>
+  {head.median - base.median >= 0 ? "+" : "−"}{formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<span>
+  {head.median - base.median >= 0 ? "+" : "−"}{formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<div>
+  {head.median - base.median >= 0 ? "+" : "−"}{formatMs(Math.abs(head.median - base.median))}
+</div>
+
+<span>{first}{second}{third}</span>
+
+<span>
+  {head.median - base.median >= 0 ? "+" : "−"} {formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<span>
+  {head.median - base.median >= 0 ? "+" : "−"}
+  {formatMs(Math.abs(head.median - base.median))}
+</span>
+
+<span><!-- before -->{first}<!-- between -->{second}<!-- after --></span>
+
+===================== End =====================

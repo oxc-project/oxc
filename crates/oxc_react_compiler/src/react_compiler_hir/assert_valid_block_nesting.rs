@@ -9,17 +9,19 @@
 
 use std::cmp::Ordering;
 
-use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::FxHashSet;
 
-use crate::diagnostics;
+use oxc_diagnostics::OxcDiagnostic;
 
-use super::environment::Environment;
-use super::visitors::{
-    each_instruction_lvalue_ids, each_instruction_operand_ids, each_terminal_operand_ids,
-    terminal_fallthrough,
+use super::{
+    EvaluationOrder, HirFunction, IdentifierId, ScopeId,
+    environment::Environment,
+    visitors::{
+        each_instruction_lvalue_ids, each_instruction_operand_ids, each_terminal_operand_ids,
+        terminal_fallthrough,
+    },
 };
-use super::{EvaluationOrder, HirFunction, IdentifierId, ScopeId};
+use crate::diagnostics;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct BlockRange {

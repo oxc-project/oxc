@@ -1,24 +1,31 @@
-use oxc_simd::{Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{Cpu, cpu_multiversion};
 
 use crate::pipeline::{
     bytes::{hex_digit, is_digit, is_ls_ps_tail, is_word},
-    find::find,
+    find::{ByteSet, find_set},
     source::Source,
 };
 
-/// Regex-body scan. LF, CR and the 0xE2 lead are watched so line terminators in the body can be diagnosed.
-///
-/// Ordered for speed, pairing `\` with `]` (see `any_of` in `find/avx2.rs`).
-/// `[` is kept out of the first half, away from `\` and `]`, otherwise LLVM turns `[`, `\` and `]` (0x5B-0x5D)
-/// into a range check, which is 1 op shorter but makes the chain to the exit branch 1 op longer.
-const REGEX_BYTES: [u8; 7] = [b'\\', b']', b'\n', b'\r', b'/', b'[', 0xE2];
+/// String-body scan, with the quote. LF and CR are watched to diagnose raw line terminators.
+pub const STRING_BYTES: ByteSet<3> = ByteSet::new([b'\\', b'\n', b'\r']);
+
+/// Regex-body scan, with [`REGEX_MORE_BYTES`]. LF, CR and 0xE2 are watched for line terminators.
+const REGEX_BYTES: ByteSet<5> = ByteSet::new([b'\\', b'[', b']', b'/', b'\n']);
+
+/// CR shares its low nibble with `]`, and 0xE2 isn't ASCII, so they can't be in [`REGEX_BYTES`].
+const REGEX_MORE_BYTES: [u8; 2] = [b'\r', 0xE2];
+
+/// Template-text scan. A `$` ends the text only if `{` follows.
+const TEMPLATE_BYTES: ByteSet<3> = ByteSet::new([b'`', b'\\', b'$']);
+
+/// The bytes 3 after the `@` of `@license` and `@preserve`. Few other tags have one of them there.
+pub const LICENSE_MARKS: ByteSet<2> = ByteSet::new([b'c', b'e']);
 
 #[cpu_multiversion]
 #[inline]
 pub fn scan_quoted(src: Source, mut i: usize, q: u8, saw_nl: &mut bool, cpu: impl Cpu) -> usize {
     loop {
-        // LF/CR are watched too: raw line terminators in strings are diagnosed.
-        let p = find(src, i, [q, b'\\', b'\n', b'\r'], cpu);
+        let p = find_set(src, i, &STRING_BYTES, [q], cpu);
         if p >= src.len() {
             return src.len();
         }
@@ -46,7 +53,7 @@ pub fn scan_regex(src: Source, mut i: usize, cpu: impl Cpu) -> (usize, Option<us
     let mut incl = false;
     let mut nl_at = None;
     loop {
-        let p = find(src, i, REGEX_BYTES, cpu);
+        let p = find_set(src, i, &REGEX_BYTES, REGEX_MORE_BYTES, cpu);
         if p >= src.len() {
             return (src.len(), nl_at);
         }
@@ -131,7 +138,7 @@ impl TemplateEnd {
 #[inline]
 pub fn scan_tmpl_text(src: Source, mut i: usize, cpu: impl Cpu) -> (usize, TemplateEnd) {
     loop {
-        let p = find(src, i, [b'`', b'\\', b'$'], cpu);
+        let p = find_set(src, i, &TEMPLATE_BYTES, [], cpu);
         if p >= src.len() {
             return (src.len(), TemplateEnd::Unterminated);
         }
@@ -265,38 +272,4 @@ fn scan_fraction_exponent(src: Source, mut i: usize, cpu: impl Cpu) -> (usize, b
         }
     }
     (i, is_float)
-}
-
-#[cpu_multiversion]
-#[inline(always)]
-pub(super) fn is_license_at(src: Source, q: usize, _cpu: impl Cpu) -> bool {
-    let c1 = src[q + 1];
-    (c1 == b'l' && src[q + 2..q + 8] == *b"icense")
-        || (c1 == b'p' && src[q + 2..q + 9] == *b"reserve")
-}
-
-/// First `@license` or `@preserve` among the `@`s in `am`, where bit `i` is for byte `base + i`.
-#[cpu_multiversion]
-#[inline(always)]
-pub(super) fn first_license_at(
-    src: Source,
-    base: usize,
-    mut am: u32,
-    cpu: impl Cpu,
-) -> Option<u32> {
-    while am != 0 {
-        let q = base + am.trailing_zeros() as usize;
-        am &= am - 1;
-        if is_license_at(src, q, cpu) {
-            return Some(q as u32);
-        }
-    }
-    None
-}
-
-/// Bits for the first k bytes of a 32-byte window.
-#[cpu_version(Generic)]
-#[inline(always)]
-pub(super) fn window_bits(k: usize) -> u32 {
-    if k >= 32 { u32::MAX } else { (1u32 << k) - 1 }
 }

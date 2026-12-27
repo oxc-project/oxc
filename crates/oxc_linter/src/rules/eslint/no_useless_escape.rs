@@ -1,4 +1,4 @@
-use memchr::memmem;
+use memchr::{memchr, memchr_iter};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -106,7 +106,9 @@ impl Rule for NoUselessEscape {
                 if literal.regex.pattern.text.len() + literal.regex.flags.iter().count()
                     != literal.span.size() as usize =>
             {
-                if let Some(pattern) = &literal.regex.pattern.pattern {
+                if let Some(pattern) = &literal.regex.pattern.pattern
+                    && memchr(b'\\', literal.regex.pattern.text.as_bytes()).is_some()
+                {
                     let mut finder = UselessEscapeFinder {
                         useless_escape_spans: vec![],
                         character_classes: vec![],
@@ -277,7 +279,7 @@ fn check_string(string: &str) -> Vec<usize> {
 
     let mut offsets = vec![];
     let mut escaped_backslash_offset = None;
-    for offset in memmem::find_iter(bytes, "\\") {
+    for offset in memchr_iter(b'\\', bytes) {
         if escaped_backslash_offset == Some(offset) {
             continue;
         }
@@ -300,7 +302,7 @@ fn check_string(string: &str) -> Vec<usize> {
 }
 
 fn check_template(string: &str) -> Vec<usize> {
-    if string.len() <= 1 {
+    if string.len() <= 1 || memchr(b'\\', string.as_bytes()).is_none() {
         return vec![];
     }
 
@@ -591,6 +593,7 @@ fn test() {
         (r"/[\.&&\.&&\.]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["."] }]))), // { "ecmaVersion": 2024 },
         (r"/[[\.&]--[\.&]]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["."] }]))), // { "ecmaVersion": 2024 },
         (r"/[[\.&]&&[\.&]]/v", Some(serde_json::json!([{ "allowRegexCharacters": ["."] }]))), // { "ecmaVersion": 2024 }
+        (r"const template = `plain ${value} text`; const re = /[a-z]+/;", None),
     ];
 
     let fail = vec![

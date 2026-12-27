@@ -10,16 +10,18 @@
 //! Port of ValidateStaticComponents.ts.
 
 use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
 use oxc_diagnostics::Diagnostics;
 use oxc_index::IndexSlice;
-use smallvec::SmallVec;
-
-use crate::diagnostics;
-use crate::react_compiler_hir::{
-    FunctionId, HirFunction, IdentifierId, Instruction, InstructionValue, JsxTag, Phi, Terminal,
-};
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        FunctionId, HirFunction, IdentifierId, Instruction, InstructionValue, JsxTag, Phi, Terminal,
+    },
+};
 
 enum Step<'hir, 'a> {
     Phi(&'hir Phi<'a>),

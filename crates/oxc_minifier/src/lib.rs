@@ -46,15 +46,21 @@
 //!
 //! See the [crate documentation](https://github.com/oxc-project/oxc/tree/main/crates/oxc_minifier) for more details.
 
+mod comment_owners;
 mod compression_pass;
 mod compressor;
 pub(crate) mod generated;
 mod is_terminated;
 mod keep_var;
+mod literal_size;
 mod minifier_traverse;
 mod options;
+#[cfg(debug_assertions)]
+mod oracle_journal;
 mod peephole;
 mod property_mangler;
+#[cfg(debug_assertions)]
+mod semantic_oracle;
 mod state;
 mod symbol_liveness;
 mod symbol_metadata;

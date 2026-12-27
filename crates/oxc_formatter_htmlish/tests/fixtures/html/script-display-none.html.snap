@@ -35,22 +35,12 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   <span>b</span>
 </div>
 <p>
-  x<script>
-    var   y=1
-  </script
+  x<script>var   y=1</script
   >z
 </p>
-<p>
-  <span>a</span
-  ><style>
-    a{color:red}
-  </style
-  ><span>b</span>
-</p>
+<p><span>a</span><style>a{color:red}</style><span>b</span></p>
 <div>x</div>
-<script>
-  a()
-</script>
+<script>a()</script>
 <script src="b.js"></script>
 <div>y</div>
 <div>x</div>
@@ -84,22 +74,12 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   <span>b</span>
 </div>
 <p>
-  x<script>
-    var   y=1
-  </script
+  x<script>var   y=1</script
   >z
 </p>
-<p>
-  <span>a</span
-  ><style>
-    a{color:red}
-  </style
-  ><span>b</span>
-</p>
+<p><span>a</span><style>a{color:red}</style><span>b</span></p>
 <div>x</div>
-<script>
-  a()
-</script>
+<script>a()</script>
 <script src="b.js"></script>
 <div>y</div>
 <div>x</div>

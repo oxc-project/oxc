@@ -1,0 +1,36 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+{#if a}x{/if}<style>p{}</style>{#if b}y{/if}
+
+==================== Output ====================
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "options-scripts-markup-styles" }
+--------------------------------------------------------------------
+{#if a}x{/if}{#if b}y{/if}
+
+<style>p{}</style>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "options-scripts-markup-styles" }
+---------------------------------------------------------------------
+{#if a}x{/if}{#if b}y{/if}
+
+<style>p{}</style>
+
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "styles-markup-scripts-options" }
+--------------------------------------------------------------------
+<style>p{}</style>
+
+{#if a}x{/if}{#if b}y{/if}
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "styles-markup-scripts-options" }
+---------------------------------------------------------------------
+<style>p{}</style>
+
+{#if a}x{/if}{#if b}y{/if}
+
+===================== End =====================

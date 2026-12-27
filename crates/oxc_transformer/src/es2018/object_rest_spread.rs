@@ -29,21 +29,28 @@
 
 use std::{iter, mem};
 
+use rustc_hash::FxHashMap;
 use serde::Deserialize;
 
 use oxc_allocator::{Address, ArenaBox, ArenaVec, GetAddress, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::{VisitJs, VisitMut};
 use oxc_diagnostics::OxcDiagnostic;
-use oxc_ecmascript::{BoundNames, ToJsString, WithoutGlobalReferenceInformation};
-use oxc_semantic::{ScopeFlags, ScopeId, SymbolFlags};
+use oxc_ecmascript::{BoundNames, PropName, ToJsString, WithoutGlobalReferenceInformation};
+use oxc_semantic::{ScopeFlags, ScopeId, Scoping, SymbolFlags, SymbolId};
 use oxc_span::{GetSpan, SPAN};
+use oxc_str::Ident;
+use oxc_syntax::operator::BinaryOperator;
 use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, Traverse};
 
 use crate::{
-    common::helper_loader::{Helper, helper_call, helper_call_expr, helper_load},
+    common::{
+        duplicate::duplicate_expression,
+        helper_loader::{Helper, helper_call, helper_call_expr, helper_load},
+    },
     context::TraverseCtx,
     state::TransformState,
-    utils::ast_builder::arrow_function_body_as_function_body_mut,
+    utils::{ast_builder::arrow_function_body_as_function_body_mut, symbol_renamer::SymbolRenamer},
 };
 
 #[derive(Debug, Default, Clone, Copy, Deserialize)]
@@ -123,13 +130,20 @@ impl<'a> Traverse<'a, TransformState<'a>> for ObjectRestSpread<'a> {
         arrow: &mut ArrowFunctionExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        Self::transform_arrow(arrow, ctx);
+        let Some(index) = Self::first_rest_parameter(&arrow.params) else { return };
+        let scope_id = arrow.scope_id();
+        let body = arrow_function_body_as_function_body_mut(&mut arrow.body, ctx);
+        Self::transform_parameters(&mut arrow.params, body, scope_id, index, ctx);
     }
 
     // `function foo({...x}) {}`.
     #[inline]
     fn enter_function(&mut self, func: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::transform_function(func, ctx);
+        let Some(index) = Self::first_rest_parameter(&func.params) else { return };
+        let scope_id = func.scope_id();
+        if let Some(body) = &mut func.body {
+            Self::transform_parameters(&mut func.params, body, scope_id, index, ctx);
+        }
     }
 
     // `let { x, ..y } = foo`.
@@ -551,16 +565,15 @@ impl<'a> ObjectRestSpread<'a> {
 
         for prop in obj_expr.properties.drain(..) {
             if let ObjectPropertyKind::SpreadProperty(mut spread_prop) = prop {
-                Self::make_object_spread(&mut call_expr, &mut props, ctx);
                 let arg = spread_prop.argument.take_in(ctx);
-                call_expr.as_mut().unwrap().arguments.push(Argument::from(arg));
+                call_expr = Some(Self::make_object_spread(call_expr, &mut props, Some(arg), ctx));
             } else {
                 props.push(prop);
             }
         }
 
         if !props.is_empty() {
-            Self::make_object_spread(&mut call_expr, &mut props, ctx);
+            call_expr = Some(Self::make_object_spread(call_expr, &mut props, None, ctx));
         }
 
         let mut final_call = call_expr.unwrap();
@@ -569,70 +582,139 @@ impl<'a> ObjectRestSpread<'a> {
     }
 
     fn make_object_spread(
-        expr: &mut Option<ArenaBox<'a, CallExpression<'a>>>,
+        expr: Option<ArenaBox<'a, CallExpression<'a>>>,
         props: &mut ArenaVec<'a, ObjectPropertyKind<'a>>,
+        spread: Option<Expression<'a>>,
         ctx: &mut TraverseCtx<'a>,
-    ) {
-        let had_props = !props.is_empty();
+    ) -> ArenaBox<'a, CallExpression<'a>> {
+        let has_proto = expr.is_some()
+            && props.iter().any(|prop| {
+                matches!(prop, ObjectPropertyKind::ObjectProperty(_))
+                    && matches!(prop.prop_name(), Some(("__proto__", _)))
+            });
+        let len = props.len();
         let obj = Expression::new_object_expression(
             SPAN,
-            // Reserve maximize might be used space for new vec
-            mem::replace(props, ArenaVec::with_capacity_in(props.capacity() - props.len(), ctx)),
+            mem::replace(props, ArenaVec::with_capacity_in(props.capacity() - len, ctx)),
             ctx,
         );
-        let arguments = if let Some(call_expr) = expr.take() {
-            let arg = Expression::CallExpression(call_expr);
-            let arg = Argument::from(arg);
-            if had_props {
-                let empty_object = Expression::new_object_expression(SPAN, [], ctx);
-                ArenaVec::from_array_in(
-                    [arg, Argument::from(empty_object), Argument::from(obj)],
+        let (target, descriptors) = match expr {
+            None => (obj, None),
+            Some(call) if len == 0 => (Expression::CallExpression(call), None),
+            Some(call) if has_proto => {
+                // Keep the literal intact so accessor pairs and methods using `super` share
+                // a home object. Only reuse it for descriptors if it has other properties.
+                let (obj, descriptors) = if len == 1 {
+                    (obj, None)
+                } else {
+                    let (assignment, reference) = duplicate_expression(obj, false, ctx);
+                    (assignment, Some(reference))
+                };
+                // Reading the literal's prototype handles both null and ignored primitive values.
+                let proto = helper_call_expr(
+                    Helper::GetPrototypeOf,
+                    ArenaVec::from_value_in(Argument::from(obj), ctx),
                     ctx,
-                )
-            } else {
-                ArenaVec::from_value_in(arg, ctx)
+                );
+                let args = ArenaVec::from_array_in(
+                    [Argument::CallExpression(call), Argument::from(proto)],
+                    ctx,
+                );
+                let call = helper_call(Helper::SetPrototypeOf, args, ctx);
+                if descriptors.is_none() && spread.is_none() {
+                    return call;
+                }
+                (Expression::CallExpression(call), descriptors)
             }
-        } else {
-            ArenaVec::from_value_in(Argument::from(obj), ctx)
+            Some(call) => (Expression::CallExpression(call), Some(obj)),
         };
-        let new_expr = helper_call(Helper::ObjectSpread2, arguments, ctx);
-        expr.replace(new_expr);
+        // objectSpread2 copies descriptors at even indices and spreads values at odd indices.
+        let capacity = if descriptors.is_some() { 3 } else { 1 };
+        let mut arguments =
+            ArenaVec::with_capacity_in(capacity + usize::from(spread.is_some()), ctx);
+        arguments.push(Argument::from(target));
+        if let Some(obj) = descriptors {
+            arguments.push(Argument::new_object_expression(SPAN, [], ctx));
+            arguments.push(Argument::from(obj));
+        }
+        if let Some(arg) = spread {
+            arguments.push(Argument::from(arg));
+        }
+        helper_call(Helper::ObjectSpread2, arguments, ctx)
     }
 }
 
 impl<'a> ObjectRestSpread<'a> {
-    // Transform `function foo({...x}) {}`.
-    fn transform_function(func: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
-        let scope_id = func.scope_id();
-        let Some(body) = func.body.as_mut() else { return };
-        for param in &mut func.params.items {
-            if Self::has_nested_object_rest(&param.pattern) {
-                Self::replace_rest_element(
-                    VariableDeclarationKind::Var,
-                    &mut param.pattern,
-                    &mut body.statements,
-                    scope_id,
-                    ctx,
-                );
-            }
-        }
+    fn first_rest_parameter(params: &FormalParameters<'a>) -> Option<usize> {
+        params.items.iter().position(|p| Self::has_nested_object_rest(&p.pattern))
     }
 
-    // Transform `(...x) => {}`.
-    fn transform_arrow(arrow: &mut ArrowFunctionExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let scope_id = arrow.scope_id();
-        for param in &mut arrow.params.items {
-            if Self::has_nested_object_rest(&param.pattern) {
-                // `({ ...args }) => { args }`
-                let body = arrow_function_body_as_function_body_mut(&mut arrow.body, ctx);
-                Self::replace_rest_element(
-                    VariableDeclarationKind::Var,
-                    &mut param.pattern,
-                    &mut body.statements,
-                    scope_id,
-                    ctx,
-                );
-            }
+    fn transform_parameters(
+        params: &mut FormalParameters<'a>,
+        body: &mut FunctionBody<'a>,
+        scope_id: ScopeId,
+        index: usize,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let mut references = ParameterReferences {
+            scoping: ctx.scoping(),
+            scope_id,
+            references_parameter: false,
+            clashes: FxHashMap::default(),
+        };
+        references.visit_formal_parameters(params);
+        // A later destructuring or default can run user code. It must run after
+        // the rest copy, even if it doesn't reference the copied values.
+        let has_later_effects = params.items[index + 1..].iter().any(|p| {
+            !p.pattern.is_binding_identifier()
+                || p.initializer.as_ref().is_some_and(|e| !e.is_function() && !e.is_literal())
+        });
+        if !has_later_effects && !references.references_parameter && references.clashes.is_empty() {
+            return Self::replace_rest_element(
+                VariableDeclarationKind::Var,
+                VariableDeclarationKind::Let,
+                &mut params.items[index].pattern,
+                &mut body.statements,
+                scope_id,
+                ctx,
+            );
+        }
+        if !references.clashes.is_empty() {
+            SymbolRenamer::new(&mut references.clashes, scope_id, ctx).visit_function_body(body);
+        }
+
+        // Initialize all patterns and defaults together, including later bindings
+        // that must be in the temporal dead zone during earlier initializers.
+        let first_default = params.items.iter().position(|p| p.initializer.is_some());
+        let old_len = body.statements.len();
+        let items = params
+            .items
+            .iter_mut()
+            .skip_while(|p| p.pattern.is_binding_identifier() && p.initializer.is_none())
+            .map(|p| (&mut p.pattern, p.initializer.take()));
+        let rest = params.rest.iter_mut().map(|p| (&mut p.rest.argument, None));
+        for (pattern, default) in items.chain(rest) {
+            // A body `var` may redeclare a parameter, but cannot redeclare a `let`.
+            let kind = if pattern.any_binding_identifiers(&mut |id| {
+                !ctx.scoping().symbol_redeclarations(id.symbol_id()).is_empty()
+            }) {
+                VariableDeclarationKind::Var
+            } else {
+                VariableDeclarationKind::Let
+            };
+            body.statements.push(Self::create_temporary_reference_for_binding(
+                VariableDeclarationKind::Var,
+                kind,
+                pattern,
+                default,
+                scope_id,
+                ctx,
+            ));
+        }
+        body.statements.rotate_left(old_len);
+        // Keep the first default position for Function.length.
+        if let Some(index) = first_default {
+            params.items[index].initializer = Some(ctx.alloc(Expression::new_void_0(SPAN, ctx)));
         }
     }
 
@@ -651,6 +733,7 @@ impl<'a> ObjectRestSpread<'a> {
             let body_len = clause.body.body.len();
             Self::replace_rest_element(
                 VariableDeclarationKind::Var,
+                VariableDeclarationKind::Let,
                 &mut param.pattern,
                 &mut clause.body.body,
                 scope_id,
@@ -693,9 +776,18 @@ impl<'a> ObjectRestSpread<'a> {
                 let old_scope_id =
                     if decl.kind.is_var() { ctx.current_hoist_scope_id() } else { scope_id };
 
+                // The names of `for (var { a, ...b } of c)` belong to the enclosing
+                // function, so they stay `var` in the loop body and in its scope.
+                let is_var = decl.kind.is_var();
+                let binding_kind = if is_var {
+                    VariableDeclarationKind::Var
+                } else {
+                    VariableDeclarationKind::Let
+                };
                 let body_len = block.body.len();
                 Self::replace_rest_element(
                     decl.kind,
+                    binding_kind,
                     &mut declarator.id,
                     &mut block.body,
                     old_scope_id,
@@ -707,12 +799,14 @@ impl<'a> ObjectRestSpread<'a> {
                 ctx.move_scopes_of_statements(&block.body[..inserted], new_scope_id);
 
                 // Move the bindings from the for init scope to scope of the loop body.
-                for symbol_id in bound_symbol_ids {
-                    ctx.scoping_mut().move_binding_by_symbol_id(
-                        old_scope_id,
-                        new_scope_id,
-                        symbol_id,
-                    );
+                if !is_var {
+                    for symbol_id in bound_symbol_ids {
+                        ctx.scoping_mut().move_binding_by_symbol_id(
+                            old_scope_id,
+                            new_scope_id,
+                            symbol_id,
+                        );
+                    }
                 }
             }
         }
@@ -801,62 +895,58 @@ impl<'a> ObjectRestSpread<'a> {
 
     /// Move the binding to the body if it contains an object rest.
     /// The object pattern will be transform by `transform_object_pattern` afterwards.
+    /// `kind` gives the symbol flags of the reference that replaces the pattern, and
+    /// `binding_kind` declares the moved pattern.
     fn replace_rest_element(
         kind: VariableDeclarationKind,
+        binding_kind: VariableDeclarationKind,
         pattern: &mut BindingPattern<'a>,
         body: &mut ArenaVec<'a, Statement<'a>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        match pattern {
-            // Replace the object pattern, no need to walk the object properties.
-            BindingPattern::ObjectPattern(_) => {
-                Self::replace_object_pattern_and_insert_into_block_body(
-                    kind, pattern, body, scope_id, ctx,
-                );
-            }
-            BindingPattern::AssignmentPattern(pat) => {
-                Self::replace_object_pattern_and_insert_into_block_body(
-                    kind,
-                    &mut pat.left,
-                    body,
-                    scope_id,
-                    ctx,
-                );
-            }
-            // Or replace all occurrences of object pattern inside array pattern.
+        let pattern = match pattern {
+            BindingPattern::ObjectPattern(_) => pattern,
+            BindingPattern::AssignmentPattern(pat) => &mut pat.left,
             BindingPattern::ArrayPattern(pat) => {
                 for element in
                     pat.elements.iter_mut().filter_map(ArrayPatternElement::as_binding_pattern_mut)
                 {
-                    Self::replace_rest_element(kind, element, body, scope_id, ctx);
+                    Self::replace_rest_element(kind, binding_kind, element, body, scope_id, ctx);
                 }
                 if let Some(element) = &mut pat.rest {
-                    Self::replace_rest_element(kind, &mut element.argument, body, scope_id, ctx);
+                    Self::replace_rest_element(
+                        kind,
+                        binding_kind,
+                        &mut element.argument,
+                        body,
+                        scope_id,
+                        ctx,
+                    );
                 }
+                return;
             }
-            BindingPattern::BindingIdentifier(_) => {}
-        }
-    }
-
-    // Add `let {...x} = _ref` to body.
-    fn replace_object_pattern_and_insert_into_block_body(
-        kind: VariableDeclarationKind,
-        pat: &mut BindingPattern<'a>,
-        body: &mut ArenaVec<'a, Statement<'a>>,
-        scope_id: ScopeId,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        let decl = Self::create_temporary_reference_for_binding(kind, pat, scope_id, ctx);
-        body.insert(0, Statement::VariableDeclaration(decl));
+            BindingPattern::BindingIdentifier(_) => return,
+        };
+        let binding = Self::create_temporary_reference_for_binding(
+            kind,
+            binding_kind,
+            pattern,
+            None,
+            scope_id,
+            ctx,
+        );
+        body.insert(0, binding);
     }
 
     fn create_temporary_reference_for_binding(
         kind: VariableDeclarationKind,
+        binding_kind: VariableDeclarationKind,
         pat: &mut BindingPattern<'a>,
+        default: Option<ArenaBox<'a, Expression<'a>>>,
         scope_id: ScopeId,
         ctx: &mut TraverseCtx<'a>,
-    ) -> ArenaBox<'a, VariableDeclaration<'a>> {
+    ) -> Statement<'a> {
         let mut flags = kind_to_symbol_flags(kind);
         if matches!(ctx.parent(), Ancestor::TryStatementHandler(_)) {
             // try {} catch (ref) {}
@@ -864,18 +954,43 @@ impl<'a> ObjectRestSpread<'a> {
             flags |= SymbolFlags::CatchVariable;
         }
         let bound_identifier = ctx.generate_uid("ref", scope_id, flags);
-        let kind = VariableDeclarationKind::Let;
         let id = mem::replace(pat, bound_identifier.create_binding_pattern(ctx));
-        id.bound_names(&mut |ident| {
-            *ctx.scoping_mut().symbol_flags_mut(ident.symbol_id()) =
-                SymbolFlags::BlockScopedVariable;
-        });
-        let init = bound_identifier.create_read_expression(ctx);
+        // A `var` binding keeps its flags, which may also hold those of a redeclaration
+        // such as a function of the same name. Other bindings become block-scoped.
+        if binding_kind != VariableDeclarationKind::Var {
+            let binding_flags = kind_to_symbol_flags(binding_kind);
+            id.bound_names(&mut |ident| {
+                *ctx.scoping_mut().symbol_flags_mut(ident.symbol_id()) = binding_flags;
+            });
+        }
+        let mut init = bound_identifier.create_read_expression(ctx);
+        if let Some(default) = default {
+            let mut default = default.unbox();
+            if let Some(name) = id.get_identifier_name()
+                && default.get_inner_expression().is_anonymous_function_definition()
+            {
+                // A conditional expression loses the parameter's inferred name.
+                let name = Expression::new_string_literal(SPAN, name, None, ctx);
+                default = helper_call_expr(
+                    Helper::SetFunctionName,
+                    ArenaVec::from_array_in([Argument::from(default), Argument::from(name)], ctx),
+                    ctx,
+                );
+            }
+            let test = Expression::new_binary_expression(
+                SPAN,
+                bound_identifier.create_read_expression(ctx),
+                BinaryOperator::StrictEquality,
+                Expression::new_void_0(SPAN, ctx),
+                ctx,
+            );
+            init = Expression::new_conditional_expression(SPAN, test, default, init, ctx);
+        }
         let declarations = ArenaVec::from_value_in(
             VariableDeclarator::new(SPAN, id, None, Some(init), false, ctx),
             ctx,
         );
-        VariableDeclaration::boxed(SPAN, kind, declarations, false, ctx)
+        Statement::new_variable_declaration(SPAN, binding_kind, declarations, false, ctx)
     }
 }
 
@@ -915,17 +1030,11 @@ impl<'a> ObjectRestSpread<'a> {
         // It is syntax error or inside for loop if missing initializer in destructuring pattern.
         let init = decl.init.as_mut().unwrap();
 
-        // Use the scope of the identifier, scope is different for
-        // `for (var {...x} = {};;);` and `for (let {...x} = {};;);`
-        // TODO: improve this by getting the value only once.
-        let mut scope_id = ctx.current_scope_id();
-        let mut symbol_flags = kind_to_symbol_flags(kind);
-        let symbols = ctx.scoping();
-        decl.id.bound_names(&mut |ident| {
-            let symbol_id = ident.symbol_id();
-            scope_id = symbols.symbol_scope_id(symbol_id);
-            symbol_flags.insert(symbols.symbol_flags(symbol_id));
-        });
+        // The temporaries are declared alongside the pattern, but do not share its
+        // redeclarations. A `var` temporary is hoisted even if the pattern binds a catch parameter.
+        let scope_id =
+            if kind.is_var() { ctx.current_hoist_scope_id() } else { ctx.current_scope_id() };
+        let symbol_flags = kind_to_symbol_flags(kind);
 
         let state = State::new(kind, symbol_flags, scope_id);
         let mut new_decls = vec![];
@@ -1139,6 +1248,28 @@ impl<'a> ObjectRestSpread<'a> {
                 new_decls.push(VariableDeclarator::new(SPAN, p, None, Some(lhs), false, ctx));
                 Some(ArrayExpressionElement::from(bound_identifier.create_read_expression(ctx)))
             }
+        }
+    }
+}
+
+struct ParameterReferences<'a, 's> {
+    scoping: &'s Scoping,
+    scope_id: ScopeId,
+    references_parameter: bool,
+    clashes: FxHashMap<SymbolId, Ident<'a>>,
+}
+
+impl<'a> VisitJs<'a> for ParameterReferences<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        let Some(local) = self.scoping.get_binding(self.scope_id, ident.name) else { return };
+        let symbol = self.scoping.get_reference(ident.reference_id()).symbol_id();
+        if symbol == Some(local) {
+            self.references_parameter = true;
+        } else if symbol.is_none_or(|id| {
+            !self.scoping.scope_is_descendant_of(self.scoping.symbol_scope_id(id), self.scope_id)
+        }) {
+            // Moving the initializer must not capture a body-local declaration.
+            self.clashes.insert(local, ident.name);
         }
     }
 }

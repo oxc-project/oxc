@@ -1,0 +1,30 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p>a<!-- prettier-ignore --><!--[if IE]>x<![endif]--!>b</p>
+<p>a<!-- prettier-ignore --><!--<![endif]--!>b</p>
+<p>a<!--[if IE]>x<![endif]--!>b</p>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<p>a<!-- prettier-ignore --><!--[if IE]>x<![endif]--!>b</p>
+<p>a<!-- prettier-ignore --><!--<![endif]--!>b</p>
+<p>
+  a<!--[if IE]>x<!
+  [endif]--!>b
+</p>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<p>a<!-- prettier-ignore --><!--[if IE]>x<![endif]--!>b</p>
+<p>a<!-- prettier-ignore --><!--<![endif]--!>b</p>
+<p>
+  a<!--[if IE]>x<!
+  [endif]--!>b
+</p>
+
+===================== End =====================
