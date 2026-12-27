@@ -274,7 +274,7 @@ impl Rule for NoRestrictedProperties {
                     expression.object.get_identifier_reference().map(|ident| ident.name.as_str());
                 self.check_property_access(
                     object_name,
-                    Some(expression.property.name.as_str()),
+                    expression.property.name.as_str(),
                     PropertyAccessSpans {
                         object: Some(expression.object.span()),
                         property: expression.property.span,
@@ -286,10 +286,12 @@ impl Rule for NoRestrictedProperties {
             AstKind::ComputedMemberExpression(expression) => {
                 let object_name =
                     expression.object.get_identifier_reference().map(|ident| ident.name.as_str());
-                let property_name = expression_property_name(&expression.expression);
+                let Some(property_name) = expression_property_name(&expression.expression) else {
+                    return;
+                };
                 self.check_property_access(
                     object_name,
-                    property_name.as_deref(),
+                    property_name.as_ref(),
                     PropertyAccessSpans {
                         object: Some(expression.object.span()),
                         property: expression.expression.span(),
@@ -323,7 +325,7 @@ impl Rule for NoRestrictedProperties {
                 for (property_name, span) in properties {
                     self.check_property_access(
                         object_name,
-                        Some(property_name.as_ref()),
+                        property_name.as_ref(),
                         PropertyAccessSpans { object: None, property: span, access: span },
                         ctx,
                     );
@@ -361,7 +363,7 @@ impl Rule for NoRestrictedProperties {
                 for (property_name, span) in properties {
                     self.check_property_access(
                         object_name,
-                        Some(property_name.as_ref()),
+                        property_name.as_ref(),
                         PropertyAccessSpans { object: None, property: span, access: span },
                         ctx,
                     );
@@ -376,40 +378,58 @@ impl NoRestrictedProperties {
     fn check_property_access(
         &self,
         object_name: Option<&str>,
-        property_name: Option<&str>,
+        property_name: &str,
         spans: PropertyAccessSpans,
         ctx: &LintContext<'_>,
     ) {
-        for property in &self.restricted_properties.0 {
-            let object_matches =
-                property.object.as_deref().is_none_or(|name| object_name == Some(name));
-            let property_matches = match property.property.as_deref() {
-                Some(name) => Some(name) == property_name,
-                None if property.allow_properties.is_some() => property_name.is_some(),
-                None => true,
-            };
-            let object_allowed = property.allow_objects.as_deref().is_some_and(|allow| {
-                object_name
-                    .is_some_and(|obj_name| allow.iter().any(|check| check.as_str() == obj_name))
-            });
-            let property_allowed = property.allow_properties.as_deref().is_some_and(|allow| {
-                allow.iter().any(|check| Some(check.as_str()) == property_name)
-            });
+        let mut object_rule = None;
+        let mut property_rule = None;
+        let mut has_specific_rules = false;
 
-            if object_matches && property_matches && !object_allowed && !property_allowed {
-                let span = match (&property.object, &property.property) {
-                    (Some(_), Some(_)) => spans.access,
-                    (Some(_), None) => spans.object.unwrap_or(spans.property),
-                    _ => spans.property,
-                };
-                ctx.diagnostic(no_restricted_properties_diagnostic(property, span));
+        // ESLint keeps the last rule for each key and prefers object-specific restrictions.
+        for rule in self.restricted_properties.0.iter().rev() {
+            match (rule.object.as_deref(), rule.property.as_deref()) {
+                (Some(object), Some(name)) if Some(object) == object_name => {
+                    if name == property_name {
+                        ctx.diagnostic(no_restricted_properties_diagnostic(rule, spans.access));
+                        return;
+                    }
+                    has_specific_rules = true;
+                }
+                (Some(object), None) if Some(object) == object_name && object_rule.is_none() => {
+                    object_rule = Some(rule);
+                }
+                (None, Some(name)) if name == property_name && property_rule.is_none() => {
+                    property_rule = Some(rule);
+                }
+                _ => {}
             }
+        }
+
+        if !has_specific_rules
+            && let Some(rule) = object_rule
+            && !rule
+                .allow_properties
+                .as_ref()
+                .is_some_and(|allow| allow.iter().any(|name| name.as_str() == property_name))
+        {
+            ctx.diagnostic(no_restricted_properties_diagnostic(
+                rule,
+                spans.object.unwrap_or(spans.property),
+            ));
+        } else if let Some(rule) = property_rule
+            && !rule
+                .allow_objects
+                .as_ref()
+                .is_some_and(|allow| allow.iter().any(|name| Some(name.as_str()) == object_name))
+        {
+            ctx.diagnostic(no_restricted_properties_diagnostic(rule, spans.property));
         }
     }
 }
 
 fn expression_property_name<'a>(expression: &'a Expression<'a>) -> Option<Cow<'a, str>> {
-    match expression {
+    match expression.get_inner_expression() {
         Expression::StringLiteral(literal) => literal.value.as_str().map(Cow::Borrowed),
         Expression::RegExpLiteral(literal) => literal.raw.map(|r| Cow::Borrowed(r.as_str())),
         Expression::NumericLiteral(literal) => Some(Cow::Owned(literal.value.to_string())),
@@ -427,7 +447,6 @@ fn expression_property_name<'a>(expression: &'a Expression<'a>) -> Option<Cow<'a
 
 fn property_key_name_and_span<'a>(key: &'a PropertyKey<'a>) -> Option<(Cow<'a, str>, Span)> {
     match key {
-        PropertyKey::Identifier(ident) => Some((Cow::Borrowed(ident.name.as_str()), ident.span)),
         PropertyKey::StaticIdentifier(ident) => {
             Some((Cow::Borrowed(ident.name.as_str()), ident.span))
         }
@@ -624,6 +643,24 @@ fn test() {
             "legacyApi[method]",
             Some(serde_json::json!([ { "object": "legacyApi", "allowProperties": ["safe"], }, ])),
         ),
+        (
+            "const { [secret]: value } = config;",
+            Some(serde_json::json!([{ "object": "config", "property": "secret" }])),
+        ),
+        ("({ [secret]: value } = config);", Some(serde_json::json!([{ "property": "secret" }]))),
+        ("legacyApi[method]", Some(serde_json::json!([ { "object": "legacyApi", }, ]))),
+        (
+            "config.other",
+            Some(
+                serde_json::json!([{ "object": "config" }, { "object": "config", "property": "secret" }]),
+            ),
+        ),
+        (
+            "config.secret",
+            Some(
+                serde_json::json!([{ "property": "secret" }, { "property": "secret", "allowObjects": ["config"] }]),
+            ),
+        ),
     ];
 
     let fail = vec![
@@ -773,7 +810,26 @@ fn test() {
                 serde_json::json!([ { "object": "someObject", "allowProperties": ["anotherDisallowedProperty"], }, { "object": "anotherObject", "allowProperties": ["disallowedProperty"], }, ]),
             ),
         ),
-        ("legacyApi[method]", Some(serde_json::json!([ { "object": "legacyApi", }, ]))),
+        (
+            "config[('secret')]",
+            Some(serde_json::json!([{ "object": "config", "property": "secret" }])),
+        ),
+        (
+            "const { ['secret' as const]: value } = config;",
+            Some(serde_json::json!([{ "property": "secret" }])),
+        ),
+        (
+            "config.secret",
+            Some(
+                serde_json::json!([{ "object": "config", "property": "secret", "message": "Use the vault." }, { "property": "secret" }]),
+            ),
+        ),
+        (
+            "const { secret } = config;",
+            Some(
+                serde_json::json!([{ "property": "secret" }, { "object": "config", "allowProperties": ["secret"] }]),
+            ),
+        ),
     ];
 
     Tester::new(NoRestrictedProperties::NAME, NoRestrictedProperties::PLUGIN, pass, fail)
