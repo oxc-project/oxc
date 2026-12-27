@@ -472,7 +472,7 @@ impl Codegen<'_> {
     }
 
     #[cold]
-    fn print_statement_comment_group(&mut self, comments: &[Comment]) {
+    pub(crate) fn print_statement_comment_group(&mut self, comments: &[Comment]) {
         self.print_semicolon_if_needed();
         self.clear_pending_indent_space();
         for comment in comments {
