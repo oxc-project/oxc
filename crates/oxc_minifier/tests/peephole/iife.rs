@@ -450,6 +450,13 @@ fn unwrap_iife_with_literal_arguments() {
 
 #[test]
 fn unwrap_iife_with_first_argument_read() {
+    test("function f(v) { return (x => typeof x)(v) }", "function f(v) { return typeof v }");
+    test_same("use((x => typeof x)((missing)))");
+    test_same("function f() { use((x => typeof x)(later)); let later }");
+    test_smallest(
+        "const isString = x => typeof x === 'string'; export const isInteger = s => isString(s) && parseInt(s, 10) == s;",
+        "export const isInteger = s => typeof s == 'string' && parseInt(s, 10) == s;",
+    );
     test("use((x => x.value)(read()))", "use(read().value)");
     test("use((x => x[key()])(read()))", "use(read()[key()])");
     test("(x => x.method(next()))(read())", "read().method(next())");
