@@ -274,3 +274,31 @@ fn surrogate_member_string_kind() {
         assert!(scoping.is_string_enum_member(scope, member.id.static_name()));
     }
 }
+
+#[test]
+fn const_initializer_string_kind() {
+    let allocator = Allocator::default();
+    let source = r#"
+        const key = ("x"), alias = key;
+        const typed: string = "x";
+        const asserted = "x" as const;
+        let mutable = "x";
+        enum E {
+            A = alias, B = key + 1, C = typed, D = asserted, F = mutable, G = later
+        }
+        const later = "x";
+    "#;
+    let parsed = Source::from_str(source, SourceType::ts(), &allocator).parse();
+    assert!(parsed.diagnostics.is_empty());
+    let semantic = SemanticBuilder::new().with_enum_eval(true).build(&parsed.program);
+    assert!(semantic.diagnostics.is_empty());
+    let scoping = semantic.semantic.scoping();
+    let enum_symbol = scoping.symbol_ids().find(|&id| scoping.symbol_name(id) == "E").unwrap();
+    let scope = scoping.get_enum_body_scopes(enum_symbol).unwrap()[0];
+    for name in ["A", "B"] {
+        assert!(scoping.is_string_enum_member(scope, name.into()), "{name}");
+    }
+    for name in ["C", "D", "F", "G"] {
+        assert!(!scoping.is_string_enum_member(scope, name.into()), "{name}");
+    }
+}
