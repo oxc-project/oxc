@@ -1121,6 +1121,11 @@ object[/* #__KEY__ */ `_field`];
 // webpack's `source: /** @type {string} */ (source)` shorthand collapse).
 #[test]
 fn test_object_property_value_comments() {
+    test("const o = { x: (x /* trailing */) };", "const o = { x /* trailing */ };\n");
+    test(
+        "const o = { x: ((x /* inner */) /* outer */) };",
+        "const o = { x /* inner */ /* outer */ };\n",
+    );
     test_with_parse_options(
         "const o = { prop: (/* v8 ignore start */ value() /* v8 ignore stop */) };",
         "const o = { prop: /* v8 ignore start */ value() /* v8 ignore stop */ };\n",
