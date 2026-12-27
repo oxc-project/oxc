@@ -2179,7 +2179,12 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             if let Some(type_parameters) = &self.type_parameters {
                 type_parameters.print(p, ctx);
             }
-            p.print_comments_before_punctuation(self.params.node_id());
+            if self.r#async && self.type_parameters.is_none() {
+                // A line break between async and the parameters changes the parse.
+                p.print_leading_comments_after_token(self.params.node_id());
+            } else {
+                p.print_comments_before_punctuation(self.params.node_id());
+            }
             let remove_params_wrap = p.options.minify
                 && self.params.items.len() == 1
                 && (p.comments.is_empty()
