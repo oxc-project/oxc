@@ -11,7 +11,7 @@ use crate::{
     Argument, Arguments, Format, FormatContext, FormatElement, FormatOptions, Formatter, GroupId,
     format_element::{
         self, LineMode, PrintMode, TextWidth, ThinStr,
-        tag::{self, Condition, DedentMode, GroupMode, LabelId, Tag},
+        tag::{self, Condition, DedentMode, GroupMode, LabelId, LineSuffixMode, Tag},
     },
 };
 
@@ -391,17 +391,34 @@ pub fn line_suffix<'a, 'ast, C, Content>(inner: &'a Content) -> LineSuffix<'a, '
 where
     Content: Format<'ast, C>,
 {
-    LineSuffix { content: Argument::new(inner) }
+    LineSuffix { content: Argument::new(inner), mode: LineSuffixMode::default() }
 }
 
 #[derive(Copy, Clone)]
 pub struct LineSuffix<'a, 'ast, C> {
     content: Argument<'a, 'ast, C>,
+    mode: LineSuffixMode,
+}
+
+impl<C> LineSuffix<'_, '_, C> {
+    /// Goes on a line of its own behind a waiting line suffix (`LineSuffixMode::apart`).
+    #[must_use]
+    pub fn apart(mut self) -> Self {
+        self.mode.apart = true;
+        self
+    }
+
+    /// Prints in place with no line suffix waiting (`LineSuffixMode::in_place`).
+    #[must_use]
+    pub fn in_place(mut self) -> Self {
+        self.mode.in_place = true;
+        self
+    }
 }
 
 impl<'ast, C> Format<'ast, C> for LineSuffix<'_, 'ast, C> {
     fn fmt(&self, f: &mut Formatter<'_, 'ast, C>) {
-        f.write_element(FormatElement::Tag(StartLineSuffix));
+        f.write_element(FormatElement::Tag(StartLineSuffix(self.mode)));
         Arguments::from(&self.content).fmt(f);
         f.write_element(FormatElement::Tag(EndLineSuffix));
     }
@@ -424,15 +441,27 @@ impl<C> std::fmt::Debug for LineSuffix<'_, '_, C> {
 /// In the fits measurement, reaching a boundary while a suffix is pending counts
 /// as "does not fit" (the flush would break the line).
 pub const fn line_suffix_boundary() -> LineSuffixBoundary {
-    LineSuffixBoundary
+    LineSuffixBoundary { ends_line: false }
 }
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
-pub struct LineSuffixBoundary;
+pub struct LineSuffixBoundary {
+    ends_line: bool,
+}
+
+impl LineSuffixBoundary {
+    /// What is before it fits where a line suffix waits, as before a hard line break: a group around both breaks.
+    /// By default it does not, which breaks a soft line before the boundary instead.
+    #[must_use]
+    pub const fn ends_line(mut self) -> Self {
+        self.ends_line = true;
+        self
+    }
+}
 
 impl<C> Format<'_, C> for LineSuffixBoundary {
     fn fmt(&self, f: &mut Formatter<'_, '_, C>) {
-        f.write_element(FormatElement::LineSuffixBoundary);
+        f.write_element(FormatElement::LineSuffixBoundary { ends_line: self.ends_line });
     }
 }
 

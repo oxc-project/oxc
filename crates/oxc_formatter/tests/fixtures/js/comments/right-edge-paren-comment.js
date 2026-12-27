@@ -36,7 +36,7 @@ negated = !(
 ignored = a && (b ?? c // prettier-ignore
 );
 verbatim = /* prettier-ignore */ a + (b /* suppressed */);
-// Inside the parens the expression prints of its own, and the return's
+// Inside kept source parens: the operand's precedence pair, the unary's own, the return's
 function g() {
   return !!(flags & (4 | 8 /* parens of its own */));
 }
@@ -46,3 +46,11 @@ function h() {
     (b && c) // after the argument
   );
 }
+// The operand of a prefix update drops its parens
+x = ++(a // operand
+);
+x = --(a /* operand */);
+// Inside parens dropped in a kept pair, it rides past that pair
+x = (a & (b // dropped
+)) !== 1;
+x = [++(a /* operand */), b];

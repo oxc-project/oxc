@@ -36,13 +36,15 @@ interface BeforeExtends // a
 ------------------
 // A comment after `extends` stays after it, past type parameters too.
 class WithTypeParameters<T>
-  extends // c
+  extends
+  // c
   B {}
 class BeforeKeyword<T>
   // a
   extends B {}
 class Implements
-  implements // c
+  implements
+  // c
   B {}
 class ImplementsBlock
   implements
@@ -54,10 +56,12 @@ class ExtendsImplements
     // c
     B {}
 const AnonymousImplements = class
-  implements // c
+  implements
+  // c
   B {};
 interface Extends
-  extends // c
+  extends
+  // c
   B {}
 interface ExtendsMany<T>
   extends
@@ -72,13 +76,15 @@ interface BeforeExtends // a
 -------------------
 // A comment after `extends` stays after it, past type parameters too.
 class WithTypeParameters<T>
-  extends // c
+  extends
+  // c
   B {}
 class BeforeKeyword<T>
   // a
   extends B {}
 class Implements
-  implements // c
+  implements
+  // c
   B {}
 class ImplementsBlock
   implements
@@ -90,10 +96,12 @@ class ExtendsImplements
     // c
     B {}
 const AnonymousImplements = class
-  implements // c
+  implements
+  // c
   B {};
 interface Extends
-  extends // c
+  extends
+  // c
   B {}
 interface ExtendsMany<T>
   extends

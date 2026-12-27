@@ -7,14 +7,14 @@ input_file: crates/oxc_isolated_declarations/tests/fixtures/constructor-paramete
 
 export declare class Component {
 	/**
-	* The component definition.
-	*/
+	 * The component definition.
+	 */
 	private _def;
 	private _props;
 	constructor(
 	/**
-	* The component definition.
-	*/
+	 * The component definition.
+	 */
 	_def: string, _props?: object);
 }
 export declare class PlainParameter {

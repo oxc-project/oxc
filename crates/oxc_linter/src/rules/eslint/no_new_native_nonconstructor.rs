@@ -58,7 +58,7 @@ impl Rule for NoNewNativeNonconstructor {
         let AstKind::NewExpression(expr) = node.kind() else {
             return;
         };
-        let Expression::Identifier(ident) = &expr.callee else {
+        let Expression::Identifier(ident) = expr.callee.without_parentheses() else {
             return;
         };
         if matches!(ident.name.as_str(), "Symbol" | "BigInt")
@@ -90,6 +90,9 @@ fn test() {
         "new foo(BigInt);",
         "new foo(bar, BigInt);",
         "function f(FakeSymbol) { const Symbol = FakeSymbol; new Symbol(); }; Symbol('foo');",
+        "function f(Symbol) { new (Symbol)(); }",
+        "class C { static { const BigInt = Custom; new (BigInt)(1); } }",
+        "new (obj.Symbol)();",
     ];
 
     let fail = vec![
@@ -97,6 +100,8 @@ fn test() {
         "function bar() { return function Symbol() {}; } var baz = new Symbol('baz');",
         "var foo = new BigInt(9007199254740991);",
         "function bar() { return function BigInt() {}; } var baz = new BigInt(9007199254740991);",
+        "new (Symbol)();",
+        "new ((BigInt))(1);",
     ];
 
     Tester::new(NoNewNativeNonconstructor::NAME, NoNewNativeNonconstructor::PLUGIN, pass, fail)

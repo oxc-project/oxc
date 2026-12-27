@@ -13,6 +13,7 @@ use crate::pipeline::{
     lex::Lex,
 };
 
+mod avx2;
 mod generic;
 mod pair_luts;
 mod simd;

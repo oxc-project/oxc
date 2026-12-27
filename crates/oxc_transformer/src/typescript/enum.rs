@@ -1,8 +1,8 @@
 use std::cell::Cell;
 
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ast_visit::{VisitJsMut, walk_js_mut};
+use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js_mut};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::{ScopeFlags, ScopeId};
 use oxc_span::{SPAN, Span};
@@ -11,13 +11,13 @@ use oxc_syntax::{
     constant_value::ConstantValue,
     operator::{AssignmentOperator, BinaryOperator, LogicalOperator, UnaryOperator},
     reference::{ReferenceFlags, ReferenceId},
-    symbol::SymbolFlags,
+    symbol::{SymbolFlags, SymbolId},
 };
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
-use super::namespace::TypeScriptNamespace;
+use super::{EraseReferences, namespace::TypeScriptNamespace};
 
 pub struct TypeScriptEnum {
     optimize_const_enums: bool,
@@ -28,6 +28,10 @@ impl TypeScriptEnum {
     pub fn new(optimize_const_enums: bool, optimize_enums: bool) -> Self {
         Self { optimize_const_enums, optimize_enums }
     }
+
+    fn inlining_enabled(&self) -> bool {
+        self.optimize_const_enums | self.optimize_enums
+    }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
@@ -36,7 +40,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if !self.optimize_const_enums && !self.optimize_enums {
+        if !self.inlining_enabled() {
             return;
         }
 
@@ -51,7 +55,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
                 continue;
             }
             // Not removable after all (still has value references) — transform now.
-            if let Some(new_stmt) = Self::transform_ts_enum(decl, None, None, ctx) {
+            if let Some(new_stmt) = self.transform_ts_enum(decl, None, None, ctx) {
                 *stmt = new_stmt;
             }
         }
@@ -63,6 +67,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
         let mut names_to_remove = Vec::new();
         stmts.retain(|stmt| {
             if let Statement::TSEnumDeclaration(decl) = stmt {
+                EraseReferences(ctx.scoping_mut()).visit_ts_enum_body(&decl.body);
                 names_to_remove.push(decl.id.name);
                 return false;
             }
@@ -75,38 +80,19 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if !self.optimize_const_enums && !self.optimize_enums {
-            return;
+        if self.inlining_enabled() {
+            self.inline_member(expr, ctx);
         }
+    }
+}
 
-        // Peek through TS-only wrappers and parens so `E.X as T`, `E.X satisfies T`,
-        // `E.X!`, `<T>E.X`, `E.X` (with `preserveParens`) all inline. `annotations.rs`
-        // strips these wrappers, but only after this hook returns — by then the outer
-        // node has been replaced and `enter_expression` is not re-invoked on it.
-        let inlined = match expr.get_inner_expression_mut() {
-            Expression::StaticMemberExpression(member_expr) => {
-                self.try_inline_enum_member(member_expr, ctx)
-            }
-            Expression::ComputedMemberExpression(member_expr) => {
-                self.try_inline_computed_enum_member(member_expr, ctx)
-            }
-            // `c_num?.x` / `c_num?.['x']`: inline before es2020 lowers the chain.
-            // Otherwise lowering produces `c_num === null || c_num === void 0 ? void 0 : c_num.x`,
-            // and only the inner `c_num.x` reference gets deleted by the inline pass — leaving
-            // the test-condition references dangling once the enum declaration is removed.
-            Expression::ChainExpression(chain_expr) => match &chain_expr.expression {
-                ChainElement::StaticMemberExpression(member_expr) if member_expr.optional => {
-                    self.try_inline_enum_member(member_expr, ctx)
-                }
-                ChainElement::ComputedMemberExpression(member_expr) if member_expr.optional => {
-                    self.try_inline_computed_enum_member(member_expr, ctx)
-                }
-                _ => return,
-            },
-            _ => return,
-        };
-
-        if let Some((value, ref_id)) = inlined {
+impl<'a> TypeScriptEnum {
+    // Keep enum lookup and literal construction out of the expression walker when inlining is off.
+    #[inline(never)]
+    fn inline_member(&self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        // TS wrappers are stripped after this hook, without revisiting the inner expression.
+        if let Some((value, ref_id)) = self.inlineable_member(expr.get_inner_expression(), ctx) {
+            let value = value.clone();
             ctx.scoping_mut().delete_reference(ref_id);
             *expr = match value {
                 ConstantValue::Number(n) => Self::get_initializer_expr(n, ctx),
@@ -116,9 +102,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
             };
         }
     }
-}
 
-impl<'a> TypeScriptEnum {
     pub fn transform_statement(
         &self,
         stmt: &mut Statement<'a>,
@@ -132,15 +116,14 @@ impl<'a> TypeScriptEnum {
                 if namespace_binding.is_none() && self.may_remove_enum(decl, ctx) {
                     return;
                 }
-                if let Some(new_stmt) = Self::transform_ts_enum(decl, None, namespace_binding, ctx)
-                {
+                if let Some(new_stmt) = self.transform_ts_enum(decl, None, namespace_binding, ctx) {
                     *stmt = new_stmt;
                 }
             }
             Statement::ExportDeclaration(export_decl) => {
                 let span = export_decl.span;
                 if let Declaration::TSEnumDeclaration(decl) = &mut export_decl.declaration
-                    && let Some(new_stmt) = Self::transform_ts_enum(decl, Some(span), None, ctx)
+                    && let Some(new_stmt) = self.transform_ts_enum(decl, Some(span), None, ctx)
                 {
                     *stmt = new_stmt;
                 }
@@ -163,6 +146,7 @@ impl<'a> TypeScriptEnum {
     /// })(Foo || {});
     /// ```
     fn transform_ts_enum(
+        &self,
         decl: &mut TSEnumDeclaration<'a>,
         export_span: Option<Span>,
         namespace_binding: Option<&BoundIdentifier<'a>>,
@@ -188,6 +172,35 @@ impl<'a> TypeScriptEnum {
 
         let enum_name: Ident = decl.id.name;
         let func_scope_id = decl.body.scope_id();
+        let enum_symbol_id = decl.id.symbol_id();
+        let redeclarations = ctx.scoping().symbol_redeclarations(enum_symbol_id);
+        let is_already_declared = redeclarations
+            .iter()
+            .find(|rd| rd.flags.is_runtime_declaration())
+            .is_some_and(|rd| rd.span != decl.id.span);
+
+        // A callback invoked by an initializer can observe the partially populated
+        // enum through a captured binding or an export. Keep the compact IIFE for
+        // constants and enums that cannot escape their declaring scope.
+        let publish_early = !is_already_declared
+            && !Self::all_members_evaluable(decl, ctx)
+            && matches!(
+                ctx.parent(),
+                Ancestor::ProgramBody(_)
+                    | Ancestor::FunctionBodyStatements(_)
+                    | Ancestor::BlockStatementBody(_)
+                    | Ancestor::SwitchCaseConsequent(_)
+                    | Ancestor::StaticBlockBody(_)
+            )
+            && (namespace_binding.is_some()
+                || is_export
+                || ctx.scoping().get_resolved_references(enum_symbol_id).any(|reference| {
+                    // Class instance field initializers run at construction time
+                    // even when there is no explicit constructor scope.
+                    reference.is_value()
+                        && reference.scope_id() != ctx.current_scope_id()
+                        && reference.scope_id() != func_scope_id
+                }));
         ctx.scoping_mut().scope_flags_mut(func_scope_id).insert(ScopeFlags::Function);
         let param_binding =
             ctx.generate_binding(enum_name, func_scope_id, SymbolFlags::FunctionScopedVariable);
@@ -211,7 +224,8 @@ impl<'a> TypeScriptEnum {
             )
         });
 
-        let statements = Self::transform_ts_enum_members(
+        let statements = self.transform_ts_enum_members(
+            enum_symbol_id,
             func_scope_id,
             &mut decl.body.members,
             &param_binding,
@@ -237,13 +251,7 @@ impl<'a> TypeScriptEnum {
             ctx,
         );
 
-        let enum_symbol_id = decl.id.symbol_id();
-
-        // Foo[Foo["X"] = 0] = "X";
-        let redeclarations = ctx.scoping().symbol_redeclarations(enum_symbol_id);
-        let is_already_declared = redeclarations.first().is_some_and(|rd| rd.span != decl.id.span);
-
-        let arguments = if let Some(namespace_binding) = namespace_binding {
+        let object = if let Some(namespace_binding) = namespace_binding {
             let left = Expression::new_static_member_expression(
                 SPAN,
                 namespace_binding.create_read_expression(ctx),
@@ -252,11 +260,28 @@ impl<'a> TypeScriptEnum {
                 ctx,
             );
             let right = Expression::new_object_expression(SPAN, [], ctx);
-            [Argument::new_logical_expression(span, left, LogicalOperator::Or, right, ctx)]
+            let right = if publish_early {
+                let target = AssignmentTarget::new_static_member_expression(
+                    SPAN,
+                    namespace_binding.create_read_expression(ctx),
+                    IdentifierName::new(SPAN, enum_name, ctx),
+                    false,
+                    ctx,
+                );
+                Expression::new_assignment_expression(
+                    SPAN,
+                    AssignmentOperator::Assign,
+                    target,
+                    right,
+                    ctx,
+                )
+            } else {
+                right
+            };
+            Expression::new_logical_expression(span, left, LogicalOperator::Or, right, ctx)
         } else if (is_export || is_not_top_scope) && !is_already_declared {
             // }({});
-            let object_arg = Argument::new_object_expression(SPAN, [], ctx);
-            [object_arg]
+            Expression::new_object_expression(SPAN, [], ctx)
         } else {
             // }(Foo || {});
             let op = LogicalOperator::Or;
@@ -267,24 +292,29 @@ impl<'a> TypeScriptEnum {
                 ReferenceFlags::Read,
             );
             let right = Expression::new_object_expression(SPAN, [], ctx);
-            let argument = Argument::new_logical_expression(span, left, op, right, ctx);
-            [argument]
+            Expression::new_logical_expression(span, left, op, right, ctx)
+        };
+        let (argument, initial_value) = if publish_early {
+            let binding = BoundIdentifier::from_binding_ident(&decl.id);
+            (binding.create_read_expression(ctx), Some(object))
+        } else {
+            (object, None)
         };
 
         let call_expression = Expression::new_call_expression_with_pure(
             span,
             callee,
             None,
-            arguments,
+            [Argument::from(argument)],
             false,
-            !has_potential_side_effect,
+            !publish_early && !has_potential_side_effect,
             ctx,
         );
 
         if is_already_declared {
             // The lowered output assigns to the existing runtime binding — drop only the
             // enum bits and keep the flags describing that binding. Updating flags
-            // mid-traversal doesn't break member inlining — see `resolve_enum_member`.
+            // mid-traversal doesn't break member inlining — see `inlineable_member`.
             *ctx.scoping_mut().symbol_flags_mut(enum_symbol_id) -= SymbolFlags::Enum;
             let op = AssignmentOperator::Assign;
             let left = ctx.create_bound_ident_reference(
@@ -305,6 +335,11 @@ impl<'a> TypeScriptEnum {
         };
         // The symbol flags now describe the emitted `var`/`let` binding.
         *ctx.scoping_mut().symbol_flags_mut(enum_symbol_id) = flags;
+        let (init, invocation) = if let Some(initial_value) = initial_value {
+            (initial_value, Some(Statement::new_expression_statement(span, call_expression, ctx)))
+        } else {
+            (call_expression, None)
+        };
         let decls = {
             let binding = BindingPattern::new_binding_identifier_with_symbol_id(
                 decl.id.span,
@@ -312,8 +347,7 @@ impl<'a> TypeScriptEnum {
                 enum_symbol_id,
                 ctx,
             );
-            let decl =
-                VariableDeclarator::new(span, binding, None, Some(call_expression), false, ctx);
+            let decl = VariableDeclarator::new(span, binding, None, Some(init), false, ctx);
             [decl]
         };
         let variable_declaration =
@@ -325,10 +359,16 @@ impl<'a> TypeScriptEnum {
         } else {
             Statement::from(variable_declaration)
         };
+        if let Some(invocation) = invocation {
+            ctx.state.statement_injector.insert_before(&invocation, stmt);
+            return Some(invocation);
+        }
         Some(stmt)
     }
 
     fn transform_ts_enum_members(
+        &self,
+        enum_symbol_id: SymbolId,
         enum_scope_id: ScopeId,
         members: &mut ArenaVec<'a, TSEnumMember<'a>>,
         param_binding: &BoundIdentifier<'a>,
@@ -358,12 +398,22 @@ impl<'a> TypeScriptEnum {
                     .and_then(|sym_id| ctx.scoping().get_enum_member_value(sym_id))
                     .cloned();
 
+                if constant_value.is_some() && !initializer.is_literal() {
+                    EraseReferences(ctx.scoping_mut()).visit_expression(&initializer);
+                }
+
                 match constant_value {
                     None => {
                         prev_constant_number = None;
 
-                        IdentifierReferenceRename::new(param_binding.name, enum_scope_id, ctx)
-                            .visit_expression(&mut initializer);
+                        IdentifierReferenceRename::new(
+                            self,
+                            enum_symbol_id,
+                            param_binding,
+                            enum_scope_id,
+                            ctx,
+                        )
+                        .visit_expression(&mut initializer);
 
                         initializer
                     }
@@ -559,38 +609,27 @@ impl<'a> TypeScriptEnum {
         }
     }
 
-    /// Try to inline `Direction.Up` to its literal value.
-    /// Returns the constant and the `ReferenceId` of the enum identifier on the LHS,
-    /// so the caller can delete the now-unused reference.
-    fn try_inline_enum_member(
+    /// Recognize optional accesses before lowering the chain introduces extra enum reads.
+    fn inlineable_member<'s>(
         &self,
-        expr: &StaticMemberExpression<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(ConstantValue, ReferenceId)> {
-        let Expression::Identifier(ident) = &expr.object else { return None };
-        self.resolve_enum_member(ident, expr.property.name.as_str(), ctx)
-    }
-
-    /// Try to inline `Foo["%/*"]` to its literal value.
-    fn try_inline_computed_enum_member(
-        &self,
-        expr: &ComputedMemberExpression<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(ConstantValue, ReferenceId)> {
-        let Expression::Identifier(ident) = &expr.object else { return None };
-        let Expression::StringLiteral(prop) = &expr.expression else { return None };
-        self.resolve_enum_member(ident, prop.value.as_str()?, ctx)
-    }
-
-    /// Resolve an enum member value by identifier and property name.
-    /// Inlines const enums when `optimize_const_enums` is set,
-    /// and regular enums when `optimize_enums` is set.
-    fn resolve_enum_member(
-        &self,
-        ident: &IdentifierReference<'a>,
-        property_name: &str,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(ConstantValue, ReferenceId)> {
+        expr: &Expression<'a>,
+        ctx: &'s TraverseCtx<'a>,
+    ) -> Option<(&'s ConstantValue, ReferenceId)> {
+        let member = match expr {
+            Expression::ChainExpression(chain) => {
+                chain.expression.as_member_expression().filter(|member| member.optional())?
+            }
+            expr => expr.as_member_expression()?,
+        };
+        let Expression::Identifier(ident) = member.object() else { return None };
+        let property_name = match member {
+            MemberExpression::StaticMemberExpression(expr) => expr.property.name.as_str(),
+            MemberExpression::ComputedMemberExpression(expr) => {
+                let Expression::StringLiteral(prop) = &expr.expression else { return None };
+                prop.value.as_str()?
+            }
+            MemberExpression::PrivateFieldExpression(_) => return None,
+        };
         let ref_id = ident.reference_id.get()?;
         let symbol_id = ctx.scoping().get_reference(ref_id).symbol_id()?;
 
@@ -612,7 +651,7 @@ impl<'a> TypeScriptEnum {
                 ctx.scoping().get_binding(body_scope_id, property_name.into())
                 && let Some(value) = ctx.scoping().get_enum_member_value(member_symbol_id)
             {
-                return Some((value.clone(), ref_id));
+                return Some((value, ref_id));
             }
         }
         None
@@ -636,16 +675,26 @@ impl<'a> TypeScriptEnum {
 /// }
 /// ```
 struct IdentifierReferenceRename<'a, 'ctx> {
-    enum_name: Ident<'a>,
+    enum_transform: &'ctx TypeScriptEnum,
+    enum_symbol_id: SymbolId,
+    param_binding: &'ctx BoundIdentifier<'a>,
     enum_scope_id: ScopeId,
     scope_stack: NonEmptyStack<ScopeId>,
-    ctx: &'ctx TraverseCtx<'a>,
+    ctx: &'ctx mut TraverseCtx<'a>,
 }
 
 impl<'a, 'ctx> IdentifierReferenceRename<'a, 'ctx> {
-    fn new(enum_name: Ident<'a>, enum_scope_id: ScopeId, ctx: &'ctx TraverseCtx<'a>) -> Self {
+    fn new(
+        enum_transform: &'ctx TypeScriptEnum,
+        enum_symbol_id: SymbolId,
+        param_binding: &'ctx BoundIdentifier<'a>,
+        enum_scope_id: ScopeId,
+        ctx: &'ctx mut TraverseCtx<'a>,
+    ) -> Self {
         IdentifierReferenceRename {
-            enum_name,
+            enum_transform,
+            enum_symbol_id,
+            param_binding,
             enum_scope_id,
             scope_stack: NonEmptyStack::new(enum_scope_id),
             ctx,
@@ -710,15 +759,8 @@ impl IdentifierReferenceRename<'_, '_> {
             return true;
         }
 
-        // Check sibling body scopes of the SAME enum (for merged declarations).
-        // Only check the enum with the same name to avoid false positives from
-        // other enums in the same scope (e.g., `var x = 10; enum Foo { c = b + x }` where
-        // `x` is an outer variable, not enum member, even if another `enum Merge { x }` exists).
-        if let Some(parent_scope) = scoping.scope_parent_id(self.enum_scope_id)
-            && let Some(enum_sym_id) =
-                scoping.get_binding(parent_scope, self.enum_name.as_str().into())
-            && let Some(body_scopes) = scoping.get_enum_body_scopes(enum_sym_id)
-        {
+        // Merged declarations share a symbol but have distinct body scopes.
+        if let Some(body_scopes) = scoping.get_enum_body_scopes(self.enum_symbol_id) {
             for &body_scope in body_scopes {
                 if body_scope != self.enum_scope_id
                     && scoping
@@ -742,15 +784,32 @@ impl<'a> VisitJsMut<'a> for IdentifierReferenceRename<'a, '_> {
         self.scope_stack.pop();
     }
 
+    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
+        if ident.name == self.param_binding.name
+            && self.ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+                == Some(self.enum_symbol_id)
+        {
+            self.ctx.rebind_identifier_reference(ident, self.param_binding);
+        }
+    }
+
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
+        // Inlining needs the original enum symbol and removes the reference itself.
+        if self.enum_transform.inlining_enabled()
+            && let Some((_, ref_id)) = self.enum_transform.inlineable_member(expr, self.ctx)
+            && self.ctx.scoping().get_reference(ref_id).symbol_id() == Some(self.enum_symbol_id)
+        {
+            return;
+        }
         match expr {
             Expression::Identifier(ident) if self.should_reference_enum_member(ident) => {
-                let object = Expression::new_identifier(SPAN, self.enum_name, self.ctx);
                 let property = IdentifierName::new(SPAN, ident.name, self.ctx);
-                *expr = MemberExpression::new_static_member_expression(
-                    SPAN, object, property, false, self.ctx,
-                )
-                .into();
+                self.ctx.rebind_identifier_reference(ident, self.param_binding);
+                expr.replace_with(|object| {
+                    Expression::new_static_member_expression(
+                        SPAN, object, property, false, self.ctx,
+                    )
+                });
             }
             _ => {
                 walk_js_mut::walk_expression(self, expr);

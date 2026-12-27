@@ -507,6 +507,11 @@ fn minify_heritage_and_mapped_space() {
 
 #[test]
 fn ts_as_expression_in_binary_expr() {
+    test_same("const result = (value as T) < limit;\n");
+    test_same("const result = (value satisfies T) < limit;\n");
+    for source in ["(value as T) < limit", "(value satisfies A | B) < limit"] {
+        test_idempotency_options(source, &CodegenOptions::minify());
+    }
     test_same("const result = (value as T) | mask;\n");
     test_same("const result = (value as T) & mask;\n");
     test_idempotency("key in (that as object)");
@@ -516,6 +521,19 @@ fn ts_as_expression_in_binary_expr() {
     test_idempotency(
         "!(typeof that === 'object' && 'keys' in that && typeof (that as object & { keys: unknown }).keys === 'function')",
     );
+}
+
+#[test]
+fn minify_conditional_arrow_alternate() {
+    for (source, expected) in [
+        ("a ? (b ? async(x) : y => z) : w;", "a?b?async(x):(y=>z):w;"),
+        ("a ? (b ? (x, y) : z => t) : w;", "a?b?(x,y):(z=>t):w;"),
+        ("a ? (b ? async(x) : y => z => t) : w;", "a?b?async(x):(y=>z=>t):w;"),
+        ("a ? (b ? f(x) : y => z) : w;", "a?b?f(x):y=>z:w;"),
+    ] {
+        test_options_with_source_type(source, expected, SourceType::ts(), CodegenOptions::minify());
+        test_idempotency_options(source, &CodegenOptions::minify());
+    }
 }
 
 #[test]

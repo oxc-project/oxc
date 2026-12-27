@@ -5,27 +5,27 @@ input_file: crates/oxc_react_compiler/fixtures/mixedreadonly-mutating-map.js
 import { c as _c } from "react/compiler-runtime";
 import { arrayPush, identity, makeArray, Stringify, useFragment } from "shared-runtime";
 /**
-* Bug repro showing why it's invalid for function references to be annotated
-* with a `Read` effect when that reference might lead to the function being
-* invoked.
-*
-* Note that currently, `Array.map` is annotated to have `Read` effects on its
-* operands. This is incorrect as function effects must be replayed when `map`
-* is called
-* - Read:                non-aliasing data dependency
-* - Capture:             maybe-aliasing data dependency
-* - ConditionallyMutate: maybe-aliasing data dependency; maybe-write / invoke
-*     but only if the value is mutable
-*
-* Invalid evaluator result: Found differences in evaluator results Non-forget
-* (expected): (kind: ok)
-*   <div>{"x":[2,2,2],"count":3}</div><div>{"item":1}</div>
-*   <div>{"x":[2,2,2],"count":4}</div><div>{"item":1}</div>
-* Forget:
-*   (kind: ok)
-*   <div>{"x":[2,2,2],"count":3}</div><div>{"item":1}</div>
-*   <div>{"x":[2,2,2,2,2,2],"count":4}</div><div>{"item":1}</div>
-*/
+ * Bug repro showing why it's invalid for function references to be annotated
+ * with a `Read` effect when that reference might lead to the function being
+ * invoked.
+ *
+ * Note that currently, `Array.map` is annotated to have `Read` effects on its
+ * operands. This is incorrect as function effects must be replayed when `map`
+ * is called
+ * - Read:                non-aliasing data dependency
+ * - Capture:             maybe-aliasing data dependency
+ * - ConditionallyMutate: maybe-aliasing data dependency; maybe-write / invoke
+ *     but only if the value is mutable
+ *
+ * Invalid evaluator result: Found differences in evaluator results Non-forget
+ * (expected): (kind: ok)
+ *   <div>{"x":[2,2,2],"count":3}</div><div>{"item":1}</div>
+ *   <div>{"x":[2,2,2],"count":4}</div><div>{"item":1}</div>
+ * Forget:
+ *   (kind: ok)
+ *   <div>{"x":[2,2,2],"count":3}</div><div>{"item":1}</div>
+ *   <div>{"x":[2,2,2,2,2,2],"count":4}</div><div>{"item":1}</div>
+ */
 function Component(t0) {
 	const $ = _c(6);
 	const { extraJsx } = t0;

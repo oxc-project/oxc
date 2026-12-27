@@ -67,22 +67,22 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSCallSignatureDeclaration<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMethodSignature<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let format_inner = format_with(|f| {
-            match self.kind() {
-                TSMethodSignatureKind::Method => {}
-                TSMethodSignatureKind::Get => {
-                    write!(f, ["get", space()]);
-                }
-                TSMethodSignatureKind::Set => {
-                    write!(f, ["set", space()]);
-                }
+        // Outside the group: a comment before the `(` ends the line, not the parameters
+        match self.kind() {
+            TSMethodSignatureKind::Method => {}
+            TSMethodSignatureKind::Get => {
+                write!(f, ["get", space()]);
             }
-            format_property_key(&self.key(), f);
-            if self.optional() {
-                write!(f, "?");
+            TSMethodSignatureKind::Set => {
+                write!(f, ["set", space()]);
             }
+        }
+        format_property_key(&self.key(), f);
 
-            let format_type_parameters = self.type_parameters().memoized();
+        let format_inner = format_with(|f| {
+            let type_parameters = self.type_parameters();
+            let format_type_parameters =
+                type_parameters.as_ref().map(FormatNodeWithoutTrailingComments).memoized();
             let format_parameters = self.params().memoized();
             format_type_parameters.inspect(f);
             format_parameters.inspect(f);
@@ -142,7 +142,8 @@ pub fn format_grouped_parameters_with_return_type<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     group(&format_with(|f| {
-        let format_type_parameters = type_parameters.memoized();
+        let format_type_parameters =
+            type_parameters.as_ref().map(FormatNodeWithoutTrailingComments).memoized();
         let format_parameters = params.memoized();
         let format_return_type =
             return_type.as_ref().map(FormatNodeWithoutTrailingComments).memoized();

@@ -180,25 +180,24 @@ impl<'a, C: Config> Lexer<'a, C> {
     }
 
     fn hex_digit(&mut self) -> Option<u32> {
-        let b = self.peek_byte()?;
-
-        // Reduce instructions and remove 1 branch by comparing against `A-F` and `a-f` simultaneously
-        // https://godbolt.org/z/9caMMzvP3
-        let value = if b.is_ascii_digit() {
-            b - b'0'
-        } else {
-            // Match `A-F` or `a-f`. `b | 32` converts uppercase letters to lowercase,
-            // but leaves lowercase as they are
-            let lower_case = b | 32;
-            if matches!(lower_case, b'a'..=b'f') {
-                lower_case + 10 - b'a'
-            } else {
-                return None;
+        const INVALID: u8 = u8::MAX;
+        static HEX_VALUES: [u8; 256] = {
+            let mut values = [INVALID; 256];
+            let mut digit = 0u8;
+            while digit < 16 {
+                let byte = b"0123456789abcdef"[digit as usize];
+                values[byte as usize] = digit;
+                values[byte.to_ascii_uppercase() as usize] = digit;
+                digit += 1;
             }
+            values
         };
 
-        // Because of `b | 32` above, compiler cannot deduce that next byte is definitely ASCII
-        // so `next_byte_unchecked` is necessary to produce compact assembly, rather than `consume_char`.
+        let value = HEX_VALUES[self.peek_byte()? as usize];
+        if value == INVALID {
+            return None;
+        }
+
         // SAFETY: This code is only reachable if there is a byte remaining, and it's ASCII.
         // Therefore it's safe to consume that byte, and will leave position on a UTF-8 char boundary.
         unsafe { self.source.next_byte_unchecked() };

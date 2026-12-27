@@ -386,3 +386,38 @@ source: crates/oxc_linter/src/tester.rs
  7 │             }
    ╰────
   help: Ensure `super()` is called in all code paths
+
+  ⚠ eslint(constructor-super): Lacked a call of `super()` in some code paths.
+   ╭─[constructor_super.tsx:1:29]
+ 1 │ class Cached extends Base { constructor(id) { if (cache.has(id)) return cache.get(id); } }
+   ·                             ────────────────────────────────────────────────────────────
+   ╰────
+  help: Ensure `super()` is called in all code paths
+
+  ⚠ eslint(constructor-super): Lacked a call of `super()` in some code paths.
+   ╭─[constructor_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { if (a) super(); return; } }
+   ·                     ─────────────────────────────────────────
+   ╰────
+  help: Ensure `super()` is called in all code paths
+
+  ⚠ eslint(constructor-super): Expected to call `super()`.
+   ╭─[constructor_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { return; } }
+   ·                     ─────────────────────────
+   ╰────
+  help: Add a `super()` call to the constructor
+
+  ⚠ eslint(constructor-super): Lacked a call of `super()` in some code paths.
+   ╭─[constructor_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { try { throw Error(); } catch {} } }
+   ·                     ─────────────────────────────────────────────────
+   ╰────
+  help: Ensure `super()` is called in all code paths
+
+  ⚠ eslint(constructor-super): Lacked a call of `super()` in some code paths.
+   ╭─[constructor_super.tsx:1:21]
+ 1 │ class A extends B { constructor() { try { return {}; } finally { return; } } }
+   ·                     ────────────────────────────────────────────────────────
+   ╰────
+  help: Ensure `super()` is called in all code paths

@@ -17,7 +17,7 @@ use super::var_declarations::VarDeclarationsStore;
 pub fn is_chain_callee(ctx: &TraverseCtx<'_>) -> bool {
     matches!(
         ctx.ancestors().find(|ancestor| !ancestor.is_parenthesized_expression()),
-        Some(Ancestor::CallExpressionCallee(_))
+        Some(Ancestor::CallExpressionCallee(_) | Ancestor::TaggedTemplateExpressionTag(_))
     )
 }
 

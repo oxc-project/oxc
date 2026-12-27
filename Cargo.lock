@@ -2026,6 +2026,7 @@ dependencies = [
  "oxc_allocator",
  "oxc_ast",
  "oxc_diagnostics",
+ "oxc_formatter",
  "oxc_formatter_core",
  "oxc_formatter_tests",
  "oxc_jsdoc",
@@ -2688,6 +2689,7 @@ version = "0.164.0"
 dependencies = [
  "bitflags",
  "cow-utils",
+ "memchr",
  "nonmax",
  "oxc_allocator",
  "oxc_ast_macros",

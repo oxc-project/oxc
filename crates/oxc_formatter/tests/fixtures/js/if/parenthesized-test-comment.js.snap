@@ -30,7 +30,7 @@ while ((a, b) /* comment */) {}
 if (x /* comment */) {
 }
 
-if ((0, 0) /* comment */) {
+if ((0, 0 /* comment */)) {
 }
 
 -------------------
@@ -48,7 +48,7 @@ while ((a, b) /* comment */) {}
 if (x /* comment */) {
 }
 
-if ((0, 0) /* comment */) {
+if ((0, 0 /* comment */)) {
 }
 
 ===================== End =====================

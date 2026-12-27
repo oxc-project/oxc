@@ -9,7 +9,7 @@ use crate::{
 use super::known_globals::{
     any_arg_throws_to_number, is_known_global_constructor, is_known_global_identifier,
     is_known_global_property, is_known_global_property_deep, is_pure_global_constructor,
-    is_pure_global_function, is_pure_global_method_call,
+    is_pure_global_function, is_pure_global_method_call, is_pure_typed_array_of,
 };
 use super::{MayHaveSideEffects, PropertyReadSideEffects, context::MayHaveSideEffectsContext};
 
@@ -700,6 +700,9 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
                 return true;
             }
             let object = object.name.as_str();
+            if name == "of" && object != "Array" {
+                return !is_pure_typed_array_of(object, &self.arguments, ctx);
+            }
             // `ToNumber`-coercing methods throw a TypeError on a BigInt argument.
             let coerces_to_number = match object {
                 "Math" => true,

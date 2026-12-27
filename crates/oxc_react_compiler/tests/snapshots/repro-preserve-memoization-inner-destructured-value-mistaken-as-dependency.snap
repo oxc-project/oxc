@@ -6,16 +6,16 @@ import { c as _c } from "react/compiler-runtime";
 // @validatePreserveExistingMemoizationGuarantees
 import { identity, Stringify } from "shared-runtime";
 /**
-* Repro from https://github.com/facebook/react/issues/34262
-*
-* The compiler memoizes more precisely than the original code, with two reactive scopes:
-* - One for `transform(input)` with `input` as dep
-* - One for `{value}` with `value` as dep
-*
-* Previously ValidatePreservedManualMemoization rejected this input, because
-* the original memoization had `object` depending on `input` but we split the scope per above,
-* and the scope for the FinishMemoize instruction is the second scope which depends on `value`
-*/
+ * Repro from https://github.com/facebook/react/issues/34262
+ *
+ * The compiler memoizes more precisely than the original code, with two reactive scopes:
+ * - One for `transform(input)` with `input` as dep
+ * - One for `{value}` with `value` as dep
+ *
+ * Previously ValidatePreservedManualMemoization rejected this input, because
+ * the original memoization had `object` depending on `input` but we split the scope per above,
+ * and the scope for the FinishMemoize instruction is the second scope which depends on `value`
+ */
 function useInputValue(input) {
 	const $ = _c(4);
 	let t0;

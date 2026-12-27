@@ -42,6 +42,7 @@ use sourcemap_builder::SourcemapBuilder;
 use str::{Quote, cold_branch, is_script_close_tag};
 
 pub use context::Context;
+use r#gen::GenStatement;
 pub use r#gen::{Gen, GenExpr};
 pub use options::{CodegenOptions, CommentOptions, LegalComment};
 
@@ -144,9 +145,8 @@ pub struct Codegen<'a> {
     binary_expr_stack: Stack<BinaryExpressionVisitor<'a>>,
     class_stack: Stack<ClassId>,
     next_class_id: ClassId,
-    /// Indicates the output is JSX type, it is set in [`Program::gen`] and the result
-    /// is obtained by [`oxc_span::SourceType::is_jsx`]
-    is_jsx: bool,
+    /// Syntax to emit for the current program or code fragment.
+    source_type: SourceType,
 
     /// For avoiding `;` if the previous statement ends with `}`.
     needs_semicolon: bool,
@@ -262,7 +262,7 @@ impl<'a> Codegen<'a> {
             start_of_arrow_expr: 0,
             start_of_default_export: 0,
             restricted_argument: RestrictedArgument::Inactive,
-            is_jsx: false,
+            source_type: SourceType::mjs(),
             indent: 0,
             quote: Quote::Double,
             comments: CommentsMap::default(),
@@ -294,7 +294,7 @@ impl<'a> Codegen<'a> {
     /// Sets the source type for code fragments printed without a [`Program`].
     #[must_use]
     pub fn with_source_type(mut self, source_type: SourceType) -> Self {
-        self.is_jsx = source_type.is_jsx();
+        self.source_type = source_type;
         self
     }
 
@@ -913,12 +913,18 @@ impl<'a> Codegen<'a> {
     }
 
     #[inline]
+    fn print_statement_newline(&mut self) {
+        if !self.options.minify && self.last_byte() != Some(b'\n') {
+            self.print_hard_newline();
+        }
+    }
+
+    #[inline]
     fn print_semicolon_after_statement(&mut self) {
         if self.options.minify && self.inline_comment_end != self.code_len() {
             self.needs_semicolon = true;
         } else {
             self.print_semicolon();
-            self.print_soft_newline();
         }
     }
 
@@ -986,8 +992,7 @@ impl<'a> Codegen<'a> {
             self.add_source_mapping(empty.span);
         }
         self.print_semicolon();
-        self.print_soft_newline();
-        self.print_trailing_comments(empty.node_id());
+        self.print_statement_trailing_comments(empty.node_id());
     }
 
     fn print_body(&mut self, stmt: &Statement<'_>, ctx: Context) {
@@ -995,7 +1000,7 @@ impl<'a> Codegen<'a> {
             Statement::BlockStatement(stmt) => {
                 self.print_soft_space();
                 self.print_block_statement(stmt, ctx);
-                self.print_soft_newline();
+                self.print_statement_trailing_comments(stmt.node_id());
             }
             Statement::EmptyStatement(empty) => self.print_empty_body(empty, false),
             stmt => {
@@ -1004,7 +1009,7 @@ impl<'a> Codegen<'a> {
                 // identifier char (e.g. `else`), so `else{...}`/`else++x`/`else[0]` stay
                 // tight while `else x` keeps its space.
                 self.print_next_indent_as_space = true;
-                stmt.print(self, ctx);
+                stmt.gen_statement(self, ctx);
             }
         }
     }
@@ -1069,7 +1074,8 @@ impl<'a> Codegen<'a> {
                 self.print_after_token(&comments);
             }
             self.print_semicolon_after_statement();
-            self.print_trailing_comments(stmt.node_id());
+            self.print_statement_trailing_comments(stmt.node_id());
+            self.print_statement_newline();
         } else {
             first.print(self, ctx);
         }
