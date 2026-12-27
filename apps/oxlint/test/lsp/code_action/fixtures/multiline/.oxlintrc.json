@@ -1,4 +1,5 @@
 {
   "categories": { "correctness": "off" },
-  "rules": { "no-console": "error" }
+  "plugins": ["react"],
+  "rules": { "no-console": "error", "react/no-unknown-property": "error" }
 }

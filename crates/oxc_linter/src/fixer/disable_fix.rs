@@ -97,7 +97,10 @@ fn protect_multiline_text(
         end = comment.start;
     }
     // If both ends of the line are inside the same token there is no safe line edit.
-    if end <= error || script.jsx_text_at_line_start(end).is_some() {
+    if end <= error
+        || script.jsx_text_at_line_start(end).is_some()
+        || script.inside_jsx_opening_tag(end)
+    {
         return false;
     }
     fix.span = Span::empty(end);

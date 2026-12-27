@@ -35,6 +35,7 @@ use super::LintContext;
 #[derive(Default)]
 struct DisableFixSpans {
     jsx_text: Vec<Span>,
+    jsx_opening_tags: Vec<Span>,
     literals: Vec<Span>,
     comments: Vec<Span>,
 }
@@ -105,6 +106,17 @@ impl<'a> ContextSubHost<'a> {
             }
             for node in self.semantic.nodes().iter() {
                 let span = match node.kind() {
+                    oxc_ast::AstKind::JSXOpeningElement(tag) => {
+                        // Keep only outermost tags so the spans stay disjoint for binary search.
+                        if spans
+                            .jsx_opening_tags
+                            .last()
+                            .is_none_or(|prev| prev.end <= tag.span.start)
+                        {
+                            spans.jsx_opening_tags.push(tag.span);
+                        }
+                        continue;
+                    }
                     oxc_ast::AstKind::JSXText(text) => {
                         spans.jsx_text.push(text.span);
                         continue;
@@ -146,6 +158,12 @@ impl<'a> ContextSubHost<'a> {
         let spans = &self.disable_fix_spans().jsx_text;
         let index = spans.partition_point(|span| span.end < offset);
         spans.get(index).copied().filter(|span| span.start < offset)
+    }
+
+    pub(crate) fn inside_jsx_opening_tag(&self, offset: u32) -> bool {
+        let spans = &self.disable_fix_spans().jsx_opening_tags;
+        let index = spans.partition_point(|span| span.end <= offset);
+        spans.get(index).is_some_and(|span| span.start < offset)
     }
 
     pub(crate) fn multiline_literal_at(&self, offset: u32) -> Option<Span> {

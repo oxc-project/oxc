@@ -53,6 +53,16 @@ describe("LSP code actions", () => {
     },
   );
 
+  it("omits the line action between a JSX attribute name and its multiline value", async () => {
+    const text = await applyLineDisable(
+      "multiline",
+      "tsx",
+      "typescriptreact",
+      'const x = <div title="a\nb" class="x\ny" />;',
+    );
+    expect(text).toBeUndefined();
+  });
+
   it("keeps template locations for JS plugin diagnostics", async () => {
     const text = await applyLineDisable(
       "js-plugin-fix",
@@ -150,7 +160,9 @@ async function applyLineDisable(fixture: string, ext: string, language: string, 
   expect(report.items).toHaveLength(1);
   const actions = await client.codeAction(file, report.items[0].range);
   const action = actions?.find((action) => action.title.endsWith("for this line"));
-  if (!action || !("edit" in action)) throw new Error("Missing disable edit");
+  expect(actions?.some((action) => action.title.endsWith("for this whole file"))).toBe(true);
+  if (!action) return undefined;
+  if (!("edit" in action)) throw new Error("Missing disable edit");
   const edits = action.edit?.changes?.[file];
   if (!edits) throw new Error("Expected an edit for this file");
   const doc = TextDocument.create(file, language, 1, source);
