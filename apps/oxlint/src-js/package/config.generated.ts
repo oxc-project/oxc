@@ -109,6 +109,7 @@ export type TestCaseName = "it" | "test";
 export type JestFnType = "hook" | "describe" | "test" | "expect" | "jest" | "unknown";
 export type SnapshotHintMode = "always" | "multi";
 export type DummyRule = AllowWarnDeny | [AllowWarnDeny, ...unknown[]];
+export type AllowedLicenses = boolean | string[];
 export type AsteriskPrefixStyle = "always" | "never" | "any";
 export type HyphenTags =
   | {
@@ -438,6 +439,7 @@ export type CaseType2 = "camelCase" | "snake_case";
 export type AllowYoda = "never" | "always";
 export type OxlintOverrides = OxlintOverride[];
 export type JestVersionSchema = number | string;
+export type JSDocMode = "typescript" | "jsdoc" | "closure" | "permissive";
 export type TagNamePreference =
   | string
   | {
@@ -1057,6 +1059,7 @@ export interface DummyRuleMap {
   "jsdoc/check-access"?: RuleNoConfig;
   "jsdoc/check-property-names"?: RuleNoConfig;
   "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig];
+  "jsdoc/check-values"?: RuleNoConfig | [AllowWarnDeny, CheckValuesConfig];
   "jsdoc/empty-tags"?: RuleNoConfig | [AllowWarnDeny, EmptyTagsConfig];
   "jsdoc/implements-on-classes"?: RuleNoConfig;
   "jsdoc/no-bad-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBadBlocksConfig];
@@ -1915,6 +1918,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireTopLevelDescribeConfig]
     | [AllowWarnDeny, ValidExpectConfig]
     | [AllowWarnDeny, CheckTagNamesConfig]
+    | [AllowWarnDeny, CheckValuesConfig]
     | [AllowWarnDeny, EmptyTagsConfig]
     | [AllowWarnDeny, NoBadBlocksConfig]
     | [AllowWarnDeny, NoBlankBlocks]
@@ -2982,6 +2986,25 @@ export interface CheckTagNamesConfig {
    * If typed is `true`, disallow tags that are unnecessary/duplicative of TypeScript functionality.
    */
   typed?: boolean;
+}
+export interface CheckValuesConfig {
+  /**
+   * Limit `@author` values to this list. By default any nonempty author is valid.
+   */
+  allowedAuthors?: string[];
+  /**
+   * Use a list of allowed licenses instead of SPDX expressions, or true to allow any nonempty license.
+   */
+  allowedLicenses?: AllowedLicenses;
+  /**
+   * Match license text with a regular expression. The first capture group, if present,
+   * selects the license within each match. By default only the first line is checked.
+   */
+  licensePattern?: string;
+  /**
+   * Require `@variation` to be a positive integer.
+   */
+  numericOnlyVariation?: boolean;
 }
 export interface EmptyTagsConfig {
   /**
@@ -7421,6 +7444,10 @@ export interface JSDocPluginSettings {
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */
   implementsReplacesDocs?: boolean;
+  /**
+   * JSDoc syntax mode. Defaults to `"typescript"`.
+   */
+  mode?: JSDocMode;
   /**
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */

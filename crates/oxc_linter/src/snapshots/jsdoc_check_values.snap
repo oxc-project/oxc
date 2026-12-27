@@ -1,0 +1,218 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(check-values): Missing JSDoc @version value.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @version
+   ·          ────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @version: "3.1".
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @version 3.1
+   ·          ────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Missing JSDoc @kind value.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @kind
+   ·          ─────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @kind: "-3"; must be one of: class, constant, event, external, file, function, member, mixin, module, namespace, typedef.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @kind -3
+   ·          ─────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @variation: "-3".
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @variation -3
+   ·          ──────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Missing JSDoc @since value.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @since
+   ·          ──────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @since: "3.1".
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @since 3.1
+   ·          ──────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Missing JSDoc @license value.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @license
+   ·          ────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @license: "FOO"; expected SPDX expression: https://spdx.org/licenses/.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @license FOO
+   ·          ────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @license: "FOO"; expected one of BAR, BAX.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @license FOO
+   ·          ────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @license: "MIT-7"; expected SPDX expression: https://spdx.org/licenses/.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @license MIT-7
+   ·          ────────
+ 4 │        * Some extra text...
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @license: "(MIT OR GPL-2.5)"; expected SPDX expression: https://spdx.org/licenses/.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @license (MIT OR GPL-2.5)
+   ·          ────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @license: "MIT
+  │ Some extra text"; expected SPDX expression: https://spdx.org/licenses/.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @license MIT
+   ·          ────────
+ 4 │        * Some extra text
+   ╰────
+
+  ⚠ jsdoc(check-values): Missing JSDoc @author value.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @author
+   ·          ───────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @author: "Brett Zamir"; expected one of Gajus Kuizinas, golopot.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @author Brett Zamir
+   ·          ───────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Missing JSDoc @variation value.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @variation
+   ·          ──────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @variation: "5.2".
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @variation 5.2
+   ·          ──────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @license: "Oops"; expected SPDX expression: https://spdx.org/licenses/.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @license license-prefix Oops
+   ·          ────────
+ 4 │        */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @license: "Oops"; expected SPDX expression: https://spdx.org/licenses/.
+   ╭─[check_values.tsx:3:10]
+ 2 │       /**
+ 3 │        * @license Oops
+   ·          ────────
+ 4 │        * Copyright 2022
+   ╰────
+
+  ⚠ jsdoc(check-values): Bad @import tag
+   ╭─[check_values.tsx:3:12]
+ 2 │         /**
+ 3 │          * @import BadImportIgnoredByThisRule
+   ·            ───────
+ 4 │          */
+   ╰────
+
+  ⚠ jsdoc(check-values): Bad @import tag
+   ╭─[check_values.tsx:6:12]
+ 5 │         /**
+ 6 │          * @import {AnotherBadImportIgnoredByThisRule} from
+   ·            ───────
+ 7 │          */
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @version: "1.0 ".
+   ╭─[check_values.tsx:1:21]
+ 1 │ function f() {} /** @version 1.0 */
+   ·                     ────────
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @since: "9007199254740992.1.0 ".
+   ╭─[check_values.tsx:1:5]
+ 1 │ /** @since 9007199254740992.1.0 */
+   ·     ──────
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @variation: "0 ".
+   ╭─[check_values.tsx:1:5]
+ 1 │ /** @variation 0 */
+   ·     ──────────
+   ╰────
+
+  ⚠ jsdoc(check-values): Missing JSDoc @ver value.
+   ╭─[check_values.tsx:1:5]
+ 1 │ /** @ver 1.0 */
+   ·     ────
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @license: "Bad"; expected SPDX expression: https://spdx.org/licenses/.
+   ╭─[check_values.tsx:2:4]
+ 1 │ /**
+ 2 │  * @license License: Bad
+   ·    ────────
+ 3 │  * License: Unknown
+   ╰────
+
+  ⚠ jsdoc(check-values): Invalid JSDoc @license: "Unknown"; expected SPDX expression: https://spdx.org/licenses/.
+   ╭─[check_values.tsx:2:4]
+ 1 │ /**
+ 2 │  * @license License: Bad
+   ·    ────────
+ 3 │  * License: Unknown
+   ╰────
+
+  ⚠ jsdoc(check-values): Unexpected tag `@since`
+   ╭─[check_values.tsx:1:5]
+ 1 │ /** @since 1.0.0 */
+   ·     ──────
+   ╰────
