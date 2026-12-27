@@ -29,6 +29,10 @@ fn test_remove_unused_expression() {
 
 #[test]
 fn preserve_throwing_from_code_point_calls() {
+    test_same("String.fromCodePoint(1 / 0)");
+    test_same("String.fromCodePoint(2 ** 32)");
+    test_same("String.fromCodePoint(...'a')");
+    test("String.fromCodePoint(64 + 1)", "");
     test_same("String.fromCodePoint('3.14')");
     test("String.fromCodePoint(undefined)", "String.fromCodePoint(void 0)");
     test_same("String.fromCodePoint(65, '0x110000')");
