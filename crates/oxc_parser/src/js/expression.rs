@@ -380,8 +380,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn parse_parenthesized_expression(&mut self) -> Expression<'a> {
-        let start = self.cur_start();
-        let opening_span = self.cur_token().span();
+        let opening = self.cur_token();
+        let start = opening.start();
         let no_inline = self.leading_no_inline_comment();
         // Capture annotation flags before bumping `(` since bump resets them
         let no_side_effects_comments =
@@ -399,7 +399,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             let mut first = Some(first);
             let (mut expressions, comma_start) =
-                p.parse_delimited_list(Kind::RParen, Kind::Comma, opening_span, |p| {
+                p.parse_delimited_list(Kind::RParen, Kind::Comma, opening.span(), |p| {
                     first.take().unwrap_or_else(|| p.parse_assignment_expression_or_higher())
                 });
             let expression = if expressions.len() == 1 {
@@ -450,6 +450,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.options.preserve_parens {
             Expression::new_parenthesized_expression(self.end_span(start), expression, self)
         } else {
+            self.record_stripped_parens(opening, &expression);
             expression
         }
     }
@@ -1721,12 +1722,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         let pure_comments =
                             self.lexer.trivia_builder.previous_token_pure_comments();
                         let no_inline = self.leading_no_inline_comment();
+                        let opening = self.cur_token();
                         let (expression, is_arrow) = self
                             .parse_parenthesized_expression_or_arrow_function(
                                 allow_return_type_in_arrow_function,
                                 no_side_effects_comments,
                             );
                         if !is_arrow {
+                            if !self.options.preserve_parens {
+                                self.record_stripped_parens(opening, &expression);
+                            }
                             if let Some(index) = no_inline {
                                 self.retarget_no_inline_comment(index, &expression);
                             }

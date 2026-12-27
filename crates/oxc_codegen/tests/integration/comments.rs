@@ -63,6 +63,7 @@ fn test_comments_preserved_once_and_idempotent() {
         "[a, (/* before */ b, c /* after */), d];",
         "[(// before\na, b // after\n)];",
         "tag`${/* a */ (/* b */ x /* c */) /* d */}text${// e\n(y) // f\n}`;",
+        "([a = `${/* before */ (x) /* after */}`] = arr);",
         "const t = tag /* tag */ `value = ${x /* inner */}`;",
         "(x // trailing\n)++;",
         "++ /* outer */ (/* before */ x /* after */);",
@@ -369,7 +370,7 @@ fn member_and_call_comments() {
         ("f(a /* keep */, (b, c));", "f(\n\ta /* keep */,\n\t(b, c)\n);\n"),
         ("(/* callee */ f /* call */)(x);", "(/* callee */ f /* call */)(x);\n"),
         ("new (f() /* call */)(x);", "new (f() /* call */)(x);\n"),
-        ("f((x as T) /* end */);", "f(\n\t(x as T)\n\t/* end */\n);\n"),
+        ("f((x as T) /* end */);", "f(\n\tx as T /* end */\n);\n"),
         ("f((/* seq */ x, y));", "f(\n\t(/* seq */ x, y)\n);\n"),
         ("f((/* fn */ () => {}));", "f(\n\t(/* fn */ () => {})\n);\n"),
     ] {
@@ -627,16 +628,18 @@ fn typescript_inline_type_comments() {
     let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
     test_with_parse_options(
         "type T = X extends /* before */ (infer Y extends Z) /* after */ ? Y : never;",
-        "type T = X extends /* before */ /* after */ infer Y extends Z ? Y : never;\n",
+        "type T = X extends /* before */ infer Y extends Z /* after */ ? Y : never;\n",
         options,
     );
-    for source in [
-        "type T = keyof /* keys */ (A | B);\n",
-        "type T = A & /* rest */ (B | C);\n",
-        "type T = (X // keep\n) extends Y ? A : B;\n",
+    for (source, expected) in [
+        ("type T = keyof /* keys */ (A | B);\n", "type T = keyof (/* keys */ A | B);\n"),
+        ("type T = A & /* rest */ (B | C);\n", "type T = A & (/* rest */ B | C);\n"),
     ] {
-        test_with_parse_options(source, source, options);
+        test_with_parse_options(source, expected, options);
+        test_with_parse_options(expected, expected, options);
     }
+    let source = "type T = (X // keep\n) extends Y ? A : B;\n";
+    test_with_parse_options(source, source, options);
     test_same(
         "interface I</* p */ T,> {\n\t/* member */ f(x: Box</* arg */ T /* end */>): T /* result */;\n}\n",
     );
@@ -757,21 +760,30 @@ fn typescript_expression_comments() {
 
 #[test]
 fn assignment_and_expression_comments() {
+    let options = oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() };
     for source in [
         "(/* target */ x) = y;\n",
         "(/* target */ obj.x /* inner */) += y;\n",
         "(/* target */ x as number) = y;\n",
-        "x /* left */ += /* right */ (y /* inner */) /* end */;\n",
-        "(/* before */ {x} = obj) /* after */;\n",
-        "const x = /* before */ (value /* inner */) /* after */;\n",
         "const f = () => (value // body\n);\n",
     ] {
         test_same(source);
-        test_with_parse_options(
-            source,
-            source,
-            oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
-        );
+        test_with_parse_options(source, source, options);
+    }
+    for (source, expected) in [
+        (
+            "x /* left */ += /* right */ (y /* inner */) /* end */;\n",
+            "x /* left */ += (/* right */ y /* inner */) /* end */;\n",
+        ),
+        ("(/* before */ {x} = obj) /* after */;\n", "(/* before */ {x} = obj /* after */);\n"),
+        (
+            "const x = /* before */ (value /* inner */) /* after */;\n",
+            "const x = (/* before */ value /* inner */) /* after */;\n",
+        ),
+    ] {
+        test_same(source);
+        test_with_parse_options(source, expected, options);
+        test_with_parse_options(expected, expected, options);
     }
     for (source, expected) in [
         ("(/* keep */ (obj[i])) = [x];", "(/* keep */ obj[i]) = [x];\n"),
@@ -779,15 +791,13 @@ fn assignment_and_expression_comments() {
         ("(x) /* keep */ = y;", "x /* keep */ = y;\n"),
         ("((x)) /* first */ /* second */ = y;", "x /* first */ /* second */ = y;\n"),
         ("(x) // left\n= y;", "x // left\n= y;\n"),
-        ("(x) /* a */ += /* b */ (y /* c */);", "x /* a */ += /* b */ (y /* c */);\n"),
     ] {
         test(source, expected);
-        test_with_parse_options(
-            source,
-            expected,
-            oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
-        );
+        test_with_parse_options(source, expected, options);
     }
+    let source = "(x) /* a */ += /* b */ (y /* c */);";
+    test(source, "x /* a */ += /* b */ (y /* c */);\n");
+    test_with_parse_options(source, "x /* a */ += (/* b */ y /* c */);\n", options);
     test_same("x // left\n= y // right\n;\n");
 }
 
@@ -800,19 +810,23 @@ fn operand_comments_with_stripped_parentheses() {
             "[\n\ta,\n\t(/* before */ b, c /* after */),\n\td\n];\n",
         ),
         ("<A>{(/* before */a,b/* after */)}</A>;", "<A>{(/* before */ a, b /* after */)}</A>;\n"),
+        (
+            "const s = `${/* before */ (x) /* after */}`;",
+            "const s = `${/* before */ x /* after */}`;\n",
+        ),
         ("(a,b/* callee */)();", "(a, b /* callee */)();\n"),
         ("(a?b:c/* callee */)();", "(a ? b : c /* callee */)();\n"),
         ("f(a?b:c/* first */,d);", "f(\n\ta ? b : c /* first */,\n\td\n);\n"),
-        ("a = (b + c /* inner */) /* outer */ * d;", "a = (b + c /* inner */) * /* outer */ d;\n"),
-        ("(x=y/* inner */)/* outer */+z;", "(x = y /* inner */) + /* outer */ z;\n"),
+        ("a = (b + c /* inner */) /* outer */ * d;", "a = (b + c /* inner */ /* outer */) * d;\n"),
+        ("(x=y/* inner */)/* outer */+z;", "(x = y /* inner */ /* outer */) + z;\n"),
         (
             "type T = (A & B) /* a */ | (// b\nC | D);",
-            "type T = A & B | /* a */ (\n// b\nC | D);\n",
+            "type T = A & B /* a */ | (\n// b\nC | D);\n",
         ),
-        ("({x}=y/* inner */)/* outer */;", "({x} = y /* inner */) /* outer */;\n"),
+        ("({x}=y/* inner */)/* outer */;", "({x} = y /* inner */ /* outer */);\n"),
         (
             "const z = ((x + y /* sum */) /* inner */) * (a + b // right\n);",
-            "const z = (x + y /* sum */) * /* inner */ (a + b // right\n);\n",
+            "const z = (x + y /* sum */ /* inner */) * (a + b // right\n);\n",
         ),
     ] {
         test_with_parse_options(source, expected, options);
@@ -2177,7 +2191,7 @@ fn test_comment_on_paren_protected_prologue_boundary() {
     test_same("((\"text\" /* inner */) /* outer */);\nfoo();\n");
     test_with_parse_options(
         "(\"text\" /* inside */) /* outside */; // after\nfoo();",
-        "(\"text\" /* inside */) /* outside */; // after\nfoo();\n",
+        "(\"text\" /* inside */ /* outside */); // after\nfoo();\n",
         oxc_parser::ParseOptions { preserve_parens: false, ..Default::default() },
     );
 }

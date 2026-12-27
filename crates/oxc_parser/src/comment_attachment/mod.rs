@@ -2,7 +2,8 @@
 //!
 //! Each comment is owned by the deepest node containing it, or by a child of that node next to it.
 //! A child is next to the comment if only whitespace and comments are between them, or for the
-//! preceding child, also a comma on the comment's line.
+//! preceding child, also a comma on the comment's line. Grouping parentheses omitted from the
+//! AST do not separate their contents from adjacent comments.
 //!
 //! * If both children are next to it, the comment trails the preceding child if it is on the same
 //!   line as the end of that child or the comma after it, and a line break follows it before the
@@ -50,7 +51,7 @@ use oxc_ast_visit::Visit;
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::node::{GetNodeId, NodeId};
 
-use crate::{Kind, ParserConfig as Config, ParserImpl};
+use crate::{Kind, ParserConfig as Config, ParserImpl, lexer::Token};
 
 pub use walker::CommentAttacher;
 use walker::{Walker, decorators_before, trailing_prefix_end};
@@ -290,6 +291,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // If any other pending comments remain, they are inside the element.
         if inside_start < inside_end && (pending != unassigned_leading || inside_end != lexed) {
             self.walk_comments(inside_start..inside_end, |walker| element.visit(walker));
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_stripped_parens(&mut self, opening: Token, node: &impl GetNodeId) {
+        if opening.follows_comment() || self.cur_token().follows_comment() {
+            self.comment_attacher
+                .stripped_parens
+                .insert(node.node_id(), self.end_span(opening.start()));
         }
     }
 

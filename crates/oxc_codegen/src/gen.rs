@@ -2743,28 +2743,12 @@ impl Gen for TemplateLiteral<'_> {
         let (first_quasi, remaining_quasis) = self.quasis.split_first().unwrap();
         let tagged = ctx.contains(Context::TAGGED_TEMPLATE);
         p.print_template_quasi_raw(first_quasi.value.raw.as_str(), tagged);
-        let dangling = p.take_comments(self.node_id(), Slot::Dangling);
-        let mut comments = dangling.as_deref().unwrap_or_default();
         for (expr, quasi) in self.expressions.iter().zip(remaining_quasis) {
             p.print_str("${");
-            // Stripping parentheses can leave comments outside them on the template itself.
-            if comments.first().is_some_and(|c| c.span.end <= expr.span().start) {
-                let (before, rest) = comments
-                    .split_at(comments.partition_point(|c| c.span.end <= expr.span().start));
-                p.print_expression_comment_groups(expr, false, before.iter().cloned().collect());
-                comments = rest;
-            } else {
-                p.print_leading_comments_before_expression(expr);
-            }
+            p.print_leading_comments_before_expression(expr);
             // Nested expressions start with an empty context, so they do not inherit the tag.
             p.print_expression(expr);
             p.print_inline_trailing_comments(expr.node_id());
-            if !comments.is_empty() {
-                let (after, rest) =
-                    comments.split_at(comments.partition_point(|c| c.span.end <= quasi.span.start));
-                p.print_after_token(after);
-                comments = rest;
-            }
             p.print_ascii_byte(b'}');
             p.add_source_mapping(quasi.span);
             p.print_template_quasi_raw(quasi.value.raw.as_str(), tagged);
