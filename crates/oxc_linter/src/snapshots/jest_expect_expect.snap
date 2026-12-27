@@ -17,6 +17,20 @@ source: crates/oxc_linter/src/tester.rs
   help: Add assertion(s) in this Test
 
   ⚠ jest(expect-expect): Test has no assertions
+   ╭─[expect_expect.tsx:1:27]
+ 1 │ const myArrow = () => {}; it("should fail", myArrow);
+   ·                           ──
+   ╰────
+  help: Add assertion(s) in this Test
+
+  ⚠ jest(expect-expect): Test has no assertions
+   ╭─[expect_expect.tsx:1:30]
+ 1 │ const myFn = function () {}; it("should fail", myFn);
+   ·                              ──
+   ╰────
+  help: Add assertion(s) in this Test
+
+  ⚠ jest(expect-expect): Test has no assertions
    ╭─[expect_expect.tsx:1:1]
  1 │ test("should fail", () => {});
    · ────

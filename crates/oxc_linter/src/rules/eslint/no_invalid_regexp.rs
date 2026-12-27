@@ -14,7 +14,7 @@ use oxc_span::Span;
 
 use crate::{
     AstNode,
-    context::LintContext,
+    context::{ContextHost, LintContext},
     rule::{DefaultRuleConfig, Rule},
 };
 
@@ -88,6 +88,10 @@ struct NoInvalidRegexpConfig {
 impl Rule for NoInvalidRegexp {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
         DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
+    }
+
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        ctx.semantic().scoping().root_unresolved_references().contains_key("RegExp")
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {

@@ -1,7 +1,7 @@
 use crate::{AstNode, context::LintContext};
-use oxc_ast::AstKind;
+use oxc_ast::{AstKind, ast::Expression};
 use oxc_cfg::{
-    EdgeType, ErrorEdgeKind, EvalConstConditionResult, Instruction, InstructionKind,
+    BlockNodeId, EdgeType, ErrorEdgeKind, EvalConstConditionResult, Instruction, InstructionKind,
     ReturnInstructionKind,
     graph::{
         Direction,
@@ -87,38 +87,65 @@ pub fn definitely_returns_in_all_codepaths(
     output.break_value().is_none()
 }
 
+pub fn is_always_true_loop_condition(node: BlockNodeId, ctx: &LintContext) -> bool {
+    let cfg = ctx.cfg();
+    let instructions = cfg.basic_block(node).instructions();
+    if instructions.is_empty() {
+        return cfg
+            .is_infinite_loop_start(node, |_| EvalConstConditionResult::NotFound)
+            .is_some_and(|(_, loop_end)| loop_end == node);
+    }
+
+    let [Instruction { kind: InstructionKind::Condition, node_id: Some(id) }] =
+        instructions.as_slice()
+    else {
+        return false;
+    };
+    let test = match ctx.nodes().parent_kind(*id) {
+        AstKind::WhileStatement(statement) => Some(&statement.test),
+        AstKind::DoWhileStatement(statement) => Some(&statement.test),
+        AstKind::ForStatement(statement) => statement.test.as_ref(),
+        _ => None,
+    };
+    test.is_some_and(
+        |test| matches!(test.without_parentheses(), Expression::BooleanLiteral(lit) if lit.value),
+    )
+}
+
 pub fn effective_unreachable_blocks(ctx: &LintContext<'_>) -> Vec<bool> {
     let nodes = ctx.nodes();
     let cfg = ctx.cfg();
     let graph = cfg.graph();
-    let mut unreachable = vec![true; cfg.basic_blocks.len()];
-    let mut infinite_loops = Vec::new();
+    let mut unreachable: Vec<_> =
+        graph.node_weights().map(|&id| cfg.basic_blocks[id].is_unreachable()).collect();
 
-    for node in graph.node_indices() {
-        let is_unreachable = cfg.basic_block(node).is_unreachable();
-        unreachable[node.index()] = is_unreachable;
+    // Only backedge targets can start infinite loops. Scan contiguous edges once
+    // instead of walking the incoming edge list of every reachable block.
+    let mut headers: Vec<_> = graph
+        .edge_references()
+        .filter(|edge| matches!(edge.weight(), EdgeType::Backedge))
+        .map(|edge| edge.target())
+        .filter(|node| !unreachable[node.index()])
+        .collect();
+    // Propagation reads flags set by earlier loops, so retain block order.
+    headers.sort_unstable();
 
-        if !is_unreachable
-            && let Some(loop_) = cfg.is_infinite_loop_start(node, |instruction| match instruction {
-                Instruction { kind: InstructionKind::Condition, node_id: Some(id) } => {
-                    match nodes.kind(*id) {
-                        AstKind::BooleanLiteral(lit) => EvalConstConditionResult::Eval(lit.value),
-                        _ => EvalConstConditionResult::Fail,
-                    }
+    for node in headers {
+        let Some(loop_) = cfg.is_infinite_loop_start(node, |instruction| match instruction {
+            Instruction { kind: InstructionKind::Condition, node_id: Some(id) } => {
+                match nodes.kind(*id) {
+                    AstKind::BooleanLiteral(lit) => EvalConstConditionResult::Eval(lit.value),
+                    _ => EvalConstConditionResult::Fail,
                 }
-                _ => EvalConstConditionResult::NotFound,
-            })
-        {
-            infinite_loops.push(loop_);
-        }
-    }
-
-    for loop_ in infinite_loops {
-        let starts: Vec<_> = graph
+            }
+            _ => EvalConstConditionResult::NotFound,
+        }) else {
+            continue;
+        };
+        let starts = graph
             .edges_directed(loop_.1, Direction::Outgoing)
             .filter(|edge| matches!(edge.weight(), EdgeType::Normal))
-            .map(|edge| edge.target())
-            .collect();
+            .map(|edge| edge.target());
 
         let _: Control<()> = set_depth_first_search(graph, starts, |event| match event {
             DfsEvent::Discover(node, _) => {

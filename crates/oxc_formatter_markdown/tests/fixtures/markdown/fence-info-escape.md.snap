@@ -1,0 +1,60 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+```bash title="with &#x60;name&#x60;"
+a
+```
+
+```mdx /icon="\w+"/
+b
+```
+
+```js a\\[b \*c \\\\ d\
+c
+```
+
+```js &amp;lt;a
+d
+```
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+~~~bash title="with `name`"
+a
+~~~
+
+```mdx /icon="\w+"/
+b
+```
+
+```js a\\[b \*c \\\\ d\
+c
+```
+
+```js &amp;lt;a
+d
+```
+
+-------------------
+{ printWidth: 100 }
+-------------------
+~~~bash title="with `name`"
+a
+~~~
+
+```mdx /icon="\w+"/
+b
+```
+
+```js a\\[b \*c \\\\ d\
+c
+```
+
+```js &amp;lt;a
+d
+```
+
+===================== End =====================

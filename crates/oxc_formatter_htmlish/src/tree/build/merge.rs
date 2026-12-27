@@ -7,7 +7,7 @@ use super::Builder;
 
 impl Builder<'_> {
     /// `keep` extends over its siblings up to `last`, which leave the printed links.
-    fn absorb(&mut self, parent: NodeId, keep: NodeId, last: NodeId) {
+    pub(super) fn absorb(&mut self, parent: NodeId, keep: NodeId, last: NodeId) {
         let last = self.tree[last];
         let facts = self.facts(keep);
         facts.span.end = last.span.end;
@@ -38,10 +38,18 @@ impl Builder<'_> {
                 let child = t[id].first_child.expect("one child");
                 let after = t[id].next.expect("a text after");
                 let end_tag = el.end_tag.expect("an end tag");
+                // Not past a Svelte part taken out between them (`tree/build/svelte.rs`), whose source is no part of the text
+                let contiguous =
+                    t[text].span.end == t[id].span.start && t[id].span.end == t[after].span.start;
+                // A suppressed text prints its source: it stops there, the next pass reading it whole as printed
+                if t[text].suppressed && !contiguous {
+                    break;
+                }
                 let (written, written_end) = (el.name.slice(source), end_tag.name.slice(source));
                 let (name, end_name) =
                     (t.printed_name(id, el, written), t.printed_name(id, el, written_end));
-                let plain = el.start_tag.slice(source).len() == written.len() + 2
+                let plain = contiguous
+                    && el.start_tag.slice(source).len() == written.len() + 2
                     && end_tag.span.slice(source).len() == written_end.len() + 3
                     && name == written
                     && end_name == written_end;
@@ -82,6 +90,8 @@ impl Builder<'_> {
             && item.prev.is_some_and(is_text)
             && item.next.is_some_and(is_text)
             && el.attributes.is_empty()
+            // Its conditional comments (`<!--[if IE]><!--><b><!--<![endif]-->`) are no part of a rebuilt text
+            && item.condition.is_none()
             && el.end_tag.is_some_and(|tag| tag.ignored.is_none())
             && item.only_child().is_some_and(|child| {
                 is_text(child)

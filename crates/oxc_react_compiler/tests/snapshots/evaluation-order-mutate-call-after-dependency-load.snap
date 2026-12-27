@@ -4,19 +4,19 @@ input_file: crates/oxc_react_compiler/fixtures/evaluation-order-mutate-call-afte
 ---
 import { c as _c } from "react/compiler-runtime";
 /**
-* Test that we preserve order of evaluation on the following case scope@0
-* ```js
-* // simplified HIR
-* scope@0
-*    ...
-*    $0 = arr.length
-*    $1 = arr.push(...)
-*
-* scope@1 <-- here we should depend on $0 (the value of the property load before the
-*             mutable call)
-*   [$0, $1]
-* ```
-*/
+ * Test that we preserve order of evaluation on the following case scope@0
+ * ```js
+ * // simplified HIR
+ * scope@0
+ *    ...
+ *    $0 = arr.length
+ *    $1 = arr.push(...)
+ *
+ * scope@1 <-- here we should depend on $0 (the value of the property load before the
+ *             mutable call)
+ *   [$0, $1]
+ * ```
+ */
 function useFoo(source) {
 	const $ = _c(6);
 	let t0;

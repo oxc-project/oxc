@@ -28,9 +28,9 @@ pub(super) trait Spanned {
 }
 
 macro_rules! impl_spanned {
-    ($($ty:ident),* $(,)?) => {
+    ($($ty:ty),* $(,)?) => {
         $(
-            impl Spanned for ast::$ty<'_> {
+            impl Spanned for $ty {
                 fn span(&self) -> Span {
                     to_span(self.span)
                 }
@@ -39,13 +39,13 @@ macro_rules! impl_spanned {
     };
 }
 impl_spanned!(
-    Argument,
-    EnumValueDefinition,
-    FieldDefinition,
-    InputValueDefinition,
-    ObjectField,
-    RootOperationTypeDefinition,
-    VariableDefinition,
+    ast::Argument<'_>,
+    ast::EnumValueDefinition<'_>,
+    ast::FieldDefinition<'_>,
+    ast::InputValueDefinition<'_>,
+    ast::ObjectField<'_>,
+    ast::RootOperationTypeDefinition,
+    ast::VariableDefinition<'_>,
 );
 
 // Enums: forward to the parser's inherent `span()` accessors.

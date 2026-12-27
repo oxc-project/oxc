@@ -1,0 +1,36 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<span i18n><!-- prettier-ignore --><b></b  ></span>
+<span i18n class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"><!-- prettier-ignore --><b></b  ></span>
+<span i18n><br></span>
+<span i18n>x <img src=é></span>
+<span i18n>x <br/></span>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<span i18n><!-- prettier-ignore --><b></b  ></span>
+<span
+  i18n
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ><!-- prettier-ignore --><b></b  ></span>
+<span i18n><br /></span>
+<span i18n>x <img src=é /></span>
+<span i18n>x <br /></span>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<span i18n><!-- prettier-ignore --><b></b  ></span>
+<span
+  i18n
+  class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ><!-- prettier-ignore --><b></b  ></span>
+<span i18n><br /></span>
+<span i18n>x <img src=é /></span>
+<span i18n>x <br /></span>
+
+===================== End =====================

@@ -4,11 +4,13 @@
 //! reducing the number of indirect-call targets in byte dispatch. It accepts either a source
 //! slice or the decoded spelling of an escaped identifier; scanning and decoding happen elsewhere.
 //!
-//! Keywords are 2 to 11 bytes long. For those lengths, overlapping, in-bounds loads pack the
-//! complete spelling into an eight-byte prefix and a three-byte suffix, with the length stored
-//! alongside the suffix. A multiply-and-shift hash selects one entry in a 512-entry (8 KiB)
-//! static table. Comparing the full spelling and length rejects non-keywords that hash to the
-//! same slot. Lookup needs no allocation, padded input, or collision probing.
+//! Keywords are 2 to 11 bytes long. For those lengths, in-bounds loads pack the complete
+//! spelling into an eight-byte prefix and a three-byte suffix, with the length stored
+//! alongside the suffix. A multiply-and-shift hash of the prefix selects one entry in a
+//! 256-entry (4 KiB) static table. Each keyword has a unique prefix, so the table lookup
+//! can proceed independently of assembling the suffix. Comparing the complete spelling and
+//! length rejects non-keywords that hash to the same slot. Lookup needs no allocation,
+//! padded input, or collision probing.
 //!
 //! The table is built at compile time from [`Kind::VARIANTS`], using [`Kind::is_any_keyword`]
 //! and [`Kind::to_str`] as the source of keyword spellings. The hash gives each current keyword
@@ -25,20 +27,14 @@ struct Entry {
     kind: Kind,
 }
 
-// Collision-free for the current keywords. Table construction rejects collisions
-// when keywords change; choose a new multiplier if needed. Update the byte-handler
-// table if a new keyword starts with a letter currently routed to IDT.
-const HASH_SEED: u64 = 17_825_894_737_173_976_417;
+const HASH_SEED: u64 = 11_038_023_778_300_389_573;
 
-// Only nine hash bits are retained, so the result fits usize on every target.
-const fn slot(prefix: u64, suffix_and_len: u32) -> usize {
-    ((prefix ^ ((suffix_and_len as u64) << 21)).wrapping_mul(HASH_SEED) >> 55) as usize
+const fn slot(prefix: u64) -> usize {
+    (prefix.wrapping_mul(HASH_SEED) >> 56) as usize
 }
 
-// Each 16-byte entry stores the complete keyword and its length. Hash matches alone
-// do not establish equality; non-keywords which share a slot are rejected below.
-static TABLE: [Entry; 512] = {
-    let mut table = [Entry { prefix: 0, suffix_and_len: 0, kind: Kind::Ident }; 512];
+static TABLE: [Entry; 256] = {
+    let mut table = [Entry { prefix: 0, suffix_and_len: 0, kind: Kind::Ident }; 256];
     let mut index = 0;
     while index < Kind::VARIANTS.len() {
         let kind = Kind::VARIANTS[index];
@@ -65,7 +61,7 @@ static TABLE: [Entry; 512] = {
         }
         let prefix = u64::from_le_bytes(prefix);
         let suffix_and_len = u32::from_le_bytes(suffix_and_len);
-        let slot = slot(prefix, suffix_and_len);
+        let slot = slot(prefix);
         assert!(matches!(table[slot].kind, Kind::Ident), "keyword hash collision");
         table[slot] = Entry { prefix, suffix_and_len, kind };
     }
@@ -104,7 +100,7 @@ pub(super) fn match_keyword(bytes: &[u8]) -> Kind {
     // The length check above proves len fits in u32.
     #[expect(clippy::cast_possible_truncation)]
     let suffix_and_len = suffix | ((len as u32) << 24);
-    let entry = TABLE[slot(prefix, suffix_and_len)];
+    let entry = TABLE[slot(prefix)];
     if entry.prefix == prefix && entry.suffix_and_len == suffix_and_len {
         entry.kind
     } else {

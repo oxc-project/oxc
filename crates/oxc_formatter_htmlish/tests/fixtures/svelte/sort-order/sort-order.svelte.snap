@@ -1,0 +1,114 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!-- top note -->
+<h1>{title}</h1>
+<style>
+  h1 { color: red; }
+</style>
+<!-- instance -->
+<script>
+  let title = "x";
+</script>
+
+<p>between</p>
+<script module>
+  export const a = 1;
+</script>
+<svelte:options runes />
+
+==================== Output ====================
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "options-scripts-markup-styles" }
+--------------------------------------------------------------------
+<svelte:options runes />
+
+<script module>
+  export const a = 1;
+</script>
+
+<!-- instance -->
+<script>
+  let title = "x";
+</script>
+
+<!-- top note -->
+<h1>{title}</h1>
+
+<p>between</p>
+
+<style>
+  h1 { color: red; }
+</style>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "options-scripts-markup-styles" }
+---------------------------------------------------------------------
+<svelte:options runes />
+
+<script module>
+  export const a = 1;
+</script>
+
+<!-- instance -->
+<script>
+  let title = "x";
+</script>
+
+<!-- top note -->
+<h1>{title}</h1>
+
+<p>between</p>
+
+<style>
+  h1 { color: red; }
+</style>
+
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "styles-markup-scripts-options" }
+--------------------------------------------------------------------
+<style>
+  h1 { color: red; }
+</style>
+
+<!-- top note -->
+<h1>{title}</h1>
+
+<p>between</p>
+
+<script module>
+  export const a = 1;
+</script>
+
+<!-- instance -->
+<script>
+  let title = "x";
+</script>
+
+<svelte:options runes />
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "styles-markup-scripts-options" }
+---------------------------------------------------------------------
+<style>
+  h1 { color: red; }
+</style>
+
+<!-- top note -->
+<h1>{title}</h1>
+
+<p>between</p>
+
+<script module>
+  export const a = 1;
+</script>
+
+<!-- instance -->
+<script>
+  let title = "x";
+</script>
+
+<svelte:options runes />
+
+===================== End =====================

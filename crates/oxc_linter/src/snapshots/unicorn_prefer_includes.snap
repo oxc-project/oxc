@@ -120,3 +120,86 @@ source: crates/oxc_linter/src/tester.rs
    ·      ───────
    ╰────
   help: Replace `foo?.indexOf('x') < 0` with `foo?.includes('x') === false`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:7]
+ 1 │ array.some(x => x === 'foo')
+   ·       ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:7]
+ 1 │ array.some(x => 'foo' === x)
+   ·       ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:7]
+ 1 │ array.some(x => { return x === 'foo'; })
+   ·       ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:5]
+ 1 │ foo.some(x => { return x === 'foo'; })
+   ·     ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:7]
+ 1 │ array.some(function (item) { return target === item; })
+   ·       ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:8]
+ 1 │ array?.some(x => x === value)
+   ·        ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:7]
+ 1 │ array.some(x => x === getValue())
+   ·       ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:7]
+ 1 │ array.some(x => x === /* keep */ value)
+   ·       ────
+   ╰────
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:32]
+ 1 │ function f(NaN) { return array.some(x => x === NaN); }
+   ·                                ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:7]
+ 1 │ array.some(x => x === (a, b))
+   ·       ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:7]
+ 1 │ array.some(x => (x === 1))
+   ·       ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:18]
+ 1 │ new Uint8Array().some(x => x === 1)
+   ·                  ────
+   ╰────
+  help: Replace the equality check with `includes()`.

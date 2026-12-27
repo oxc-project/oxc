@@ -1,12 +1,12 @@
 use oxc_allocator::{Allocator, ArenaBox, CloneIn};
-use oxc_ast::{ast::*, builder::AstBuilder};
+use oxc_ast::{ast::*, builder::DummyAstBuilder};
 use oxc_ecmascript::{ArrayJoin, WithoutGlobalReferenceInformation};
 use oxc_span::SPAN;
 
 #[test]
 fn test() {
     let allocator = Allocator::default();
-    let ast = AstBuilder::new(&allocator);
+    let ast = DummyAstBuilder::new(&allocator);
     let ast = &ast;
 
     let array = ArrayExpression::new(

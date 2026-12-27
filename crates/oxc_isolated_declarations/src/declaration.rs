@@ -40,7 +40,10 @@ impl<'a> IsolatedDeclarations<'a> {
         decl: &VariableDeclaration<'a>,
         declarations: ArenaVec<'a, VariableDeclarator<'a>>,
     ) -> ArenaBox<'a, VariableDeclaration<'a>> {
-        VariableDeclaration::boxed(decl.span, decl.kind, declarations, self.is_declare(), self)
+        let declaration =
+            VariableDeclaration::boxed(decl.span, decl.kind, declarations, self.is_declare(), self);
+        declaration.set_node_id(decl.node_id());
+        declaration
     }
 
     pub(crate) fn transform_variable_declarator(
@@ -85,18 +88,18 @@ impl<'a> IsolatedDeclarations<'a> {
                 }
             }
         }
-        let id = decl.id.clone_in(self.allocator());
+        let id = decl.id.clone_in_with_semantic_ids(self.allocator());
 
-        if binding_type.is_none()
-            && let Some(ts_type) = &decl.type_annotation
-        {
-            binding_type = Some(ts_type.type_annotation.clone_in(self.allocator()));
-        }
+        let type_annotation = if let Some(annotation) = &decl.type_annotation {
+            Some(annotation.clone_in_with_semantic_ids(self.allocator()))
+        } else {
+            binding_type.map(|ts_type| TSTypeAnnotation::boxed(SPAN, ts_type, self))
+        };
 
-        let type_annotation =
-            binding_type.map(|ts_type| TSTypeAnnotation::boxed(SPAN, ts_type, self));
-
-        Some(VariableDeclarator::new(decl.span, id, type_annotation, init, decl.definite, self))
+        let declarator =
+            VariableDeclarator::new(decl.span, id, type_annotation, init, decl.definite, self);
+        declarator.set_node_id(decl.node_id());
+        Some(declarator)
     }
 
     fn transform_ts_module_block(
@@ -108,7 +111,9 @@ impl<'a> IsolatedDeclarations<'a> {
         self.scope.enter_scope(ScopeFlags::TsModuleBlock, &Cell::default());
         let stmts = self.transform_statements_on_demand(&block.body);
         self.scope.leave_scope();
-        TSModuleBlock::boxed(SPAN, [], stmts, self)
+        let body = TSModuleBlock::boxed(SPAN, [], stmts, self);
+        body.set_node_id(block.node_id());
+        body
     }
 
     pub(crate) fn transform_ts_external_module_declaration(
@@ -116,17 +121,20 @@ impl<'a> IsolatedDeclarations<'a> {
         decl: &ArenaBox<'a, TSExternalModuleDeclaration<'a>>,
     ) -> ArenaBox<'a, TSExternalModuleDeclaration<'a>> {
         if decl.declare {
-            return decl.clone_in(self.allocator());
+            return decl.clone_in_with_semantic_ids(self.allocator());
         }
 
         let body = decl.body.as_ref().map(|block| self.transform_ts_module_block(block));
-        TSExternalModuleDeclaration::boxed(
+        let module = TSExternalModuleDeclaration::boxed(
             decl.span,
-            decl.id.clone_in(self.allocator()),
+            decl.id.clone_in_with_semantic_ids(self.allocator()),
+            decl.attributes.clone_in_with_semantic_ids(self.allocator()),
             body,
             self.is_declare(),
             self,
-        )
+        );
+        module.set_node_id(decl.node_id());
+        module
     }
 
     pub(crate) fn transform_ts_namespace_declaration(
@@ -134,7 +142,7 @@ impl<'a> IsolatedDeclarations<'a> {
         decl: &ArenaBox<'a, TSNamespaceDeclaration<'a>>,
     ) -> ArenaBox<'a, TSNamespaceDeclaration<'a>> {
         if decl.declare {
-            return decl.clone_in(self.allocator());
+            return decl.clone_in_with_semantic_ids(self.allocator());
         }
 
         // Follows https://github.com/microsoft/TypeScript/pull/54134
@@ -142,25 +150,29 @@ impl<'a> IsolatedDeclarations<'a> {
         match &decl.body {
             TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner_decl) => {
                 let inner = self.transform_ts_namespace_declaration(inner_decl);
-                TSNamespaceDeclaration::boxed(
+                let namespace = TSNamespaceDeclaration::boxed(
                     decl.span,
-                    decl.id.clone_in(self.allocator()),
+                    decl.id.clone_in_with_semantic_ids(self.allocator()),
                     TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner),
                     kind,
                     self.is_declare(),
                     self,
-                )
+                );
+                namespace.set_node_id(decl.node_id());
+                namespace
             }
             TSNamespaceDeclarationBody::TSModuleBlock(block) => {
                 let body = self.transform_ts_module_block(block);
-                TSNamespaceDeclaration::boxed(
+                let namespace = TSNamespaceDeclaration::boxed(
                     decl.span,
-                    decl.id.clone_in(self.allocator()),
+                    decl.id.clone_in_with_semantic_ids(self.allocator()),
                     TSNamespaceDeclarationBody::TSModuleBlock(body),
                     kind,
                     self.is_declare(),
                     self,
-                )
+                );
+                namespace.set_node_id(decl.node_id());
+                namespace
             }
         }
     }
@@ -188,7 +200,7 @@ impl<'a> IsolatedDeclarations<'a> {
             }
             Declaration::TSTypeAliasDeclaration(alias_decl) => {
                 if !check_binding || self.scope.has_reference(alias_decl.id.name) {
-                    let mut decl = decl.clone_in(self.allocator());
+                    let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
                     self.visit_declaration(&mut decl);
                     Some(decl)
                 } else {
@@ -197,7 +209,7 @@ impl<'a> IsolatedDeclarations<'a> {
             }
             Declaration::TSInterfaceDeclaration(interface_decl) => {
                 if !check_binding || self.scope.has_reference(interface_decl.id.name) {
-                    let mut decl = decl.clone_in(self.allocator());
+                    let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
                     self.visit_declaration(&mut decl);
                     Some(decl)
                 } else {
@@ -229,12 +241,14 @@ impl<'a> IsolatedDeclarations<'a> {
                     None
                 }
             }
-            Declaration::TSGlobalDeclaration(decl) => {
-                Some(Declaration::TSGlobalDeclaration(decl.clone_in(self.allocator())))
-            }
+            Declaration::TSGlobalDeclaration(decl) => Some(Declaration::TSGlobalDeclaration(
+                decl.clone_in_with_semantic_ids(self.allocator()),
+            )),
             Declaration::TSImportEqualsDeclaration(decl) => {
                 if !check_binding || self.scope.has_reference(decl.id.name) {
-                    Some(Declaration::TSImportEqualsDeclaration(decl.clone_in(self.allocator())))
+                    Some(Declaration::TSImportEqualsDeclaration(
+                        decl.clone_in_with_semantic_ids(self.allocator()),
+                    ))
                 } else {
                     None
                 }

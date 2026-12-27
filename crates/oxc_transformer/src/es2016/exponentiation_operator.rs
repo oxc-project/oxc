@@ -124,7 +124,8 @@ impl<'a> ExponentiationOperator<'a> {
 
         // Sloppy direct eval can introduce bindings used by later parameters and the body.
         // A wrapper would hide those bindings in its own function scope.
-        if ctx.scoping().scope_flags(ctx.current_scope_id()).contains_direct_eval() {
+        let flags = ctx.scoping().scope_flags(ctx.current_scope_id());
+        if !flags.is_strict_mode() && flags.contains_direct_eval() {
             return false;
         }
 

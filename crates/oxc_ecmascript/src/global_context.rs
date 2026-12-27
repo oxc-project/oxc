@@ -39,6 +39,56 @@ pub trait GlobalContext<'a>: Sized {
     }
 }
 
+impl<'a, T: GlobalContext<'a>> GlobalContext<'a> for &T {
+    #[inline]
+    fn is_global_reference(&self, reference: &IdentifierReference<'a>) -> bool {
+        (**self).is_global_reference(reference)
+    }
+
+    #[inline]
+    fn is_global_expr(&self, name: &str, expr: &Expression<'a>) -> bool {
+        (**self).is_global_expr(name, expr)
+    }
+
+    #[inline]
+    fn get_constant_value_for_reference_id(
+        &self,
+        reference_id: ReferenceId,
+    ) -> Option<ConstantValue<'a>> {
+        (**self).get_constant_value_for_reference_id(reference_id)
+    }
+
+    #[inline]
+    fn value_type_for_reference_id(&self, reference_id: ReferenceId) -> Option<ValueType> {
+        (**self).value_type_for_reference_id(reference_id)
+    }
+}
+
+impl<'a, T: GlobalContext<'a>> GlobalContext<'a> for &mut T {
+    #[inline]
+    fn is_global_reference(&self, reference: &IdentifierReference<'a>) -> bool {
+        (**self).is_global_reference(reference)
+    }
+
+    #[inline]
+    fn is_global_expr(&self, name: &str, expr: &Expression<'a>) -> bool {
+        (**self).is_global_expr(name, expr)
+    }
+
+    #[inline]
+    fn get_constant_value_for_reference_id(
+        &self,
+        reference_id: ReferenceId,
+    ) -> Option<ConstantValue<'a>> {
+        (**self).get_constant_value_for_reference_id(reference_id)
+    }
+
+    #[inline]
+    fn value_type_for_reference_id(&self, reference_id: ReferenceId) -> Option<ValueType> {
+        (**self).value_type_for_reference_id(reference_id)
+    }
+}
+
 pub struct WithoutGlobalReferenceInformation;
 
 impl<'a> GlobalContext<'a> for WithoutGlobalReferenceInformation {

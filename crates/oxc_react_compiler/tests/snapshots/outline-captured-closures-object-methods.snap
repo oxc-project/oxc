@@ -1,0 +1,88 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/outline-captured-closures-object-methods.jsx
+---
+import { c as _c } from "react/compiler-runtime";
+import { Stringify } from "shared-runtime";
+function Component(t0) {
+	const $ = _c(9);
+	const { a, b } = t0;
+	let t1;
+	if ($[0] !== a) {
+		t1 = { read: _temp(a) };
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	const objA = t1;
+	let t2;
+	if ($[2] !== b) {
+		t2 = { read: _temp2(b) };
+		$[2] = b;
+		$[3] = t2;
+	} else {
+		t2 = $[3];
+	}
+	const objB = t2;
+	let t3;
+	if ($[4] !== objA || $[5] !== objB) {
+		t3 = { click: _temp3(objA, objB) };
+		$[4] = objA;
+		$[5] = objB;
+		$[6] = t3;
+	} else {
+		t3 = $[6];
+	}
+	const objC = t3;
+	let t4;
+	if ($[7] !== objC.click) {
+		t4 = <Stringify onClick={objC.click} shouldInvokeFns={true} />;
+		$[7] = objC.click;
+		$[8] = t4;
+	} else {
+		t4 = $[8];
+	}
+	return t4;
+}
+function _temp3(objA, objB) {
+	return { click() {
+		return [
+			objA.read(),
+			objB.read(),
+			objA.read.prototype === undefined,
+			objA.read.name
+		];
+	} }.click;
+}
+function _temp2(b) {
+	return { read() {
+		return b;
+	} }.read;
+}
+function _temp(a) {
+	return { read() {
+		return a;
+	} }.read;
+}
+export const FIXTURE_ENTRYPOINT = {
+	fn: Component,
+	params: [{
+		a: "a1",
+		b: "b1"
+	}],
+	sequentialRenders: [
+		{
+			a: "a1",
+			b: "b1"
+		},
+		{
+			a: "a2",
+			b: "b1"
+		},
+		{
+			a: "a2",
+			b: "b2"
+		}
+	]
+};

@@ -1,0 +1,5 @@
+[
+  { "astroCompressHTML": "html" },
+  { "astroCompressHTML": "html", "astroAllowShorthand": true },
+  { "astroCompressHTML": "html", "astroAllowShorthand": false }
+]

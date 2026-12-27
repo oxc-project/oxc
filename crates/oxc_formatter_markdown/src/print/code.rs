@@ -1,8 +1,6 @@
 //! Code blocks: fences are recomputed (the shortest backtick or tilde run the content permits, at least 3),
 //! indented blocks stay indented.
 
-use cow_utils::CowUtils;
-
 use oxc_allocator::ArenaVec;
 use oxc_formatter_core::{
     DispatchRequest, Document, FormatElement, FormatOptions, InputKind, PrintWidth, any_text_in_ir,
@@ -42,7 +40,8 @@ pub fn write_code_block<'a>(code: &'a CodeBlock<'a>, f: &mut MarkdownFormatter<'
                 (lang.map(|s| f.context().slice(s)), meta.map(|s| f.context().slice(s)));
             // Backtick fences; tildes inside a JS template literal
             // or when the info string has a backtick (only a `~~~` fence allows one)
-            let info_has_backtick = [lang, meta].iter().flatten().any(|part| part.contains('`'));
+            let info = [lang, meta].map(|part| part.map(|part| cooked_info(part, f)));
+            let info_has_backtick = info.iter().flatten().any(|part| part.contains('`'));
             let fence_char =
                 if info_has_backtick || f.context().in_js_template() { b'~' } else { b'`' };
 
@@ -59,11 +58,11 @@ pub fn write_code_block<'a>(code: &'a CodeBlock<'a>, f: &mut MarkdownFormatter<'
             let fenced = FormatOnce::new(|f: &mut MarkdownFormatter<'_, 'a>| {
                 write!(f, text(fence));
                 // `lang` + one space + `meta`, decoded, the whitespace between them normalized
-                for (i, part) in [lang, meta].into_iter().flatten().enumerate() {
+                for (i, part) in info.into_iter().flatten().enumerate() {
                     if i > 0 {
                         write!(f, token(" "));
                     }
-                    write!(f, text(cooked_info(part, f)));
+                    write!(f, text(part));
                 }
                 write!(f, hard_line_break());
                 if let Some((ir, _)) = embedded {
@@ -98,7 +97,7 @@ pub struct XxxInMarkdownCodeBlock {
 
 /// Formats the content through the session's dispatcher;
 /// returns the IR and the longest `fence_char` run it prints (the fence must outnumber it).
-/// `None` keeps the block verbatim: no dispatcher, an unknown language, a failed parse,
+/// `None` keeps the block verbatim: embedded languages not formatted, an unknown language, a failed parse,
 /// or a block whose line numbers carry meaning (`apps/oxfmt/DIVERGENCES.md#line-ranged-code-block`).
 fn format_embedded<'a>(
     lang: &str,
@@ -107,7 +106,7 @@ fn format_embedded<'a>(
     fence_char: u8,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<(ArenaVec<'a, FormatElement<'a>>, usize)> {
-    if !f.session().has_dispatcher() || meta.is_some_and(has_line_ranges) {
+    if !f.session().formats_embedded_languages() || meta.is_some_and(has_line_ranges) {
         return None;
     }
     let language = decode::decode(lang, true);
@@ -120,6 +119,8 @@ fn format_embedded<'a>(
             parent_context: Some(&XxxInMarkdownCodeBlock {
                 in_js_template: f.context().in_js_template(),
             }),
+            preformatted: None,
+            host_language: false,
         },
     )?;
 
@@ -147,8 +148,9 @@ fn has_line_ranges(meta: &str) -> bool {
     })
 }
 
-/// An info string part decoded; a backslash left by decoding is escaped again,
-/// or the next parse would apply it to what it protected (`\\[` printed as `\[` decodes to `[`).
+/// An info string part decoded, or as written where the next parse would decode it further
+/// (`\\[` printed as `\[` decodes to `[`).
 fn cooked_info<'a>(part: &'a str, f: &MarkdownFormatter<'_, 'a>) -> &'a str {
-    f.allocator().alloc_str(&decode::decode(part, true).cow_replace('\\', "\\\\"))
+    let decoded = decode::decode(part, true);
+    if decode::decode(&decoded, true) == decoded { arena_cow_str(&decoded, f) } else { part }
 }

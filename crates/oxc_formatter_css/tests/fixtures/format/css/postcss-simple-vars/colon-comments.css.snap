@@ -2,8 +2,8 @@
 source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
-/* A comment between the name and the colon never crosses the `:`
-   (kept verbatim, glued, as Prettier prints it). */
+/* A comment between the name and the colon never crosses the `:`,
+   spaced as before a declaration's `:` (DIVERGENCES.md#comment-gaps). */
 $x /* between */: red;
 $y /* between-empty */: ;
 $z /* prettier-ignore */: red   blue;
@@ -16,12 +16,12 @@ $g: /* c */;
 ------------------
 { printWidth: 80 }
 ------------------
-/* A comment between the name and the colon never crosses the `:`
-   (kept verbatim, glued, as Prettier prints it). */
-$x/* between */: red;
-$y/* between-empty */:;
-$z/* prettier-ignore */: red blue;
-$w/* glued */: red;
+/* A comment between the name and the colon never crosses the `:`,
+   spaced as before a declaration's `:` (DIVERGENCES.md#comment-gaps). */
+$x /* between */: red;
+$y /* between-empty */:;
+$z /* prettier-ignore */: red blue;
+$w /* glued */: red;
 
 /* A comment after the colon stays before the `;`. */
 $g: /* c */;
@@ -29,12 +29,12 @@ $g: /* c */;
 -------------------
 { printWidth: 100 }
 -------------------
-/* A comment between the name and the colon never crosses the `:`
-   (kept verbatim, glued, as Prettier prints it). */
-$x/* between */: red;
-$y/* between-empty */:;
-$z/* prettier-ignore */: red blue;
-$w/* glued */: red;
+/* A comment between the name and the colon never crosses the `:`,
+   spaced as before a declaration's `:` (DIVERGENCES.md#comment-gaps). */
+$x /* between */: red;
+$y /* between-empty */:;
+$z /* prettier-ignore */: red blue;
+$w /* glued */: red;
 
 /* A comment after the colon stays before the `;`. */
 $g: /* c */;

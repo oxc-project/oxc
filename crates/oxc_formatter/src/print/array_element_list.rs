@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
 use oxc_formatter_core::{Format, GroupId};
@@ -38,6 +40,19 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrayElementList<'a, '_> {
             ArrayLayout::Fill => {
                 let trailing_separator = FormatTrailingCommas::ES5.trailing_separator(f.options());
 
+                let break_before = |span: Span| {
+                    format_with(move |f| {
+                        if f.lines_before(span) > 1 {
+                            write!(f, empty_line());
+                        } else if f.comments().starts_with_comment_line(span.start) {
+                            write!(f, hard_line_break());
+                        } else {
+                            write!(f, soft_line_break_or_space());
+                        }
+                    })
+                };
+
+                let ends_line = Cell::new(false);
                 let mut filler = f.fill();
 
                 // Using format_separated is valid in this case as can_print_fill does not allow holes
@@ -45,20 +60,28 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrayElementList<'a, '_> {
                     .with_trailing_separator(trailing_separator)
                     .with_group_id(self.group_id)
                 {
+                    let span = element.span();
+                    // A comment ending its line behind a `,` ends the fill, so it keeps its line if the array breaks:
+                    // with an element joined behind it, a second pass takes it for that element's and fills differently
+                    if ends_line.get() {
+                        filler.finish();
+                        write!(f, break_before(span));
+                        filler = f.fill();
+                    }
                     filler.entry(
+                        &break_before(span),
                         &format_with(|f| {
-                            if f.lines_before(element.span()) > 1 {
-                                write!(f, empty_line());
-                            } else if f
-                                .comments()
-                                .has_leading_own_line_comment(element.span().start)
-                            {
-                                write!(f, hard_line_break());
-                            } else {
-                                write!(f, soft_line_break_or_space());
-                            }
+                            write!(f, element);
+                            // Runs for every element: search only if a comment was printed behind it
+                            let comments = f.comments();
+                            ends_line.set(
+                                comments
+                                    .printed_comments()
+                                    .last()
+                                    .is_some_and(|c| c.span.start >= span.end)
+                                    && !comments.comments_behind_comma(span.end, false).is_empty(),
+                            );
                         }),
-                        &element,
                     );
                 }
 

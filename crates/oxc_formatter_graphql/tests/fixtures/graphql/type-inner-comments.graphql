@@ -22,3 +22,12 @@ type T {
     # a
     ! # b
 }
+# A default value is part of the unit's line: the comment follows it, in every position taking one
+input I {
+  withDefault: String # c
+    ! = "x"
+}
+query Q($withDefault: [Int # c
+]! = [1]) {
+  a
+}

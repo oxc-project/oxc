@@ -1,0 +1,62 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p>a</p>
+<style>p{}</style>
+
+<p>b</p>
+
+<script>let a</script>
+<p>c</p>
+
+==================== Output ====================
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "options-scripts-markup-styles" }
+--------------------------------------------------------------------
+<script>let a</script>
+
+<p>a</p>
+
+<p>b</p>
+<p>c</p>
+
+<style>p{}</style>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "options-scripts-markup-styles" }
+---------------------------------------------------------------------
+<script>let a</script>
+
+<p>a</p>
+
+<p>b</p>
+<p>c</p>
+
+<style>p{}</style>
+
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "styles-markup-scripts-options" }
+--------------------------------------------------------------------
+<style>p{}</style>
+
+<p>a</p>
+
+<p>b</p>
+<p>c</p>
+
+<script>let a</script>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "styles-markup-scripts-options" }
+---------------------------------------------------------------------
+<style>p{}</style>
+
+<p>a</p>
+
+<p>b</p>
+<p>c</p>
+
+<script>let a</script>
+
+===================== End =====================

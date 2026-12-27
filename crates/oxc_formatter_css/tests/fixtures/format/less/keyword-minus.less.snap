@@ -13,6 +13,11 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
   // DIVERGENCES.md#less-keyword-minus
   v: -  1;
 }
+// A comment glued after it keeps the glue: `1 - /* c */ 2` would be `-1` (AGENTS.md "Comment placement")
+.b {
+  w: 1 -/* c */ 2;
+  x: @a -/* c */@a;
+}
 
 ==================== Output ====================
 ------------------
@@ -29,6 +34,11 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
   // DIVERGENCES.md#less-keyword-minus
   v: - 1;
 }
+// A comment glued after it keeps the glue: `1 - /* c */ 2` would be `-1` (AGENTS.md "Comment placement")
+.b {
+  w: 1 -/* c */ 2;
+  x: @a -/* c */ @a;
+}
 
 -------------------
 { printWidth: 100 }
@@ -43,6 +53,11 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
   u: 1 - "x" 2;
   // DIVERGENCES.md#less-keyword-minus
   v: - 1;
+}
+// A comment glued after it keeps the glue: `1 - /* c */ 2` would be `-1` (AGENTS.md "Comment placement")
+.b {
+  w: 1 -/* c */ 2;
+  x: @a -/* c */ @a;
 }
 
 ===================== End =====================

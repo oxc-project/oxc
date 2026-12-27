@@ -1,8 +1,6 @@
 //! Diagnostic coverage for every code class. Each positive test has a
 //! `*_never_flagged` counterpart: valid input must emit nothing.
 
-#![cfg(target_endian = "little")]
-
 use std::str;
 
 use oxc_lexer::{DiagCode, Diagnostic, LexOptions, TokenKind, testing::lex_with_cpu};
@@ -36,6 +34,105 @@ fn unterminated_string(cpu: DynCpu) {
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].code, DiagCode::UnterminatedString);
     assert_eq!((d[0].off, d[0].len), (4, 4));
+}
+
+/// The carve guesses that the next opener is a string's closing quote.
+#[test_cpus]
+fn string_with_openers_inside(cpu: DynCpu) {
+    // The openers are found in runs of 4096 bytes.
+    for start in (0..4).chain(4080..4100) {
+        let source = format!("{}'a' + \"it's\" + './b' + \"`\" + 'c'", " ".repeat(start));
+        let res = lex_with_cpu(&source, LexOptions::default(), cpu);
+        assert_eq!(res.diagnostics(), []);
+        assert_eq!(res.cooked_bytes(), b"ait's./b`c");
+        assert_eq!(codes(&format!("{source} + 'd"), cpu), [DiagCode::UnterminatedString]);
+    }
+}
+
+/// Operators are fused in batches of 4096 bytes, and numbers a batch at a time before them.
+#[test_cpus]
+fn operators_across_batches(cpu: DynCpu) {
+    use TokenKind::{
+        Arrow, Colon, Comma, Ellipsis, EqEqEq, Ident, Number, OptionalChain, Question, URShiftEq,
+    };
+    let source = "a?.5:1,a?.b,a??.5,...a,a>>>=1,a===b,a=>b";
+    let expected = [
+        Ident,
+        Question,
+        Number,
+        Colon,
+        Number,
+        Comma,
+        Ident,
+        OptionalChain,
+        Ident,
+        Comma,
+        Ident,
+        TokenKind::Nullish,
+        Number,
+        Comma,
+        Ellipsis,
+        Ident,
+        Comma,
+        Ident,
+        URShiftEq,
+        Number,
+        Comma,
+        Ident,
+        EqEqEq,
+        Ident,
+        Comma,
+        Ident,
+        Arrow,
+        Ident,
+    ];
+    for start in (0..65).chain(4096 - source.len()..4098) {
+        for ts in [false, true] {
+            let source = format!("{}{source}", " ".repeat(start));
+            let res = lex_with_cpu(&source, LexOptions { ts, ..Default::default() }, cpu);
+            let kinds = res.kinds()[..res.token_count()].iter().copied();
+            let kinds: Vec<_> = kinds.filter(|kind| !kind.is_trivia()).collect();
+            assert_eq!(kinds, expected, "at {start}");
+        }
+    }
+}
+
+/// The four chars of `>>>=` are not all of the run.
+#[test_cpus]
+fn operator_after_longest_operator(cpu: DynCpu) {
+    use TokenKind::{Ident, MinusMinus, PlusPlus, URShiftEq};
+    for ts in [false, true] {
+        for (source, operator) in [("a>>>=++b", PlusPlus), ("a>>>=--b", MinusMinus)] {
+            let res = lex_with_cpu(source, LexOptions { ts, ..Default::default() }, cpu);
+            assert_eq!(res.kinds()[..res.token_count()], [Ident, URShiftEq, operator, Ident]);
+        }
+    }
+}
+
+/// Short template segments and substitutions are lexed from windows of 64 and 32 bytes.
+#[test_cpus]
+fn template_windows(cpu: DynCpu) {
+    for len in (0..4).chain(28..36).chain(58..70) {
+        let text = "x".repeat(len);
+        for (source, cooked) in [
+            (format!("`{text}`"), text.clone()),
+            (format!("`{text}$`"), format!("{text}$")),
+            (format!("`{text}\r\n`"), format!("{text}\n")),
+            (format!("`{text}\\t`"), format!("{text}\t")),
+            (format!("`{text}${{a}}{text}`"), format!("{text}{text}")),
+            (format!("`a${{{text}y}}b`"), "ab".to_string()),
+            (format!("`a${{{text}`c`}}b`"), "acb".to_string()),
+            (format!("`a${{{text}y => {{}}}}b`"), "ab".to_string()),
+        ] {
+            for jsx in [false, true] {
+                let res = lex_with_cpu(&source, LexOptions { jsx, ..Default::default() }, cpu);
+                assert_eq!(res.diagnostics(), [], "{source:?}");
+                assert_eq!(res.cooked_bytes(), cooked.as_bytes(), "{source:?}");
+            }
+        }
+        assert_eq!(codes(&format!("`{text}"), cpu), [DiagCode::UnterminatedTemplate]);
+        assert_eq!(codes(&format!("`{text}$"), cpu), [DiagCode::UnterminatedTemplate]);
+    }
 }
 
 #[test_cpus]
@@ -355,6 +452,10 @@ fn valid_input_emits_nothing(cpu: DynCpu) {
 
 #[test_cpus]
 fn invalid_unicode_character(cpu: DynCpu) {
+    // The char in the comment is skipped, but not the one after it in the same 64 bytes.
+    assert_eq!(codes("/* é */ ×", cpu), [DiagCode::UnexpectedCharacter]);
+    let literals = format!("'é'×'é' /*{}é*/ ×.#× #é×", "é ".repeat(100));
+    assert_eq!(codes(&literals, cpu), [DiagCode::UnexpectedCharacter; 4]);
     // Chars that are neither whitespace nor ID_Start/ID_Continue at code
     // level: U+2E2F vertical tilde, U+180E Mongolian vowel separator, emoji.
     let d = diags("var x\u{2E2F} = 1;", cpu);
@@ -806,6 +907,24 @@ fn bare_gt_or_rbrace_in_jsx_text(cpu: DynCpu) {
 }
 
 #[test_cpus]
+fn stray_quotes_in_a_jsx_tag_are_invalid_tokens(cpu: DynCpu) {
+    let opts = LexOptions { jsx: true, ..Default::default() };
+    for code in [
+        "<a `b` />",
+        "<a b=`c` />",
+        "<a b`c${d}`={e} />",
+        "<a></a`b`>",
+        "<a></a \"b\">",
+        "<a></a 'b'",
+        "<a></`/**/'a>",
+    ] {
+        let res = lex_with_cpu(code, opts, cpu);
+        let invalid = res.kinds().iter().filter(|kind| **kind == TokenKind::Invalid).count();
+        assert_eq!(invalid, 2, "{code}");
+    }
+}
+
+#[test_cpus]
 fn jsx_closing_names_compare_across_trivia(cpu: DynCpu) {
     for code in [
         "x = <A.B.C.D>foo</A . B . C.D>;",
@@ -890,7 +1009,7 @@ fn radix_values_above_u64_max(cpu: DynCpu) {
 }
 
 #[test_cpus]
-fn long_decimal_values(cpu: DynCpu) {
+fn decimal_values(cpu: DynCpu) {
     let long = format!("x = 1{}e-500;", "0".repeat(519));
     let long_separated = format!("x = 1{}e-500;", "_000".repeat(173));
     // 1 + 2^-53 is halfway between two doubles: zeros after it keep the tie, a 1 rounds it up.
@@ -898,15 +1017,40 @@ fn long_decimal_values(cpu: DynCpu) {
     let tie_kept = format!("x = {tie}0;");
     let tie_broken = format!("x = {tie}1;");
     for (code, want) in [
+        // Numbers of up to 8 chars have a fast path.
+        ("x = 7;", 7.0),
+        ("x = 0;", 0.0),
+        ("x = 5.;", 5.0),
+        ("x = .5;", 0.5),
+        ("x = 0.1;", 0.1),
+        ("x = 1.005;", 1.005),
+        ("x = 12345678;", 12_345_678.0),
+        ("x = .1234567;", 0.123_456_7),
+        ("x = 123.4567;", 123.456_7),
+        ("x = 1234567.;", 1_234_567.0),
+        ("x = 0.000001;", 0.000_001),
+        ("x = 123456789;", 123_456_789.0),
+        ("x = 1234.56789;", 1_234.567_89),
+        ("x = 1e3;", 1000.0),
         ("x = 1_000.5e-1_0;", 1000.5e-10),
         // The exponent is past byte 511.
         (long.as_str(), 1e19),
         (long_separated.as_str(), 1e19),
         (tie_kept.as_str(), 1.0),
         (tie_broken.as_str(), 1.0 + f64::EPSILON),
+        // Not a decimal.
+        ("x = 0xFF;", 255.0),
     ] {
         let res = lex_with_cpu(code, LexOptions::default(), cpu);
         assert_eq!(res.numbers(), [want], "{code:?}");
+        // 4 numbers in a row are parsed together.
+        for i in 0..4 {
+            let (mut numbers, mut values) = (["12", "0.5", "7", "3.25"], [12.0, 0.5, 7.0, 3.25]);
+            (numbers[i], values[i]) = (&code[4..code.len() - 1], want);
+            let code = format!("x = [{}];", numbers.join(","));
+            let res = lex_with_cpu(&code, LexOptions::default(), cpu);
+            assert_eq!(res.numbers(), values, "{code:?}");
+        }
     }
 }
 

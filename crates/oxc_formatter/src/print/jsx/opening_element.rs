@@ -1,10 +1,10 @@
 use std::ops::Deref;
 
-use oxc_ast::ast::{JSXAttributeItem, JSXAttributeValue, JSXOpeningElement};
+use oxc_ast::ast::{JSXAttributeItem, JSXAttributeValue, JSXElementName, JSXOpeningElement};
 use oxc_span::GetSpan;
 
 use crate::{
-    ast_nodes::AstNode, formatter::prelude::*,
+    ast_nodes::AstNode, format_args, formatter::prelude::*,
     utils::tailwindcss::tailwind_context_for_jsx_attribute, write,
 };
 
@@ -40,15 +40,19 @@ impl<'a, 'b> FormatOpeningElement<'a, 'b> {
             self.type_arguments().map_or_else(|| self.name.span().end, |t| t.span.end);
         let first_attribute_start_or_element_end =
             self.attributes.first().map_or_else(|| self.span.end, |a| a.span().start);
-        let name_has_comment = comments
-            .has_comment_in_range(type_arguments_or_name_end, first_attribute_start_or_element_end);
+        // One inside the name goes behind it (`write_tag_name`)
+        let name_has_comment = comments.has_comment_in_span(self.name.span())
+            || comments.has_comment_in_range(
+                type_arguments_or_name_end,
+                first_attribute_start_or_element_end,
+            );
 
         if self.is_self_closing && attributes.is_empty() && !name_has_comment {
             OpeningElementLayout::Inline
         } else if attributes.len() == 1
             && !name_has_comment
             && !last_attribute_has_comment
-            && string_literal_attribute_has_line_break(&attributes[0], f) == Some(false)
+            && string_literal_attribute_has_line_break(&attributes[0], &self.name, f) == Some(false)
         {
             OpeningElementLayout::SingleStringAttribute
         } else {
@@ -63,6 +67,7 @@ impl<'a, 'b> FormatOpeningElement<'a, 'b> {
 ///   so checking the source value alone would make formatting non-idempotent
 fn string_literal_attribute_has_line_break(
     attribute: &JSXAttributeItem<'_>,
+    element: &JSXElementName<'_>,
     f: &JsFormatter<'_, '_>,
 ) -> Option<bool> {
     let JSXAttributeItem::Attribute(attr) = attribute else {
@@ -72,11 +77,16 @@ fn string_literal_attribute_has_line_break(
         return None;
     };
 
+    // It stays alone on its line, the value below it
+    if f.comments().starts_with_comment_line(string.span.start) {
+        return Some(true);
+    }
+
     if !string.value.contains(|c: char| matches!(c, '\n' | '\r')) {
         return Some(false);
     }
 
-    let collapses_whitespace = tailwind_context_for_jsx_attribute(&attr.name, f)
+    let collapses_whitespace = tailwind_context_for_jsx_attribute(attr, element, f)
         .is_some_and(|ctx| !ctx.preserve_whitespace);
     Some(!collapses_whitespace)
 }
@@ -87,7 +97,15 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatOpeningElement<'a, '_> {
 
         let attributes = self.attributes();
 
-        let format_open = format_with(|f| write!(f, ["<", self.name(), self.type_arguments(),]));
+        let format_open = format_with(|f| {
+            write!(f, "<");
+            if f.comments().has_leading_own_line_comment(self.name.span().start) {
+                write!(f, indent(&format_args!(hard_line_break(), self.name())));
+            } else {
+                write!(f, self.name());
+            }
+            write!(f, self.type_arguments());
+        });
         let format_close = format_with(|f| write!(f, [self.is_self_closing.then_some("/"), ">"]));
 
         match layout {
@@ -113,7 +131,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatOpeningElement<'a, '_> {
                         write!(f, [soft_line_indent_or_space(&attributes)]);
                     }
 
-                    let force_bracket_same_line = f.options().bracket_same_line.value();
+                    let force_bracket_same_line = f.options().bracket_same_line;
                     let wants_bracket_same_line = attributes.is_empty() && !name_has_comment;
 
                     if self.is_self_closing {
@@ -130,7 +148,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatOpeningElement<'a, '_> {
                 });
 
                 let has_multiline_string_attribute = attributes.iter().any(|attribute| {
-                    string_literal_attribute_has_line_break(&attribute, f) == Some(true)
+                    string_literal_attribute_has_line_break(&attribute, &self.name, f) == Some(true)
                 });
                 write!(f, [group(&format_inner).should_expand(has_multiline_string_attribute)]);
             }

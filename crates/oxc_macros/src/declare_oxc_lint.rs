@@ -47,6 +47,11 @@ pub struct LintRuleMeta {
     /// A short, one-line summary of what the rule does.
     #[cfg(feature = "ruledocs")]
     short_description: Option<ShortDescriptionSource>,
+    /// Paths given to `docs = ...` / `short_description = ...` when rule docs are disabled.
+    /// They are still referenced in a compile-time-only `const _` so that shared doc
+    /// constants and their imports are not reported as unused.
+    #[cfg(not(feature = "ruledocs"))]
+    doc_refs: Vec<Path>,
 }
 
 impl Parse for LintRuleMeta {
@@ -122,6 +127,8 @@ impl Parse for LintRuleMeta {
         let mut is_recommended = false;
         #[cfg(feature = "ruledocs")]
         let mut short_description: Option<ShortDescriptionSource> = None;
+        #[cfg(not(feature = "ruledocs"))]
+        let mut doc_refs: Vec<Path> = Vec::new();
 
         // Remaining options are `key = value` pairs, standalone fix kinds, or `recommended`.
         while input.peek(Token!(,)) {
@@ -166,6 +173,11 @@ impl Parse for LintRuleMeta {
 
                         documentation.replace(DocumentationSource::Path(input.parse()?));
                     }
+                    #[cfg(not(feature = "ruledocs"))]
+                    {
+                        input.parse::<Token!(=)>()?;
+                        doc_refs.push(input.parse()?);
+                    }
                 }
                 // version = "x.y.z" or version = "next"
                 "version" => {
@@ -183,6 +195,15 @@ impl Parse for LintRuleMeta {
                                 .replace(ShortDescriptionSource::Inline(input.parse()?));
                         } else {
                             short_description.replace(ShortDescriptionSource::Path(input.parse()?));
+                        }
+                    }
+                    #[cfg(not(feature = "ruledocs"))]
+                    {
+                        input.parse::<Token!(=)>()?;
+                        if input.peek(LitStr) {
+                            input.parse::<LitStr>()?;
+                        } else {
+                            doc_refs.push(input.parse()?);
                         }
                     }
                 }
@@ -245,6 +266,8 @@ impl Parse for LintRuleMeta {
             version,
             #[cfg(feature = "ruledocs")]
             short_description,
+            #[cfg(not(feature = "ruledocs"))]
+            doc_refs,
         })
     }
 }
@@ -268,6 +291,8 @@ pub fn declare_oxc_lint(metadata: LintRuleMeta) -> TokenStream {
         version,
         #[cfg(feature = "ruledocs")]
         short_description,
+        #[cfg(not(feature = "ruledocs"))]
+        doc_refs,
     } = metadata;
 
     let canonical_name = rule_name_converter().convert(name.to_string());
@@ -327,11 +352,22 @@ pub fn declare_oxc_lint(metadata: LintRuleMeta) -> TokenStream {
         flags = quote! { #flags.union(RuleFlags::IS_RECOMMENDED) };
     }
 
+    // Without rule docs, no schema or documentation code is generated. Still mention the
+    // config type and shared doc constants in a compile-time-only anonymous const so they
+    // count as used, without generating any runtime code.
     #[cfg(not(feature = "ruledocs"))]
-    let config_schema: Option<proc_macro2::TokenStream> = {
-        let _ = config;
-        None
+    let config_schema: Option<proc_macro2::TokenStream> = None;
+    #[cfg(not(feature = "ruledocs"))]
+    let keep_alive: Option<proc_macro2::TokenStream> = {
+        let config_ref = config.map(|config| {
+            quote! { let _: ::core::marker::PhantomData<#config> = ::core::marker::PhantomData; }
+        });
+        Some(quote! {
+            const _: () = { #(let _ = #doc_refs;)* #config_ref };
+        })
     };
+    #[cfg(feature = "ruledocs")]
+    let keep_alive: Option<proc_macro2::TokenStream> = None;
     #[cfg(feature = "ruledocs")]
     let config_schema = match config {
         Some(config) => Some(quote! {
@@ -390,6 +426,8 @@ pub fn declare_oxc_lint(metadata: LintRuleMeta) -> TokenStream {
 
             #info_const
         }
+
+        #keep_alive
     };
 
     TokenStream::from(output)

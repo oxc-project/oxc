@@ -3,13 +3,15 @@
 Shared policy for every formatter crate whose `AGENTS.md` links here, built on `oxc_formatter_core` and integrated by `apps/oxfmt`.
 
 Each crate's `AGENTS.md` holds only language-specific rules and the crate-local translation of these policies.
+A single item's contract stays in its rustdoc and a version in its pin: point to them, never restate them.
 A conflict between the two is a bug in one of them: until it is fixed, the crate file governs that crate, and the crate file lists the conflict in its "Known issues" (see "Fixing").
 
 ## Fixing
 
 - Fix the cause, never stack patches: a special case added only to make one failing input pass (a context check, a flag, a magic number) is a patch
   - A root fix removes the patches it makes redundant
-- Look for the bug's relatives (sites with the same check, assumption, or root cause) and fix them in the same change, or report the ones out of scope
+- Look for the bug's relatives (sites with the same check, assumption, or root cause,
+  and the other crates' translation of the same rule of this document) and fix them in the same change, or report the ones out of scope
 - Fix in the layer that owns the cause (parser, core, another crate), never compensate downstream
   - The parsers are ours to keep the formatters small and fast: a parser bug is fixed in the parser, even when the fix waits for a release
 - A crate's AGENTS.md "Known issues" lists what is meant to be fixed but deferred: MUST violations ("Comment placement"), conflicts with this policy, and layout problems
@@ -19,9 +21,12 @@ A conflict between the two is a bug in one of them: until it is fixed, the crate
 
 The goal is CONSISTENT, PREDICTABLE, EXPLAINABLE behavior; Prettier is the baseline we respect, not a target to match:
 
-- Every output is explained by a rule of ours, by Prettier's output, or by an admitted divergence (see "Known divergences")
-  - Where a rule of ours applies, it decides; a difference from Prettier is a divergence, recorded (see "Known divergences")
-  - Where none applies, Prettier's output decides: a mismatch no admission reason covers is fixed to match it
+- Every output is explained by a rule of ours, by Prettier's output, or by an admitted divergence (see "Known divergences"),
+  decided in this order, Prettier last as the one oracle that always answers:
+  1. The MUST rules and the invariants (reasons (1)-(2))
+  2. Where a rule of ours (this document, the crate's AGENTS.md) applies, it decides; a difference from Prettier is a divergence, recorded (see "Known divergences")
+     - An entry decides only its own construct; which entries name a rule holding in other crates is reason (3)'s
+  3. Where none applies, Prettier's output decides: a mismatch no admission reason covers is fixed to match it
 - Conformance is a measure, not a target: a deliberate divergence lowers it and is still correct
 - Prettier means its OUTPUT at the pin, the version in `apps/oxfmt/package.json`: the bundle, `apps/oxfmt`'s conformance and fixture verification all use it
   - Its source code is an analysis aid, never a porting target: pin behavior with fixtures, do not mirror its logic
@@ -35,6 +40,7 @@ The goal is CONSISTENT, PREDICTABLE, EXPLAINABLE behavior; Prettier is the basel
 
 Admission reasons (1)-(4) are checked in order: the first that applies is the `Why`, the other applicable reasons go in the prose.
 (5) is outside that order: a temporary hold, only when none of (1)-(4) applies.
+(4) and (5) admit a difference only where Prettier's output decides (step 3 above).
 Every reason is OUR decision factor; Prettier's mechanism (comment attachment, `lineSuffix`, token lexing, ...) is explanation for the prose, never a reason.
 
 - (1) `semantics`: Prettier's output would change program semantics (fails to re-parse, or re-parses to a different value/structure)
@@ -56,6 +62,11 @@ Every reason is OUR decision factor; Prettier's mechanism (comment attachment, `
   - The rarer trigger is Prettier being consistent but sidestepping one of our rules (a user option governs everywhere, the `line_suffix` width rule, ...):
     - `uniform-rule (<rule>)`, and the entry body cites where the rule already applies (a section of this document, another crate, another construct)
     - A rule with no other application is not uniform; it needs a second application first
+  - A named rule holds in every crate it applies to (grep the `DIVERGENCES.md` files for its name);
+    a sibling is measured per language, so its entry never transfers to another crate
+  - Where one crate formats several dialects, each with its own compiler (`oxc_formatter_htmlish`), a sibling in another dialect is one
+    only where both compilers read the construct alike (the same parts render, the same whitespace counts);
+    where they read it otherwise, the dialect's own reading decides its shape, and no sibling does
   - When both a named rule and a sibling apply, the `Why` names the rule: it holds regardless of what Prettier prints for the sibling
 - (4) `cost`: The impact does not justify the matching cost
   - Admissible only when the difference is layout-only and rarely triggered; the entry states what matching would require
@@ -73,11 +84,9 @@ Rules:
       each language crate where it shows has its own entry and pin fixture, citing that section
   - The pin fixture is minimal and lives in the owning layer, distilled from whatever exposed the divergence; a file of an external suite (`conformance/externals/`) is never the pin fixture, it stays a regression net
   - The entry's `Pin:` names the fixture, which needs no link back; the why and the deviating lines live in the entry
-- `DIVERGENCES.md#<slug>` is the one form for referring to an entry (docs, source, fixtures); never a quoted or bare slug, never an upstream issue alone
-- Entry format, with OUR behavior as the spec
-  - H2 slug: the stable anchor
-  - `Why:` required; the reason keyword, its parenthetical, then upstream issues as bare references: `uniform-rule (same construct, same output: X; prettier/prettier#NNNN)`
-  - `Pin:` required; the fixture path
+- Refer to an entry as `DIVERGENCES.md#<slug>`, never by a quoted or bare slug or an upstream issue alone
+- Entry format, with OUR behavior as the spec (the slug, `Why:` keyword, `Pin:` path and every reference are checked by `oxc_formatter_core`'s `tests/divergences.rs`)
+  - `Why:` the reason keyword, its parenthetical, then upstream issues as bare references: `uniform-rule (same construct, same output: X; prettier/prettier#NNNN)`
   - `Conformance:` optional; the files failing `apps/oxfmt`'s conformance on the entry, one per sub-item (a note may follow it), as `externals/` paths under `apps/oxfmt/conformance/`; a path ending in `*` covers every path it starts with (e.g. a group of snippets)
   - `Drop when:` optional; only for a condition more specific than the pin-bump default
   - Body: an input/ours/prettier code example
@@ -85,11 +94,14 @@ Rules:
 - Lifecycle
   - A new conformance failure is acceptable only under this policy; it stays counted as a failure
   - A failing file no entry lists is unclassified
-    - `oxc_formatter` (JS/TS) predates the entries: many of its divergences are not recorded yet, and recording one changes no behavior
+    - `oxc_formatter` (JS/TS) predates the entries: many of its divergences are not recorded yet, and recording one changes no behavior;
+      logic inherited from Biome is no choice of ours
   - At a pin bump (`apps/oxfmt/package.json`, then `download-externals`), re-run conformance: an entry no longer observed is deleted, the rest are re-checked against their reason
     - Only `Conformance:` paths are compared (stale-checked), an entry with only a pin is re-checked against Prettier by hand
-- A documented divergence is never "fixed" by following Prettier
-- `DIVERGENCES.md` holds entries only, opening with one back-reference to this section; `AGENTS.md` keeps policy translations and mechanism prose
+- A divergence, recorded or chosen, is never "fixed" by following Prettier; a chosen one an admission reason covers is recorded instead
+  - Chosen means an oxc commit, PR, or code comment stating the choice; a snapshot only shows the output was accepted
+  - A change of a fixture-pinned output to Prettier's says in its PR or report why the old one was not chosen
+- `DIVERGENCES.md` holds entries only, opening with one back-reference to this section; `AGENTS.md` keeps policy translations, the module docs and rustdocs how it works
 
 ## Comment placement
 
@@ -97,19 +109,23 @@ Comments are the user's: what they mean to machines is a MUST, the line breaks a
 
 MUST (a violation is a bug even where Prettier disagrees: fixed once found, or listed in "Known issues" while deferred, see "Fixing"):
 
-- Lossless and idempotent (reason (2)): every comment printed exactly once, its text as written, never added, dropped, or merged into another, the same on a second pass
+- Lossless and idempotent (reason (2)): every comment printed exactly once, in the source order, its text as written, never added, dropped, or merged into another, the same on a second pass
 - A comment keeps what a compiler or a tool binds it to:
   - Semantics: neither moving a comment nor keeping its place changes the code's meaning (e.g. a JS cast `/** @type {T} */ (x)` binds to the parens after it; a break after `return` changes what it returns)
-  - The next node: a suppression comment, `/*#__PURE__*/`, `istanbul ignore next`, ...
+  - The next node: a bundler annotation (`/*#__PURE__*/`, `/*#__NO_SIDE_EFFECTS__*/`) wherever it binds,
+    a suppression comment and any other tool's (`istanbul ignore next`, ...) right before its node, on the node's line or alone on the line above; elsewhere its side is best effort
   - The next line: the code that started the line after an own-line comment still starts it, nothing is glued after the comment on its line (`eslint-disable-next-line`, `@ts-expect-error`, ...);
-    moving the comment to the end of the previous line keeps that, and so does an operator an option moves to the line start (`experimentalOperatorPosition: "start"`);
+    moving the comment to the end of the previous line keeps that, and so does an operator moved to the line start (`experimentalOperatorPosition: "start"`, the `|` of a union that breaks)
+    or a token glued to that code (JS's `.` or `...`, the crate's AGENTS.md lists them);
     a line starting inside a unit binds nothing (the unit rule below).
-    A reader takes such a comment to be about that line too, so the check is strict: `.b` moved into `a.b` fails it although a tool would still match
+    A reader takes such a comment to be about that line too, so the check is strict: `.b` pulled up into `a.b` fails it although a tool would still match
   - Best effort instead: a directive bound to its own line (`-line`, `NOLINT`, ...; a `-next-line` variant covers it),
     and any binding this list does not name (range directives, file pragmas, ...) unless a crate's AGENTS.md names it
 - A suppression comment (`prettier-ignore` / `oxfmt-ignore`) targets what follows it, which prints as written
   - A trailing one (after content on its line, the opener rule below aside) is an ordinary comment, even where Prettier honors it
   - JS/TS is the one exception: a trailing one also targets the node it trails (`oxc_formatter`'s AGENTS.md "Suppression")
+  - Where it could be read either way (inside a head, around an operator), its target is best effort: a clear place, on the line above the node, is always there.
+    No new rule is added for such a place; it stays lossless and idempotent like any comment
 
 Terms, by the comment's source line: own-line, only whitespace precedes it; ending its line, only whitespace then a line break follows it; alone on its line, both.
 
@@ -123,10 +139,22 @@ The line breaks around a comment are kept as written (`uniform-rule (comment lin
   - E3, the unit rule (below)
   - E4, a break the language forbids or that would change the code's meaning (JS's `return` + break)
   - E5, an own-line comment with content after it on its line belongs to that content's line: the break before it is the layout's (e.g. CSS's value fill, where keeping it would not be idempotent)
+  - E6, in JS/TS only, a block comment in the middle of a line, between a token (an operator, a keyword, an opener) and the operand it needs, or between a head and its `{`:
+    the break after it is the layout's, and decides none (`a = /* c */` + break + `b` prints as `a = /* c */ b`).
+    A single-line or a multiline one, whatever it says; a `-next-line` directive written so is best effort, as a line comment can always take its place.
+    The break after a block comment is the layout's at two more places:
+    - behind the `,` of a list (`a, /* c */` + break + `b`): a list that breaks puts the next element on a line of its own anyway
+    - before a token glued to what is before it (`foo /* c */` + break + `(a)`, the crate's AGENTS.md lists them)
+
+    It keeps the break where that is not the layout's:
+    - behind a `{` or the `=` of a type alias, whose content (a union's members) starts a line, or a conditional's `?` or `:`, a `|` or a `&`, starting its line
+    - before a comment alone on its line, or a line comment
+    - at the end of a complete operand or statement, behind which it trails (`a() /* c */` + break + `.b()`)
 
 Best effort, the comment's side of each token: it stays on its source side of every token.
 
 - A site keeps it where it can do so predictably, never at a MUST's expense
+  - A side may be given up for a simpler implementation where the shape is rare; a MUST may not, however rare
 - Every placement is one of two, which keeps it explainable:
   - Ours, placed by the rules here (the side kept, the line breaks, or the separator, opener and unit rules): a difference from Prettier is a divergence under (3),
     `uniform-rule (comment position kept)`, or the rule's name (`uniform-rule (comment line breaks kept)`, `uniform-rule (opener rule)`, `uniform-rule (unit rule)`)
@@ -139,14 +167,10 @@ Best effort, the comment's side of each token: it stays on its source side of ev
   - The formatter owns terminators (e.g. a statement's `;`) and the trivia up to them
   - The user owns content
   - Terminator vs separator: a terminator cannot be replaced by another token (`;` after a JS statement); a separator can (`,` / `;` between TS interface members)
-    - Comments may move behind a terminator (per-language compat tables decide when); they always stay before a separator
+    - Comments may move behind a terminator (per-language compat tables decide when); one before a separator always stays before it
       - Except a same-line line comment: it rides a `line_suffix` and lands just past the separator (`a // c\n, b` -> `a, // c`), the separator cannot follow it on the line;
       - an own-line comment leads what follows the separator instead
   - A grammar-fixed DELIMITER (braces, a head's parens, an argument list's parens) is neither: it bounds a region and stays user content
-  - (JS/TS) Redundant expression parentheses are NOT delimiters: the formatter drops them and re-derives parens by its own rules, so any paren in the output is formatter-owned
-    - Trailing comment inside the dropped pair moves behind the terminator, even across a re-printed pair
-    - The source pair stays user content only where a sub-printer claims it and prints the comment inside (per-language tables)
-    - Never across a re-printed paren that ends up on its own line (the same-line comment keeps its line)
   - The opener rule, Prettier's stance since prettier/prettier#1267:
     - A same-line comment right after an opening delimiter (`{ // c`, `( # c`, `[ // c`) is the body's first leading comment and moves to its own line;
     - A `-line` directive there loses its target (`-next-line` variants do not)
@@ -157,8 +181,6 @@ Best effort, the comment's side of each token: it stays on its source side of ev
     - Each crate's AGENTS.md lists its units; a construct is not a unit unless listed there
     - No tool binds a comment to a line starting mid-unit (tools report at a node's start), so the move keeps every MUST
 - Compat tables record measured Prettier behavior that is not derivable from principle: extend them by measuring Prettier, never by analogy, and pin every entry in a fixture
-
-Per-language translations (which tokens are terminators, the compat tables, cursor bounds disciplines) live in each crate's AGENTS.md.
 
 ## Text width
 
@@ -174,22 +196,20 @@ Printed text is measured by its display width (`TextWidth` / `text_width`, via `
 This holds for the printer's line width and for every heuristic comparing text with a column budget (`tabWidth`, a share of `printWidth`, a short object key, ...),
 never a byte or UTF-16 length, even where Prettier uses a JS `.length`.
 
+A position in the source is not a text width: it counts characters, as the parsers do.
+
+## Blank lines
+
+An empty line takes no indention: a container's prefixes print up to the last visible one, trimmed (a blockquote's `>`).
+A whitespace-only line of verbatim content is content, and keeps its whitespace.
+
+- The printer writes an empty line's indention only when content claims it (`oxc_formatter_core`'s AGENTS.md "The printer never trims")
+- Prettier trims at its hard lines only: after a literal line (a verbatim block, an embedded part's strings in a container)
+  it writes the indention on a blank line (each language crate's entry where it shows)
+
 ## Shrinking the IR
 
-A perf change may write adjacent pieces as one text (a source slice), or drop a group / fill that decides nothing, when the output stays byte-identical.
-The printer cannot tell:
-
-- Widths add up across a boundary with an ASCII character other than a keycap base (`#`, `*`, a digit) on either side ([Text width](#text-width))
-- `fits_text` measures a multiline text up to its first line break and `print_text` tracks the column through it, joined or not
-- A group around a single group decides as its content does (its id still has to exist where a condition reads it); so does a fill of one entry, with no separator to decide
-
-A group with no line break inside still decides something:
-its start, printed in break mode, measures the rest of the line and clears a pending re-measure (`measured_group_fits`, Prettier's `shouldRemeasure`),
-which a line break or a multiline text printed in flat mode leaves behind.
-Without it, the next flat group measures instead and can break where it printed flat, so `oxc_formatter`'s `tests/fixtures/js/jsx/issue-27496.jsx` changes when such groups are dropped.
-
-What walks the texts after formatting (every `map_text_in_ir` caller, and placeholder substitution) sees them one by one,
-so a joined boundary must not form or split what it looks for (a `${` to escape, a placeholder's sentinel, ...).
+A perf change may shrink the IR only when the output stays byte-identical; what the printer cannot tell is `oxc_formatter_core`'s AGENTS.md "Shrinking the IR".
 
 ## Error semantics
 
@@ -202,15 +222,17 @@ so a joined boundary must not form or split what it looks for (a `${` to escape,
 A parse error is a SAFE failure (the input is left as-is); silent token corruption is the UNSAFE one.
 When triaging a report: don't corrupt → then accept → then pretty-print.
 
+A part in another language (or the host's own, Astro's frontmatter) fails alone, printed as written, where its boundary does not depend on it, and the rest formats:
+
+- Its boundary is found without its grammar: by delimiters (a fence, a tag, a quote, `}}`) or by tokens only (strings, comments, bracket depth)
+- The language's reader finds the same boundary (a parser's oracle)
+- It prints byte for byte as written
+
+Every language fails at the smallest such region: a JS file's statements are bounded by its grammar (ASI, brackets), so its region is the file,
+and a part embedded in it (CSS-in-JS, a Markdown fence, an HTML `<script>` body, Vue's `{{ }}`) is its own.
+A language accepting more (CSS's error recovery, JSON's comments) is what its reader accepts, not a recovery: a broken part is never laid out.
+
 ## Verification
-
-Every crate:
-
-```sh
-cargo c -p <crate>        # plus any crate-specific feature configs listed in its AGENTS.md
-```
-
-Run `clippy` for the same configurations and resolve all warnings.
 
 Whenever comparing output against Prettier (fixture verification, manual checks), use the oxfmt-bundled one:
 
@@ -221,19 +243,15 @@ node apps/oxfmt/node_modules/prettier/bin/prettier.cjs --parser <parser> --print
 
 NOTE: Prettier's default `printWidth` is `80`, but Oxfmt is `100`.
 
-Fixture tests, `conformance:fixture` and `conformance:prettier` re-format every output and record idempotency violations in their snapshots/reports.
-Fixture tests and `conformance:fixture` also format the input's CRLF / CR / BOM variants and record any that formats differently;
-a crate excludes a variant its language or entry point does not read as the same text (`FixtureFormatter::input_variants`, e.g. TOML has no lone CR line break).
-Fixture tests also assert the lossless contract through `FixtureFormatter::fingerprint` (`oxc_formatter_tests`): a loss fails the test instead of being pinned.
+Fixture tests and oxfmt's conformance also check idempotency and the CRLF / CR / BOM input variants, and fixture tests assert the lossless contract:
+see the harness module docs (`oxc_formatter_tests`) and `apps/oxfmt`'s AGENTS.md.
 
 ### Fixture tests
 
-Snapshot tests driven by fixture files under `tests/fixtures/`; they cover what the Prettier conformance suite does not (suppression, divergence pins, embedded shapes, ...).
+Snapshot tests driven by fixture files under `tests/fixtures/`, on the shared harness (`oxc_formatter_tests`, see its module docs);
+they cover what the Prettier conformance suite does not (suppression, divergence pins, embedded shapes, ...).
 A language crate's fixtures cover only its own side (e.g. `format_to_ir` on a fragment): they run without a dispatcher, so an embedded body stays verbatim.
-`build.rs` generates a test per fixture file: add a case by dropping a file in, no registration needed.
-Options are resolved from the nearest `options.json` up the directory tree.
-`apps/oxfmt`'s own (embedding / dispatch / oxfmt-only options) fixtures live in `conformance/fixtures/`, recorded by `conformance:fixture` as `<fixture>.snap.md` next to each:
-the same `options.json` lookup, but its option sets run as written (no `printWidth` rows added) and there is no fingerprint, see `apps/oxfmt`'s `AGENTS.md`.
+`apps/oxfmt`'s own fixtures (embedding / dispatch / oxfmt-only options) live in `conformance/fixtures/`, see `apps/oxfmt`'s `AGENTS.md`.
 
 ```sh
 cargo test -p <crate>
@@ -241,22 +259,10 @@ cargo test -p <crate>
 cargo insta test --accept -p <crate>
 ```
 
-Every expected output must be verified against Prettier at the pin; in a pin fixture, every line except the ones its entry shows as deviating.
+Every expected output must be compared with Prettier at the pin, every row of the snapshot (the harness adds `printWidth` 80 and 100):
+a line that differs is explained ("Prettier compatibility") or fixed; in a pin fixture, only the lines its entry shows may differ.
 
 ### Prettier conformance (`apps/oxfmt`)
 
 Every formatter is checked through Oxfmt, so embedded parts are formatted as users get them; failures are tracked, not passes.
 `conformance:prettier` runs Prettier's own suite and reports per language in `conformance/snapshots/prettier.snap.md`; `conformance:live` runs real-world projects and the plugins' suites on the spot, see `apps/oxfmt`'s `AGENTS.md`.
-Requires a dev build first.
-
-```sh
-pnpm --dir apps/oxfmt build-dev
-# Prettier's suite only, `download-externals` with no name fetches every source `conformance:live` needs too
-pnpm --dir apps/oxfmt download-externals prettier
-pnpm --dir apps/oxfmt conformance:prettier
-# Debug Prettier's suite for a path
-pnpm --dir apps/oxfmt conformance:prettier --filter <path>
-```
-
-The suite is downloaded to `apps/oxfmt/conformance/externals/prettier/`, at the pin.
-It is gitignored, so use `rg --no-ignore` (or `-u`) when searching it.

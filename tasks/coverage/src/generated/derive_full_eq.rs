@@ -28,6 +28,7 @@ impl FullEq for Program<'_> {
             && FullEq::full_eq(&self.directives, &other.directives)
             && FullEq::full_eq(&self.body, &other.body)
             && FullEq::full_eq(&self.scope_id, &other.scope_id)
+            && FullEq::full_eq(&self.next_node_id, &other.next_node_id)
     }
 }
 
@@ -2917,6 +2918,7 @@ impl FullEq for TSExternalModuleDeclaration<'_> {
         FullEq::full_eq(&self.node_id, &other.node_id)
             && FullEq::full_eq(&self.span, &other.span)
             && FullEq::full_eq(&self.id, &other.id)
+            && FullEq::full_eq(&self.attributes, &other.attributes)
             && FullEq::full_eq(&self.body, &other.body)
             && FullEq::full_eq(&self.declare, &other.declare)
             && FullEq::full_eq(&self.scope_id, &other.scope_id)
@@ -3582,6 +3584,12 @@ impl FullEq for SymbolId {
 impl FullEq for &str {
     fn full_eq(&self, other: &Self) -> bool {
         self == other
+    }
+}
+
+impl FullEq for NodeIdCounter<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        true
     }
 }
 

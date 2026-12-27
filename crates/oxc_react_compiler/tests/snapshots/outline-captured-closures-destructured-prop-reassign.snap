@@ -1,0 +1,97 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/outline-captured-closures-destructured-prop-reassign.jsx
+---
+import { c as _c } from "react/compiler-runtime";
+import { Stringify } from "shared-runtime";
+// Reassigning one destructured prop (`size`) marks the whole destructure
+// instruction `Let`. Sibling bindings (`a`, `b`) that are never reassigned must
+// still be outlined to prevent V8 function-context retention across renders.
+function Component(t0) {
+	const $ = _c(11);
+	let { a, b, size } = t0;
+	if (size == null) {
+		size = 1;
+	}
+	let t1;
+	if ($[0] !== a) {
+		t1 = _temp(a);
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	const readA = t1;
+	let t2;
+	if ($[2] !== b) {
+		t2 = _temp2(b);
+		$[2] = b;
+		$[3] = t2;
+	} else {
+		t2 = $[3];
+	}
+	const readB = t2;
+	let t3;
+	if ($[4] !== b || $[5] !== readA || $[6] !== readB) {
+		t3 = _temp3(readA, readB, b);
+		$[4] = b;
+		$[5] = readA;
+		$[6] = readB;
+		$[7] = t3;
+	} else {
+		t3 = $[7];
+	}
+	let t4;
+	if ($[8] !== size || $[9] !== t3) {
+		t4 = <Stringify size={size} onClick={t3} shouldInvokeFns={true} />;
+		$[8] = size;
+		$[9] = t3;
+		$[10] = t4;
+	} else {
+		t4 = $[10];
+	}
+	return t4;
+}
+function _temp3(readA, readB, b) {
+	return () => [
+		readA(),
+		readB(),
+		b
+	];
+}
+function _temp2(b) {
+	return () => b;
+}
+function _temp(a) {
+	return () => a;
+}
+export const FIXTURE_ENTRYPOINT = {
+	fn: Component,
+	params: [{
+		a: "a1",
+		b: "b1",
+		size: null
+	}],
+	sequentialRenders: [
+		{
+			a: "a1",
+			b: "b1",
+			size: null
+		},
+		{
+			a: "a2",
+			b: "b1",
+			size: 2
+		},
+		{
+			a: "a2",
+			b: "b2",
+			size: null
+		},
+		{
+			a: "a3",
+			b: "b2",
+			size: 3
+		}
+	]
+};

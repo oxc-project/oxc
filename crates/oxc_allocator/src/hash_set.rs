@@ -11,7 +11,7 @@
 #![expect(clippy::inline_always)]
 
 use std::{
-    fmt,
+    fmt::{self, Debug},
     hash::{BuildHasher, Hash},
     mem::ManuallyDrop,
     ops::{Deref, DerefMut},
@@ -53,7 +53,7 @@ type InnerHashSet<'alloc, T, S> = hashbrown::HashSet<T, S, &'alloc Arena>;
 /// [`FxHasher`]: rustc_hash::FxHasher
 pub struct HashSet<'alloc, T, S = FxBuildHasher>(ManuallyDrop<InnerHashSet<'alloc, T, S>>);
 
-impl<T: fmt::Debug, S> fmt::Debug for HashSet<'_, T, S> {
+impl<T: Debug, S> Debug for HashSet<'_, T, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_set().entries(self.0.iter()).finish()
     }

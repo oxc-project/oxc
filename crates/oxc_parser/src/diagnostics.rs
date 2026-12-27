@@ -687,6 +687,10 @@ parser_diagnostics! {
         ts_error("1141", "String literal expected.").with_label(span)
     };
 
+    ts_property_or_signature_expected(span: Span) => {
+        ts_error("1131", "Property or signature expected.").with_label(span)
+    };
+
     unexpected_super(span: Span) => {
         OxcDiagnostic::error("'super' can only be used with function calls or in property accesses")
             .with_help("Replace with `super()` or `super.prop` or `super[prop]`")
@@ -984,6 +988,11 @@ parser_diagnostics! {
         ts_error("1015", "A parameter cannot have a question mark and an initializer.").with_label(span)
     };
 
+    parameter_initializer_in_signature(span: Span) => {
+        ts_error("2371", "A parameter initializer is only allowed in a function or constructor implementation.")
+            .with_label(span)
+    };
+
     can_only_appear_on_a_type_parameter_of_a_class_interface_or_type_alias(modifier: ModifierKind, span: Span) => {
         ts_error("1274", format!("'{modifier}' modifier can only appear on a type parameter of a class, interface or type alias."))
             .with_label(span)
@@ -1124,8 +1133,8 @@ parser_diagnostics! {
         .with_label(span)
     };
 
-    abstract_with_private_identifier(span: Span) => {
-        ts_error("18019", "'abstract' modifier cannot be used with a private identifier.")
+    modifier_with_private_identifier(modifier: ModifierKind, span: Span) => {
+        ts_error("18019", format!("'{modifier}' modifier cannot be used with a private identifier."))
             .with_label(span)
     };
 
@@ -1256,6 +1265,14 @@ parser_diagnostics! {
         .with_label(span)
     };
 
+    class_implements(span: Span) => {
+        ts_error(
+            "2500",
+            "A class can only implement an identifier/qualified-name with optional type arguments.",
+        )
+        .with_label(span)
+    };
+
     empty_extends_clause(span: Span) => {
         ts_error("1097", "'extends' list cannot be empty.").with_label(span)
     };
@@ -1371,6 +1388,21 @@ parser_diagnostics! {
 
     escaped_jsx_identifier(span: Span) => {
         ts_error("17021", "Unicode escape sequence cannot appear here.").with_label(span)
+    };
+
+    import_attribute_cannot_be_readonly(span: Span) => {
+        ts_error("1558", "An import attributes property cannot have a 'readonly' modifier.")
+            .with_label(span)
+    };
+
+    invalid_ts_import_attribute_key(span: Span) => {
+        ts_error("1557", "'resolution-mode' is not a valid key for an import attributes type.")
+            .with_label(span)
+    };
+
+    ts_import_attribute_value_must_be_string_literal(span: Span) => {
+        ts_error("1555", "An import attributes property must have a string literal type annotation.")
+            .with_label(span)
     };
 
     import_attribute_value_must_be_string_literal(span: Span) => {

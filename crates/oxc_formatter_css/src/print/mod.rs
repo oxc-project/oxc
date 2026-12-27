@@ -166,7 +166,7 @@ pub fn write_maybe_lowercase<'a>(value: &'a str, f: &mut CssFormatter<'_, 'a>) {
 pub fn write_stylesheet<'a>(stylesheet: &Stylesheet<'a>, f: &mut CssFormatter<'_, 'a>) {
     let style_attribute = f.context().is_style_attribute();
     statement::write_statement_sequence_bounded(
-        &stylesheet.statements,
+        stylesheet.statements,
         u32::MAX,
         style_attribute,
         f,

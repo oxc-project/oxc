@@ -4,6 +4,35 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.84.0] - 2026-12-21
+
+### 🐛 Bug Fixes
+
+- 7c6c075 formatter_graphql: Keep escapes in string literals as written (#31596) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- dffaa86 formatter_graphql: Adopt oxc-graphql-parser 0.0.11's span-only AST (#31597) (Yuji Sugiura)
+
+## [0.83.0] - 2026-12-14
+
+### 📚 Documentation
+
+- 29ef71b formatter: Put oxc's rules before Prettier and slim down FORMATTER_POLICY (#31313) (Yuji Sugiura)
+- 0423d00 formatter: Trim restated code and stale facts from AGENTS.md files (#31161) (Yuji Sugiura)
+
+## [0.82.0] - 2026-12-07
+
+### 🐛 Bug Fixes
+
+- 4c16782 formatter,formatter_json,formatter_graphql: Keep LS / PS as written in verbatim text (#30907) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+- cc7ae61 formatter: Normalize line endings directly into the arena (#30491) (overlookmotel)
+
 ## [0.81.0] - 2026-11-30
 
 ### 🐛 Bug Fixes

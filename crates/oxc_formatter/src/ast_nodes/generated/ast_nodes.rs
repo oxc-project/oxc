@@ -1503,6 +1503,11 @@ impl<'parent, 'a> AstNode<'parent, 'a, Program<'a>> {
         AstNode { inner: &self.inner.body, parent: AstNodes::Program(self), following_span_start }
     }
 
+    #[inline]
+    pub fn next_node_id(&self) -> NodeIdCounter<'a> {
+        self.inner.next_node_id
+    }
+
     pub fn format_leading_comments(&self, f: &mut JsFormatter<'_, 'a>) {
         format_leading_comments(self.span()).fmt(f);
     }
@@ -9182,12 +9187,28 @@ impl<'parent, 'a> AstNode<'parent, 'a, TSExternalModuleDeclaration<'a>> {
 
     #[inline]
     pub fn id(&self) -> AstNode<'_, 'a, StringLiteral<'a>> {
-        let following_span_start = self.inner.body.as_deref().map_or(0, |n| n.span().start);
+        let following_span_start = self
+            .inner
+            .attributes
+            .as_deref()
+            .map(|n| n.span().start)
+            .or_else(|| self.inner.body.as_deref().map(|n| n.span().start))
+            .unwrap_or(0);
         AstNode {
             inner: &self.inner.id,
             parent: AstNodes::TSExternalModuleDeclaration(self),
             following_span_start,
         }
+    }
+
+    #[inline]
+    pub fn attributes(&self) -> Option<AstNode<'_, 'a, WithClause<'a>>> {
+        let following_span_start = self.inner.body.as_deref().map_or(0, |n| n.span().start);
+        self.inner.attributes.as_ref().map(|inner| AstNode {
+            inner: inner.as_ref(),
+            parent: AstNodes::TSExternalModuleDeclaration(self),
+            following_span_start,
+        })
     }
 
     #[inline]
