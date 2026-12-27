@@ -590,6 +590,21 @@ impl<'a> Visit<'a> for Walker<'_, 'a> {
         self.depth -= 1;
     }
 
+    fn visit_ts_type_annotation(&mut self, it: &TSTypeAnnotation<'a>) {
+        // In `x is (T)` the annotation shares T's span. Include the stripped group
+        // for comment attachment without changing the range exposed by ESTree.
+        let mut span = it.span;
+        if let Some(parens) = self.stripped_parens
+            && span == it.type_annotation.span()
+            && let Some(group) = parens.get(&it.type_annotation.node_id())
+        {
+            span = *group;
+        }
+        if self.enter_pruned(it.node_id(), span) {
+            walk::walk_ts_type_annotation(self, it);
+        }
+    }
+
     // Quasis and expressions are visited in source order, interleaved.
     fn visit_template_literal(&mut self, it: &TemplateLiteral<'a>) {
         let kind = AstKind::TemplateLiteral(self.alloc(it));
@@ -752,7 +767,6 @@ impl<'a> Visit<'a> for Walker<'_, 'a> {
         visit_ts_interface_body, walk_ts_interface_body, TSInterfaceBody;
         visit_ts_type_parameter_declaration, walk_ts_type_parameter_declaration, TSTypeParameterDeclaration;
         visit_ts_type_parameter_instantiation, walk_ts_type_parameter_instantiation, TSTypeParameterInstantiation;
-        visit_ts_type_annotation, walk_ts_type_annotation, TSTypeAnnotation;
         visit_decorator, walk_decorator, Decorator;
         visit_jsx_attribute_item, walk_jsx_attribute_item, JSXAttributeItem;
     }

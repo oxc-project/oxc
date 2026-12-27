@@ -187,6 +187,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "type T = [a: A, b: B, // first\n/* second */];",
         "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
+        "function f(x: T): x is /* a */ (U) { return true; }",
+        "interface I { f(): this is /* a */ (U); }",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
         "type Ctor = abstract /* a */ // b\nnew () => object;",
         "export declare /* fn */ function f(/* params */): void;",
@@ -649,6 +651,14 @@ fn typescript_inline_type_comments() {
         options,
     );
     for (source, expected) in [
+        (
+            "declare function f(x:T):x is (/* a */ (U) /* b */);",
+            "declare function f(x: T): x is /* a */ U /* b */;\n",
+        ),
+        (
+            "function f(x:T):asserts x is (/* a */ (U) /* b */){}",
+            "function f(x: T): asserts x is /* a */ U /* b */ {}\n",
+        ),
         ("type T = keyof /* keys */ (A | B);\n", "type T = keyof (/* keys */ A | B);\n"),
         ("type T = A & /* rest */ (B | C);\n", "type T = A & (/* rest */ B | C);\n"),
     ] {
