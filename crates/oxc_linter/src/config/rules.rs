@@ -168,7 +168,7 @@ impl OxlintRules {
             ExternalRuleId,
             (ExternalOptionsId, AllowWarnDeny),
         >,
-        all_rules: &[RuleEnum],
+        plugins: LintPlugins,
         external_plugin_store: &mut ExternalPluginStore,
     ) -> Result<(), Vec<OverrideRulesError>> {
         let mut rules_to_replace = vec![];
@@ -190,62 +190,61 @@ impl OxlintRules {
                 );
                 let severity = rule_config.severity;
 
-                if LintPlugins::try_from(plugin_name).is_ok() {
-                    let rule = rules_map.get(&plugin_name).copied().or_else(|| {
-                        all_rules
-                            .iter()
-                            .find(|r| r.name() == rule_name && r.plugin_name() == plugin_name)
-                    });
-                    if let Some(rule) = rule {
-                        // If the user provided a non-empty options array for a rule that does not
-                        // declare a `config =` type in its declaration, treat this as an invalid
-                        // configuration and report an error.
-                        if !rule_config.config.is_empty() && !rule.has_config() {
-                            errors.push(OverrideRulesError::RuleConfiguration {
-                                rule_name: rule_config.full_name().into_owned(),
-                                message: "This rule does not accept configuration options."
-                                    .to_string(),
-                            });
+                if let Ok(plugin) = LintPlugins::try_from(plugin_name) {
+                    let rule = if let Some(&rule) = rules_map.get(&plugin_name) {
+                        rule
+                    } else if let Some(rule) = RULES
+                        .iter()
+                        .find(|rule| rule.name() == rule_name && rule.plugin_name() == plugin_name)
+                    {
+                        // Ignore known rules from disabled plugins, but still reject unknown rules.
+                        if !plugins.contains(plugin) {
                             continue;
                         }
-
-                        // Configs are stored as `SmallVec<[Value; 1]>`, but `from_configuration` expects
-                        // a single `Value` with `Value::Null` being the equivalent of empty config
-                        let config = if rule_config.config.is_empty() {
-                            serde_json::Value::Null
-                        } else {
-                            serde_json::Value::Array(rule_config.config.to_vec())
-                        };
-                        match rule.from_configuration(config) {
-                            Ok(configured_rule) => {
-                                rules_to_replace.push((
-                                    configured_rule,
-                                    RuleConfig {
-                                        severity,
-                                        options: (!rule_config.config.is_empty())
-                                            .then(|| Arc::from(rule_config.config.as_slice())),
-                                    },
-                                ));
-                            }
-                            Err(e) => {
-                                errors.push(OverrideRulesError::RuleConfiguration {
-                                    rule_name: rule_config.full_name().into_owned(),
-                                    message: e.to_string(),
-                                });
-                            }
-                        }
-                    } else if RULES
-                        .iter()
-                        .any(|rule| rule.name() == rule_name && rule.plugin_name() == plugin_name)
-                    {
-                        // Known builtin rule, but unavailable in this config because its plugin
-                        // is disabled. Preserve the historical behavior of ignoring it rather than
-                        // treating the config as invalid.
+                        rule
                     } else {
                         errors.push(OverrideRulesError::RuleNotFound {
                             plugin_name: plugin_name.to_string(),
                             rule_name: rule_name.to_string(),
                         });
+                        continue;
+                    };
+
+                    // If the user provided a non-empty options array for a rule that does not
+                    // declare a `config =` type in its declaration, treat this as an invalid
+                    // configuration and report an error.
+                    if !rule_config.config.is_empty() && !rule.has_config() {
+                        errors.push(OverrideRulesError::RuleConfiguration {
+                            rule_name: rule_config.full_name().into_owned(),
+                            message: "This rule does not accept configuration options.".to_string(),
+                        });
+                        continue;
+                    }
+
+                    // Configs are stored as `SmallVec<[Value; 1]>`, but `from_configuration` expects
+                    // a single `Value` with `Value::Null` being the equivalent of empty config
+                    let config = if rule_config.config.is_empty() {
+                        serde_json::Value::Null
+                    } else {
+                        serde_json::Value::Array(rule_config.config.to_vec())
+                    };
+                    match rule.from_configuration(config) {
+                        Ok(configured_rule) => {
+                            rules_to_replace.push((
+                                configured_rule,
+                                RuleConfig {
+                                    severity,
+                                    options: (!rule_config.config.is_empty())
+                                        .then(|| Arc::from(rule_config.config.as_slice())),
+                                },
+                            ));
+                        }
+                        Err(e) => {
+                            errors.push(OverrideRulesError::RuleConfiguration {
+                                rule_name: rule_config.full_name().into_owned(),
+                                message: e.to_string(),
+                            });
+                        }
                     }
                 } else {
                     // Plugin name is not a built-in plugin. If external plugins are enabled,
@@ -814,9 +813,8 @@ mod test {
     use serde_json::{Value, json};
 
     use crate::{
-        AllowWarnDeny, ExternalPluginStore,
-        external_plugin_store::ExternalOptionsId,
-        rules::{RULES, RuleEnum},
+        AllowWarnDeny, ExternalPluginStore, LintPlugins, external_plugin_store::ExternalOptionsId,
+        rules::RuleEnum,
     };
 
     use super::{OxlintRules, RuleConfig, RuleSet};
@@ -919,7 +917,7 @@ mod test {
             .override_rules(
                 rules,
                 &mut external_rules_for_override,
-                &RULES,
+                LintPlugins::all(),
                 &mut external_linter_store,
             )
             .unwrap();
@@ -994,16 +992,10 @@ mod test {
         let mut rules = RuleSet::default();
         let mut external_rules_for_override = FxHashMap::default();
         let mut external_linter_store = ExternalPluginStore::default();
-        let all_rules = RULES
-            .iter()
-            .filter(|rule| rule.plugin_name() != "typescript")
-            .cloned()
-            .collect::<Vec<_>>();
-
         let result = rules_config.override_rules(
             &mut rules,
             &mut external_rules_for_override,
-            &all_rules,
+            LintPlugins::all() - LintPlugins::TYPESCRIPT,
             &mut external_linter_store,
         );
 
@@ -1018,16 +1010,10 @@ mod test {
         let mut rules = RuleSet::default();
         let mut external_rules_for_override = FxHashMap::default();
         let mut external_linter_store = ExternalPluginStore::default();
-        let all_rules = RULES
-            .iter()
-            .filter(|rule| rule.plugin_name() != "jest" && rule.plugin_name() != "vitest")
-            .cloned()
-            .collect::<Vec<_>>();
-
         let result = rules_config.override_rules(
             &mut rules,
             &mut external_rules_for_override,
-            &all_rules,
+            LintPlugins::all() - (LintPlugins::JEST | LintPlugins::VITEST),
             &mut external_linter_store,
         );
 
@@ -1132,7 +1118,9 @@ mod test {
 
         let mut builtin_rules = RuleSet::default();
         let mut external_rules = FxHashMap::default();
-        rules.override_rules(&mut builtin_rules, &mut external_rules, &RULES, &mut store).unwrap();
+        rules
+            .override_rules(&mut builtin_rules, &mut external_rules, LintPlugins::all(), &mut store)
+            .unwrap();
 
         assert_eq!(builtin_rules.len(), 0);
         assert_eq!(external_rules.len(), 1);
@@ -1152,7 +1140,7 @@ mod test {
         let mut builtin_rules = RuleSet::default();
         let mut external_rules = FxHashMap::default();
         rules_no_opts
-            .override_rules(&mut builtin_rules, &mut external_rules, &RULES, &mut store)
+            .override_rules(&mut builtin_rules, &mut external_rules, LintPlugins::all(), &mut store)
             .unwrap();
         let (_rule_id, &(options_id, severity)) = external_rules.iter().next().unwrap();
         assert_eq!(options_id, ExternalOptionsId::NONE, "no options should use reserved id 0");
@@ -1173,7 +1161,7 @@ mod test {
         match rules_config.override_rules(
             &mut builtin_rules,
             &mut external_rules,
-            &RULES,
+            LintPlugins::all(),
             &mut store,
         ) {
             Err(errors) => {
@@ -1203,7 +1191,7 @@ mod test {
         match rules_config.override_rules(
             &mut builtin_rules,
             &mut external_rules,
-            &RULES,
+            LintPlugins::all(),
             &mut store,
         ) {
             Err(errors) => {
@@ -1237,7 +1225,7 @@ mod test {
         match rules_config.override_rules(
             &mut builtin_rules,
             &mut external_rules,
-            &RULES,
+            LintPlugins::all(),
             &mut store,
         ) {
             Err(errors) => {
@@ -1267,7 +1255,7 @@ mod test {
         match rules_config.override_rules(
             &mut builtin_rules,
             &mut external_rules,
-            &RULES,
+            LintPlugins::all(),
             &mut store,
         ) {
             Err(errors) => {
@@ -1300,7 +1288,7 @@ mod test {
 
         // These rules should accept configuration without errors
         rules_config
-            .override_rules(&mut builtin_rules, &mut external_rules, &RULES, &mut store)
+            .override_rules(&mut builtin_rules, &mut external_rules, LintPlugins::all(), &mut store)
             .expect("rules with dummy config should accept configuration options");
 
         // Verify the rules were actually added
