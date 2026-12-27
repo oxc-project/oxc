@@ -33,3 +33,10 @@ let h;
 // eslint-disable-next-line -- rule-less eslint next-line
 // oxlint-disable-line -- rule-less oxlint line
 // eslint-disable-line -- rule-less eslint line
+
+// eslint-disable-next-line no-console-- unspaced dashes
+console.log("test3");
+// eslint-disable-next-line no-console - single hyphen
+console.log("test4");
+console.log("test5"); /* eslint-disable-line no-console
+  -- spans lines */
