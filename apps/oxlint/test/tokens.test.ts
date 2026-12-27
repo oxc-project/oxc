@@ -22,6 +22,7 @@ import {
 import { setupFileContext, resetFileContext } from "../src-js/plugins/context.ts";
 import { buffers } from "../src-js/plugins/lint.ts";
 import {
+  SOURCE_CODE,
   initSourceText,
   resetSourceAndAst,
   setupSourceForFile,
@@ -1440,6 +1441,21 @@ describe("token loc across sequential files", () => {
   // If stale `loc` leaks from file 1, the line/column values for file 2 would be wrong.
   const FILE_1 = "var x = 1;";
   const FILE_2 = "var\n  y\n  =\n  2;";
+
+  it("round-trips UTF-16 offsets across adjacent mixed line breaks", () => {
+    const text = "/*😀*/\r\n\r\r\n\n\u2028x;\u2029";
+    setup(text);
+    expect(SOURCE_CODE.lines).toEqual(["/*😀*/", "", "", "", "", "x;", ""]);
+    expect(SOURCE_CODE.lineStartIndices).toEqual([0, 8, 9, 11, 12, 13, 16]);
+    expect(SOURCE_CODE.getLocFromIndex(7)).toEqual({ line: 1, column: 7 });
+    for (let i = 0; i <= text.length; i++) {
+      expect(SOURCE_CODE.getIndexFromLoc(SOURCE_CODE.getLocFromIndex(i))).toBe(i);
+    }
+
+    setup(FILE_1);
+    expect(SOURCE_CODE.lines).toEqual([FILE_1]);
+    expect(SOURCE_CODE.lineStartIndices).toEqual([0]);
+  });
 
   it("should compute correct `token.loc` on second file after accessing `loc` on first file", () => {
     // File 1: access `loc` on all tokens to cache it
