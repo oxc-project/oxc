@@ -153,7 +153,7 @@ impl<'a> PeepholeOptimizations {
             if is_control_flow_dead
                 && !stmt.is_module_declaration()
                 && !matches!(stmt.as_declaration(), Some(Declaration::FunctionDeclaration(_)))
-                && !Self::declares_lexical_export(&stmt, ctx)
+                && !Self::must_keep_lexical_declaration(&stmt, ctx)
             {
                 // Harvest any `var` bindings so they re-emit at the end of
                 // the block (see `keep_var.get_variable_declaration_statement`
@@ -1606,9 +1606,14 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    /// Whether a separate `export { a }` names something that this statement declares. Such a name
-    /// must be declared even if the module never gets there. `var`s are kept by [`KeepVar`].
-    fn declares_lexical_export(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    /// A separate `export { a }` needs its declaration even when execution never reaches it.
+    /// A sloppy direct eval can also check for conflicting lexical names when declaring
+    /// a `var`, without ever reading the binding. `var`s are kept by [`KeepVar`].
+    fn must_keep_lexical_declaration(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        if ctx.current_scope_flags().contains_direct_eval() {
+            return matches!(stmt, Statement::ClassDeclaration(_))
+                || matches!(stmt, Statement::VariableDeclaration(decl) if decl.kind.is_lexical());
+        }
         if !ctx.source_type().is_module() {
             return false;
         }
