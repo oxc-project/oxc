@@ -437,12 +437,14 @@ impl<'a> SourcemapBuilder<'a> {
         // Find last line break
         let mut line_start_index = start_index;
         let mut idx = start_index;
-        let mut last_line_is_ascii = true;
+        let mut excess_bytes = 0;
 
         while idx < len {
-            idx += Self::find_ascii_line_end(&output[idx..]);
-            if idx >= len {
-                break;
+            if output[idx].is_ascii() {
+                idx += Self::find_ascii_line_end(&output[idx..]);
+                if idx >= len {
+                    break;
+                }
             }
 
             let byte = output[idx];
@@ -454,33 +456,20 @@ impl<'a> SourcemapBuilder<'a> {
                         idx += 1;
                     }
                 }
-                LS_OR_PS_FIRST_BYTE => {
-                    let next_two_bytes = output.get(idx + 1..idx + 3);
-                    if next_two_bytes != Some(&LS_LAST_2_BYTES[..])
-                        && next_two_bytes != Some(&PS_LAST_2_BYTES[..])
+                _ => {
+                    if byte == LS_OR_PS_FIRST_BYTE
+                        && let Some(next) = output.get(idx + 1..idx + 3)
+                        && (next == LS_LAST_2_BYTES || next == PS_LAST_2_BYTES)
                     {
-                        last_line_is_ascii = false;
-                        // 3-byte Unicode char that isn't a line break.
-                        // We know it's 3 bytes, so we could do `idx += 3`, but that's more instruction bytes
-                        // than `idx += 1` (`inc` instruction). This branch is extremely rarely taken, and this
-                        // is in a hot loop, so it's better to optimize for the common case.
-                        // The remaining 2 bytes will hit the "Unicode char" branch below on next turns of the loop,
-                        // and they'll be skipped too.
-                        idx += 1;
+                        idx += 2;
+                    } else {
+                        // UTF-8 lead bytes encode the width in their leading ones.
+                        // Only four-byte characters need two UTF-16 code units.
+                        let width = byte.leading_ones() as usize;
+                        excess_bytes += width - 1 - usize::from(width == 4);
+                        idx += width;
                         continue;
                     }
-                    // 3-byte line break. Add 2 to `idx` here, as 1 more is added below.
-                    idx += 2;
-                }
-                _ => {
-                    // Unicode char
-                    last_line_is_ascii = false;
-                    // Note: Only increment `idx` by 1. We don't know how many bytes the char is, and non-ASCII
-                    // chars are rare, so it's not worthwhile adding more instructions to this hot loop to find out.
-                    // The remaining bytes of the char will hit this branch again on next turns of the loop,
-                    // and they'll be skipped too.
-                    idx += 1;
-                    continue;
                 }
             }
 
@@ -494,20 +483,11 @@ impl<'a> SourcemapBuilder<'a> {
             line_start_index = idx + 1;
             self.generated_line += 1;
             self.generated_column = 0;
-            last_line_is_ascii = true;
+            excess_bytes = 0;
             idx += 1;
         }
 
-        // Calculate column
-        self.generated_column += if last_line_is_ascii {
-            (len - line_start_index) as u32
-        } else {
-            // TODO: It'd be better if could use `from_utf8_unchecked` here, but we'd need to make this
-            // function unsafe and caller guarantees `output` contains a valid UTF-8 string
-            let last_line = std::str::from_utf8(&output[line_start_index..]).unwrap();
-            // Mozilla's "source-map" library counts columns using UTF-16 code units
-            last_line.encode_utf16().count() as u32
-        };
+        self.generated_column += (len - line_start_index - excess_bytes) as u32;
         self.last_generated_update = len;
     }
 
@@ -904,6 +884,8 @@ mod test {
         create_mappings("\r\nabc", 1, 3);
         create_mappings("abc\r\n", 1, 0);
         create_mappings("ÖÖ\nÖ\nÖÖÖ", 2, 3);
+        create_mappings("😀é中€\r\n😄€é中x", 1, 6);
+        create_mappings("😀é中€\u{2028}😀😀\u{2029}é€😄", 2, 4);
         create_mappings("\u{2028}", 1, 0);
         create_mappings("\u{2029}", 1, 0);
         create_mappings("a\u{2028}b", 1, 1);
