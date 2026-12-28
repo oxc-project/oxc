@@ -2315,6 +2315,8 @@ fn test_block_comment_line_terminators() {
 fn test_no_inline_annotations() {
     use oxc_codegen::{CodegenOptions, CommentOptions};
 
+    test_same("/* #__NOINLINE__ */ /* @__NOINLINE__ */ f();\n");
+    test_idempotency("use(/* #__NOINLINE__ */ /* @__NOINLINE__ */ ((f())));");
     let arrow = "const fn = () => /* @__NOINLINE__ */ ({ method() {} }).method();";
     test_idempotency(arrow);
     let options = CodegenOptions {
@@ -2322,6 +2324,11 @@ fn test_no_inline_annotations() {
         comments: CommentOptions { normal: false, ..CommentOptions::default() },
         ..CodegenOptions::default()
     };
+    test_options(
+        "use(/* #__NOINLINE__ */ /* @__NOINLINE__ */ ((f())));",
+        "use(\n/* #__NOINLINE__ */\n/* @__NOINLINE__ */\nf());",
+        options.clone(),
+    );
     crate::tester::test_options(
         arrow,
         "const fn=()=>/* @__NOINLINE__ */({method(){}}).method();",
@@ -2329,22 +2336,22 @@ fn test_no_inline_annotations() {
     );
     crate::tester::test_options(
         "function f() { return (// #__NOINLINE__\ng()) }",
-        "function f(){return/* @__NOINLINE__ */g()}",
+        "function f(){return(\n// #__NOINLINE__\ng())}",
         options.clone(),
     );
     crate::tester::test_options(
         "use(/* #__NOINLINE__ */ ((f())));",
-        "use(/* #__NOINLINE__ */f());",
+        "use(\n/* #__NOINLINE__ */\nf());",
         options.clone(),
     );
     crate::tester::test_options(
         "use(/* @__NOINLINE__ */ (f?.()), /* #__NOINLINE__ */ ((obj?.f())));",
-        "use(/* @__NOINLINE__ */f?.(),/* #__NOINLINE__ */obj?.f());",
+        "use(\n/* @__NOINLINE__ */\nf?.(),\n/* #__NOINLINE__ */\nobj?.f());",
         options.clone(),
     );
     crate::tester::test_options(
         "use(/* @__NOINLINE__ */ (f?.()).x, /* @__NOINLINE__ */ (f?.().x));",
-        "use((/* @__NOINLINE__ */f?.()).x,f?.().x);",
+        "use(\n/* @__NOINLINE__ */\n(f?.()).x,\n/* @__NOINLINE__ */\nf?.().x);",
         options.clone(),
     );
     crate::tester::test_options(
