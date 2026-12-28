@@ -1812,9 +1812,7 @@ impl Codegen<'_> {
             self.print_ascii_byte(b'?');
         }
         self.print_ascii_byte(b'.');
-        if let Some(comments) = self.take_comments(property, Slot::Leading) {
-            self.print_inline_comment_group(&comments);
-        }
+        self.print_inline_leading_comments(property);
     }
 }
 
