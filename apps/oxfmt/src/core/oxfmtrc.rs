@@ -315,10 +315,9 @@ pub struct FormatConfig {
     pub jsdoc: Option<JsdocUserConfig>,
 
     /// Options for Svelte files, which are always formatted.
-    /// Setting `true` resets to defaults, dropping options inherited from a parent scope.
+    /// `false` does not skip them, use `ignorePatterns` instead.
     ///
-    /// `true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;
-    /// `false` disables them.
+    /// An object, even an empty one, also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`.
     ///
     /// NOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
     /// Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
@@ -329,10 +328,9 @@ pub struct FormatConfig {
     pub svelte: Option<SvelteUserConfig>,
 
     /// Options for Astro files, which are always formatted.
-    /// Setting `true` resets to defaults, dropping options inherited from a parent scope.
+    /// `false` does not skip them, use `ignorePatterns` instead.
     ///
-    /// `true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;
-    /// `false` disables them.
+    /// An object, even an empty one, also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`.
     ///
     /// NOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
     /// Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
