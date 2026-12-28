@@ -194,6 +194,10 @@ export interface ParserOptions {
    * `'js'` is default for JS / JSX files.
    * `'ts'` is default for TS / TSX files.
    * The type of the file is determined from `lang` option, or extension of provided `filename`.
+   *
+   * In a JS AST, TypeScript-only nodes (e.g. `TSAsExpression`) are `null`.
+   * These can only occur if a TS file is parsed with `astType: 'js'`,
+   * or a JS file contains TypeScript syntax (which is a syntax error).
    */
   astType?: 'js' | 'ts'
   /**

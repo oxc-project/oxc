@@ -28,8 +28,8 @@ use crate::{
     ALLOCATOR_CRATE_PATH, Generator, NAPI_PARSER_PACKAGE_PATH, OXLINT_APP_PATH,
     codegen::{Codegen, DeriveId},
     derives::estree::{
-        get_fieldless_variant_value, get_struct_field_name, is_ts_field, should_flatten_field,
-        should_skip_enum_variant, should_skip_field,
+        get_fieldless_variant_value, get_struct_field_name, is_ts_field, is_ts_type,
+        should_flatten_field, should_skip_enum_variant, should_skip_field,
     },
     output::{Output, javascript::VariantGenerator},
     schema::{
@@ -131,12 +131,14 @@ impl Generator for RawTransferGenerator {
 /// Generate deserializer functions for all types.
 ///
 /// Generates a single file which is the base of both the JS and TS deserializers.
-/// Code which is specific to JS or TS deserializer is gated by the `IS_TS` const,
+/// Code which is specific to JS or TS deserializer is gated by the `IS_TS` const
+/// (or `/* IF IS_TS */ ... /* END_IF */` comment blocks),
 /// code which adds `range` fields is gated by `RANGE` const.
 /// e.g.:
 /// * `if (IS_TS) node.typeAnnotation = null;`
 /// * `return { type: 'Function', id, params, ...(IS_TS && { typeAnnotation: null }) };`
 /// * `return { type: 'ThisExpression', start, end, ...(RANGE && { range: [start, end] }) };`
+/// * `/* IF IS_TS */ case 35: return deserializeTSAsExpression(payloadPos); /* END_IF */`
 ///
 /// When printing the JS and TS deserializers, the value of `IS_TS` is set to `true` or `false`,
 /// and minifier then shakes out the dead code for each.
@@ -597,9 +599,11 @@ fn generate_struct(
         )
     });
 
+    let def_prefix = get_ts_only_deserializer_prefix(struct_def.estree.is_ts);
+
     #[rustfmt::skip]
     write_it!(code, "
-        const {fn_name} = (pos) => {{
+        const {fn_name} = {def_prefix} (pos) => {{
             {body}
         }};
     ");
@@ -1009,6 +1013,21 @@ fn generate_enum(
 
         let mut switch_cases = String::new();
         for variant in variants {
+            // In a JS enum, a variant which contains a TS type is an entry point into TS-only code.
+            // Include its switch arm only in TS deserializers.
+            // In JS deserializers, these variants hit the `default` arm, and deserialize as `null`.
+            // This matches `ESTree` impls, which serialize TS-only types as `null` in JS AST.
+            // Deserializers for TS types are themselves only defined in TS deserializers
+            // (see `get_ts_only_deserializer_prefix`).
+            // TS enums don't need this. Their deserializers are only reachable from TS-only code.
+            let is_ts_only = !enum_def.estree.is_ts
+                && variant
+                    .field_type(schema)
+                    .is_some_and(|variant_type| is_ts_type(variant_type, schema));
+            if is_ts_only {
+                switch_cases.push_str("/* IF IS_TS */\n");
+            }
+
             write_it!(switch_cases, "case {}: ", variant.discriminant);
 
             if let Some(converter_name) = &variant.estree.via {
@@ -1028,6 +1047,10 @@ fn generate_enum(
                     "return '{}';",
                     get_fieldless_variant_value(enum_def, variant)
                 );
+            }
+
+            if is_ts_only {
+                switch_cases.push_str("\n/* END_IF */\n");
             }
         }
 
@@ -1050,9 +1073,11 @@ fn generate_enum(
         )
     });
 
+    let def_prefix = get_ts_only_deserializer_prefix(enum_def.estree.is_ts);
+
     #[rustfmt::skip]
     write_it!(code, "
-        const {fn_name} = (pos) => {{
+        const {fn_name} = {def_prefix} (pos) => {{
             {body}
         }};
     ");
@@ -1300,9 +1325,11 @@ fn generate_option(
         get_option_none_condition_and_offset(option_def, inner_type, 0);
     let inner_deser = generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), schema);
 
+    let def_prefix = get_ts_only_deserializer_prefix(is_ts_type(inner_type, schema));
+
     #[rustfmt::skip]
     write_it!(code, "
-        const {fn_name} = (pos) => {{
+        const {fn_name} = {def_prefix} (pos) => {{
             return ({none_condition}) ? null : {inner_deser};
         }};
     ");
@@ -1378,10 +1405,12 @@ fn generate_vec(
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
     let len_pos32 = pos32_offset(VEC_LEN_FIELD_OFFSET);
 
+    let def_prefix = get_ts_only_deserializer_prefix(is_ts_type(inner_type, schema));
+
     if is_concat_target {
         #[rustfmt::skip]
         write_it!(code, "
-            const {fn_name} = (pos, arr) => {{
+            const {fn_name} = {def_prefix} (pos, arr) => {{
                 const pos32 = pos >> 2;
                 const len = int32[{len_pos32}];
                 if (len === 0) return arr === undefined ? [] : arr;
@@ -1404,7 +1433,7 @@ fn generate_vec(
     } else {
         #[rustfmt::skip]
         write_it!(code, "
-            const {fn_name} = (pos) => {{
+            const {fn_name} = {def_prefix} (pos) => {{
                 const pos32 = pos >> 2;
                 const len = int32[{len_pos32}];
                 if (len === 0) return [];
@@ -1486,6 +1515,26 @@ fn boxed_inner_type<'s>(type_def: &'s TypeDef, schema: &'s Schema) -> Option<&'s
         TypeDef::Pointer(ptr_def) => Some(ptr_def.inner_type(schema)),
         _ => None,
     }
+}
+
+/// Get prefix for definition of a deserializer function.
+///
+/// Deserializer for a TS-only type is only defined in TS deserializers:
+/// `const deserializeX = /* IF !IS_TS */ true ? null : /* END_IF */ (pos) => { ... };`
+///
+/// - In TS deserializers, the comment block is removed,
+///   leaving `const deserializeX = (pos) => { ... };`.
+/// - In JS deserializers, minifier reduces it to `const deserializeX = null;`, and then removes it.
+///
+/// `!IS_TS ? null : (pos) => { ... }` would not do, because the function would not get the name
+/// `deserializeX`, so minifier (which is set to preserve function names) would output
+/// `const deserializeX = (0, (pos) => { ... });` in TS deserializers.
+///
+/// Gating the entry points into TS-only code (see [`generate_enum`]) is not sufficient
+/// to remove it all, because deserializers for TS types call each other recursively,
+/// and minifier only removes functions which have no references.
+fn get_ts_only_deserializer_prefix(is_ts: bool) -> &'static str {
+    if is_ts { "/* IF !IS_TS */ true ? null : /* END_IF */" } else { "" }
 }
 
 /// Check whether `type_def` is inlined directly at call sites rather than emitting a helper function.

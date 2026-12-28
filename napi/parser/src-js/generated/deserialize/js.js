@@ -142,16 +142,6 @@ const deserializeWith = (
         return deserializeJSXElement(payloadPos);
       case 34:
         return deserializeJSXFragment(payloadPos);
-      case 35:
-        return deserializeTSAsExpression(payloadPos);
-      case 36:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 37:
-        return deserializeTSTypeAssertion(payloadPos);
-      case 38:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 39:
-        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
         return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
@@ -304,16 +294,6 @@ const deserializeWith = (
         return deserializeJSXElement(payloadPos);
       case 34:
         return deserializeJSXFragment(payloadPos);
-      case 35:
-        return deserializeTSAsExpression(payloadPos);
-      case 36:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 37:
-        return deserializeTSTypeAssertion(payloadPos);
-      case 38:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 39:
-        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
         return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
@@ -471,16 +451,6 @@ const deserializeWith = (
         return deserializeJSXElement(payloadPos);
       case 34:
         return deserializeJSXFragment(payloadPos);
-      case 35:
-        return deserializeTSAsExpression(payloadPos);
-      case 36:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 37:
-        return deserializeTSTypeAssertion(payloadPos);
-      case 38:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 39:
-        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
         return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
@@ -752,16 +722,6 @@ const deserializeWith = (
         return deserializeJSXElement(payloadPos);
       case 34:
         return deserializeJSXFragment(payloadPos);
-      case 35:
-        return deserializeTSAsExpression(payloadPos);
-      case 36:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 37:
-        return deserializeTSTypeAssertion(payloadPos);
-      case 38:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 39:
-        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
         return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
@@ -871,14 +831,6 @@ const deserializeWith = (
     switch (uint8[pos]) {
       case 0:
         return deserializeIdentifierReference(payloadPos);
-      case 1:
-        return deserializeTSAsExpression(payloadPos);
-      case 2:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 3:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 4:
-        return deserializeTSTypeAssertion(payloadPos);
       case 8:
         return deserializeArrayAssignmentTarget(payloadPos);
       case 9:
@@ -898,14 +850,6 @@ const deserializeWith = (
     switch (uint8[pos]) {
       case 0:
         return deserializeIdentifierReference(payloadPos);
-      case 1:
-        return deserializeTSAsExpression(payloadPos);
-      case 2:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 3:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 4:
-        return deserializeTSTypeAssertion(payloadPos);
       case 48:
         return deserializeComputedMemberExpression(payloadPos);
       case 49:
@@ -957,14 +901,6 @@ const deserializeWith = (
     switch (uint8[pos]) {
       case 0:
         return deserializeIdentifierReference(payloadPos);
-      case 1:
-        return deserializeTSAsExpression(payloadPos);
-      case 2:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 3:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 4:
-        return deserializeTSTypeAssertion(payloadPos);
       case 8:
         return deserializeArrayAssignmentTarget(payloadPos);
       case 9:
@@ -988,14 +924,6 @@ const deserializeWith = (
     switch (uint8[pos]) {
       case 0:
         return deserializeIdentifierReference(payloadPos);
-      case 1:
-        return deserializeTSAsExpression(payloadPos);
-      case 2:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 3:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 4:
-        return deserializeTSTypeAssertion(payloadPos);
       case 8:
         return deserializeArrayAssignmentTarget(payloadPos);
       case 9:
@@ -1125,8 +1053,6 @@ const deserializeWith = (
     switch (uint8[pos]) {
       case 0:
         return deserializeCallExpression(payloadPos);
-      case 1:
-        return deserializeTSNonNullExpression(payloadPos);
       case 48:
         return deserializeComputedMemberExpression(payloadPos);
       case 49:
@@ -1193,20 +1119,6 @@ const deserializeWith = (
         return deserializeFunction(payloadPos);
       case 34:
         return deserializeClass(payloadPos);
-      case 35:
-        return deserializeTSTypeAliasDeclaration(payloadPos);
-      case 36:
-        return deserializeTSInterfaceDeclaration(payloadPos);
-      case 37:
-        return deserializeTSEnumDeclaration(payloadPos);
-      case 38:
-        return deserializeTSExternalModuleDeclaration(payloadPos);
-      case 39:
-        return deserializeTSNamespaceDeclaration(payloadPos);
-      case 40:
-        return deserializeTSGlobalDeclaration(payloadPos);
-      case 41:
-        return deserializeTSImportEqualsDeclaration(payloadPos);
       case 64:
         return deserializeImportDeclaration(payloadPos);
       case 65:
@@ -1219,10 +1131,6 @@ const deserializeWith = (
         return deserializeExportNamedDeclaration(payloadPos);
       case 69:
         return deserializeExportFromDeclaration(payloadPos);
-      case 70:
-        return deserializeTSExportAssignment(payloadPos);
-      case 71:
-        return deserializeTSNamespaceExportDeclaration(payloadPos);
       default:
         return null;
     }
@@ -1275,20 +1183,6 @@ const deserializeWith = (
         return deserializeFunction(payloadPos);
       case 34:
         return deserializeClass(payloadPos);
-      case 35:
-        return deserializeTSTypeAliasDeclaration(payloadPos);
-      case 36:
-        return deserializeTSInterfaceDeclaration(payloadPos);
-      case 37:
-        return deserializeTSEnumDeclaration(payloadPos);
-      case 38:
-        return deserializeTSExternalModuleDeclaration(payloadPos);
-      case 39:
-        return deserializeTSNamespaceDeclaration(payloadPos);
-      case 40:
-        return deserializeTSGlobalDeclaration(payloadPos);
-      case 41:
-        return deserializeTSImportEqualsDeclaration(payloadPos);
       default:
         return null;
     }
@@ -1474,16 +1368,6 @@ const deserializeWith = (
         return deserializeJSXElement(payloadPos);
       case 34:
         return deserializeJSXFragment(payloadPos);
-      case 35:
-        return deserializeTSAsExpression(payloadPos);
-      case 36:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 37:
-        return deserializeTSTypeAssertion(payloadPos);
-      case 38:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 39:
-        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
         return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
@@ -1517,14 +1401,6 @@ const deserializeWith = (
     switch (uint8[pos]) {
       case 0:
         return deserializeIdentifierReference(payloadPos);
-      case 1:
-        return deserializeTSAsExpression(payloadPos);
-      case 2:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 3:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 4:
-        return deserializeTSTypeAssertion(payloadPos);
       case 8:
         return deserializeArrayAssignmentTarget(payloadPos);
       case 9:
@@ -1920,16 +1796,6 @@ const deserializeWith = (
         return deserializeJSXElement(payloadPos);
       case 34:
         return deserializeJSXFragment(payloadPos);
-      case 35:
-        return deserializeTSAsExpression(payloadPos);
-      case 36:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 37:
-        return deserializeTSTypeAssertion(payloadPos);
-      case 38:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 39:
-        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
         return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
@@ -2019,8 +1885,6 @@ const deserializeWith = (
         return deserializePropertyDefinition(payloadPos);
       case 3:
         return deserializeAccessorProperty(payloadPos);
-      case 4:
-        return deserializeTSIndexSignature(payloadPos);
       default:
         return null;
     }
@@ -2402,16 +2266,6 @@ const deserializeWith = (
         return deserializeJSXElement(payloadPos);
       case 34:
         return deserializeJSXFragment(payloadPos);
-      case 35:
-        return deserializeTSAsExpression(payloadPos);
-      case 36:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 37:
-        return deserializeTSTypeAssertion(payloadPos);
-      case 38:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 39:
-        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
         return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
@@ -2424,8 +2278,6 @@ const deserializeWith = (
         return deserializeFunction(payloadPos);
       case 65:
         return deserializeClass(payloadPos);
-      case 66:
-        return deserializeTSInterfaceDeclaration(payloadPos);
       default:
         return null;
     }
@@ -2789,16 +2641,6 @@ const deserializeWith = (
         return deserializeJSXElement(payloadPos);
       case 34:
         return deserializeJSXFragment(payloadPos);
-      case 35:
-        return deserializeTSAsExpression(payloadPos);
-      case 36:
-        return deserializeTSSatisfiesExpression(payloadPos);
-      case 37:
-        return deserializeTSTypeAssertion(payloadPos);
-      case 38:
-        return deserializeTSNonNullExpression(payloadPos);
-      case 39:
-        return deserializeTSInstantiationExpression(payloadPos);
       case 40:
         return deserializeV8IntrinsicExpression(payloadPos);
       case 48:
@@ -2933,1165 +2775,6 @@ const deserializeWith = (
       end,
     };
   },
-  deserializeTSThisParameter = (pos) => {
-    let node = {
-      type: "Identifier",
-      decorators: [],
-      name: "this",
-      optional: false,
-      typeAnnotation: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 24);
-    return node;
-  },
-  deserializeTSEnumDeclaration = (pos) => {
-    let node = {
-      type: "TSEnumDeclaration",
-      id: null,
-      body: null,
-      const: uint8[pos + 12] === 1,
-      declare: uint8[pos + 13] === 1,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.id = deserializeBindingIdentifier(pos + 16);
-    node.body = deserializeTSEnumBody(pos + 48);
-    return node;
-  },
-  deserializeTSEnumBody = (pos) => {
-    let node = {
-      type: "TSEnumBody",
-      members: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.members = deserializeVecTSEnumMember(pos + 16);
-    return node;
-  },
-  deserializeTSEnumMember = (pos) => {
-    let node = {
-      type: "TSEnumMember",
-      id: null,
-      initializer: null,
-      computed: uint8[pos + 16] > 1,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.id = deserializeTSEnumMemberName(pos + 16);
-    node.initializer = deserializeOptionExpression(pos + 32);
-    return node;
-  },
-  deserializeTSEnumMemberName = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeIdentifierName(payloadPos);
-      case 1:
-      case 2:
-        return deserializeStringLiteral(payloadPos);
-      case 3:
-        return deserializeTemplateLiteral(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSTypeAnnotation = (pos) => {
-    let node = {
-      type: "TSTypeAnnotation",
-      typeAnnotation: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeAnnotation = deserializeTSType(pos + 16);
-    return node;
-  },
-  deserializeTSLiteralType = (pos) => {
-    let node = {
-      type: "TSLiteralType",
-      literal: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.literal = deserializeTSLiteral(pos + 16);
-    return node;
-  },
-  deserializeTSLiteral = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeBooleanLiteral(payloadPos);
-      case 1:
-        return deserializeNumericLiteral(payloadPos);
-      case 2:
-        return deserializeBigIntLiteral(payloadPos);
-      case 3:
-        return deserializeStringLiteral(payloadPos);
-      case 4:
-        return deserializeTemplateLiteral(payloadPos);
-      case 5:
-        return deserializeUnaryExpression(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSType = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeTSAnyKeyword(payloadPos);
-      case 1:
-        return deserializeTSBigIntKeyword(payloadPos);
-      case 2:
-        return deserializeTSBooleanKeyword(payloadPos);
-      case 3:
-        return deserializeTSIntrinsicKeyword(payloadPos);
-      case 4:
-        return deserializeTSNeverKeyword(payloadPos);
-      case 5:
-        return deserializeTSNullKeyword(payloadPos);
-      case 6:
-        return deserializeTSNumberKeyword(payloadPos);
-      case 7:
-        return deserializeTSObjectKeyword(payloadPos);
-      case 8:
-        return deserializeTSStringKeyword(payloadPos);
-      case 9:
-        return deserializeTSSymbolKeyword(payloadPos);
-      case 10:
-        return deserializeTSThisType(payloadPos);
-      case 11:
-        return deserializeTSUndefinedKeyword(payloadPos);
-      case 12:
-        return deserializeTSUnknownKeyword(payloadPos);
-      case 13:
-        return deserializeTSVoidKeyword(payloadPos);
-      case 14:
-        return deserializeTSArrayType(payloadPos);
-      case 15:
-        return deserializeTSConditionalType(payloadPos);
-      case 16:
-        return deserializeTSConstructorType(payloadPos);
-      case 17:
-        return deserializeTSFunctionType(payloadPos);
-      case 18:
-        return deserializeTSImportType(payloadPos);
-      case 19:
-        return deserializeTSIndexedAccessType(payloadPos);
-      case 20:
-        return deserializeTSInferType(payloadPos);
-      case 21:
-        return deserializeTSIntersectionType(payloadPos);
-      case 22:
-        return deserializeTSLiteralType(payloadPos);
-      case 23:
-        return deserializeTSMappedType(payloadPos);
-      case 24:
-        return deserializeTSNamedTupleMember(payloadPos);
-      case 26:
-        return deserializeTSTemplateLiteralType(payloadPos);
-      case 27:
-        return deserializeTSTupleType(payloadPos);
-      case 28:
-        return deserializeTSTypeLiteral(payloadPos);
-      case 29:
-        return deserializeTSTypeOperator(payloadPos);
-      case 30:
-        return deserializeTSTypePredicate(payloadPos);
-      case 31:
-        return deserializeTSTypeQuery(payloadPos);
-      case 32:
-        return deserializeTSTypeReference(payloadPos);
-      case 33:
-        return deserializeTSUnionType(payloadPos);
-      case 34:
-        return deserializeTSParenthesizedType(payloadPos);
-      case 35:
-        return deserializeJSDocNullableType(payloadPos);
-      case 36:
-        return deserializeJSDocNonNullableType(payloadPos);
-      case 37:
-        return deserializeJSDocUnknownType(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSConditionalType = (pos) => {
-    let node = {
-      type: "TSConditionalType",
-      checkType: null,
-      extendsType: null,
-      trueType: null,
-      falseType: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.checkType = deserializeTSType(pos + 16);
-    node.extendsType = deserializeTSType(pos + 32);
-    node.trueType = deserializeTSType(pos + 48);
-    node.falseType = deserializeTSType(pos + 64);
-    return node;
-  },
-  deserializeTSUnionType = (pos) => {
-    let node = {
-      type: "TSUnionType",
-      types: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.types = deserializeVecTSType(pos + 16);
-    return node;
-  },
-  deserializeTSIntersectionType = (pos) => {
-    let node = {
-      type: "TSIntersectionType",
-      types: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.types = deserializeVecTSType(pos + 16);
-    return node;
-  },
-  deserializeTSParenthesizedType = (pos) => {
-    let node;
-    node = {
-      type: "TSParenthesizedType",
-      typeAnnotation: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeAnnotation = deserializeTSType(pos + 16);
-    return node;
-  },
-  deserializeTSTypeOperator = (pos) => {
-    let node = {
-      type: "TSTypeOperator",
-      operator: deserializeTSTypeOperatorOperator(pos + 12),
-      typeAnnotation: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeAnnotation = deserializeTSType(pos + 16);
-    return node;
-  },
-  deserializeTSTypeOperatorOperator = (pos) => {
-    switch (uint8[pos]) {
-      case 0:
-        return "keyof";
-      case 1:
-        return "unique";
-      case 2:
-        return "readonly";
-      default:
-        return null;
-    }
-  },
-  deserializeTSArrayType = (pos) => {
-    let node = {
-      type: "TSArrayType",
-      elementType: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.elementType = deserializeTSType(pos + 16);
-    return node;
-  },
-  deserializeTSIndexedAccessType = (pos) => {
-    let node = {
-      type: "TSIndexedAccessType",
-      objectType: null,
-      indexType: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.objectType = deserializeTSType(pos + 16);
-    node.indexType = deserializeTSType(pos + 32);
-    return node;
-  },
-  deserializeTSTupleType = (pos) => {
-    let node = {
-      type: "TSTupleType",
-      elementTypes: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.elementTypes = deserializeVecTSTupleElement(pos + 16);
-    return node;
-  },
-  deserializeTSNamedTupleMember = (pos) => {
-    let node = {
-      type: "TSNamedTupleMember",
-      label: null,
-      elementType: null,
-      optional: uint8[pos + 12] === 1,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.label = deserializeIdentifierName(pos + 16);
-    node.elementType = deserializeTSTupleElement(pos + 48);
-    return node;
-  },
-  deserializeTSOptionalType = (pos) => {
-    let node = {
-      type: "TSOptionalType",
-      typeAnnotation: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeAnnotation = deserializeTSType(pos + 16);
-    return node;
-  },
-  deserializeTSRestType = (pos) => {
-    let node = {
-      type: "TSRestType",
-      typeAnnotation: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeAnnotation = deserializeTSType(pos + 16);
-    return node;
-  },
-  deserializeTSTupleElement = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeTSAnyKeyword(payloadPos);
-      case 1:
-        return deserializeTSBigIntKeyword(payloadPos);
-      case 2:
-        return deserializeTSBooleanKeyword(payloadPos);
-      case 3:
-        return deserializeTSIntrinsicKeyword(payloadPos);
-      case 4:
-        return deserializeTSNeverKeyword(payloadPos);
-      case 5:
-        return deserializeTSNullKeyword(payloadPos);
-      case 6:
-        return deserializeTSNumberKeyword(payloadPos);
-      case 7:
-        return deserializeTSObjectKeyword(payloadPos);
-      case 8:
-        return deserializeTSStringKeyword(payloadPos);
-      case 9:
-        return deserializeTSSymbolKeyword(payloadPos);
-      case 10:
-        return deserializeTSThisType(payloadPos);
-      case 11:
-        return deserializeTSUndefinedKeyword(payloadPos);
-      case 12:
-        return deserializeTSUnknownKeyword(payloadPos);
-      case 13:
-        return deserializeTSVoidKeyword(payloadPos);
-      case 14:
-        return deserializeTSArrayType(payloadPos);
-      case 15:
-        return deserializeTSConditionalType(payloadPos);
-      case 16:
-        return deserializeTSConstructorType(payloadPos);
-      case 17:
-        return deserializeTSFunctionType(payloadPos);
-      case 18:
-        return deserializeTSImportType(payloadPos);
-      case 19:
-        return deserializeTSIndexedAccessType(payloadPos);
-      case 20:
-        return deserializeTSInferType(payloadPos);
-      case 21:
-        return deserializeTSIntersectionType(payloadPos);
-      case 22:
-        return deserializeTSLiteralType(payloadPos);
-      case 23:
-        return deserializeTSMappedType(payloadPos);
-      case 24:
-        return deserializeTSNamedTupleMember(payloadPos);
-      case 26:
-        return deserializeTSTemplateLiteralType(payloadPos);
-      case 27:
-        return deserializeTSTupleType(payloadPos);
-      case 28:
-        return deserializeTSTypeLiteral(payloadPos);
-      case 29:
-        return deserializeTSTypeOperator(payloadPos);
-      case 30:
-        return deserializeTSTypePredicate(payloadPos);
-      case 31:
-        return deserializeTSTypeQuery(payloadPos);
-      case 32:
-        return deserializeTSTypeReference(payloadPos);
-      case 33:
-        return deserializeTSUnionType(payloadPos);
-      case 34:
-        return deserializeTSParenthesizedType(payloadPos);
-      case 35:
-        return deserializeJSDocNullableType(payloadPos);
-      case 36:
-        return deserializeJSDocNonNullableType(payloadPos);
-      case 37:
-        return deserializeJSDocUnknownType(payloadPos);
-      case 64:
-        return deserializeTSOptionalType(payloadPos);
-      case 65:
-        return deserializeTSRestType(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSAnyKeyword = (pos) => ({
-    type: "TSAnyKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSStringKeyword = (pos) => ({
-    type: "TSStringKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSBooleanKeyword = (pos) => ({
-    type: "TSBooleanKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSNumberKeyword = (pos) => ({
-    type: "TSNumberKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSNeverKeyword = (pos) => ({
-    type: "TSNeverKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSIntrinsicKeyword = (pos) => ({
-    type: "TSIntrinsicKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSUnknownKeyword = (pos) => ({
-    type: "TSUnknownKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSNullKeyword = (pos) => ({
-    type: "TSNullKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSUndefinedKeyword = (pos) => ({
-    type: "TSUndefinedKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSVoidKeyword = (pos) => ({
-    type: "TSVoidKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSSymbolKeyword = (pos) => ({
-    type: "TSSymbolKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSThisType = (pos) => ({
-    type: "TSThisType",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSObjectKeyword = (pos) => ({
-    type: "TSObjectKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSBigIntKeyword = (pos) => ({
-    type: "TSBigIntKeyword",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
-  deserializeTSTypeReference = (pos) => {
-    let node = {
-      type: "TSTypeReference",
-      typeName: null,
-      typeArguments: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeName = deserializeTSTypeName(pos + 16);
-    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
-    return node;
-  },
-  deserializeTSTypeName = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeIdentifierReference(payloadPos);
-      case 1:
-        return deserializeTSQualifiedName(payloadPos);
-      case 2:
-        return deserializeThisExpression(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSQualifiedName = (pos) => {
-    let node = {
-      type: "TSQualifiedName",
-      left: null,
-      right: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.left = deserializeTSTypeName(pos + 16);
-    node.right = deserializeIdentifierName(pos + 32);
-    return node;
-  },
-  deserializeTSTypeParameterInstantiation = (pos) => {
-    let node = {
-      type: "TSTypeParameterInstantiation",
-      params: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.params = deserializeVecTSType(pos + 16);
-    return node;
-  },
-  deserializeTSTypeParameter = (pos) => {
-    let node = {
-      type: "TSTypeParameter",
-      name: null,
-      constraint: null,
-      default: null,
-      in: uint8[pos + 12] === 1,
-      out: uint8[pos + 13] === 1,
-      const: uint8[pos + 14] === 1,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.name = deserializeBindingIdentifier(pos + 16);
-    node.constraint = deserializeOptionTSType(pos + 48);
-    node.default = deserializeOptionTSType(pos + 64);
-    return node;
-  },
-  deserializeTSTypeParameterDeclaration = (pos) => {
-    let node = {
-      type: "TSTypeParameterDeclaration",
-      params: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.params = deserializeVecTSTypeParameter(pos + 16);
-    return node;
-  },
-  deserializeTSTypeAliasDeclaration = (pos) => {
-    let node = {
-      type: "TSTypeAliasDeclaration",
-      id: null,
-      typeParameters: null,
-      typeAnnotation: null,
-      declare: uint8[pos + 72] === 1,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.id = deserializeBindingIdentifier(pos + 16);
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
-    node.typeAnnotation = deserializeTSType(pos + 56);
-    return node;
-  },
-  deserializeTSInterfaceDeclaration = (pos) => {
-    let node = {
-      type: "TSInterfaceDeclaration",
-      id: null,
-      typeParameters: null,
-      extends: null,
-      body: null,
-      declare: uint8[pos + 88] === 1,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.id = deserializeBindingIdentifier(pos + 16);
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
-    node.extends = deserializeVecTSInterfaceHeritage(pos + 56);
-    node.body = deserializeTSInterfaceBody(int32[(pos >> 2) + 20]);
-    return node;
-  },
-  deserializeTSInterfaceBody = (pos) => {
-    let node = {
-      type: "TSInterfaceBody",
-      body: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.body = deserializeVecTSSignature(pos + 16);
-    return node;
-  },
-  deserializeTSPropertySignature = (pos) => {
-    let node = {
-      type: "TSPropertySignature",
-      computed: uint8[pos + 16] < 64,
-      optional: uint8[pos + 12] === 1,
-      readonly: uint8[pos + 13] === 1,
-      key: null,
-      typeAnnotation: null,
-      accessibility: null,
-      static: false,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.key = deserializePropertyKey(pos + 16);
-    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
-    return node;
-  },
-  deserializeTSSignature = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeTSIndexSignature(payloadPos);
-      case 1:
-        return deserializeTSPropertySignature(payloadPos);
-      case 2:
-        return deserializeTSCallSignatureDeclaration(payloadPos);
-      case 3:
-        return deserializeTSConstructSignatureDeclaration(payloadPos);
-      case 4:
-        return deserializeTSMethodSignature(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSIndexSignature = (pos) => {
-    let node = {
-      type: "TSIndexSignature",
-      parameters: null,
-      typeAnnotation: null,
-      readonly: uint8[pos + 12] === 1,
-      static: uint8[pos + 13] === 1,
-      accessibility: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.parameters = [deserializeTSIndexSignatureName(pos + 16)];
-    node.typeAnnotation = deserializeTSTypeAnnotation(int32[(pos >> 2) + 14]);
-    return node;
-  },
-  deserializeTSCallSignatureDeclaration = (pos) => {
-    let node = {
-        type: "TSCallSignatureDeclaration",
-        typeParameters: null,
-        params: null,
-        returnType: null,
-        start: int32[pos >> 2],
-        end: int32[(pos >> 2) + 1],
-      },
-      params = deserializeFormalParameters(int32[(pos >> 2) + 8]),
-      thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
-    thisParam !== null && params.unshift(thisParam);
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-    node.params = params;
-    node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 40);
-    return node;
-  },
-  deserializeTSMethodSignatureKind = (pos) => {
-    switch (uint8[pos]) {
-      case 0:
-        return "method";
-      case 1:
-        return "get";
-      case 2:
-        return "set";
-      default:
-        return null;
-    }
-  },
-  deserializeTSMethodSignature = (pos) => {
-    let node = {
-        type: "TSMethodSignature",
-        key: null,
-        computed: uint8[pos + 16] < 64,
-        optional: uint8[pos + 64] === 1,
-        kind: deserializeTSMethodSignatureKind(pos + 65),
-        typeParameters: null,
-        params: null,
-        returnType: null,
-        accessibility: null,
-        readonly: false,
-        static: false,
-        start: int32[pos >> 2],
-        end: int32[(pos >> 2) + 1],
-      },
-      params = deserializeFormalParameters(int32[(pos >> 2) + 12]),
-      thisParam = deserializeOptionBoxTSThisParameter(pos + 40);
-    thisParam !== null && params.unshift(thisParam);
-    node.key = deserializePropertyKey(pos + 16);
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 32);
-    node.params = params;
-    node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 56);
-    return node;
-  },
-  deserializeTSConstructSignatureDeclaration = (pos) => {
-    let node = {
-      type: "TSConstructSignatureDeclaration",
-      typeParameters: null,
-      params: null,
-      returnType: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-    node.params = deserializeFormalParameters(int32[(pos >> 2) + 6]);
-    node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 32);
-    return node;
-  },
-  deserializeTSIndexSignatureName = (pos) => {
-    let nameStrPos = int32[(pos >> 2) + 4],
-      nameStrLen = int32[(pos >> 2) + 6],
-      node = {
-        type: "Identifier",
-        decorators: [],
-        name:
-          nameStrPos >= lastNonAsciiCharEndPos
-            ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
-            : deserializeStrSlow(nameStrPos, nameStrLen),
-        optional: false,
-        typeAnnotation: null,
-        start: int32[pos >> 2],
-        end: int32[(pos >> 2) + 1],
-      };
-    node.typeAnnotation = deserializeTSTypeAnnotation(int32[(pos >> 2) + 8]);
-    return node;
-  },
-  deserializeTSInterfaceHeritage = (pos) => {
-    let node = {
-        type: "TSInterfaceHeritage",
-        expression: null,
-        typeArguments: null,
-        start: int32[pos >> 2],
-        end: int32[(pos >> 2) + 1],
-      },
-      expression = deserializeTSTypeName(pos + 16);
-    if (expression.type === "TSQualifiedName") {
-      let object = expression.left,
-        { right } = expression,
-        previous = (expression = {
-          type: "MemberExpression",
-          object,
-          property: right,
-          optional: false,
-          computed: false,
-          start: expression.start,
-          end: expression.end,
-        });
-      for (; object.type === "TSQualifiedName";) {
-        let { left, right } = object;
-        previous = previous.object = {
-          type: "MemberExpression",
-          object: left,
-          property: right,
-          optional: false,
-          computed: false,
-          start: object.start,
-          end: object.end,
-        };
-        object = left;
-      }
-    }
-    node.expression = expression;
-    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
-    return node;
-  },
-  deserializeTSTypePredicate = (pos) => {
-    let node = {
-      type: "TSTypePredicate",
-      parameterName: null,
-      asserts: uint8[pos + 12] === 1,
-      typeAnnotation: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.parameterName = deserializeTSTypePredicateName(pos + 16);
-    node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
-    return node;
-  },
-  deserializeTSTypePredicateName = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeIdentifierName(payloadPos);
-      case 1:
-        return deserializeTSThisType(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSExternalModuleDeclaration = (pos) => {
-    let start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
-      declare = uint8[pos + 80] === 1,
-      withClause = deserializeOptionBoxWithClause(pos + 64),
-      body = deserializeOptionBoxTSModuleBlock(pos + 72),
-      node = {
-        type: "TSModuleDeclaration",
-        id: null,
-        ...(withClause !== null && { attributes: withClause.attributes }),
-        ...(body !== null && { body }),
-        kind: "module",
-        declare,
-        global: false,
-        start,
-        end,
-      };
-    node.id = deserializeStringLiteral(pos + 16);
-    return node;
-  },
-  deserializeTSNamespaceDeclaration = (pos) => {
-    let kind = deserializeTSNamespaceDeclarationKind(pos + 64),
-      start = int32[pos >> 2],
-      end = int32[(pos >> 2) + 1],
-      declare = uint8[pos + 65] === 1,
-      body = deserializeTSNamespaceDeclarationBody(pos + 48),
-      node = {
-        type: "TSModuleDeclaration",
-        id: null,
-        body,
-        kind,
-        declare,
-        global: false,
-        start,
-        end,
-      },
-      id = deserializeBindingIdentifier(pos + 16);
-    if (body.type === "TSModuleBlock") node.id = id;
-    else {
-      let innerId = body.id;
-      if (innerId.type === "Identifier")
-        node.id = {
-          type: "TSQualifiedName",
-          left: id,
-          right: innerId,
-          start: id.start,
-          end: innerId.end,
-        };
-      else {
-        // Replace `left` of innermost `TSQualifiedName` with a nested `TSQualifiedName` with
-        // `id` of this namespace on left, and previous `left` on right.
-        node.id = innerId;
-        let { start } = id;
-        for (;;) {
-          innerId.start = start;
-          if (innerId.left.type === "Identifier") break;
-          innerId = innerId.left;
-        }
-        let right = innerId.left;
-        innerId.left = {
-          type: "TSQualifiedName",
-          left: id,
-          right,
-          start,
-          end: right.end,
-        };
-      }
-      body = body.body;
-      node.body = body;
-    }
-    return node;
-  },
-  deserializeTSNamespaceDeclarationKind = (pos) => {
-    switch (uint8[pos]) {
-      case 0:
-        return "module";
-      case 1:
-        return "namespace";
-      default:
-        return null;
-    }
-  },
-  deserializeTSNamespaceDeclarationBody = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeTSNamespaceDeclaration(payloadPos);
-      case 1:
-        return deserializeTSModuleBlock(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSGlobalDeclaration = (pos) => {
-    let node = {
-      type: "TSModuleDeclaration",
-      id: null,
-      body: null,
-      kind: "global",
-      declare: uint8[pos + 88] === 1,
-      global: true,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.id = {
-      type: "Identifier",
-      name: "global",
-      start: int32[(pos >> 2) + 4],
-      end: int32[(pos >> 2) + 5],
-    };
-    node.body = deserializeTSModuleBlock(pos + 24);
-    return node;
-  },
-  deserializeTSModuleBlock = (pos) => {
-    let node = {
-      type: "TSModuleBlock",
-      body: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.body =
-      int32[(pos >> 2) + 6] === 0
-        ? deserializeVecStatement(pos + 40)
-        : deserializeVecStatement(pos + 40, deserializeVecDirective(pos + 16));
-    return node;
-  },
-  deserializeTSTypeLiteral = (pos) => {
-    let node = {
-      type: "TSTypeLiteral",
-      members: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.members = deserializeVecTSSignature(pos + 16);
-    return node;
-  },
-  deserializeTSInferType = (pos) => {
-    let node = {
-      type: "TSInferType",
-      typeParameter: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeParameter = deserializeTSTypeParameter(int32[(pos >> 2) + 4]);
-    return node;
-  },
-  deserializeTSTypeQuery = (pos) => {
-    let node = {
-      type: "TSTypeQuery",
-      exprName: null,
-      typeArguments: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.exprName = deserializeTSTypeQueryExprName(pos + 16);
-    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
-    return node;
-  },
-  deserializeTSTypeQueryExprName = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeIdentifierReference(payloadPos);
-      case 1:
-        return deserializeTSQualifiedName(payloadPos);
-      case 2:
-        return deserializeThisExpression(payloadPos);
-      case 3:
-        return deserializeTSImportType(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSImportType = (pos) => {
-    let node = {
-      type: "TSImportType",
-      source: null,
-      options: null,
-      qualifier: null,
-      typeArguments: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.source = deserializeStringLiteral(pos + 16);
-    node.options = deserializeOptionBoxObjectExpression(pos + 64);
-    node.qualifier = deserializeOptionTSImportTypeQualifier(pos + 72);
-    node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 88);
-    return node;
-  },
-  deserializeTSImportTypeQualifier = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeIdentifierName(payloadPos);
-      case 1:
-        return deserializeTSImportTypeQualifiedName(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSImportTypeQualifiedName = (pos) => {
-    let node = {
-      type: "TSQualifiedName",
-      left: null,
-      right: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.left = deserializeTSImportTypeQualifier(pos + 16);
-    node.right = deserializeIdentifierName(pos + 32);
-    return node;
-  },
-  deserializeTSFunctionType = (pos) => {
-    let node = {
-        type: "TSFunctionType",
-        typeParameters: null,
-        params: null,
-        returnType: null,
-        start: int32[pos >> 2],
-        end: int32[(pos >> 2) + 1],
-      },
-      params = deserializeFormalParameters(int32[(pos >> 2) + 8]),
-      thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
-    thisParam !== null && params.unshift(thisParam);
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-    node.params = params;
-    node.returnType = deserializeTSTypeAnnotation(int32[(pos >> 2) + 10]);
-    return node;
-  },
-  deserializeTSConstructorType = (pos) => {
-    let node = {
-      type: "TSConstructorType",
-      abstract: uint8[pos + 40] === 1,
-      typeParameters: null,
-      params: null,
-      returnType: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
-    node.params = deserializeFormalParameters(int32[(pos >> 2) + 6]);
-    node.returnType = deserializeTSTypeAnnotation(int32[(pos >> 2) + 8]);
-    return node;
-  },
-  deserializeTSMappedType = (pos) => {
-    let node = {
-        type: "TSMappedType",
-        key: null,
-        constraint: null,
-        nameType: null,
-        typeAnnotation: null,
-        optional: null,
-        readonly: deserializeOptionTSMappedTypeModifierOperator(pos + 97),
-        start: int32[pos >> 2],
-        end: int32[(pos >> 2) + 1],
-      },
-      optional = deserializeOptionTSMappedTypeModifierOperator(pos + 96);
-    optional === null && (optional = false);
-    node.key = deserializeBindingIdentifier(pos + 16);
-    node.constraint = deserializeTSType(pos + 48);
-    node.nameType = deserializeOptionTSType(pos + 64);
-    node.typeAnnotation = deserializeOptionTSType(pos + 80);
-    node.optional = optional;
-    return node;
-  },
-  deserializeTSMappedTypeModifierOperator = (pos) => {
-    switch (uint8[pos]) {
-      case 0:
-        return true;
-      case 1:
-        return "+";
-      case 2:
-        return "-";
-      default:
-        return null;
-    }
-  },
-  deserializeTSTemplateLiteralType = (pos) => {
-    let node = {
-      type: "TSTemplateLiteralType",
-      quasis: null,
-      types: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.quasis = deserializeVecTemplateElement(pos + 16);
-    node.types = deserializeVecTSType(pos + 40);
-    return node;
-  },
-  deserializeTSAsExpression = (pos) => {
-    let node = {
-      type: "TSAsExpression",
-      expression: null,
-      typeAnnotation: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.expression = deserializeExpression(pos + 16);
-    node.typeAnnotation = deserializeTSType(pos + 32);
-    return node;
-  },
-  deserializeTSSatisfiesExpression = (pos) => {
-    let node = {
-      type: "TSSatisfiesExpression",
-      expression: null,
-      typeAnnotation: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.expression = deserializeExpression(pos + 16);
-    node.typeAnnotation = deserializeTSType(pos + 32);
-    return node;
-  },
-  deserializeTSTypeAssertion = (pos) => {
-    let node = {
-      type: "TSTypeAssertion",
-      typeAnnotation: null,
-      expression: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeAnnotation = deserializeTSType(pos + 16);
-    node.expression = deserializeExpression(pos + 32);
-    return node;
-  },
-  deserializeTSImportEqualsDeclaration = (pos) => {
-    let node = {
-      type: "TSImportEqualsDeclaration",
-      id: null,
-      moduleReference: null,
-      importKind: deserializeImportOrExportKind(pos + 12),
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.id = deserializeBindingIdentifier(pos + 16);
-    node.moduleReference = deserializeTSModuleReference(pos + 48);
-    return node;
-  },
-  deserializeTSModuleReference = (pos) => {
-    let payloadPos = int32[(pos >> 2) + 2];
-    switch (uint8[pos]) {
-      case 0:
-        return deserializeTSExternalModuleReference(payloadPos);
-      case 1:
-        return deserializeIdentifierReference(payloadPos);
-      case 2:
-        return deserializeTSQualifiedName(payloadPos);
-      default:
-        return null;
-    }
-  },
-  deserializeTSExternalModuleReference = (pos) => {
-    let node = {
-      type: "TSExternalModuleReference",
-      expression: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.expression = deserializeStringLiteral(pos + 16);
-    return node;
-  },
-  deserializeTSNonNullExpression = (pos) => {
-    let node = {
-      type: "TSNonNullExpression",
-      expression: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.expression = deserializeExpression(pos + 16);
-    return node;
-  },
   deserializeDecorator = (pos) => {
     let node = {
       type: "Decorator",
@@ -4102,75 +2785,6 @@ const deserializeWith = (
     node.expression = deserializeExpression(pos + 16);
     return node;
   },
-  deserializeTSExportAssignment = (pos) => {
-    let node = {
-      type: "TSExportAssignment",
-      expression: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.expression = deserializeExpression(pos + 16);
-    return node;
-  },
-  deserializeTSNamespaceExportDeclaration = (pos) => {
-    let node = {
-      type: "TSNamespaceExportDeclaration",
-      id: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.id = deserializeIdentifierName(pos + 16);
-    return node;
-  },
-  deserializeTSInstantiationExpression = (pos) => {
-    let node = {
-      type: "TSInstantiationExpression",
-      expression: null,
-      typeArguments: null,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.expression = deserializeExpression(pos + 16);
-    node.typeArguments = deserializeTSTypeParameterInstantiation(int32[(pos >> 2) + 8]);
-    return node;
-  },
-  deserializeImportOrExportKind = (pos) => {
-    switch (uint8[pos]) {
-      case 0:
-        return "value";
-      case 1:
-        return "type";
-      default:
-        return null;
-    }
-  },
-  deserializeJSDocNullableType = (pos) => {
-    let node = {
-      type: "TSJSDocNullableType",
-      typeAnnotation: null,
-      postfix: uint8[pos + 12] === 1,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeAnnotation = deserializeTSType(pos + 16);
-    return node;
-  },
-  deserializeJSDocNonNullableType = (pos) => {
-    let node = {
-      type: "TSJSDocNonNullableType",
-      typeAnnotation: null,
-      postfix: uint8[pos + 12] === 1,
-      start: int32[pos >> 2],
-      end: int32[(pos >> 2) + 1],
-    };
-    node.typeAnnotation = deserializeTSType(pos + 16);
-    return node;
-  },
-  deserializeJSDocUnknownType = (pos) => ({
-    type: "TSJSDocUnknownType",
-    start: int32[pos >> 2],
-    end: int32[(pos >> 2) + 1],
-  }),
   deserializeCommentKind = (pos) => {
     switch (uint8[pos]) {
       case 0:
@@ -4762,9 +3376,7 @@ const deserializeStr = (pos) => {
       pos += 16;
     }
     return arr;
-  },
-  deserializeOptionBoxTSTypeParameterInstantiation = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterInstantiation(int32[pos >> 2]);
+  };
 
 function deserializeJSStrSlow(pos, strPos, strLen) {
   if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
@@ -4856,8 +3468,6 @@ const deserializeJSStr = (pos) => {
     }
     return arr;
   },
-  deserializeOptionBoxTSTypeAnnotation = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeTSTypeAnnotation(int32[pos >> 2]),
   deserializeOptionStatement = (pos) => (uint8[pos] === 255 ? null : deserializeStatement(pos)),
   deserializeOptionForStatementInit = (pos) =>
     uint8[pos] === 255 ? null : deserializeForStatementInit(pos),
@@ -4909,10 +3519,6 @@ const deserializeJSStr = (pos) => {
   },
   deserializeOptionBindingIdentifier = (pos) =>
     int32[(pos >> 2) + 4] === 0 ? null : deserializeBindingIdentifier(pos),
-  deserializeOptionBoxTSTypeParameterDeclaration = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeTSTypeParameterDeclaration(int32[pos >> 2]),
-  deserializeOptionBoxTSThisParameter = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeTSThisParameter(int32[pos >> 2]),
   deserializeOptionBoxFunctionBody = (pos) =>
     int32[pos >> 2] === 0 ? null : deserializeFunctionBody(int32[pos >> 2]),
   deserializeVecFormalParameter = (pos) => {
@@ -5025,87 +3631,6 @@ const deserializeJSStr = (pos) => {
   },
   deserializeOptionJSXAttributeValue = (pos) =>
     uint8[pos] === 255 ? null : deserializeJSXAttributeValue(pos),
-  deserializeVecTSEnumMember = (pos) => {
-    let pos32 = pos >> 2,
-      len = int32[pos32 + 2];
-    if (len === 0) return [];
-    pos = int32[pos32];
-    let arr = Array(len);
-    for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSEnumMember(pos);
-      pos += 48;
-    }
-    return arr;
-  },
-  deserializeVecTSType = (pos) => {
-    let pos32 = pos >> 2,
-      len = int32[pos32 + 2];
-    if (len === 0) return [];
-    pos = int32[pos32];
-    let arr = Array(len);
-    for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSType(pos);
-      pos += 16;
-    }
-    return arr;
-  },
-  deserializeVecTSTupleElement = (pos) => {
-    let pos32 = pos >> 2,
-      len = int32[pos32 + 2];
-    if (len === 0) return [];
-    pos = int32[pos32];
-    let arr = Array(len);
-    for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSTupleElement(pos);
-      pos += 16;
-    }
-    return arr;
-  },
-  deserializeOptionTSType = (pos) => (uint8[pos] === 255 ? null : deserializeTSType(pos)),
-  deserializeVecTSTypeParameter = (pos) => {
-    let pos32 = pos >> 2,
-      len = int32[pos32 + 2];
-    if (len === 0) return [];
-    pos = int32[pos32];
-    let arr = Array(len);
-    for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSTypeParameter(pos);
-      pos += 80;
-    }
-    return arr;
-  },
-  deserializeVecTSInterfaceHeritage = (pos) => {
-    let pos32 = pos >> 2,
-      len = int32[pos32 + 2];
-    if (len === 0) return [];
-    pos = int32[pos32];
-    let arr = Array(len);
-    for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSInterfaceHeritage(pos);
-      pos += 40;
-    }
-    return arr;
-  },
-  deserializeVecTSSignature = (pos) => {
-    let pos32 = pos >> 2,
-      len = int32[pos32 + 2];
-    if (len === 0) return [];
-    pos = int32[pos32];
-    let arr = Array(len);
-    for (let i = 0; i < len; i++) {
-      arr[i] = deserializeTSSignature(pos);
-      pos += 16;
-    }
-    return arr;
-  },
-  deserializeOptionBoxTSModuleBlock = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeTSModuleBlock(int32[pos >> 2]),
-  deserializeOptionBoxObjectExpression = (pos) =>
-    int32[pos >> 2] === 0 ? null : deserializeObjectExpression(int32[pos >> 2]),
-  deserializeOptionTSImportTypeQualifier = (pos) =>
-    uint8[pos] === 2 ? null : deserializeTSImportTypeQualifier(pos),
-  deserializeOptionTSMappedTypeModifierOperator = (pos) =>
-    uint8[pos] === 255 ? null : deserializeTSMappedTypeModifierOperator(pos),
   deserializeOptionNameSpan = (pos) =>
     int32[(pos >> 2) + 2] === 0 ? null : deserializeNameSpan(pos),
   deserializeVecError = (pos) => {

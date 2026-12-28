@@ -250,3 +250,14 @@ pub enum TracePathPart {
 impl TracePathPart {
     pub const DUMMY: Self = TracePathPart::Index(0);
 }
+
+/// Serialize a TS-only type (e.g. `TSAsExpression`) as `null` in a JS AST.
+///
+/// TS-only types only appear in a JS AST if a TS file is parsed as JS, or a JS file containing
+/// TS syntax has a recoverable syntax error, so this is cold code. `#[inline(never)]` stops it
+/// being inlined into the `ESTree` impl of every TS-only type, which keeps the binary smaller.
+#[cold]
+#[inline(never)]
+pub fn serialize_ts_type_in_js_ast(serializer: impl Serializer) {
+    ().serialize(serializer);
+}

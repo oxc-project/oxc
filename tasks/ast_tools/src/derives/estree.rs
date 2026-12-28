@@ -76,6 +76,7 @@ impl Derive for DeriveESTree {
             use oxc_estree::{
                 Concat2, Concat3, ESTree, FlatStructSerializer,
                 JsonSafeString, Serializer, StructSerializer,
+                serialize_ts_type_in_js_ast,
             };
         }
     }
@@ -357,11 +358,28 @@ fn generate_impl_for_type(type_def: StructOrEnum, schema: &Schema) -> TokenStrea
         }
     };
 
+    // TS-only types are serialized as `null` when serializing a JS AST
+    // (see `serialize_ts_type_in_js_ast` in `oxc_estree` crate).
+    // This matches raw transfer deserializer, which returns `null` for TS-only types in JS AST.
+    let is_ts = match type_def {
+        StructOrEnum::Struct(struct_def) => struct_def.estree.is_ts,
+        StructOrEnum::Enum(enum_def) => enum_def.estree.is_ts,
+    };
+    let ts_only_check = is_ts.then(|| {
+        quote! {
+            if !serializer.include_ts_fields() {
+                return serialize_ts_type_in_js_ast(serializer);
+            }
+            ///@@line_break
+        }
+    });
+
     let ty = type_def.ty_anon(schema);
 
     quote! {
         impl ESTree for #ty {
             fn serialize<S: Serializer>(&self, serializer: S) {
+                #ts_only_check
                 #body
             }
         }
@@ -684,9 +702,8 @@ pub fn should_skip_field(field: &FieldDef, schema: &Schema) -> bool {
 /// because `TSTypeAnnotation` is marked `#[ts]`. So the field doesn't need a `#[ts]` attr itself.
 ///
 /// Fields of TS-only structs are only TS-only if they have a `#[ts]` attr on them.
-/// A TS-only struct can appear in a JS AST (e.g. `TSAsExpression` in a JS file with a recoverable
-/// syntax error, or a TS file parsed with `astType: 'js'`),
-/// and then all its fields must be included.
+/// A TS-only struct is `null` in a JS AST, so its fields only ever appear in a TS AST anyway.
+/// Treating them as TS-only would only make them optional in TS type definitions, which is wrong.
 ///
 /// This function also used by Typescript and raw transfer generators.
 pub fn is_ts_field(field: &FieldDef, struct_def: &StructDef, schema: &Schema) -> bool {
@@ -702,7 +719,9 @@ pub fn is_ts_field(field: &FieldDef, struct_def: &StructDef, schema: &Schema) ->
 /// Get if a type is a TS-only type (marked `#[ts]`).
 ///
 /// Looks through `Option`, `Box`, `Vec` etc. to the innermost type.
-fn is_ts_type(type_def: &TypeDef, schema: &Schema) -> bool {
+///
+/// This function also used by raw transfer generator.
+pub fn is_ts_type(type_def: &TypeDef, schema: &Schema) -> bool {
     match type_def.innermost_type(schema) {
         TypeDef::Struct(struct_def) => struct_def.estree.is_ts,
         TypeDef::Enum(enum_def) => enum_def.estree.is_ts,
