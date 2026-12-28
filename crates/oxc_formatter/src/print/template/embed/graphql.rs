@@ -84,7 +84,10 @@ pub(super) fn format_graphql_doc<'a>(
         let ir = if info.comments_only {
             build_graphql_comment_ir(info.text, allocator, indent_width)
         } else {
-            let Some(ir) = dispatch_fragment_ir(f, "graphql", info.text, None) else {
+            // Nothing to print (a lone `,`) keeps the template as written
+            let Some(ir) =
+                dispatch_fragment_ir(f, "graphql", info.text, None).filter(|ir| !ir.is_empty())
+            else {
                 return false;
             };
             Some(ir)
