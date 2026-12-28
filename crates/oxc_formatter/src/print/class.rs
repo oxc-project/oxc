@@ -19,7 +19,8 @@ use crate::{
     print::{
         block_statement::is_empty_block,
         function::{
-            function_content_end, function_signature_end, write_parameters_and_return_type,
+            ParametersLayout, function_content_end, function_signature_end,
+            write_parameters_broken_unless_object_breaks,
         },
         semicolon::{
             OptionalSemicolon, right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
@@ -742,26 +743,49 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
     write!(f, type_parameters.as_ref().map(FormatNodeWithoutTrailingComments));
 
     group(&format_with(|f| {
-        let format_return_type = return_type.as_ref().map(|return_type| {
-            // The ones behind it are for the body
-            format_with(|f| {
-                format_content_hiding_comments_after(return_type, return_type.span.end, f);
+        let format_parameters = params.memoized();
+        let format_return_type = return_type
+            .as_ref()
+            .map(|return_type| {
+                // The ones behind it are for the body
+                format_with(|f| {
+                    format_content_hiding_comments_after(return_type, return_type.span.end, f);
+                })
             })
-        });
+            .memoized();
 
-        if should_break_function_parameters(params) {
-            write!(f, [group(params).should_expand(true), format_return_type]);
-            return;
+        // Inspect early, in case the `return_type` is formatted before `parameters`
+        // in `ParametersLayout::new`.
+        format_parameters.inspect(f);
+
+        let should_break_parameters = should_break_function_parameters(params);
+        let layout = if should_break_parameters {
+            ParametersLayout::Grouped
+        } else {
+            ParametersLayout::new(
+                type_parameters.as_ref().map(AsRef::as_ref),
+                params.parameters_count() + usize::from(this_param.is_some()),
+                return_type.as_ref().map(AsRef::as_ref),
+                &format_return_type,
+                f,
+            )
+        };
+
+        match layout {
+            ParametersLayout::Plain => write!(f, [format_parameters]),
+            ParametersLayout::Grouped => {
+                write!(f, [group(&format_parameters).should_expand(should_break_parameters)]);
+            }
+            ParametersLayout::BrokenUnlessObjectBreaks => {
+                return write_parameters_broken_unless_object_breaks(
+                    &format_parameters,
+                    &format_return_type,
+                    f,
+                );
+            }
         }
 
-        write_parameters_and_return_type(
-            type_parameters.as_ref().map(AsRef::as_ref),
-            params.parameters_count() + usize::from(this_param.is_some()),
-            return_type.as_ref().map(AsRef::as_ref),
-            params,
-            &format_return_type,
-            f,
-        );
+        write!(f, [format_return_type]);
     }))
     .fmt(f);
 }

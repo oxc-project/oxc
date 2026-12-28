@@ -5,7 +5,7 @@ pub use super::{
 };
 pub use crate::source_text::SourceTextExt as _;
 pub use oxc_formatter_core::{
-    Format, FormatOptions as _, MemoizeFormat,
+    Format, FormatOptions as _, MemoizeFormat, Memoized,
     format_element::{
         tag::{LabelId, Tag, TagKind},
         *,
