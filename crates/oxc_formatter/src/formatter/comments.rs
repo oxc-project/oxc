@@ -92,7 +92,7 @@
 //! - **Sequential processing**: Comments are always processed in source order
 //! - **No double-processing**: Once printed, comments are never considered again
 //! - **Efficient queries**: We only search the remaining unprocessed comments
-//! - **Simple state management**: Single counter tracks entire system state
+//! - **Simple state management**: A single counter tracks what is printed
 //!
 //! ### When the Cursor Is the Wrong Oracle
 //! The cursor answers "what is left to print", so its answer changes as printing proceeds.
@@ -162,7 +162,7 @@ pub struct Comments<'a> {
     /// - `comments[printed_count..]`: Available for processing
     ///
     /// This field MUST be incremented each time a comment is formatted to maintain
-    /// system integrity, by [`Self::set_view`]. All comment query methods rely on this for correctness.
+    /// system integrity. All comment query methods rely on this for correctness.
     printed_count: usize,
     /// The index of the type cast comment that has been printed already.
     /// Used to prevent duplicate processing of special TypeScript type cast comments.
@@ -179,7 +179,7 @@ pub struct Comments<'a> {
     /// When set, [`Self::unprinted_comments()`] will only return comments up to this index,
     /// effectively hiding comments beyond this point from the formatter.
     view_limit: Option<usize>,
-    /// See [`Self::next_comment_end`].
+    /// The end of the first unprinted comment, `u32::MAX` without one.
     next_comment_end: u32,
 }
 
@@ -357,7 +357,7 @@ impl<'a> Comments<'a> {
         self.paren_block_span == span
     }
 
-    /// Moves the cursor and the limit: nothing else may write them, as `next_comment_end` follows both.
+    /// The only place that moves the cursor or the limit: `next_comment_end` follows both.
     #[inline]
     fn set_view(&mut self, printed_count: usize, view_limit: Option<usize>) {
         self.printed_count = printed_count;
@@ -365,9 +365,6 @@ impl<'a> Comments<'a> {
         self.next_comment_end = self.first_unprinted_span().map_or(u32::MAX, |span| span.end);
     }
 
-    /// The end of the first unprinted comment, `u32::MAX` without one (no source is that long).
-    /// Every node asks for the comments around it several times, and most have none:
-    /// comparing a position with this is enough to tell.
     #[inline]
     fn next_comment_end(&self) -> u32 {
         debug_assert_eq!(
