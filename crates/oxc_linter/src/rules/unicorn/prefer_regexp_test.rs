@@ -227,6 +227,7 @@ impl Rule for PreferRegexpTest {
                     .is_some_and(is_identifier_part);
 
             if !negate
+                && target_start == obj_span.start
                 && regexp_text.starts_with(['/', '(', '[', '`', '+', '-'])
                 && could_be_asi_hazard(target_node, ctx)
             {
@@ -1075,6 +1076,24 @@ fn test_fix_requires_regexp() {
         (
             "const re = /a/y; if (foo.search(re) !== -1) {}",
             "const re = /a/y; if (re.test(foo)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        // ASI hazard: insert ';' only when the rewritten expression starts the statement
+        ("a\nfoo.search(/b/) !== -1;", "a\n;/b/.test(foo);", None, FixKind::Fix),
+        ("a\n(foo.search(/b/) !== -1);", "a\n(/b/.test(foo));", None, FixKind::Fix),
+        ("a\n((foo).search(/b/) !== -1);", "a\n(/b/.test((foo)));", None, FixKind::Fix),
+        // Parenthesized .length > 0 check
+        (
+            "if ((uri.match(/unicorn/).length) > 0) {}",
+            "if ((/unicorn/.test(uri))) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        // Comment inside .length removal preserves comment (no fix applied)
+        (
+            "if (uri.match(/unicorn/) /* keep */ .length) {}",
+            "if (uri.match(/unicorn/) /* keep */ .length) {}",
             None,
             FixKind::Suggestion,
         ),
