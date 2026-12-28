@@ -44,7 +44,7 @@ declare_oxc_lint!(
     unicorn,
     style,
     recommended,
-    fix,
+    conditional_fix,
     version = "0.0.17",
     short_description = "Prefers omitting the catch binding parameter if it is unused.",
 );
@@ -84,6 +84,9 @@ impl Rule for PreferOptionalCatchBinding {
                 start += plus_space;
                 let end = catch_clause.body.span().start;
                 let span = Span::new(start, end);
+                if ctx.has_comments_between(span) {
+                    return fixer.noop();
+                }
                 fixer.delete(&span)
             },
         );
@@ -194,6 +197,15 @@ fn test() {
     ];
 
     let fix = vec![
+        ("try {} catch /* keep */ (e) {}", "try {} catch /* keep */ (e) {}"),
+        ("try {} catch (/* keep */ e) {}", "try {} catch (/* keep */ e) {}"),
+        ("try {} catch (e // keep\n) {}", "try {} catch (e // keep\n) {}"),
+        ("try {} catch (e: /* keep */ unknown) {}", "try {} catch (e: /* keep */ unknown) {}"),
+        (
+            "try { run(); } catch (e) // oxlint-disable-next-line no-empty\n{}",
+            "try { run(); } catch (e) // oxlint-disable-next-line no-empty\n{}",
+        ),
+        ("try {} catch (e) { /* keep */ }", "try {} catch { /* keep */ }"),
         ("try {} catch (_) {}", "try {} catch {}"),
         ("try {} catch (theRealErrorName) {}", "try {} catch {}"),
         (

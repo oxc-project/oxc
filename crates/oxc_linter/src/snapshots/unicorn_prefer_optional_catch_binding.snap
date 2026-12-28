@@ -84,7 +84,6 @@ source: crates/oxc_linter/src/tester.rs
    ·                 ──────
  9 │                 /* comment */
    ╰────
-  help: Delete this code.
 
   ⚠ unicorn(prefer-optional-catch-binding): Prefer omitting the catch binding parameter if it is unused
    ╭─[prefer_optional_catch_binding.tsx:1:25]
