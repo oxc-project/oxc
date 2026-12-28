@@ -430,3 +430,26 @@ so `[list=[` is `spec:name:unpaired-brackets` and the tag keeps no name and no d
 
 **oxfmt behavior**: the `*` prefixes are stripped and the lines are kept as written.
 Pinned by `main/031-multiline-default-value`.
+
+## 16. A list item's first line ignores the marker width, exceeding printWidth
+
+**Severity**: Low, the first line exceeds printWidth by up to the marker's width
+
+```js
+// Input, with printWidth: 120
+/**
+ * - Reads the manifest of every component the system lists, resolves each binding it declares against the components the system holds.
+ */
+
+// Upstream (the first line is 121 columns)
+/**
+ * - Reads the manifest of every component the system lists, resolves each binding it declares against the components the
+ *   system holds.
+ */
+```
+
+**Root cause**: `breakDescriptionToLines` adds the item's indent (`beginningSpace`) to the continuation lines before measuring them,
+but measures the first line without it.
+
+**oxfmt behavior**: the first line is measured with the marker and the outer indent, like the lines after it.
+Pinned by `descriptions/048-list-marker-width`.

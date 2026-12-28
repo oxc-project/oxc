@@ -580,7 +580,8 @@ fn serialize_list(
         for item_child in &item.children {
             if first_child {
                 // First child: prepend the marker
-                let child_str = serialize_node_for_list_item(item_child, marker_width, true, opts);
+                let child_str =
+                    serialize_node_for_list_item(item_child, indent, marker_width, true, opts);
 
                 for (line_idx, line) in child_str.split('\n').enumerate() {
                     if line_idx == 0 {
@@ -630,7 +631,7 @@ fn serialize_list(
                     serialize_node(item_child, nested_indent, 0, opts, lines);
                 } else {
                     let child_str =
-                        serialize_node_for_list_item(item_child, marker_width, false, opts);
+                        serialize_node_for_list_item(item_child, indent, marker_width, false, opts);
                     let child_ind = super::super::wrap::indent_str(indent + marker_width);
                     for line in child_str.split('\n') {
                         if line.is_empty() {
@@ -652,15 +653,11 @@ fn serialize_list(
 /// Serialize a node that is a child of a list item.
 /// For paragraphs, we collect text, restore placeholders, then wrap.
 ///
-/// `is_first_child`: If true, the first child of the list item. The first line wraps
-/// at `max_width` and the marker is prepended by the caller. Continuation lines get
-/// `marker_width` indent from wrap_paragraph.
-///
-/// If false, a subsequent child. The paragraph still wraps at `max_width`; the caller
-/// prepends `marker_width` spaces afterward so continuation blocks stay aligned to the
-/// list item's content column.
+/// The caller adds the outer indent and the marker (or equivalent padding).
+/// Only continuation lines of the first paragraph need padding here.
 fn serialize_node_for_list_item(
     node: &Node,
+    indent: usize,
     marker_width: usize,
     is_first_child: bool,
     opts: &SerializeOptions<'_>,
@@ -668,10 +665,11 @@ fn serialize_node_for_list_item(
     if let Node::Paragraph(para) = node {
         let inline_text = collect_inline_text_from_children(&para.children, opts.source);
         let mut buf = LineBuffer::new();
+        let width = opts.max_width.saturating_sub(indent);
         if is_first_child {
-            wrap_paragraph(&inline_text, opts.max_width, 0, marker_width, &mut buf);
+            wrap_paragraph(&inline_text, width, marker_width, marker_width, &mut buf);
         } else {
-            wrap_paragraph(&inline_text, opts.max_width, 0, 0, &mut buf);
+            wrap_paragraph(&inline_text, width.saturating_sub(marker_width), 0, 0, &mut buf);
         }
         buf.into_string()
     } else {
