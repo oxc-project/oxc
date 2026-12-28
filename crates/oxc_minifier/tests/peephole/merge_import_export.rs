@@ -95,6 +95,12 @@ fn merge_import_and_export() {
 
     // imports with unexported bindings
     test_same("import { foo, bar } from 'foo'; export { foo, foo as baz };");
+    test_same("import { foo, bar } from 'foo'; export { foo, foo as baz }; console.log(bar);");
+    test_same("import { foo } from 'foo'; import { bar } from 'bar'; export { foo, bar };");
+    test(
+        "import { a, b } from 'one'; export { b, a as x, b as y }; import c from 'two'; export { c };",
+        "export { b, a as x, b as y } from 'one'; export { default as c } from 'two';",
+    );
 
     // local bindings
     test_same("import { foo } from 'foo'; let bar = getBar(); export { foo, bar };");

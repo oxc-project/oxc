@@ -1305,6 +1305,12 @@ fn test() {
             None,
             None,
         ),
+        ("/** Registers a handler. */\nexport default defineHandler(({ request }) => request.body);", None, None),
+        ("/** Registers a handler. */\nexport default defineHandler(function (req) { return req.body; });", None, None),
+        ("/** Registers a handler. */\nexport default route('/a', req => req.body);", None, None),
+        ("/** Registers a handler. */\nexport default app.handler(req => req.body);", None, None),
+        ("/** Registers a handler. */\nexport default new Handler(req => req.body);", None, None),
+        ("/** Registers a handler. */\nexport default defineHandler?.(req => req.body);", None, None),
     ];
 
     let fail = vec![
@@ -2488,6 +2494,13 @@ fn test() {
 			        return true;
 			      }
 			      ",
+            None,
+            None,
+        ),
+        ("export default defineHandler(/** Handles a request. */ req => req.body);", None, None),
+        ("/** Handles a request. */\nexport const handler = req => req.body;", None, None),
+        (
+            "/** Registers a handler. */\nexport default defineHandler(flag ? req => req.body : fallback);",
             None,
             None,
         ),

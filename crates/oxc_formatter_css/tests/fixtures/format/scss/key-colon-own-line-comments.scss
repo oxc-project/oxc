@@ -1,0 +1,82 @@
+// A comment alone on its line behind a key's `:` keeps its line, as behind a variable's or a declaration's
+$variable:
+// c
+1px;
+$map: (
+  a:
+  // c
+  1px,
+  b: // c
+  1px,
+  c:
+  /* c */
+  1px,
+  d:
+  /* c */ 1px,
+  e:
+  // c
+  (f: 1px),
+);
+.a {
+  @include m($a:
+    // c
+    1px, $b: // c
+    1px);
+  @include m($a:
+    // c
+    (b: 1px));
+}
+// After a `//`, the value is one level in
+@mixin m($a:
+  // c
+  1px, $b: // c
+  1px, $c: 1px) {
+}
+@function f($a:
+  // c
+  1px) {
+}
+@use "a" with (
+  $a:
+  // c
+  1px,
+  $b: // c
+  1px,
+  $c: 1px
+);
+@forward "a" with (
+  $a:
+  // c
+  1px !default
+);
+@each $k in (a:
+  // c
+  1px) {
+}
+// A block comment does not join a pair that breaks
+$map: (
+  /* h */ a:
+  // c
+  1px,
+  /* h */ b: 1px,
+);
+// A comment before a flag stays before it
+@forward "b" with (
+  $a:
+  // c
+  1px
+  // d
+  !default,
+  $b: 1px /* d */ !default
+);
+// A block comment alone on its line does the same
+@mixin n($a:
+  /* c */
+  1px) {
+}
+@media (max-width:
+  // c
+  1px) and (min-width:
+  /* c */
+  1px) and (width: /* c */ 1px) {
+}

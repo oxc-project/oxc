@@ -11143,6 +11143,31 @@
       },
       "additionalProperties": false
     },
+    "ErrorClassName": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "argumentPosition",
+            "name"
+          ],
+          "properties": {
+            "argumentPosition": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1.0
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "ExhaustiveDepsConfig": {
       "type": "object",
       "properties": {
@@ -13368,6 +13393,12 @@
     "MaxNestedCallbacks": {
       "type": "object",
       "properties": {
+        "checkConstructorCallCallbacks": {
+          "description": "Count callbacks passed to constructors such as `new Promise(callback)`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Count callbacks passed to constructors such as `new Promise(callback)`."
+        },
         "max": {
           "description": "The `max` enforces a maximum depth that callbacks can be nested.",
           "default": 10,
@@ -14463,16 +14494,16 @@
       "type": "object",
       "properties": {
         "allowSeparateTypeImports": {
-          "description": "When `true`, imports with only type specifiers (inline types or type imports) are\nconsidered separate from imports with value specifiers, so they can be imported from the\nsame module on separate import statements.\n\nExamples of **correct** code when `allowSeparateTypeImports` is set to `true`:\n```js\nimport { foo } from \"module\";\nimport type { Bar } from \"module\";\n```\n\n```js\nimport { type Foo } from \"module\";\nimport type { Bar } from \"module\";\n```",
+          "description": "When `true`, check `import type` and `export type` declarations separately from\nvalue declarations. Inline type specifiers such as `import { type Foo }` belong\nto the value declaration group.\n\nExamples of **correct** code when `allowSeparateTypeImports` is set to `true`:\n```js\nimport { foo } from \"module\";\nimport type { Bar } from \"module\";\n```\n\n```js\nimport { type Foo } from \"module\";\nimport type { Bar } from \"module\";\n```",
           "default": false,
           "type": "boolean",
-          "markdownDescription": "When `true`, imports with only type specifiers (inline types or type imports) are\nconsidered separate from imports with value specifiers, so they can be imported from the\nsame module on separate import statements.\n\nExamples of **correct** code when `allowSeparateTypeImports` is set to `true`:\n```js\nimport { foo } from \"module\";\nimport type { Bar } from \"module\";\n```\n\n```js\nimport { type Foo } from \"module\";\nimport type { Bar } from \"module\";\n```"
+          "markdownDescription": "When `true`, check `import type` and `export type` declarations separately from\nvalue declarations. Inline type specifiers such as `import { type Foo }` belong\nto the value declaration group.\n\nExamples of **correct** code when `allowSeparateTypeImports` is set to `true`:\n```js\nimport { foo } from \"module\";\nimport type { Bar } from \"module\";\n```\n\n```js\nimport { type Foo } from \"module\";\nimport type { Bar } from \"module\";\n```"
         },
         "includeExports": {
-          "description": "When `true` this rule will also look at exports to see if there is both a re-export of a\nmodule as in `export ... from 'module'` and also a standard import statement for the same\nmodule. This would count as a rule violation because there are in a sense two statements\nimporting from the same module.\n\nExamples of **incorrect** code when `includeExports` is set to `true`:\n```js\nimport { merge } from 'module';\n\nexport { find } from 'module'; // re-export which is an import and an export.\n```\n\nExamples of **correct** code when `includeExports` is set to `true`:\n\nIf re-exporting from an imported module, you should add the imports to the\n`import` statement, and export that directly, not use `export ... from`.\n```js\nimport { merge } from \"lodash-es\";\nexport { merge as lodashMerge }\n```\n\n```js\nimport { merge, find } from 'module';\n\n// cannot be merged with the above import\nexport * as something from 'module';\n\n// cannot be written differently\nexport * from 'module';\n```",
+          "description": "When `true`, check re-exports such as `export { foo } from \"module\"` against\nearlier imports and re-exports from the same module. Also check imports\nagainst earlier re-exports.\n\nExamples of **incorrect** code when `includeExports` is set to `true`:\n```js\nimport { merge } from 'module';\n\nexport { find } from 'module'; // re-export which is an import and an export.\n```\n\nExamples of **correct** code when `includeExports` is set to `true`:\n\nIf re-exporting from an imported module, you should add the imports to the\n`import` statement, and export that directly, not use `export ... from`.\n```js\nimport { merge } from \"lodash-es\";\nexport { merge as lodashMerge }\n```\n\n```js\nimport { merge, find } from 'module';\n\n// cannot be merged with the above import\nexport * as something from 'module';\n\n// cannot be written differently\nexport * from 'module';\n```",
           "default": false,
           "type": "boolean",
-          "markdownDescription": "When `true` this rule will also look at exports to see if there is both a re-export of a\nmodule as in `export ... from 'module'` and also a standard import statement for the same\nmodule. This would count as a rule violation because there are in a sense two statements\nimporting from the same module.\n\nExamples of **incorrect** code when `includeExports` is set to `true`:\n```js\nimport { merge } from 'module';\n\nexport { find } from 'module'; // re-export which is an import and an export.\n```\n\nExamples of **correct** code when `includeExports` is set to `true`:\n\nIf re-exporting from an imported module, you should add the imports to the\n`import` statement, and export that directly, not use `export ... from`.\n```js\nimport { merge } from \"lodash-es\";\nexport { merge as lodashMerge }\n```\n\n```js\nimport { merge, find } from 'module';\n\n// cannot be merged with the above import\nexport * as something from 'module';\n\n// cannot be written differently\nexport * from 'module';\n```"
+          "markdownDescription": "When `true`, check re-exports such as `export { foo } from \"module\"` against\nearlier imports and re-exports from the same module. Also check imports\nagainst earlier re-exports.\n\nExamples of **incorrect** code when `includeExports` is set to `true`:\n```js\nimport { merge } from 'module';\n\nexport { find } from 'module'; // re-export which is an import and an export.\n```\n\nExamples of **correct** code when `includeExports` is set to `true`:\n\nIf re-exporting from an imported module, you should add the imports to the\n`import` statement, and export that directly, not use `export ... from`.\n```js\nimport { merge } from \"lodash-es\";\nexport { merge as lodashMerge }\n```\n\n```js\nimport { merge, find } from 'module';\n\n// cannot be merged with the above import\nexport * as something from 'module';\n\n// cannot be written differently\nexport * from 'module';\n```"
         }
       },
       "additionalProperties": false
@@ -14664,16 +14695,32 @@
       "additionalProperties": false
     },
     "NoExtraBooleanCast": {
-      "type": "object",
-      "properties": {
-        "enforceForInnerExpressions": {
-          "description": "when set to `true`, in addition to checking default contexts, checks\nwhether extra boolean casts are present in expressions whose result is\nused in a boolean context. See examples below. Default is `false`,\nmeaning that this rule by default does not warn about extra booleans\ncast inside inner expressions.",
-          "default": false,
-          "type": "boolean",
-          "markdownDescription": "when set to `true`, in addition to checking default contexts, checks\nwhether extra boolean casts are present in expressions whose result is\nused in a boolean context. See examples below. Default is `false`,\nmeaning that this rule by default does not warn about extra booleans\ncast inside inner expressions."
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "enforceForInnerExpressions": {
+              "description": "Check casts in logical operands, the right side of `??`, conditional branches,\nand the last expression of a sequence used in a boolean context.",
+              "default": false,
+              "type": "boolean",
+              "markdownDescription": "Check casts in logical operands, the right side of `??`, conditional branches,\nand the last expression of a sequence used in a boolean context."
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enforceForLogicalOperands": {
+              "description": "Deprecated. Only check additional casts in operands of `&&` and `||`.",
+              "default": false,
+              "type": "boolean",
+              "markdownDescription": "Deprecated. Only check additional casts in operands of `&&` and `||`."
+            }
+          },
+          "additionalProperties": false
         }
-      },
-      "additionalProperties": false
+      ]
     },
     "NoExtraneousClass": {
       "type": "object",
@@ -18545,6 +18592,16 @@
     "PreserveCaughtErrorOptions": {
       "type": "object",
       "properties": {
+        "errorClassNames": {
+          "description": "Additional error classes to check. A name alone uses the second argument for options.\nUse an object with a one-based `argumentPosition` to choose another argument.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ErrorClassName"
+          },
+          "uniqueItems": true,
+          "markdownDescription": "Additional error classes to check. A name alone uses the second argument for options.\nUse an object with a one-based `argumentPosition` to choose another argument."
+        },
         "requireCatchParameter": {
           "description": "When set to `true`, requires catch clauses that throw a new error to have a\ncaught error parameter, so the caught error is not discarded when re-throwing.",
           "default": false,
@@ -19543,6 +19600,12 @@
           "default": true,
           "type": "boolean",
           "markdownDescription": "Whether the sort comparison is case-sensitive (A < a when true)."
+        },
+        "ignoreComputedKeys": {
+          "description": "Ignore computed keys and sort the groups on either side independently.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Ignore computed keys and sort the groups on either side independently."
         },
         "minKeys": {
           "description": "Minimum number of properties required in an object before sorting is enforced.",

@@ -310,10 +310,17 @@ pub fn write_tailwind_string_literal<'a>(
         _ => unreachable!("Unexpected quote character in string literal"),
     };
 
-    write!(f, quote);
-
     // At least three characters: opening quote, content, closing quote
     let content = &normalized_string[1..normalized_string.len() - 1];
+
+    // In an HTML attribute the host escapes its quote in the code's texts, never in the sorted classes it does not see:
+    // a class list holding a quote stays the string it is
+    if f.context().html_attribute_quote().is_some() && content.contains(['"', '\'']) {
+        write!(f, normalized_string);
+        return normalized_string.width();
+    }
+
+    write!(f, quote);
 
     if ctx.preserve_whitespace {
         let index = f.session().add_tailwind_class(content.to_string());

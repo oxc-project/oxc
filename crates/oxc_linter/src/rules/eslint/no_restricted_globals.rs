@@ -8,14 +8,11 @@ use schemars::{
 use serde::de::Error;
 use serde_json::Value;
 
-use oxc_ast::{
-    AstKind,
-    ast::{Expression, IdentifierReference},
-};
+use oxc_ast::{AstKind, ast::Expression};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use oxc_str::CompactStr;
+use oxc_str::{CompactStr, JSStr};
 
 use crate::{AstNode, ast_util::iter_outer_expressions, context::LintContext, rule::Rule};
 
@@ -279,11 +276,6 @@ impl Rule for NoRestrictedGlobals {
                 let AstKind::IdentifierReference(ident) = node.kind() else {
                     continue;
                 };
-                if self.check_global_object
-                    && is_ident_property(ident, &ctx.nodes().parent_kind(node.id()))
-                {
-                    continue;
-                }
                 ctx.diagnostic(no_restricted_globals(name, message, ident.span));
             }
         }
@@ -303,88 +295,55 @@ impl Rule for NoRestrictedGlobals {
             };
             for &ref_id in ref_ids {
                 let node = ctx.nodes().get_node(ctx.scoping().get_reference(ref_id).node_id());
-                self.check_global_object_member_access(node, ctx);
+                self.check_global_object_member_access(node, global_obj, ctx);
             }
         }
     }
 }
 
 impl NoRestrictedGlobals {
-    fn check_global_object_member_access<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        let ident_span = node.kind().span();
-        let Some(parent) = iter_outer_expressions(ctx.nodes(), node.id()).next() else {
-            return;
-        };
-        match parent {
-            AstKind::StaticMemberExpression(expression) => {
-                let Some(obj_ident) = expression.object.get_identifier_reference() else {
-                    return;
-                };
-                // Only when this identifier is the object, not the property.
-                if obj_ident.span != ident_span {
-                    return;
+    fn check_global_object_member_access<'a>(
+        &self,
+        node: &AstNode<'a>,
+        global_obj: &str,
+        ctx: &LintContext<'a>,
+    ) {
+        let mut receiver = node.kind().span();
+        for parent in iter_outer_expressions(ctx.nodes(), node.id()) {
+            let (object, name, span) = match parent {
+                AstKind::StaticMemberExpression(member) => {
+                    (&member.object, member.property.name.as_str(), member.property.span)
                 }
-                let Some(message) = self.globals.get(expression.property.name.as_str()) else {
-                    return;
-                };
-                ctx.diagnostic(no_restricted_globals(
-                    expression.property.name.as_str(),
-                    message,
-                    expression.property.span,
-                ));
-            }
-            AstKind::ComputedMemberExpression(expression) => {
-                let Some(obj_ident) = expression.object.get_identifier_reference() else {
-                    return;
-                };
-                // Only when this identifier is the object, not the property.
-                if obj_ident.span != ident_span {
-                    return;
+                AstKind::ComputedMemberExpression(member) => {
+                    let key = member.expression.get_inner_expression();
+                    let name = match key {
+                        Expression::StringLiteral(literal) => literal.value.as_str(),
+                        Expression::TemplateLiteral(template) => {
+                            template.single_quasi().and_then(JSStr::as_str)
+                        }
+                        _ => None,
+                    };
+                    let Some(name) = name else { return };
+                    (&member.object, name, key.span())
                 }
-                let property_name = match &expression.expression {
-                    Expression::StringLiteral(str) => str.value.as_str(),
-                    Expression::TemplateLiteral(template)
-                        if template.is_no_substitution_template() =>
-                    {
-                        let Some(cooked) = &template.quasis[0].value.cooked else {
-                            return;
-                        };
-                        cooked.as_str()
-                    }
-                    _ => return,
-                };
-                let Some(property_name) = property_name else {
-                    return;
-                };
-                let Some(message) = self.globals.get(property_name) else {
-                    return;
-                };
-                ctx.diagnostic(no_restricted_globals(
-                    property_name,
-                    message,
-                    expression.expression.span(),
-                ));
-            }
-            _ => {}
-        }
-    }
-}
-
-fn is_ident_property(ident: &IdentifierReference, kind: &AstKind) -> bool {
-    match kind {
-        AstKind::StaticMemberExpression(expression) => {
-            expression.property.node_id() == ident.node_id()
-        }
-        AstKind::ComputedMemberExpression(expression) => {
-            let Expression::Identifier(ident_ref) = &expression.expression else {
-                return false;
+                _ => return,
             };
-
-            ident_ref.node_id() == ident.node_id()
+            if object.get_inner_expression().span() != receiver {
+                return;
+            }
+            // Follow repeated references to the same global object, e.g. window.window.
+            if name == global_obj {
+                receiver = parent.span();
+                continue;
+            }
+            if let Some(message) = self.globals.get(name) {
+                ctx.diagnostic(no_restricted_globals(name, message, span));
+            }
+            return;
         }
-        _ => false,
     }
 }
+
 #[test]
 fn test() {
     use serde_json::json;
@@ -561,6 +520,21 @@ fn test() {
             None,
         ),
         ("function handler(name) { return name.length; }", Some(serde_json::json!(["name"])), None),
+        (
+            "obj[window.window].foo",
+            Some(json!([{ "globals": ["foo", "event"], "checkGlobalObject": true }])),
+            Some(json!({"env": {"browser": true}})),
+        ),
+        (
+            "window.frames.foo",
+            Some(json!([{ "globals": ["foo", "event"], "checkGlobalObject": true }])),
+            Some(json!({"env": {"browser": true}})),
+        ),
+        (
+            "function f(window, event) { return window.window.foo[event]; }",
+            Some(json!([{ "globals": ["foo", "event"], "checkGlobalObject": true }])),
+            Some(json!({"env": {"browser": true}})),
+        ),
     ];
 
     let fail = vec![
@@ -748,17 +722,16 @@ fn test() {
             Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
             Some(json!({"env": { "browser": true}})),
         ),
-        // TODO: we do not supported nested global object access like window.window.foo()
-        // (
-        //     "window.window.foo()",
-        //     Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
-        //     Some(json!({"env": { "browser": true}})),
-        // ),
-        // (
-        //     "self.self.foo()",
-        //     Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
-        //     Some(json!({"env": { "browser": true}})),
-        // ),
+        (
+            "window.window.foo()",
+            Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
+            Some(json!({"env": { "browser": true}})),
+        ),
+        (
+            "self.self.foo()",
+            Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
+            Some(json!({"env": { "browser": true}})),
+        ),
         (
             "globalThis.foo()",
             Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
@@ -769,12 +742,11 @@ fn test() {
             Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
             None,
         ), // { "ecmaVersion": 2020 },
-        // TODO: we do not supported nested global object access like window.window.foo()
-        // (
-        //     "globalThis.globalThis.foo()",
-        //     Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
-        //     None,
-        // ), // { "ecmaVersion": 2020 },
+        (
+            "globalThis.globalThis.foo()",
+            Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
+            None,
+        ), // { "ecmaVersion": 2020 },
         (
             "myGlobal.foo()",
             Some(
@@ -782,14 +754,13 @@ fn test() {
             ),
             Some(json!({"globals": { "myGlobal": "readonly" }})),
         ),
-        // TODO: we do not supported nested global object access like window.window.foo()
-        // (
-        //     "myGlobal.myGlobal.foo()",
-        //     Some(
-        //         serde_json::json!([ { "globals": ["foo"], "checkGlobalObject": true, "globalObjects": ["myGlobal"], }, ]),
-        //     ),
-        //     Some(json!({"globals": { "myGlobal": "readonly" }})),
-        // ),
+        (
+            "myGlobal.myGlobal.foo()",
+            Some(
+                serde_json::json!([ { "globals": ["foo"], "checkGlobalObject": true, "globalObjects": ["myGlobal"], }, ]),
+            ),
+            Some(json!({"globals": { "myGlobal": "readonly" }})),
+        ),
         (
             r#"window["foo"]"#,
             Some(serde_json::json!([{ "globals": ["foo"], "checkGlobalObject": true }])),
@@ -944,6 +915,16 @@ fn test() {
             None,
         ),
         ("const x: Promise<any> = Promise.resolve();", Some(serde_json::json!(["Promise"])), None),
+        (
+            "obj[event]",
+            Some(json!([{ "globals": ["foo", "event"], "checkGlobalObject": true }])),
+            Some(json!({"env": {"browser": true}})),
+        ),
+        (
+            "window?.['window']?.window[('foo')]",
+            Some(json!([{ "globals": ["foo", "event"], "checkGlobalObject": true }])),
+            Some(json!({"env": {"browser": true}})),
+        ),
     ];
 
     Tester::new(NoRestrictedGlobals::NAME, NoRestrictedGlobals::PLUGIN, pass, fail)

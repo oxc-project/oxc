@@ -3,7 +3,8 @@ use oxc_span::SourceType;
 
 use crate::{
     CompressOptions, CompressOptionsKeepNames, CompressOptionsUnused, TreeShakeOptions,
-    default_options, test, test_options, test_options_source_type, test_same, test_same_options,
+    default_options, test, test_options, test_options_source_type,
+    test_options_with_and_without_parens, test_same, test_same_options,
     test_same_options_source_type, test_same_smallest, test_smallest,
 };
 
@@ -448,6 +449,8 @@ fn test_fold_sequence_expr() {
 fn test_logical_expression() {
     test("v = function(a) { a != null && a.b() }", "v = function(a) { a?.b() }");
     test("v = function(a) { a == null || a.b() }", "v = function(a) { a?.b() }");
+    test_same("function f(x) { x != null && (x.y?.z)[key()] }");
+    test_same("function f(x) { x == null || (x.y?.z)(arg()) }");
     test_same("a != null && a.b()"); // a may have a getter
     test_same("a == null || a.b()"); // a may have a getter
     test("v = function(a) { null != a && a.b() }", "v = function(a) { a?.b() }");
@@ -550,6 +553,10 @@ fn test_object_literal() {
 
     test("({ [bar()]: foo() })", "bar(), foo()");
     test("({ ...baz, [bar()]: foo() })", "({ ...baz }), bar(), foo()");
+    test(
+        "({ ...a, ...b, [key()]: value(), [method()]() {}, ...c })",
+        "({ ...a, ...b }), key(), value(), method(), ({ ...c })",
+    );
 }
 
 #[test]
@@ -616,6 +623,16 @@ fn test_remove_unused_uninitialized_module_var_expression() {
 
 #[test]
 fn test_fold_call_expression() {
+    test(
+        "export function f(foo) { Uint8Array.of(foo); BigInt64Array.of(foo); }",
+        "export function f(foo) {}",
+    );
+    test_same("Uint8Array.of(foo())");
+    test_same("Uint8Array.of(1n)");
+    test_same("BigInt64Array.of(1)");
+    test_same("BigUint64Array.of('invalid')");
+    test("Int32Array.of(1, 2)", "");
+    test("BigInt64Array.of(1n, '2')", "");
     test_same("foo()");
     test("/* @__PURE__ */ foo()", "");
     test("/* @__PURE__ */ foo(a)", "a");
@@ -662,7 +679,17 @@ fn test_remove_side_effect_free_iife() {
     test("(function () { return sideEffect() })()", "sideEffect();"); // global call in return
     test("(function () { globalRead })()", "globalRead;"); // global read can throw ReferenceError
     test("(function () { throw 1 })()", "throw 1"); // throws
-    test("(function () { for (;;) sideEffect() })()", "for (;;) sideEffect()"); // loop body
+    test("(function () { for (;;) sideEffect() })()", "for (;;) sideEffect()");
+    test_same("(function () { do; while (arguments[0]) })(1)");
+    test_same("(() => { do; while (1) })(), next()");
+    test("(function () { do {} while (false) })(sideEffect())", "sideEffect()");
+    test("(function () { if (a) do; while (1) })()", "if (a) do; while (1)");
+    test("(function () { l: do; while (1) })()", "do; while (1)");
+    test_same("(function () { if (a) do; while (1) })(), next()");
+    test(
+        "(function () { l: do; while (1) })(), next()",
+        "(function () { do; while (1) })(), next()",
+    );
     test_same("(function (a = sideEffect()) { })()"); // param default runs user code
     test_same("(function ({ x }) { })(obj)"); // destructuring param reads properties
     test_same("(function* () { return 1 })()"); // generator: kept conservatively
@@ -710,6 +737,11 @@ fn no_side_effects() {
 /// <https://github.com/oxc-project/oxc/issues/29972>
 #[test]
 fn no_side_effects_reassigned() {
+    test(
+        "/* @__NO_SIDE_EFFECTS__ */ function f() {} if (false) f = other; f(); new f()",
+        "/* @__NO_SIDE_EFFECTS__ */ function f() {}",
+    );
+
     // `function` declaration (function bindings are mutable, like `var`)
     test(
         "/* @__NO_SIDE_EFFECTS__ */ function f() {} f = () => console.log('x'); f()",
@@ -760,6 +792,40 @@ fn treeshake_options_annotations_false() {
     };
     test_options("function test() {} /* @__PURE__ */ test()", "function test() {}", &options);
     test_options("function test() {} /* @__PURE__ */ new test()", "function test() {}", &options);
+}
+
+/// A pure annotation before `(` applies when the parentheses contain nothing but a call.
+/// <https://github.com/oxc-project/oxc/issues/30331>
+#[test]
+fn pure_comment_before_parentheses() {
+    let options = CompressOptions {
+        treeshake: TreeShakeOptions {
+            property_read_side_effects: PropertyReadSideEffects::None,
+            ..TreeShakeOptions::default()
+        },
+        ..CompressOptions::smallest()
+    };
+    for source in [
+        "/*#__PURE__*/ (a());",
+        "/*#__PURE__*/ ((a()));",
+        "/*#__PURE__*/ (a?.());",
+        "/*#__PURE__*/ (a?.b());",
+        "/*#__PURE__*/ (a()).b;",
+        // Without parentheses, the annotation still applies to `a()`.
+        "/*#__PURE__*/ a().b;",
+    ] {
+        let source = format!("function a() {{ console.log('a'); return {{ b: 1 }} }} {source}");
+        test_options_with_and_without_parens(&source, "", &options);
+    }
+    // Otherwise the annotation is ignored, and codegen no longer prints it.
+    for (source, expected) in [
+        ("/*#__PURE__*/ (a().b);", "a().b;"),
+        ("/*#__PURE__*/ (a().b).c;", "a().b.c;"),
+        ("/*#__PURE__*/ ((a().b));", "a().b;"),
+        ("/*#__PURE__*/ (a?.().b);", "a?.().b;"),
+    ] {
+        test_options_with_and_without_parens(source, expected, &options);
+    }
 }
 
 #[test]
@@ -840,6 +906,27 @@ fn remove_unused_assignment_expression() {
         "function foo() { bar() } foo()",
         source_type,
         &options,
+    );
+}
+
+#[test]
+fn remove_write_only_parameter_assignments() {
+    test_smallest(
+        "export function f(a,b,c){c=a();c=b();return arguments[2]}",
+        "export function f(a,b,c){return a(),b(),arguments[2]}",
+    );
+    test_smallest(
+        "export function f(a,b){return (b=a.m)()}",
+        "export function f(a,b){return (0,a.m)()}",
+    );
+    test_same_smallest("export function f(a){return (a=function(){}).name}");
+    test_same_smallest("export function f(a){return a=g(),eval('a')}");
+    test_same_smallest("export function f(a){return a=g(),()=>a}");
+    test_same_smallest("export function f(a=(b=g()),b){return a}");
+    test_same_options_source_type(
+        "function f(a){return a=g(),arguments[0]}",
+        SourceType::script(),
+        &CompressOptions::smallest(),
     );
 }
 
@@ -929,6 +1016,7 @@ fn remove_unused_class_expression() {
     test_options("(class { [foo]() {} })", "foo", &options);
     test_options("(class { static foo() {} })", "", &options);
     test_options("(class { static [foo]() {} })", "foo", &options);
+    test_same_options("(class { get #x() {} [obj.#x] })", &options);
     test_options("(class { [1]() {} })", "", &options);
     test_options("(class { static [1]() {} })", "", &options);
 
@@ -1250,6 +1338,18 @@ fn test_drop_write_only_property_assignments_by_default() {
     // Chained-write base (hazard): dropping `a.b = {}` while `a.b.c = 1`
     // survives would throw at runtime.
     test_smallest("var a = {}; a.b = {}; a.b.c = 1;", "var a = {}; a.b = {}, a.b.c = 1;");
+    for target in [
+        "o.read().y = 2",
+        "o.read().y++",
+        "(o.read?.()).y = 2",
+        "delete o?.read().y",
+        "o.read``.y = 2",
+        "(flag ? o : other).read().y = 2",
+        "(o || other).read().y = 2",
+    ] {
+        let init = "var o = { read() { return use(this.x), {} } };";
+        test_smallest(&format!("{init} o.x = 1; {target};"), &format!("{init} o.x = 1, {target};"));
+    }
 
     // `__proto__` write in a hoisted function runs before the property write —
     // the hazard scan is execution-order independent because `Normalize` seeds
@@ -1264,6 +1364,7 @@ fn test_drop_write_only_property_assignments_by_default() {
     test_smallest("var o = {}; o.x = 1; delete o.x;", "var o = {}; delete o.x;");
     // Chained delete reads the intermediate object — everything stays.
     test_smallest("var a = {}; a.b = {}; delete a.b.c;", "var a = {}; a.b = {}, delete a.b.c;");
+    test_smallest("var a = {}; a.b = {}; delete a?.b.c;", "var a = {}; a.b = {}, delete a?.b.c;");
 
     // Setter observation via the object itself: not a fresh value.
     test_same_smallest("class A { static set foo(v) { console.log(v); } } A.foo = 1;");

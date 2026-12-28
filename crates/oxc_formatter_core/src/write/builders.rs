@@ -11,7 +11,7 @@ use crate::{
     Argument, Arguments, Format, FormatContext, FormatElement, FormatOptions, Formatter, GroupId,
     format_element::{
         self, LineMode, PrintMode, TextWidth, ThinStr,
-        tag::{self, Condition, DedentMode, GroupMode, LabelId, Tag},
+        tag::{self, Condition, DedentMode, GroupMode, LabelId, LineSuffixMode, Tag},
     },
 };
 
@@ -284,11 +284,15 @@ pub fn text(text: &str) -> Text<'_> {
     Text { text, width: None, expand_parent: true }
 }
 
-/// Creates a text from a dynamic string that contains no whitespace characters
+/// Creates a text from a dynamic string that contains no tab or line break.
+///
+/// Those are the characters the width measure handles apart (`TextWidth::from_text`),
+/// so its width is the plain display width.
+/// Other ASCII whitespace may be in it: a JSX word holds a form feed, which JSX does not split at.
 pub fn text_without_whitespace(text: &str) -> Text<'_> {
     debug_assert!(
-        text.as_bytes().iter().all(|&b| !b.is_ascii_whitespace()),
-        "The content '{text}' contains whitespace characters but text must not contain any whitespace characters."
+        text.as_bytes().iter().all(|&b| !matches!(b, b'\t' | b'\n' | b'\r')),
+        "The content '{text}' contains a tab or a line break, which text without whitespace must not contain."
     );
     Text { text, width: Some(TextWidth::from_non_whitespace_str(text)), expand_parent: true }
 }
@@ -387,18 +391,46 @@ pub fn line_suffix<'a, 'ast, C, Content>(inner: &'a Content) -> LineSuffix<'a, '
 where
     Content: Format<'ast, C>,
 {
-    LineSuffix { content: Argument::new(inner) }
+    LineSuffix { content: Argument::new(inner), mode: LineSuffixMode::default() }
 }
 
 #[derive(Copy, Clone)]
 pub struct LineSuffix<'a, 'ast, C> {
     content: Argument<'a, 'ast, C>,
+    mode: LineSuffixMode,
+}
+
+impl<C> LineSuffix<'_, '_, C> {
+    /// Goes on a line of its own behind a waiting line suffix (`LineSuffixMode::apart`).
+    #[must_use]
+    pub fn apart(mut self) -> Self {
+        self.mode.apart = true;
+        self
+    }
+
+    /// Prints in place with no line suffix waiting (`LineSuffixMode::in_place`).
+    #[must_use]
+    pub fn in_place(mut self) -> Self {
+        self.mode.in_place = true;
+        self
+    }
 }
 
 impl<'ast, C> Format<'ast, C> for LineSuffix<'_, 'ast, C> {
     fn fmt(&self, f: &mut Formatter<'_, 'ast, C>) {
-        f.write_element(FormatElement::Tag(StartLineSuffix));
+        f.write_element(FormatElement::Tag(StartLineSuffix(self.mode)));
+
+        let elements_length = f.elements().len();
+
         Arguments::from(&self.content).fmt(f);
+
+        // The printer counts an empty one as waiting too: a boundary would break the line for nothing
+        debug_assert_ne!(
+            elements_length,
+            f.elements().len(),
+            "LineSuffix's content must produce at least one element"
+        );
+
         f.write_element(FormatElement::Tag(EndLineSuffix));
     }
 }
@@ -420,15 +452,27 @@ impl<C> std::fmt::Debug for LineSuffix<'_, '_, C> {
 /// In the fits measurement, reaching a boundary while a suffix is pending counts
 /// as "does not fit" (the flush would break the line).
 pub const fn line_suffix_boundary() -> LineSuffixBoundary {
-    LineSuffixBoundary
+    LineSuffixBoundary { ends_line: false }
 }
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
-pub struct LineSuffixBoundary;
+pub struct LineSuffixBoundary {
+    ends_line: bool,
+}
+
+impl LineSuffixBoundary {
+    /// What is before it fits where a line suffix waits, as before a hard line break: a group around both breaks.
+    /// By default it does not, which breaks a soft line before the boundary instead.
+    #[must_use]
+    pub const fn ends_line(mut self) -> Self {
+        self.ends_line = true;
+        self
+    }
+}
 
 impl<C> Format<'_, C> for LineSuffixBoundary {
     fn fmt(&self, f: &mut Formatter<'_, '_, C>) {
-        f.write_element(FormatElement::LineSuffixBoundary);
+        f.write_element(FormatElement::LineSuffixBoundary { ends_line: self.ends_line });
     }
 }
 
@@ -1020,7 +1064,7 @@ impl<C> Format<'_, C> for ExpandParent {
 ///
 /// NOTE: A conditional tag is NOT an expansion boundary.
 /// An expanding element inside the content (a hard line break above all) expands
-/// the enclosing groups at build time (see `Document::propagate_expand`) even when the branch is never printed.
+/// the enclosing groups (the printer's group analysis, `format_element/flat.rs`) even when the branch is never printed.
 ///
 /// Prettier's `ifBreak` bodies don't have this problem only because they typically sit inside a `conditionalGroup`,
 /// whose boundary swallows the propagation;

@@ -26,8 +26,4 @@ export default defineConfig({
     exclude,
     reporters: process.env.CI ? ["minimal"] : ["default"],
   },
-  plugins: [
-    // Enable Codspeed plugin in CI only
-    process.env.CI && (await import("@codspeed/vitest-plugin")).default(),
-  ],
 });

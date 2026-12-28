@@ -1,0 +1,95 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<script>
+  let a = 1;
+</script>
+<style>
+  h1 { color: red; }
+</style>
+<h1>{a}</h1>
+<!-- one -->
+<!-- two -->
+
+<!-- three -->
+<!-- four -->
+
+==================== Output ====================
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "options-scripts-markup-styles" }
+--------------------------------------------------------------------
+<script>
+  let a = 1;
+</script>
+
+<h1>{a}</h1>
+
+<!-- one -->
+<!-- two -->
+
+<!-- three -->
+<!-- four -->
+
+<style>
+  h1 { color: red; }
+</style>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "options-scripts-markup-styles" }
+---------------------------------------------------------------------
+<script>
+  let a = 1;
+</script>
+
+<h1>{a}</h1>
+
+<!-- one -->
+<!-- two -->
+
+<!-- three -->
+<!-- four -->
+
+<style>
+  h1 { color: red; }
+</style>
+
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "styles-markup-scripts-options" }
+--------------------------------------------------------------------
+<style>
+  h1 { color: red; }
+</style>
+
+<h1>{a}</h1>
+
+<!-- one -->
+<!-- two -->
+
+<!-- three -->
+<!-- four -->
+
+<script>
+  let a = 1;
+</script>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "styles-markup-scripts-options" }
+---------------------------------------------------------------------
+<style>
+  h1 { color: red; }
+</style>
+
+<h1>{a}</h1>
+
+<!-- one -->
+<!-- two -->
+
+<!-- three -->
+<!-- four -->
+
+<script>
+  let a = 1;
+</script>
+
+===================== End =====================

@@ -10,27 +10,29 @@
 
 use std::mem::replace;
 
-use oxc_allocator::{ArenaVec, CloneIn};
-
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 
+use oxc_allocator::{ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexVec;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::{
-    DeclarationId, DependencyPathEntry, EvaluationOrder, InstructionKind, InstructionValue, Place,
-    ReactiveBlock, ReactiveFunction, ReactiveScopeBlock, ReactiveScopeDependency,
-    ReactiveStatement, ReactiveValue, ScopeId, Type,
-    environment::Environment,
-    object_shape::{BUILT_IN_ARRAY_ID, BUILT_IN_FUNCTION_ID, BUILT_IN_JSX_ID, BUILT_IN_OBJECT_ID},
-    visitors::each_instruction_value_operand,
-};
-
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionTransform, ReactiveFunctionVisitor, Transformed, transform_reactive_function,
-    visit_reactive_function,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        DeclarationId, DependencyPathEntry, EvaluationOrder, InstructionKind, InstructionValue,
+        Place, ReactiveBlock, ReactiveFunction, ReactiveScopeBlock, ReactiveScopeDependency,
+        ReactiveStatement, ReactiveValue, ScopeId, Type,
+        environment::Environment,
+        object_shape::{
+            BUILT_IN_ARRAY_ID, BUILT_IN_FUNCTION_ID, BUILT_IN_JSX_ID, BUILT_IN_OBJECT_ID,
+        },
+        visitors::each_instruction_value_operand,
+    },
+    react_compiler_reactive_scopes::visitors::{
+        ReactiveFunctionTransform, ReactiveFunctionVisitor, Transformed,
+        transform_reactive_function, visit_reactive_function,
+    },
 };
 
 // =============================================================================
@@ -572,7 +574,7 @@ fn inherit_dependencies<'a>(
             }
             _ => None,
         };
-        let mut replaced: SmallVec<[_; 1]> = SmallVec::new();
+        let mut replaced: SmallVec<_, 1> = SmallVec::new();
         let mut index = 0;
         while index < dependencies.len() {
             let declaration = env.identifiers[dependencies[index].identifier].declaration_id;

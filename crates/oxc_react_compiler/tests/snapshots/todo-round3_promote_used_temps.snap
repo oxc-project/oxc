@@ -25,9 +25,7 @@ exports.AutoEmbedOption = u, exports.INSERT_EMBED_COMMAND = l, exports.LexicalAu
 	const M = t4;
 	let t5;
 	if ($[0] !== L || $[1] !== M) {
-		t5 = () => {
-			L(null), M(null);
-		};
+		t5 = _temp(L, M);
 		$[0] = L;
 		$[1] = M;
 		$[2] = t5;
@@ -44,19 +42,7 @@ exports.AutoEmbedOption = u, exports.INSERT_EMBED_COMMAND = l, exports.LexicalAu
 	const g = r.useCallback(t5, t6);
 	let t7;
 	if ($[4] !== L || $[5] !== M || $[6] !== p || $[7] !== u) {
-		t7 = async (t$0) => {
-			const n_0 = p.getEditorState().read(function() {
-				const n$0 = i.$getNodeByKey(t$0);
-				if (e.$isLinkNode(n$0)) {
-					return n$0.getURL();
-				}
-			});
-			if (void 0 !== n_0) {
-				for (const e$0 of u) {
-					null != await Promise.resolve(e$0.parseUrl(n_0)) && (M(e$0), L(t$0));
-				}
-			}
-		};
+		t7 = _temp2(p, u, M, L);
 		$[4] = L;
 		$[5] = M;
 		$[6] = p;
@@ -102,20 +88,7 @@ exports.AutoEmbedOption = u, exports.INSERT_EMBED_COMMAND = l, exports.LexicalAu
 	]);
 	let t12;
 	if ($[12] !== C || $[13] !== f || $[14] !== p) {
-		t12 = async function() {
-			if (null != f && null != C) {
-				const t_4 = p.getEditorState().read(() => {
-					const t_3 = i.$getNodeByKey(C);
-					return e.$isLinkNode(t_3) ? t_3 : null;
-				});
-				if (e.$isLinkNode(t_4)) {
-					const e_4 = await Promise.resolve(f.parseUrl(t_4.__url));
-					null != e_4 && p.update(() => {
-						i.$getSelection() || t_4.selectEnd(), f.insertNode(p, e_4), t_4.isAttached() && t_4.remove();
-					});
-				}
-			}
-		};
+		t12 = _temp3(f, C, p);
 		$[12] = C;
 		$[13] = f;
 		$[14] = p;
@@ -140,7 +113,7 @@ exports.AutoEmbedOption = u, exports.INSERT_EMBED_COMMAND = l, exports.LexicalAu
 	const x = r.useCallback(t12, t13);
 	let t14;
 	if ($[20] !== C || $[21] !== c || $[22] !== f || $[23] !== g || $[24] !== x) {
-		t14 = () => null != f && null != C ? c(f, x, g) : [];
+		t14 = _temp4(f, C, c, x, g);
 		$[20] = C;
 		$[21] = c;
 		$[22] = f;
@@ -171,11 +144,7 @@ exports.AutoEmbedOption = u, exports.INSERT_EMBED_COMMAND = l, exports.LexicalAu
 	const N = r.useMemo(t14, t15);
 	let t16;
 	if ($[32] !== p) {
-		t16 = (e_5, t_5, n_2) => {
-			p.update(() => {
-				e_5.onSelect(t_5), n_2();
-			});
-		};
+		t16 = _temp5(p);
 		$[32] = p;
 		$[33] = t16;
 	} else {
@@ -212,3 +181,49 @@ exports.AutoEmbedOption = u, exports.INSERT_EMBED_COMMAND = l, exports.LexicalAu
 	}
 	return t18;
 }, exports.URL_MATCHER = /((https?:\/\/(www\.)?)|(www\.))[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_+.~#?&//=]*)/;
+function _temp(L, M) {
+	return () => {
+		L(null), M(null);
+	};
+}
+function _temp2(p, u, M, L) {
+	return async (t$0) => {
+		const n_0 = p.getEditorState().read(function() {
+			const n$0 = i.$getNodeByKey(t$0);
+			if (e.$isLinkNode(n$0)) {
+				return n$0.getURL();
+			}
+		});
+		if (void 0 !== n_0) {
+			for (const e$0 of u) {
+				null != await Promise.resolve(e$0.parseUrl(n_0)) && (M(e$0), L(t$0));
+			}
+		}
+	};
+}
+function _temp3(f, C, p) {
+	return async function() {
+		if (null != f && null != C) {
+			const t_4 = p.getEditorState().read(() => {
+				const t_3 = i.$getNodeByKey(C);
+				return e.$isLinkNode(t_3) ? t_3 : null;
+			});
+			if (e.$isLinkNode(t_4)) {
+				const e_4 = await Promise.resolve(f.parseUrl(t_4.__url));
+				null != e_4 && p.update(() => {
+					i.$getSelection() || t_4.selectEnd(), f.insertNode(p, e_4), t_4.isAttached() && t_4.remove();
+				});
+			}
+		}
+	};
+}
+function _temp4(f, C, c, x, g) {
+	return () => null != f && null != C ? c(f, x, g) : [];
+}
+function _temp5(p) {
+	return (e_5, t_5, n_2) => {
+		p.update(() => {
+			e_5.onSelect(t_5), n_2();
+		});
+	};
+}

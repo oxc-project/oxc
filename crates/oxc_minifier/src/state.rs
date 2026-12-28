@@ -1,13 +1,17 @@
+use rustc_hash::FxHashSet;
+
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, BitSet};
-use oxc_ast::ast::VariableDeclaration;
+use oxc_ast::ast::{Comment, Program, VariableDeclaration};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
-use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
-use rustc_hash::FxHashSet;
+use oxc_syntax::{node::NodeId, scope::ScopeId, symbol::SymbolId};
 
-use crate::{CompressOptions, peephole::PlacementBindings, symbol_state::SymbolState};
+use crate::{
+    CompressOptions, comment_owners::PreservedComments, peephole::PlacementBindings,
+    symbol_state::SymbolState,
+};
 
 /// Compression pipeline selected for this run.
 #[derive(Clone, Copy)]
@@ -26,6 +30,8 @@ struct CompressionConfig {
     source_type: SourceType,
     options: CompressOptions,
     mode: CompressionMode,
+    /// Start offsets of calls marked `@__NOINLINE__`, shared across passes.
+    no_inline: FxHashSet<u32>,
 }
 
 /// Changes accumulated between two pass-completion boundaries. Live from
@@ -41,20 +47,8 @@ pub struct PassChanges<'a> {
     /// `ReferenceId`s whose AST node has been removed and not re-installed
     /// in any later mutation this pass.
     ///
-    /// Arena-allocated bitset sized to the program's `references_len()` at
-    /// construction / the previous flush. A `BitSet` (rather than an
-    /// `FxHashSet`) keeps the per-ident cost on the
-    /// `DroppedSubtreeCollector` hot path to
-    /// a direct array store instead of a hash + heap insert.
-    ///
-    /// INVARIANT (the "capacity guard", relied on by `DroppedSubtreeCollector`,
-    /// `Scoping::retain_resolved_references_excluding`, and the semantic
-    /// oracle's over-prune check): references minted MID-pass have indices beyond the
-    /// bitset's capacity and are treated as live everywhere — never marked,
-    /// never excluded. Conservative: such a reference stays in its symbol's
-    /// list until callers rebuild scoping (a missed optimization, never a
-    /// correctness issue). `Normalize` mints no references, so a capacity
-    /// taken at construction is exact for the first pass.
+    /// `TraverseCtx::create_reference` grows this bitset so the drop collector
+    /// can also mark references created and discarded in the same pass.
     pub(crate) removed_references: BitSet<'a>,
 
     /// At least one direct `eval(...)` call was dropped this pass. Gates
@@ -103,7 +97,7 @@ impl<'a> PassChanges<'a> {
     }
 }
 
-/// State associated with one enclosing function body or the program root.
+/// State associated with one function body, class static block, or the program root.
 pub struct BodyFrame<'a> {
     /// Semantic scope containing the body's top-level statements.
     pub scope_id: ScopeId,
@@ -118,6 +112,7 @@ pub struct BodyFrame<'a> {
     /// `this` accesses.
     pub this_initialized_at: Option<u32>,
 
+    pub annex_b_functions: IdentHashSet<'a>,
     pub iife_vars: Option<ArenaBox<'a, VariableDeclaration<'a>>>,
 }
 
@@ -127,6 +122,7 @@ impl BodyFrame<'_> {
             scope_id,
             hoisted_var_inlining_unsafe: false,
             this_initialized_at: None,
+            annex_b_functions: IdentHashSet::default(),
             iife_vars: None,
         }
     }
@@ -137,7 +133,10 @@ pub struct MinifierState<'a> {
     /// the lifetime of this run.
     config: CompressionConfig,
 
-    /// Dense per-pass values, sparse persistent metadata, and optional
+    comment_moves: Option<Vec<(NodeId, NodeId)>>,
+    pub(crate) preserved_comments: PreservedComments,
+
+    /// Dense per-pass values, persistent metadata, and optional
     /// reachability data indexed by semantic symbols.
     pub(crate) symbols: SymbolState<'a>,
 
@@ -146,7 +145,7 @@ pub struct MinifierState<'a> {
     /// `SymbolState`.
     pub private_member_usage: PrivateMemberUsageStack<'a>,
 
-    /// One frame per enclosing function body (program root at the bottom).
+    /// One frame per enclosing function body or class static block (program root at the bottom).
     pub body_frames: NonEmptyStack<BodyFrame<'a>>,
 
     /// Statement-list rewrites can revisit a statement after later declarators have been
@@ -164,10 +163,7 @@ pub struct MinifierState<'a> {
     pub(crate) placement_bindings: Option<PlacementBindings<'a>>,
 
     /// Scratch set of live references for the semantic oracle (see
-    /// `crate::semantic_oracle`), allocated once and reused by every flush.
-    /// Sized to `Scoping::references_len()` when the run started: references
-    /// with larger indices are minted during the run and exempt from the
-    /// oracle's under-prune check.
+    /// `crate::semantic_oracle`), grown alongside `PassChanges::removed_references`.
     #[cfg(debug_assertions)]
     pub(crate) oracle_live_references: BitSet<'a>,
 
@@ -179,15 +175,24 @@ pub struct MinifierState<'a> {
 
 impl<'a> MinifierState<'a> {
     pub(crate) fn new(
-        source_type: SourceType,
+        program: &Program<'a>,
         options: CompressOptions,
         mode: CompressionMode,
         scoping: &Scoping,
         allocator: &'a Allocator,
     ) -> Self {
+        let source_type = program.source_type;
+        let no_inline = program
+            .comments
+            .iter()
+            .filter(|comment| comment.is_no_inline_annotation())
+            .map(|comment| comment.attached_to)
+            .collect();
         let symbols = SymbolState::new(source_type, &options, scoping, allocator);
         Self {
-            config: CompressionConfig { source_type, options, mode },
+            config: CompressionConfig { source_type, options, mode, no_inline },
+            comment_moves: (!program.comments.is_empty()).then(Vec::new),
+            preserved_comments: PreservedComments::new(&program.comments),
             symbols,
             private_member_usage: PrivateMemberUsageStack::new(),
             body_frames: NonEmptyStack::new(BodyFrame::new(scoping.root_scope_id())),
@@ -215,8 +220,47 @@ impl<'a> MinifierState<'a> {
         !self.is_tree_shake_only() || !self.options().treeshake.property_write_side_effects
     }
 
+    pub(crate) fn is_no_inline(&self, span: Span) -> bool {
+        self.config.no_inline.contains(&span.start)
+    }
+
     pub(crate) fn options(&self) -> &CompressOptions {
         &self.config.options
+    }
+
+    pub(crate) fn move_comments(&mut self, from: NodeId, to: NodeId) {
+        if let Some(moves) = &mut self.comment_moves
+            && from != NodeId::DUMMY
+            && to != NodeId::DUMMY
+            && from != to
+        {
+            moves.push((from, to));
+        }
+    }
+
+    pub(crate) fn apply_comment_moves(&mut self, comments: &[Comment]) {
+        let Some(moves) = &mut self.comment_moves else { return };
+        if moves.is_empty() {
+            return;
+        }
+        moves.sort_unstable_by_key(|&(from, _)| from);
+        debug_assert!(moves.windows(2).all(|pair| pair[0].0 != pair[1].0));
+        for comment in comments {
+            // Bundler directives follow the import argument. Other annotations
+            // can change the meaning of a different call if moved.
+            if comment.is_annotation()
+                && !comment.is_vite()
+                && !comment.is_webpack()
+                && !comment.is_turbopack()
+            {
+                continue;
+            }
+            let Some(mut owner) = comment.node_id.get() else { continue };
+            while let Ok(index) = moves.binary_search_by_key(&owner, |&(from, _)| from) {
+                owner = moves[index].1;
+                comment.node_id.set(Some(owner));
+            }
+        }
     }
 
     pub(crate) fn source_type(&self) -> SourceType {

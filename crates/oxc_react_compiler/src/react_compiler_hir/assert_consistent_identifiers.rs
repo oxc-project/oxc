@@ -12,9 +12,8 @@ use rustc_hash::FxHashSet;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
 
-use crate::diagnostics;
-
 use super::{HirFunction, Identifier, IdentifierId, Place};
+use crate::diagnostics;
 
 pub fn assert_consistent_identifiers<'a>(
     func: &HirFunction<'a>,

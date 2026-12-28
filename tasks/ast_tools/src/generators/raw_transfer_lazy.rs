@@ -1007,7 +1007,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, state: &mut State, schema: &
         // Reuse constructor for `&str`
         "Str" | "Ident" => return,
         // Dummy type
-        "PointerAlign" => return,
+        "PointerAlign" | "NodeIdCounter" => return,
         "bool" => "return ast.buffer[pos] === 1;",
         "u8" => "return ast.buffer[pos];",
         // "u16" => "return uint16[pos >> 1];",
@@ -1122,9 +1122,14 @@ fn generate_option(
                 pos_offset_shift(niche.offset, 2),
                 niche.value()
             ),
+            8 if niche.is_pointer => {
+                // `None` is a null pointer. Checking the bottom 32 bits of the pointer are 0
+                // is sufficient, because a non-null pointer never has its bottom 32 bits all 0.
+                // See comment in `get_option_none_condition_and_offset` in `raw_transfer.rs`.
+                assert_eq!(niche.value(), 0);
+                format!("ast.buffer.int32[{}] === 0", pos_offset_shift(niche.offset, 2))
+            }
             8 => {
-                // TODO: Use `float64[pos >> 3] === 0` instead of
-                // `int32[pos >> 2] === 0 && int32[(pos + 4) >> 2] === 0`?
                 let value = niche.value();
                 format!(
                     "ast.buffer.int32[{}] === {} && ast.buffer.int32[{}] === {}",

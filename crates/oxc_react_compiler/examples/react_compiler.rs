@@ -17,10 +17,9 @@ use std::path::Path;
 use oxc_allocator::Allocator;
 use oxc_codegen::Codegen;
 use oxc_parser::{Source, SourceFileError};
+use oxc_react_compiler::{CompileResult, PluginOptions, compile};
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
-
-use oxc_react_compiler::{CompileResult, PluginOptions, compile};
 
 /// Compile a React component with the Rust React Compiler and print the result.
 fn main() -> Result<(), SourceFileError> {

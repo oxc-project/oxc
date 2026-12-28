@@ -1351,6 +1351,17 @@ mod test {
     }
 
     #[test]
+    fn test_duplicate_type_import_fixes() {
+        let tester = Tester::new().with_cwd("fixtures/cli/type_import_fixes".into());
+        let split = "import { bar } from 'pkg';\nimport type { Foo } from 'pkg';\n";
+        tester.test_fix("duplicate.ts", split, split);
+        let merged = "import { bar,type Foo } from 'pkg';\n";
+        tester.test_fix("compatible.ts", split, merged);
+        let disable = "/* oxlint-disable import/consistent-type-specifier-style */\n\n";
+        tester.test_fix("disabled.ts", &format!("{disable}{split}"), &format!("{disable}{merged}"));
+    }
+
+    #[test]
     fn test_fix_unused_disable_directives_inline() {
         Tester::new().with_cwd("fixtures/cli/fix_argument".into()).test_fix_with_args(
             "unused_disable_directives_inline.vue",
@@ -2076,6 +2087,17 @@ mod test {
         Tester::new()
             .with_cwd("fixtures/cli/no_cycle_script_sections".into())
             .test_and_snapshot(&[]);
+    }
+
+    #[test]
+    fn test_import_plugin_dependency_with_semantic_error() {
+        // Only `index.js` is linted. Files and `<script>` sections with semantic errors have no module
+        // record, so `import/named` reports only the imports of `valid.js` and of the valid section
+        // of `sections.vue`.
+        let args = &["index.js"];
+        Tester::new()
+            .with_cwd("fixtures/cli/import_dependency_semantic_error".into())
+            .test_and_snapshot(args);
     }
 
     #[test]

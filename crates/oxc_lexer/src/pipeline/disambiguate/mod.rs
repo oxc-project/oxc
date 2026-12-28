@@ -22,7 +22,7 @@
 //! buffers, and keeps what it learns across the lex in a [`DisambiguateState`] the lexer owns.
 //! [`common`] holds the parts both questions need.
 
-use oxc_simd::{Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 
 use crate::pipeline::lex::Lex;
 
@@ -63,12 +63,13 @@ const FORWARD_SCAN_CAP: usize = 4096;
 /// the forward scans resolved. Owned by the lexer, begun at each lex, restarted when `coalesce`
 /// starts asking.
 pub(super) struct DisambiguateState {
+    /// Whether coalesce met an HTML-like comment, which carve didn't look for.
+    pub html_comment_met: bool,
     walks: Walks,
     shared: Shared,
 }
 
 /// What every view of the lex reads besides the stage's buffers.
-#[derive(Default)]
 pub struct Shared {
     brackets: Brackets,
     closers: Closers,
@@ -76,20 +77,26 @@ pub struct Shared {
     is_module: bool,
 }
 
-impl Default for DisambiguateState {
-    #[cpu_version(Generic)]
-    fn default() -> Self {
-        Self { walks: Walks::new(), shared: Shared::default() }
-    }
-}
-
 impl DisambiguateState {
+    /// The context walks have only a generic version, so the parts which have others keep cpu.
+    #[cpu_version(Generic)]
+    pub fn new(cpu: DynCpu) -> Self {
+        let shared = Shared {
+            brackets: Brackets::new(cpu),
+            closers: Closers::default(),
+            is_ts: false,
+            is_module: false,
+        };
+        Self { html_comment_met: false, walks: Walks::new(), shared }
+    }
+
     /// A new lex over `n` bytes of a script or module.
     #[cpu_multiversion]
     pub fn begin(&mut self, n: usize, is_ts: bool, is_module: bool, cpu: impl Cpu) {
+        self.html_comment_met = false;
         self.shared.is_ts = is_ts;
         self.shared.is_module = is_module;
-        self.walks.restart(is_module, cpu);
+        self.walks.restart(cpu);
         self.shared.brackets.begin(n, cpu);
         self.shared.closers.clear(cpu);
     }
@@ -97,7 +104,7 @@ impl DisambiguateState {
     /// `coalesce` starts asking: it sees keyword kinds `carve` did not, so the walks start over.
     #[cpu_multiversion]
     pub fn restart(&mut self, cpu: impl Cpu) {
-        self.walks.restart(self.shared.is_module, cpu);
+        self.walks.restart(cpu);
         // carve has hidden the JSX brackets these were computed over.
         self.shared.closers.clear(cpu);
     }

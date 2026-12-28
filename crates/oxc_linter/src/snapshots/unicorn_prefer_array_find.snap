@@ -524,51 +524,51 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
 
-  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
    ╭─[prefer_array_find.tsx:1:7]
  1 │ array.filter(foo).pop()
    ·       ──────
    ╰────
-  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
 
-  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
    ╭─[prefer_array_find.tsx:1:7]
  1 │ array.filter(foo, thisArgument).pop()
    ·       ──────
    ╰────
-  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
 
-  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
    ╭─[prefer_array_find.tsx:3:18]
  2 │                 // comment 1
  3 │                 .filter(
    ·                  ──────
  4 │                     // comment 2
    ╰────
-  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
 
-  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
    ╭─[prefer_array_find.tsx:1:7]
  1 │ array.filter(foo).at(-1)
    ·       ──────
    ╰────
-  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
 
-  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
    ╭─[prefer_array_find.tsx:1:7]
  1 │ array.filter(foo, thisArgument).at(-1)
    ·       ──────
    ╰────
-  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
 
-  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
    ╭─[prefer_array_find.tsx:3:18]
  2 │                 // comment 1
  3 │                 .filter(
    ·                  ──────
  4 │                     // comment 2
    ╰────
-  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
 
   ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
    ╭─[prefer_array_find.tsx:1:7]
@@ -607,16 +607,58 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
 
-  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
    ╭─[prefer_array_find.tsx:1:7]
  1 │ array.filter(foo).pop!()
    ·       ──────
    ╰────
-  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
 
-  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
    ╭─[prefer_array_find.tsx:1:7]
  1 │ array.filter(foo)?.pop()
    ·       ──────
    ╰────
-  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
+
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
+   ╭─[prefer_array_find.tsx:1:20]
+ 1 │ const item = array.filter(x => isUnicorn(x)).slice(-1)[0];
+   ·                    ──────
+   ╰────
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
+
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
+   ╭─[prefer_array_find.tsx:1:7]
+ 1 │ array.filter(fn, thisArg).slice(-1).pop()
+   ·       ──────
+   ╰────
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
+
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
+   ╭─[prefer_array_find.tsx:1:7]
+ 1 │ array.filter(fn).slice(-1).shift()
+   ·       ──────
+   ╰────
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
+
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
+   ╭─[prefer_array_find.tsx:1:8]
+ 1 │ array?.filter(fn).slice(-1)[0]
+   ·        ──────
+   ╰────
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
+
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
+   ╭─[prefer_array_find.tsx:1:8]
+ 1 │ array?.filter(fn).slice(-1).pop()
+   ·        ──────
+   ╰────
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.
+
+  ⚠ unicorn(prefer-array-find): Prefer `findLast` over filtering and accessing the last result.
+   ╭─[prefer_array_find.tsx:1:8]
+ 1 │ array?.filter(fn).slice(-1).shift()
+   ·        ──────
+   ╰────
+  help: Use `findLast(predicate)` instead of filtering and taking the last match.

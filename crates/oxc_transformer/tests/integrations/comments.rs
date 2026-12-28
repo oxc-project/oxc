@@ -1,7 +1,28 @@
+use std::path::Path;
+
+use oxc_allocator::Allocator;
+use oxc_parser::Source;
+use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
-use oxc_transformer::TransformOptions;
+use oxc_transformer::{TransformOptions, Transformer};
 
 use crate::{test, test_with_source_type};
+
+#[test]
+fn hoisted_block_function_keeps_no_side_effects_annotation() {
+    let allocator = Allocator::default();
+    let source = "if (ok) { /* @__NO_SIDE_EFFECTS__ */ function f() {} } var f; f();";
+    let mut program =
+        Source::from_str(source, SourceType::ts().with_script(true), &allocator).parse().program;
+    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+    let result = Transformer::new(&allocator, Path::new("case.ts"), &TransformOptions::default())
+        .build_with_scoping(scoping, &mut program);
+    assert!(result.diagnostics.is_empty());
+    let scoping = result.scoping;
+    let f = scoping.get_binding(scoping.root_scope_id(), "f".into()).unwrap();
+    assert_eq!(scoping.no_side_effects().len(), 1);
+    assert!(scoping.no_side_effects().contains(&f));
+}
 
 #[test]
 fn preserve_file_coverage_comment_when_typescript_import_is_removed() {
@@ -25,6 +46,24 @@ fn preserve_file_coverage_comment_when_typescript_import_is_removed() {
                 .expect("transform should succeed");
         assert_eq!(output, expected);
     }
+}
+
+#[test]
+fn decorated_field_assignments_keep_property_key_annotations() {
+    let mut options = TransformOptions::default();
+    options.decorator.legacy = true;
+    options.assumptions.set_public_class_fields = true;
+    options.typescript.remove_class_fields_without_initializer = true;
+    let source = "class Foo {
+        @dec [/* @__KEY__ */ 'field'] = null;
+        @dec static [/* @__KEY__ */ 'shared'] = null;
+        @dec /* @__KEY__ */ 'literal' = null;
+    }";
+    let output = test_with_source_type(source, SourceType::ts(), &options).unwrap();
+    assert!(output.contains("this[/* @__KEY__ */ 'field'] = null;"), "{output}");
+    assert!(output.contains("this[/* @__KEY__ */ 'shared'] = null;"), "{output}");
+    assert!(output.contains("this[/* @__KEY__ */ 'literal'] = null;"), "{output}");
+    assert_eq!(output.matches("@__KEY__").count(), 3);
 }
 
 #[test]

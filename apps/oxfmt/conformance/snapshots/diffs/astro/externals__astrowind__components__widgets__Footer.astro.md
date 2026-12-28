@@ -12,33 +12,75 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -36,18 +36,16 @@
-         <div class="mb-2">
-           <a class="inline-block font-bold text-xl" href={getHomePermalink()}>{SITE?.name}</a>
-         </div>
-         <div class="text-sm text-muted flex gap-1">
--          {secondaryLinks.map(({ text, href }, index) => (
--            <>
--              {index !== 0 ? ' · ' : ''}
--              <a
--                class="text-muted hover:text-gray-700 dark:text-gray-400 hover:underline transition duration-150 ease-in-out"
--                {href}
--                set:html={text}
--              />
--            </>
--          ))}
-+          {secondaryLinks.map(({ text, href }, index) => <>
-+            {index !== 0 ? ' · ' : ''}
-+            <a
-+              class="text-muted hover:text-gray-700 dark:text-gray-400 hover:underline transition duration-150 ease-in-out"
-+              {href}
-+              set:html={text}
-+            />
-+          </>)}
+@@ -48,36 +48,44 @@
+             </>
+           ))}
          </div>
        </div>
-       {links.map(({ title, links }) => <div class="col-span-6 md:col-span-3 lg:col-span-2">
-         <div class="dark:text-gray-300 font-medium mb-2">{title}</div>
+-      {links.map(({ title, links }) => <div class="col-span-6 md:col-span-3 lg:col-span-2">
+-        <div class="dark:text-gray-300 font-medium mb-2">{title}</div>
+-        {links && Array.isArray(links) && links.length > 0 && <ul class="text-sm">
+-          {links.map(({ text, href, ariaLabel }) => <li class="mb-2">
+-            <a
+-              class="text-muted hover:text-gray-700 hover:underline dark:text-gray-400 transition duration-150 ease-in-out"
+-              {href}
+-              aria-label={ariaLabel}
+-            >
+-              <Fragment set:html={text} />
+-            </a>
+-          </li>)}
+-        </ul>}
+-      </div>)}
++      {links.map(({ title, links }) => (
++        <div class="col-span-6 md:col-span-3 lg:col-span-2">
++          <div class="dark:text-gray-300 font-medium mb-2">{title}</div>
++          {links && Array.isArray(links) && links.length > 0 && (
++            <ul class="text-sm">
++              {links.map(({ text, href, ariaLabel }) => (
++                <li class="mb-2">
++                  <a
++                    class="text-muted hover:text-gray-700 hover:underline dark:text-gray-400 transition duration-150 ease-in-out"
++                    {href}
++                    aria-label={ariaLabel}
++                  >
++                    <Fragment set:html={text} />
++                  </a>
++                </li>
++              ))}
++            </ul>
++          )}
++        </div>
++      ))}
+     </div>
+     <div class="md:flex md:items-center md:justify-between py-6 md:py-8">
+       {socialLinks?.length ? (
+         <ul class="flex mb-4 md:order-1 -ml-2 md:ml-4 md:mb-0 rtl:ml-0 rtl:-mr-2 rtl:md:ml-0 rtl:md:mr-4">
+-          {socialLinks.map(({ ariaLabel, href, text, icon }) => <li>
+-            <a
+-              class="text-muted dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 rounded-lg text-sm p-2.5 inline-flex items-center"
+-              aria-label={ariaLabel}
+-              {href}
+-            >
+-              {icon && <Icon name={icon} class="w-5 h-5" />}
+-              <Fragment set:html={text} />
+-            </a>
+-          </li>)}
++          {socialLinks.map(({ ariaLabel, href, text, icon }) => (
++            <li>
++              <a
++                class="text-muted dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 rounded-lg text-sm p-2.5 inline-flex items-center"
++                aria-label={ariaLabel}
++                {href}
++              >
++                {icon && <Icon name={icon} class="w-5 h-5" />}
++                <Fragment set:html={text} />
++              </a>
++            </li>
++          ))}
+         </ul>
+       ) : (
+         ''
+       )}
 
 `````
 
@@ -84,44 +126,54 @@ const { socialLinks = [], secondaryLinks = [], links = [], footNote = '', theme 
           <a class="inline-block font-bold text-xl" href={getHomePermalink()}>{SITE?.name}</a>
         </div>
         <div class="text-sm text-muted flex gap-1">
-          {secondaryLinks.map(({ text, href }, index) => <>
-            {index !== 0 ? ' · ' : ''}
-            <a
-              class="text-muted hover:text-gray-700 dark:text-gray-400 hover:underline transition duration-150 ease-in-out"
-              {href}
-              set:html={text}
-            />
-          </>)}
+          {secondaryLinks.map(({ text, href }, index) => (
+            <>
+              {index !== 0 ? ' · ' : ''}
+              <a
+                class="text-muted hover:text-gray-700 dark:text-gray-400 hover:underline transition duration-150 ease-in-out"
+                {href}
+                set:html={text}
+              />
+            </>
+          ))}
         </div>
       </div>
-      {links.map(({ title, links }) => <div class="col-span-6 md:col-span-3 lg:col-span-2">
-        <div class="dark:text-gray-300 font-medium mb-2">{title}</div>
-        {links && Array.isArray(links) && links.length > 0 && <ul class="text-sm">
-          {links.map(({ text, href, ariaLabel }) => <li class="mb-2">
-            <a
-              class="text-muted hover:text-gray-700 hover:underline dark:text-gray-400 transition duration-150 ease-in-out"
-              {href}
-              aria-label={ariaLabel}
-            >
-              <Fragment set:html={text} />
-            </a>
-          </li>)}
-        </ul>}
-      </div>)}
+      {links.map(({ title, links }) => (
+        <div class="col-span-6 md:col-span-3 lg:col-span-2">
+          <div class="dark:text-gray-300 font-medium mb-2">{title}</div>
+          {links && Array.isArray(links) && links.length > 0 && (
+            <ul class="text-sm">
+              {links.map(({ text, href, ariaLabel }) => (
+                <li class="mb-2">
+                  <a
+                    class="text-muted hover:text-gray-700 hover:underline dark:text-gray-400 transition duration-150 ease-in-out"
+                    {href}
+                    aria-label={ariaLabel}
+                  >
+                    <Fragment set:html={text} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
     </div>
     <div class="md:flex md:items-center md:justify-between py-6 md:py-8">
       {socialLinks?.length ? (
         <ul class="flex mb-4 md:order-1 -ml-2 md:ml-4 md:mb-0 rtl:ml-0 rtl:-mr-2 rtl:md:ml-0 rtl:md:mr-4">
-          {socialLinks.map(({ ariaLabel, href, text, icon }) => <li>
-            <a
-              class="text-muted dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 rounded-lg text-sm p-2.5 inline-flex items-center"
-              aria-label={ariaLabel}
-              {href}
-            >
-              {icon && <Icon name={icon} class="w-5 h-5" />}
-              <Fragment set:html={text} />
-            </a>
-          </li>)}
+          {socialLinks.map(({ ariaLabel, href, text, icon }) => (
+            <li>
+              <a
+                class="text-muted dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 rounded-lg text-sm p-2.5 inline-flex items-center"
+                aria-label={ariaLabel}
+                {href}
+              >
+                {icon && <Icon name={icon} class="w-5 h-5" />}
+                <Fragment set:html={text} />
+              </a>
+            </li>
+          ))}
         </ul>
       ) : (
         ''

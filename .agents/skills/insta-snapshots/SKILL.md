@@ -1,21 +1,20 @@
 ---
 name: insta-snapshots
-description: Review and update Oxc Insta snapshots non-interactively after expected output changes or snapshot test failures.
+description: Review and update pending Rust Insta snapshots non-interactively. Skip Vitest snapshots and reports written directly by conformance runners.
 ---
 
 # Insta snapshots
 
-Run the affected test to generate pending snapshots. Use `cargo insta pending-snapshots` and read the old `.snap` and new `.snap.new` outputs to decide whether each change matches the intended behavior.
+Insta snapshots can capture successful output as well as diagnostics. Check which runner produced the file. [Coverage](../../../tasks/coverage/README.md) also uses `.snap` for reports it writes directly, and [transform conformance](../../../tasks/transform_conformance/README.md) writes `.snap.md` reports.
 
-Use the CLI instead of the interactive `cargo insta review` UI or manually editing expected output:
+Run the affected test, then list pending snapshots with `cargo insta pending-snapshots`. Compare each relevant `.snap.new` with the existing `.snap` if present. Fix unexpected output in the implementation before accepting changes.
+
+For each intended change, copy the path from `pending-snapshots` to distinguish snapshots with the same name. Use the CLI instead of interactive review or manual edits.
 
 ```bash
-cargo insta pending-snapshots
-cargo insta accept --snapshot <snapshot_name>
+cargo insta accept --snapshot <reviewed-snapshot-path>
 ```
 
-Scope acceptance to the reviewed snapshots from this task; check `cargo insta accept --help` if a name or package filter is ambiguous. Avoid workspace-wide acceptance or rejection when unrelated pending snapshots exist. Fix unexpected output in the implementation before accepting it.
+To limit both commands to one crate, pass its manifest path, for example `--manifest-path crates/oxc_semantic/Cargo.toml`. Leave unrelated pending snapshots untouched.
 
 After accepting, inspect the snapshot diff and rerun the affected test. Finish with the intended `.snap` updates and no task-generated `.snap.new` files left pending. Updating snapshots does not itself call for a commit.
-
-Snapshots record expected output, including successful output in some crates. Linter diagnostic snapshots are under `crates/oxc_linter/src/snapshots/`; other crates have their own locations. Conformance `.snap.md` reports use a separate update mechanism; inspect the producing test harness rather than treating them as Insta pending snapshots.

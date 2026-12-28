@@ -72,6 +72,7 @@ declare_oxc_lint!(
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
+    /// <!-- oxfmt-ignore-start -->
     /// ```js
     /// var a = b
     /// (x || y).doSomething()
@@ -85,6 +86,7 @@ declare_oxc_lint!(
     ///	foo
     ///	/bar/g.test(baz)
     /// ```
+    /// <!-- oxfmt-ignore-end -->
     ///
     /// Examples of **correct** code for this rule:
     /// ```js
@@ -248,6 +250,11 @@ fn is_regex_flag(str: &str) -> bool {
 ///
 /// Newlines do not have to be directly before the target character, but can be anywhere before it.
 fn has_newline_before(ctx: &LintContext, span: Span, token: &str) -> Option<u32> {
+    // An adjacent opening delimiter leaves no room for a newline. A slash may start a comment.
+    if token != "/" && ctx.source_range(span).starts_with(token) {
+        return None;
+    }
+
     let target = ctx.find_next_token_within(span.start, span.end, token)?;
     let before_target = Span::new(span.start, span.start + target);
 
@@ -414,6 +421,8 @@ fn line_terminators() {
             ("const a = b", "[0].foo()"),
             ("const a = b", "`foo`"),
             ("foo", "/bar/g"),
+            ("foo/* comment */", "/bar/g"),
+            ("const a = b/* ( */", "(x).foo()"),
         ] {
             let source = format!("{prefix}{separator}{suffix}");
             fail.push(source.clone());

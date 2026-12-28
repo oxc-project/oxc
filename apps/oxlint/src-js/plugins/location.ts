@@ -7,7 +7,7 @@ import { ast, initAst, initSourceText, sourceText } from "./source_code.ts";
 import visitorKeys from "../generated/keys.ts";
 import { debugAssert, debugAssertIsNonNull } from "../utils/asserts.ts";
 
-import type { NodeOrToken, Node } from "./types.ts";
+import type { NodeOrToken } from "./types.ts";
 import type { Node as ESTreeNode } from "../generated/types.d.ts";
 
 /**
@@ -75,19 +75,6 @@ export function initLines(): void {
   // Once we introduce lazy deserialization, presumably we'll use proxy arrays (like `NodeArray`), which will make
   // them immutable by user. Maybe we can leave it until then. (@overlookmotel)
 
-  // This implementation is based on the one in ESLint.
-  // TODO: Investigate if using `String.prototype.matchAll` is faster.
-  // This comment is above ESLint's implementation:
-  /*
-   * Previously, this was implemented using a regex that
-   * matched a sequence of non-linebreak characters followed by a
-   * linebreak, then adding the lengths of the matches. However,
-   * this caused a catastrophic backtracking issue when the end
-   * of a file contained a large number of non-newline characters.
-   * To avoid this, the current implementation just matches newlines
-   * and uses match.index to get the correct line start indices.
-   */
-
   // `lineStartIndices` starts as `[0]`, and is reset to length 1 in `resetLinesAndLocs`.
   // Debug check that `lines` and `lineStartIndices` are not already initialized.
   debugAssert(lines.length === 0, "`lines` should be empty at start of `initLines`");
@@ -96,13 +83,16 @@ export function initLines(): void {
     "`lineStartIndices` should have length 1 at start of `initLines`",
   );
 
-  let lastOffset = 0,
-    offset,
-    match;
-  while ((match = LINE_BREAK_PATTERN.exec(sourceText)) !== null) {
-    offset = match.index;
-    lines.push(sourceText.slice(lastOffset, offset));
-    lineStartIndices.push((lastOffset = offset + match[0].length));
+  // Use the end of each match to avoid creating a match array per line.
+  let lastOffset = 0;
+  while (LINE_BREAK_PATTERN.test(sourceText)) {
+    const nextOffset = LINE_BREAK_PATTERN.lastIndex;
+    let end = nextOffset - 1;
+    // CRLF is the only two-character match. Ignore a CR belonging to the previous line.
+    if (end > lastOffset && sourceText[end - 1] === "\r") end--;
+    lines.push(sourceText.slice(lastOffset, end));
+    lineStartIndices.push(nextOffset);
+    lastOffset = nextOffset;
   }
   lines.push(sourceText.slice(lastOffset));
 
@@ -261,55 +251,12 @@ export function getRange(nodeOrToken: NodeOrToken): Range {
  * @param nodeOrToken - Node or token to get the location of
  * @returns Location of the node or token
  */
-// AST nodes, tokens, and comments handle lazy `loc` computation and caching via their respective getters
-// (AST nodes via `NodeProto` prototype getter which caches via `Object.defineProperty`,
-// tokens and comments via `Token` / `Comment` class getters which cache in private fields).
-// So accessing `.loc` gives the right behavior for all 3, including stable object identity.
+// AST nodes, tokens, and comments compute and cache `loc` lazily through their getters
+// (`AstNode`, `Token`, and `Comment` cache the result in a private `#loc` field).
+// Accessing `.loc` preserves object identity across repeated reads.
 export function getLoc(nodeOrToken: NodeOrToken): Location {
   return nodeOrToken.loc;
 }
-
-/**
- * Calculate the `Location` for an AST node, and cache it on the node.
- *
- * Used in `loc` getter on AST nodes (not tokens or comments - they use their own caching
- * via `Token` / `Comment` class private fields).
- *
- * Defines a `loc` property on the node with the calculated `Location`, so accessing `loc` twice on same node
- * results in the same object each time.
- *
- * For internal use only.
- *
- * @param node - AST node
- * @returns Location
- */
-export function getNodeLoc(node: Node): Location {
-  const loc = computeLoc(node.start, node.end);
-
-  // Define `loc` property with the calculated `Location`, so accessing `loc` twice on same node
-  // results in the same object each time.
-  //
-  // We do not make the `loc` property enumerable, because it wasn't present before.
-  // It would be weird if `Object.keys(node)` included `loc` if the property had been accessed previously,
-  // but not if it hadn't.
-  //
-  // We also don't make it configurable, because deleting it wouldn't make `node.loc` evaluate to `undefined`,
-  // because the access would fall through to the getter on the prototype.
-  //
-  // Reuse `LOC_DESCRIPTOR` object to avoid unnecessarily creating a temporary object each time.
-  LOC_DESCRIPTOR.value = loc;
-  Object.defineProperty(node, "loc", LOC_DESCRIPTOR);
-
-  return loc;
-}
-
-// Reusable property descriptor for `Object.defineProperty` in `getNodeLoc`.
-const LOC_DESCRIPTOR: PropertyDescriptor = {
-  value: null,
-  writable: true,
-  enumerable: false,
-  configurable: false,
-};
 
 /**
  * Compute a `Location` from `start` and `end` source offsets.

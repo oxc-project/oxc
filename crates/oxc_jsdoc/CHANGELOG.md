@@ -4,6 +4,37 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- 1d02bbc jsdoc: Attach documentation to class auto-accessors (#32425) (Cameron)
+- e5c175f jsdoc: Attach comments to TypeScript method and property signatures (#32388) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
+## [0.164.0] - 2026-12-21
+
+### ⚡ Performance
+
+- 826a5bc jsdoc: Reserve one slot per JSDoc attachment point (#31816) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 🐛 Bug Fixes
+
+- bb5d3f3 linter/jsdoc: Anchor check-access, require-property, require-throws-type, require-yields-description and require-yields-type diagnostics at the JSDoc block start (#30851) (oxc-captain[bot])
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
 ## [0.162.0] - 2026-12-07
 
 ### 🐛 Bug Fixes

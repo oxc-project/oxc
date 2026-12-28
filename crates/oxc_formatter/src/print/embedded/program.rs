@@ -80,6 +80,12 @@ fn top_level_semicolons(
                 _ => TopLevelSemicolons::AsOptions,
             }
         }
+        ProgramSemicolons::LoneDeclarationOmitted => match program.body.as_slice() {
+            [Statement::VariableDeclaration(declaration)] if program.directives.is_empty() => {
+                TopLevelSemicolons::Omitted(declaration.span)
+            }
+            _ => TopLevelSemicolons::AsOptions,
+        },
         // Under `semi: false`, the program writes the top level's `;` (`FormatSeparatedStatements`)
         ProgramSemicolons::MarksStatements
             if semi == Semicolons::AsNeeded && !is_empty_block(&program.body) =>

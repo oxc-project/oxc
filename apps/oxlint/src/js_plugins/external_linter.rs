@@ -278,7 +278,8 @@ unsafe fn get_buffer(
     //
     // The `ArrayBuffer` shared with JS covers the whole block, including `ChunkFooter`,
     // which sits at the end of the block. JS only creates views of the first `BUFFER_SIZE` bytes
-    // (the allocatable region plus `RawTransferMetadata`), so it cannot overwrite `ChunkFooter`.
+    // (everything before `ChunkFooter`, including the allocatable region and `RawTransferMetadata`),
+    // so it cannot overwrite `ChunkFooter`.
     let buffer = unsafe { RawTransferBuffer::acquire(allocator) };
 
     (buffer_id, buffer)

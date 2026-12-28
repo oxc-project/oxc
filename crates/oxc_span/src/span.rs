@@ -8,7 +8,7 @@ use std::{
 use serde::{Serialize, Serializer as SerdeSerializer, ser::SerializeMap};
 
 use crate::LabeledSpan;
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds, Dummy};
+use oxc_allocator::{Allocator, CloneIn, CloneInOptions, Dummy};
 use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
 
@@ -123,7 +123,7 @@ impl Span {
     /// assert_eq!(fifth, Span::sized(5, 0));
     /// assert_eq!(fifth, Span::new(5, 5));
     /// ```
-    pub fn empty(at: u32) -> Self {
+    pub const fn empty(at: u32) -> Self {
         Self::new(at, at)
     }
 
@@ -628,8 +628,13 @@ impl<'a> CloneIn<'a> for Span {
     type Cloned = Self;
 
     #[inline]
-    fn clone_in_impl(&self, _with_semantic_ids: CloneInSemanticIds, _: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, _options: &CloneInOptions<'a, '_>, _: &'a Allocator) -> Self {
         *self
+    }
+
+    #[inline]
+    fn clone_in_size(&self, _options: &CloneInOptions<'_, '_>) -> usize {
+        0
     }
 }
 

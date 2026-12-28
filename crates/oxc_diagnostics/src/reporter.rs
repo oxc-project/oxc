@@ -1,6 +1,6 @@
 //! [Reporters](DiagnosticReporter) for rendering and writing diagnostics.
 
-use crate::{Error, Severity};
+use crate::{Error, Severity, source_impls::LineBreaks};
 
 /// Reporters are responsible for rendering diagnostics to some format and writing them to some
 /// form of output stream.
@@ -140,32 +140,57 @@ pub struct InfoPosition {
     pub column: usize,
 }
 
-fn line_column(data: &[u8], mut offset: usize) -> Option<InfoPosition> {
-    if offset > data.len() {
-        return None;
-    }
-    if offset > 0 && offset < data.len() && data[offset - 1] == b'\r' && data[offset] == b'\n' {
-        offset -= 1;
+/// A position in a source. Later positions are found from here instead of from the top of the file.
+#[derive(Clone, Copy)]
+struct LineCursor<'a> {
+    data: &'a [u8],
+    /// Never between the CR and the LF of a CRLF.
+    offset: usize,
+    line: usize,
+    line_start: usize,
+}
+
+impl<'a> LineCursor<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self { data, offset: 0, line: 1, line_start: 0 }
     }
 
-    let mut line = 1;
-    let mut line_start = 0;
-    for index in memchr::memchr2_iter(b'\r', b'\n', &data[..offset]) {
-        if data[index] == b'\n' && index > 0 && data[index - 1] == b'\r' {
-            continue;
+    /// Move to `offset`, which must not be past the end of the source. Only an offset on an earlier
+    /// line reads the source from the top again.
+    fn seek(self, mut offset: usize) -> Self {
+        let data = self.data;
+        if offset > 0 && data[offset - 1] == b'\r' && data.get(offset) == Some(&b'\n') {
+            offset -= 1;
         }
-        line += 1;
-        line_start = if data[index] == b'\r' && index + 1 < offset && data[index + 1] == b'\n' {
-            index + 2
-        } else {
-            index + 1
-        };
+
+        let mut cursor = if offset < self.line_start { Self::new(data) } else { self };
+        let unread = cursor.offset.min(offset);
+        for line_break in LineBreaks::new(&data[unread..offset]) {
+            cursor.line += 1;
+            cursor.line_start = unread + line_break.next_line_start();
+        }
+        cursor.offset = offset;
+        cursor
     }
-    Some(InfoPosition { line, column: offset - line_start + 1 })
+
+    fn position(&self) -> InfoPosition {
+        InfoPosition { line: self.line, column: self.offset - self.line_start + 1 }
+    }
 }
 
 impl Info {
     pub fn new(diagnostic: &Error) -> Self {
+        Self::with_cursor(diagnostic, &mut None)
+    }
+
+    /// The [`Info`] of each diagnostic, in order. Prefer this over calling [`Info::new`] for each
+    /// one: consecutive diagnostics for the same source share one pass over its lines.
+    pub fn from_diagnostics(diagnostics: &[Error]) -> impl Iterator<Item = Self> {
+        let mut cursor = None;
+        diagnostics.iter().map(move |diagnostic| Self::with_cursor(diagnostic, &mut cursor))
+    }
+
+    fn with_cursor<'a>(diagnostic: &'a Error, cursor: &mut Option<LineCursor<'a>>) -> Self {
         let mut start = InfoPosition { line: 0, column: 0 };
         let mut end = InfoPosition { line: 0, column: 0 };
         let mut filename = String::new();
@@ -183,12 +208,17 @@ impl Info {
                 && let Some(end_offset) = label.offset().checked_add(label.len())
                 && let Ok(end_offset) = usize::try_from(end_offset)
                 && source.data().get(start_offset..end_offset).is_some()
-                && let Some(start_position) = line_column(source.data(), start_offset)
             {
-                start = start_position;
-                if let Some(end_position) = line_column(source.data(), end_offset) {
-                    end = end_position;
-                }
+                let data = source.data();
+                // The cursor borrows its source, so an equal address is the same live source.
+                let start_cursor = cursor
+                    .filter(|cursor| std::ptr::eq(cursor.data, data))
+                    .unwrap_or_else(|| LineCursor::new(data))
+                    .seek(start_offset);
+                // Continue from the start: the next diagnostic may be inside this one.
+                *cursor = Some(start_cursor);
+                start = start_cursor.position();
+                end = start_cursor.seek(end_offset).position();
 
                 if matches!(diagnostic.severity(), Some(Severity::Error)) {
                     severity = Severity::Error;
@@ -204,7 +234,11 @@ impl Info {
 
 #[cfg(test)]
 mod test {
-    use crate::{Error, NamedSource, OxcDiagnostic};
+    use std::sync::Arc;
+
+    use oxc_span::Span;
+
+    use crate::{Error, NamedSource, OxcDiagnostic, SourceCode};
 
     use super::Info;
 
@@ -214,5 +248,79 @@ mod test {
             .with_source_code(NamedSource::new("file.js", ""));
 
         assert_eq!(Info::new(&error).filename, "file.js");
+    }
+    /// Reads from the top for every offset. Returns the line and the column.
+    fn direct_scan(source: &str, offset: usize) -> (usize, usize) {
+        let bytes = source.as_bytes();
+        let is_crlf = |index: usize| bytes[index..].starts_with(b"\r\n");
+        let offset = if offset > 0 && is_crlf(offset - 1) { offset - 1 } else { offset };
+        let (mut line, mut column) = (1, 1);
+        for (index, &byte) in bytes[..offset].iter().enumerate() {
+            if byte == b'\n' || (byte == b'\r' && !is_crlf(index)) {
+                (line, column) = (line + 1, 1);
+            } else {
+                column += 1;
+            }
+        }
+        (line, column)
+    }
+
+    #[test]
+    fn shared_line_lookup_matches_direct_scan() {
+        // Every source has the same name, and the last two also have the same length.
+        let sources = [
+            "",
+            "\n",
+            "\r\n",
+            "no line break",
+            "\n\na\nbc\n\n",
+            "a\r\nbc\r\n\r\nd",
+            "a\rbc\r\rd\r",
+            "a\n\r\nb\r\r\nc\n\rd\r\n",
+            "\u{feff}\u{e9}\r\n\u{1f980}\n\u{306d}\r\u{2028}x",
+            "one\ntwo\r\nthree\n",
+            "one two\r\rthree\n",
+        ]
+        .map(|text| Arc::new(NamedSource::new("file.js".to_string(), text)));
+
+        // Every range in every source: by start, then by end, so later lines come first too.
+        let mut labels = vec![];
+        for (index, source) in sources.iter().enumerate() {
+            let len = source.data().len();
+            let ranges = (0..=len).flat_map(|a| (0..=len).map(move |b| (a, b)));
+            labels.extend(ranges.clone().filter(|(a, b)| a <= b).map(|(a, b)| (index, a, b)));
+            labels.extend(ranges.filter(|(a, b)| a >= b).map(|(a, b)| (index, b, a)));
+        }
+        let reversed = labels.iter().copied().rev().collect::<Vec<_>>();
+        // Jumps between sources and lines on every step.
+        let scattered =
+            (0..labels.len()).map(|i| labels[i * 7919 % labels.len()]).collect::<Vec<_>>();
+
+        for labels in [labels, reversed, scattered] {
+            let errors = labels
+                .iter()
+                .map(|&(index, start, end)| {
+                    let span =
+                        Span::new(u32::try_from(start).unwrap(), u32::try_from(end).unwrap());
+                    OxcDiagnostic::error("Something went wrong")
+                        .with_label(span)
+                        .with_source_code(Arc::clone(&sources[index]))
+                })
+                .collect::<Vec<Error>>();
+
+            let mut infos = Info::from_diagnostics(&errors);
+            for ((index, start, end), error) in labels.into_iter().zip(&errors) {
+                let text = std::str::from_utf8(sources[index].data()).unwrap();
+                let expected = (direct_scan(text, start), direct_scan(text, end));
+                for info in [infos.next().unwrap(), Info::new(error)] {
+                    assert_eq!(
+                        ((info.start.line, info.start.column), (info.end.line, info.end.column)),
+                        expected,
+                        "source {text:?}, label {start}..{end}"
+                    );
+                }
+            }
+            assert!(infos.next().is_none());
+        }
     }
 }

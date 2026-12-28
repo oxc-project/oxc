@@ -68,6 +68,9 @@
 use std::any::Any;
 
 mod ast_builder;
+#[cfg(debug_assertions)]
+mod check_pointers;
+mod comment_attachment;
 pub mod config;
 mod context;
 mod cursor;
@@ -85,6 +88,11 @@ mod ts;
 
 mod diagnostics;
 
+#[cfg(debug_assertions)]
+mod generated {
+    mod check_pointers;
+}
+
 // Expose lexer only in benchmarks
 #[cfg(not(feature = "benchmarking"))]
 mod lexer;
@@ -95,15 +103,16 @@ pub mod lexer;
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::{
     ast::{Expression, Program},
-    builder::{AstBuilder, GetAstBuilder},
+    builder::GetAstBuilder,
 };
 use oxc_data_structures::brands::{BrandOrigin, BrandScope, Unbranded};
 use oxc_diagnostics::Diagnostics;
 use oxc_span::{SourceType, Span};
-use oxc_syntax::module_record::ModuleRecord;
+use oxc_syntax::{module_record::ModuleRecord, node::NodeIdCounter};
 
 use crate::{
     ast_builder::ParserAstBuilder,
+    comment_attachment::CommentAttacher,
     config::{NoTokensParserConfig, ParserConfig, RuntimeParserConfig, TokensParserConfig},
     context::{Context, StatementContext},
     diagnostics::ParserDiagnostic,
@@ -183,7 +192,16 @@ pub struct ParserReturn<'a> {
     ///
     /// Every node has a unique node ID within this AST. Program has ID zero;
     /// other IDs follow construction order and may have gaps from discarded nodes.
+    /// [`Program::next_node_id`] is set past the highest ID allocated during parsing.
     /// Semantic analysis replaces these with its own dense node IDs.
+    ///
+    /// Every comment in [`Program::comments`] is assigned an owning node in this AST, with a
+    /// [`CommentPlacement`](oxc_ast::CommentPlacement) relative to it. Within the deepest node
+    /// containing it, a comment trails the child before it if it is at the end of that child's
+    /// line, and otherwise leads the child after it. If only one of those children is adjacent,
+    /// it is assigned to that one, and if neither is, it is dangling in that node. Annotation
+    /// comments lead the call or function they apply to. Comments are dangling in Program after a
+    /// fatal error.
     ///
     /// ## Validity
     /// It is possible for the AST to be present and semantically invalid. This will happen if
@@ -194,8 +212,10 @@ pub struct ParserReturn<'a> {
     /// semantic analysis with syntax error checking enabled.
     pub program: Program<'a>,
 
-    /// See <https://tc39.es/ecma262/#sec-abstract-module-records>
-    pub module_record: ModuleRecord<'a>,
+    /// The [module record](https://tc39.es/ecma262/#sec-abstract-module-records) when
+    /// [`ParseOptions::build_module_record`] is enabled, even for files without module syntax.
+    /// Defaults to `None`.
+    pub module_record: Option<ModuleRecord<'a>>,
 
     /// Syntax errors encountered while parsing.
     ///
@@ -297,6 +317,14 @@ pub struct ParseOptions {
     ///
     /// Default: `true`
     pub enable_ident_hashes: bool,
+
+    /// Build import/export metadata in [`ParserReturn::module_record`].
+    ///
+    /// When disabled, [`ParserReturn::module_record`] is `None`. Module detection and
+    /// syntax errors, including duplicate exports, are independent of this option.
+    ///
+    /// Default: `false`
+    pub build_module_record: bool,
 }
 
 impl Default for ParseOptions {
@@ -308,6 +336,7 @@ impl Default for ParseOptions {
             preserve_parens: true,
             allow_v8_intrinsics: false,
             enable_ident_hashes: true,
+            build_module_record: false,
         }
     }
 }
@@ -372,7 +401,9 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
         let Self { allocator, source_text, source_type, options, config } = self;
         match ValidSource::from_str(source_text, source_type, allocator) {
             Ok(source) => Source::parse_valid_source(source, options, config),
-            Err(error) => invalid_parser_return(error, source_type, allocator),
+            Err(error) => {
+                invalid_parser_return(error, source_type, allocator, options.build_module_record)
+            }
         }
     }
 
@@ -453,7 +484,9 @@ impl<'a> Source<'a> {
         let source_type = self.source_type();
         match ValidSource::new(self) {
             Ok(source) => Self::parse_valid_source(source, options, config),
-            Err(error) => invalid_parser_return(error, source_type, allocator),
+            Err(error) => {
+                invalid_parser_return(error, source_type, allocator, options.build_module_record)
+            }
         }
     }
 
@@ -664,6 +697,25 @@ impl<'a> Source<'a> {
         self.parse_expression_with_options(ParseOptions::default())
     }
 
+    /// Parse an expression for insertion into an existing [`Program`], allocating
+    /// IDs from its `next_node_id` counter. A failed parse leaves the counter unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the source has syntax errors, or is not valid UTF-8.
+    pub fn parse_expression_with_node_ids(
+        self,
+        next_node_id: NodeIdCounter<'_>,
+    ) -> Result<Expression<'a>, Diagnostics> {
+        let source = ValidSource::new(self).map_err(ParserDiagnostic::into_diagnostic)?;
+        ParserImpl::parse_expression(
+            source,
+            ParseOptions::default(),
+            NoTokensParserConfig,
+            Some(next_node_id),
+        )
+    }
+
     /// Parse this [`Source`] as a single [`Expression`], with the provided [`ParseOptions`].
     ///
     /// # Errors
@@ -714,7 +766,7 @@ impl<'a> Source<'a> {
                 source: ValidSource<'_>,
                 options: ParseOptions,
             ) -> Result<Expression<'_>, Diagnostics> {
-                ParserImpl::parse_expression(source, options, NoTokensParserConfig)
+                ParserImpl::parse_expression(source, options, NoTokensParserConfig, None)
             }
             parse(source, options)
         } else if config_any.is::<TokensParserConfig>() {
@@ -723,7 +775,7 @@ impl<'a> Source<'a> {
                 source: ValidSource<'_>,
                 options: ParseOptions,
             ) -> Result<Expression<'_>, Diagnostics> {
-                ParserImpl::parse_expression(source, options, TokensParserConfig)
+                ParserImpl::parse_expression(source, options, TokensParserConfig, None)
             }
             parse(source, options)
         } else if let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() {
@@ -733,18 +785,25 @@ impl<'a> Source<'a> {
                 options: ParseOptions,
                 config: RuntimeParserConfig,
             ) -> Result<Expression<'_>, Diagnostics> {
-                ParserImpl::parse_expression(source, options, config)
+                ParserImpl::parse_expression(source, options, config, None)
             }
             parse(source, options, config)
         } else {
-            ParserImpl::parse_expression(source, options, config)
+            ParserImpl::parse_expression(source, options, config, None)
         }
     }
 }
 
 /// Implementation of parser.
 /// `Parser` is just a public wrapper, the guts of the implementation is in this type.
+#[repr(C)]
 struct ParserImpl<'a, C: ParserConfig> {
+    /// The current parsing token
+    token: Token,
+
+    /// The end range of the previous token
+    prev_token_end: u32,
+
     /// Options
     options: ParseOptions,
 
@@ -771,11 +830,7 @@ struct ParserImpl<'a, C: ParserConfig> {
 
     fatal_error: Option<FatalError<'a>>,
 
-    /// The current parsing token
-    token: Token,
-
-    /// The end range of the previous token
-    prev_token_end: u32,
+    comment_attacher: CommentAttacher,
 
     /// Parser state
     state: ParserState<'a>,
@@ -821,10 +876,15 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             fatal_error: None,
             token: Token::default(),
             prev_token_end: 0,
+            comment_attacher: CommentAttacher::default(),
             state: ParserState::new(allocator),
             ctx: Self::default_context(source_type, options),
             ast: ParserAstBuilder::new(allocator),
-            module_record_builder: ModuleRecordBuilder::new(allocator, source_type),
+            module_record_builder: ModuleRecordBuilder::new(
+                allocator,
+                source_type,
+                options.build_module_record,
+            ),
             is_ts: source_type.is_typescript(),
         }
     }
@@ -834,19 +894,28 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     /// Returns an empty `Program` on unrecoverable error,
     /// Recoverable errors are stored inside `errors`.
     fn parse(source: ValidSource<'a>, options: ParseOptions, config: C) -> ParserReturn<'a> {
+        #[cfg(debug_assertions)]
+        let source_region = check_pointers::SourceRegion::new(&source);
+
         // The `ParserImpl` is created inside the closure, with the closure's lifetime `'brand`.
         // The closure must accept any `'brand`, so code in it can't treat `'brand` as the same
         // as any other lifetime. That makes `'brand` a brand (see `oxc_data_structures::brands`).
         //
         // `parse_impl` creates the `ParserImpl` and consumes it, all within this one closure.
         // Passing it by value into a 2nd closure would copy the whole `ParserImpl`, which is large.
-        BrandOrigin::scope_within(|brand_origin, brand_scope: BrandScope<'_, 'a>| {
+        let ret = BrandOrigin::scope_within(|brand_origin, brand_scope: BrandScope<'_, 'a>| {
             // `source` is shortened from `'a` to `'brand` here
             let ret = ParserImpl::parse_impl(source, options, config, brand_origin);
 
             // Change lifetime of the output from `'brand` back to `'a`
             brand_scope.extend_lifetime::<ParserReturn>(ret)
-        })
+        });
+
+        // Check every pointer in the output points into the arena or the source text
+        #[cfg(debug_assertions)]
+        source_region.check_parser_return(&ret);
+
+        ret
     }
 
     /// Parse `source` as a program.
@@ -882,6 +951,14 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
 
         parser.check_unfinished_errors();
 
+        if has_fatal_error {
+            comment_attachment::attach_comments_to_program(
+                &mut parser.lexer.trivia_builder.comments,
+            );
+        } else {
+            parser.attach_remaining_comments(&program);
+        }
+
         let mut is_flow_language = false;
         let mut errors = Diagnostics::new();
         // only check for `@flow` if the file failed to parse.
@@ -891,6 +968,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             is_flow_language = true;
             errors.push(error.into_diagnostic());
         }
+        let has_module_syntax = parser.module_record_builder.has_module_syntax();
         let (module_record, mut module_record_errors) = parser.module_record_builder.build();
         if errors.len() != 1 {
             errors.reserve(
@@ -906,7 +984,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
 
         let source_type = program.source_type;
         if source_type.is_unambiguous() {
-            if module_record.has_module_syntax {
+            if has_module_syntax {
                 // Resolved to Module - discard deferred script errors (TLA is valid in ESM)
                 // but emit deferred module errors (HTML comments are invalid in ESM)
                 program.source_type = source_type.with_module(true);
@@ -953,6 +1031,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
+        next_node_id: Option<NodeIdCounter<'_>>,
     ) -> Result<Expression<'a>, Diagnostics> {
         /// Wrapper around `Result<Expression<'a>, Diagnostics>`.
         /// `Result<T, E>` is only [`Unbranded`] if `T` and `E` are. `Expression` and `Diagnostics`
@@ -967,13 +1046,30 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             type WithLifetime<'a> = ExpressionParserReturn<'a>;
         }
 
+        #[cfg(debug_assertions)]
+        let source_region = check_pointers::SourceRegion::new(&source);
+
         // See comments in `parse`
-        BrandOrigin::scope_within(|brand_origin, brand_scope: BrandScope<'_, 'a>| {
-            let ret = ParserImpl::parse_expression_impl(source, options, config, brand_origin);
+        let ret = BrandOrigin::scope_within(|brand_origin, brand_scope: BrandScope<'_, 'a>| {
+            let ret = ParserImpl::parse_expression_impl(
+                source,
+                options,
+                config,
+                brand_origin,
+                next_node_id,
+            );
 
             // Change lifetime of the output from `'brand` back to `'a`
             brand_scope.extend_lifetime::<ExpressionParserReturn>(ExpressionParserReturn(ret)).0
-        })
+        });
+
+        // Check every pointer in the output points into the arena or the source text
+        #[cfg(debug_assertions)]
+        if let Ok(expression) = &ret {
+            source_region.check_expression(expression);
+        }
+
+        ret
     }
 
     /// Parse `source` as a single expression.
@@ -986,8 +1082,12 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         options: ParseOptions,
         config: C,
         brand_origin: BrandOrigin<'a>,
+        next_node_id: Option<NodeIdCounter<'_>>,
     ) -> Result<Expression<'a>, Diagnostics> {
         let mut parser = Self::new(source, options, config, brand_origin);
+        if let Some(counter) = next_node_id {
+            parser.ast.next_node_id.set(counter.get());
+        }
 
         // Initialize by moving onto the first token
         parser.token = parser.lexer.first_token_without_hashbang();
@@ -1009,6 +1109,9 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         if !errors.is_empty() {
             return Err(errors);
         }
+        if let Some(counter) = next_node_id {
+            counter.set(parser.ast.next_node_id.get());
+        }
         Ok(expr)
     }
 
@@ -1021,7 +1124,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         let hashbang = self.parse_hashbang();
         self.ctx |= Context::TopLevel;
         let (directives, statements) =
-            self.parse_directives_and_statements(/* in_ts_namespace_body */ false);
+            self.parse_directives_and_statements(StatementContext::Program);
 
         let span = Span::new(0, self.source_text.len() as u32);
         Program::new(
@@ -1033,9 +1136,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             hashbang,
             directives,
             statements,
-            // The default builder assigns ID zero (NodeId::ROOT) to Program.
-            // ParserAstBuilder starts at one, keeping every child ID distinct.
-            &AstBuilder::new(self.allocator()),
+            self,
         )
     }
 
@@ -1097,6 +1198,7 @@ fn invalid_parser_return<'a>(
     error: ParserDiagnostic<'a>,
     source_type: SourceType,
     allocator: &'a Allocator,
+    build_module_record: bool,
 ) -> ParserReturn<'a> {
     let mut program = Program::dummy(allocator);
     // Same as when parsing fails for any other reason, an unambiguous source resolves to a script
@@ -1105,7 +1207,7 @@ fn invalid_parser_return<'a>(
 
     ParserReturn {
         program,
-        module_record: ModuleRecord::new(allocator),
+        module_record: build_module_record.then(|| ModuleRecord::new(allocator)),
         diagnostics: error.into_diagnostic().into(),
         irregular_whitespaces: Box::default(),
         tokens: ArenaVec::new_in(&allocator),
@@ -2045,7 +2147,7 @@ mod test {
         assert!(fill.is_ascii());
         assert!(head.len() + foot.len() <= len);
 
-        let layout = Layout::from_size_align(len + Source::PADDING, 1).unwrap();
+        let layout = Layout::from_size_align(len + Source::PADDING, Source::ALIGNMENT).unwrap();
         let ptr = allocator.alloc_layout(layout);
 
         // SAFETY: `ptr` points to an allocation of `len + PADDING` bytes.
@@ -2063,6 +2165,8 @@ mod test {
         //   No reference to it exists.
         // - The first `len` bytes were initialized just above.
         // - They are `head`, then ASCII bytes, then `foot`, which together are valid UTF-8.
+        // - `ptr` is aligned on `Source::ALIGNMENT`, so there are no bytes before it
+        //   which must be readable.
         let source =
             unsafe { Source::from_raw_parts(ptr, len, true, SourceType::default(), allocator) };
 

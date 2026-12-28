@@ -272,6 +272,11 @@ impl RuleFix {
         self.message.as_deref()
     }
 
+    /// Only applied fixes need to keep their message for code actions.
+    pub(crate) fn diagnostic_help(&mut self, apply: bool) -> Option<Cow<'static, str>> {
+        if apply { self.message.clone() } else { self.message.take() }
+    }
+
     #[inline]
     pub fn into_fix(self, source_text: &str) -> Fix {
         // If there is only one fix, use the message from that fix.

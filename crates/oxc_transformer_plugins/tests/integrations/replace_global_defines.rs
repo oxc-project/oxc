@@ -1,10 +1,12 @@
 use oxc_allocator::Allocator;
+use oxc_ast::AstKind;
 use oxc_ast_visit::Visit;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_minifier::{CompressOptions, Compressor};
 use oxc_parser::{ParseOptions, Source};
-use oxc_semantic::SemanticBuilder;
-use oxc_span::SourceType;
+use oxc_semantic::{Scoping, SemanticBuilder};
+use oxc_span::{GetSpan, SPAN, SourceType};
+use oxc_syntax::node::NodeId;
 use oxc_transformer_plugins::{
     InjectGlobalVariables, InjectGlobalVariablesConfig, InjectImport, ReplaceGlobalDefines,
     ReplaceGlobalDefinesConfig,
@@ -80,6 +82,67 @@ impl Visit<'_> for AssertAst {
 
 fn config<S: AsRef<str>>(defines: &[(S, S)]) -> ReplaceGlobalDefinesConfig {
     ReplaceGlobalDefinesConfig::new(defines).unwrap()
+}
+
+#[test]
+fn replacements_use_fresh_program_node_ids() {
+    struct CheckIds<'s> {
+        scoping: &'s Scoping,
+        fresh: std::ops::Range<usize>,
+        ids: rustc_hash::FxHashSet<NodeId>,
+    }
+
+    impl Visit<'_> for CheckIds<'_> {
+        fn enter_node(&mut self, kind: AstKind<'_>) {
+            assert!(self.ids.insert(kind.node_id()), "duplicate ID on {kind:?}");
+            if kind.span() == SPAN {
+                assert!(self.fresh.contains(&kind.node_id().index()));
+                if let AstKind::IdentifierReference(ident) = kind {
+                    let reference = self.scoping.get_reference(ident.reference_id.get().unwrap());
+                    assert_eq!(reference.node_id(), ident.node_id.get());
+                }
+            }
+        }
+    }
+
+    let allocator = Allocator::default();
+    let source = "foo(/*keep*/ x); DEBUG; DEBUG; OUT = 0;";
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    let scoping = SemanticBuilder::new_compiler().build(&program).semantic.into_scoping();
+    let first_fresh = program.next_node_id.get();
+    let defines = config(&[("DEBUG", "1 + 2"), ("OUT", "target.value")]);
+    let ret = ReplaceGlobalDefines::new(&allocator, defines).build(scoping, &mut program);
+    assert!(ret.changed);
+    let fresh = first_fresh as usize..program.next_node_id.get() as usize;
+    let mut check =
+        CheckIds { scoping: &ret.scoping, fresh, ids: rustc_hash::FxHashSet::default() };
+    check.visit_program(&program);
+    assert_eq!(check.ids.iter().filter(|id| check.fresh.contains(&id.index())).count(), 9);
+}
+
+#[test]
+fn full_rebuild_preserves_only_surviving_define_comment_owners() {
+    for (source, expected_owner) in
+        [("foo(/*keep*/ x); DEBUG;", Some("x")), ("const x = /*drop*/ DEBUG;", None)]
+    {
+        let allocator = Allocator::default();
+        let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        let scoping = SemanticBuilder::new_compiler().build(&program).semantic.into_scoping();
+        assert!(program.comments[0].node_id.get().is_some());
+        let defines = config(&[("DEBUG", "1 + 2")]);
+        let ret = ReplaceGlobalDefines::new(&allocator, defines).build(scoping, &mut program);
+        assert!(ret.changed);
+
+        let full = SemanticBuilder::new().with_build_nodes(true).build(&program);
+        assert!(full.diagnostics.is_empty());
+        let owner = program.comments[0].node_id.get().map(|id| {
+            let AstKind::IdentifierReference(ident) = full.semantic.nodes().kind(id) else {
+                panic!("unexpected comment owner for {source}");
+            };
+            ident.name.as_str()
+        });
+        assert_eq!(owner, expected_owner, "{source}");
+    }
 }
 
 #[test]

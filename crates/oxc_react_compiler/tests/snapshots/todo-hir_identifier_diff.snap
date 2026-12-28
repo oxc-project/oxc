@@ -6,8 +6,8 @@ import { c as _c } from "react/compiler-runtime";
 // HIR Pattern: IDENTIFIER_DIFF (20 files, 6%)
 // Extra identifier in Rust's context/params for jest.mock factory functions
 /**
-* @flow strict-local
-*/
+ * @flow strict-local
+ */
 /* eslint-disable no-shadow */
 jest.mock("RouterRootContextFactory.react", () => {
 	const $ = _c(1);

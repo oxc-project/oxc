@@ -171,6 +171,10 @@ fn test_fold_literal_object_constructors() {
     // Mustn't fold optional chains
     test("x = window.Object()", "x = ({})");
     test("x = window.Object?.()", "x = Object?.()");
+    test_same("function f(window) { return new window.Object(); }");
+    test_same("function f(window) { return window.Array(); }");
+    test_same("function f(window) { return window.Object?.(); }");
+    test_same("function f(Object) { return window.Object?.(); }");
 
     test(
         "x = (function (){function Object(){this.x=4};return new window.Object;})();",
@@ -456,6 +460,12 @@ fn nullish_coalesce() {
 
 #[test]
 fn test_fold_arrow_function_return() {
+    test("const foo = () => void 0", "const foo = () => {}");
+    test("const foo = () => undefined", "const foo = () => {}");
+    test("const foo = value => void log(value)", "const foo = value => { log(value) }");
+    test("const foo = () => void (a(), b())", "const foo = () => { a(), b() }");
+    test("const foo = async () => void await f()", "const foo = async () => { await f() }");
+    test_same("const foo = undefined => undefined");
     test("const foo = () => { return 'baz' }", "const foo = () => 'baz'");
     test("const foo = () => { foo.foo; return 'baz' }", "const foo = () => (foo.foo, 'baz')");
 }
@@ -607,7 +617,7 @@ fn test_fold_is_object_and_not_null() {
 
 #[test]
 fn test_fold_is_object_and_not_null_minted_then_dropped() {
-    // Exercises same-pass mint-then-drop through `DroppedSubtreeCollector`'s capacity guard.
+    // Exercises same-pass mint-then-drop through `DroppedSubtreeCollector`.
     // The fresh references carry their semantic scope, so post-flush
     // reachability observes them without a separate mint log.
     test("function f(a) { return 1; if (typeof a === 'object' && a !== null) b(a); } f();", "");
@@ -1001,11 +1011,14 @@ fn optional_catch_binding_after_removed_var() {
         "export function f() { try { x() } catch (e) { return e; var e } return e }",
     );
     // The `var` is kept, so the catch parameter stays.
-    test_same_smallest("export function f() { try { x() } catch (e) { if (0) var e } return e }");
+    test_smallest(
+        "export function f() { try { x() } catch (e) { if (0) var e } return e }",
+        "export function f() { try { x() } catch (e) { var e } return e }",
+    );
     test_same_smallest("export function f() { try { x() } catch (e) { var e = 1; return e } }");
     test_smallest(
         "export function f() { try { x() } catch (e) { if (0) { var e } return e } }",
-        "export function f() { try { x() } catch (e) { if (0) var e; return e } }",
+        "export function f() { try { x() } catch (e) { var e; return e } }",
     );
 }
 
@@ -1083,6 +1096,18 @@ fn test_object_callee_indirect_call() {
 
 #[test]
 fn test_rewrite_arguments_copy_loop() {
+    test_same(
+        "async function f() { for (await using r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (const r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (using r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (var r = [], i = 0; i < arguments.length; i--) r[i] = arguments[i]; use(r) }",
+    );
     test(
         "function _() { for (var e = arguments.length, r = Array(e), a = 0; a < e; a++) r[a] = arguments[a]; console.log(r) }",
         "function _() { console.log([...arguments]) }",
@@ -1273,6 +1298,23 @@ fn test_flatten_array_spread_elements() {
     test("var x=[30,40];var y = [10,...[],20,...x,50];", "var y = [10,20,30,40,50]");
     test_same("var y = [0, ...[1, , , 3]]");
     test("var y = [...[1, , ,], ...[, 2], , 2];", "var y = [...[1, , , ], void 0, 2, , 2];");
+}
+
+#[test]
+fn test_return_array_sequences() {
+    test_smallest(
+        "export function run(a,b,c){return [(c(),a),(c(),b)]}",
+        "export function run(a,b,c){return c(),c(),[a,b]}",
+    );
+    test_smallest(
+        "export function run(a,b,c){return [(c(),a),(c(a=1),b)]}",
+        "export function run(a,b,c){return c(),[a,(c(a=1),b)]}",
+    );
+    test_smallest(
+        "export function run(a,b,c){return [(c(),a.v),(c(),b)]}",
+        "export function run(a,b,c){return c(),[a.v,(c(),b)]}",
+    );
+    test_same_smallest("export function run(a,b,c){return [...a,(c(),b)]}");
 }
 
 #[test]

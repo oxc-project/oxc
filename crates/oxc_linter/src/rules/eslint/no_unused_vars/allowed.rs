@@ -1,7 +1,6 @@
 //! This module checks if an unused variable is allowed. Note that this does not
 //! consider variables ignored by name pattern, but by where they are declared.
 use oxc_ast::{AstKind, ast::*};
-use oxc_ecmascript::BoundNames;
 use oxc_semantic::{NodeId, Semantic};
 
 use super::{NoUnusedVars, Symbol, options::ArgsOption};
@@ -10,6 +9,13 @@ use crate::{
     ast_util::variable_declaration_kind,
     rules::eslint::no_unused_vars::binding_pattern::{BindingContext, HasAnyUsedBinding},
 };
+
+/// Only reuse a result within the same parameter list in this rule invocation.
+/// A nested function can evict the entry without invalidating the outer scope.
+pub(super) struct LastUsedParameter {
+    params: NodeId,
+    start: u32,
+}
 
 impl Symbol<'_, '_> {
     /// Check if the declaration of this [`Symbol`] is use.
@@ -238,6 +244,7 @@ impl NoUnusedVars {
         module_record: &ModuleRecord,
         symbol: &Symbol<'_, 'a>,
         argument: &FunctionParameterKind<'a>,
+        last_used: &mut Option<LastUsedParameter>,
     ) -> bool {
         // early short-circuit when no argument checking should be performed
         if self.args.is_none() {
@@ -286,46 +293,34 @@ impl NoUnusedVars {
             return false;
         }
 
-        // find the index of the parameter in the parameters list. We want to
-        // check all parameters after this one for usages.
-        let position =
-            params.items.iter().enumerate().find(|(_, p)| p.span == param.span).map(|(i, _)| i);
-        debug_assert!(
-            position.is_some(),
-            "could not find FormalParameter in a FormalParameters node that is its parent."
-        );
-        let Some(position) = position else {
-            return false;
-        };
-
-        // If this is the last parameter in `items` and there is no rest
-        // parameter, there are no following parameters to check, so this
-        // parameter is not allowed (it will be reported).
-        if position == params.items.len() - 1 && params.rest.is_none() {
+        if params.rest.is_none()
+            && params.items.last().is_some_and(|p| p.node_id() == param.node_id())
+        {
             return false;
         }
 
+        if let Some(last) = last_used
+            && last.params == params.node_id()
+        {
+            return param.span.start < last.start;
+        }
+
         let ctx = BindingContext { options: self, semantic, module_record };
-        params
-            .items
-            .iter()
-            .skip(position + 1)
-            // has_modifier() to handle:
-            // constructor(unused: number, public property: string) {}
-            // no need to check if param is in a constructor, because if it's
-            // not that's a parse error.
-            .any(|p| p.has_modifier() || p.pattern.has_any_used_binding(ctx))
-            // A rest parameter, if present, is always the last parameter.
-            // If it has a used binding, parameters before it are allowed under
-            // `after-used` (they occur before the last used argument).
-            || params.rest.as_ref().is_some_and(|rest| {
-                let mut used = false;
-                rest.rest.argument.bound_names(&mut |ident| {
-                    // Ignored destructured bindings alone do not make a rest parameter used.
-                    used = used || ctx.has_usages(ident.symbol_id(), module_record);
-                });
-                used
-            })
+        // A used rest binding follows every positional parameter. TypeScript
+        // constructor parameter properties also count as used.
+        let start = if let Some(rest) = &params.rest
+            && rest.rest.argument.has_any_used_binding(ctx)
+        {
+            rest.span.start
+        } else {
+            params
+                .items
+                .iter()
+                .rfind(|p| p.has_modifier() || p.pattern.has_any_used_binding(ctx))
+                .map_or(0, |p| p.span.start)
+        };
+        *last_used = Some(LastUsedParameter { params: params.node_id(), start });
+        param.span.start < start
     }
 
     /// The following allowed conditions are handled:

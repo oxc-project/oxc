@@ -22,7 +22,7 @@ use oxc_formatter_core::Format;
 use oxc_syntax::{identifier::is_white_space, line_terminator::is_line_terminator};
 
 use crate::{
-    JsEmbeddedIn, JsRoot, ProgramSemicolons,
+    JsEmbeddedIn, JsRoot, ParamsParens, ProgramSemicolons,
     ast_nodes::{AstNode, AstNodeKind},
     formatter::{JsFormatter, prelude::*},
 };
@@ -35,6 +35,8 @@ pub fn root_wrapper(root: JsRoot) -> (&'static str, &'static str) {
     match root {
         JsRoot::Program { .. } | JsRoot::EmptyJsxContainer => ("", ""),
         JsRoot::Expression(_) => ("(", "\n)"),
+        // The code holds its parens
+        JsRoot::FunctionParams { parens: ParamsParens::Function } => ("function _", " {}"),
         JsRoot::FunctionParams { .. } => ("function _(", "\n) {}"),
         JsRoot::TypeParameters => ("type T<", "\n> = any"),
     }
@@ -171,10 +173,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatRoot<'a, '_> {
                     f,
                 );
             }
-            (JsRoot::FunctionParams { parens_when_many }, AstNodeKind::Function(function)) => {
+            (JsRoot::FunctionParams { parens }, AstNodeKind::Function(function)) => {
                 params::write_function_params(
                     &function.params(),
-                    parens_when_many,
+                    parens,
                     self.ends_in_line_comment,
                     f,
                 );

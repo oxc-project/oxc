@@ -1,14 +1,23 @@
-use oxc_allocator::ArenaVec;
+use rustc_hash::FxHashSet;
+use smallvec::SmallVec;
+
 use oxc_ast::{
     AstKind,
-    ast::{Argument, Expression, JSXAttributeItem, JSXAttributeName, ObjectPropertyKind},
+    ast::{
+        Argument, BindingPattern, Expression, JSXAttributeItem, JSXChild, JSXExpression,
+        ObjectPropertyKind, PropertyKey,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use oxc_str::Ident;
 
-use crate::{AstNode, context::LintContext, rule::Rule, utils::is_jsx_multiline_whitespace};
+use crate::{
+    AstNode,
+    context::LintContext,
+    rule::Rule,
+    utils::{is_jsx_multiline_whitespace, is_react_function_call_resolved},
+};
 
 fn no_danger_with_children_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Only set one of `children` or `props.dangerouslySetInnerHTML`")
@@ -57,76 +66,90 @@ impl Rule for NoDangerWithChildren {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::JSXElement(jsx) => {
-                // Either children are passed in as a prop like `children={}` or they are nested between the tags.
-                let has_children = has_jsx_prop(ctx, node, "children")
-                    || (!jsx.children.is_empty() && !is_jsx_multiline_whitespace(&jsx.children[0]));
-                if !has_children {
-                    return;
-                }
-
-                let has_danger_prop = has_jsx_prop(ctx, node, "dangerouslySetInnerHTML");
-                if has_danger_prop {
-                    ctx.diagnostic(no_danger_with_children_diagnostic(jsx.span));
-                }
-            }
-            AstKind::CallExpression(call_expr) => {
-                // Calls with zero or one arguments are safe since they are not proper createElement calls.
-                if call_expr.arguments.len() <= 1 {
-                    return;
-                }
-                let Expression::StaticMemberExpression(callee) = &call_expr.callee else {
-                    return;
-                };
-
-                // Only accept calls like `.createElement(...)`
-                if callee.property.name != "createElement" {
-                    return;
-                }
-
-                let Some(props) = call_expr.arguments.get(1).and_then(Argument::as_expression)
-                else {
-                    return;
-                };
-
-                // If there are three arguments, then it is a JSX element with children.
-                // If it's just two arguments, it only has children if the props object has a children property.
-                let has_children = if call_expr.arguments.len() == 2 {
-                    match props {
-                        Expression::ObjectExpression(obj_expr) => {
-                            is_object_with_prop_name(&obj_expr.properties, "children")
+                let mut pending = SmallVec::new();
+                let mut has_danger = false;
+                let mut has_children = jsx.children.iter().any(|child| {
+                    !is_jsx_multiline_whitespace(child)
+                        && !matches!(child, JSXChild::ExpressionContainer(container)
+                            if matches!(container.expression, JSXExpression::EmptyExpression(_)))
+                });
+                for attr in &jsx.opening_element.attributes {
+                    match attr {
+                        JSXAttributeItem::Attribute(attr) => {
+                            has_children |= attr.is_identifier("children");
+                            has_danger |= attr.is_identifier("dangerouslySetInnerHTML");
                         }
-                        Expression::Identifier(ident) => {
-                            does_object_var_have_prop_name(ctx, node, ident.name, "children")
-                        }
-                        _ => false,
+                        JSXAttributeItem::SpreadAttribute(attr) => pending.push(&attr.argument),
                     }
-                } else {
-                    true
+                }
+                check_props(ctx, jsx.span, has_children, has_danger, pending);
+            }
+            AstKind::CallExpression(call) => {
+                let Some(props) = call.arguments.get(1).and_then(Argument::as_expression) else {
+                    return;
                 };
-
-                if !has_children {
+                if !matches!(
+                    props.get_inner_expression(),
+                    Expression::ObjectExpression(_) | Expression::Identifier(_)
+                ) || !is_react_function_call_resolved(call, "createElement", ctx)
+                {
                     return;
                 }
-
-                let has_danger_prop = match props {
-                    Expression::ObjectExpression(obj_expr) => {
-                        is_object_with_prop_name(&obj_expr.properties, "dangerouslySetInnerHTML")
-                    }
-                    Expression::Identifier(ident) => does_object_var_have_prop_name(
-                        ctx,
-                        node,
-                        ident.name,
-                        "dangerouslySetInnerHTML",
-                    ),
-                    _ => false,
-                };
-
-                if has_danger_prop && has_children {
-                    ctx.diagnostic(no_danger_with_children_diagnostic(call_expr.span));
-                }
+                check_props(
+                    ctx,
+                    call.span,
+                    call.arguments.len() > 2,
+                    false,
+                    SmallVec::from([props]),
+                );
             }
-            _ => (),
+            _ => {}
         }
+    }
+}
+
+fn check_props<'a>(
+    ctx: &LintContext<'a>,
+    span: Span,
+    mut has_children: bool,
+    mut has_danger: bool,
+    mut pending: SmallVec<&'a Expression<'a>, 4>,
+) {
+    // Follow each binding once, even when aliases and spreads form a cycle.
+    let mut seen = FxHashSet::default();
+    while let Some(expr) = pending.pop() {
+        if has_children && has_danger {
+            break;
+        }
+        match expr.get_inner_expression() {
+            Expression::Identifier(id) => {
+                if let Some(symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+                    && let AstKind::VariableDeclarator(decl) =
+                        ctx.semantic().symbol_declaration(symbol).kind()
+                    && matches!(decl.id, BindingPattern::BindingIdentifier(_))
+                    && let Some(init) = &decl.init
+                    && !ctx.scoping().symbol_is_mutated(symbol)
+                    && seen.insert(symbol)
+                {
+                    pending.push(init);
+                }
+            }
+            Expression::ObjectExpression(obj) => {
+                for prop in &obj.properties {
+                    if let ObjectPropertyKind::SpreadProperty(spread) = prop {
+                        pending.push(&spread.argument);
+                    } else if let Some(key) = prop.key().and_then(PropertyKey::static_name) {
+                        has_children |= key == "children";
+                        has_danger |= key == "dangerouslySetInnerHTML";
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if has_children && has_danger {
+        ctx.diagnostic(no_danger_with_children_diagnostic(span));
     }
 }
 
@@ -169,6 +192,13 @@ fn test() {
         const props = {...props, scratch: {mode: 'edit'}};
         const component = shallow(<TaskEditableTitle {...props} />);
         ",
+        "<div dangerouslySetInnerHTML={html}>{/* comment */}</div>",
+        "const { title } = { dangerouslySetInnerHTML: html }; <div {...title}>child</div>",
+        "let props = { dangerouslySetInnerHTML: html }; props = {}; <div {...props}>child</div>",
+        "const a = { ...b }; const b = { ...a }; <div {...a}>child</div>",
+        "const props = { dangerouslySetInnerHTML: html }; function render(props) { return <div {...props}>child</div> }",
+        "document.createElement('div', { dangerouslySetInnerHTML: html, children: text });",
+        "function f(createElement) { createElement('div', { dangerouslySetInnerHTML: html }, text); }",
     ];
 
     let fail = vec![
@@ -239,97 +269,14 @@ fn test() {
         const props = { ...otherProps, dangerouslySetInnerHTML: { __html: "HTML" } };
         React.createElement("div", props);
         "#,
+        "<div dangerouslySetInnerHTML={html}>\n  {/* comment */}\n  <span />\n</div>",
+        "<div {...{ dangerouslySetInnerHTML: html }} children={text} />",
+        "const base = { dangerouslySetInnerHTML: html } as const; const props = base; <div {...props}>child</div>",
+        "const props = { children: text }; React.createElement('div', { ...props, dangerouslySetInnerHTML: html });",
+        "import { createElement as h } from 'react'; h('div', { dangerouslySetInnerHTML: html } satisfies Props, text);",
+        "const a = { ...b, children: text }; const b = { ...a, dangerouslySetInnerHTML: html }; <div {...a} />",
     ];
 
     Tester::new(NoDangerWithChildren::NAME, NoDangerWithChildren::PLUGIN, pass, fail)
         .test_and_snapshot();
-}
-
-/// Given a JSX element, find the JSXAttributeItem with the given name.
-/// If there are spread props, it will search within those as well.
-fn has_jsx_prop(ctx: &LintContext, node: &AstNode, prop_name: &'static str) -> bool {
-    let AstKind::JSXElement(jsx) = node.kind() else {
-        return false;
-    };
-
-    jsx.opening_element.attributes.iter().any(|attr| match attr {
-        JSXAttributeItem::Attribute(attr) => {
-            let JSXAttributeName::Identifier(ident) = &attr.name else {
-                return false;
-            };
-            ident.name == prop_name
-        }
-        JSXAttributeItem::SpreadAttribute(attr) => {
-            let Some(ident) = attr.argument.get_identifier_reference() else {
-                return false;
-            };
-            does_object_var_have_prop_name(ctx, node, ident.name, prop_name)
-        }
-    })
-}
-
-/// Given a variable name, finds the variable and checks if it is an object that has a property
-/// by the given name, either by directly being set or by being spread into the object.
-fn does_object_var_have_prop_name(
-    ctx: &LintContext,
-    node: &AstNode,
-    name: Ident<'_>,
-    prop_name: &str,
-) -> bool {
-    let Some(symbol) = &find_var_in_scope(ctx, node, name) else {
-        return false;
-    };
-
-    let AstKind::VariableDeclarator(var_decl) = symbol.kind() else {
-        return false;
-    };
-
-    let Some(init) = &var_decl.init else {
-        return false;
-    };
-
-    let Expression::ObjectExpression(obj_expr) = init else {
-        return false;
-    };
-
-    obj_expr.properties.iter().any(|prop| match prop {
-        ObjectPropertyKind::SpreadProperty(spread_prop) => {
-            let Some(ident) = spread_prop.argument.get_identifier_reference() else {
-                return false;
-            };
-            // If the next symbol is the same as the current symbol, then there is a cycle,
-            // for example: `const props = {...props}`, so we will stop searching.
-            if let Some(next_symbol) = find_var_in_scope(ctx, node, ident.name)
-                && next_symbol.id() == symbol.id()
-            {
-                return false;
-            }
-
-            does_object_var_have_prop_name(ctx, symbol, ident.name, prop_name)
-        }
-        ObjectPropertyKind::ObjectProperty(_) | ObjectPropertyKind::MethodProperty(_) => {
-            prop.key().is_some_and(|key| key.is_specific_static_name(prop_name))
-        }
-    })
-}
-
-/// Given the name of an identifier, find the variable declaration in the current scope.
-fn find_var_in_scope<'c>(
-    ctx: &'c LintContext,
-    node: &AstNode,
-    name: Ident<'_>,
-) -> Option<&'c AstNode<'c>> {
-    ctx.scoping()
-        .find_binding(node.scope_id(), name)
-        .map(|symbol_id| ctx.semantic().symbol_declaration(symbol_id))
-}
-
-/// Returns whether a given object has a property with the given name.
-fn is_object_with_prop_name(
-    obj_props: &ArenaVec<'_, ObjectPropertyKind<'_>>,
-    prop_name: &str,
-) -> bool {
-    obj_props
-        .iter()
-        .any(|prop| prop.key().is_some_and(|key| key.is_specific_static_name(prop_name)))
 }

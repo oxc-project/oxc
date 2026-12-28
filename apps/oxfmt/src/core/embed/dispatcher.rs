@@ -9,8 +9,9 @@ use std::sync::{Arc, OnceLock};
 use tracing::{debug, debug_span};
 
 use oxc_formatter::{
-    CssInJsTemplate, ExpressionLayout, ExpressionRoot, HtmlInJsTemplate, JsEmbeddedIn,
-    JsFormatOptions, JsRoot, JsxMarkup, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
+    CssInJsTemplate, ExpressionLayout, ExpressionRoot, HostSequence, HtmlInJsTemplate,
+    JsEmbeddedIn, JsFormatOptions, JsRoot, JsxMarkup, MarkdownInJsTemplate, ParamsParens,
+    ProgramLayout, ProgramSemicolons, QuoteStyle,
 };
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, FormatSession,
@@ -20,8 +21,8 @@ use oxc_formatter_css::{CssEmbeddedIn, CssFormatOptions, CssVariant};
 use oxc_formatter_graphql::GraphqlFormatOptions;
 use oxc_formatter_htmlish::{
     AstroExpressionPosition, CssInHtmlStyleAttribute, HtmlishEmbeddedIn, HtmlishFormatOptions,
-    HtmlishVariant, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler,
-    JsInVueTemplate,
+    HtmlishVariant, JsAsModule, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler,
+    JsInSvelte, JsInVueTemplate,
 };
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_markdown::{MarkdownFormatOptions, XxxInMarkdownCodeBlock};
@@ -191,9 +192,8 @@ impl ResolvedDispatchConfig {
     }
 
     pub fn htmlish_options(&self, variant: HtmlishVariant) -> HtmlishFormatOptions {
-        let options = self
-            .htmlish
-            .get_or_init(|| to_oxc_formatter_htmlish(&self.config, self.validated.core));
+        let options =
+            self.htmlish.get_or_init(|| to_oxc_formatter_htmlish(&self.config, &self.validated));
         HtmlishFormatOptions { variant, ..options.clone() }
     }
 
@@ -223,17 +223,12 @@ impl ResolvedDispatchConfig {
     }
 
     /// [`Self::prettier_options`] for one `language`: its parser, plus the payload of the plugin it needs.
-    /// `None` when that plugin is not enabled (svelte without the config key): the part stays as-is.
-    pub fn prettier_options_for(&self, language: PrettierLanguage) -> Option<serde_json::Value> {
-        if language.missing_plugin(&self.config).is_some() {
-            return None;
-        }
-
+    pub fn prettier_options_for(&self, language: PrettierLanguage) -> serde_json::Value {
         let mut options = self.prettier_options().clone();
         crate::core::options::inject_parser(&mut options, language.parser());
-        // e.g. svelte-in-md (a ```svelte code block), svelte-in-mdx-in-md
+        // e.g. svelte-in-mdx-in-md
         crate::core::options::inject_opt_in_plugin_payloads(&mut options, language, &self.config);
-        Some(options)
+        options
     }
 
     /// The options JSON handed to Prettier
@@ -273,6 +268,16 @@ pub fn build_dispatcher(
             Route::Native(language) => {
                 Ok(format_native(&language, || match language {
                     NativeLanguage::Js(source_type) => {
+                        // A module for its reader, where the name's `Unambiguous` (`route_embedded`) reads a script with no `import` / `export`;
+                        // a name that says otherwise (`cjs`, `cts`) keeps its reading
+                        let source_type = source_type.with_module(
+                            source_type.is_unambiguous()
+                                && (request.parent_context_as::<JsAsModule>().is_some()
+                                    || request.parent_context_as::<JsInSvelte>().is_some()
+                                    || request
+                                        .parent_context_as::<JsInAstroExpression>()
+                                        .is_some()),
+                        );
                         let (root, embedded_in) = js_root_of(&request);
                         // A block's program may hold imports to sort
                         let options = if matches!(
@@ -440,7 +445,9 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
         tailwind_classes: false,
         ends_at_double_brace: false,
         reads_as_statements: false,
-        in_parens: false,
+        sequence: HostSequence::Code,
+        in_jsx_braces: false,
+        regex_start_in_parens: false,
         host_suffix: 0,
     };
     if let Some(&part) = request.parent_context_as::<JsInVueTemplate>() {
@@ -457,27 +464,32 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             JsInVueTemplate::Expression { tailwind_classes, in_parens } => {
                 JsRoot::Expression(ExpressionRoot {
                     tailwind_classes,
-                    in_parens,
+                    sequence: if in_parens {
+                        HostSequence::InHostParens
+                    } else {
+                        HostSequence::Code
+                    },
                     ..expression(ExpressionLayout::Hug { literals: false })
                 })
             }
             JsInVueTemplate::HandlerExpression => JsRoot::Expression(ExpressionRoot {
                 reads_as_statements: true,
                 // `$event => (…)`
-                in_parens: true,
+                sequence: HostSequence::InHostParens,
                 ..expression(ExpressionLayout::Hug { literals: false })
             }),
             JsInVueTemplate::ForSource => JsRoot::Expression(expression(ExpressionLayout::Group)),
             JsInVueTemplate::Handler => in_attribute(ProgramSemicolons::MarksStatements),
-            JsInVueTemplate::ForAlias => JsRoot::FunctionParams { parens_when_many: true },
-            JsInVueTemplate::SlotProps => JsRoot::FunctionParams { parens_when_many: false },
+            JsInVueTemplate::ForAlias => JsRoot::FunctionParams { parens: ParamsParens::WhenMany },
+            JsInVueTemplate::SlotProps => JsRoot::FunctionParams { parens: ParamsParens::Never },
             JsInVueTemplate::ScriptGeneric => JsRoot::TypeParameters,
         };
         // Every one but an interpolation is a `"`-quoted attribute value
-        let in_html_attribute = part != JsInVueTemplate::Interpolation;
+        let html_attribute_quote =
+            (part != JsInVueTemplate::Interpolation).then_some(QuoteStyle::Double);
         return (
             root,
-            JsEmbeddedIn { in_html_attribute, inlines_code: true, ..JsEmbeddedIn::default() },
+            JsEmbeddedIn { html_attribute_quote, inlines_code: true, ..JsEmbeddedIn::default() },
         );
     }
     if let Some(&part) = request.parent_context_as::<JsInAngularTemplate>() {
@@ -498,7 +510,7 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
         };
         let embedded_in = JsEmbeddedIn {
             // Every one but an interpolation's and a block's is a `"`-quoted attribute value
-            in_html_attribute: part.in_html_attribute(),
+            html_attribute_quote: part.in_html_attribute().then_some(QuoteStyle::Double),
             // Angular compiles its own reading of the code: nothing is inlined
             inlines_code: false,
             // Its expression grammar, no trailing comma in calls and params included
@@ -512,10 +524,9 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
     if let Some(&part) = request.parent_context_as::<JsInAstroExpression>() {
         // Astro: `{expr}` in text, an attribute's `a={expr}` and a spread's `{...expr}`, its markup at holes (the request's `preformatted`),
         // laid out as JSX's (one of no code as an empty container's); Astro puts the code in its output as written
-        let JsInAstroExpression { position, markup_as_html, tailwind_classes } = part;
+        let JsInAstroExpression { position, tailwind_classes, hugs_tags } = part;
         let embedded_in = JsEmbeddedIn {
             inlines_code: true,
-            markup_as_html,
             jsx_markup: Some(JsxMarkup {
                 children: JsInAstroExpression::MARKUP_CHILDREN,
                 reads_raw_text: JsInAstroExpression::READS_RAW_TEXT,
@@ -525,6 +536,8 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             ..JsEmbeddedIn::default()
         };
         let layout = match position {
+            // The host breaks one hugging the tags at its braces, as Vue's `{{ }}`
+            _ if hugs_tags => ExpressionLayout::Bare,
             AstroExpressionPosition::Child => ExpressionLayout::JsxContainer { child: true },
             AstroExpressionPosition::Attribute | AstroExpressionPosition::Prop => {
                 ExpressionLayout::JsxContainer { child: false }
@@ -534,20 +547,86 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             AstroExpressionPosition::Empty => return (JsRoot::EmptyJsxContainer, embedded_in),
         };
         // A sequence prints in parens where the host reads the code as one value
-        let in_parens = position.reads_as_one_value();
+        let sequence = if position.reads_as_one_value() {
+            HostSequence::InHostParens
+        } else {
+            HostSequence::Code
+        };
         return (
             JsRoot::Expression(ExpressionRoot {
-                in_parens,
+                sequence,
+                in_jsx_braces: position != AstroExpressionPosition::Markup,
                 tailwind_classes,
                 ..expression(layout)
             }),
             embedded_in,
         );
     }
-    if request.parent_context_as::<JsInHtmlEventHandler>().is_some() {
+    if let Some(&part) = request.parent_context_as::<JsInSvelte>() {
+        // Svelte: a tag's expression as a JSX child container's, an attribute's as a JSX attribute container's, a hug's and a block's head bare,
+        // a declaration tag's statement without its `;`, a pattern, a snippet's parameters;
+        // its compiler reads a sequence in braces as one value, and its own AST of the code, inlining none of it
+        // Each in braces: an assignment prints in parens (`{(a = b)}`), as JSX's does
+        let expression = |layout| ExpressionRoot { in_jsx_braces: true, ..expression(layout) };
+        let root = match part {
+            JsInSvelte::Child { after_brace } => JsRoot::Expression(ExpressionRoot {
+                regex_start_in_parens: after_brace,
+                ..expression(ExpressionLayout::JsxContainer { child: true })
+            }),
+            // The host breaks a hug and a block's head at their delimiters (`write_tag`, `write_head`)
+            JsInSvelte::HuggedChild { after_brace } => JsRoot::Expression(ExpressionRoot {
+                regex_start_in_parens: after_brace,
+                ..expression(ExpressionLayout::Bare)
+            }),
+            // In a quoted value, nothing breaks around it: the value's text is around it
+            JsInSvelte::Head | JsInSvelte::Attribute { quoted: true } => {
+                JsRoot::Expression(expression(ExpressionLayout::Bare))
+            }
+            JsInSvelte::Attribute { quoted: false } => {
+                JsRoot::Expression(expression(ExpressionLayout::JsxContainer { child: false }))
+            }
+            // `bind:value={get, set}`: Svelte reads a sequence as a getter and a setter
+            JsInSvelte::Binding => JsRoot::Expression(ExpressionRoot {
+                sequence: HostSequence::Values,
+                ..expression(ExpressionLayout::JsxContainer { child: false })
+            }),
+            // `{@debug a, b}`: Svelte reads its identifiers
+            JsInSvelte::Debug => JsRoot::Expression(ExpressionRoot {
+                sequence: HostSequence::Values,
+                ..expression(ExpressionLayout::Group)
+            }),
+            JsInSvelte::Declaration => JsRoot::Program {
+                semicolons: ProgramSemicolons::LoneDeclarationOmitted,
+                layout: ProgramLayout::Bare,
+            },
+            JsInSvelte::Pattern => JsRoot::FunctionParams { parens: ParamsParens::Never },
+            // `{#snippet f(…)}`'s, with their parens
+            JsInSvelte::Parameters => JsRoot::FunctionParams { parens: ParamsParens::Function },
+            JsInSvelte::TypeParameters | JsInSvelte::ScriptGenerics => JsRoot::TypeParameters,
+        };
+        // In a `"`-quoted value, its strings take `'`
+        let html_attribute_quote =
+            matches!(part, JsInSvelte::Attribute { quoted: true } | JsInSvelte::ScriptGenerics)
+                .then_some(QuoteStyle::Double);
+        return (
+            root,
+            JsEmbeddedIn { html_attribute_quote, inlines_code: false, ..JsEmbeddedIn::default() },
+        );
+    }
+    if let Some(handler) = request.parent_context_as::<JsInHtmlEventHandler>() {
         // An HTML `on*` attribute's statements
         let root = in_attribute(ProgramSemicolons::LoneExpressionOmitted);
-        return (root, JsEmbeddedIn { in_html_attribute: true, ..JsEmbeddedIn::default() });
+        return (
+            root,
+            JsEmbeddedIn {
+                html_attribute_quote: Some(if handler.single_quoted {
+                    QuoteStyle::Single
+                } else {
+                    QuoteStyle::Double
+                }),
+                ..JsEmbeddedIn::default()
+            },
+        );
     }
     // A program: a `<script>` body, a Markdown code block (which shows a lone JSX snippet), a JSDoc code block
     let semicolons = if request.parent_context_as::<XxxInMarkdownCodeBlock>().is_some() {
@@ -643,6 +722,7 @@ mod tests {
             "angular-html",
             "angular",
             "astro",
+            "svelte",
         ] {
             let text = match language {
                 "graphql" | "gql" => "{ a }",
@@ -654,6 +734,7 @@ mod tests {
                 "vue" => "<template><p>{{ a }}</p></template>",
                 "angular-html" | "angular" => "<p>{{ a }}</p>",
                 "astro" => "---\nconst  a=1\n---\n<p>{a}</p>",
+                "svelte" => "<script>let  a=1</script>\n<p>{a}</p>",
                 _ => "a  =  1",
             };
             let response = session.dispatch(DispatchRequest {
@@ -768,8 +849,8 @@ mod tests {
             input_kind: InputKind::Fragment,
             parent_context: Some(&JsInAstroExpression {
                 position: AstroExpressionPosition::Child,
-                markup_as_html: false,
                 tailwind_classes: false,
+                hugs_tags: false,
             }),
             preformatted: Some(Preformatted { source: "", runs: &[], masked: &[], parts: &parts }),
             host_language: true,
@@ -792,8 +873,7 @@ mod tests {
             },
         );
         let format = |position| {
-            let part =
-                JsInAstroExpression { position, markup_as_html: false, tailwind_classes: false };
+            let part = JsInAstroExpression { position, tailwind_classes: false, hugs_tags: false };
             let request = DispatchRequest {
                 language: "tsx",
                 text: "a,b",

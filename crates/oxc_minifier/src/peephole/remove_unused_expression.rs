@@ -7,6 +7,7 @@ use crate::{
 };
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     ToPrimitive,
@@ -21,36 +22,24 @@ use super::fold_constants::is_cjs_module_exports_hint;
 impl<'a> PeepholeOptimizations {
     /// `SimplifyUnusedExpr`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L534>
     pub fn remove_unused_expression(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
-        // Routed through `expr_has_specialized_unused_handler` so the
-        // predicate cannot drift from the dispatch (see its doc).
-        if Self::expr_has_specialized_unused_handler(e) {
-            match e {
-                Expression::ArrayExpression(_) => Self::remove_unused_array_expr(e, ctx),
-                Expression::AssignmentExpression(_) => Self::remove_unused_assignment_expr(e, ctx),
-                Expression::BinaryExpression(_) => Self::remove_unused_binary_expr(e, ctx),
-                Expression::CallExpression(_) => Self::remove_unused_call_expr(e, ctx),
-                Expression::ClassExpression(_) => Self::remove_unused_class_expr(e, ctx),
-                Expression::ConditionalExpression(_) => {
-                    Self::remove_unused_conditional_expr(e, ctx)
-                }
-                Expression::LogicalExpression(_) => Self::remove_unused_logical_expr(e, ctx),
-                Expression::NewExpression(_) => Self::remove_unused_new_expr(e, ctx),
-                Expression::ObjectExpression(_) => Self::remove_unused_object_expr(e, ctx),
-                Expression::SequenceExpression(_) => Self::remove_unused_sequence_expr(e, ctx),
-                Expression::TemplateLiteral(_) => Self::remove_unused_template_literal(e, ctx),
-                Expression::UnaryExpression(_) => Self::remove_unused_unary_expr(e, ctx),
-                // In a derived class constructor, accessing `this` before `super()` throws
-                // a `ReferenceError`, so we must keep it. In all other positions (including
-                // non-derived constructors) `this` is always initialized and can be dropped.
-                Expression::ThisExpression(_) => {
-                    Self::derived_constructor_this_scope(ctx).is_none()
-                }
-                _ => unreachable!(
-                    "expr_has_specialized_unused_handler is out of sync with this dispatch"
-                ),
-            }
-        } else {
-            !e.may_have_side_effects(ctx)
+        match e {
+            Expression::ArrayExpression(_) => Self::remove_unused_array_expr(e, ctx),
+            Expression::AssignmentExpression(_) => Self::remove_unused_assignment_expr(e, ctx),
+            Expression::BinaryExpression(_) => Self::remove_unused_binary_expr(e, ctx),
+            Expression::CallExpression(_) => Self::remove_unused_call_expr(e, ctx),
+            Expression::ClassExpression(_) => Self::remove_unused_class_expr(e, ctx),
+            Expression::ConditionalExpression(_) => Self::remove_unused_conditional_expr(e, ctx),
+            Expression::LogicalExpression(_) => Self::remove_unused_logical_expr(e, ctx),
+            Expression::NewExpression(_) => Self::remove_unused_new_expr(e, ctx),
+            Expression::ObjectExpression(_) => Self::remove_unused_object_expr(e, ctx),
+            Expression::SequenceExpression(_) => Self::remove_unused_sequence_expr(e, ctx),
+            Expression::TemplateLiteral(_) => Self::remove_unused_template_literal(e, ctx),
+            Expression::UnaryExpression(_) => Self::remove_unused_unary_expr(e, ctx),
+            // In a derived class constructor, accessing `this` before `super()` throws
+            // a `ReferenceError`, so we must keep it. In all other positions (including
+            // non-derived constructors) `this` is always initialized and can be dropped.
+            Expression::ThisExpression(_) => Self::derived_constructor_this_scope(ctx).is_none(),
+            _ => !e.may_have_side_effects(ctx),
         }
     }
 
@@ -145,8 +134,7 @@ impl<'a> PeepholeOptimizations {
         }
         if Self::remove_unused_expression(&mut logical_expr.right, ctx) {
             Self::remove_unused_expression(&mut logical_expr.left, ctx);
-            let new_expr = logical_expr.left.take_in(ctx);
-            ctx.replace_expression(e, new_expr);
+            ctx.replace_expression_with(e, Self::take_logical_left);
             return false;
         }
 
@@ -183,8 +171,7 @@ impl<'a> PeepholeOptimizations {
                                 ctx,
                             )
                         {
-                            let new_expr = logical_right.take_in(ctx);
-                            ctx.replace_expression(e, new_expr);
+                            ctx.replace_expression_with(e, Self::take_logical_right);
                             return false;
                         }
                     }
@@ -216,19 +203,23 @@ impl<'a> PeepholeOptimizations {
                                     assignment_expr,
                                     AssignmentOperator::LogicalNullish,
                                 );
-                                let new_expr = logical_right.take_in(ctx);
-                                ctx.replace_expression(e, new_expr);
+                                ctx.replace_expression_with(e, Self::take_logical_right);
                                 return false;
                             }
 
-                            let new_expr = Expression::new_logical_expression(
-                                *logical_span,
-                                new_left_hand_expr.take_in(ctx),
-                                LogicalOperator::Coalesce,
-                                logical_right.take_in(ctx),
-                                ctx,
-                            );
-                            ctx.replace_expression(e, new_expr);
+                            ctx.replace_expression_with(e, |old, ctx| {
+                                let Expression::LogicalExpression(old) = old else {
+                                    unreachable!()
+                                };
+                                let old = old.unbox();
+                                Expression::new_logical_expression(
+                                    old.span,
+                                    Self::into_null_comparison_operand(old.left),
+                                    LogicalOperator::Coalesce,
+                                    old.right,
+                                    ctx,
+                                )
+                            });
                             return false;
                         }
                     }
@@ -307,6 +298,18 @@ impl<'a> PeepholeOptimizations {
             ctx,
         );
         Self::replace_with_expressions(e, span, expressions, ctx)
+    }
+
+    fn keep_side_effects(
+        mut expr: Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        if Self::remove_unused_expression(&mut expr, ctx) {
+            ctx.drop_expression(&expr);
+            None
+        } else {
+            Some(expr)
+        }
     }
 
     fn replace_with_expressions(
@@ -423,15 +426,10 @@ impl<'a> PeepholeOptimizations {
         let mut transformed_elements = ArenaVec::new_in(ctx);
         let mut pending_to_string_required_exprs = ArenaVec::new_in(ctx);
 
-        for mut e in temp_lit.expressions.drain(..) {
+        for e in temp_lit.expressions.drain(..) {
             if e.to_primitive(ctx).is_symbol() != Some(false) {
                 pending_to_string_required_exprs.push(e);
-            } else if Self::remove_unused_expression(&mut e, ctx) {
-                // The element collapsed to nothing and is dropped right here
-                // by the `drain` — walk it so refs inside reach `PassChanges`
-                // instead of leaking.
-                ctx.drop_expression(&e);
-            } else {
+            } else if let Some(e) = Self::keep_side_effects(e, ctx) {
                 Self::flush_pending_template_expressions(
                     &mut pending_to_string_required_exprs,
                     &mut transformed_elements,
@@ -495,80 +493,45 @@ impl<'a> PeepholeOptimizations {
                 .any(|property| property.may_have_side_effects(ctx));
         }
 
-        let mut transformed_elements = ArenaVec::new_in(ctx);
-        let mut pending_spread_elements = ArenaVec::new_in(ctx);
-
-        for prop in object_expr.properties.drain(..) {
-            match prop {
-                ObjectPropertyKind::SpreadProperty(_) => {
-                    pending_spread_elements.push(prop);
-                }
-                ObjectPropertyKind::ObjectProperty(_) | ObjectPropertyKind::MethodProperty(_) => {
-                    if !pending_spread_elements.is_empty() {
-                        // flush pending spread elements
-                        transformed_elements.push(Expression::new_object_expression(
-                            prop.span(),
-                            pending_spread_elements,
-                            ctx,
-                        ));
-                        pending_spread_elements = ArenaVec::new_in(ctx);
-                    }
-
-                    let (key, mut value) = match prop {
-                        ObjectPropertyKind::ObjectProperty(prop) => {
-                            let ObjectProperty { key, value, .. } = prop.unbox();
-                            (key, value)
-                        }
-                        ObjectPropertyKind::MethodProperty(prop) => {
-                            let ObjectMethodProperty { key, value, .. } = prop.unbox();
-                            (key, Expression::FunctionExpression(value))
-                        }
-                        ObjectPropertyKind::SpreadProperty(_) => unreachable!(),
-                    };
-                    // ToPropertyKey(key) throws an error when ToPrimitive(key) throws an Error
-                    // But we can ignore that by using the assumption.
-                    match key {
-                        PropertyKey::StaticIdentifier(_)
-                        | PropertyKey::StaticStringLiteral(_)
-                        | PropertyKey::StaticNumericLiteral(_)
-                        | PropertyKey::StaticBigIntLiteral(_)
-                        | PropertyKey::PrivateIdentifier(_) => {}
-                        match_expression!(PropertyKey) => {
-                            let mut prop_key = key.into_expression();
-                            if Self::remove_unused_expression(&mut prop_key, ctx) {
-                                // Mark refs in the dropped key as dead so the per-pass
-                                // scoping refresh removes them; otherwise refs inside
-                                // (e.g. computed-key identifier references) leak.
-                                ctx.drop_expression(&prop_key);
-                            } else {
-                                transformed_elements.push(prop_key);
-                            }
-                        }
-                    }
-
-                    if Self::remove_unused_expression(&mut value, ctx) {
-                        // Same rationale as the key branch above — the property
-                        // value is being dropped without a `replace_*` helper,
-                        // so its references must be walked into
-                        // `pass_changes.removed_references`.
-                        ctx.drop_expression(&value);
-                    } else {
-                        transformed_elements.push(value);
-                    }
-                }
-            }
-        }
-
         let span = object_expr.span;
-        if !pending_spread_elements.is_empty() {
-            transformed_elements.push(Expression::new_object_expression(
-                span,
-                pending_spread_elements,
-                ctx,
-            ));
+        let mut out = ArenaVec::new_in(ctx);
+        let mut spreads = ArenaVec::new_in(ctx);
+        for prop in object_expr.properties.drain(..) {
+            let (prop_span, key, value) = match prop {
+                ObjectPropertyKind::SpreadProperty(_) => {
+                    spreads.push(prop);
+                    continue;
+                }
+                ObjectPropertyKind::ObjectProperty(prop) => {
+                    let ObjectProperty { span, key, value, .. } = prop.unbox();
+                    (span, key, value)
+                }
+                ObjectPropertyKind::MethodProperty(prop) => {
+                    let ObjectMethodProperty { span, key, value, .. } = prop.unbox();
+                    (span, key, Expression::FunctionExpression(value))
+                }
+            };
+            Self::flush_pending_spreads(&mut spreads, &mut out, prop_span, ctx);
+            // ToPropertyKey(key) throws an error when ToPrimitive(key) throws an Error
+            // But we can ignore that by using the assumption.
+            if let Ok(key) = Expression::try_from(key) {
+                out.extend(Self::keep_side_effects(key, ctx));
+            }
+            out.extend(Self::keep_side_effects(value, ctx));
         }
+        Self::flush_pending_spreads(&mut spreads, &mut out, span, ctx);
+        Self::replace_with_expressions(e, span, out, ctx)
+    }
 
-        Self::replace_with_expressions(e, span, transformed_elements, ctx)
+    fn flush_pending_spreads(
+        pending: &mut ArenaVec<'a, ObjectPropertyKind<'a>>,
+        out: &mut ArenaVec<'a, Expression<'a>>,
+        span: Span,
+        ctx: &TraverseCtx<'a>,
+    ) {
+        if !pending.is_empty() {
+            out.push(Expression::new_object_expression(span, pending.take_in(ctx), ctx));
+        }
     }
 
     fn remove_unused_conditional_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
@@ -582,43 +545,32 @@ impl<'a> PeepholeOptimizations {
         let consequent = Self::remove_unused_expression(&mut conditional_expr.consequent, ctx);
         let alternate = Self::remove_unused_expression(&mut conditional_expr.alternate, ctx);
 
-        // "foo() ? 1 : 2" => "foo()"
-        if consequent && alternate {
-            let test = Self::remove_unused_expression(&mut conditional_expr.test, ctx);
-            if test {
-                return true;
-            }
-            let new_expr = conditional_expr.test.take_in(ctx);
-            ctx.replace_expression(e, new_expr);
+        if !consequent && !alternate {
             return false;
         }
-
-        // "foo() ? 1 : bar()" => "foo() || bar()"
-        if consequent {
-            let new_expr = Self::join_with_left_associative_op(
-                conditional_expr.span,
-                LogicalOperator::Or,
-                conditional_expr.test.take_in(ctx),
-                conditional_expr.alternate.take_in(ctx),
-                ctx,
-            );
-            ctx.replace_expression(e, new_expr);
-            return false;
+        if consequent
+            && alternate
+            && Self::remove_unused_expression(&mut conditional_expr.test, ctx)
+        {
+            return true;
         }
 
-        // "foo() ? bar() : 2" => "foo() && bar()"
-        if alternate {
-            let new_expr = Self::join_with_left_associative_op(
-                conditional_expr.span,
-                LogicalOperator::And,
-                conditional_expr.test.take_in(ctx),
-                conditional_expr.consequent.take_in(ctx),
-                ctx,
-            );
-            ctx.replace_expression(e, new_expr);
-            return false;
-        }
-
+        ctx.replace_conditional_with(e, |cond, ctx| {
+            let (operator, right) = if consequent {
+                ctx.drop_expression(&cond.consequent);
+                if alternate {
+                    ctx.drop_expression(&cond.alternate);
+                    return cond.test;
+                }
+                // "foo() ? 1 : bar()" => "foo() || bar()"
+                (LogicalOperator::Or, cond.alternate)
+            } else {
+                // "foo() ? bar() : 2" => "foo() && bar()"
+                ctx.drop_expression(&cond.alternate);
+                (LogicalOperator::And, cond.consequent)
+            };
+            Self::join_with_left_associative_op(cond.span, operator, cond.test, right, ctx)
+        });
         false
     }
 
@@ -638,29 +590,23 @@ impl<'a> PeepholeOptimizations {
             | BinaryOperator::GreaterEqualThan => {
                 let left = Self::remove_unused_expression(&mut binary_expr.left, ctx);
                 let right = Self::remove_unused_expression(&mut binary_expr.right, ctx);
-                match (left, right) {
-                    (true, true) => true,
-                    (true, false) => {
-                        let new_expr = binary_expr.right.take_in(ctx);
-                        ctx.replace_expression(e, new_expr);
-                        false
-                    }
-                    (false, true) => {
-                        let new_expr = binary_expr.left.take_in(ctx);
-                        ctx.replace_expression(e, new_expr);
-                        false
-                    }
-                    (false, false) => {
-                        let new_expr = Self::join_sequence(
-                            binary_expr.span,
-                            binary_expr.left.take_in(ctx),
-                            binary_expr.right.take_in(ctx),
-                            ctx,
-                        );
-                        ctx.replace_expression(e, new_expr);
-                        false
-                    }
+                if left && right {
+                    return true;
                 }
+                ctx.replace_expression_with(e, |old, ctx| {
+                    let Expression::BinaryExpression(old) = old else { unreachable!() };
+                    let old = old.unbox();
+                    if left {
+                        ctx.drop_expression(&old.left);
+                        old.right
+                    } else if right {
+                        ctx.drop_expression(&old.right);
+                        old.left
+                    } else {
+                        Self::join_sequence(old.span, old.left, old.right, ctx)
+                    }
+                });
+                false
             }
             BinaryOperator::Addition => {
                 if !e.may_have_side_effects(ctx) {
@@ -696,8 +642,11 @@ impl<'a> PeepholeOptimizations {
             if right_as_primitive.is_symbol() == Some(false)
                 && !binary_expr.right.may_have_side_effects(ctx)
             {
-                let new_expr = binary_expr.left.take_in(ctx);
-                ctx.replace_expression(e, new_expr);
+                ctx.replace_expression_with(e, |old, ctx| {
+                    let Expression::BinaryExpression(old) = old else { unreachable!() };
+                    ctx.drop_expression(&old.right);
+                    old.unbox().left
+                });
                 return true;
             }
             return true;
@@ -772,13 +721,9 @@ impl<'a> PeepholeOptimizations {
         args: &mut ArenaVec<'a, Argument<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> ArenaVec<'a, Expression<'a>> {
-        // `args.drain(..)` would silently move owned `Argument`s out and the
-        // filter would drop any whose inner expression `remove_unused_expression`
-        // collapsed to nothing — leaking references in the dropped subtree.
-        // Use a manual loop so we can `drop_expression` before discarding.
         let mut out: ArenaVec<'a, Expression<'a>> = ArenaVec::with_capacity_in(args.len(), ctx);
         for arg in args.drain(..) {
-            let mut expr = match arg {
+            let expr = match arg {
                 Argument::SpreadElement(e) => Expression::new_array_expression(
                     e.span,
                     [ArrayExpressionElement::SpreadElement(e)],
@@ -786,11 +731,7 @@ impl<'a> PeepholeOptimizations {
                 ),
                 match_expression!(Argument) => arg.into_expression(),
             };
-            if Self::remove_unused_expression(&mut expr, ctx) {
-                ctx.drop_expression(&expr);
-            } else {
-                out.push(expr);
-            }
+            out.extend(Self::keep_side_effects(expr, ctx));
         }
         out
     }
@@ -830,17 +771,26 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
         ctx.debug_assert_reference_counts_current(symbol_id);
-        if ctx.state.symbols.value(symbol_id).is_none() {
+        if ctx.state.symbols.references(symbol_id).has_reads() {
             return false;
         }
-        if ctx.state.symbols.references(symbol_id).has_reads() {
+        let scope_id = ctx.scoping().symbol_scope_id(symbol_id);
+        let scope_flags = ctx.scoping().scope_flags(scope_id);
+        // Parameters have no declarator value. In a strict function they
+        // cannot alias arguments, and the body runs after initialization.
+        if ctx.state.symbols.value(symbol_id).is_none()
+            && (ctx.is_tree_shake_only()
+                || !scope_flags.is_strict_mode()
+                || !ctx.scoping().symbol_flags(symbol_id).is_function_scoped_declaration()
+                || assign_expr.right.is_anonymous_function_definition()
+                || !Self::is_initialized_local(symbol_id, ctx))
+        {
             return false;
         }
         // Eval in the binding's scope can read writes from a nested block or function,
         // even when that nested scope has no direct eval or resolved reads of its own.
         // This also covers eval in the current scope: the flag propagates to enclosing scopes.
-        let scope_id = ctx.scoping().symbol_scope_id(symbol_id);
-        if ctx.scoping().scope_flags(scope_id).contains_direct_eval() {
+        if scope_flags.contains_direct_eval() {
             return false;
         }
         // `(a = () => {}).name` is `"a"`: the assignment names the function, so
@@ -849,11 +799,7 @@ impl<'a> PeepholeOptimizations {
             // Pure RHS: the statement-position caller drops the whole thing.
             return !assign_expr.right.may_have_side_effects(ctx);
         }
-        let span = assign_expr.span;
-        let new_expr = assign_expr.right.take_in(ctx);
-        // `(a = o.f)()` => `(0, o.f)()`
-        let new_expr = Self::preserve_indirect_access_if_needed(span, new_expr, ctx);
-        ctx.replace_expression(e, new_expr);
+        ctx.replace_expression_with(e, Self::unwrap_assignment);
         false
     }
 
@@ -921,16 +867,17 @@ impl<'a> PeepholeOptimizations {
             // Pure RHS: the statement-position caller drops the whole thing.
             return true;
         }
-        // Impure RHS: hoist it in place (take FIRST so surviving RHS refs stay
-        // live; `replace_expression`'s `DroppedSubtreeCollector` walk then marks only the LHS
-        // refs dead). Safe in value positions too — a plain `=` assignment's
-        // value IS the RHS value.
-        let span = assign_expr.span;
-        let new_expr = assign_expr.right.take_in(ctx);
-        // `(b.x = o.f)()` => `(0, o.f)()`
-        let new_expr = Self::preserve_indirect_access_if_needed(span, new_expr, ctx);
-        ctx.replace_expression(e, new_expr);
+        ctx.replace_expression_with(e, Self::unwrap_assignment);
         false
+    }
+
+    fn unwrap_assignment(old: Expression<'a>, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+        let Expression::AssignmentExpression(assign) = old else { unreachable!() };
+        let assign = assign.unbox();
+        // `(a = o.f)()` => `(0, o.f)()`. Only the write is discarded.
+        let value = Self::preserve_indirect_access_if_needed(assign.span, assign.right, ctx);
+        ctx.drop_assignment_target(&assign.left);
+        value
     }
 
     /// Whether a member assignment target is a single-level member write
@@ -1203,6 +1150,11 @@ impl<'a> PeepholeOptimizations {
                 && let Some(expr) = key.as_expression()
                 && expr.may_have_side_effects(ctx)
             {
+                let mut visitor = PrivateNameDependency { body: &c.body, found: false };
+                visitor.visit_expression(expr);
+                if visitor.found {
+                    return ClassRemovability::Keep;
+                }
                 extracts = true;
             }
         }
@@ -1211,33 +1163,17 @@ impl<'a> PeepholeOptimizations {
         }
         if extracts { ClassRemovability::Extracts } else { ClassRemovability::RemovesClean }
     }
+}
 
-    /// Expression kinds the `remove_unused_expression` dispatch above sends
-    /// to a specialized handler, which may REDUCE the expression (leaving
-    /// residue) instead of dropping it whole (`ThisExpression` counts as
-    /// specialized: its removal depends on traversal position).
-    ///
-    /// The dispatch routes through this predicate, so the two cannot drift
-    /// silently: a new specialized arm without a predicate entry is dead
-    /// code (its author's own tests fail), and a predicate entry without a
-    /// dispatch arm hits the `unreachable!`.
-    pub(crate) fn expr_has_specialized_unused_handler(e: &Expression<'a>) -> bool {
-        matches!(
-            e,
-            Expression::ArrayExpression(_)
-                | Expression::AssignmentExpression(_)
-                | Expression::BinaryExpression(_)
-                | Expression::CallExpression(_)
-                | Expression::ClassExpression(_)
-                | Expression::ConditionalExpression(_)
-                | Expression::LogicalExpression(_)
-                | Expression::NewExpression(_)
-                | Expression::ObjectExpression(_)
-                | Expression::SequenceExpression(_)
-                | Expression::TemplateLiteral(_)
-                | Expression::UnaryExpression(_)
-                | Expression::ThisExpression(_)
-        )
+struct PrivateNameDependency<'body, 'a> {
+    body: &'body ClassBody<'a>,
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for PrivateNameDependency<'_, 'a> {
+    fn visit_private_identifier(&mut self, id: &PrivateIdentifier<'a>) {
+        self.found |= PeepholeOptimizations::declared_private_member_names(self.body)
+            .any(|name| name == id.name);
     }
 }
 

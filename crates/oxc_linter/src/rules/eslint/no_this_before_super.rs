@@ -1,8 +1,8 @@
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_ast::{
     AstKind, AstType,
-    ast::{Argument, Expression, MethodDefinitionKind},
+    ast::{Expression, MethodDefinitionKind},
 };
 use oxc_cfg::{
     BlockNodeId, ControlFlowGraph, EdgeType, ErrorEdgeKind,
@@ -76,7 +76,7 @@ impl Rule for NoThisBeforeSuper {
 
         // first pass -> find super calls and local violations
         let mut wanted_nodes = Vec::new();
-        let mut basic_blocks_with_super_called = FxHashSet::<BlockNodeId>::default();
+        let mut super_call_ends = FxHashMap::<BlockNodeId, u32>::default();
         let mut basic_blocks_with_local_violations = FxHashSet::<BlockNodeId>::default();
         for node in ctx.nodes() {
             match node.kind() {
@@ -85,24 +85,33 @@ impl Rule for NoThisBeforeSuper {
                 {
                     wanted_nodes.push(node);
                 }
-                AstKind::Super(_) => {
+                AstKind::Super(_) | AstKind::ThisExpression(_) => {
                     let basic_block_id = ctx.nodes().cfg_id(node.id());
-                    if let AstKind::CallExpression(call_expr) = ctx.nodes().parent_kind(node.id()) {
-                        let has_this_or_super_in_args =
-                            Self::contains_this_or_super_in_args(&call_expr.arguments);
-
-                        if !has_this_or_super_in_args {
-                            basic_blocks_with_super_called.insert(basic_block_id);
-                        }
+                    if matches!(node.kind(), AstKind::Super(_))
+                        && let AstKind::CallExpression(call_expr) =
+                            ctx.nodes().parent_kind(node.id())
+                        && matches!(call_expr.callee, Expression::Super(_))
+                    {
+                        // The callee precedes its arguments in the AST, but the call only
+                        // initializes `this` after all arguments have been evaluated.
+                        super_call_ends
+                            .entry(basic_block_id)
+                            .and_modify(|end| *end = (*end).min(call_expr.span.end))
+                            .or_insert(call_expr.span.end);
+                        continue;
                     }
-                    if !basic_blocks_with_super_called.contains(&basic_block_id) {
-                        basic_blocks_with_local_violations.insert(basic_block_id);
+                    let initialized = |block| {
+                        super_call_ends.get(&block).is_some_and(|end| node.span().start >= *end)
+                    };
+                    if initialized(basic_block_id)
+                        || basic_blocks_with_local_violations.contains(&basic_block_id)
+                    {
+                        continue;
                     }
-                }
-                AstKind::ThisExpression(_) => {
-                    let basic_block_id = ctx.nodes().cfg_id(node.id());
-                    if !basic_blocks_with_super_called.contains(&basic_block_id) {
-                        basic_blocks_with_local_violations.insert(basic_block_id);
+                    if let Some(block) = Self::access_block(node, ctx, basic_block_id)
+                        && (block == basic_block_id || !initialized(block))
+                    {
+                        basic_blocks_with_local_violations.insert(block);
                     }
                 }
                 _ => {}
@@ -115,7 +124,7 @@ impl Rule for NoThisBeforeSuper {
             let output = Self::analyze(
                 cfg,
                 ctx.nodes().cfg_id(node.id()),
-                &basic_blocks_with_super_called,
+                &super_call_ends,
                 &basic_blocks_with_local_violations,
                 false,
             );
@@ -123,7 +132,7 @@ impl Rule for NoThisBeforeSuper {
             let violation_in_any_codepath = Self::check_for_violation(
                 cfg,
                 output,
-                &basic_blocks_with_super_called,
+                &super_call_ends,
                 &basic_blocks_with_local_violations,
             );
 
@@ -145,6 +154,28 @@ impl Rule for NoThisBeforeSuper {
 }
 
 impl NoThisBeforeSuper {
+    // Initializers bind their own `this` and `super`, but computed keys use the enclosing scope.
+    fn access_block(node: &AstNode, ctx: &LintContext, block: BlockNodeId) -> Option<BlockNodeId> {
+        for ancestor in ctx.nodes().ancestors(node.id()) {
+            let value = match ancestor.kind() {
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) => break,
+                AstKind::StaticBlock(_) => return None,
+                // An argument may introduce its own control-flow blocks. Check the access
+                // before the enclosing call even when it occurs on a conditional path.
+                AstKind::CallExpression(call) if matches!(call.callee, Expression::Super(_)) => {
+                    return Some(ctx.nodes().cfg_id(call.callee.node_id()));
+                }
+                AstKind::PropertyDefinition(field) => &field.value,
+                AstKind::AccessorProperty(field) => &field.value,
+                _ => continue,
+            };
+            if value.as_ref().is_some_and(|expr| expr.span().contains_inclusive(node.span())) {
+                return None;
+            }
+        }
+        Some(block)
+    }
+
     fn is_wanted_node(node: &AstNode, ctx: &LintContext<'_>) -> Option<bool> {
         let parent = ctx.nodes().parent_node(node.id());
         let method_def = parent.kind().as_method_definition()?;
@@ -164,7 +195,7 @@ impl NoThisBeforeSuper {
     fn analyze(
         cfg: &ControlFlowGraph,
         id: BlockNodeId,
-        basic_blocks_with_super_called: &FxHashSet<BlockNodeId>,
+        super_call_ends: &FxHashMap<BlockNodeId, u32>,
         basic_blocks_with_local_violations: &FxHashSet<BlockNodeId>,
         follow_join: bool,
     ) -> Vec<DefinitelyCallsThisBeforeSuper> {
@@ -182,7 +213,7 @@ impl NoThisBeforeSuper {
                 | EdgeType::NewFunction => Some(DefinitelyCallsThisBeforeSuper::No),
             },
             &mut |basic_block_id, _| {
-                let super_called = basic_blocks_with_super_called.contains(basic_block_id);
+                let super_called = super_call_ends.contains_key(basic_block_id);
                 if basic_blocks_with_local_violations.contains(basic_block_id) {
                     // super was not called before this in the current code path:
                     return (DefinitelyCallsThisBeforeSuper::Yes, false);
@@ -223,7 +254,7 @@ impl NoThisBeforeSuper {
     fn check_for_violation(
         cfg: &ControlFlowGraph,
         output: Vec<DefinitelyCallsThisBeforeSuper>,
-        basic_blocks_with_super_called: &FxHashSet<BlockNodeId>,
+        super_call_ends: &FxHashMap<BlockNodeId, u32>,
         basic_blocks_with_local_violations: &FxHashSet<BlockNodeId>,
     ) -> bool {
         // Deciding whether we definitely call this before super in all
@@ -235,45 +266,21 @@ impl NoThisBeforeSuper {
             DefinitelyCallsThisBeforeSuper::Maybe(id) => cfg.graph.edges(id).any(|edge| {
                 let weight = edge.weight();
                 let is_explicit_error = matches!(weight, EdgeType::Error(ErrorEdgeKind::Explicit));
-                if is_explicit_error || matches!(weight, EdgeType::Finalize) {
-                    Self::check_for_violation(
+                (is_explicit_error || matches!(weight, EdgeType::Finalize))
+                    && Self::check_for_violation(
                         cfg,
                         Self::analyze(
                             cfg,
                             edge.target(),
-                            basic_blocks_with_super_called,
+                            super_call_ends,
                             basic_blocks_with_local_violations,
                             is_explicit_error,
                         ),
-                        basic_blocks_with_super_called,
+                        super_call_ends,
                         basic_blocks_with_local_violations,
                     )
-                } else {
-                    false
-                }
             }),
         })
-    }
-
-    fn contains_this_or_super(arg: &Argument) -> bool {
-        match arg {
-            Argument::Super(_) | Argument::ThisExpression(_) => true,
-            Argument::CallExpression(call_expr) => {
-                matches!(&call_expr.callee, Expression::Super(_) | Expression::ThisExpression(_))
-                    || matches!(&call_expr.callee,
-                    Expression::StaticMemberExpression(static_member) if
-                    matches!(static_member.object, Expression::Super(_) | Expression::ThisExpression(_)))
-                    || Self::contains_this_or_super_in_args(&call_expr.arguments)
-            }
-            Argument::StaticMemberExpression(call_expr) => {
-                matches!(&call_expr.object, Expression::Super(_) | Expression::ThisExpression(_))
-            }
-            _ => false,
-        }
-    }
-
-    fn contains_this_or_super_in_args(args: &[Argument]) -> bool {
-        args.iter().any(|arg| Self::contains_this_or_super(arg))
     }
 }
 
@@ -369,6 +376,15 @@ fn test() {
         "class C extends B { field = this.foo(); }",
         "class C extends B { field = this.foo(); constructor() { super(); } }",
         "class C extends B { field = this.foo(); constructor() { } }", // < in this case, initializers are never evaluated.
+        "class A extends B { constructor() { class C { field = this; } super(); } }",
+        "class A extends B { constructor() { class C { static field = this.x; } super(); } }",
+        "class A extends B { constructor() { class C extends D { static { use(super.x, this); } } super(); } }",
+        "class A extends B { constructor() { class C { static { if (flag) use(this); } } super(); } }",
+        "class A extends B { constructor() { super(() => this.x); } }",
+        "class A extends B { constructor() { super(class { field = this; }); } }",
+        "class A extends B { constructor() { super(class { static { use(this); } }); } }",
+        "class A extends B { constructor() { super(); this.x.y; } }",
+        "class A extends B { constructor() { super(); super(flag ? this.x : other); } }",
     ];
 
     let fail = vec![
@@ -442,6 +458,16 @@ fn test() {
                 }
             }
         }",
+        "class A extends B { constructor() { class C { [this.key] = 1; } super(); } }",
+        "class A extends B { constructor() { class C extends this.Base {} super(); } }",
+        "class A extends B { constructor() { class C { static { class D extends E { constructor() { this.x; super(); } } } } super(); } }",
+        "class A extends B { constructor() { super(this[1]); } }",
+        "class A extends B { constructor() { super(this.x.y); } }",
+        "class A extends B { constructor() { super(this?.x); } }",
+        "class A extends B { constructor() { super((this)); } }",
+        "class A extends B { constructor() { super(class { [this.key] = 1; }); } }",
+        "class A extends B { constructor() { super(flag ? this.x : other); } }",
+        "class A extends B { constructor() { super(...super.items); } }",
     ];
 
     Tester::new(NoThisBeforeSuper::NAME, NoThisBeforeSuper::PLUGIN, pass, fail).test_and_snapshot();

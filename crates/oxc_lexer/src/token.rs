@@ -3,7 +3,7 @@ use std::{
     slice,
 };
 
-use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{BASELINE, Cpu, cpu_multiversion};
 
 macro_rules! define_token_kind {
     ($( $variant:ident = $value:literal => $name:literal ),+ $(,)?) => {
@@ -64,7 +64,8 @@ define_token_kind! {
     Eof = 0 => "EOF",
 
     Ident = 1 => "IDENT",
-    PrivateIdent = 2 => "PRIVATE_IDENT",
+    // Keyword matching takes kinds up to `Number` for word chars, so no other emitted kind is there.
+    Decimal = 2 => "DECIMAL",
     Number = 3 => "NUMBER",
     BigInt = 4 => "BIGINT",
     String = 5 => "STRING",
@@ -75,8 +76,9 @@ define_token_kind! {
     TemplateTail = 10 => "TEMPLATE_TAIL",
 
     LineComment = 11 => "LINE_COMMENT",
-    BlockComment = 12 => "BLOCK_COMMENT",
-    Hashbang = 13 => "HASHBANG",
+    // Trivia can't be 12, which has the same low nibble as `\` in `NOT_OUTPUT`.
+    Hashbang = 12 => "HASHBANG",
+    BlockComment = 13 => "BLOCK_COMMENT",
     Whitespace = 14 => "WHITESPACE",
     LineTerminator = 15 => "LINE_TERMINATOR",
 
@@ -87,7 +89,7 @@ define_token_kind! {
     TemplateHeadCooked = 20 => "TEMPLATE_HEAD_COOKED",
     TemplateMiddleCooked = 21 => "TEMPLATE_MIDDLE_COOKED",
     TemplateTailCooked = 22 => "TEMPLATE_TAIL_COOKED",
-    Decimal = 23 => "DECIMAL",
+    PrivateIdent = 23 => "PRIVATE_IDENT",
     Float = 24 => "FLOAT",
     Binary = 25 => "BINARY",
     Octal = 26 => "OCTAL",
@@ -96,64 +98,69 @@ define_token_kind! {
     JsxTagEnd = 29 => "JSX_TAG_END",
     JsxLt = 30 => "JSX_LT",
 
-    LBrace = 32 => "{",
-    RBrace = 33 => "}",
-    LParen = 34 => "(",
-    RParen = 35 => ")",
-    LBracket = 36 => "[",
-    RBracket = 37 => "]",
-    Dot = 38 => ".",
-    Ellipsis = 39 => "...",
-    Semi = 40 => ";",
-    Comma = 41 => ",",
-    Colon = 42 => ":",
-    Question = 43 => "?",
-    OptionalChain = 44 => "?.",
-    Nullish = 45 => "??",
-    NullishEq = 46 => "??=",
-    Arrow = 47 => "=>",
-    Lt = 48 => "<",
-    Le = 49 => "<=",
-    Gt = 50 => ">",
-    Ge = 51 => ">=",
-    Eq = 52 => "=",
-    EqEq = 53 => "==",
-    EqEqEq = 54 => "===",
-    Bang = 55 => "!",
-    BangEq = 56 => "!=",
-    BangEqEq = 57 => "!==",
-    Plus = 58 => "+",
-    PlusPlus = 59 => "++",
-    PlusEq = 60 => "+=",
-    Minus = 61 => "-",
-    MinusMinus = 62 => "--",
-    MinusEq = 63 => "-=",
-    Star = 64 => "*",
-    StarStar = 65 => "**",
-    StarEq = 66 => "*=",
-    StarStarEq = 67 => "**=",
-    Slash = 68 => "/",
-    SlashEq = 69 => "/=",
-    Percent = 70 => "%",
-    PercentEq = 71 => "%=",
-    Amp = 72 => "&",
-    AmpAmp = 73 => "&&",
-    AmpEq = 74 => "&=",
-    AmpAmpEq = 75 => "&&=",
-    Pipe = 76 => "|",
-    PipePipe = 77 => "||",
-    PipeEq = 78 => "|=",
-    PipePipeEq = 79 => "||=",
-    Caret = 80 => "^",
-    CaretEq = 81 => "^=",
-    Tilde = 82 => "~",
-    LShift = 83 => "<<",
-    LShiftEq = 84 => "<<=",
-    RShift = 85 => ">>",
-    RShiftEq = 86 => ">>=",
-    URShift = 87 => ">>>",
-    URShiftEq = 88 => ">>>=",
-    At = 89 => "@",
+    // A punctuator of one character is its own kind, so `classify` can use the source as kinds.
+    // Longer operators use letters, which are never a kind, as a word's kind is `Ident`.
+    Bang = b'!' => "!",
+    Percent = b'%' => "%",
+    Amp = b'&' => "&",
+    LParen = b'(' => "(",
+    RParen = b')' => ")",
+    Star = b'*' => "*",
+    Plus = b'+' => "+",
+    Comma = b',' => ",",
+    Minus = b'-' => "-",
+    Dot = b'.' => ".",
+    Slash = b'/' => "/",
+    Colon = b':' => ":",
+    Semi = b';' => ";",
+    Lt = b'<' => "<",
+    Eq = b'=' => "=",
+    Gt = b'>' => ">",
+    Question = b'?' => "?",
+    At = b'@' => "@",
+    Ellipsis = b'A' => "...",
+    OptionalChain = b'B' => "?.",
+    Nullish = b'C' => "??",
+    NullishEq = b'D' => "??=",
+    Arrow = b'E' => "=>",
+    Le = b'F' => "<=",
+    Ge = b'G' => ">=",
+    EqEq = b'H' => "==",
+    EqEqEq = b'I' => "===",
+    BangEq = b'J' => "!=",
+    BangEqEq = b'K' => "!==",
+    PlusPlus = b'L' => "++",
+    PlusEq = b'M' => "+=",
+    MinusMinus = b'N' => "--",
+    MinusEq = b'O' => "-=",
+    StarStar = b'P' => "**",
+    StarEq = b'Q' => "*=",
+    StarStarEq = b'R' => "**=",
+    SlashEq = b'S' => "/=",
+    PercentEq = b'T' => "%=",
+    AmpAmp = b'U' => "&&",
+    AmpEq = b'V' => "&=",
+    AmpAmpEq = b'W' => "&&=",
+    PipePipe = b'X' => "||",
+    PipeEq = b'Y' => "|=",
+    PipePipeEq = b'Z' => "||=",
+    LBracket = b'[' => "[",
+    RBracket = b']' => "]",
+    Caret = b'^' => "^",
+    CaretEq = b'a' => "^=",
+    LShift = b'b' => "<<",
+    LShiftEq = b'c' => "<<=",
+    RShift = b'd' => ">>",
+    RShiftEq = b'e' => ">>=",
+    URShift = b'f' => ">>>",
+    URShiftEq = b'g' => ">>>=",
+    LBrace = b'{' => "{",
+    Pipe = b'|' => "|",
+    RBrace = b'}' => "}",
+    Tilde = b'~' => "~",
+
+    // The byte that is no other kind and has no use in the source, so it's its own kind too.
+    Invalid = 0x7F => "INVALID",
 
     KwBreak = 128 => "break",
     KwCase = 129 => "case",
@@ -238,8 +245,6 @@ define_token_kind! {
     KwUnique = 204 => "unique",
     KwUnknown = 205 => "unknown",
     KwUsing = 206 => "using",
-
-    Invalid = 255 => "INVALID",
 }
 
 /// Get the numeric (`u8`) value of a [`TokenKind`], or an `|` pattern of several.
@@ -283,12 +288,12 @@ macro_rules! matches_tk {
 
 pub(crate) use matches_tk;
 
-/// First punctuator kind - the token-kind space reserves [32, 128) for them.
-pub const OP_KIND_BASE: u8 = tk!(LBrace);
+/// First punctuator kind - the token-kind space reserves [32, 127) for them.
+pub const OP_KIND_BASE: u8 = tk!(Bang);
 #[cfg_attr(not(test), expect(dead_code, reason = "only used in tests"))]
-pub const OP_KIND_MAX: u8 = tk!(At);
+pub const OP_KIND_MAX: u8 = tk!(Tilde);
 
-/// First keyword kind: every kind `>= KW_KIND_BASE` other than [`TokenKind::Invalid`] is a keyword.
+/// First keyword kind: every kind `>= KW_KIND_BASE` is a keyword.
 pub const KW_KIND_BASE: u8 = tk!(KwBreak);
 pub const KW_KIND_MAX: u8 = tk!(KwUsing);
 
@@ -375,17 +380,6 @@ impl Display for TokenKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.name())
     }
-}
-
-#[cpu_version(Generic)]
-#[inline]
-pub fn debug_assert_kind_bytes(bytes: &[u8]) {
-    let cpu = BASELINE;
-
-    debug_assert!(
-        bytes.iter().all(|&b| TokenKind::from_u8(b, cpu).is_some()),
-        "lexer wrote a byte that is not a declared TokenKind discriminant"
-    );
 }
 
 /// The kinds as their discriminant bytes.
@@ -491,7 +485,7 @@ mod tests {
 
     use crate::{LexOptions, Lexer, PAD, Tokens};
 
-    use super::{KW_KIND_BASE, TRIVIA_MAX, TRIVIA_MIN, TokenKind};
+    use super::{KW_KIND_BASE, OP_KIND_BASE, OP_KIND_MAX, TRIVIA_MAX, TRIVIA_MIN, TokenKind};
 
     #[test_cpus]
     fn from_u8_round_trips_every_variant(cpu: impl Cpu) {
@@ -536,10 +530,13 @@ mod tests {
             if kind.is_trivia() {
                 assert!((TRIVIA_MIN..=TRIVIA_MAX).contains(&byte), "{}", kind.name());
             }
+            if !matches!(kind, TokenKind::Eof | TokenKind::Ident | TokenKind::Decimal) {
+                assert!(byte >= tk!(Number), "{} looks like a word char", kind.name());
+            }
         }
         #[expect(clippy::assertions_on_constants)]
         {
-            assert!(tk!(LBrace) >= 32 && tk!(At) < KW_KIND_BASE);
+            assert!(OP_KIND_BASE > 32 && OP_KIND_MAX < tk!(Invalid) && tk!(Invalid) < KW_KIND_BASE);
         }
         assert!(!TokenKind::Invalid.is_keyword());
         assert!(TokenKind::Hashbang.is_trivia());

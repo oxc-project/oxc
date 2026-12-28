@@ -720,8 +720,18 @@ pub fn get_element_type<'c, 'a>(
             has_jsx_prop_ignore_case(element, polymorphic_prop_name_value)
         })
         .and_then(get_prop_value)
-        .and_then(JSXAttributeValue::as_string_literal)
-        .and_then(|s| s.value.as_str());
+        .and_then(|value| match value {
+            JSXAttributeValue::StringLiteral(lit) => lit.value.as_str(),
+            JSXAttributeValue::ExpressionContainer(container) => {
+                match container.expression.as_expression()?.get_inner_expression() {
+                    Expression::StringLiteral(lit) => lit.value.as_str(),
+                    Expression::TemplateLiteral(tpl) => tpl.single_quasi()?.as_str(),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .filter(|name| !name.is_empty());
 
     let raw_type = polymorphic_prop.map_or(name, Cow::Borrowed);
     match jsx_a11y.components.get(raw_type.as_ref()) {
@@ -1323,7 +1333,7 @@ mod test {
     use super::*;
 
     use oxc_allocator::Allocator;
-    use oxc_ast::{ast::IdentifierName, builder::AstBuilder};
+    use oxc_ast::{ast::IdentifierName, builder::DummyAstBuilder};
     use oxc_span::Span;
 
     #[test]
@@ -1350,7 +1360,7 @@ mod test {
     #[test]
     fn test_is_react_hook() {
         let alloc = Allocator::default();
-        let ast = AstBuilder::new(&alloc);
+        let ast = DummyAstBuilder::new(&alloc);
 
         // Identifier: useState
         let use_state = Expression::new_identifier(Span::default(), "useState", &ast);

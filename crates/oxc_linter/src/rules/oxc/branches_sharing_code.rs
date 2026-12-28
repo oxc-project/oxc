@@ -347,9 +347,7 @@ fn scan_blocks_for_eq<'a>(bodies: &[&'a Statement<'a>]) -> (Option<usize>, Optio
     )
 }
 
-fn extract_if_sequence<'a>(
-    if_stmt: &'a IfStatement<'a>,
-) -> Option<SmallVec<[&'a Statement<'a>; 2]>> {
+fn extract_if_sequence<'a>(if_stmt: &'a IfStatement<'a>) -> Option<SmallVec<&'a Statement<'a>, 2>> {
     let mut bodies = SmallVec::new();
 
     let mut current_if = if_stmt;

@@ -20,7 +20,9 @@ use crate::{
 enum RawEdge {
     /// A text with no whitespace between it and the tag: no line break goes in.
     Glued,
-    /// A text with whitespace there: a line break stays, rendering the space.
+    /// A text with whitespace of a line break there: a line break stays, rendering the space.
+    Broken,
+    /// A text with a same-line space there: a space where the children fit on one line, a line break where they do not.
     Spaced,
     /// No text: the whitespace there is the compiler's to drop, a line break where it does not fit.
     Free,
@@ -30,7 +32,8 @@ impl RawEdge {
     fn line(self) -> Option<Line> {
         match self {
             Self::Glued => None,
-            Self::Spaced => Some(hard_line_break()),
+            Self::Broken => Some(hard_line_break()),
+            Self::Spaced => Some(soft_line_break_or_space()),
             Self::Free => Some(soft_line_break()),
         }
     }
@@ -43,20 +46,20 @@ pub fn reads_raw_text(name: &JSXElementName<'_>, f: &JsFormatter<'_, '_>) -> boo
 
 /// The edges of `element`'s children, where a text is at one.
 fn text_edges<'a>(element: &JSXElement<'a>) -> Option<(RawEdge, RawEdge)> {
-    let edge = |child: Option<&JSXChild<'a>>, spaced: fn(&str) -> bool| match child {
+    // `whitespace`: the text's whitespace at that edge
+    let edge = |child: Option<&JSXChild<'a>>, whitespace: fn(&str) -> &str| match child {
         Some(JSXChild::Text(text)) if !text.value.trim().is_empty() => {
-            if spaced(&text.value) {
-                RawEdge::Spaced
-            } else {
-                RawEdge::Glued
+            match whitespace(&text.value) {
+                "" => RawEdge::Glued,
+                spaces if spaces.contains(['\n', '\r']) => RawEdge::Broken,
+                _ => RawEdge::Spaced,
             }
         }
         _ => RawEdge::Free,
     };
     let start =
-        edge(element.children.first(), |text| text.starts_with(|c: char| c.is_ascii_whitespace()));
-    let end =
-        edge(element.children.last(), |text| text.ends_with(|c: char| c.is_ascii_whitespace()));
+        edge(element.children.first(), |text| &text[..text.len() - text.trim_ascii_start().len()]);
+    let end = edge(element.children.last(), |text| &text[text.trim_ascii_end().len()..]);
     (!matches!((start, end), (RawEdge::Free, RawEdge::Free))).then_some((start, end))
 }
 
@@ -73,7 +76,8 @@ fn has_space_expression_edge(element: &JSXElement<'_>, f: &JsFormatter<'_, '_>) 
 }
 
 /// Writes `element`, where a text is at an edge of its children: its edges as written,
-/// a text glued to a tag unbroken, one with whitespace broken (a line break renders the space); `false` for any other element.
+/// a text glued to a tag unbroken, one after a line break broken, one after a space spaced where the children fit (a line break renders the space too);
+/// `false` for any other element.
 pub fn write<'a, 'b>(
     element: &JSXElement<'a>,
     children: &'b AstNode<'b, 'a, ArenaVec<'a, JSXChild<'a>>>,
@@ -113,10 +117,12 @@ pub fn trim_edges(
         return false;
     }
     if let Some((start, end)) = text_edges(element) {
-        if matches!(end, RawEdge::Spaced) && matches!(children.last(), Some(JsxChild::Whitespace)) {
+        if matches!(end, RawEdge::Broken | RawEdge::Spaced)
+            && matches!(children.last(), Some(JsxChild::Whitespace))
+        {
             children.pop();
         }
-        if matches!(start, RawEdge::Spaced)
+        if matches!(start, RawEdge::Broken | RawEdge::Spaced)
             && matches!(children.first(), Some(JsxChild::Whitespace))
         {
             children.remove(0);

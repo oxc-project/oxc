@@ -104,7 +104,8 @@ export type kType =
   "VALUE";
 
 export type lType =
-  /* Comment */ // Comment
+  /* Comment */
+  // Comment
   "VALUE";
 
 export type mType = "VALUE"; /* Comment */
@@ -160,7 +161,8 @@ export type kType =
   "VALUE";
 
 export type lType =
-  /* Comment */ // Comment
+  /* Comment */
+  // Comment
   "VALUE";
 
 export type mType = "VALUE"; /* Comment */

@@ -22,25 +22,19 @@
 //! instructions in each scope, the scopes must be aligned to block-scope
 //! boundaries — we can't memoize half of a loop!
 
-use rustc_hash::FxHashMap;
-use rustc_hash::FxHashSet;
+use std::cmp::{max, min};
 
-use crate::react_compiler_hir::BlockId;
-use crate::react_compiler_hir::BlockKind;
-use crate::react_compiler_hir::EvaluationOrder;
-use crate::react_compiler_hir::HirFunction;
-use crate::react_compiler_hir::IdentifierId;
-use crate::react_compiler_hir::InstructionId;
-use crate::react_compiler_hir::MutableRange;
-use crate::react_compiler_hir::ScopeId;
-use crate::react_compiler_hir::Terminal;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::visitors;
-use crate::react_compiler_hir::visitors::each_instruction_lvalue_ids;
-use crate::react_compiler_hir::visitors::each_instruction_value_operand_ids;
-use crate::react_compiler_hir::visitors::each_terminal_operand_ids;
-use std::cmp::max;
-use std::cmp::min;
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use crate::react_compiler_hir::{
+    BlockId, BlockKind, EvaluationOrder, HirFunction, IdentifierId, InstructionId, MutableRange,
+    ScopeId, Terminal,
+    environment::Environment,
+    visitors::{
+        self, each_instruction_lvalue_ids, each_instruction_value_operand_ids,
+        each_terminal_operand_ids,
+    },
+};
 
 // =============================================================================
 // ValueBlockNode — stores the valueRange for scope alignment in value blocks

@@ -188,6 +188,28 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrowFunctionBody<'a>> {
     }
 }
 
+impl<'parent, 'a> AstNode<'parent, 'a, JSXExpression<'a>> {
+    /// Returns the expression variant as an [`AstNode`] with the same parent, `None` for an empty expression.
+    pub fn as_expression(&self) -> Option<AstNode<'parent, 'a, Expression<'a>>> {
+        self.inner.as_expression().map(|inner| AstNode {
+            inner,
+            parent: self.parent,
+            following_span_start: self.following_span_start,
+        })
+    }
+}
+
+impl<'parent, 'a> AstNode<'parent, 'a, ExportDefaultDeclarationKind<'a>> {
+    /// Returns the expression variant as an [`AstNode`] with the same parent, `None` for a declaration.
+    pub fn as_expression(&self) -> Option<AstNode<'parent, 'a, Expression<'a>>> {
+        self.inner.as_expression().map(|inner| AstNode {
+            inner,
+            parent: self.parent,
+            following_span_start: self.following_span_start,
+        })
+    }
+}
+
 impl<'a> AstNode<'_, 'a, ImportExpression<'a>> {
     /// Converts the arguments of the ImportExpression into an `AstNode` representing a `Vec` of `Argument`.
     #[inline]

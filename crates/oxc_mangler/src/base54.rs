@@ -33,7 +33,10 @@ const BASE54_CHARS: Aligned64 =
 const BASE64_CHARS: Aligned64 =
     Aligned64(*b"etnriaoscludfpmhg_10vy2436b8x579SCwTEDOkAjMNPFILRzBVHUWGKqJYXZQ$");
 
+pub const FIRST_BASE: usize = 54;
+
 /// Use common characters in both positions of two-character binding names.
+///
 /// Keep runs with a shared suffix, but widen them as the number of slots grows
 /// so we don't need rare suffixes too early. Once all pairs are needed, their
 /// order no longer affects the alphabet and we keep the ordinary base54 order.
@@ -51,8 +54,10 @@ pub fn binding_index(n: u32, slots: usize) -> u32 {
         grouped_pair::<12>(pair)
     } else if pairs <= 2 * 18 * 18 {
         grouped_pair::<18>(pair)
-    } else {
+    } else if pairs <= 27 * 64 {
         grouped_pair::<27>(pair)
+    } else {
+        grouped_pair::<40>(pair)
     }
 }
 
@@ -82,7 +87,6 @@ pub fn base54(n: u32) -> InlineString<7, u8> {
 
     // Base 54 at first because these are the usable first characters in JavaScript identifiers
     // <https://tc39.es/ecma262/#prod-IdentifierStart>
-    const FIRST_BASE: usize = 54;
     let byte = BASE54_CHARS.0[num % FIRST_BASE];
     // SAFETY: All `BASE54_CHARS` are ASCII, and `str` is empty with capacity 7.
     unsafe { str.push_unchecked(byte) };
@@ -111,7 +115,9 @@ mod test {
 
     #[test]
     fn binding_order() {
-        for (slots, width) in [(342, 12), (343, 18), (702, 18), (703, 27), (3509, 27)] {
+        for (slots, width) in
+            [(342, 12), (343, 18), (702, 18), (703, 27), (1782, 27), (1783, 40), (3509, 40)]
+        {
             let index = |n| binding_index(n, slots);
             assert_eq!(index(54 + width - 1), 54 + width - 1);
             assert_eq!(index(54 + width), 108);
