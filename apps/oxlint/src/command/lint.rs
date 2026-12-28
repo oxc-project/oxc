@@ -104,7 +104,11 @@ impl LintCommand {
     }
 
     pub fn handle_threads(&self) {
-        Self::init_rayon_thread_pool(self.misc_options.threads);
+        Self::init_rayon_thread_pool(self.misc_options.threads, 1);
+    }
+
+    pub fn handle_threads_with_js_workers(&self, js_workers: usize) {
+        Self::init_rayon_thread_pool(self.misc_options.threads, js_workers);
     }
 
     /// Initialize Rayon global thread pool with specified number of threads.
@@ -118,7 +122,7 @@ impl LintCommand {
     /// the same Node process. The thread count from the first call wins;
     /// subsequent calls keep that pool.
     #[expect(clippy::print_stderr)]
-    fn init_rayon_thread_pool(threads: Option<usize>) {
+    fn init_rayon_thread_pool(threads: Option<usize>, js_workers: usize) {
         static RAYON_INIT: OnceLock<()> = OnceLock::new();
 
         // Always initialize thread pool, even if using default thread count,
@@ -137,9 +141,8 @@ impl LintCommand {
         // To ensure we continue to have a "locked" thread count, even after future Rayon upgrades,
         // we always initialize the thread pool and explicitly specify thread count here.
 
-        let thread_count = if let Some(thread_count) = threads
-            && thread_count > 0
-        {
+        let explicit_threads = threads.filter(|&t| t > 0);
+        let thread_count = if let Some(thread_count) = explicit_threads {
             thread_count
         } else if let Ok(thread_count) = std::thread::available_parallelism() {
             thread_count.get()
@@ -150,8 +153,17 @@ impl LintCommand {
             1
         };
 
+        // When `--threads` is not explicitly set and multiple JS workers are requested, ensure at
+        // least `js_workers` (and up to `min(32, js_workers + 4)`) Rayon producer threads exist so
+        // pre-parsed fixed-size arenas stay queued ahead of JS workers without capping >32-core hosts.
+        let effective_threads = if js_workers >= 2 && explicit_threads.is_none() {
+            thread_count.max(js_workers.saturating_add(4).min(32)).max(js_workers)
+        } else {
+            thread_count
+        };
+
         RAYON_INIT.get_or_init(|| {
-            rayon::ThreadPoolBuilder::new().num_threads(thread_count).build_global().unwrap();
+            rayon::ThreadPoolBuilder::new().num_threads(effective_threads).build_global().unwrap();
         });
     }
 }

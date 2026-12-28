@@ -27,6 +27,7 @@ execSync("pnpm tsdown", { stdio: "inherit", cwd: oxlintDirPath });
 
 console.log("Deleting cli.d.ts...");
 rmSync(join(distDirPath, "cli.d.ts"));
+rmSync(join(distDirPath, "plugin-thread-worker.d.ts"), { force: true });
 
 // Copy native `.node` files from `src-js`
 console.log("Copying `.node` files...");

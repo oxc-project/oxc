@@ -60,6 +60,19 @@ export declare const enum Severity {
 export declare function applyFixes(sourceText: string, fixesJson: string): string | null
 
 /**
+ * Attach a `worker_threads` JS plugin worker callback to an active session.
+ *
+ * # Errors
+ *
+ * Returns an error if `session_id` is unknown, `worker_index` is out of bounds, or the slot is already attached.
+ *
+ * # Panics
+ *
+ * Panics if the internal session registry mutex is poisoned.
+ */
+export declare function attachPluginThreadWorker(sessionId: number, workerIndex: number, callback: JsLintFileCb): void
+
+/**
  * Commit memory in a raw transfer buffer, so JS can write to the buffer from `offset` to the end.
  *
  * See [`raw_transfer::commit_buffer`].
@@ -100,7 +113,7 @@ export type JsLintFileCb = ((arg0: string, arg1: number, arg2: RawTransferBuffer
 export type JsLoadJsConfigsCb = ((arg: Array<string>) => Promise<string>)
 
 /** JS callback to load a JS plugin. */
-export type JsLoadPluginCb = ((arg0: string, arg1: string | undefined | null, arg2: boolean, arg3?: string | undefined | null) => Promise<string>)
+export type JsLoadPluginCb = ((arg0: string, arg1: string | undefined | null, arg2: boolean, arg3: string | undefined | null, arg4: number, arg5: number) => Promise<string>)
 
 /** JS callback to setup configs. */
 export type JsSetupRuleConfigsCb = ((arg: string) => string | null)

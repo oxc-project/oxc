@@ -31,6 +31,10 @@ pub struct MiscOptions {
     #[bpaf(argument("INT"), hide_usage)]
     pub threads: Option<usize>,
 
+    /// Number of JS worker threads to use for running JS plugins (experimental).
+    #[bpaf(long("js-threads"), argument("INT"), hide)]
+    pub js_threads: Option<usize>,
+
     /// This option outputs the configuration to be used.
     /// When present, no linting is performed and only config-related options are valid.
     #[bpaf(switch, hide_usage)]
