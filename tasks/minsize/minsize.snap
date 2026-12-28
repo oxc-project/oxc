@@ -12,15 +12,15 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 555.77 kB   | 260,112 B   | 86,386 B    | 73,013 B    |           3 | d3.js
 
-1.01 MB     | 435,165 B   | 121,437 B   | 105,324 B   |           2 | bundle.min.js
+1.01 MB     | 435,100 B   | 121,402 B   | 105,448 B   |           2 | bundle.min.js
 
 1.25 MB     | 631,807 B   | 156,672 B   | 127,699 B   |           3 | three.js
 
 2.14 MB     | 702,538 B   | 156,698 B   | 122,292 B   |           3 | victory.js
 
-3.20 MB     | 952,488 B   | 313,721 B   | 255,042 B   |           3 | echarts.js
+3.20 MB     | 952,385 B   | 313,726 B   | 255,011 B   |           3 | echarts.js
 
-6.69 MB     | 2,116,596 B | 451,172 B   | 354,177 B   |           3 | antd.js
+6.69 MB     | 2,116,590 B | 451,166 B   | 354,528 B   |           3 | antd.js
 
 10.95 MB    | 3,280,603 B | 837,134 B   | 627,371 B   |           4 | typescript.js
 
