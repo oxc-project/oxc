@@ -15,7 +15,7 @@ use oxc_formatter_core::{
 };
 
 use crate::{
-    comments::{BlockCommentAfter, FormatCommentBeforeContent},
+    comments::{BlockCommentAfter, FormatCommentBeforeContent, comment_is_own_line},
     format::to_span,
     print::{
         CssFormatter, format_with, has_comments_between, is_glued,
@@ -39,49 +39,33 @@ pub(super) fn write_less_variable_declaration<'a>(
     let name_span = to_span(decl.name.name.span());
     write!(f, text(source.text_for(&name_span)));
     let colon_end = decl.colon_span.end;
-    // Inline comments around the colon make postcss-less treat this as a plain at-rule:
-    // the raw text is kept and the block loses its `;`.
     let value_start = decl.value.span().start;
     let inline_before_colon = f.context().comments().iter_before(colon_end).any(|c| c.inline);
-    let inline_after_colon = f
-        .context()
-        .comments()
-        .iter_before(value_start)
-        .any(|c| c.inline && c.span.start >= colon_end);
-    let indented = if inline_before_colon {
-        let _ = f.context().comments().take_before(value_start);
-        let raw = source.slice_range(name_span.end, value_start);
-        write!(f, text(raw.trim_end()));
-        if let ComponentValue::LessDetachedRuleset(ruleset) = &decl.value {
-            // Plain at-rule semantics: props are lowercased, no `;`
-            if raw.trim_end().ends_with(':') {
-                write!(f, space());
-            } else {
-                write!(f, hard_line_break());
-            }
-            write_block(&ruleset.block, f);
-            return false;
-        }
-        write!(f, space());
-        false
-    } else if inline_after_colon {
-        // Inline comment AFTER the colon only: still a variable;
-        // the comment and line structure are kept (`@var: // c\n{`),
-        // and a plain value continues one level under the name (Prettier's at-rule params indent).
-        // A detached ruleset keeps its `{` under the name.
-        value::write_colon(decl.colon_span.start, f);
-        write!(f, space());
-        !matches!(&decl.value, ComponentValue::LessDetachedRuleset(_))
-    } else {
-        value::write_colon(decl.colon_span.start, f);
-        write!(f, space());
-        false
+    let ruleset = match &decl.value {
+        ComponentValue::LessDetachedRuleset(ruleset) => Some(ruleset),
+        _ => None,
     };
+    // An inline comment before the colon makes postcss-less treat a detached ruleset as a plain at-rule:
+    // the text before the block is kept, props are lowercased, no `;`
+    if inline_before_colon && let Some(ruleset) = ruleset {
+        write_verbatim_prelude_rule(name_span.end, &ruleset.block, false, f);
+        return false;
+    }
+    value::write_colon(decl.colon_span.start, f);
+    // Inline comment AFTER the colon: the comment and line structure are kept (`@var: // c\n{`),
+    // and a plain value continues one level under the name (Prettier's at-rule params indent).
+    // A detached ruleset keeps its `{` under the name.
+    let inline_after_colon = f.context().comments().iter_before(value_start).any(|c| c.inline);
+    let indented = inline_after_colon && ruleset.is_none();
+    // As Prettier, the first comment keeps its own line only with an inline comment before the colon
+    let own_line = inline_before_colon
+        && inline_after_colon
+        && f.context().comments().peek().is_some_and(|c| comment_is_own_line(c, source));
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
-        if inline_after_colon {
-            for &comment in f.context().comments().take_before(value_start) {
-                write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::HardLine));
-            }
+        if own_line {
+            write!(f, hard_line_break());
+        } else {
+            write!(f, space());
         }
         if decl.value_is_raw {
             // less.js `permissiveValue` text: `@{name}` substitutes these bytes as written,
@@ -338,9 +322,10 @@ pub(super) fn write_less_extend_list<'a>(
 ) {
     for (i, extend) in list.elements.iter().enumerate() {
         if i > 0 {
-            write!(f, ",");
+            value::write_group_comma(list.comma_spans.get(i - 1).map(|sp| sp.start), f);
             write!(f, soft_line_break_or_space());
         }
+        value::flush_value_comments(extend.span.start, f);
         write_less_extend(extend, f);
     }
     // The comments before the `)` trail the last selector
