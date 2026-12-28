@@ -67,6 +67,7 @@ fn skipping_leaves_program_unchanged() {
             ESTarget::ES2024,
             ESTarget::ES2025,
             ESTarget::ES2026,
+            ESTarget::ES2027,
             ESTarget::ESNext,
         ]
         .map(TransformOptions::from),
@@ -95,12 +96,12 @@ fn skipping_leaves_program_unchanged() {
 #[test]
 fn lowers_syntax() {
     assert!(!EnvOptions::default().lowers_syntax());
-    for target in ["esnext", "es2026"] {
+    for target in ["esnext", "es2027"] {
         assert!(!EnvOptions::from_target(target).unwrap().lowers_syntax(), "{target}");
     }
     for target in [
         "es2015", "es2016", "es2017", "es2018", "es2019", "es2020", "es2021", "es2022", "es2023",
-        "es2024", "es2025",
+        "es2024", "es2025", "es2026",
     ] {
         assert!(EnvOptions::from_target(target).unwrap().lowers_syntax(), "{target}");
     }
@@ -132,7 +133,7 @@ fn transforms_decorators() {
     let accessor = "class C { accessor x = 1; }";
     let plain = "class C { m() {} }";
 
-    let es2026 = TransformOptions::from(ESTarget::ES2026);
+    let es2027 = TransformOptions::from(ESTarget::ES2027);
     let esnext = TransformOptions::from(ESTarget::ESNext);
     let with = |options: &TransformOptions, lower: Option<bool>, legacy: bool| TransformOptions {
         decorator: DecoratorOptions { lower, legacy, ..DecoratorOptions::default() },
@@ -141,15 +142,15 @@ fn transforms_decorators() {
 
     for (options, lowers) in [
         // The target decides when `lower` is omitted.
-        (with(&es2026, None, false), true),
+        (with(&es2027, None, false), true),
         (with(&esnext, None, false), false),
         (TransformOptions::default(), false),
         // `lower` overrides the target.
-        (with(&es2026, Some(false), false), false),
+        (with(&es2027, Some(false), false), false),
         (with(&esnext, Some(true), false), true),
         // `legacy` overrides `lower` and the target.
         (with(&esnext, None, true), true),
-        (with(&es2026, Some(false), true), true),
+        (with(&es2027, Some(false), true), true),
     ] {
         assert!(!options.env.lowers_syntax());
         for source_text in [decorated, member_decorated] {
@@ -160,8 +161,8 @@ fn transforms_decorators() {
     }
 
     // Standard decorators lower auto-accessors.
-    assert!(needs_transform(accessor, &es2026));
-    assert!(!needs_transform(accessor, &with(&es2026, Some(false), false)));
+    assert!(needs_transform(accessor, &es2027));
+    assert!(!needs_transform(accessor, &with(&es2027, Some(false), false)));
     // Legacy decorators lower auto-accessors at any target.
     let legacy = with(&esnext, None, true);
     assert!(needs_transform(accessor, &legacy));

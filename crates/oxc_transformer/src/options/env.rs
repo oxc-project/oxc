@@ -250,7 +250,7 @@ impl From<EngineTargets> for EnvOptions {
             module: Module::default(),
             standard_decorators: o.has_feature(StandardDecorators),
             es2026: ES2026Options {
-                explicit_resource_management: o.has_feature(ES2026ExplicitResourceManagement),
+                explicit_resource_management: o.has_feature(ES2027ExplicitResourceManagement),
             },
             es2022: ES2022Options {
                 class_static_block: o.has_feature(ES2022ClassStaticBlock),

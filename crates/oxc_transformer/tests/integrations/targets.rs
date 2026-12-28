@@ -7,7 +7,7 @@ use crate::{codegen, test};
 fn baseline_targets() {
     // Use fixed dates and years for feature boundaries that change over time.
     for (query, target, source_text) in [
-        ("baseline newly available", ESTarget::ES2026, "using x = acquire();"),
+        ("baseline newly available", ESTarget::ES2027, "using x = acquire();"),
         ("baseline widely available on 2026-08-15", ESTarget::ES2025, "using x = acquire();"),
         ("baseline 2020", ESTarget::ES2021, "class C { static { foo(); } }"),
         ("baseline widely available on 2022-07-01", ESTarget::ES2020, "a ||= b;"),
@@ -23,6 +23,17 @@ fn baseline_targets() {
             "{query} should match {target} for {source_text}",
         );
     }
+}
+
+#[test]
+fn explicit_resource_management_target() {
+    let source = "{\n  using x = acquire();\n  console.log(x);\n}\n";
+    let es2026 = test(source, &TransformOptions::from(ESTarget::ES2026)).unwrap();
+    assert!(!es2026.contains("using "), "es2026 should lower `using`: {es2026}");
+    let es2027 = test(source, &TransformOptions::from(ESTarget::ES2027)).unwrap();
+    assert!(es2027.contains("using "), "es2027 should preserve `using`: {es2027}");
+    let esnext = test(source, &TransformOptions::from(ESTarget::ESNext)).unwrap();
+    assert!(esnext.contains("using "), "esnext should preserve `using`: {esnext}");
 }
 
 #[test]
