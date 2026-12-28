@@ -371,6 +371,11 @@ pub(super) fn write_declaration_until<'a>(
     } else {
         write_maybe_lowercase(prop, f);
     }
+    // Tailwind's `--color-*`, the counterpart of `name_prefix`
+    if decl.name_suffix {
+        write!(f, "*");
+    }
+    let name_end = name_span.end + u32::from(decl.name_suffix);
     // An interpolated name (`#{/* c */ $p}`) prints its comments as written
     value::claim_comments_in(name_span, f);
     // Prettier prints the WHOLE `raws.between`
@@ -378,7 +383,7 @@ pub(super) fn write_declaration_until<'a>(
     // with a space before a leading `//` comment and a space before the value.
     let colon_end = decl.colon_span.end;
     let between_upper = if decl.value.is_empty() { colon_end } else { decl.value[0].span().start };
-    let between = source.slice_range(name_span.end, between_upper);
+    let between = source.slice_range(name_end, between_upper);
     let trimmed_between = between.trim_ascii();
     // `lastLineHasInlineComment`: the value drops to the next line,
     // one indent under the prop (`indent([hardline, dedent(value)])`).
@@ -391,7 +396,7 @@ pub(super) fn write_declaration_until<'a>(
             || f.context()
                 .comments()
                 .iter_before(between_upper)
-                .any(|c| c.inline && c.span.start >= name_span.end));
+                .any(|c| c.inline && c.span.start >= name_end));
     // The value starts the next line after a `//`, and after a block comment ending its source line
     // (`BlockCommentAfter::Space`)
     let between_breaks = trimmed_between != ":"
@@ -407,7 +412,7 @@ pub(super) fn write_declaration_until<'a>(
     // Comments around the marker keep the verbatim path.
     let merge_marker =
         decl.less_property_merge.as_ref().map(|merge| to_span(merge.span)).filter(|span| {
-            source.slice_range(name_span.end, span.start).trim_ascii().is_empty()
+            source.slice_range(name_end, span.start).trim_ascii().is_empty()
                 && source.slice_range(span.end, between_upper).trim_ascii() == ":"
         });
     if let Some(span) = merge_marker {
