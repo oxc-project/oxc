@@ -430,3 +430,73 @@ so `[list=[` is `spec:name:unpaired-brackets` and the tag keeps no name and no d
 
 **oxfmt behavior**: the `*` prefixes are stripped and the lines are kept as written.
 Pinned by `main/031-multiline-default-value`.
+
+## 16. A list item's first line ignores the marker width, exceeding printWidth
+
+**Severity**: Low, the first line exceeds printWidth by up to the marker's width
+
+```js
+// Input, with printWidth: 120
+/**
+ * - Reads the manifest of every component the system lists, resolves each binding it declares against the components the system holds.
+ */
+
+// Upstream (the first line is 121 columns)
+/**
+ * - Reads the manifest of every component the system lists, resolves each binding it declares against the components the
+ *   system holds.
+ */
+```
+
+**Root cause**: `breakDescriptionToLines` adds the item's indent (`beginningSpace`) to the continuation lines before measuring them,
+but measures the first line without it.
+
+**oxfmt behavior**: the first line is measured with the marker and the outer indent, like the lines after it.
+Pinned by `descriptions/048-list-marker-width`.
+
+## 17. The info string of a code fence is cut to the language
+
+**Severity**: High, text is lost
+
+````js
+// Input
+/**
+ * ```js title="a.js" {1,3}
+ * a();
+ * ```
+ */
+
+// Upstream
+/**
+ * ```js
+ * a();
+ * ```
+ */
+````
+
+A longer fence is cut to three backticks too, so a fence in its code closes it.
+
+**Root cause**: `descriptionFormatter.ts` writes ```` ``` ```` and `mdAst.lang`, and ignores `mdAst.meta`.
+
+**oxfmt behavior**: the info string is kept as written, and the fence is longer than any in the code.
+Pinned by `descriptions/049-code-fence-as-written`.
+
+## 18. Wrapping moves a code fence to a line start, turning prose into a code block
+
+**Severity**: High, the rest of the paragraph is lost on the second pass (with #17)
+
+```js
+// Upstream 1st pass
+/**
+ * The model replays the very last tool result message back to the user as one
+ * ```json fenced block, so the reply appears.
+ */
+
+// Upstream 2nd pass
+/** The model replays the very last tool result message back to the user as one */
+```
+
+**Root cause**: same as #12.
+
+**oxfmt behavior**: `wrap_paragraph` never breaks before a word starting with ```` ``` ```` or `~~~` (same guard as #12).
+Pinned by `descriptions/050-code-fence-never-wraps-to-line-start`.

@@ -5,9 +5,9 @@ input_file: crates/oxc_react_compiler/fixtures/global-types/repro-array-filter-k
 import { c as _c } from "react/compiler-runtime";
 import { Stringify, useIdentity } from "shared-runtime";
 /**
-* Also see repro-array-map-known-mutate-shape, which calls a global function
-* that mutates its operands.
-*/
+ * Also see repro-array-map-known-mutate-shape, which calls a global function
+ * that mutates its operands.
+ */
 function Component(t0) {
 	const $ = _c(13);
 	const { value } = t0;

@@ -109,33 +109,30 @@ declare_oxc_lint!(
 impl Rule for UseIsnan {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::BinaryExpression(expr) if expr.operator.is_compare() => {
-                if is_nan_identifier(&expr.left, ctx) {
-                    ctx.diagnostic(comparison_with_nan(expr.left.span(), expr.operator));
-                }
-                if is_nan_identifier(&expr.right, ctx) {
-                    ctx.diagnostic(comparison_with_nan(expr.right.span(), expr.operator));
-                }
-            }
-            AstKind::BinaryExpression(expr) if expr.operator.is_equality() => {
-                for (nan, compared) in [(&expr.left, &expr.right), (&expr.right, &expr.left)] {
-                    if !is_nan_identifier(nan, ctx) {
-                        continue;
-                    }
-                    let diagnostic = comparison_with_nan(nan.span(), expr.operator);
-                    if matches!(nan.get_inner_expression(), Expression::SequenceExpression(_))
-                        || ctx
-                            .scoping()
-                            .find_binding(node.scope_id(), static_ident!("Number"))
-                            .is_some()
-                    {
-                        ctx.diagnostic(diagnostic);
-                    } else {
-                        ctx.diagnostic_with_suggestions(
-                            diagnostic,
-                            equality_suggestions(expr, compared, ctx),
-                        );
-                    }
+            AstKind::BinaryExpression(expr)
+                if expr.operator.is_compare() || expr.operator.is_equality() =>
+            {
+                let (nan, compared) = if is_nan_identifier(&expr.left, ctx) {
+                    (&expr.left, &expr.right)
+                } else if is_nan_identifier(&expr.right, ctx) {
+                    (&expr.right, &expr.left)
+                } else {
+                    return;
+                };
+                let diagnostic = comparison_with_nan(nan.span(), expr.operator);
+                if expr.operator.is_compare()
+                    || matches!(nan.get_inner_expression(), Expression::SequenceExpression(_))
+                    || ctx
+                        .scoping()
+                        .find_binding(node.scope_id(), static_ident!("Number"))
+                        .is_some()
+                {
+                    ctx.diagnostic(diagnostic);
+                } else {
+                    ctx.diagnostic_with_suggestions(
+                        diagnostic,
+                        equality_suggestions(expr, compared, ctx),
+                    );
                 }
             }
             AstKind::SwitchCase(case) if self.enforce_for_switch_case => {
@@ -662,6 +659,9 @@ fn test() {
         ), // { "ecmaVersion": 2020 },
         ("foo.lastIndexOf(NaN, NaN)", Some(serde_json::json!([{ "enforceForIndexOf": true }]))), // { "ecmaVersion": 2020 },
         ("foo.indexOf((1, NaN), 1)", Some(serde_json::json!([{ "enforceForIndexOf": true }]))), // { "ecmaVersion": 2020 }
+        ("NaN === NaN", None),
+        ("NaN > Number.NaN", None),
+        ("(foo(), NaN) == Number.NaN", None),
     ];
 
     let fix: Vec<ExpectFixTestCase> = vec![
@@ -688,6 +688,10 @@ fn test() {
         )
             .into(),
         ("let Number; x == NaN", "let Number; x == NaN", None, FixKind::Suggestion).into(),
+        ("NaN === NaN", "Number.isNaN(NaN)", None, FixKind::Suggestion).into(),
+        ("(foo(), NaN) == Number.NaN", "(foo(), NaN) == Number.NaN", None, FixKind::Suggestion)
+            .into(),
+        ("NaN !== (foo(), NaN)", "!Number.isNaN((foo(), NaN))", None, FixKind::Suggestion).into(),
     ];
 
     Tester::new(UseIsnan::NAME, UseIsnan::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();

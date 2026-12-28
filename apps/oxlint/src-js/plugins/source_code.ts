@@ -4,6 +4,10 @@ import {
   SOURCE_LEN_OFFSET,
   IS_JSX_FLAG_POS,
   IS_TS_FLAG_POS,
+  MODULE_KIND_OFFSET,
+  MODULE_KIND_SCRIPT,
+  MODULE_KIND_MODULE,
+  MODULE_KIND_COMMONJS,
 } from "../generated/constants.ts";
 
 // We use the deserializer which removes `ParenthesizedExpression`s from AST,
@@ -24,7 +28,7 @@ import * as tokenMethods from "./tokens_methods.ts";
 import { getTokensAndComments, resetTokensAndComments } from "./tokens_and_comments.ts";
 import { debugAssertIsNonNull } from "../utils/asserts.ts";
 
-import type { Program } from "../generated/types.d.ts";
+import type { ModuleKind, Program } from "../generated/types.d.ts";
 import type { Comment } from "./comments.ts";
 import type { Ranged } from "./location.ts";
 import type { ScopeManager } from "./scope.ts";
@@ -148,6 +152,28 @@ export function resetSourceAndAst(): void {
   resetTokens();
   resetComments();
   resetTokensAndComments();
+}
+
+/**
+ * Get `sourceType` (`"script"` | `"module"` | `"commonjs"`) directly from the raw transfer buffer
+ * without deserializing the entire AST.
+ * @returns Module kind of the file (`"script"`, `"module"`, or `"commonjs"`)
+ */
+export function getSourceType(): ModuleKind {
+  if (ast !== null) return ast.sourceType;
+  debugAssertIsNonNull(buffer);
+  const programPos = buffer.int32[DATA_POINTER_POS_32];
+  const discriminant = buffer[programPos + MODULE_KIND_OFFSET];
+  switch (discriminant) {
+    case MODULE_KIND_SCRIPT:
+      return "script";
+    case MODULE_KIND_MODULE:
+      return "module";
+    case MODULE_KIND_COMMONJS:
+      return "commonjs";
+    default:
+      throw new Error(`Unexpected discriminant ${discriminant} for ModuleKind`);
+  }
 }
 
 /**

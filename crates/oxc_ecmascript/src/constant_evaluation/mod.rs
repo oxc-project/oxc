@@ -462,7 +462,7 @@ fn evaluate_string_addition<'a>(
         return Some(ConstantValue::String(concat_two_js_strs(lval, rval, ctx)));
     }
 
-    let mut chain = SmallVec::<[&BinaryExpression<'a>; 8]>::new();
+    let mut chain = SmallVec::<&BinaryExpression<'a>, 8>::new();
     chain.push(first_bin);
     let mut leftmost = &first_bin.left;
     while let Expression::BinaryExpression(bin) = leftmost
@@ -483,7 +483,7 @@ fn evaluate_string_addition<'a>(
         return Some(ConstantValue::String(concat_two_js_strs(lval, rval, ctx)));
     };
 
-    let mut parts = SmallVec::<[JSStr<'a>; 8]>::with_capacity(string_ops.len() + 2);
+    let mut parts = SmallVec::<JSStr<'a>, 8>::with_capacity(string_ops.len() + 2);
     parts.push(rval);
     for bin in string_ops {
         parts.push(bin.right.evaluate_value_to_string(ctx)?);
@@ -722,7 +722,7 @@ impl<'a> ConstantEvaluation<'a> for CallExpression<'a> {
 #[cfg(test)]
 pub(super) mod tests {
     use oxc_allocator::{Allocator, GetAllocator};
-    use oxc_ast::builder::{AstBuilder, GetAstBuilder};
+    use oxc_ast::builder::{DummyAstBuilder, GetAstBuilder};
     use oxc_span::SPAN;
 
     use super::*;
@@ -731,7 +731,7 @@ pub(super) mod tests {
         side_effects::{MayHaveSideEffectsContext, PropertyReadSideEffects},
     };
 
-    pub(super) struct TestContext<'a>(pub(super) AstBuilder<'a>);
+    pub(super) struct TestContext<'a>(pub(super) DummyAstBuilder<'a>);
 
     impl<'a> GetAllocator<'a> for TestContext<'a> {
         fn allocator(&self) -> &'a Allocator {
@@ -740,9 +740,9 @@ pub(super) mod tests {
     }
 
     impl<'a> GetAstBuilder<'a> for TestContext<'a> {
-        type Builder = AstBuilder<'a>;
+        type Builder = DummyAstBuilder<'a>;
 
-        fn builder(&self) -> &AstBuilder<'a> {
+        fn builder(&self) -> &DummyAstBuilder<'a> {
             &self.0
         }
     }
@@ -777,7 +777,7 @@ pub(super) mod tests {
     fn left_nested_string_chain_allocations() {
         let chunk = "x".repeat(256);
         let allocator = Allocator::new();
-        let ctx = TestContext(AstBuilder::new(&allocator));
+        let ctx = TestContext(DummyAstBuilder::new(&allocator));
         let add = |left, right| {
             Expression::new_binary_expression(SPAN, left, BinaryOperator::Addition, right, &ctx)
         };

@@ -10,7 +10,6 @@
 use oxc_ast_visit::{Visit, VisitJs, walk_js::walk_call_expression};
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::{BitSet, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_semantic::{Scoping, SymbolId};
 use oxc_span::Span;
@@ -124,18 +123,9 @@ fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool 
     #[cfg(debug_assertions)]
     crate::semantic_oracle::assert_semantic_consistent(program, ctx);
 
-    // (4) Reset the accumulator for the next pass. `references_len` only grows
-    //     (helpers mint, never delete, references), so the bitset is
-    //     re-allocated only when refs were minted this pass; otherwise a
-    //     memset reuses the warm allocation (a bump arena never reclaims the
-    //     old one).
-    let refs_len = ctx.scoping().references_len();
-    if ctx.state.pass_changes.removed_references.capacity() == refs_len {
-        if had_removed_references {
-            ctx.state.pass_changes.removed_references.clear();
-        }
-    } else {
-        ctx.state.pass_changes.removed_references = BitSet::new_in(refs_len, ctx.allocator());
+    // (4) Reset the accumulator for the next pass.
+    if had_removed_references {
+        ctx.state.pass_changes.removed_references.clear();
     }
     ctx.state.pass_changes.direct_eval_dropped = false;
     ctx.state.pass_changes.removed_declarations.clear();

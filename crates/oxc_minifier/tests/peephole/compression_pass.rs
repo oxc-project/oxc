@@ -1,6 +1,6 @@
 use crate::{
-    CompressOptions, test_options, test_options_with_iterations, test_smallest,
-    test_unspanned_bindings,
+    CompressOptions, test_options, test_options_once_with_iterations, test_options_with_iterations,
+    test_smallest, test_unspanned_bindings,
 };
 
 #[test]
@@ -53,7 +53,7 @@ fn redeclarations_with_synthetic_spans() {
     );
     test_unspanned_bindings(
         "export function f() { try { x() } catch (e) { if (0) var e } return e }",
-        "export function f() { try { x() } catch (e) { if (0) var e } return e }",
+        "export function f() { try { x() } catch (e) { var e } return e }",
     );
     test_unspanned_bindings(
         "export function f() { var x; function x() {} }",
@@ -141,6 +141,27 @@ fn iteration_counts() {
 
     let options = CompressOptions { drop_debugger: true, ..CompressOptions::smallest() };
     test_options_with_iterations("debugger", "", 0, &options);
+}
+
+#[test]
+fn inline_nested_call_in_forward_declaration_in_same_pass() {
+    let source = "export function create() {
+        return run;
+        function run(value) { return helper(value); }
+        function helper(value) { return transform(value); }
+    }";
+    test_options_once_with_iterations(
+        source,
+        "export function create() {
+            return function(value) { return function(value) { return transform(value); }(value); };
+        }",
+        0,
+        &CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() },
+    );
+    test_smallest(
+        source,
+        "export function create() { return function(value) { return transform(value); }; }",
+    );
 }
 
 #[test]

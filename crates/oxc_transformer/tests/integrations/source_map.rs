@@ -3,12 +3,13 @@
 use std::path::Path;
 
 use oxc_allocator::Allocator;
-use oxc_codegen::{Codegen, CodegenOptions};
+use oxc_codegen::{Codegen, CodegenOptions, CommentOptions, LegalComment};
 use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use oxc_transformer::{
-    CompilerAssumptions, DecoratorOptions, ESTarget, TransformOptions, Transformer,
+    CompilerAssumptions, DecoratorOptions, ESTarget, JsxOptions, JsxRuntime, TransformOptions,
+    Transformer,
 };
 
 /// A source map token: generated `(line, column)` and original `(line, column)`.
@@ -20,6 +21,15 @@ fn transform(
     source_type: SourceType,
     options: &TransformOptions,
 ) -> (String, Vec<Token>) {
+    transform_with_codegen(source, source_type, options, CodegenOptions::default())
+}
+
+fn transform_with_codegen(
+    source: &str,
+    source_type: SourceType,
+    options: &TransformOptions,
+    codegen: CodegenOptions,
+) -> (String, Vec<Token>) {
     let allocator = Allocator::default();
     let mut program = Source::from_str(source, source_type, &allocator).parse().program;
     let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
@@ -27,10 +37,7 @@ fn transform(
         .build_with_scoping(scoping, &mut program);
     assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
     let ret = Codegen::new()
-        .with_options(CodegenOptions {
-            source_map_path: Some("test.js".into()),
-            ..CodegenOptions::default()
-        })
+        .with_options(CodegenOptions { source_map_path: Some("test.js".into()), ..codegen })
         .build(&program);
     let tokens = ret
         .map
@@ -162,4 +169,122 @@ fn lowered_private_name_storage() {
             ("_x2 = /* @__PURE__ */ _classPrivateFieldLooseKey", "#x = 1;\n};"),
         ],
     );
+}
+
+/// The debug object and the closing `}, this)` of a dev-mode `jsxDEV` call are synthesized, and
+/// the lines they are printed on have no mapping of their own. They are covered by repeating
+/// the previous mapping, so coverage entries which end there are not dropped.
+/// https://github.com/oxc-project/oxc/issues/31191
+#[test]
+fn jsx_dev_debug_object_lines_are_covered() {
+    let source = "export const View = ({ ready }) => (\n  <div>\n    {ready && <span>ready</span>}\n  </div>\n);\n";
+    let options = TransformOptions {
+        jsx: JsxOptions {
+            runtime: JsxRuntime::Automatic,
+            development: true,
+            ..JsxOptions::default()
+        },
+        ..TransformOptions::default()
+    };
+    let (code, tokens) = transform(source, SourceType::jsx(), &options);
+    let lines: Vec<&str> = code.lines().collect();
+    let component = lines.iter().position(|line| line.starts_with("export const View")).unwrap();
+    // The hoisted `_jsxFileName` and the runtime import precede the first mapping,
+    // so they stay unmapped.
+    for line in 0..component {
+        let line = u32::try_from(line).unwrap();
+        assert_eq!(original(&tokens, (line, 0)), None, "{code}");
+    }
+    // Every line from the component on resolves at its end.
+    for (line, text) in lines.iter().enumerate().skip(component) {
+        let line = u32::try_from(line).unwrap();
+        let column = u32::try_from(text.len().saturating_sub(1)).unwrap();
+        assert!(original(&tokens, (line, column)).is_some(), "line {} unmapped\n{code}", line + 1);
+    }
+    // The element's debug object lines and its closing `}, this);` repeat the element's end
+    // mapping, the `>` of `</div>`.
+    let (div_line, div_column) = position(source, "</div>");
+    let div_end = Some((div_line, div_column + 5));
+    let close = position(&code, "}, this);");
+    assert_eq!(original(&tokens, close), div_end, "{code}");
+    assert_eq!(original(&tokens, (close.0 - 1, 0)), div_end, "{code}");
+}
+
+#[test]
+fn jsx_annotations_stay_on_the_replaced_expression() {
+    let source = r"const view = <Panel
+        icon={/* node:coverage disable */
+            <Icon /> /* node:coverage enable */}
+        {...props}
+        {...{label: /* istanbul ignore next */ <Label />}}>
+        {/* v8 ignore next */ <><Title /></>}
+        {...[/* c8 ignore next */ <Footer />]}
+    </Panel>;";
+    for runtime in [JsxRuntime::Automatic, JsxRuntime::Classic] {
+        let options = TransformOptions {
+            jsx: JsxOptions { runtime, ..JsxOptions::default() },
+            ..TransformOptions::default()
+        };
+        for minify in [false, true] {
+            let (code, tokens) = transform_with_codegen(
+                source,
+                SourceType::tsx().with_script(true),
+                &options,
+                CodegenOptions { minify, ..CodegenOptions::default() },
+            );
+            let mut remaining = code.as_str();
+            for part in [
+                "icon",
+                "node:coverage disable",
+                "Icon",
+                "node:coverage enable",
+                "props",
+                "label",
+                "istanbul ignore next",
+                "Label",
+                "v8 ignore next",
+                "Fragment",
+                "Title",
+                "c8 ignore next",
+                "Footer",
+            ] {
+                assert_eq!(code.matches(part).count(), 1, "{code}");
+                remaining = remaining.split_once(part).unwrap().1;
+            }
+            assert!(
+                position(&code, "node:coverage disable").0 < position(&code, "Icon").0,
+                "{code}"
+            );
+            assert_maps(
+                source,
+                &code,
+                &tokens,
+                &[("Icon", "Icon"), ("Label", "Label"), ("Title", "Title"), ("Footer", "Footer")],
+            );
+        }
+    }
+}
+
+#[test]
+fn jsx_legal_comment_modes() {
+    let source = "const view = <div>{/*! license */ <Item />}</div>;";
+    for legal in [LegalComment::Inline, LegalComment::Eof, LegalComment::None] {
+        let (code, _) = transform_with_codegen(
+            source,
+            SourceType::jsx(),
+            &TransformOptions::default(),
+            CodegenOptions {
+                comments: CommentOptions { legal: legal.clone(), ..CommentOptions::disabled() },
+                ..CodegenOptions::default()
+            },
+        );
+        assert_eq!(code.matches("/*! license */").count(), usize::from(!legal.is_none()), "{code}");
+        if !legal.is_none() {
+            assert_eq!(
+                position(&code, "/*! license */") < position(&code, "Item"),
+                legal.is_inline(),
+                "{code}"
+            );
+        }
+    }
 }

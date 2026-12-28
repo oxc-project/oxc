@@ -1,5 +1,3 @@
-#![cfg(target_endian = "little")]
-
 use oxc_lexer::{LexOptions, testing::lex_with_cpu};
 use oxc_simd::{DynCpu, test_cpus};
 

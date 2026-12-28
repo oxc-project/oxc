@@ -5,6 +5,8 @@
 
 A stray ` backtick and then ``code`` that must not shrink to one backtick.
 
+A stray ` backtick and then ```a``b``` whose content has the next shorter run too.
+
 A literal *** run and then __strong__ that may become two asterisks (still one strong).
 
 A literal _ underscore and then *emphasis* that may become underscores (still one emphasis).

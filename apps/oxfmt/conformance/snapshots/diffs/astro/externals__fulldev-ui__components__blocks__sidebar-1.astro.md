@@ -12,29 +12,77 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -230,69 +230,65 @@
-                 const hasMenu =
-                   !isHome &&
-                   breadcrumb.menu.some((menuItem) => normalizePath(menuItem.href) === normalizePath(item.href))
+@@ -185,36 +185,44 @@
+           <CommandInput autofocus placeholder={search.label} />
+           <CommandList>
+             <CommandEmpty>{search.empty}</CommandEmpty>
  
--                return (
--                  <>
--                    {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
--                    <BreadcrumbItem>
--                      {hasMenu ? (
--                        <DropdownMenu>
--                          <DropdownMenuTrigger
--                            aria-current={isLast ? 'page' : undefined}
--                            class={cn(
--                              'hover:text-foreground inline-flex items-center gap-1 transition-colors',
--                              isLast && 'text-foreground',
--                            )}
--                          >
--                            {item.label}
--                            <ChevronDownIcon class="size-3.5 opacity-70" aria-hidden="true" />
--                          </DropdownMenuTrigger>
--                          <DropdownMenuContent align="start">
--                            <DropdownMenuGroup>
+-            {searchGroups.map((group) => <CommandGroup heading={group.label}>
+-              {group.items.map((item) => <CommandItem
+-                href={item.href}
+-                value={`${item.group} ${item.label}`}
+-                label={item.label}
+-                keywords={[item.group, item.title, item.path, item.description]}
+-              >
+-                {item.label}
+-                <CommandShortcut>{item.href}</CommandShortcut>
+-              </CommandItem>)}
+-            </CommandGroup>)}
++            {searchGroups.map((group) => (
++              <CommandGroup heading={group.label}>
++                {group.items.map((item) => (
++                  <CommandItem
++                    href={item.href}
++                    value={`${item.group} ${item.label}`}
++                    label={item.label}
++                    keywords={[item.group, item.title, item.path, item.description]}
++                  >
++                    {item.label}
++                    <CommandShortcut>{item.href}</CommandShortcut>
++                  </CommandItem>
++                ))}
++              </CommandGroup>
++            ))}
+           </CommandList>
+         </Command>
+       </CommandDialog>
+     </SidebarHeader>
+     <SidebarContent
+       class="[mask-image:linear-gradient(to_bottom,transparent,black_1rem,black_calc(100%_-_1rem),transparent)] [-webkit-mask-image:linear-gradient(to_bottom,transparent,black_1rem,black_calc(100%_-_1rem),transparent)] group-data-[collapsible=icon]:[mask-image:none] group-data-[collapsible=icon]:[-webkit-mask-image:none]"
+     >
+-      {navigation.map((group) => <SidebarGroup>
+-        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+-        <SidebarMenu>
+-          {(group.links ?? [group]).map((item) => <SidebarMenuItem>
+-            <SidebarMenuButton href={item.href} isActive={normalizePath(item.href) === currentPath}>
+-              <span>{item.label}</span>
+-            </SidebarMenuButton>
+-          </SidebarMenuItem>)}
+-        </SidebarMenu>
+-      </SidebarGroup>)}
++      {navigation.map((group) => (
++        <SidebarGroup>
++          <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
++          <SidebarMenu>
++            {(group.links ?? [group]).map((item) => (
++              <SidebarMenuItem>
++                <SidebarMenuButton href={item.href} isActive={normalizePath(item.href) === currentPath}>
++                  <span>{item.label}</span>
++                </SidebarMenuButton>
++              </SidebarMenuItem>
++            ))}
++          </SidebarMenu>
++        </SidebarGroup>
++      ))}
+     </SidebarContent>
+   </Sidebar>
+   <SidebarInset>
+     <Header class="h-16">
+@@ -248,15 +256,17 @@
+                             <ChevronDownIcon class="size-3.5 opacity-70" aria-hidden="true" />
+                           </DropdownMenuTrigger>
+                           <DropdownMenuContent align="start">
+                             <DropdownMenuGroup>
 -                              {breadcrumb.menu.map((menuItem) => <DropdownMenuItem
 -                                href={menuItem.href}
 -                                aria-current={normalizePath(menuItem.href) === currentPath ? 'page' : undefined}
@@ -42,100 +90,36 @@
 -                              >
 -                                {menuItem.label}
 -                              </DropdownMenuItem>)}
--                            </DropdownMenuGroup>
--                          </DropdownMenuContent>
--                        </DropdownMenu>
--                      ) : isLast ? (
--                        <BreadcrumbPage>{item.label}</BreadcrumbPage>
--                      ) : (
--                        <BreadcrumbLink href={item.href}>
--                          {item.label}
--                        </BreadcrumbLink>
--                      )}
--                    </BreadcrumbItem>
--                  </>
--                )
--              })}
--              {breadcrumb.menu.length > 0 && currentPath === '/' && (
--                <>
--                  <BreadcrumbSeparator>/</BreadcrumbSeparator>
-+                return <>
-+                  {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
-                   <BreadcrumbItem>
--                    <DropdownMenu>
--                      <DropdownMenuTrigger
--                        class="hover:text-foreground inline-flex items-center leading-none transition-colors"
--                      >
--                        <BreadcrumbEllipsis />
--                        <span class="sr-only">{labels.breadcrumbMenu}</span>
--                      </DropdownMenuTrigger>
--                      <DropdownMenuContent align="start">
--                        <DropdownMenuGroup>
++                              {breadcrumb.menu.map((menuItem) => (
++                                <DropdownMenuItem
++                                  href={menuItem.href}
++                                  aria-current={normalizePath(menuItem.href) === currentPath ? 'page' : undefined}
++                                  class="aria-[current=page]:text-foreground"
++                                >
++                                  {menuItem.label}
++                                </DropdownMenuItem>
++                              ))}
+                             </DropdownMenuGroup>
+                           </DropdownMenuContent>
+                         </DropdownMenu>
+                       ) : isLast ? (
+@@ -282,11 +292,13 @@
+                         <span class="sr-only">{labels.breadcrumbMenu}</span>
+                       </DropdownMenuTrigger>
+                       <DropdownMenuContent align="start">
+                         <DropdownMenuGroup>
 -                          {breadcrumb.menu.map((item) => <DropdownMenuItem href={item.href}>
 -                            {item.label}
 -                          </DropdownMenuItem>)}
--                        </DropdownMenuGroup>
--                      </DropdownMenuContent>
--                    </DropdownMenu>
-+                    {hasMenu ? (
-+                      <DropdownMenu>
-+                        <DropdownMenuTrigger
-+                          aria-current={isLast ? 'page' : undefined}
-+                          class={cn(
-+                            'hover:text-foreground inline-flex items-center gap-1 transition-colors',
-+                            isLast && 'text-foreground',
-+                          )}
-+                        >
-+                          {item.label}
-+                          <ChevronDownIcon class="size-3.5 opacity-70" aria-hidden="true" />
-+                        </DropdownMenuTrigger>
-+                        <DropdownMenuContent align="start">
-+                          <DropdownMenuGroup>
-+                            {breadcrumb.menu.map((menuItem) => <DropdownMenuItem
-+                              href={menuItem.href}
-+                              aria-current={normalizePath(menuItem.href) === currentPath ? 'page' : undefined}
-+                              class="aria-[current=page]:text-foreground"
-+                            >
-+                              {menuItem.label}
-+                            </DropdownMenuItem>)}
-+                          </DropdownMenuGroup>
-+                        </DropdownMenuContent>
-+                      </DropdownMenu>
-+                    ) : isLast ? (
-+                      <BreadcrumbPage>{item.label}</BreadcrumbPage>
-+                    ) : (
-+                      <BreadcrumbLink href={item.href}>
-+                        {item.label}
-+                      </BreadcrumbLink>
-+                    )}
++                          {breadcrumb.menu.map((item) => (
++                            <DropdownMenuItem href={item.href}>
++                              {item.label}
++                            </DropdownMenuItem>
++                          ))}
+                         </DropdownMenuGroup>
+                       </DropdownMenuContent>
+                     </DropdownMenu>
                    </BreadcrumbItem>
-                 </>
--              )}
-+              })}
-+              {breadcrumb.menu.length > 0 && currentPath === '/' && <>
-+                <BreadcrumbSeparator>/</BreadcrumbSeparator>
-+                <BreadcrumbItem>
-+                  <DropdownMenu>
-+                    <DropdownMenuTrigger
-+                      class="hover:text-foreground inline-flex items-center leading-none transition-colors"
-+                    >
-+                      <BreadcrumbEllipsis />
-+                      <span class="sr-only">{labels.breadcrumbMenu}</span>
-+                    </DropdownMenuTrigger>
-+                    <DropdownMenuContent align="start">
-+                      <DropdownMenuGroup>
-+                        {breadcrumb.menu.map((item) => <DropdownMenuItem href={item.href}>
-+                          {item.label}
-+                        </DropdownMenuItem>)}
-+                      </DropdownMenuGroup>
-+                    </DropdownMenuContent>
-+                  </DropdownMenu>
-+                </BreadcrumbItem>
-+              </>}
-             </BreadcrumbList>
-           </Breadcrumb>
-         </HeaderGroup>
-         <HeaderGroup class="shrink-0">
 
 `````
 
@@ -330,17 +314,21 @@ const githubStarsLabel = githubStars === undefined ? labels.stars : new Intl.Num
           <CommandList>
             <CommandEmpty>{search.empty}</CommandEmpty>
 
-            {searchGroups.map((group) => <CommandGroup heading={group.label}>
-              {group.items.map((item) => <CommandItem
-                href={item.href}
-                value={`${item.group} ${item.label}`}
-                label={item.label}
-                keywords={[item.group, item.title, item.path, item.description]}
-              >
-                {item.label}
-                <CommandShortcut>{item.href}</CommandShortcut>
-              </CommandItem>)}
-            </CommandGroup>)}
+            {searchGroups.map((group) => (
+              <CommandGroup heading={group.label}>
+                {group.items.map((item) => (
+                  <CommandItem
+                    href={item.href}
+                    value={`${item.group} ${item.label}`}
+                    label={item.label}
+                    keywords={[item.group, item.title, item.path, item.description]}
+                  >
+                    {item.label}
+                    <CommandShortcut>{item.href}</CommandShortcut>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ))}
           </CommandList>
         </Command>
       </CommandDialog>
@@ -348,16 +336,20 @@ const githubStarsLabel = githubStars === undefined ? labels.stars : new Intl.Num
     <SidebarContent
       class="[mask-image:linear-gradient(to_bottom,transparent,black_1rem,black_calc(100%_-_1rem),transparent)] [-webkit-mask-image:linear-gradient(to_bottom,transparent,black_1rem,black_calc(100%_-_1rem),transparent)] group-data-[collapsible=icon]:[mask-image:none] group-data-[collapsible=icon]:[-webkit-mask-image:none]"
     >
-      {navigation.map((group) => <SidebarGroup>
-        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-        <SidebarMenu>
-          {(group.links ?? [group]).map((item) => <SidebarMenuItem>
-            <SidebarMenuButton href={item.href} isActive={normalizePath(item.href) === currentPath}>
-              <span>{item.label}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>)}
-        </SidebarMenu>
-      </SidebarGroup>)}
+      {navigation.map((group) => (
+        <SidebarGroup>
+          <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+          <SidebarMenu>
+            {(group.links ?? [group]).map((item) => (
+              <SidebarMenuItem>
+                <SidebarMenuButton href={item.href} isActive={normalizePath(item.href) === currentPath}>
+                  <span>{item.label}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </SidebarGroup>
+      ))}
     </SidebarContent>
   </Sidebar>
   <SidebarInset>
@@ -375,63 +367,71 @@ const githubStarsLabel = githubStars === undefined ? labels.stars : new Intl.Num
                   !isHome &&
                   breadcrumb.menu.some((menuItem) => normalizePath(menuItem.href) === normalizePath(item.href))
 
-                return <>
-                  {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
-                  <BreadcrumbItem>
-                    {hasMenu ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          aria-current={isLast ? 'page' : undefined}
-                          class={cn(
-                            'hover:text-foreground inline-flex items-center gap-1 transition-colors',
-                            isLast && 'text-foreground',
-                          )}
-                        >
+                return (
+                  <>
+                    {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
+                    <BreadcrumbItem>
+                      {hasMenu ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            aria-current={isLast ? 'page' : undefined}
+                            class={cn(
+                              'hover:text-foreground inline-flex items-center gap-1 transition-colors',
+                              isLast && 'text-foreground',
+                            )}
+                          >
+                            {item.label}
+                            <ChevronDownIcon class="size-3.5 opacity-70" aria-hidden="true" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start">
+                            <DropdownMenuGroup>
+                              {breadcrumb.menu.map((menuItem) => (
+                                <DropdownMenuItem
+                                  href={menuItem.href}
+                                  aria-current={normalizePath(menuItem.href) === currentPath ? 'page' : undefined}
+                                  class="aria-[current=page]:text-foreground"
+                                >
+                                  {menuItem.label}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuGroup>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : isLast ? (
+                        <BreadcrumbPage>{item.label}</BreadcrumbPage>
+                      ) : (
+                        <BreadcrumbLink href={item.href}>
                           {item.label}
-                          <ChevronDownIcon class="size-3.5 opacity-70" aria-hidden="true" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start">
-                          <DropdownMenuGroup>
-                            {breadcrumb.menu.map((menuItem) => <DropdownMenuItem
-                              href={menuItem.href}
-                              aria-current={normalizePath(menuItem.href) === currentPath ? 'page' : undefined}
-                              class="aria-[current=page]:text-foreground"
-                            >
-                              {menuItem.label}
-                            </DropdownMenuItem>)}
-                          </DropdownMenuGroup>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : isLast ? (
-                      <BreadcrumbPage>{item.label}</BreadcrumbPage>
-                    ) : (
-                      <BreadcrumbLink href={item.href}>
-                        {item.label}
-                      </BreadcrumbLink>
-                    )}
+                        </BreadcrumbLink>
+                      )}
+                    </BreadcrumbItem>
+                  </>
+                )
+              })}
+              {breadcrumb.menu.length > 0 && currentPath === '/' && (
+                <>
+                  <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                  <BreadcrumbItem>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        class="hover:text-foreground inline-flex items-center leading-none transition-colors"
+                      >
+                        <BreadcrumbEllipsis />
+                        <span class="sr-only">{labels.breadcrumbMenu}</span>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuGroup>
+                          {breadcrumb.menu.map((item) => (
+                            <DropdownMenuItem href={item.href}>
+                              {item.label}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </BreadcrumbItem>
                 </>
-              })}
-              {breadcrumb.menu.length > 0 && currentPath === '/' && <>
-                <BreadcrumbSeparator>/</BreadcrumbSeparator>
-                <BreadcrumbItem>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      class="hover:text-foreground inline-flex items-center leading-none transition-colors"
-                    >
-                      <BreadcrumbEllipsis />
-                      <span class="sr-only">{labels.breadcrumbMenu}</span>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuGroup>
-                        {breadcrumb.menu.map((item) => <DropdownMenuItem href={item.href}>
-                          {item.label}
-                        </DropdownMenuItem>)}
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </BreadcrumbItem>
-              </>}
+              )}
             </BreadcrumbList>
           </Breadcrumb>
         </HeaderGroup>

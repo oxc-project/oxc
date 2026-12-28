@@ -20,9 +20,10 @@ interface BiomeFormatterConfig {
   indentStyle?: "tab" | "space";
   indentWidth?: number;
   lineWidth?: number;
-  lineEnding?: "lf" | "crlf" | "cr";
+  lineEnding?: "lf" | "crlf" | "cr" | "auto";
   attributePosition?: "auto" | "multiline";
   bracketSpacing?: boolean;
+  bracketSameLine?: boolean;
 }
 
 interface BiomeJsFormatterConfig extends BiomeFormatterConfig {
@@ -32,7 +33,6 @@ interface BiomeJsFormatterConfig extends BiomeFormatterConfig {
   trailingCommas?: "all" | "es5" | "none";
   semicolons?: "always" | "asNeeded";
   arrowParentheses?: "always" | "asNeeded";
-  bracketSameLine?: boolean;
 }
 
 interface BiomeOverride {
@@ -108,6 +108,7 @@ export async function runMigrateBiome() {
   const oxfmtrc = await createBlankOxfmtrcFile(cwd);
   const formatterConfig = biomeConfig.formatter ?? {};
   const jsFormatterConfig = biomeConfig.javascript?.formatter ?? {};
+  const warnings: string[] = [];
 
   migrateIndentStyle(formatterConfig, jsFormatterConfig, oxfmtrc);
   migrateIndentWidth(formatterConfig, jsFormatterConfig, oxfmtrc);
@@ -121,6 +122,7 @@ export async function runMigrateBiome() {
   migrateBracketSameLine(formatterConfig, jsFormatterConfig, oxfmtrc);
   migrateBracketSpacing(formatterConfig, jsFormatterConfig, oxfmtrc);
   migrateAttributePosition(formatterConfig, jsFormatterConfig, oxfmtrc);
+  migrateLineEnding(formatterConfig, jsFormatterConfig, oxfmtrc, warnings);
 
   // Migrate ignore patterns from `files.includes` negated patterns
   const ignores = extractIgnorePatterns(biomeConfig);
@@ -133,7 +135,9 @@ export async function runMigrateBiome() {
 
   // TODO: Oxfmt now supports `overrides`,
   // but automatic migration is complex due to different config structures.
-  const hasOverrides = biomeConfig.overrides && biomeConfig.overrides.length > 0;
+  if (biomeConfig.overrides && biomeConfig.overrides.length > 0) {
+    warnings.push(`"overrides" cannot be migrated automatically yet`);
+  }
 
   const jsonStr = JSON.stringify(oxfmtrc, null, 2);
 
@@ -142,8 +146,8 @@ export async function runMigrateBiome() {
   try {
     await saveOxfmtrcFile(cwd, jsonStr);
     console.log("Created `.oxfmtrc.json`.\nIt may not be formatted yet, run `oxfmt` to format it.");
-    if (hasOverrides) {
-      console.error(`\nPlease review:\n  - "overrides" cannot be migrated automatically yet`);
+    if (warnings.length > 0) {
+      console.error(`\nPlease review:\n${warnings.map((w) => `  - ${w}`).join("\n")}`);
     }
   } catch {
     return exitWithError("Failed to create `.oxfmtrc.json`.");
@@ -323,16 +327,14 @@ function migrateArrowParentheses(
 
 // `bracketSameLine`
 function migrateBracketSameLine(
-  _formatterConfig: BiomeFormatterConfig,
+  formatterConfig: BiomeFormatterConfig,
   jsFormatterConfig: BiomeJsFormatterConfig,
   oxfmtrc: Record<string, unknown>,
 ): void {
-  const value = jsFormatterConfig.bracketSameLine;
-  if (value !== undefined) {
-    oxfmtrc.bracketSameLine = value;
-  } else {
-    oxfmtrc.bracketSameLine = BIOME_DEFAULTS.bracketSameLine;
-  }
+  oxfmtrc.bracketSameLine =
+    jsFormatterConfig.bracketSameLine
+    ?? formatterConfig.bracketSameLine
+    ?? BIOME_DEFAULTS.bracketSameLine;
 }
 
 // `bracketSpacing`
@@ -362,6 +364,21 @@ function migrateAttributePosition(
     } else {
       oxfmtrc.singleAttributePerLine = false;
     }
+  }
+}
+
+// `lineEnding` -> `endOfLine`
+function migrateLineEnding(
+  formatterConfig: BiomeFormatterConfig,
+  jsFormatterConfig: BiomeJsFormatterConfig,
+  oxfmtrc: Record<string, unknown>,
+  warnings: string[],
+): void {
+  const value = jsFormatterConfig.lineEnding ?? formatterConfig.lineEnding;
+  if (value === "auto") {
+    warnings.push(`"lineEnding": "auto" is not supported, skipping...`);
+  } else if (value !== undefined) {
+    oxfmtrc.endOfLine = value;
   }
 }
 

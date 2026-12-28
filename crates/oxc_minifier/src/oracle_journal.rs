@@ -49,6 +49,7 @@ impl fmt::Display for At {
 pub enum ReferenceEventKind {
     Minted,
     MarkedRead,
+    MarkedMemberWriteTarget,
     Dropped,
 }
 
@@ -65,6 +66,7 @@ impl fmt::Display for ReferenceEvent {
         let action = match self.kind {
             ReferenceEventKind::Minted => "minted",
             ReferenceEventKind::MarkedRead => "marked read",
+            ReferenceEventKind::MarkedMemberWriteTarget => "marked member write target",
             ReferenceEventKind::Dropped => "dropped",
         };
         write!(f, "{action} in {} at {}", self.pass, self.location)

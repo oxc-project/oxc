@@ -30,6 +30,9 @@ call(
       }
 );
 
+// DIVERGENCES.md#adjacent-comment-space
+f = (a) /* b *//* c */ => a;
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -57,11 +60,13 @@ call(() /* comment1 */ => /* comment2 */ {});
 call(() /**/ =>
   //
   () /**/ =>
-  /**/
-  () /**/ => /**/ {
+  /**/ () /**/ => /**/ {
     //
   },
 );
+
+// DIVERGENCES.md#adjacent-comment-space
+f = (a) /* b */ /* c */ => a;
 
 -------------------
 { printWidth: 100 }
@@ -89,10 +94,12 @@ call(() /* comment1 */ => /* comment2 */ {});
 call(() /**/ =>
   //
   () /**/ =>
-  /**/
-  () /**/ => /**/ {
+  /**/ () /**/ => /**/ {
     //
   },
 );
+
+// DIVERGENCES.md#adjacent-comment-space
+f = (a) /* b */ /* c */ => a;
 
 ===================== End =====================

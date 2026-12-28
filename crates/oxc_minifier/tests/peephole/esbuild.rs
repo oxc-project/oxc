@@ -285,11 +285,11 @@ fn js_parser_test() {
     test("while(1) { async function* x() {} }", "for (;;) { async function* x() { }}");
     test(
         "function _() { x(); switch (y) { case z: return w; } }",
-        "function _() { switch (x(), y) { case z:  return w; }}",
+        "function _() { if (x(), y === z) return w; }",
     );
     test(
         "function _() { if (t) { x(); switch (y) { case z: return w; } } }",
-        "function _() { if (t) switch (x(), y) { case z:  return w; } }",
+        "function _() { if (t && (x(), y === z)) return w; }",
     );
     test("a = '' + 0", "a = '0';");
     test("a = 0 + ''", "a = '0';");
@@ -734,7 +734,7 @@ fn js_parser_test() {
     );
     test(
         "x: while (x) y: while (y) { if (a) continue y; if (b) continue y; }",
-        "for (; x; ) for (; y; ) if (a || b) continue;",
+        "for (; x; ) for (; y; ) a || b;",
     );
     test("if (x ? y : 0) foo()", "x && y && foo();");
     test("if (x ? y : 1) foo()", "(!x || y) && foo();");
@@ -1298,7 +1298,7 @@ fn test_flatten_values() {
     test("(function() {})()", "");
     test("(function*() {})()", "");
     test("(async function() {})()", "");
-    test("(function() { a() })()", "(function() { a();})();");
+    test("(function() { a() })()", "a();");
     test("(function*() { a() })()", "(function* () { a();})();");
     test("(async function() { a() })()", "(async function() { a();})();");
     test("(() => x)()", "x;");
@@ -1652,7 +1652,7 @@ fn test_inline_single_use_variable() {
     );
     test(
         "var foo; function wrapper(arg0, arg1) { let x = foo; if (true) x++; return x}",
-        "var foo; function wrapper(arg0, arg1) { let x = foo; return x++, x;}",
+        "var foo; function wrapper(arg0, arg1) { let x = foo; return ++x;}",
     );
     test(
         "function wrapper(foo, arg0, arg1) { let x = foo; return x + x}",
@@ -2284,9 +2284,9 @@ fn test_remove_dead_expr_other() {
     test("b: { if (x) a(); else { break b } }", "b: if (x) a(); else break b;");
     test("b: { if (1) a(); else { break b } }", "a();");
     test("b: { if (0) a(); else { break b } }", "");
-    test("b: while (1) if (x) a(); else { continue b }", "for (;;) if (x) a(); else continue;");
+    test("b: while (1) if (x) a(); else { continue b }", "for (;;) x && a();");
     test("b: while (1) if (1) a(); else { continue b }", "for (;;) a();");
-    test("b: while (1) if (0) a(); else { continue b }", "for (;;) continue;");
+    test("b: while (1) if (0) a(); else { continue b }", "for (;;);");
     test("if (1) a(); else { class b {} }", "a();");
     test("if (1) a(); else { debugger }", "a();");
     test("if (1) a(); else { switch (1) { case 1: b() } }", "a();");
@@ -2294,15 +2294,15 @@ fn test_remove_dead_expr_other() {
     test("if (1) { let a = 1} else a()", "{ let a = 1;}");
     test("if (0) a(); else { let a = 1}", "{ let a = 1;}");
     test("if (1) a(); else { let a = 1}", "a();");
-    test("if (1) a(); else { var a = b }", "if (1) a(); else var a;");
-    test("if (1) a(); else { var [a] = b }", "if (1) a(); else var a;");
-    test("if (1) a(); else { var {x: a} = b }", "if (1) a(); else var a;");
+    test("if (1) a(); else { var a = b }", "var a; a();");
+    test("if (1) a(); else { var [a] = b }", "var a; a();");
+    test("if (1) a(); else { var {x: a} = b }", "var a; a();");
     test("if (1) a(); else { var [] = b }", "a();");
     test("if (1) a(); else { var {} = b }", "a();");
     // test("if (1) a(); else { function a() {} }", "if (1) a(); else var a;");
-    test("if (1) a(); else { for(;;){var a} }", "if (1) a(); else var a;");
-    test("if (1) { a(); b() } else { var a; var b; }", "if (1) a(), b(); else var a, b;");
-    test("if (1) a(); else { switch (1) { case 1: case 2: var a } }", "if (1) a(); else var a;");
+    test("if (1) a(); else { for(;;){var a} }", "var a; a();");
+    test("if (1) { a(); b() } else { var a; var b; }", "var a, b; a(), b();");
+    test("if (1) a(); else { switch (1) { case 1: case 2: var a } }", "var a; a();");
     // test("import 'x' assert {'type': 'json'}", "import 'x' assert { type: 'json' };");
     test("import 'x' assert {'ty pe': 'json'}", "import 'x' assert { 'ty pe': 'json' };");
     test(

@@ -11,7 +11,7 @@ use std::path::Path;
 use oxc_allocator::{Allocator, ArenaVec};
 use oxc_formatter_core::Placeholder;
 use oxc_formatter_css::{
-    CssFormatOptions, CssRoot, CssVariant, SingleQuote, TrailingCommas, format, parse_for_format,
+    CssFormatOptions, CssRoot, CssVariant, QuoteStyle, TrailingCommas, format, parse_for_format,
 };
 use oxc_formatter_tests::{FixtureFormatter, InputVariant, OptionValue, build_fixture_snapshot};
 
@@ -37,7 +37,7 @@ impl FixtureFormatter for CssHarness {
             }
             "singleQuote" => {
                 if let Some(b) = value.as_bool() {
-                    options.single_quote = SingleQuote::from(b);
+                    options.quote_style = if b { QuoteStyle::Single } else { QuoteStyle::Double };
                 }
             }
             _ => return false,

@@ -9,7 +9,7 @@ use crate::{
 use super::known_globals::{
     any_arg_throws_to_number, is_known_global_constructor, is_known_global_identifier,
     is_known_global_property, is_known_global_property_deep, is_pure_global_constructor,
-    is_pure_global_function, is_pure_global_method_call,
+    is_pure_global_function, is_pure_global_method_call, is_pure_typed_array_of,
 };
 use super::{MayHaveSideEffects, PropertyReadSideEffects, context::MayHaveSideEffectsContext};
 
@@ -486,20 +486,26 @@ fn property_access_may_have_side_effects<'a>(
 
     let object = object.without_parentheses();
 
-    // Check known global property reads (e.g. Math.PI, Array.isArray, console.log)
-    if let Expression::Identifier(ident) = object
-        && ctx.is_global_reference(ident)
-        && is_known_global_property(ident.name.as_str(), property)
+    // Check known global property reads (e.g. Math.PI, Array.isArray, globalThis.Math.PI)
+    if let Some(global) = global_name(object, ctx)
+        && is_known_global_property(global, property)
     {
         return false;
     }
 
     // Check known 3-level chains (e.g. Object.prototype.hasOwnProperty, Array.prototype.indexOf)
     if let Some(member) = object.as_member_expression()
-        && let Expression::Identifier(ident) = member.object().without_parentheses()
-        && ctx.is_global_reference(ident)
+        && let Some(global) = global_name(member.object(), ctx)
         && let Some(middle) = member.static_property_name().and_then(JSStr::as_str)
-        && is_known_global_property_deep(ident.name.as_str(), middle, property)
+        && is_known_global_property_deep(global, middle, property)
+    {
+        return false;
+    }
+
+    // Check known globals read through `globalThis` (e.g. globalThis.Array)
+    if is_global_this(object, ctx)
+        && (matches!(property, "NaN" | "Infinity" | "undefined")
+            || is_known_global_identifier(property))
     {
         return false;
     }
@@ -510,6 +516,39 @@ fn property_access_may_have_side_effects<'a>(
                 || object.value_type(ctx).is_string())
         }
         _ => true,
+    }
+}
+
+/// The name of the global that `expr` reads, either directly (`Array`) or through
+/// `globalThis` (`globalThis.Array`).
+fn global_name<'a>(
+    expr: &Expression<'a>,
+    ctx: &impl MayHaveSideEffectsContext<'a>,
+) -> Option<&'a str> {
+    match expr.without_parentheses() {
+        Expression::Identifier(ident) => {
+            ctx.is_global_reference(ident).then(|| ident.name.as_str())
+        }
+        expr => {
+            let member = expr.as_member_expression()?;
+            if !is_global_this(member.object(), ctx) {
+                return None;
+            }
+            member.static_property_name()?.as_str()
+        }
+    }
+}
+
+/// Whether `expr` is the unresolved `globalThis`, or a repeated `globalThis.globalThis`.
+fn is_global_this<'a>(expr: &Expression<'a>, ctx: &impl MayHaveSideEffectsContext<'a>) -> bool {
+    match expr.without_parentheses() {
+        Expression::Identifier(ident) => {
+            ident.name == "globalThis" && ctx.is_global_reference(ident)
+        }
+        expr => expr.as_member_expression().is_some_and(|member| {
+            member.static_property_name().is_some_and(|name| name == "globalThis")
+                && is_global_this(member.object(), ctx)
+        }),
     }
 }
 
@@ -661,6 +700,9 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
                 return true;
             }
             let object = object.name.as_str();
+            if name == "of" && object != "Array" {
+                return !is_pure_typed_array_of(object, &self.arguments, ctx);
+            }
             // `ToNumber`-coercing methods throw a TypeError on a BigInt argument.
             let coerces_to_number = match object {
                 "Math" => true,

@@ -2,8 +2,10 @@ use std::{collections::hash_map::Entry, fmt, mem};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use self_cell::self_cell;
+use smallvec::SmallVec;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, CloneInSemanticIds};
+use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, hash_map::EntryRef};
+use oxc_ast_macros::ast;
 use oxc_index::IndexVec;
 use oxc_span::Span;
 use oxc_str::{ArenaIdentHashMap, Ident, JSStr};
@@ -25,28 +27,13 @@ pub type UnresolvedReferences<'a> = ArenaIdentHashMap<'a, ArenaVec<'a, Reference
 ///
 /// A `var` redeclaring a catch parameter also links that parameter to the separate
 /// enclosing var binding; see [`Scoping::catch_var_binding`].
+#[ast]
 #[derive(Clone, Debug)]
+#[generate_derive(CloneIn)]
 pub struct Redeclaration {
     pub span: Span,
     pub declaration: NodeId,
     pub flags: SymbolFlags,
-}
-
-impl CloneIn<'_> for Redeclaration {
-    type Cloned = Self;
-
-    #[inline]
-    fn clone_in_impl(
-        &self,
-        with_semantic_ids: CloneInSemanticIds,
-        allocator: &Allocator,
-    ) -> Self::Cloned {
-        Self {
-            span: self.span,
-            declaration: self.declaration.clone_in_impl(with_semantic_ids, allocator),
-            flags: self.flags,
-        }
-    }
 }
 
 multi_index_vec! {
@@ -108,6 +95,9 @@ pub struct Scoping {
 
     /// Pre-computed enum member values and scope mappings.
     pub(crate) enum_data: EnumData,
+
+    /// Whether the program contains a decorator or an `accessor` class property.
+    pub(crate) has_decorators_or_auto_accessors: bool,
 
     /* Scope Tree - single allocation for all scope-indexed flat fields */
     scope_table: ScopeTable,
@@ -184,6 +174,7 @@ impl Scoping {
             references: IndexVec::new(),
             no_side_effects: FxHashSet::default(),
             enum_data: EnumData::default(),
+            has_decorators_or_auto_accessors: false,
             scope_table: ScopeTable::new(),
             cell: ScopingCell::new(allocator, |allocator| ScopingInner {
                 symbol_names: ArenaVec::new_in(&allocator),
@@ -487,6 +478,20 @@ impl Scoping {
         )
     }
 
+    /// Whether any declaration of this symbol contributes a runtime binding.
+    /// Merged flags can include an ambient declaration or overload signature
+    /// alongside a runtime implementation.
+    #[inline]
+    pub fn has_runtime_declaration(&self, symbol_id: SymbolId) -> bool {
+        let flags = self.symbol_flags(symbol_id);
+        flags.is_runtime_declaration()
+            || (flags.is_value()
+                && self
+                    .symbol_redeclarations(symbol_id)
+                    .iter()
+                    .any(|decl| decl.flags.is_runtime_declaration()))
+    }
+
     /// Iterate redeclared symbols with their declarations, in unspecified order.
     /// See [`Scoping::symbol_redeclarations`].
     pub fn redeclared_symbols(&self) -> impl Iterator<Item = (SymbolId, &[Redeclaration])> + '_ {
@@ -610,6 +615,29 @@ impl Scoping {
         self.symbol_table.push(span, flags, scope_id, node_id)
     }
 
+    pub(crate) fn try_create_binding(
+        &mut self,
+        span: Span,
+        name: Ident<'_>,
+        flags: SymbolFlags,
+        scope_id: ScopeId,
+        node_id: NodeId,
+    ) -> Result<SymbolId, SymbolId> {
+        self.cell.with_dependent_mut(|allocator, cell| {
+            match cell.bindings[scope_id].entry_ref(&&name) {
+                EntryRef::Occupied(entry) => Err(*entry.get()),
+                EntryRef::Vacant(entry) => {
+                    let name = name.clone_in(allocator);
+                    let symbol_id = self.symbol_table.push(span, flags, scope_id, node_id);
+                    cell.symbol_names.push(name);
+                    cell.resolved_references.push(ArenaVec::new_in(&allocator));
+                    entry.insert_with_key(name, symbol_id);
+                    Ok(symbol_id)
+                }
+            }
+        })
+    }
+
     /// Create a new symbol, append symbol metadata to the symbol table, and bind it to a scope.
     pub(crate) fn create_symbol_with_binding(
         &mut self,
@@ -662,6 +690,31 @@ impl Scoping {
                     });
                     let v = ArenaVec::from_array_in([first_declaration, redeclaration], &allocator);
                     vacant.insert(v);
+                }
+            }
+        });
+    }
+
+    /// Make an earlier declaration the primary declaration of an existing symbol.
+    pub fn prepend_symbol_declaration(&mut self, symbol_id: SymbolId, first: SymbolId) {
+        let declaration = |id| Redeclaration {
+            span: self.symbol_span(id),
+            declaration: self.symbol_declaration(id),
+            flags: self.symbol_flags(id),
+        };
+        let earlier = declaration(first);
+        let current = declaration(symbol_id);
+        self.set_symbol_span(symbol_id, earlier.span);
+        *self.symbol_table.symbol_declarations_mut(symbol_id) = earlier.declaration;
+        self.union_symbol_flag(symbol_id, earlier.flags);
+        if self.no_side_effects.remove(&first) {
+            self.no_side_effects.insert(symbol_id);
+        }
+        self.cell.with_dependent_mut(|allocator, cell| {
+            match cell.symbol_redeclarations.entry(symbol_id) {
+                Entry::Occupied(mut entry) => entry.get_mut().insert(0, earlier),
+                Entry::Vacant(entry) => {
+                    entry.insert(ArenaVec::from_array_in([earlier, current], &allocator));
                 }
             }
         });
@@ -777,6 +830,49 @@ impl Scoping {
         });
     }
 
+    /// Move matching references to `to`, scanning the source list once for removals.
+    /// If `from` is `None`, select unresolved references with the target's name.
+    pub fn rebind_references(
+        &mut self,
+        from: Option<SymbolId>,
+        to: SymbolId,
+        mut matches: impl FnMut(&Self, ReferenceId) -> bool,
+    ) {
+        if from == Some(to) {
+            return;
+        }
+        let ids = if let Some(id) = from {
+            self.get_resolved_reference_ids(id)
+        } else {
+            let Some(ids) = self.root_unresolved_references().get(self.symbol_name(to)) else {
+                return;
+            };
+            ids.as_slice()
+        };
+        let moved = ids.iter().copied().filter(|&id| matches(self, id)).collect::<SmallVec<_, 4>>();
+        if moved.is_empty() {
+            return;
+        }
+        for &id in &moved {
+            self.references[id].set_symbol_id(to);
+        }
+        self.cell.with_dependent_mut(|_, cell| {
+            let keep = |id: &ReferenceId| self.references[*id].symbol_id() == from;
+            if let Some(id) = from {
+                cell.resolved_references[id.index()].retain(keep);
+            } else {
+                let name = cell.symbol_names[to.index()].as_str();
+                if let Some(ids) = cell.root_unresolved_references.get_mut(name) {
+                    ids.retain(keep);
+                    if ids.is_empty() {
+                        cell.root_unresolved_references.remove(name);
+                    }
+                }
+            }
+            cell.resolved_references[to.index()].extend_from_slice(&moved);
+        });
+    }
+
     /// Delete a reference.
     pub fn delete_reference(&mut self, reference_id: ReferenceId) {
         let Some(symbol_id) = self.get_reference(reference_id).symbol_id() else { return };
@@ -837,6 +933,17 @@ impl Scoping {
     /// Symbols marked with `@__NO_SIDE_EFFECTS__`.
     pub fn no_side_effects(&self) -> &FxHashSet<SymbolId> {
         &self.no_side_effects
+    }
+
+    /// Whether [`SemanticBuilder`](crate::SemanticBuilder) saw a decorator or an `accessor` class
+    /// property in the program, including TypeScript-only ones such as decorators on `declare`
+    /// fields. Transforms use this to skip decorator lowering for programs without that syntax.
+    ///
+    /// It describes the program `SemanticBuilder` analyzed. Transforms don't update it, so it can
+    /// stay `true` after a transform lowers or removes every decorator. It is always `false` for a
+    /// `Scoping` not built by `SemanticBuilder`.
+    pub fn has_decorators_or_auto_accessors(&self) -> bool {
+        self.has_decorators_or_auto_accessors
     }
 
     /// Get the computed constant value for an enum member symbol.
@@ -1028,11 +1135,13 @@ impl Scoping {
     /// Add an unresolved reference to the root scope map.
     pub fn add_root_unresolved_reference(&mut self, name: Ident<'_>, reference_id: ReferenceId) {
         self.cell.with_dependent_mut(|allocator, cell| {
-            let name = name.clone_in(allocator);
-            cell.root_unresolved_references
-                .entry(name)
-                .or_insert_with(|| ArenaVec::new_in(&allocator))
-                .push(reference_id);
+            let references = match cell.root_unresolved_references.entry_ref(&&name) {
+                EntryRef::Occupied(entry) => entry.into_mut(),
+                EntryRef::Vacant(entry) => {
+                    entry.insert_with_key(name.clone_in(allocator), ArenaVec::new_in(&allocator))
+                }
+            };
+            references.push(reference_id);
         });
     }
 
@@ -1231,7 +1340,7 @@ impl Scoping {
 
         let references = &self.references;
 
-        self.cell.with_dependent_mut(|_allocator, cell| {
+        let erased = self.cell.with_dependent_mut(|_allocator, cell| {
             for reference_ids in &mut cell.resolved_references {
                 reference_ids
                     .retain(|reference_id| !is_typescript_reference(&references[*reference_id]));
@@ -1243,16 +1352,88 @@ impl Scoping {
                 !reference_ids.is_empty()
             });
 
-            for bindings in &mut cell.bindings {
-                bindings.retain(|_name, symbol_id| {
-                    let flags = *self.symbol_table.symbol_flags(*symbol_id);
-                    !flags.intersects(
-                        SymbolFlags::TypeAlias
-                            | SymbolFlags::Interface
-                            | SymbolFlags::TypeParameter
-                            | SymbolFlags::EnumMember,
-                    )
+            // The merged flags cannot tell us which declarations survive. Only visit
+            // the sparse redeclaration table, keeping ordinary JS redeclarations intact.
+            cell.symbol_redeclarations.retain(|&id, declarations| {
+                let mut removed = SymbolFlags::None;
+                let mut kept = SymbolFlags::None;
+                declarations.retain(|decl| {
+                    // Subsequent enum and namespace declarations lower to assignments.
+                    if decl.flags.is_runtime_declaration()
+                        && (kept.is_empty()
+                            || !decl.flags.intersects(SymbolFlags::Enum | SymbolFlags::ValueModule))
+                    {
+                        kept |= decl.flags;
+                        true
+                    } else {
+                        removed |= decl.flags;
+                        false
+                    }
                 });
+                if !removed.is_empty()
+                    && let Some(first) = declarations.first()
+                {
+                    *self.symbol_table.symbol_spans_mut(id) = first.span;
+                    *self.symbol_table.symbol_declarations_mut(id) = first.declaration;
+                    // Preserve changes made by lowering, e.g. enum to var, async to plain function.
+                    *self.symbol_table.symbol_flags_mut(id) -= removed - kept;
+                }
+                declarations.len() > 1
+            });
+
+            let mut erased = SmallVec::<SymbolId, 4>::new();
+            for bindings in &mut cell.bindings {
+                bindings.retain(|_name, &mut id| {
+                    let flags = *self.symbol_table.symbol_flags(id);
+                    if flags.is_runtime_declaration() {
+                        return true;
+                    }
+                    // Ambient declarations can shadow runtime values. Reads of other
+                    // erased bindings, such as enum members, disappear during lowering.
+                    let ids = &mut cell.resolved_references[id.index()];
+                    if !ids.is_empty() && flags.is_ambient() {
+                        erased.push(id);
+                    } else {
+                        ids.clear();
+                    }
+                    false
+                });
+            }
+            erased
+        });
+        for id in erased {
+            self.rebind_erased_symbol(id);
+        }
+    }
+
+    /// Runtime uses of an erased declaration such as `declare const x` now
+    /// refer to an outer binding or a global. All erased bindings must be gone
+    /// before looking up the name.
+    fn rebind_erased_symbol(&mut self, id: SymbolId) {
+        let outer = self
+            .scope_parent_id(self.symbol_scope_id(id))
+            .and_then(|parent| self.find_binding(parent, self.symbol_ident(id)));
+        self.cell.with_dependent_mut(|allocator, cell| {
+            let mut ids = mem::replace(
+                &mut cell.resolved_references[id.index()],
+                ArenaVec::new_in(&allocator),
+            );
+            if let Some(outer) = outer {
+                for &reference_id in &ids {
+                    self.references[reference_id].set_symbol_id(outer);
+                }
+                cell.resolved_references[outer.index()].append(&mut ids);
+            } else {
+                for &reference_id in &ids {
+                    self.references[reference_id].clear_symbol_id();
+                }
+                let name = cell.symbol_names[id.index()];
+                match cell.root_unresolved_references.entry_ref(&&name) {
+                    EntryRef::Occupied(entry) => entry.into_mut().append(&mut ids),
+                    EntryRef::Vacant(entry) => {
+                        entry.insert_with_key(name, ids);
+                    }
+                }
             }
         });
     }
@@ -1330,6 +1511,7 @@ impl Scoping {
             references: self.references.clone(),
             no_side_effects: self.no_side_effects.clone(),
             enum_data: self.enum_data.clone(),
+            has_decorators_or_auto_accessors: self.has_decorators_or_auto_accessors,
             scope_table: self.scope_table.clone(),
             cell: {
                 let allocator = Allocator::with_capacity(used_bytes);

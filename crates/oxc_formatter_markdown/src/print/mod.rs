@@ -140,11 +140,10 @@ pub fn join_pieces<'a>(pieces: &[Segment], f: &MarkdownFormatter<'_, 'a>) -> &'a
     }
 }
 
-/// 0-based column of `offset`, in bytes:
-/// the only prefixes that lead a line are container markers and ASCII whitespace,
-/// where bytes == characters.
+/// 0-based column of `offset` in its source line, in characters (a footnote's label can be in front), a tab being one.
+/// The same as Prettier's `position.column`, but for DIVERGENCES.md#footnote-astral-label.
 pub fn column_of(source: &str, offset: u32) -> usize {
-    source.as_bytes()[..offset as usize].iter().rev().take_while(|&&b| b != b'\n').count()
+    source[..offset as usize].chars().rev().take_while(|&c| c != '\n').count()
 }
 
 /// The longest run of `ch` in `text`.

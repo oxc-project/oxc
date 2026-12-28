@@ -101,21 +101,29 @@ impl DerefMut for Comments<'_> {
 }
 
 #[derive(Debug)]
+#[repr(C)]
 pub struct TriviaBuilder<'a> {
-    /// Comments in source order.
-    pub(crate) comments: Comments<'a>,
-
-    pub(crate) irregular_whitespaces: Vec<Span>,
-
-    // states
-    /// index of processed comments
-    processed: usize,
-
     /// Previous token, used to attach trailing comments to its end.
     previous_token: Token,
 
     /// Annotation ranges preceding the current token, also saved by lexer checkpoints.
     annotation_comments: AnnotationComments,
+
+    /// Comments in source order.
+    pub(crate) comments: Comments<'a>,
+
+    pub(crate) irregular_whitespaces: Vec<Span>,
+
+    /// Number of comments lexed before the first comment preceding the current token, if the
+    /// token follows a comment.
+    pub(crate) token_comments_start: u32,
+
+    // states
+    /// index of processed comments
+    processed: usize,
+
+    /// Number of comments not yet assigned to an AST node.
+    pub(crate) unassigned_comments: u32,
 }
 
 /// Trivia state saved by lexer checkpoints.
@@ -123,6 +131,7 @@ pub struct TriviaBuilder<'a> {
 pub(super) struct TriviaCheckpoint {
     pub(super) comments_len: usize,
     pub(super) irregular_whitespaces_len: usize,
+    token_comments_start: u32,
     previous_token: Token,
     annotation_comments: AnnotationComments,
 }
@@ -144,7 +153,9 @@ impl<'a> TriviaBuilder<'a> {
         Self {
             comments: Comments::new_in(allocator),
             irregular_whitespaces: vec![],
+            token_comments_start: 0,
             processed: 0,
+            unassigned_comments: 0,
             previous_token,
             annotation_comments: AnnotationComments::default(),
         }
@@ -160,6 +171,7 @@ impl<'a> TriviaBuilder<'a> {
         TriviaCheckpoint {
             comments_len: self.comments.len(),
             irregular_whitespaces_len: self.irregular_whitespaces.len(),
+            token_comments_start: self.token_comments_start,
             previous_token: self.previous_token,
             annotation_comments: self.annotation_comments,
         }
@@ -168,8 +180,17 @@ impl<'a> TriviaBuilder<'a> {
     /// Discard trivia lexed after `checkpoint`. It is lexed again, maybe differently:
     /// a speculative parse can lex JSX text as a comment.
     pub(super) fn rewind(&mut self, checkpoint: TriviaCheckpoint) {
-        self.comments.truncate(checkpoint.comments_len);
+        if self.comments.len() != checkpoint.comments_len {
+            #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
+            let discarded_unassigned = self.comments[checkpoint.comments_len..]
+                .iter()
+                .filter(|comment| comment.node_id.get().is_none())
+                .count() as u32;
+            self.unassigned_comments -= discarded_unassigned;
+            self.comments.truncate(checkpoint.comments_len);
+        }
         self.irregular_whitespaces.truncate(checkpoint.irregular_whitespaces_len);
+        self.token_comments_start = checkpoint.token_comments_start;
         self.processed = self.comments.len();
         self.previous_token = checkpoint.previous_token;
         self.annotation_comments = checkpoint.annotation_comments;
@@ -342,8 +363,10 @@ impl<'a> TriviaBuilder<'a> {
     fn push_comment(&mut self, comment: Comment) {
         // Set annotation flags here (not when working out the content) so the index is correct
         // even when a duplicate from parser lookahead/rewind was skipped.
+        debug_assert_eq!(comment.node_id.get(), None);
         self.set_annotation_flags(comment.content, self.comments.len());
         self.comments.push(comment);
+        self.unassigned_comments += 1;
     }
 
     // For block comments only. This function is not called after line comments because the lexer skips
@@ -525,6 +548,7 @@ impl<'a> TriviaBuilder<'a> {
                 | CommentContent::NoSideEffects
                 | CommentContent::NoSideEffectsNotApplied
                 | CommentContent::PropertyKey
+                | CommentContent::NoInline
         )
     }
 
@@ -614,10 +638,17 @@ fn annotation_content(
     source_text: &str,
 ) -> Option<CommentContent> {
     let rest = &bytes[start..];
-    if (rest.starts_with(b"@__KEY__") || rest.starts_with(b"#__KEY__") || !rest[0].is_ascii())
-        && is_property_key_annotation(content_span.source_text(source_text))
+    if rest.starts_with(b"@__KEY__")
+        || rest.starts_with(b"#__KEY__")
+        || rest.starts_with(b"@__NOINLINE__")
+        || rest.starts_with(b"#__NOINLINE__")
+        || !rest[0].is_ascii()
     {
-        return Some(CommentContent::PropertyKey);
+        return match content_span.source_text(source_text).trim().strip_prefix(['@', '#'])? {
+            "__KEY__" => Some(CommentContent::PropertyKey),
+            "__NOINLINE__" => Some(CommentContent::NoInline),
+            _ => None,
+        };
     }
 
     // Fast path: check first non-whitespace byte
@@ -712,11 +743,6 @@ static ANNOTATION_START_TABLE: [bool; 256] = {
     table
 };
 
-#[inline]
-fn is_property_key_annotation(source: &str) -> bool {
-    matches!(source.trim().strip_prefix(['@', '#']), Some("__KEY__"))
-}
-
 fn is_coverage_ignore_file(source: &[u8]) -> bool {
     fn starts_with_directive(source: &[u8], directive: &[u8]) -> bool {
         source
@@ -738,24 +764,36 @@ mod test {
         ast::CommentNewlines,
     };
     use oxc_span::{SourceType, Span};
-    use oxc_syntax::node::NodeId;
 
-    use crate::Source;
+    use crate::{ParseOptions, Source};
 
     fn get_comments(source_text: &str) -> Vec<Comment> {
-        let allocator = Allocator::default();
-        let source_type = SourceType::default();
-        let ret = Source::from_str(source_text, source_type, &allocator).parse();
-        assert!(ret.diagnostics.is_empty());
-        ret.program.comments.into_iter().collect::<Vec<_>>()
+        parse_comments(source_text, SourceType::default())
     }
 
     fn get_comments_typescript(source_text: &str) -> Vec<Comment> {
-        let allocator = Allocator::default();
-        let source_type = SourceType::default().with_typescript(true);
-        let ret = Source::from_str(source_text, source_type, &allocator).parse();
-        assert!(ret.diagnostics.is_empty());
-        ret.program.comments.into_iter().collect::<Vec<_>>()
+        parse_comments(source_text, SourceType::default().with_typescript(true))
+    }
+
+    /// Parse comments, clearing their owners, which `tests/comment_attachment.rs` covers.
+    fn parse_comments(source_text: &str, source_type: SourceType) -> Vec<Comment> {
+        let [with_parens, without_parens] = [true, false].map(|preserve_parens| {
+            let allocator = Allocator::default();
+            let ret = Source::from_str(source_text, source_type, &allocator)
+                .parse_with_options(ParseOptions { preserve_parens, ..Default::default() });
+            assert!(ret.diagnostics.is_empty());
+            ret.program
+                .comments
+                .into_iter()
+                .map(|comment| Comment {
+                    node_id: Cell::new(None),
+                    placement: CommentPlacement::Leading,
+                    ..comment
+                })
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(with_parens, without_parens, "preserve_parens changed comments: {source_text}");
+        with_parens
     }
 
     #[test]
@@ -775,7 +813,7 @@ mod test {
                 attached_to: 70,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -785,7 +823,7 @@ mod test {
                 attached_to: 70,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -795,7 +833,7 @@ mod test {
                 attached_to: 70,
                 newlines: CommentNewlines::Leading,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -805,7 +843,7 @@ mod test {
                 attached_to: 75,
                 newlines: CommentNewlines::None,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -815,7 +853,7 @@ mod test {
                 attached_to: 75,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -825,7 +863,7 @@ mod test {
                 attached_to: 147,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -851,7 +889,7 @@ token /* Trailing 1 */
                 attached_to: 36,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -861,7 +899,7 @@ token /* Trailing 1 */
                 attached_to: 41,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -971,7 +1009,7 @@ token /* Trailing 1 */
                 attached_to: 28,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -981,7 +1019,7 @@ token /* Trailing 1 */
                 attached_to: 28,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -1095,7 +1133,7 @@ function bar() {}";
                 attached_to: 57,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -1105,7 +1143,7 @@ function bar() {}";
                 attached_to: 129,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -1129,7 +1167,7 @@ function bar() {}";
                 attached_to: 55,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -1139,7 +1177,7 @@ function bar() {}";
                 attached_to: 116,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -1159,7 +1197,7 @@ function bar() {}";
             attached_to: 34,
             newlines: CommentNewlines::Trailing,
             content: CommentContent::None,
-            node_id: Cell::new(NodeId::DUMMY),
+            node_id: Cell::new(None),
             placement: CommentPlacement::Leading,
         }];
         assert_eq!(comments, expected);
@@ -1204,6 +1242,19 @@ function bar() {}";
             "foo\n/* #__PURE__ */ + bar;",
             "foo // #__PURE__\n+ bar;",
             "(a = foo /* #__PURE__ */ + bar)",
+            // Before `(`, the parentheses must contain nothing but a call.
+            "/*#__PURE__*/ (a().b);",
+            "/*#__PURE__*/ (a().b).c;",
+            "/*#__PURE__*/ (new Foo().b);",
+            "/*#__PURE__*/ (a(), b());",
+            "/*#__PURE__*/ ((a().b));",
+            "/*#__PURE__*/ (a?.().b);",
+            "/*#__PURE__*/ (a().b as any);",
+            "/*#__PURE__*/ (a().b)!;",
+            "x = /*#__PURE__*/ (a().b);",
+            "class C extends /*#__PURE__*/ (a().b) {}",
+            "/*#__PURE__*/ (a?.().b!);",
+            "/*#__PURE__*/ (a?.b.c!);",
         ];
         for source_text in cases {
             let comments = get_comments_typescript(source_text);
@@ -1228,6 +1279,23 @@ function bar() {}";
             "/* #__PURE__ */ foo();",
             "/* #__PURE__ */ (foo)();",
             "/* #__PURE__ */ (new Foo());",
+            "/*#__PURE__*/ (a());",
+            "/*#__PURE__*/ ((a()));",
+            "/*#__PURE__*/ (a?.());",
+            "/*#__PURE__*/ (a?.b());",
+            "/*#__PURE__*/ (a() as any);",
+            "/*#__PURE__*/ (a().b)();",
+            "x = /*#__PURE__*/ (a());",
+            "class C extends /*#__PURE__*/ (a()) {}",
+            "/*#__PURE__*/ (a?.()!);",
+            "/*#__PURE__*/ (a?.b()!);",
+            "/*#__PURE__*/ <any>a();",
+            "/*#__PURE__*/ <any>(a());",
+            "/*#__PURE__*/ <any>a().b;",
+            "/*#__PURE__*/ <any>(a()).b;",
+            "/*#__PURE__*/ <any><unknown>a().b;",
+            // Known limitation: unlike `(a().b as any)`, a `<T>` assertion looks through members.
+            "/*#__PURE__*/ <any>(a().b);",
             "a + /* #__PURE__ */ <T>foo(), bar;",
             "x = /* #__PURE__ */ pureOperation() || y;",
             "y || (x = /* #__PURE__ */ pureOperation());",
@@ -1257,8 +1325,7 @@ function bar() {}";
 
     #[test]
     fn pure_comment_applied_on_member_chain() {
-        // Rollup/esbuild treat PURE as applying to the innermost call/new even when
-        // member access wraps it; member-access side effects are a separate concern.
+        // PURE applies to the first call or `new` reached through member accesses.
         let cases = [
             "/*#__PURE__*/ test().a.b.c;",
             "/*#__PURE__*/ new Foo().a;",
@@ -1268,6 +1335,8 @@ function bar() {}";
             "/*#__PURE__*/ foo()?.a.b;",
             "/*#__PURE__*/ foo?.().a.b;",
             "/*#__PURE__*/ foo?.()[0];",
+            // The parentheses contain nothing but the call.
+            "/*#__PURE__*/ (test()).a.b;",
         ];
         for source_text in cases {
             let comments = get_comments(source_text);

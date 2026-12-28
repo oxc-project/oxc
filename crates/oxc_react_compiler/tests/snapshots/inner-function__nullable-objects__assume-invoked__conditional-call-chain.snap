@@ -10,9 +10,7 @@ function Component(t0) {
 	const { a, b } = t0;
 	let t1;
 	if ($[0] !== a) {
-		t1 = () => {
-			console.log(a.value);
-		};
+		t1 = _temp(a);
 		$[0] = a;
 		$[1] = t1;
 	} else {
@@ -21,9 +19,7 @@ function Component(t0) {
 	const logA = t1;
 	let t2;
 	if ($[2] !== b) {
-		t2 = () => {
-			console.log(b.value);
-		};
+		t2 = _temp2(b);
 		$[2] = b;
 		$[3] = t2;
 	} else {
@@ -33,13 +29,7 @@ function Component(t0) {
 	const hasLogged = useRef(false);
 	let t3;
 	if ($[4] !== logA || $[5] !== logB) {
-		const log = () => {
-			if (!hasLogged.current) {
-				logA();
-				logB();
-				hasLogged.current = true;
-			}
-		};
+		const log = _temp3(hasLogged, logA, logB);
 		t3 = <Stringify log={log} shouldInvokeFns={true} />;
 		$[4] = logA;
 		$[5] = logB;
@@ -48,6 +38,25 @@ function Component(t0) {
 		t3 = $[6];
 	}
 	return t3;
+}
+function _temp3(hasLogged, logA, logB) {
+	return () => {
+		if (!hasLogged.current) {
+			logA();
+			logB();
+			hasLogged.current = true;
+		}
+	};
+}
+function _temp2(b) {
+	return () => {
+		console.log(b.value);
+	};
+}
+function _temp(a) {
+	return () => {
+		console.log(a.value);
+	};
 }
 export const FIXTURE_ENTRYPOINT = {
 	fn: Component,

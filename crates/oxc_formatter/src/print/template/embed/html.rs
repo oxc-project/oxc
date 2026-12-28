@@ -54,7 +54,7 @@ pub(super) fn format_html_doc<'a>(
 
         // Re-escape template chars in `Text` runs:
         // the IR is reinserted into a JS template literal built from `.cooked` values.
-        let ir = super::escape_template_chars_in_ir(ir, f);
+        let ir = super::escape_text_in_ir(ir, f, super::escape_template_chars);
 
         let content = format_once(|f| f.write_elements(ir));
         write_html_template(f, &content, has_leading_ws, has_trailing_ws, ws_ignore);
@@ -117,9 +117,10 @@ pub(super) fn format_html_doc<'a>(
     // (the IR is reinserted into a JS template literal built from `.cooked` values)
     // and substituting placeholders inside every `BestFitting` variant.
     // Escaping cannot alter placeholders: the sentinel is ASCII word characters only.
+    // A run ending with a placeholder ends with the sentinel, so only its last text piece meets the next run.
     let indent_width = f.options().indent_width;
-    let ir = map_text_in_ir(ir, allocator, &mut |text, out| {
-        let escaped = super::escape_template_chars(text, allocator);
+    let ir = map_text_in_ir(ir, allocator, &mut |text, next, out| {
+        let escaped = super::escape_template_chars(text, next, allocator);
         let text = escaped.unwrap_or(text);
         if placeholder.pieces(text).any(|piece| matches!(piece, PlaceholderPiece::Index(_))) {
             for piece in placeholder.pieces(text) {

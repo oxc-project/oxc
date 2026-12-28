@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible CSS/SCSS/Less formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
+CSS/SCSS/Less formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
 
 ### Forked parser
 
@@ -27,7 +27,7 @@ Prettier operates on `postcss` + three sub-parsers (`postcss-selector-parser`, `
 
 The shared policy applies; CSS specifics:
 
-- `oxc-css-parser` is error-tolerant via `parser.recoverable_errors()`, but any parse error still bails out
+- A recoverable error (`parser.recoverable_errors()`) bails out too
 - `TopLevelDeclaration`: a root declaration in Css and Scss, so standalone `format()` rejects it (oxc-css-parser AGENTS.md "Acceptance")
   - `format_to_ir()` parses a fragment (`CssRoot::Fragment`, the parser's `block_contents`): the root follows the rules inside a block, so it is a statement
     - `` css`display: flex;` `` is the dominant css-in-js shape, and MDN-style property snippets in Markdown code blocks
@@ -38,7 +38,7 @@ The shared policy applies; CSS specifics:
 `oxc-css-parser` does not attach comments to the AST;
 they are collected via `ParserBuilder::comments()` into a positional cursor over `CssComment { span, inline }` (`inline` = `//`).
 
-Ownership is a claim discipline, not attachment: each printer claims the comments inside what it prints, in source order.
+Ownership is `SpanCursor`'s claim discipline (its module doc); the claim points:
 
 - Statement level: `write_comments` before the statement (then `write_statement_separator`), `write_terminator_tail_comments` before its `;`
 - Value level: a comma group claims its own head (`write_comma_group`); a bare value has no group to do so,

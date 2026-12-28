@@ -8,20 +8,20 @@ use oxc_formatter_core::{
     dispatch_fragment_ir, format_args,
 };
 use oxc_htmlish_parser::{
-    Span,
-    ast::{Attribute, AttributeKind, NodeId, VueFor},
+    Dialect, Span,
+    ast::{Attribute, AttributeKind, Interpolation, NodeId, VueFor},
 };
 
 use super::{
     HtmlishFormatter,
-    attribute::unescaped,
-    embed::{self, dispatch_attribute_value, write_quoted},
+    embed::{self, dispatch_attribute_value},
     format_ir,
+    quote::{unescaped, write_quoted},
 };
-use crate::tree::Tree;
+use crate::{rules::TemplateExpressions, tree::Tree};
 
 /// Parent→child context for a JS fragment of a Vue template,
-/// dispatched in the file's script language (`Tree::vue_script_language`).
+/// dispatched in the file's script language (`Tree::code_language`).
 ///
 /// The host translates it into JS's `JsRoot` and `JsEmbeddedIn`.
 /// Every one but an interpolation is a `"`-quoted attribute value, whose strings print in `'`.
@@ -52,7 +52,7 @@ pub enum JsInVueTemplate {
 
 /// How a Vue attribute's value is read, by its name.
 #[derive(Clone, Copy)]
-pub enum Value {
+enum Value {
     Fragment(JsInVueTemplate),
     /// `v-for`'s `aliases in source`; `None` for a value Vue does not read so.
     For(Option<VueFor>),
@@ -61,7 +61,7 @@ pub enum Value {
 }
 
 /// `None` for an attribute whose value is no JS.
-pub fn value_kind(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'_>) -> Option<Value> {
+fn value_kind(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'_>) -> Option<Value> {
     let source = t.source();
     let name = attribute.name.slice(source);
     let AttributeKind::Vue(directive) = &attribute.kind else {
@@ -98,16 +98,32 @@ pub fn value_kind(t: &Tree<'_>, element: NodeId, attribute: &Attribute<'_>) -> O
     })
 }
 
+/// A Vue attribute's value of JS (`vue::value_kind`), written formatted (`Some(true)`) or for the caller to print as written (`Some(false)`);
+/// `None` for no such value.
+pub fn write_value<'a>(
+    t: &'a Tree<'a>,
+    element: NodeId,
+    attribute: &Attribute<'_>,
+    raw: &'a str,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) -> Option<bool> {
+    if t.rules().template_expressions != TemplateExpressions::Vue {
+        return None;
+    }
+    let kind = value_kind(t, element, attribute)?;
+    Some(write_attribute_value(t, kind, raw, f))
+}
+
 /// Writes a Vue attribute's (unescaped) `value` of `kind` formatted as JS, quoted, a `"` in it as `&quot;`;
 /// `false` when the dispatcher leaves it as written,
 /// as one ending in a line comment no line break closes (`apps/oxfmt/DIVERGENCES.md#js-in-vue-trailing-line-comment`).
-pub fn write_attribute_value<'a>(
+fn write_attribute_value<'a>(
     t: &'a Tree<'a>,
     kind: Value,
     value: &'a str,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> bool {
-    let language = t.vue_script_language();
+    let language = t.code_language();
     match kind {
         Value::Fragment(fragment) => embed::write_attribute_value(language, &fragment, value, f),
         Value::Handler => {
@@ -136,15 +152,20 @@ pub fn write_attribute_value<'a>(
     }
 }
 
-/// `{{ }}`'s expression formatted; `None` to print it as written.
+/// `{{ }}`'s expression formatted; `None` to print it as written:
+/// Vue decodes a character reference before it reads the code, and one to a quote, in a string it re-quotes, reads otherwise
+/// (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written).
 pub fn dispatch_interpolation<'a>(
     t: &Tree<'_>,
     expression: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+    if Interpolation::decodes_quote(expression, Dialect::Vue) {
+        return None;
+    }
     // The code Vue compiles, trimmed
     let code = expression.trim_ascii();
-    dispatch_fragment_ir(f, t.vue_script_language(), code, Some(&JsInVueTemplate::Interpolation))
+    dispatch_fragment_ir(f, t.code_language(), code, Some(&JsInVueTemplate::Interpolation))
 }
 
 /// Whether `v-for`'s parts format: not when formatting would make Vue read them otherwise, which prints as written.

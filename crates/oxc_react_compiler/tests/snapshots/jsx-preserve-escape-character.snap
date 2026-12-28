@@ -4,14 +4,14 @@ input_file: crates/oxc_react_compiler/fixtures/jsx-preserve-escape-character.js
 ---
 import { c as _c } from "react/compiler-runtime";
 /**
-* Fixture showing `@babel/generator` bug with jsx attribute strings containing
-* escape sequences. Note that this is only a problem when generating jsx
-* literals.
-*
-* When using the jsx transform to correctly lower jsx into
-* `React.createElement` calls, the escape sequences are preserved correctly
-* (see evaluator output).
-*/
+ * Fixture showing `@babel/generator` bug with jsx attribute strings containing
+ * escape sequences. Note that this is only a problem when generating jsx
+ * literals.
+ *
+ * When using the jsx transform to correctly lower jsx into
+ * `React.createElement` calls, the escape sequences are preserved correctly
+ * (see evaluator output).
+ */
 function MyApp() {
 	const $ = _c(1);
 	let t0;

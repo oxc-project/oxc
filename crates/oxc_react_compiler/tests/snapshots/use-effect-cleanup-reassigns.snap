@@ -5,13 +5,13 @@ input_file: crates/oxc_react_compiler/fixtures/use-effect-cleanup-reassigns.js
 import { c as _c } from "react/compiler-runtime";
 import { useEffect, useState } from "react";
 /**
-* Example of a function expression whose return value shouldn't have
-* a "freeze" effect on all operands.
-*
-* This is because the function expression is passed to `useEffect` and
-* thus is not a render function. `cleanedUp` is also created within
-* the effect and is not a render variable.
-*/
+ * Example of a function expression whose return value shouldn't have
+ * a "freeze" effect on all operands.
+ *
+ * This is because the function expression is passed to `useEffect` and
+ * thus is not a render function. `cleanedUp` is also created within
+ * the effect and is not a render variable.
+ */
 function Component(t0) {
 	const $ = _c(5);
 	const { prop } = t0;

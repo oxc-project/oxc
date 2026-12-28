@@ -8,8 +8,7 @@ pub struct HtmlishFormatContext<'a> {
     options: HtmlishFormatOptions,
     tree: &'a Tree<'a>,
     embedded_in: Option<HtmlishEmbeddedIn>,
-    /// A syntax error JS reports in no part this crate can print as written (Astro's `jsx` template, `print/astro/jsx.rs`'s `write_template`):
-    /// the format fails with it.
+    /// A syntax error JS reports in Astro's `{}` or its `jsx` template (`print/astro/mod.rs`'s `dispatch_js`): the format fails with it.
     syntax_error: Option<OxcDiagnostic>,
 }
 

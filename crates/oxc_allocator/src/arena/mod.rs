@@ -352,16 +352,16 @@ pub(crate) struct ChunkFooter {
     /// Set to `true` for chunks created via [`Arena::from_raw_parts`], `false` otherwise.
     is_fixed_size: bool,
 
-    /// `true` if both Rust and JS currently hold references to this fixed-size chunk.
+    /// `true` if this fixed-size chunk currently has 2 owners.
     ///
     /// Only used for fixed-size chunks. Always `false` for other chunks.
     ///
-    /// - `false` initially.
-    /// - Set to `true` when buffer is shared with JS.
-    /// - When JS garbage collector collects the buffer, set back to `false` again.
-    ///   Memory will be freed when the `FixedSizeAllocator` is dropped on Rust side.
-    /// - Also set to `false` if `FixedSizeAllocator` is dropped on Rust side.
-    ///   Memory will be freed in finalizer when JS garbage collector collects the buffer.
+    /// - `false` initially. The chunk has 1 owner.
+    /// - Set to `true` when a 2nd ownership is acquired (`Allocator::acquire_fixed_size`).
+    /// - Set back to `false` when one of the 2 owners releases its ownership (`release_fixed_size_chunk`).
+    ///   The chunk is deallocated when its last owner releases its ownership.
+    ///
+    /// See "Ownership" section of `oxc_allocator::fixed_size` module docs.
     is_double_owned: AtomicBool,
 
     /// ID of the fixed-size allocator which owns this chunk.

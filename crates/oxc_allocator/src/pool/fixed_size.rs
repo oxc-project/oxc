@@ -248,8 +248,8 @@ impl FixedSizeAllocatorPool {
 
 /// Offset within the block where `RawTransferMetadata` is stored.
 /// `ChunkFooter` sits immediately after it (filling the last `CHUNK_FOOTER_SIZE` bytes of the block).
-/// This is also the size of the allocatable region, and (with the trailing `RawTransferMetadata` slot
-/// added) the size of the `Uint8Array` shared with JS.
+/// This is also the offset of the end of the allocatable region, and (with the trailing
+/// `RawTransferMetadata` slot added) the size of the `Uint8Array` shared with JS.
 const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
 
 const _: () = {
@@ -281,7 +281,10 @@ const _: () = {
 ///
 /// On Linux and Windows, memory in the block is committed lazily. The `Arena`'s chunk covers only the committed part
 /// at the end of the block, and grows downwards as more memory is committed.
-/// On other platforms, the chunk fills the whole block.
+/// On other platforms, the chunk is the whole block, minus the unused region at its start.
+///
+/// The first `MIN_CHUNK_START_OFFSET` bytes of the block are never part of the chunk, on any platform,
+/// so nothing is ever allocated at the very start of the block.
 ///
 /// The block is split up as follows:
 ///
@@ -290,8 +293,9 @@ const _: () = {
 /// <-----------------------------------------------------> Block (`BLOCK_SIZE` bytes)
 ///
 ///                                                         ARENA
-/// <-----------------------------------------------------> Chunk (see above)
-/// <------------------------------------------->           Allocatable region for AST (`ACTIVE_SIZE` bytes)
+/// <->                                                     Unused (`MIN_CHUNK_START_OFFSET` bytes)
+///    <--------------------------------------------------> Chunk (see above)
+///    <---------------------------------------->           Allocatable region for AST (ends at offset `ACTIVE_SIZE`)
 ///                                              <--->      `RawTransferMetadata`
 ///                                                   <---> `ChunkFooter` (aligned on 16, last in block)
 ///
@@ -299,8 +303,8 @@ const _: () = {
 /// <------------------------------------------------>      Buffer sent to JS (`BUFFER_SIZE` bytes)
 /// ```
 ///
-/// The buffer sent to JS covers the allocatable region plus `RawTransferMetadata`, and stops there.
-/// `ChunkFooter` is not visible to JS.
+/// The buffer sent to JS covers the unused region, the allocatable region, and `RawTransferMetadata`,
+/// and stops there. `ChunkFooter` is not visible to JS.
 ///
 /// The allocator's ID, and the flag which records whether the block is currently shared with JS,
 /// are stored in the `ChunkFooter`.
@@ -337,7 +341,7 @@ impl FixedSizeAllocator {
     /// to before `RawTransferMetadata` instead, so future allocations don't overwrite the metadata regions.
     fn reset(&mut self) {
         // SAFETY: `Allocator` was created by `try_new` with at least one chunk.
-        // `data_end_ptr()` returns the `ChunkFooter` pointer (= chunk_ptr + BLOCK_SIZE - CHUNK_FOOTER_SIZE),
+        // `data_end_ptr()` returns the `ChunkFooter` pointer (= block_ptr + BLOCK_SIZE - CHUNK_FOOTER_SIZE),
         // so subtracting `RAW_METADATA_SIZE` gives the start of `RawTransferMetadata`,
         // which lies within the chunk, and is aligned to `Arena::MIN_ALIGN`.
         unsafe {

@@ -4,6 +4,168 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.100.0] - 2026-12-28
+
+### 🚀 Features
+
+- 4085fcf linter/eslint/no-useless-return: Suggest removing redundant returns (#32339) (Mikhail Baev)
+- c0b123a linter/eslint/preserve-caught-error: Support `errorClassNames` (#32278) (Cameron)
+- fdb1a4d linter/eslint/sort-keys: Support `ignoreComputedKeys` (#32275) (Cameron)
+- 2378d35 linter/eslint/max-nested-callbacks: Support `checkConstructorCallCallbacks` (#32267) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 6350c82 linter: Keep line disable comments out of multiline text (#32444) (Cameron)
+- 893d682 linter: Suppress zero-width plugin diagnostics at directive boundaries (#32452) (Cameron)
+- 5ce59ce linter: Preserve automatic semicolon insertion when removing unused directive rules (#32454) (Cameron)
+- 68751d9 linter/import/no-duplicates: Remove trailing CRLF with duplicate imports (#32457) (Cameron)
+- 624ef65 linter: Avoid panics removing unused rules beside directive-like tokens (#32453) (Cameron)
+- 414b28a linter: Respect JavaScript line terminators in disable directives (#32451) (Cameron)
+- fb3d8be linter/import/no-duplicates: Avoid merging imports that the configured style would split (#32426) (Cameron)
+- d482049 linter/typescript/no-import-type-side-effects: Avoid suggesting type-only imports with attributes (#32424) (Cameron)
+- cb49903 linter/import/consistent-type-specifier-style: Avoid doubling spaces when inlining type imports (#32423) (Cameron)
+- bbe66d8 linter/unicorn/prefer-logical-operator-over-ternary: Compare logical and unary operators (#32407) (Cameron)
+- 193d8d5 linter/eslint/no-restricted-imports: Check side-effect imports per declaration (#32371) (Cameron)
+- 6be0322 linter/jsdoc/require-yields-type: Reject empty types on `@yield` and `@yields` (#32379) (Cameron)
+- 356f594 linter/react/no-danger-with-children: Trace spread props and rendered children (#32362) (Cameron)
+- 4f574aa linter/eslint/no-restricted-properties: Resolve static keys and overlapping restrictions (#32372) (Cameron)
+- 75a0ff3 linter/react/button-has-type: Resolve React factories and wrapped type values (#32363) (Cameron)
+- e5b4c16 linter/eslint/no-restricted-globals: Check repeated global objects and computed references (#32367) (Cameron)
+- 1b053a3 linter/jsx-a11y/iframe-has-title: Accept optional chaining and wrapped JSX expressions (#32356) (Cameron)
+- 15a6a57 linter: Resolve static JSX expressions for polymorphic components (#32359) (Cameron)
+- b124de5 linter/typescript/no-unnecessary-type-constraint: Handle parenthesized constraints and preserve comments (#32345) (Cameron)
+- 5e10697 linter/typescript/no-inferrable-types: Respect literal annotations and type assertions (#32342) (Cameron)
+- e407f02 linter/typescript/no-import-type-side-effects: Preserve empty imports and inline comments (#32333) (Cameron)
+- 54388e3 linter/eslint/prefer-template: Preserve comments inside parentheses (#32330) (Cameron)
+- d1be926 linter/eslint/operator-assignment: Preserve trailing comments in fixes (#32329) (Cameron)
+- c0d4f52 linter: Avoid deleting comments in no-implicit-coercion fixes (#32322) (Cameron)
+- 4e30204 linter/eslint/no-else-return: Preserve statement boundaries after object literals (#32317) (Cameron)
+- de697cc linter/eslint/constructor-super: Respect value returns and throws (#32304) (Cameron)
+- 3bca7b4 linter/eslint/object-shorthand: Preserve comments when fixing object methods (#32316) (Cameron)
+- c908546 linter/eslint/prefer-object-spread: Preserve callee syntax and comments in fixes (#32315) (Cameron)
+- f5992d4 linter/eslint/prefer-exponentiation-operator: Preserve regex token boundaries in fixes (#32313) (Cameron)
+- 753509e linter/eslint/getter-return: Ignore unreachable loop exits (#32307) (Cameron)
+- 5fdf385 linter/eslint/no-unused-private-class-members: Recognize private field brand checks and value reads (#32305) (Cameron)
+- 53e55af linter/eslint/no-this-before-super: Handle nested class initializers and `super()` arguments (#32299) (Cameron)
+- 0d3d47e linter/eslint/no-self-assign: Match array rest targets with trailing spreads (#32297) (Cameron)
+- 044dff5 linter/eslint/no-obj-calls: Detect wrapped global calls and `Temporal` (#32296) (Cameron)
+- 59a6d79 linter/eslint/no-new-native-nonconstructor: Check parenthesized globals (#32294) (Cameron)
+- 0f45911 linter/eslint/no-constant-binary-expression: Respect shadowed `undefined` (#32293) (Cameron)
+- ea414d5 linter/eslint/use-isnan: Report comparisons between two `NaN` operands once (#32287) (Cameron)
+- 866ee04 linter/eslint/no-constant-condition: Respect generator yields and parenthesized `true` (#32286) (Cameron)
+- 22d8755 linter/eslint/no-cond-assign: Report each conditional assignment once (#32285) (Cameron)
+- 2d8acf3 linter/eslint/no-extra-boolean-cast: Limit `enforceForLogicalOperands` to `&&` and `||` (#32281) (Cameron)
+- 697874f linter/eslint/no-empty-pattern: Allow parenthesized empty object defaults (#32266) (Cameron)
+- 95981c6 linter/plugins: Keep disable directives when a JS plugin throws (#32123) (Yagiz Nizipli)
+- e89caba linter/jsdoc: Don't apply the JSDoc of an exported call to its callbacks (#31917) (oxc-captain[bot])
+- 7324537 linter/no-duplicate-imports: Match ESLint for side-effect imports and allowSeparateTypeImports (#30718) (ithrforu)
+- c86441a linter/import/export: Report names re-exported by two export * declarations (#31922) (oxc-captain[bot])
+- f554460 linter/unicorn/prefer-includes: Report strict equality checks in `some()` (#32007) (Cameron)
+- 10dccb3 linter/unicorn/prefer-array-find: Report last matches accessed through `slice(-1)` (#32005) (Cameron)
+- 6ae6e6e linter/import/no-duplicates: Don't flag type-only and value namespace imports of the same module (#31953) (oxc-captain[bot])
+- fc1d670 linter/typescript/ban-ts-comment: Skip no-op @ts-nocheck comments after the first statement (#31955) (oxc-captain[bot])
+
+### ⚡ Performance
+
+- 109e2ff linter: Resolve configured rules without cloning the plugin registry (#32429) (Cameron)
+- 13c181a linter: Avoid cloning diagnostics for alternative fixes and reuse help text (#32421) (Cameron)
+- 38bde57 linter: Label import cycles without building a reverse graph (#32412) (Cameron)
+- aad513e linter: Format automatic fix messages in one allocation (#32419) (Cameron)
+- c76f77e linter/import/no-cycle: Build cycle notes in a single buffer (#32417) (Cameron)
+- 958071b linter/eslint/no-unused-vars: Skip earlier siblings in wide binding patterns (#32411) (Cameron)
+- fe45cb0 linter/eslint/no-unused-vars: Reuse the last used parameter per list (#32408) (Cameron)
+- 965a756 linter/disable-directives: Build the interval index once per file (#32401) (Cameron)
+- 5dc3c04 linter: Write fixed source without copying the original file (#32391) (Cameron)
+- 148c2ac linter: Retain unfixed diagnostics in the original message buffer (#32389) (Cameron)
+- 3ba6465 linter: Reuse resolved rules when a single override matches (#32383) (Cameron)
+- 07f81d4 linter: Defer diagnostic allocation and plugin display name lookup (#32298) (Cameron)
+- e41f933 linter/eslint/no-unreachable: Skip loop analysis in files without loops (#32291) (Cameron)
+- d16ab75 linter/eslint/no-unexpected-multiline: Skip token searches for adjacent delimiters (#32279) (Cameron)
+
+### 📚 Documentation
+
+- 0ac0353 linter: Keep rule examples that formatting would break as written (#32239) (Yuji Sugiura)
+- d60588e agents: Ask for fewer code comments and appended lint test cases (#31971) (Dunqing)
+
+## [1.99.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 4c3aa93 parser: [**BREAKING**] Skip module records by default (#31819) (Dunqing)
+- 2a29148 syntax: [**BREAKING**] Replace PHF sets with `matches!` for reserved keywords and global objects (#31514) (Cameron)
+
+### 🚀 Features
+
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 9c2aca2 linter/typescript/explicit-module-boundary-types: Skip template tags and interpolations (#31651) (Cameron)
+- c0bee9b linter/oxc/no-accumulating-spread: Return the accumulator in examples and correct the array help (#31631) (Maximilian Fabian Kirchner)
+
+### ⚡ Performance
+
+- ead609a linter/eslint/no-unused-vars: Skip ancestor walks for variables with no writes (#31842) (Cameron)
+- 900e687 linter: Replace no-op `JsonSchema` shim with inlined derives from oxc-schemars 0.9.3 (#31817) (Boshen)
+- 229173f linter/eslint/no-obj-calls: Skip files without candidate globals (#31821) (Cameron)
+- 7e4e4d9 linter/oxc: Skip `matchAll` and `replaceAll` checks in files without regex candidates (#31811) (Cameron)
+- ee0c372 linter: Skip compiling `JsonSchema` derives unless `ruledocs` (#31799) (Boshen)
+- a9bf029 linter: Stop compiling rule docs and config schemas in normal builds (#31796) (Boshen)
+- e5f5a5f linter/eslint/no-useless-escape: Scan for backslashes before checking escapes (#31774) (Cameron)
+- ef41afd linter/eslint/no-duplicate-case: Index common labels in large switches (#31772) (Cameron)
+- cb69959 linter/eslint/no-invalid-regexp: Skip files without global RegExp references (#31771) (Cameron)
+- cff6bb2 linter/eslint: Skip regex rules in files without potential matches (#31770) (Cameron)
+- 2022724 linter: Limit infinite loop checks to reachable backedge targets (#31763) (Cameron)
+- f273ec2 linter/eslint/no-unused-vars: Skip ancestor walks for same-scope references (#31761) (Cameron)
+- 2b23d90 react-compiler,linter: Exit early on files without React code (#31661) (lauren)
+- a5c4556 linter: Skip AST nodes and CFG for files only parsed as imports (#31692) (Sebastian)
+- 420193a napi/parser, linter/plugins: Check 16 bytes at a time for non-ASCII when deserializing strings (#31370) (overlookmotel)
+
+### 📚 Documentation
+
+- b71df86 agents: Scope lint rule development guidance to the linter (#31743) (Cameron)
+
+## [1.98.0] - 2026-12-14
+
+### 🚀 Features
+
+- a2a6b1c linter: Support typescript variant of no-unused-private-class-members (#29845) (Alexander S.)
+
+### 🐛 Bug Fixes
+
+- 396e972 linter: Preserve TypeScript warnings in `--type-check` (#31232) (Cameron)
+- 25148de linter/eslint/no-unused-vars: Keep referenced catch parameters in fixes (#30939) (YT)
+- 4ba48f1 linter: Treat `*.test-d.*` and `*.spec-d.*` files as test files (#30837) (oxc-captain[bot])
+- effb024 linter/valid-title: Support [pattern, message] form in per-function mustMatch/mustNotMatch objects (#30880) (oxc-captain[bot])
+- e460329 linter/jsx-a11y/no-redundant-roles: Suggest removing redundant roles instead of autofixing (#29788) (oxc-captain[bot])
+- 0733e82 linter/jsx-a11y: Flag falsy alt expressions and bare string-valued ARIA attributes (#29829) (oxc-captain[bot])
+- b8b555f linter/react: Resolve React aliases and flag nested components in object properties (#29830) (oxc-captain[bot])
+- dad74f2 linter/vitest/expect-expect: Follow arrow function references used as test callbacks (#30503) (oxc-captain[bot])
+- d22632c linter/jsx-a11y/scope: Offer scope attribute removal as a suggestion (#29787) (oxc-captain[bot])
+- cba72da linter/react/exhaustive-deps: Report stale assignments inside hook callbacks (#29832) (oxc-captain[bot])
+- a9aa648 linter/react/rules-of-hooks: Resolve assignment-target default names and report function names (#30954) (Cameron)
+- bb5d3f3 linter/jsdoc: Anchor check-access, require-property, require-throws-type, require-yields-description and require-yields-type diagnostics at the JSDoc block start (#30851) (oxc-captain[bot])
+- ccd2607 linter/react/display-name: Report anonymous components in default-exported wrapper calls (#30424) (oxc-captain[bot])
+- f8ecf4c linter/unicorn/prefer-regexp-test: Stop autofixing swaps on g/y regexes (#30529) (oxc-captain[bot])
+- 7b71b21 linter/jsx-a11y/aria-unsupported-elements: Don't safe-fix attributes after a spread (#29780) (oxc-captain[bot])
+- dd1001d linter/vitest/consistent-vitest-vi: Withhold incomplete binding rewrites (#29504) (oxc-captain[bot])
+- 085b492 linter/import/consistent-type-specifier-style: Omit attributes on split type imports and emit as suggestion (#30945) (Cameron)
+- a72f33d linter/import/consistent-type-specifier-style: Ignore type imports with import attributes in prefer-inline (#30944) (Cameron)
+- 519e9a0 linter/jsx-a11y: Treat `separator` as a non-interactive ARIA role (#29774) (oxc-captain[bot])
+- 4b224e4 linter/jsx-a11y/no-noninteractive-tabindex: Apply element checks to expression tabIndex values (#30701) (oxc-captain[bot])
+- 0335e44 linter/eslint/no-unused-vars: Keep shorthand property keys in rename fixes (#30912) (YT)
+- 8afcd80 linter/eslint/no-unused-vars: Skip delete fix for rest siblings (#30932) (YT)
+- 07c2564 linter/eslint/no-useless-return: Stop reporting returns whose removal causes switch fall-through (#30519) (oxc-captain[bot])
+- 39af865 linter: Stop double-counting blank lines inside block comments in max-lines rules (#30691) (oxc-captain[bot])
+- 7c7cc47 parser: Reject `U+0085` and `U+200B` as whitespace in TypeScript (#30927) (Cameron)
+- d1677f6 linter/unicorn/no-useless-promise-resolve-reject: Parenthesize object literals wrapped in as/satisfies in fixes (#30804) (oxc-captain[bot])
+- 836509a linter/jsdoc/check-property-names: Scope duplicate detection per @typedef (#30845) (oxc-captain[bot])
+
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+
 ## [1.97.0] - 2026-12-07
 
 ### 💥 BREAKING CHANGES

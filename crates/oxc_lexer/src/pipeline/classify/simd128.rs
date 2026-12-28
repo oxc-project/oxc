@@ -1,12 +1,18 @@
-use oxc_simd::{Simd128, Vec128, Vec256, cpu_version};
+use oxc_simd::{Simd128, Vec128, cpu_version};
 
-use crate::{pipeline::chunk::movemask64, token::tk};
+use crate::{
+    options::LexOptions,
+    pipeline::{
+        bitmap::Bitmaps,
+        chunk::movemask64,
+        find::{JSX_OPENERS, OPENERS},
+    },
+    token::{OP_KIND_BASE, tk},
+};
 
 use super::{
-    Planes,
     luts::{DIGIT_MASK, KWINIT_MASK, MERGED_LUTS, WORD_HI_SIMD128, WORD_LUTS, WORD_MASK, WS_MASK},
     mask_tail,
-    punct::{PUNCT_HASH_HI_NEON, PUNCT_HASH_KINDS_NEON, PUNCT_HASH_LO},
 };
 
 struct Luts {
@@ -14,9 +20,7 @@ struct Luts {
     wb_hi: Vec128<Simd128>,
     mrg_lo: Vec128<Simd128>,
     mrg_hi: Vec128<Simd128>,
-    punct_lo: Vec128<Simd128>,
-    punct_hi: Vec128<Simd128>,
-    punct_kinds: Vec256<Simd128>,
+    openers: Vec128<Simd128>,
     nibble: Vec128<Simd128>,
     word_mask: Vec128<Simd128>,
     ws_mask: Vec128<Simd128>,
@@ -29,27 +33,33 @@ struct Luts {
 struct Classified {
     not_word: Vec128<Simd128>,
     not_ws: Vec128<Simd128>,
-    not_digit: Vec128<Simd128>,
-    dot: Vec128<Simd128>,
+    not_digit_dot: Vec128<Simd128>,
     not_kwinit: Vec128<Simd128>,
     opch: Vec128<Simd128>,
     misc: Vec128<Simd128>,
+    opener: Vec128<Simd128>,
     kind: Vec128<Simd128>,
 }
 
 /// The Neon kernel with movemasks, and its tables: swizzle zeroes an index of 16 or more like TBL.
 #[cpu_version(Simd128)]
 #[inline(never)]
-pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes, cpu: Simd128) {
-    let mrg_lo = if ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+pub(super) fn classify_simd128(
+    options: &LexOptions,
+    src: &[[u8; 64]],
+    n: usize,
+    bitmaps: &Bitmaps,
+    kinds: &mut [[u8; 64]],
+    cpu: Simd128,
+) {
+    let mrg_lo = if options.ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
+    let openers = if options.jsx { JSX_OPENERS.lut } else { OPENERS.lut };
     let l = Luts {
         wb_lo: WORD_LUTS.lo.read(cpu),
         wb_hi: WORD_HI_SIMD128.read(cpu),
         mrg_lo: mrg_lo.read(cpu),
         mrg_hi: MERGED_LUTS.hi.read(cpu),
-        punct_lo: PUNCT_HASH_LO.read(cpu),
-        punct_hi: PUNCT_HASH_HI_NEON.read(cpu),
-        punct_kinds: PUNCT_HASH_KINDS_NEON.read(cpu),
+        openers: openers.read(cpu),
         nibble: Vec128::splat(0x0f, cpu),
         word_mask: Vec128::splat(WORD_MASK, cpu),
         ws_mask: Vec128::splat(WS_MASK, cpu),
@@ -63,17 +73,17 @@ pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
     let mut cw: u64 = 0;
     let mut cs: u64 = 0;
     let nb_ceil = n.div_ceil(64);
-    let (src, out) = (&src[..nb_ceil], out.first(nb_ceil));
-    let Planes {
+    let (src, kind) = (&src[..nb_ceil], &mut kinds[..nb_ceil]);
+    let bitmaps = bitmaps.first(nb_ceil);
+    let Bitmaps {
         token_start: st,
         word,
         keyword_initial: kwinit,
         op_char: opch,
-        digit,
-        dot,
+        digit_dot,
         misc,
-        kinds: kind,
-    } = out;
+        opener,
+    } = bitmaps;
     for b in 0..nb_ceil {
         // The last block reads up to 63 bytes of PAD past n, masked out below.
         let (q, _) = src[b].as_chunks::<16>();
@@ -90,22 +100,26 @@ pub(super) fn classify_simd128(ts: bool, src: &[[u8; 64]], n: usize, out: Planes
 
         let wordm = !movemask64(c0.not_word, c1.not_word, c2.not_word, c3.not_word);
         let wsm = !movemask64(c0.not_ws, c1.not_ws, c2.not_ws, c3.not_ws);
-        word[b] = wordm;
-        digit[b] = !movemask64(c0.not_digit, c1.not_digit, c2.not_digit, c3.not_digit);
-        dot[b] = movemask64(c0.dot, c1.dot, c2.dot, c3.dot);
-        kwinit[b] = !movemask64(c0.not_kwinit, c1.not_kwinit, c2.not_kwinit, c3.not_kwinit);
-        opch[b] = movemask64(c0.opch, c1.opch, c2.opch, c3.opch);
-        misc[b] = movemask64(c0.misc, c1.misc, c2.misc, c3.misc);
+        word.set_block(b, wordm);
+        digit_dot.set_block(
+            b,
+            !movemask64(c0.not_digit_dot, c1.not_digit_dot, c2.not_digit_dot, c3.not_digit_dot),
+        );
+        kwinit
+            .set_block(b, !movemask64(c0.not_kwinit, c1.not_kwinit, c2.not_kwinit, c3.not_kwinit));
+        opch.set_block(b, movemask64(c0.opch, c1.opch, c2.opch, c3.opch));
+        misc.set_block(b, movemask64(c0.misc, c1.misc, c2.misc, c3.misc));
+        opener.set_block(b, movemask64(c0.opener, c1.opener, c2.opener, c3.opener));
 
         let wprev = (wordm << 1) | cw;
         let sprev = (wsm << 1) | cs;
         cw = wordm >> 63;
         cs = wsm >> 63;
         // A byte starts a token unless it continues a whitespace or word run
-        st[b] = !((wsm & sprev) | (wordm & wprev));
+        st.set_block(b, !((wsm & sprev) | (wordm & wprev)));
     }
     // Zero PAD bytes classify as a token start, which would mint spurious tokens past n.
-    mask_tail([st, word, kwinit, opch, digit, dot, misc], n);
+    mask_tail(&bitmaps, n, cpu);
 }
 
 #[cpu_version(Simd128)]
@@ -122,29 +136,22 @@ fn chunk(v: Vec128<Simd128>, l: &Luts) -> Classified {
     let not_ws = (tb & l.ws_mask).eq_u8(l.zero);
     let not_digit = (tb & l.digit_mask).eq_u8(l.zero);
 
-    let kind = Vec128::splat(tk!(Whitespace), v.cpu()).blend(punct_kinds(lo, hn, l), not_ws);
+    let kind = Vec128::splat(tk!(Whitespace), v.cpu()).blend(v, not_ws);
+    let kind = kind.blend(tk!(Invalid), v.lt_u8(OP_KIND_BASE) & not_ws);
     let kind = Vec128::splat(tk!(Ident), v.cpu()).blend(kind, not_word);
     let kind = Vec128::splat(tk!(Number), v.cpu()).blend(kind, not_digit);
 
     Classified {
         not_word,
         not_ws,
-        not_digit,
         // DOT_MASK is the top bit
-        dot: t,
+        not_digit_dot: not_digit & !t,
         not_kwinit: (t & l.kwinit_mask).eq_u8(l.zero),
         // The top bit is set when t > KWINIT_MASK, as an operator char or `.` sets a higher bit
         opch: t.saturating_add_u8(0x7c),
-        // The top bits of v and tb are non-ASCII and VT/FF
-        misc: v.eq_u8(b'#') | v.eq_u8(b'\\') | v | tb,
+        // The top bit of v is non-ASCII, and shifting tb moves the VT and FF bit to the top
+        misc: v.eq_u8(b'#') | v.eq_u8(b'\\') | v | tb.shl_u8::<3>(),
+        opener: l.openers.shuffle_u8s(lo).eq_u8(v),
         kind,
     }
-}
-
-#[cpu_version(Simd128)]
-#[inline(always)]
-fn punct_kinds(lo: Vec128<Simd128>, hn: Vec128<Simd128>, l: &Luts) -> Vec128<Simd128> {
-    // Control chars hash to 0x80 or more and look up 0, which the kind + 1 table wraps to Invalid.
-    let h = l.punct_lo.shuffle_u8s(lo) ^ l.punct_hi.shuffle_u8s(hn);
-    l.punct_kinds.shuffle_u8s(h).sub_u8(1)
 }

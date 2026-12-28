@@ -266,40 +266,15 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -2,57 +2,45 @@
-   [].map((something) => {
+@@ -3,56 +3,54 @@
      return [<div></div>, <div></div>, <div></div>, <div></div>]
    }),
    [].map((something) => {
--    return (
+     return (
 -      <><div></div>
 -        <div></div>
 -        <div></div>
 -        <div></div></>
--    )
-+    return <div></div>
-+    <div></div>
-+    <div></div>
-+    <div></div>
-   }),
-   [].map((something) => {
-     return (
--      (
--        <><div></div>
--          <div></div>
--          <div></div>
--          <div></div></>
--      ) +
--      (
--        <><div></div>
--          <div></div>
--          <div></div>
--          <div></div></>
--      )
-+      <div></div>
-+      <div></div>
-+      <div></div>
-+      <div></div> +
 +      <div></div>
 +      <div></div>
 +      <div></div>
@@ -308,27 +283,51 @@
    }),
    [].map((something) => {
      return (
--      (
+       (
 -        <><div></div>
 -          <div></div>
 -          <div></div>
 -          <div></div></>
--      ) +
-+      <div></div>
-+      <div></div>
-+      <div></div>
-+      <div></div> +
++        <div></div>
++        <div></div>
++        <div></div>
++        <div></div>
+       ) +
+       (
+-        <><div></div>
+-          <div></div>
+-          <div></div>
+-          <div></div></>
++        <div></div>
++        <div></div>
++        <div></div>
++        <div></div>
+       )
+     )
+   }),
+   [].map((something) => {
+     return (
+       (
+-        <><div></div>
+-          <div></div>
+-          <div></div>
+-          <div></div></>
++        <div></div>
++        <div></div>
++        <div></div>
++        <div></div>
+       ) +
        {
--        something: (
+         something: (
 -          <><div></div>
 -            <div></div>
 -            <div></div>
 -            <div></div></>
--        ),
-+        something: <div></div>
-+        <div></div>
-+        <div></div>
-+        <div></div>,
++          <div></div>
++          <div></div>
++          <div></div>
++          <div></div>
+         ),
        }
      )
    }),
@@ -362,17 +361,7 @@
     return [<div></div>, <div></div>, <div></div>, <div></div>]
   }),
   [].map((something) => {
-    return <div></div>
-    <div></div>
-    <div></div>
-    <div></div>
-  }),
-  [].map((something) => {
     return (
-      <div></div>
-      <div></div>
-      <div></div>
-      <div></div> +
       <div></div>
       <div></div>
       <div></div>
@@ -381,15 +370,35 @@
   }),
   [].map((something) => {
     return (
-      <div></div>
-      <div></div>
-      <div></div>
-      <div></div> +
+      (
+        <div></div>
+        <div></div>
+        <div></div>
+        <div></div>
+      ) +
+      (
+        <div></div>
+        <div></div>
+        <div></div>
+        <div></div>
+      )
+    )
+  }),
+  [].map((something) => {
+    return (
+      (
+        <div></div>
+        <div></div>
+        <div></div>
+        <div></div>
+      ) +
       {
-        something: <div></div>
-        <div></div>
-        <div></div>
-        <div></div>,
+        something: (
+          <div></div>
+          <div></div>
+          <div></div>
+          <div></div>
+        ),
       }
     )
   }),

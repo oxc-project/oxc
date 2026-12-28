@@ -15,7 +15,7 @@ use crate::ast::ts::*;
 impl<'a> Dummy<'a> for Program<'a> {
     /// Create a dummy [`Program`].
     ///
-    /// Does not allocate any data into arena.
+    /// Has cost of making 1 allocation (4 bytes).
     fn dummy(allocator: &'a Allocator) -> Self {
         Self {
             node_id: Dummy::dummy(allocator),
@@ -27,6 +27,7 @@ impl<'a> Dummy<'a> for Program<'a> {
             directives: Dummy::dummy(allocator),
             body: Dummy::dummy(allocator),
             scope_id: Dummy::dummy(allocator),
+            next_node_id: Dummy::dummy(allocator),
         }
     }
 }

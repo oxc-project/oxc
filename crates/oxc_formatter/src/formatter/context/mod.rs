@@ -1,3 +1,4 @@
+use oxc_allocator::Allocator;
 use oxc_ast::Comment;
 use oxc_formatter_core::{FormatElement, SourceText};
 use oxc_span::{GetSpan, SourceType, Span};
@@ -135,13 +136,15 @@ impl<'ast> JsFormatContext<'ast> {
         source_type: SourceType,
         comments: &'ast [Comment],
         options: JsFormatOptions,
+        code_start: u32,
+        allocator: &'ast Allocator,
     ) -> Self {
         let source_text = SourceText::new(source_text);
         Self {
             options,
             source_text,
             source_type,
-            comments: Comments::new(source_text, comments),
+            comments: Comments::new(source_text, comments, code_start, allocator),
             cached_elements: FxHashMap::default(),
             arrow_assignment_layout: None,
             quote_needed_stack: Vec::new(),
@@ -233,10 +236,10 @@ impl<'ast> JsFormatContext<'ast> {
     }
 
     /// The quote a string prints in, the formatter's own too (a quoted property key):
-    /// the configured one, but `'` in an HTML attribute.
+    /// the configured one, but the other than an HTML attribute's quote it is in.
     /// A JSX attribute and a directive have their own (`FormatLiteralStringToken`).
     pub(crate) fn string_quote_style(&self) -> QuoteStyle {
-        if self.in_html_attribute() { QuoteStyle::Single } else { self.options.quote_style }
+        self.html_attribute_quote().map_or(self.options.quote_style, QuoteStyle::other)
     }
 
     /// Push a Tailwind context entry onto the stack.

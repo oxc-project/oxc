@@ -1,6 +1,5 @@
 use rustc_hash::FxHashSet;
 
-use oxc_allocator::ArenaVec;
 use oxc_ast::{AstKind, ast::Statement};
 use oxc_cfg::{
     BlockNodeId, ControlFlowGraph, EdgeType, InstructionKind, ReturnInstructionKind,
@@ -11,7 +10,7 @@ use oxc_macros::declare_oxc_lint;
 use oxc_semantic::NodeId;
 use oxc_span::{GetSpan, Span};
 
-use crate::{AstNode, context::LintContext, rule::Rule};
+use crate::{AstNode, ast_util::get_enclosing_function, context::LintContext, rule::Rule};
 
 fn no_useless_return_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Unnecessary return statement.")
@@ -70,7 +69,7 @@ declare_oxc_lint!(
     NoUselessReturn,
     eslint,
     pedantic,
-    pending,
+    conditional_suggestion,
     version = "1.32.0",
     short_description = "Disallows redundant return statements.",
 );
@@ -81,13 +80,31 @@ impl Rule for NoUselessReturn {
             return;
         };
 
-        if ret.argument.is_some() {
+        if ret.argument.is_some() || !Self::is_useless_return(node, ctx) {
             return;
         }
 
-        if Self::is_useless_return(node, ctx) {
-            ctx.diagnostic(no_useless_return_diagnostic(ret.span));
-        }
+        ctx.diagnostic_with_suggestion(no_useless_return_diagnostic(ret.span), |fixer| {
+            if !matches!(
+                ctx.nodes().parent_kind(node.id()),
+                AstKind::FunctionBody(_) | AstKind::BlockStatement(_) | AstKind::SwitchCase(_)
+            ) || ctx.has_comments_between(ret.span)
+            {
+                return fixer.noop();
+            }
+
+            // Reserve the enclosing function so `no-else-return` cannot also remove
+            // an `else` that depends on this return in the same pass.
+            let Some(function) = get_enclosing_function(node, ctx) else {
+                return fixer.noop();
+            };
+            let fixer = fixer.for_multifix();
+            let mut fix = fixer.new_fix_with_capacity(3);
+            fix.push(fixer.insert_text_before(function, ""));
+            fix.push(fixer.delete(ret));
+            fix.push(fixer.insert_text_after(function, ""));
+            fix.with_message("Remove the unnecessary return statement.")
+        });
     }
 }
 
@@ -105,12 +122,15 @@ impl NoUselessReturn {
     /// Check if a return statement is useless.
     /// A return is useless if:
     /// 1. It has no value
-    /// 2. It's at the "end" of the function (last statement in all enclosing blocks)
+    /// 2. It's at the end of the function, ignoring trailing bare returns
     /// 3. There's no reachable code after it that would execute if removed
     /// 4. It's not inside a loop (where it serves as early exit)
     /// 5. It's not inside a finally block (where it overrides other returns)
     /// 6. It's not preventing switch fallthrough
     fn is_useless_return(return_node: &AstNode, ctx: &LintContext) -> bool {
+        if ctx.cfg().basic_block(ctx.nodes().cfg_id(return_node.id())).is_unreachable() {
+            return false;
+        }
         let return_span = return_node.kind().span();
 
         match Self::analyze_ancestors(return_node.id(), return_span, ctx) {
@@ -138,7 +158,7 @@ impl NoUselessReturn {
 
             match ancestor_kind {
                 AstKind::FunctionBody(body) => {
-                    return if Self::is_span_in_last_statement(&body.statements, current_span) {
+                    return if Self::is_at_end(&body.statements, current_span) {
                         AncestorAnalysis::AtFunctionEnd
                     } else {
                         AncestorAnalysis::NotAtFunctionEnd
@@ -164,7 +184,7 @@ impl NoUselessReturn {
                     {
                         return AncestorAnalysis::NotUseless;
                     }
-                    if !Self::is_span_in_last_statement(&block.body, current_span) {
+                    if !Self::is_at_end(&block.body, current_span) {
                         return AncestorAnalysis::NotAtFunctionEnd;
                     }
                     current_span = block.span;
@@ -302,10 +322,18 @@ impl NoUselessReturn {
         false
     }
 
-    /// Check if a span is contained in the last statement of a statement list
+    /// Falling through to another bare return has the same effect as returning here.
     #[inline]
-    fn is_span_in_last_statement(statements: &ArenaVec<'_, Statement<'_>>, span: Span) -> bool {
-        statements.last().is_some_and(|last| last.span().contains_inclusive(span))
+    fn is_at_end(statements: &[Statement<'_>], span: Span) -> bool {
+        for stmt in statements.iter().rev() {
+            if stmt.span().contains_inclusive(span) {
+                return true;
+            }
+            if !matches!(stmt, Statement::ReturnStatement(ret) if ret.argument.is_none()) {
+                return false;
+            }
+        }
+        false
     }
 
     fn is_meaningful_statement(node_id: Option<NodeId>, ctx: &LintContext) -> bool {
@@ -604,6 +632,7 @@ fn test() {
             }
         }
         ",
+        "function foo() { throw new Error(); return; }",
     ];
 
     // ESLint invalid test cases
@@ -718,7 +747,7 @@ fn test() {
         ",
         // Arrow function
         "() => { return; }",
-        // Consecutive returns (second is at function end and is useless)
+        // Consecutive returns (only the first is reachable)
         "function foo() { return; return; }",
         // Nested functions
         "function foo() { function bar() { return; } }",
@@ -748,5 +777,84 @@ fn test() {
     // - "foo(); return;" // { "parserOptions": { "ecmaFeatures": { "globalReturn": true } } }
     // - "if (foo) { bar(); return; } else { baz(); }" // { "parserOptions": { "ecmaFeatures": { "globalReturn": true } } }
 
-    Tester::new(NoUselessReturn::NAME, NoUselessReturn::PLUGIN, pass, fail).test_and_snapshot();
+    let fix = vec![
+        ("function foo() { return; }", "function foo() {  }"),
+        ("function foo() { doSomething(); return; }", "function foo() { doSomething();  }"),
+        (
+            "function foo() { if (condition) { bar(); return; } else { baz(); } }",
+            "function foo() { if (condition) { bar();  } else { baz(); } }",
+        ),
+        ("function foo() { if (foo) return; }", "function foo() { if (foo) return; }"),
+        ("function foo() { bar(); return/**/; }", "function foo() { bar(); return/**/; }"),
+        ("function foo() { bar(); return//\n; }", "function foo() { bar(); return//\n; }"),
+        (
+            "function foo() { if (foo) { return; } return; }",
+            "function foo() { if (foo) {  } return; }",
+        ),
+        (
+            "function foo() { switch (bar) { case 1: doSomething(); default: doSomethingElse(); return; } }",
+            "function foo() { switch (bar) { case 1: doSomething(); default: doSomethingElse();  } }",
+        ),
+        (
+            "function foo() { switch (bar) { default: doSomething(); case 1: doSomething(); return; } }",
+            "function foo() { switch (bar) { default: doSomething(); case 1: doSomething();  } }",
+        ),
+        (
+            "function foo() { switch (bar) { case 1: if (a) { doSomething(); return; } break; default: doSomethingElse(); } }",
+            "function foo() { switch (bar) { case 1: if (a) { doSomething();  } break; default: doSomethingElse(); } }",
+        ),
+        (
+            "function foo() { switch (bar) { case 1: if (a) { doSomething(); return; } else { doSomething(); } break; default: doSomethingElse(); } }",
+            "function foo() { switch (bar) { case 1: if (a) { doSomething();  } else { doSomething(); } break; default: doSomethingElse(); } }",
+        ),
+        (
+            "function foo() { switch (bar) { case 1: if (a) { doSomething(); return; } default: } }",
+            "function foo() { switch (bar) { case 1: if (a) { doSomething();  } default: } }",
+        ),
+        (
+            "function foo() { try {} catch (err) { return; } }",
+            "function foo() { try {} catch (err) {  } }",
+        ),
+        (
+            "function foo() { try { foo(); return; } catch (err) { return 5; } }",
+            "function foo() { try { foo();  } catch (err) { return 5; } }",
+        ),
+        (
+            "function foo() { if (something) { try { bar(); return; } catch (err) {} } }",
+            "function foo() { if (something) { try { bar();  } catch (err) {} } }",
+        ),
+        (
+            "function foo() { try { return; } catch (err) { foo(); } }",
+            "function foo() { try {  } catch (err) { foo(); } }",
+        ),
+        (
+            "function foo() { try { return; } finally { bar(); } }",
+            "function foo() { try {  } finally { bar(); } }",
+        ),
+        (
+            "function foo() { try { bar(); } catch (e) { try { baz(); return; } catch (e) { qux(); } } }",
+            "function foo() { try { bar(); } catch (e) { try { baz();  } catch (e) { qux(); } } }",
+        ),
+        ("function foo() { try {} finally {} return; }", "function foo() { try {} finally {}  }"),
+        (
+            "function foo() { try { return 5; } finally { function bar() { return; } } }",
+            "function foo() { try { return 5; } finally { function bar() {  } } }",
+        ),
+        ("() => { return; }", "() => {  }"),
+        ("function foo() { return; return; }", "function foo() {  return; }"),
+        ("function foo() { label: return; }", "function foo() { label: return; }"),
+        ("function foo() { return /* keep */ }", "function foo() {  /* keep */ }"),
+        (
+            "function foo() { if (x) { return; } else { return; } }",
+            "function foo() { if (x) {  } else { return; } }",
+        ),
+        (
+            "function foo() { return; } function bar() { return; }",
+            "function foo() {  } function bar() {  }",
+        ),
+    ];
+
+    Tester::new(NoUselessReturn::NAME, NoUselessReturn::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .test_and_snapshot();
 }

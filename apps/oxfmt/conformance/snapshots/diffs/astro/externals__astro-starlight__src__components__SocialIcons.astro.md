@@ -12,29 +12,25 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -4,16 +4,14 @@
- 
- const links = config.social || []
+@@ -6,12 +6,14 @@
  ---
  
--{links.length > 0 && (
--  <>
+ {links.length > 0 && (
+   <>
 -    {links.map(({ label, href, icon }) => <a {href} rel="me" class="sl-flex">
 -      <span class="sr-only">{label}</span>
 -      <Icon name={icon} />
 -    </a>)}
--  </>
--)}
-+{links.length > 0 && <>
-+  {links.map(({ label, href, icon }) => <a {href} rel="me" class="sl-flex">
-+    <span class="sr-only">{label}</span>
-+    <Icon name={icon} />
-+  </a>)}
-+</>}
++    {links.map(({ label, href, icon }) => (
++      <a {href} rel="me" class="sl-flex">
++        <span class="sr-only">{label}</span>
++        <Icon name={icon} />
++      </a>
++    ))}
+   </>
+ )}
  
  <style>
-   @layer starlight.core {
-     a {
 
 `````
 
@@ -48,12 +44,16 @@ import Icon from '../user-components/Icon.astro'
 const links = config.social || []
 ---
 
-{links.length > 0 && <>
-  {links.map(({ label, href, icon }) => <a {href} rel="me" class="sl-flex">
-    <span class="sr-only">{label}</span>
-    <Icon name={icon} />
-  </a>)}
-</>}
+{links.length > 0 && (
+  <>
+    {links.map(({ label, href, icon }) => (
+      <a {href} rel="me" class="sl-flex">
+        <span class="sr-only">{label}</span>
+        <Icon name={icon} />
+      </a>
+    ))}
+  </>
+)}
 
 <style>
   @layer starlight.core {

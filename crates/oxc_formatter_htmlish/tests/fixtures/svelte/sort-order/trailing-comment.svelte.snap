@@ -1,0 +1,54 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<style>
+  h1 { color: red; }
+</style>
+<h1>a</h1>
+<!-- trailing -->
+
+==================== Output ====================
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "options-scripts-markup-styles" }
+--------------------------------------------------------------------
+<h1>a</h1>
+
+<!-- trailing -->
+
+<style>
+  h1 { color: red; }
+</style>
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "options-scripts-markup-styles" }
+---------------------------------------------------------------------
+<h1>a</h1>
+
+<!-- trailing -->
+
+<style>
+  h1 { color: red; }
+</style>
+
+--------------------------------------------------------------------
+{ printWidth: 80, svelteSortOrder: "styles-markup-scripts-options" }
+--------------------------------------------------------------------
+<style>
+  h1 { color: red; }
+</style>
+
+<h1>a</h1>
+<!-- trailing -->
+
+---------------------------------------------------------------------
+{ printWidth: 100, svelteSortOrder: "styles-markup-scripts-options" }
+---------------------------------------------------------------------
+<style>
+  h1 { color: red; }
+</style>
+
+<h1>a</h1>
+<!-- trailing -->
+
+===================== End =====================

@@ -36,3 +36,20 @@ source: crates/oxc_linter/src/tester.rs
  2 │             public x: number;
    ╰────
   help: Consider removing this declaration.
+
+  ⚠ eslint(no-unused-vars): Variable 'f' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let f; f = () => f();
+   ·     ┬  ┬
+   ·     │  ╰── it was last assigned here
+   ·     ╰── 'f' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'f' is declared but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ var f; var f = () => f();
+   ·     ┬
+   ·     ╰── 'f' is declared here
+   ╰────
+  help: Consider removing this declaration.

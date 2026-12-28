@@ -1,0 +1,29 @@
+---
+source: crates/oxc_formatter_graphql/tests/fixtures/mod.rs
+---
+==================== Input ====================
+# import A from "a.graphql"
+# import B from "b.graphql"   
+
+
+
+  # c
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+# import A from "a.graphql"
+# import B from "b.graphql"
+
+# c
+
+-------------------
+{ printWidth: 100 }
+-------------------
+# import A from "a.graphql"
+# import B from "b.graphql"
+
+# c
+
+===================== End =====================

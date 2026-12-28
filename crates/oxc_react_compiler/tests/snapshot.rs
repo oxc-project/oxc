@@ -21,6 +21,7 @@ use std::{
 };
 
 use cow_utils::CowUtils;
+
 use oxc_allocator::Allocator;
 use oxc_codegen::Codegen;
 use oxc_parser::Source;

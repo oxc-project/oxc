@@ -9,7 +9,7 @@ use cow_utils::CowUtils;
 
 use oxc_formatter_core::arena_cow_str;
 use oxc_markdown_parser::{
-    Constructs, Span,
+    Span,
     ast::{CodeSpan, Emphasis, HardBreakKind, Inline, LinkKind, ReferenceKind, Strong},
     escapes_next, lexical, unicode,
 };
@@ -70,6 +70,7 @@ pub fn collect_phrasing<'a>(
         let mut opaque = f.context().opaque_spans().borrow_mut();
         opaque.clear();
         collect_opaque_spans(children, &mut opaque);
+        debug_assert!(opaque.is_sorted_by(|(a, _), (b, _)| a.end <= b.start));
         code_span_literal_runs(
             children,
             &opaque,
@@ -95,7 +96,12 @@ pub fn collect_phrasing<'a>(
                 f.context().source_text().slice_range(first.span().start, last.span().end),
             )
         });
-        as_written || pairing::consistent(parts.flat(f.allocator()), &parts.marks)
+        as_written
+            || pairing::consistent(
+                f.context().constructs(),
+                parts.flat(f.allocator()),
+                &parts.marks,
+            )
     };
     let initial = if raw { Raw::Text } else { Raw::No };
     let mut parts = collect(initial, f);
@@ -176,6 +182,12 @@ fn collect_opaque_spans<'a>(children: &'a [Inline<'a>], out: &mut Vec<(Span, boo
     }
 }
 
+/// Whether `offset` is inside one of the spans of `collect_opaque_spans` (in source order, disjoint).
+pub fn in_opaque_span(opaque: &[(Span, bool)], offset: u32) -> bool {
+    let i = opaque.partition_point(|(span, _)| span.end <= offset);
+    opaque.get(i).is_some_and(|(span, _)| span.start <= offset)
+}
+
 fn collect_link_kind_spans(kind: &LinkKind<'_>, out: &mut Vec<(Span, bool)>) {
     match kind {
         LinkKind::Reference { kind: ReferenceKind::Full, label } => {
@@ -240,7 +252,7 @@ fn wiki_link_risk<'a>(
     let Some(last_close) = raw.rfind("]]") else { return false };
     raw[..last_close].match_indices("[[").any(|(at, _)| {
         let abs = start + u32::try_from(at).unwrap_or(u32::MAX);
-        !opaque.iter().any(|(span, _)| span.contains(abs))
+        !in_opaque_span(opaque, abs)
     })
 }
 
@@ -330,8 +342,8 @@ pub fn collect_inlines<'a>(
                 // Edge characters matter only inside emphasis (escaping)
                 let (edge_prev, edge_next) = if f.context().delimiter_depth().get() > 0 {
                     (
-                        edge_char(children, i, parent.delimiter, true, f),
-                        edge_char(children, i, parent.delimiter, false, f),
+                        edge_char(children, i, parent, true, f),
+                        edge_char(children, i, parent, false, f),
                     )
                 } else {
                     (None, None)
@@ -343,16 +355,14 @@ pub fn collect_inlines<'a>(
                 if i == 0
                     && parent.paragraph
                     && !parent.after_checkbox
-                    && (line_opens_block(source_line_at(children, t.span.start, f).1, false)
-                        || (parent.first_in_document
-                            && (raw.starts_with("---") || raw.starts_with("+++"))))
+                    && (line_opens_block(
+                        f.context().constructs(),
+                        source_line_at(children, t.span.start, f).1,
+                        false,
+                    ) || (parent.first_in_document
+                        && (raw.starts_with("---") || raw.starts_with("+++"))))
                 {
-                    let digits = raw.bytes().take_while(u8::is_ascii_digit).count();
-                    if digits > 0 && matches!(raw.as_bytes().get(digits), Some(b'.' | b')')) {
-                        parts.push_str(&raw[..digits]);
-                        raw = &raw[digits..];
-                    }
-                    parts.push_str("\\");
+                    raw = escape_block_start(raw, parts);
                 }
                 let autolink_stretch = autolink_stretch(children, i, raw);
                 // A text never spans a line, so only `always` breaks its whitespace
@@ -374,8 +384,9 @@ pub fn collect_inlines<'a>(
                         children.get(i + 1),
                         None | Some(Inline::SoftBreak(_) | Inline::HardBreak(_))
                     ),
-                    next_word: if always {
-                        next_word_of(children, i, parent.delimiter, f)
+                    // Only for whitespace that ends the text
+                    next_word: if always && raw.ends_with(is_split_whitespace) {
+                        next_word_of(children, i, parent, f)
                     } else {
                         None
                     },
@@ -403,7 +414,7 @@ pub fn collect_inlines<'a>(
                     let has_cjk =
                         *sentence_has_cjk.get_or_insert_with(|| sentence_has_cjk_at(children, i));
                     let cx = words::TextContext {
-                        next_word: next_word_of(children, i, parent.delimiter, f),
+                        next_word: next_word_of(children, i, parent, f),
                         after_liquid: follows_liquid(children, i),
                         // Only the CJK rules look back (a trailing `\` was escaped by the text),
                         // and `preserve` keeps the break anyway
@@ -559,7 +570,10 @@ fn tail_line_risky<'a>(
     let newline = f.context().source_text().slice_range(start, end).rfind('\n')?;
     let line_start = start + u32::try_from(newline).unwrap_or(0) + 1;
     let line = line_from(children, line_start, tail.map(|tail| (tail, end)), f);
-    Some(is_line_shape_start(&line.text) || line_or_prefix_opens_block(&line, true, f))
+    Some(
+        is_line_shape_start(f.context().constructs(), &line.text)
+            || line_or_prefix_opens_block(&line, true, f),
+    )
 }
 
 /// Records a delimiter node whose opening marker was pushed at `open` and whose closing marker
@@ -597,11 +611,6 @@ fn run_mask(bytes: &[u8], ch: u8, escapes: bool) -> u64 {
     }
 }
 
-/// The smallest run length of `ch` absent from `text`.
-fn min_absent_run(text: &str, ch: u8) -> usize {
-    run_mask(text.as_bytes(), ch, false).trailing_ones() as usize + 1
-}
-
 /// Runs of tabs / newlines become one space (wiki link contents under wrapping).
 fn collapse_tabs_and_newlines<'a>(s: &str, f: &MarkdownFormatter<'_, 'a>) -> &'a str {
     let mut out = oxc_allocator::StringBuilder::with_capacity_in(s.len(), f.allocator());
@@ -622,11 +631,10 @@ fn collapse_tabs_and_newlines<'a>(s: &str, f: &MarkdownFormatter<'_, 'a>) -> &'a
 
 /// The first word the next sibling starts, for the whitespace that ends this one
 /// (any node wrapped to a line start may open a block: `<!--`, `<div>`, `$$`, `{% t %}`, `[[toc]]`).
-/// `delimiter`: the enclosing emphasis marker, the edge character past the last sibling.
 fn next_word_of<'a>(
     children: &'a [Inline<'a>],
     i: usize,
-    delimiter: Option<u8>,
+    parent: InlineParent,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<words::NextWord<'a>> {
     let next = children.get(i + 1)?;
@@ -635,7 +643,13 @@ fn next_word_of<'a>(
     }
     // The word runs across nodes (`[^1]:` is a footnote reference and a text);
     // a code span's fence is recomputed, so the line is taken as it prints
-    let line: &'a str = arena_cow_str(&printed_line_at(children, i + 1, f).text, f);
+    let line: &'a str = match printed_line_at(children, i + 1, f).text {
+        // Only `preserve` reads past the word: do not keep a copy of the whole line per code span
+        Cow::Owned(line) if f.options().prose_wrap != ProseWrap::Preserve => {
+            f.allocator().alloc_str(first_word(&line)?)
+        }
+        line => arena_cow_str(&line, f),
+    };
     let word = first_word(line)?;
     // A text's leading run after a soft break is escaped inside emphasis
     // (as `push_text` decides: a space before it, and after it the text's next character or the node edge)
@@ -646,14 +660,14 @@ fn next_word_of<'a>(
         && escape::leading_run_escaped(
             word,
             Some(' '),
-            edge_char(children, i + 1, delimiter, false, f),
+            edge_char(children, i + 1, parent, false, f),
         );
     // A delimiter row makes a table only under a matching header: the line above, under `preserve`
     let header = if f.options().prose_wrap == ProseWrap::Preserve
         && matches!(children[i], Inline::SoftBreak(_))
         // A delimiter row starts with one of these: the printed line has no leading whitespace (`source_line_at`)
         && matches!(line.as_bytes().first(), Some(b'|' | b'-' | b':'))
-        && lexical::line_start(&Constructs::markdown(), line, true)
+        && lexical::line_start(f.context().constructs(), line, true)
             == Some(lexical::LineStart::TableDelimiterRow)
     {
         line_above(children, i, f)
@@ -673,7 +687,7 @@ fn first_word(line: &str) -> Option<&str> {
 fn edge_char<'a>(
     children: &'a [Inline<'a>],
     i: usize,
-    delimiter: Option<u8>,
+    parent: InlineParent,
     before: bool,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<char> {
@@ -688,7 +702,7 @@ fn edge_char<'a>(
             if before { raw.chars().next_back() } else { raw.chars().next() }
         }
         // A paragraph edge is a boundary, whitespace to the flanking rules
-        None => delimiter.map_or(Some(' '), |m| Some(char::from(m))),
+        None => parent.delimiter.map_or(Some(' '), |m| Some(char::from(m))),
     }
 }
 
@@ -707,7 +721,8 @@ fn glued_last_word<'a>(
         _ if raw.ends_with(is_split_whitespace) => return None,
         _ => {}
     }
-    let last = raw.rsplit(is_split_whitespace).next()?;
+    // Only for the whitespace before the word
+    let (_, last) = raw.rsplit_once(is_split_whitespace)?;
     let start = children[i].span().end - u32::try_from(last.len()).unwrap_or(0);
     first_word(source_line_at(children, start, f).1).filter(|word| word.len() != last.len())
 }
@@ -734,6 +749,18 @@ fn autolink_stretch(children: &[Inline<'_>], i: usize, raw: &str) -> usize {
 
 fn follows_liquid(children: &[Inline<'_>], i: usize) -> bool {
     matches!(children.get(i.wrapping_sub(1)), Some(Inline::Liquid(_)))
+}
+
+/// Pushes the `\` that keeps a text from opening a block (`\- x`, `1\. x`); returns what is left of it.
+fn escape_block_start<'a>(raw: &'a str, parts: &mut Parts<'a>) -> &'a str {
+    let digits = raw.bytes().take_while(u8::is_ascii_digit).count();
+    let mut rest = raw;
+    if digits > 0 && matches!(raw.as_bytes().get(digits), Some(b'.' | b')')) {
+        parts.push_str(&raw[..digits]);
+        rest = &raw[digits..];
+    }
+    parts.push_str("\\");
+    rest
 }
 
 /// The sentence (run of texts and soft breaks) containing node `i` has CJK text;
@@ -779,11 +806,8 @@ pub fn print_code_span<'a>(code: &'a CodeSpan<'a>, f: &MarkdownFormatter<'_, 'a>
     let runs = f.context().code_span_literal_runs().borrow();
     let literal_runs =
         runs.binary_search_by_key(&code.span.start, |&(start, _)| start).map_or(0, |i| runs[i].1);
-    let mut len = min_absent_run(&value, b'`');
-    while len <= 64 && literal_runs & (1u64 << (len - 1)) != 0 {
-        len += 1;
-    }
-    let fence = fence_run(b'`', len);
+    let taken = run_mask(value.as_bytes(), b'`', false) | literal_runs;
+    let fence = fence_run(b'`', taken.trailing_ones() as usize + 1);
     let is_space_or_newline = |c: char| c == ' ' || c == '\n';
     let padding = value.starts_with('`')
         || value.ends_with('`')

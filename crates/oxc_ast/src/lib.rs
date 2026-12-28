@@ -132,3 +132,129 @@ fn lifetime_variance() {
         program
     }
 }
+
+#[test]
+fn program_next_node_id() {
+    use oxc_allocator::{Allocator, CloneIn};
+    use oxc_span::{SPAN, SourceType};
+    use oxc_syntax::node::NodeId;
+
+    use crate::{
+        ast::{IdentifierName, Program},
+        builder::DummyAstBuilder,
+    };
+
+    let alloc1 = Allocator::default();
+    let alloc2 = Allocator::default();
+    let builder = DummyAstBuilder::new(&alloc1);
+    let ident = IdentifierName::new(SPAN, "x", &builder);
+    assert_eq!(ident.node_id.get(), NodeId::DUMMY);
+    let program = Program::new(SPAN, SourceType::mjs(), "", [], None, [], [], &builder);
+
+    assert_eq!(program.node_id.get(), NodeId::ROOT);
+    assert_eq!(program.next_node_id.get(), 1);
+    assert_eq!(program.next_node_id.next_id(), NodeId::new(1));
+    assert_eq!(program.next_node_id.get(), 2);
+
+    let cloned = program.clone_in(&alloc2);
+    assert_eq!(cloned.next_node_id.get(), 1);
+
+    let cloned_with_ids = program.clone_in_with_semantic_ids(&alloc2);
+    assert_eq!(cloned_with_ids.next_node_id.get(), 2);
+    assert_eq!(cloned_with_ids.next_node_id.next_id(), NodeId::new(2));
+    assert_eq!(program.next_node_id.get(), 2);
+}
+
+#[test]
+fn program_continues_builder_node_ids() {
+    use oxc_allocator::Allocator;
+    use oxc_span::{SPAN, SourceType};
+    use oxc_syntax::{node::NodeId, scope::ScopeId};
+
+    use crate::{
+        ast::{Expression, Program, Statement},
+        builder::AstBuilder,
+    };
+
+    fn statement<'a>(ast: &AstBuilder<'a>) -> Statement<'a> {
+        Statement::new_expression_statement(SPAN, Expression::new_null_literal(SPAN, ast), ast)
+    }
+
+    let allocator = Allocator::default();
+    for with_scope in [false, true] {
+        let builder = AstBuilder::new_fresh(&allocator);
+        let body = [statement(&builder)];
+        let mut program = if with_scope {
+            Program::new_with_scope_id(
+                SPAN,
+                SourceType::mjs(),
+                "",
+                [],
+                None,
+                [],
+                body,
+                ScopeId::new(0),
+                &builder,
+            )
+        } else {
+            Program::new(SPAN, SourceType::mjs(), "", [], None, [], body, &builder)
+        };
+        assert_eq!(program.next_node_id.get(), 3);
+        let ast = AstBuilder::from_program(&allocator, &program);
+        program.body.push(statement(&ast));
+        let Statement::ExpressionStatement(stmt) = &program.body[1] else { unreachable!() };
+        assert_eq!(stmt.expression.node_id(), NodeId::new(3));
+        assert_eq!(stmt.node_id.get(), NodeId::new(4));
+        assert_eq!(program.next_node_id.get(), 5);
+        assert_eq!(builder.counter().get(), 3);
+    }
+}
+
+#[test]
+fn ast_builder_allocates_node_ids() {
+    use oxc_allocator::Allocator;
+    use oxc_span::{SPAN, SourceType};
+    use oxc_syntax::node::NodeId;
+
+    use crate::{
+        ast::{Expression, IdentifierName, Program, Statement},
+        builder::{AstBuilder, DummyAstBuilder},
+    };
+
+    let allocator = Allocator::default();
+    let mut program = Program::new(
+        SPAN,
+        SourceType::mjs(),
+        "",
+        [],
+        None,
+        [],
+        [],
+        &DummyAstBuilder::new(&allocator),
+    );
+    program.next_node_id.set(5);
+
+    // `from_program` copies the arena-backed counter and does not keep `program` borrowed.
+    let ast = AstBuilder::from_program(&allocator, &program);
+    let expr = Expression::new_identifier(SPAN, "a", &ast);
+    let stmt = Statement::new_expression_statement(SPAN, expr, &ast);
+    program.body.push(stmt);
+
+    assert_eq!(program.next_node_id.get(), 7);
+    let Statement::ExpressionStatement(stmt) = &program.body[0] else { unreachable!() };
+    assert_eq!(stmt.node_id.get(), NodeId::new(6));
+    assert_eq!(stmt.expression.node_id(), NodeId::new(5));
+
+    // `from_counter` shares the same counter across builders.
+    let alias = AstBuilder::from_counter(&allocator, ast.counter());
+    let ident = IdentifierName::new(SPAN, "b", &alias);
+    assert_eq!(ident.node_id.get(), NodeId::new(7));
+    assert_eq!(program.next_node_id.get(), 8);
+
+    // `new_fresh` starts at 1, and `set_counter` retargets it.
+    let mut fresh = AstBuilder::new_fresh(&allocator);
+    assert_eq!(IdentifierName::new(SPAN, "c", &fresh).node_id.get(), NodeId::new(1));
+    fresh.set_counter(program.next_node_id);
+    assert_eq!(IdentifierName::new(SPAN, "d", &fresh).node_id.get(), NodeId::new(8));
+    assert_eq!(program.next_node_id.get(), 9);
+}

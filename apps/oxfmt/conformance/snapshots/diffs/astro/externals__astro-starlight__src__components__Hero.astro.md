@@ -12,29 +12,37 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -30,16 +30,14 @@
- }
- ---
+@@ -46,20 +46,18 @@
+       <h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
+       {data.draft && <DraftContentNotice />}
+       {tagline && <div class="tagline" set:html={tagline} />}
+     </div>
+-    {actions.length > 0 && <div class="sl-flex actions">
+-      {actions.map(({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => <LinkButton
+-        {href}
+-        {variant}
+-        icon={icon?.name}
+-        class:list={[className]}
+-        {...attrs}
+-      >
+-        {text}
+-        {icon?.html && <Fragment set:html={icon.html} />}
+-      </LinkButton>)}
+-    </div>}
++    {actions.length > 0 && (
++      <div class="sl-flex actions">
++        {actions.map(({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
++          <LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
++            {text}
++            {icon?.html && <Fragment set:html={icon.html} />}
++          </LinkButton>
++        ))}
++      </div>
++    )}
+   </div>
+ </div>
  
- <div class="hero">
--  {darkImage && (
--    <Image
--      src={darkImage}
--      fetchpriority={lightImage ? undefined : 'high'}
--      {...imageAttrs}
--      class:list={{ 'light:sl-hidden': Boolean(lightImage) }}
--    />
--  )}
-+  {darkImage && <Image
-+    src={darkImage}
-+    fetchpriority={lightImage ? undefined : 'high'}
-+    {...imageAttrs}
-+    class:list={{ 'light:sl-hidden': Boolean(lightImage) }}
-+  />}
-   {lightImage && <Image src={lightImage} {...imageAttrs} class="dark:sl-hidden" />}
-   {rawHtml && <div class="hero-html sl-flex" set:html={rawHtml} />}
-   <div class="sl-flex stack">
-     <div class="sl-flex copy">
+ <style>
 
 `````
 
@@ -74,12 +82,14 @@ if (image) {
 ---
 
 <div class="hero">
-  {darkImage && <Image
-    src={darkImage}
-    fetchpriority={lightImage ? undefined : 'high'}
-    {...imageAttrs}
-    class:list={{ 'light:sl-hidden': Boolean(lightImage) }}
-  />}
+  {darkImage && (
+    <Image
+      src={darkImage}
+      fetchpriority={lightImage ? undefined : 'high'}
+      {...imageAttrs}
+      class:list={{ 'light:sl-hidden': Boolean(lightImage) }}
+    />
+  )}
   {lightImage && <Image src={lightImage} {...imageAttrs} class="dark:sl-hidden" />}
   {rawHtml && <div class="hero-html sl-flex" set:html={rawHtml} />}
   <div class="sl-flex stack">
@@ -88,18 +98,16 @@ if (image) {
       {data.draft && <DraftContentNotice />}
       {tagline && <div class="tagline" set:html={tagline} />}
     </div>
-    {actions.length > 0 && <div class="sl-flex actions">
-      {actions.map(({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => <LinkButton
-        {href}
-        {variant}
-        icon={icon?.name}
-        class:list={[className]}
-        {...attrs}
-      >
-        {text}
-        {icon?.html && <Fragment set:html={icon.html} />}
-      </LinkButton>)}
-    </div>}
+    {actions.length > 0 && (
+      <div class="sl-flex actions">
+        {actions.map(({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
+          <LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
+            {text}
+            {icon?.html && <Fragment set:html={icon.html} />}
+          </LinkButton>
+        ))}
+      </div>
+    )}
   </div>
 </div>
 

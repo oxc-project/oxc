@@ -83,12 +83,19 @@ fn assert_source(source: &Source<'_>, bytes: &[u8], is_valid_utf8: bool) {
     assert!(padding.iter().all(|&byte| byte == 0));
 }
 
+/// Assert that start of `source`'s bytes is aligned on `Source::ALIGNMENT`.
+/// Every constructor except `Source::from_raw_parts` aligns them.
+fn assert_aligned(source: &Source<'_>) {
+    assert!(source.ptr.addr().get().is_multiple_of(Source::ALIGNMENT));
+}
+
 #[test]
 fn from_str() {
     let allocator = Allocator::default();
     for text in ["", "x", "let x = 1;", "日本語", "a\0b"] {
         let source = Source::from_str(text, SourceType::tsx(), &allocator);
         assert_source(&source, text.as_bytes(), true);
+        assert_aligned(&source);
         assert_eq!(source.source_type(), SourceType::tsx());
         // Source is copied
         assert_ne!(source.as_bytes().as_ptr(), text.as_ptr());
@@ -102,26 +109,32 @@ fn from_strs() {
     let source = Source::from_strs([], SourceType::tsx(), &allocator);
     assert_source(&source, b"", true);
     assert_eq!(source.source_type(), SourceType::tsx());
+    assert_aligned(&source);
 
     let source = Source::from_strs([""], SourceType::tsx(), &allocator);
     assert_source(&source, b"", true);
+    assert_aligned(&source);
 
     let text = "let x = 1;";
     let source = Source::from_strs([text], SourceType::tsx(), &allocator);
     assert_source(&source, b"let x = 1;", true);
+    assert_aligned(&source);
     // Source is copied
     assert_ne!(source.as_bytes().as_ptr(), text.as_ptr());
 
     let source = Source::from_strs(["(", "{ x: 1 }", "\n)"], SourceType::tsx(), &allocator);
     assert_source(&source, b"({ x: 1 }\n)", true);
+    assert_aligned(&source);
 
     let source = Source::from_strs(["", "日本", "", "語", ""], SourceType::tsx(), &allocator);
     assert_source(&source, "日本語".as_bytes(), true);
+    assert_aligned(&source);
 
     // Same string more than once
     let text = "a\0b";
     let source = Source::from_strs([text, text, text], SourceType::tsx(), &allocator);
     assert_source(&source, b"a\0ba\0ba\0b", true);
+    assert_aligned(&source);
 }
 
 #[test]
@@ -130,6 +143,7 @@ fn from_bytes() {
     for bytes in inputs() {
         let source = Source::from_bytes(&bytes, SourceType::mjs(), &allocator);
         assert_source(&source, &bytes, false);
+        assert_aligned(&source);
         assert_eq!(source.source_type(), SourceType::mjs());
         // Source is copied
         assert_ne!(source.as_bytes().as_ptr(), bytes.as_ptr());
@@ -142,7 +156,7 @@ fn from_raw_parts() {
     let text = "let x = 1;";
 
     // Allocate space for source and padding, and fill all of it with non-zero bytes
-    let layout = Layout::from_size_align(text.len() + Source::PADDING, 1).unwrap();
+    let layout = Layout::from_size_align(text.len() + Source::PADDING, Source::ALIGNMENT).unwrap();
     let ptr = allocator.alloc_layout(layout);
     // SAFETY: `ptr` points to an allocation of `layout.size()` bytes
     unsafe {
@@ -152,11 +166,48 @@ fn from_raw_parts() {
 
     // SAFETY: `ptr` points to a new allocation of `text.len() + PADDING` bytes in `allocator`,
     // which nothing else refers to. The first `text.len()` bytes are a copy of `text`.
+    // `ptr` is aligned on `ALIGNMENT`, so there are no bytes before it which must be readable.
     let source =
         unsafe { Source::from_raw_parts(ptr, text.len(), true, SourceType::cjs(), &allocator) };
     assert_source(&source, text.as_bytes(), true);
     assert_eq!(source.source_type(), SourceType::cjs());
     // Source is not copied
+    assert_eq!(source.as_bytes().as_ptr(), ptr.as_ptr().cast_const());
+}
+
+/// `Source::from_raw_parts` accepts a pointer which is not aligned on `Source::ALIGNMENT`,
+/// if the bytes before it, back to a multiple of `ALIGNMENT`, are initialized.
+#[test]
+fn from_raw_parts_unaligned() {
+    const PREFIX: &str = "/* prefix */ ";
+
+    let allocator = Allocator::default();
+    let text = "let x = 1;";
+
+    // Allocate space for prefix, source and padding, aligned on `ALIGNMENT`,
+    // and fill all of it with non-zero bytes
+    let layout =
+        Layout::from_size_align(PREFIX.len() + text.len() + Source::PADDING, Source::ALIGNMENT)
+            .unwrap();
+    let start_ptr = allocator.alloc_layout(layout);
+    // SAFETY: `start_ptr` points to an allocation of `layout.size()` bytes,
+    // and `PREFIX.len() + text.len()` bytes is less than that
+    let ptr = unsafe {
+        start_ptr.write_bytes(0xFF, layout.size());
+        start_ptr.copy_from_nonoverlapping(NonNull::from(PREFIX.as_bytes()).cast(), PREFIX.len());
+        let ptr = start_ptr.add(PREFIX.len());
+        ptr.copy_from_nonoverlapping(NonNull::from(text.as_bytes()).cast(), text.len());
+        ptr
+    };
+    assert!(!ptr.addr().get().is_multiple_of(Source::ALIGNMENT));
+
+    // SAFETY: `ptr` points to `text.len() + PADDING` bytes at the end of a new allocation
+    // in `allocator`, which nothing else refers to. The first `text.len()` bytes are a copy of `text`.
+    // The bytes before `ptr`, back to `start_ptr` (which is aligned on `ALIGNMENT`), are `PREFIX`.
+    // They are initialized, in the same allocation, readable via `ptr`, and nothing writes to them.
+    let source =
+        unsafe { Source::from_raw_parts(ptr, text.len(), true, SourceType::cjs(), &allocator) };
+    assert_source(&source, text.as_bytes(), true);
     assert_eq!(source.as_bytes().as_ptr(), ptr.as_ptr().cast_const());
 }
 
@@ -183,7 +234,8 @@ fn into_raw_parts() {
 
     // SAFETY: `source_ptr` and `len` are from a `Source` which was created in `allocator`.
     // That `Source` no longer exists, and nothing else refers to its source bytes.
-    // They are valid UTF-8.
+    // They are valid UTF-8. `Source::from_str` aligned `source_ptr` on `ALIGNMENT`,
+    // so there are no bytes before it which must be readable.
     let source = unsafe { Source::from_raw_parts(source_ptr, len, true, source_type, &allocator) };
     assert_source(&source, text.as_bytes(), true);
     assert_eq!(source.as_bytes().as_ptr(), source_ptr.as_ptr().cast_const());
@@ -196,6 +248,7 @@ fn read_from_file() {
         let file = TempFile::new(&format!("read_from_file_{index}.ts"), bytes);
         let source = Source::read_from_file(file.path(), &allocator).unwrap();
         assert_source(&source, bytes, false);
+        assert_aligned(&source);
         assert_eq!(source.source_type(), SourceType::from_path(file.path()).unwrap());
     }
 }
@@ -311,6 +364,7 @@ fn read_from_reader() {
             let reader = ChunkedReader { bytes: &bytes, chunk_len };
             let source = Source::read_from_reader(reader, SourceType::mjs(), &allocator).unwrap();
             assert_source(&source, &bytes, false);
+            assert_aligned(&source);
             assert_eq!(source.source_type(), SourceType::mjs());
         }
     }
@@ -327,13 +381,16 @@ fn read_from_reader_grows_in_place() {
     let reader = ChunkedReader { bytes: &bytes, chunk_len: usize::MAX };
     let source = Source::read_from_reader(reader, SourceType::mjs(), &allocator).unwrap();
     assert_source(&source, &bytes, false);
+    assert_aligned(&source);
 
-    // Arena contains only the buffer, which doubled in size until it was large enough
+    // Arena contains only the buffer, which doubled in size until it was large enough.
+    // Aligning the buffer may leave up to `ALIGNMENT - 1` unused bytes after it.
     let mut capacity = READER_INITIAL_CAPACITY;
     while capacity < LEN + Source::PADDING {
         capacity *= 2;
     }
-    assert_eq!(allocator.used_bytes(), capacity);
+    let used_bytes = allocator.used_bytes();
+    assert!(used_bytes >= capacity && used_bytes < capacity + Source::ALIGNMENT);
 }
 
 #[test]

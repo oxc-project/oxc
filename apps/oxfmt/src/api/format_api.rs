@@ -7,7 +7,7 @@ use oxc_napi::{NapiSource, OxcError};
 
 use crate::core::{
     ExternalServices, FormatResult, JsFormatEmbeddedDocCb, JsFormatFileCb, JsSortTailwindClassesCb,
-    ResolveOutcome, SourceFormatter, classify_file, resolve_for_api, utils,
+    SourceFormatter, classify_file, resolve_for_api, utils,
 };
 
 pub struct ApiFormatResult {
@@ -58,15 +58,7 @@ pub fn run(
         };
     };
     let plan = match resolve_for_api(options.unwrap_or_default(), &filepath, strategy, &cwd) {
-        Ok(ResolveOutcome::Format(plan)) => plan,
-        Ok(ResolveOutcome::MissingPlugin(plugin)) => {
-            return ApiFormatResult {
-                code: napi_source.as_str().to_string(),
-                errors: vec![OxcError::new(format!(
-                    "Cannot format `.{plugin}`: `{plugin}` plugin is not enabled in resolved config: {filename}"
-                ))],
-            };
-        }
+        Ok(plan) => plan,
         Err(err) => {
             return ApiFormatResult {
                 code: napi_source.as_str().to_string(),

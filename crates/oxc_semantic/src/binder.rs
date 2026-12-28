@@ -53,7 +53,7 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
             // Stack-allocated: nesting depth from a `var`/`let`/`const` to the
             // enclosing function (or program) scope is small in practice — 8
             // covers almost all real-world cases without heap allocation.
-            let mut var_scope_ids: SmallVec<[ScopeId; 8]> = SmallVec::new();
+            let mut var_scope_ids: SmallVec<ScopeId, 8> = SmallVec::new();
 
             // Collect all scopes where variable hoisting can occur
             for scope_id in builder.scoping.scope_ancestors(target_scope_id) {
@@ -78,9 +78,9 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
                     // Type-only bindings (type aliases, interfaces) live in a separate
                     // declaration space, so a hoisted `var` must not merge into them.
                     if let Some(symbol_id) = builder.scoping.get_binding(scope_id, name)
-                        && let Some(symbol_id) = builder.check_redeclaration_with_binding(
-                            scope_id,
+                        && let Some(symbol_id) = builder.check_redeclaration(
                             Some(symbol_id),
+                            builder.hoisting_variables.get(&(scope_id, name)).copied(),
                             span,
                             name,
                             excludes,
@@ -96,6 +96,20 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
                         // the enclosing scopes for conflicts.
                         if builder.scoping.symbol_flags(symbol_id).is_catch_variable() {
                             catch_symbol_id.get_or_insert(symbol_id);
+                            continue;
+                        }
+                        // An Annex B.3.3 function belongs to an implicit block. A `var`
+                        // in the surrounding statement list must continue past it.
+                        if builder
+                            .scoping
+                            .symbol_flags(symbol_id)
+                            .contains(SymbolFlags::IfStatementFunction)
+                            && builder
+                                .scoping
+                                .symbol_redeclarations(symbol_id)
+                                .iter()
+                                .all(|rd| rd.flags.contains(SymbolFlags::IfStatementFunction))
+                        {
                             continue;
                         }
                         builder.add_redeclare_variable(symbol_id, includes, span);
@@ -127,6 +141,18 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
                     ident.symbol_id.set(Some(catch_symbol_id));
                 } else {
                     ident.symbol_id.set(Some(symbol_id));
+                }
+                // The catch binding receives the initializer, but the outer `var`
+                // still participates in the enclosing block's early errors.
+                if builder.scoping.symbol_flags(symbol_id).is_function() {
+                    builder.check_var_function_redeclaration(
+                        symbol_id,
+                        name,
+                        self.span,
+                        target_scope_id,
+                        &var_scope_ids,
+                        declared_symbol_id.is_some(),
+                    );
                 }
 
                 // Finally, add the variable to all hoisted scopes
@@ -174,6 +200,8 @@ impl<'a> Binder<'a> for Function<'a> {
             let mut includes = SymbolFlags::Function;
             if self.declare {
                 includes |= SymbolFlags::Ambient;
+            } else if self.body.is_none() {
+                includes |= SymbolFlags::FunctionOverloadSignature;
             }
             // A named function expression, so `check_redeclaration` can recognise its name binding
             // (e.g. `(function n(n) {})` - the parameter `n` is not a redeclaration of the name).
@@ -189,6 +217,7 @@ impl<'a> Binder<'a> for Function<'a> {
             let excludes = if builder.source_type.is_typescript() {
                 SymbolFlags::FunctionExcludes
             } else if is_declaration && is_function_decl_part_of_if_statement(self, builder) {
+                includes |= SymbolFlags::IfStatementFunction;
                 SymbolFlags::empty()
             } else {
                 // `var x; function x() {}` is valid in non-strict mode, but `TypeScript`
@@ -372,7 +401,7 @@ impl<'a> Binder<'a> for ImportNamespaceSpecifier<'a> {
 
 impl<'a> Binder<'a> for TSImportEqualsDeclaration<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>) {
-        declare_symbol_for_import_specifier(&self.id, false, builder);
+        declare_symbol_for_import_specifier(&self.id, self.import_kind.is_type(), builder);
     }
 }
 
@@ -447,7 +476,7 @@ impl<'a> Binder<'a> for TSNamespaceDeclaration<'a> {
     fn bind(&self, builder: &mut SemanticBuilder<'a>) {
         let id = &self.id;
         let instantiated =
-            get_module_instance_state(builder, self, builder.node_store.current_node_id)
+            get_module_instance_state(builder, self, builder.node_store.current_node_id())
                 .is_instantiated();
         let (mut includes, excludes) = if instantiated {
             (SymbolFlags::ValueModule, SymbolFlags::ValueModuleExcludes)

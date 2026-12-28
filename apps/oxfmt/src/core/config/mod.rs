@@ -202,38 +202,7 @@ impl ConfigLoader {
 
 // ---
 
-/// Outcome of resolving a [`FormatStrategy`] against a [`FormatConfig`],
-/// constructed by [`ConfigResolver::resolve`] / [`resolve_for_api`].
-#[derive(Debug)]
-pub enum ResolveOutcome {
-    /// Ready to format with this plan.
-    Format(FormatPlan),
-    /// The file's parser requires a plugin that the resolved config did NOT enable.
-    /// The payload carries the missing config key (e.g. `"svelte"`)
-    /// so callers can construct a friendly error or log message.
-    #[cfg_attr(not(feature = "napi"), expect(dead_code))]
-    MissingPlugin(&'static str),
-}
-
-/// Apply the missing-plugin gate, then build the [`ResolveOutcome`].
-/// The gate's single home: [`ConfigResolver::resolve`] and [`resolve_for_api`] both end here,
-/// so a plugin-gating change can never leave one path behind.
-fn into_outcome(
-    config: Arc<FormatConfig>,
-    validated: Arc<ValidatedOptions>,
-    path: &Path,
-    strategy: FormatStrategy,
-) -> ResolveOutcome {
-    #[cfg(feature = "napi")]
-    if let FormatStrategy::Prettier(language) = &strategy
-        && let Some(plugin) = language.missing_plugin(&config)
-    {
-        return ResolveOutcome::MissingPlugin(plugin);
-    }
-    ResolveOutcome::Format(FormatPlan { path: Arc::from(path), strategy, config, validated })
-}
-
-/// Resolve options for a pre-classified file and build a [`ResolveOutcome`].
+/// Resolve options for a pre-classified file and build its [`FormatPlan`].
 ///
 /// This is the simplified path for the NAPI `format()` API.
 /// It resolves the caller-supplied [`FormatConfig`] directly instead of
@@ -248,7 +217,7 @@ pub fn resolve_for_api(
     path: &Path,
     strategy: FormatStrategy,
     cwd: &Path,
-) -> Result<ResolveOutcome, String> {
+) -> Result<FormatPlan, String> {
     let mut format_config: FormatConfig =
         serde_json::from_value(raw_config).map_err(|err| err.to_string())?;
     format_config.resolve_tailwind_paths(cwd);
@@ -256,7 +225,12 @@ pub fn resolve_for_api(
     // downstream mapping consumes the derived artifacts and cannot re-fail,
     // and the `Prettier` strategy has no later chance before values reach Prettier.
     let validated = validate(&format_config)?;
-    Ok(into_outcome(Arc::new(format_config), Arc::new(validated), path, strategy))
+    Ok(FormatPlan {
+        path: Arc::from(path),
+        strategy,
+        config: Arc::new(format_config),
+        validated: Arc::new(validated),
+    })
 }
 
 // ---
@@ -424,13 +398,13 @@ impl ConfigResolver {
         }
     }
 
-    /// Resolve options for a pre-classified file and build a [`ResolveOutcome`].
+    /// Resolve options for a pre-classified file and build its [`FormatPlan`].
     ///
     /// Returns `Err` only when the merged config (after override application) fails validation.
     #[instrument(level = "debug", name = "oxfmt::config::resolve", skip_all, fields(path = %path.display()))]
-    pub fn resolve(&self, path: &Path, strategy: FormatStrategy) -> Result<ResolveOutcome, String> {
-        let (format_config, validated) = self.resolve_options(path)?;
-        Ok(into_outcome(format_config, validated, path, strategy))
+    pub fn resolve(&self, path: &Path, strategy: FormatStrategy) -> Result<FormatPlan, String> {
+        let (config, validated) = self.resolve_options(path)?;
+        Ok(FormatPlan { path: Arc::from(path), strategy, config, validated })
     }
 
     /// Resolve `FormatConfig` for a specific file path.
