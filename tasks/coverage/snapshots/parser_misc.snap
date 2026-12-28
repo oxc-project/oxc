@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 225/225 (100.00%)
 Positive Passed: 225/225 (100.00%)
-Negative Passed: 383/383 (100.00%)
+Negative Passed: 384/384 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -42,6 +42,22 @@ Negative Passed: 383/383 (100.00%)
    ╭─[misc/fail/accessor-modifier-static-setter.ts:1:18]
  1 │ class C { static accessor set x(value: number) {} }
    ·                  ────────
+   ╰────
+
+  × TS(1094): An accessor cannot have type parameters.
+   ╭─[misc/fail/accessor-signature-type-parameters.ts:2:11]
+ 1 │ type Accessors = {
+ 2 │   get item<U extends string>(): U;
+   ·           ──────────────────
+ 3 │   set item<T = string>(value: T);
+   ╰────
+
+  × TS(1094): An accessor cannot have type parameters.
+   ╭─[misc/fail/accessor-signature-type-parameters.ts:3:11]
+ 2 │   get item<U extends string>(): U;
+ 3 │   set item<T = string>(value: T);
+   ·           ────────────
+ 4 │ };
    ╰────
 
   × TS(1040): 'async' modifier cannot be used in an ambient context.

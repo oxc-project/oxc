@@ -1845,6 +1845,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.error(diagnostics::ts_property_or_signature_expected(first.span()));
         }
         let key = self.parse_property_name();
+        let type_parameters = self.parse_ts_type_parameters();
+        if let Some(parameters) = &type_parameters {
+            self.error(diagnostics::accessor_cannot_have_type_parameters(parameters.span));
+        }
         let (this_param, params) = self.parse_signature_parameters();
         let return_type = self.parse_ts_return_type_annotation();
         self.parse_type_member_semicolon();
@@ -1884,7 +1888,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             key,
             /* optional */ false,
             kind,
-            None,
+            type_parameters,
             this_param,
             params,
             return_type,
