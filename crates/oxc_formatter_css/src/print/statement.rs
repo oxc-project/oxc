@@ -264,6 +264,7 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
         }
         Statement::LessExtendRule(rule) => {
             less::write_less_extend_rule(rule, f);
+            write_terminator_tail_comments(rule.span.end, f);
             write!(f, ";");
         }
         // Not yet ported: emit the original source verbatim.
@@ -274,6 +275,7 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
             let source = f.context().source_text();
             write!(f, text(source.text_for(&span)));
             f.context().comments().take_before(span.end);
+            write_terminator_tail_comments(span.end, f);
             write!(f, ";");
         }
     }

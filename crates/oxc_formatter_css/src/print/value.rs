@@ -758,7 +758,7 @@ pub(super) fn comma_group_is_multi(group: &[ComponentValue<'_>]) -> bool {
 /// A group's separator comma:
 /// a block comment between the group and its comma stays before the comma (`a /* c */, b`),
 /// a same-line `//` there rides past it (`a // c\n,` -> `a, // c`: the comma cannot follow a `//`),
-/// a same-line `//` right after it stays on its line (`a, // c`);
+/// a same-line `//` right after it stays on its line (`a, // c`), unless one from before the comma took that line;
 /// own-line comments and anything past those lead the next group (FORMATTER_POLICY's best-effort "comment position kept").
 pub(super) fn write_group_comma(comma_start: Option<u32>, f: &mut CssFormatter<'_, '_>) {
     let Some(comma) = comma_start else {
@@ -767,13 +767,14 @@ pub(super) fn write_group_comma(comma_start: Option<u32>, f: &mut CssFormatter<'
     };
     let line_comment_deferred = flush_comments_before_separator(comma, f);
     write!(f, ",");
-    flush_line_comment_after_comma(comma, f);
     if line_comment_deferred {
         // Flushes the deferred `//` right behind the comma and ends the line.
         // A hardline, not `expand_parent`:
         // inside a `fill` the latter would also break the separator BEFORE this entry (`@each $k\n in a, // c`),
         // the former keeps it (`@each $k in a, // c`).
         write!(f, hard_line_break());
+    } else {
+        flush_line_comment_after_comma(comma, f);
     }
 }
 

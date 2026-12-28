@@ -3,3 +3,26 @@
 @var2 /* c */ : /* d */ 1;
 @c /* c */: // d
   1;
+// A `//` on both sides: each ends its line, the value is one level in (Prettier leaves it at column 0)
+@d // x
+: // c
+1px;
+@e // x
+:
+// c
+1px;
+@f // x
+: /* b */ // c
+1px, 2px;
+@g // x
+: /* c */ 1px;
+@h // x
+: // c
+{ a: b; }
+@i // x
+: // c:
+{ a: b; }
+@j// x
+   : 1px;
+@k // x
+: /* c */ { a: b; }

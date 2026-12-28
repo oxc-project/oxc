@@ -2243,6 +2243,31 @@ Prettier prints a rule's `raws.between` as written but for its ends, so the spac
 A line break inside the between, a `//` or a Less merge marker keeps it as written, as Prettier prints it (a comment starting a line after the `:` or alone on its line keeps it);
 a line break only at its ends goes (`display\n  /* c */ : flex` -> `display /* c */: flex`).
 
+## less-variable-colon-line-comments
+
+- Why: uniform-rule (same construct, same output: a SCSS `$a`, or `@a: // c` without the first comment)
+- Pin: `tests/fixtures/format/less/variable-colon-comments.less`
+
+```less
+/* input */
+@a // x
+   : // c
+1px;
+
+/* ours */
+@a // x
+: // c
+  1px;
+
+/* prettier */
+@a // x
+   : // c
+1px;
+```
+
+With a `//` before the `:`, postcss-less reads the variable as a plain at-rule and Prettier prints the text up to the value as written.
+Ours lays it out as every other variable: the `:` starts its line, the value after a `//` continues one level in.
+
 ## grid-value-broken-in-function
 
 - Why: invariant
