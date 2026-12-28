@@ -5,7 +5,7 @@ use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js_mut};
 use oxc_ecmascript::{constant_evaluation::ConstantEvaluation, side_effects::MayHaveSideEffects};
-use oxc_semantic::ScopeFlags;
+use oxc_semantic::{ScopeFlags, SymbolFlags};
 use oxc_span::GetSpan;
 use oxc_str::Ident;
 
@@ -134,6 +134,16 @@ impl<'a> PeepholeOptimizations {
             let IfStatement { span, mut test, consequent, alternate, .. } = if_stmt.unbox();
             let live = if boolean { Some(consequent) } else { alternate };
             let live = live.filter(|branch| !Self::is_statement_empty(branch));
+            if let Some(Statement::FunctionDeclaration(func)) = &live
+                && let Some(id) = &func.id
+                && !matches!(
+                    ctx.parent(),
+                    Ancestor::IfStatementConsequent(_) | Ancestor::IfStatementAlternate(_)
+                )
+                && ctx.scoping().symbol_redeclarations(id.symbol_id()).is_empty()
+            {
+                ctx.remove_symbol_flags(id.symbol_id(), SymbolFlags::IfStatementFunction);
+            }
             let effects =
                 if !test_has_side_effects || Self::remove_unused_expression(&mut test, ctx) {
                     ctx.drop_expression(&test);
