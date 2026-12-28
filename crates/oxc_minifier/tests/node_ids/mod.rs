@@ -465,3 +465,25 @@ export function readSecret(target) {
         }
     }
 }
+
+#[test]
+fn no_inline_follows_removed_parentheses() {
+    let allocator = Allocator::default();
+    let source = "use(/* #__NOINLINE__ */ /* @__NOINLINE__ */ ((f())));";
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    Minifier::new(MinifierOptions {
+        compress: Some(CompressOptions::smallest()),
+        mangle: None,
+        mangle_properties: None,
+    })
+    .minify(&allocator, &mut program);
+
+    let (_, nodes) = collect_nodes(&program);
+    assert_eq!(program.comments.len(), 2);
+    for comment in &program.comments {
+        let owner = comment.node_id.get().expect("missing NOINLINE owner");
+        let &(kind, span) = nodes.get(&owner).expect("NOINLINE owner was removed");
+        assert_eq!(kind, AstType::CallExpression);
+        assert_eq!(span.source_text(source), "f()");
+    }
+}
