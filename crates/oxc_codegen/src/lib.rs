@@ -1312,8 +1312,7 @@ impl<'a> Codegen<'a> {
         for (index, item) in arguments.iter().enumerate() {
             if multiline {
                 if matches!(item, Argument::SequenceExpression(_))
-                    || matches!(item, Argument::ArrowFunctionExpression(arrow) if arrow.pife)
-                    || matches!(item, Argument::FunctionExpression(func) if func.pife)
+                    || item.as_expression().is_some_and(comment::is_pife_function)
                 {
                     self.print_argument_indent();
                 } else {
