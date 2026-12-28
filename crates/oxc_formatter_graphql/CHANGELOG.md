@@ -4,6 +4,16 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 🚀 Features
+
+- b3e0130 formatter_graphql: Format comments-only files (#32487) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 74f2e34 formatter_graphql: Keep comments before a union member's `|` (#32084) (Yuji Sugiura)
+
 ## [0.84.0] - 2026-12-21
 
 ### 🐛 Bug Fixes

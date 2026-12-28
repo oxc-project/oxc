@@ -4,6 +4,31 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.100.0] - 2026-12-28
+
+### 🚀 Features
+
+- c0b123a linter/eslint/preserve-caught-error: Support `errorClassNames` (#32278) (Cameron)
+- fdb1a4d linter/eslint/sort-keys: Support `ignoreComputedKeys` (#32275) (Cameron)
+- 2378d35 linter/eslint/max-nested-callbacks: Support `checkConstructorCallCallbacks` (#32267) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 6350c82 linter: Keep line disable comments out of multiline text (#32444) (Cameron)
+- 6a46711 linter/plugins: Match Oxlint disable directive boundaries and multiline comments (#32397) (Cameron)
+- fb3d8be linter/import/no-duplicates: Avoid merging imports that the configured style would split (#32426) (Cameron)
+- 2d8acf3 linter/eslint/no-extra-boolean-cast: Limit `enforceForLogicalOperands` to `&&` and `||` (#32281) (Cameron)
+- 95981c6 linter/plugins: Keep disable directives when a JS plugin throws (#32123) (Yagiz Nizipli)
+- 7324537 linter/no-duplicate-imports: Match ESLint for side-effect imports and allowSeparateTypeImports (#30718) (ithrforu)
+
+### ⚡ Performance
+
+- 89c1575 oxlint: Build plugin line indices without per-line match arrays (#32431) (Cameron)
+- ea12e9f oxlint: Skip token indexing for adjacent comment queries in comment-free files (#32427) (Cameron)
+- 4c48d6a oxlint: Reuse deserialized comments in JavaScript plugin range queries (#32428) (Cameron)
+- 157f8e7 oxlint: Render JSON diagnostics and summary into one buffer (#32382) (Cameron)
+- 5eb919e linter/plugins: Read sourceType without deserializing the AST (#32074) (YT)
+
 ## [1.99.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES
