@@ -384,15 +384,33 @@ enum CollectionKind {
     Unknown,
 }
 
-fn classify_ts_type(ty: &TSType) -> CollectionKind {
+fn classify_ts_type(ty: &TSType, ctx: &LintContext<'_>) -> CollectionKind {
     match ty {
-        TSType::TSParenthesizedType(paren) => classify_ts_type(&paren.type_annotation),
+        TSType::TSParenthesizedType(paren) => classify_ts_type(&paren.type_annotation, ctx),
         TSType::TSTypeOperatorType(op) if op.operator == TSTypeOperatorOperator::Readonly => {
-            classify_ts_type(&op.type_annotation)
+            classify_ts_type(&op.type_annotation, ctx)
         }
         TSType::TSArrayType(_) | TSType::TSTupleType(_) => CollectionKind::Indexed,
         TSType::TSTypeReference(type_ref) => {
             if let TSTypeName::IdentifierReference(ident) = &type_ref.type_name {
+                // Only treat unshadowed global type names as built-in collections; for a local
+                // type alias, inspect its underlying type instead of matching by global name.
+                if let Some(symbol_id) =
+                    ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+                {
+                    if let AstKind::TSTypeAliasDeclaration(alias) =
+                        ctx.nodes().kind(ctx.scoping().symbol_declaration(symbol_id))
+                    {
+                        return match &alias.type_annotation {
+                            TSType::TSTypeLiteral(_) => CollectionKind::NonIndexed,
+                            TSType::TSArrayType(_) | TSType::TSTupleType(_) => {
+                                CollectionKind::Indexed
+                            }
+                            _ => CollectionKind::Unknown,
+                        };
+                    }
+                    return CollectionKind::Unknown;
+                }
                 let name = ident.name.as_str();
                 if name == "Array" || name == "ReadonlyArray" || TYPED_ARRAY_NAMES.contains(&name) {
                     CollectionKind::Indexed
@@ -412,7 +430,7 @@ fn classify_ts_type(ty: &TSType) -> CollectionKind {
             let mut all_indexed = true;
             let mut all_non_indexed = true;
             for member in &union.types {
-                match classify_ts_type(member) {
+                match classify_ts_type(member, ctx) {
                     CollectionKind::Indexed => all_non_indexed = false,
                     CollectionKind::NonIndexed => all_indexed = false,
                     CollectionKind::Unknown => return CollectionKind::Unknown,
@@ -460,7 +478,7 @@ fn classify_identifier_collection(
     let result = match decl_node.kind() {
         AstKind::VariableDeclarator(decl) => {
             if let Some(type_ann) = &decl.type_annotation {
-                classify_ts_type(&type_ann.type_annotation)
+                classify_ts_type(&type_ann.type_annotation, ctx)
             } else if decl.id.is_binding_identifier()
                 && variable_declaration_kind(decl, ctx.nodes())
                     == Some(VariableDeclarationKind::Const)
@@ -477,7 +495,7 @@ fn classify_identifier_collection(
                 if param.optional {
                     CollectionKind::Unknown
                 } else {
-                    classify_ts_type(&type_ann.type_annotation)
+                    classify_ts_type(&type_ann.type_annotation, ctx)
                 }
             } else {
                 CollectionKind::Unknown
@@ -515,15 +533,15 @@ fn classify_collection(
             classify_collection(&non_null.expression, ctx, visited)
         }
         Expression::TSSatisfiesExpression(satisfies) => {
-            let kind = classify_ts_type(&satisfies.type_annotation);
+            let kind = classify_ts_type(&satisfies.type_annotation, ctx);
             if kind == CollectionKind::Unknown {
                 classify_collection(&satisfies.expression, ctx, visited)
             } else {
                 kind
             }
         }
-        Expression::TSAsExpression(ts_as) => classify_ts_type(&ts_as.type_annotation),
-        Expression::TSTypeAssertion(ts_assert) => classify_ts_type(&ts_assert.type_annotation),
+        Expression::TSAsExpression(ts_as) => classify_ts_type(&ts_as.type_annotation, ctx),
+        Expression::TSTypeAssertion(ts_assert) => classify_ts_type(&ts_assert.type_annotation, ctx),
         Expression::AssignmentExpression(assign)
             if assign.operator == AssignmentOperator::Assign =>
         {
@@ -1085,4 +1103,25 @@ fn test() {
     Tester::new(PreferArraySome::NAME, PreferArraySome::PLUGIN, pass, fail)
         .expect_fix(fix)
         .test_and_snapshot();
+
+    // Edge cases: non-test ForStatement slots, reversed nullish comparisons,
+    // and shadowed TS type names.
+    let extra_pass = vec![
+        "for (foo.find(fn); ; ) {}",
+        "for (; ; foo.find(fn)) {}",
+        "undefined === foo.find(fn)",
+        "null !== foo.find(fn)",
+        "type Uint8Array = { find(fn: Function): string }; function f(values: Uint8Array) { const found = values.find(predicate); return Boolean(found); }",
+    ];
+    let extra_fail = vec![
+        "type Set = number[]; function f(values: Set) { const found = values.find(predicate); return Boolean(found); }",
+    ];
+    let extra_fix = vec![(
+        "type Set = number[]; function f(values: Set) { const found = values.find(predicate); return Boolean(found); }",
+        "type Set = number[]; function f(values: Set) { const found = values.some(predicate); return Boolean(found); }",
+    )];
+    Tester::new(PreferArraySome::NAME, PreferArraySome::PLUGIN, extra_pass, extra_fail)
+        .change_rule_path_extension("ts")
+        .expect_fix(extra_fix)
+        .test();
 }
