@@ -4,6 +4,15 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- fe22095 oxfmt: Report an error when Tailwind CSS class sorting fails (#32500) (Yuji Sugiura)
+- 58686e5 formatter_css: Keep an own-line comment after a key's `:` on its line (#32498) (Yuji Sugiura)
+- ddae5c7 formatter_css: Keep `*` names, numbers glued to `${}` and comments (#32495) (Yuji Sugiura)
+- 2e7880c formatter_css: Bump oxc-css-parser to 0.0.30, and keep a rule with a `${}` attribute name a rule (#32224) (Yuji Sugiura)
+
 ## [0.84.0] - 2026-12-21
 
 No significant changes.

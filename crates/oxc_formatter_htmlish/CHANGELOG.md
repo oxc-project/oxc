@@ -4,6 +4,18 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- fe22095 oxfmt: Report an error when Tailwind CSS class sorting fails (#32500) (Yuji Sugiura)
+- 3648a70 formatter_htmlish: Keep elements in a block or an Astro expression inline in an SVG `<text>` (#32158) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 7cfa455 formatter_htmlish: Note prettier/prettier#20710 for hugs with glued text (#32086) (Yuji Sugiura)
+- 3a770fc formatter_htmlish: Record why a Svelte `pre` holding markup prints as written (#31853) (Yuji Sugiura)
+
 ## [0.84.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES
