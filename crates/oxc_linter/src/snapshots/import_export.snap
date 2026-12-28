@@ -170,3 +170,10 @@ source: crates/oxc_linter/src/tester.rs
    ·          ─────
    ╰────
   help: Rename or remove the duplicate export so each name is exported only once.
+
+  ⚠ import(export): No named exports found in module 'default-only-package'
+   ╭─[index.ts:1:15]
+ 1 │ export * from "default-only-package"
+   ·               ──────────────────────
+   ╰────
+  help: Remove the `export *` re-export, or add named exports to the target module.
