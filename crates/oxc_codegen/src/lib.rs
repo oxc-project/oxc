@@ -17,7 +17,7 @@ use oxc_str::CompactStr;
 use oxc_syntax::{
     class::ClassId,
     identifier::is_identifier_part_ascii,
-    node::NodeId,
+    node::{GetNodeId, NodeId},
     operator::{BinaryOperator, UnaryOperator, UpdateOperator},
     precedence::{GetPrecedence, Precedence},
 };
@@ -951,11 +951,17 @@ impl<'a> Codegen<'a> {
         self.print_ascii_byte(b'=');
     }
 
-    fn print_curly_braces<F: FnOnce(&mut Self)>(&mut self, span: Span, single_line: bool, op: F) {
+    fn print_curly_braces<F: FnOnce(&mut Self)>(
+        &mut self,
+        span: Span,
+        single_line: bool,
+        first: Option<NodeId>,
+        op: F,
+    ) {
         self.add_source_mapping(span);
         self.print_ascii_byte(b'{');
         if !single_line {
-            self.print_soft_newline();
+            self.print_newline_before(first);
             self.indent();
         }
         op(self);
@@ -971,11 +977,11 @@ impl<'a> Codegen<'a> {
         &mut self,
         id: NodeId,
         span: Span,
-        empty: bool,
+        first: Option<NodeId>,
         print: impl FnOnce(&mut Self),
     ) {
         let dangling = self.take_comments(id, Slot::Dangling);
-        self.print_curly_braces(span, empty && dangling.is_none(), |p| {
+        self.print_curly_braces(span, first.is_none() && dangling.is_none(), first, |p| {
             print(p);
             if let Some(comments) = dangling {
                 p.print_standalone_comments(&comments);
@@ -1016,16 +1022,18 @@ impl<'a> Codegen<'a> {
 
     fn print_block_statement(&mut self, stmt: &BlockStatement<'_>, ctx: Context) {
         self.print_inline_leading_comments(stmt.node_id());
-        self.print_braced_body(stmt.node_id(), stmt.span, stmt.body.is_empty(), |p| {
+        let first = stmt.body.first().map(GetNodeId::node_id);
+        self.print_braced_body(stmt.node_id(), stmt.span, first, |p| {
             p.print_stmts(&stmt.body, ctx);
         });
         self.needs_semicolon = false;
     }
 
     fn print_stmts(&mut self, stmts: &[Statement<'_>], ctx: Context) {
-        for stmt in stmts {
+        for (i, stmt) in stmts.iter().enumerate() {
             self.print_semicolon_if_needed();
-            stmt.print(self, ctx);
+            stmt.gen_statement(self, ctx);
+            self.print_newline_before(stmts.get(i + 1).map(GetNodeId::node_id));
         }
     }
 
@@ -1035,8 +1043,13 @@ impl<'a> Codegen<'a> {
         stmts: &[Statement<'_>],
         ctx: Context,
     ) {
-        for directive in directives {
-            directive.print(self, ctx);
+        for (i, directive) in directives.iter().enumerate() {
+            directive.gen_statement(self, ctx);
+            let next = directives
+                .get(i + 1)
+                .map(GetNodeId::node_id)
+                .or_else(|| stmts.first().map(GetNodeId::node_id));
+            self.print_newline_before(next);
         }
 
         let Some((first, rest)) = stmts.split_first() else {
@@ -1072,11 +1085,11 @@ impl<'a> Codegen<'a> {
             self.print_non_directive_string(&stmt.expression, string);
             self.print_semicolon_after_statement();
             self.print_statement_trailing_comments(stmt.node_id());
-            self.print_statement_newline();
         } else {
-            first.print(self, ctx);
+            first.gen_statement(self, ctx);
         }
 
+        self.print_newline_before(rest.first().map(GetNodeId::node_id));
         self.print_stmts(rest, ctx);
     }
 
