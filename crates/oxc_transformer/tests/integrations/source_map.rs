@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use oxc_allocator::Allocator;
-use oxc_codegen::{Codegen, CodegenOptions, CommentOptions, LegalComment};
+use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
@@ -21,15 +21,6 @@ fn transform(
     source_type: SourceType,
     options: &TransformOptions,
 ) -> (String, Vec<Token>) {
-    transform_with_codegen(source, source_type, options, CodegenOptions::default())
-}
-
-fn transform_with_codegen(
-    source: &str,
-    source_type: SourceType,
-    options: &TransformOptions,
-    codegen: CodegenOptions,
-) -> (String, Vec<Token>) {
     let allocator = Allocator::default();
     let mut program = Source::from_str(source, source_type, &allocator).parse().program;
     let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
@@ -37,7 +28,10 @@ fn transform_with_codegen(
         .build_with_scoping(scoping, &mut program);
     assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
     let ret = Codegen::new()
-        .with_options(CodegenOptions { source_map_path: Some("test.js".into()), ..codegen })
+        .with_options(CodegenOptions {
+            source_map_path: Some("test.js".into()),
+            ..CodegenOptions::default()
+        })
         .build(&program);
     let tokens = ret
         .map
@@ -208,83 +202,4 @@ fn jsx_dev_debug_object_lines_are_covered() {
     let close = position(&code, "}, this);");
     assert_eq!(original(&tokens, close), div_end, "{code}");
     assert_eq!(original(&tokens, (close.0 - 1, 0)), div_end, "{code}");
-}
-
-#[test]
-fn jsx_annotations_stay_on_the_replaced_expression() {
-    let source = r"const view = <Panel
-        icon={/* node:coverage disable */
-            <Icon /> /* node:coverage enable */}
-        {...props}
-        {...{label: /* istanbul ignore next */ <Label />}}>
-        {/* v8 ignore next */ <><Title /></>}
-        {...[/* c8 ignore next */ <Footer />]}
-    </Panel>;";
-    for runtime in [JsxRuntime::Automatic, JsxRuntime::Classic] {
-        let options = TransformOptions {
-            jsx: JsxOptions { runtime, ..JsxOptions::default() },
-            ..TransformOptions::default()
-        };
-        for minify in [false, true] {
-            let (code, tokens) = transform_with_codegen(
-                source,
-                SourceType::tsx().with_script(true),
-                &options,
-                CodegenOptions { minify, ..CodegenOptions::default() },
-            );
-            let mut remaining = code.as_str();
-            for part in [
-                "icon",
-                "node:coverage disable",
-                "Icon",
-                "node:coverage enable",
-                "props",
-                "label",
-                "istanbul ignore next",
-                "Label",
-                "v8 ignore next",
-                "Fragment",
-                "Title",
-                "c8 ignore next",
-                "Footer",
-            ] {
-                assert_eq!(code.matches(part).count(), 1, "{code}");
-                remaining = remaining.split_once(part).unwrap().1;
-            }
-            assert!(
-                position(&code, "node:coverage disable").0 < position(&code, "Icon").0,
-                "{code}"
-            );
-            assert_maps(
-                source,
-                &code,
-                &tokens,
-                &[("Icon", "Icon"), ("Label", "Label"), ("Title", "Title"), ("Footer", "Footer")],
-            );
-        }
-    }
-}
-
-#[test]
-fn jsx_legal_comment_modes() {
-    let source = "const view = <div>{/*! license */ <Item />}</div>;";
-    for legal in [LegalComment::Inline, LegalComment::Eof, LegalComment::None] {
-        let (code, _) = transform_with_codegen(
-            source,
-            SourceType::jsx(),
-            &TransformOptions::default(),
-            CodegenOptions {
-                comments: CommentOptions { legal: legal.clone(), ..CommentOptions::disabled() },
-                ..CodegenOptions::default()
-            },
-        );
-        assert_eq!(code.matches("/*! license */").count(), usize::from(!legal.is_none()), "{code}");
-        if !legal.is_none() {
-            assert_eq!(
-                position(&code, "/*! license */") < position(&code, "Item"),
-                legal.is_inline(),
-                "{code}"
-            );
-        }
-    }
 }

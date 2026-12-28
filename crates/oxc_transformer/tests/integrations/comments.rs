@@ -81,3 +81,18 @@ fn lowered_class_field_keeps_trailing_function_comment_inside_call() {
     let output2 = test(&output, &options).expect("transform should succeed");
     assert_eq!(output2, expected);
 }
+
+#[test]
+fn lowered_jsx_keeps_comments_on_elements_and_fragments() {
+    let source =
+        "<Panel icon={/* istanbul ignore next */ <Icon />}>{/* v8 ignore next */ <></>}</Panel>;";
+    let output =
+        test_with_source_type(source, SourceType::jsx(), &TransformOptions::default()).unwrap();
+    let expected = "import { jsx as _jsx, Fragment as _Fragment } from 'react/jsx-runtime';
+/* @__PURE__ */ _jsx(Panel, {
+\ticon: /* istanbul ignore next */ /* @__PURE__ */ _jsx(Icon, {}),
+\tchildren: /* v8 ignore next */ /* @__PURE__ */ _jsx(_Fragment, {})
+});
+";
+    assert_eq!(output, expected);
+}
