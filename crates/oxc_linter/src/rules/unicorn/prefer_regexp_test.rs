@@ -147,7 +147,7 @@ impl Rule for PreferRegexpTest {
         // Type-based false-positive guards on receiver and argument.
         match method {
             MethodKind::Exec => {
-                if is_known_non_regexp(&member_expr.object) {
+                if is_known_non_regexp(&member_expr.object, ctx) {
                     return;
                 }
             }
@@ -156,7 +156,7 @@ impl Rule for PreferRegexpTest {
                     return;
                 }
                 if let Some(arg_expr) = call_expr.arguments[0].as_expression()
-                    && is_known_non_regexp(arg_expr)
+                    && is_known_non_regexp(arg_expr, ctx)
                 {
                     return;
                 }
@@ -223,7 +223,7 @@ impl Rule for PreferRegexpTest {
                 && ctx
                     .source_range(Span::new(0, target_start))
                     .chars()
-                    .last()
+                    .next_back()
                     .is_some_and(is_identifier_part);
 
             if !negate
@@ -477,7 +477,7 @@ fn has_unparenthesized_optional_chain(expr: &Expression) -> bool {
     }
 }
 
-fn is_known_non_regexp(expr: &Expression) -> bool {
+fn is_known_non_regexp(expr: &Expression, ctx: &LintContext) -> bool {
     match expr.get_inner_expression() {
         Expression::RegExpLiteral(_) => false,
         e if e.is_literal() => true,
@@ -488,7 +488,9 @@ fn is_known_non_regexp(expr: &Expression) -> bool {
         | Expression::ArrowFunctionExpression(_)
         | Expression::ClassExpression(_) => true,
         Expression::UnaryExpression(unary) => unary.operator == UnaryOperator::Void,
-        Expression::Identifier(ident) => ident.name == "undefined",
+        Expression::Identifier(ident) => {
+            ident.name == "undefined" && ctx.is_reference_to_global_variable(ident)
+        }
         _ => false,
     }
 }
@@ -507,7 +509,9 @@ fn is_known_non_string(expr: &Expression, ctx: &LintContext) -> bool {
         | Expression::ClassExpression(_) => true,
         Expression::NewExpression(new_expr) => is_regexp_callee(&new_expr.callee, ctx),
         Expression::UnaryExpression(unary) => unary.operator == UnaryOperator::Void,
-        Expression::Identifier(ident) => ident.name == "undefined",
+        Expression::Identifier(ident) => {
+            ident.name == "undefined" && ctx.is_reference_to_global_variable(ident)
+        }
         _ => false,
     }
 }
@@ -1083,6 +1087,7 @@ fn test_fix_requires_regexp() {
         ("a\nfoo.search(/b/) !== -1;", "a\n;/b/.test(foo);", None, FixKind::Fix),
         ("a\n(foo.search(/b/) !== -1);", "a\n(/b/.test(foo));", None, FixKind::Fix),
         ("a\n((foo).search(/b/) !== -1);", "a\n(/b/.test((foo)));", None, FixKind::Fix),
+        ("a\n((foo.search(/b/)) !== -1);", "a\n((/b/.test(foo)));", None, FixKind::Fix),
         // Parenthesized .length > 0 check
         (
             "if ((uri.match(/unicorn/).length) > 0) {}",
