@@ -3,7 +3,7 @@ commit: 47844bcd
 parser_babel Summary:
 AST Parsed     : 2383/2386 (99.87%)
 Positive Passed: 2358/2386 (98.83%)
-Negative Passed: 1941/1958 (99.13%)
+Negative Passed: 1942/1958 (99.18%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous/input.ts
@@ -21,8 +21,6 @@ Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/ty
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/import/equals-in-script/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/import/equals-require-in-script/input.ts
-
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/invalid-body-export-named/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/invalid-declare-module-identifier/input.ts
 
@@ -17052,6 +17050,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  3 │   export * as ns from "foo";
    ·   ──────────────────────────
  4 │ }
+   ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/module-namespace/invalid-body-export-named/input.ts:4:3]
+ 3 │ namespace N {
+ 4 │   export { x };
+   ·   ─────────────
+ 5 │ }
    ╰────
 
   × TS(1147): Import declarations in a namespace cannot reference a module.
