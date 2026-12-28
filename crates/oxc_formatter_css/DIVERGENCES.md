@@ -2268,6 +2268,51 @@ a line break only at its ends goes (`display\n  /* c */ : flex` -> `display /* c
 With a `//` before the `:`, postcss-less reads the variable as a plain at-rule and Prettier prints the text up to the value as written.
 Ours lays it out as every other variable: the `:` starts its line, the value after a `//` continues one level in.
 
+## key-colon-own-line-comments
+
+- Why: uniform-rule (comment line breaks kept)
+- Pin: `tests/fixtures/format/scss/key-colon-own-line-comments.scss`, `tests/fixtures/format/less/variable-colon-comments.less`
+
+```scss
+/* input */
+$map: (
+  a:
+  // c
+  1px
+);
+@mixin m($a:
+  // c
+  1px) {}
+
+/* ours */
+$map: (
+  a:
+    // c
+    1px,
+);
+@mixin m(
+  $a:
+    // c
+    1px
+) {
+}
+
+/* prettier */
+$map: (
+  a: // c
+  1px,
+);
+@mixin m(
+  $a: // c
+  1px
+) {
+}
+```
+
+A comment alone on its line behind a `:` keeps its line after every name and key, as after a SCSS variable or a declaration, where Prettier keeps it too;
+Prettier moves it up to the `:` of a map key, a parameter, a keyword argument, a module's config and a Less variable.
+After a comment ending its line the value continues one level in, but for a `(` block after a map key or a keyword argument; Prettier leaves it at the key's indent.
+
 ## grid-value-broken-in-function
 
 - Why: invariant

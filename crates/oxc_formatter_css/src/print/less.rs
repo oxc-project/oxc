@@ -15,11 +15,11 @@ use oxc_formatter_core::{
 };
 
 use crate::{
-    comments::{BlockCommentAfter, FormatCommentBeforeContent, comment_is_own_line},
+    comments::{BlockCommentAfter, FormatCommentBeforeContent},
     format::to_span,
     print::{
         CssFormatter, format_with, has_comments_between, is_glued,
-        scss::write_top_level_list_element,
+        scss::{top_level_value_breaks_hard, write_top_level_list_element, write_top_level_value},
         selector,
         statement::{write_block, write_terminator_tail_comments, write_verbatim_prelude_rule},
         value::{self, ValueContext},
@@ -52,25 +52,25 @@ pub(super) fn write_less_variable_declaration<'a>(
         return false;
     }
     value::write_colon(decl.colon_span.start, f);
-    // Inline comment AFTER the colon: the comment and line structure are kept (`@var: // c\n{`),
+    // Comments AFTER the colon: the comments and line structure are kept (`@var: // c\n{`),
     // and a plain value continues one level under the name (Prettier's at-rule params indent).
-    // A detached ruleset keeps its `{` under the name.
+    // A detached ruleset keeps its `{` under the name, and a hard-broken comma list indents itself.
     let inline_after_colon = f.context().comments().iter_before(value_start).any(|c| c.inline);
-    let indented = inline_after_colon && ruleset.is_none();
-    // As Prettier, the first comment keeps its own line only with an inline comment before the colon
-    let own_line = inline_before_colon
-        && inline_after_colon
-        && f.context().comments().peek().is_some_and(|c| comment_is_own_line(c, source));
+    let own_line = value::has_own_line_lead(value_start, f);
+    let breaks = inline_after_colon || own_line;
+    let hard_list = breaks && top_level_value_breaks_hard(&decl.value, value_ctx, f);
+    let indented = breaks && ruleset.is_none() && !hard_list;
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
         if own_line {
             write!(f, hard_line_break());
-        } else {
-            write!(f, space());
         }
+        write!(f, space());
         if decl.value_is_raw {
             // less.js `permissiveValue` text: `@{name}` substitutes these bytes as written,
             // so re-spacing would change what it compiles to (DIVERGENCES.md#substituted-raw-verbatim)
             value::write_verbatim_value(to_span(decl.value.span()), f);
+        } else if hard_list && own_line {
+            write_top_level_value(&decl.value, value_ctx, f);
         } else {
             write_top_level_list_element(&decl.value, value_ctx, f);
         }
@@ -207,9 +207,12 @@ fn write_less_mixin_call<'a>(call: &LessMixinCall<'a>, f: &mut CssFormatter<'_, 
                 LessMixinArgument::Named(named) => {
                     let span = to_span(named.name.span());
                     write!(f, text(source.text_for(&span)));
-                    value::write_colon(named.colon_span.start, f);
-                    write!(f, space());
-                    value::write_component_value(&named.value, ValueContext::default(), f);
+                    value::write_key_colon_and_value(
+                        named.colon_span.start,
+                        named.value.span().start,
+                        |f| value::write_component_value(&named.value, ValueContext::default(), f),
+                        f,
+                    );
                 }
                 LessMixinArgument::Value(value) => {
                     value::write_component_value(value, ValueContext::default(), f);

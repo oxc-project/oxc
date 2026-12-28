@@ -1601,12 +1601,7 @@ fn write_media_query_list<'a>(list: &MediaQueryList<'a>, f: &mut CssFormatter<'_
     // (a `//`, or a block comment ending its line, see `BlockCommentAfter::Space`);
     // without either a single query never breaks, and dropping the indent avoids
     // leaking a level into an embedded `${}` placeholder break (a media value is flat text, like Prettier).
-    let source = f.context().source_text();
-    let breaks_inside = f
-        .context()
-        .comments()
-        .iter_before(list.span().end)
-        .any(|&c| comments::breaks_after(c, source));
+    let breaks_inside = value::has_breaking_comment_before(list.span().end, f);
     if list.queries.len() > 1 || breaks_inside {
         write!(f, group(&indent(&body)));
     } else {
@@ -1871,10 +1866,12 @@ fn write_media_feature<'a>(feature: &MediaFeature<'a>, f: &mut CssFormatter<'_, 
     match feature {
         MediaFeature::Plain(plain) => {
             write_media_feature_name(&plain.name, f);
-            value::write_colon(plain.colon_span.start, f);
-            write!(f, space());
-            value::flush_value_comments(plain.value.span().start, f);
-            write_media_feature_value(&plain.value, f);
+            value::write_key_colon_and_value(
+                plain.colon_span.start,
+                plain.value.span().start,
+                |f| write_media_feature_value(&plain.value, f),
+                f,
+            );
         }
         MediaFeature::Boolean(boolean) => {
             write_media_feature_name(&boolean.name, f);
