@@ -179,7 +179,7 @@ pub struct Comments<'a> {
     /// When set, [`Self::unprinted_comments()`] will only return comments up to this index,
     /// effectively hiding comments beyond this point from the formatter.
     view_limit: Option<usize>,
-    /// The end of the first unprinted comment, `u32::MAX` without one.
+    /// The end of the first unprinted comment in view, `u32::MAX` without one.
     next_comment_end: u32,
 }
 
@@ -511,7 +511,7 @@ impl<'a> Comments<'a> {
     /// Returns an iterator over comments that end before or at the given position.
     #[inline]
     pub fn comments_before_iter(&self, pos: u32) -> impl Iterator<Item = &Comment> {
-        let comments = if self.next_comment_end() <= pos { self.unprinted_comments() } else { &[] };
+        let comments = if self.has_comment_before(pos) { self.unprinted_comments() } else { &[] };
         comments.iter().take_while(move |c| c.span.end <= pos)
     }
 

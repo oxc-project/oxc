@@ -122,8 +122,8 @@ pub fn right_edge_leaf_end<'a>(
 ) -> u32 {
     let comments = f.comments();
     let span = expr.span();
-    // Fast path: the end only bounds comments in the expression's trailing run of `)`s (the leaf ends in it) or past it,
-    // so with none from that run's start to past the `)`s after the expression there is nothing to bound
+    // Fast path: no comment behind the leaf with only `)`s and comments between.
+    // Inside the expression, the last such comment ends where its trailing `)`s start, so looking from there is enough
     let source = f.source_text();
     let is_paren_run = |byte: u8| byte.is_ascii_whitespace() || byte == b')';
     let first = match comments.unprinted_comments().first() {
