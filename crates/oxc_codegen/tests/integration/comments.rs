@@ -189,6 +189,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "const n /* count */: number /* units */ = 1;",
         "function f(x: T): x is /* a */ (U) { return true; }",
         "interface I { f(): this is /* a */ (U); }",
+        "const f = (x: T): ((U // a\n)) => true;",
+        "const f = (x: T): x is ((U // a\n)) => true;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
         "type Ctor = abstract /* a */ // b\nnew () => object;",
         "export declare /* fn */ function f(/* params */): void;",
@@ -658,6 +660,19 @@ fn typescript_inline_type_comments() {
         (
             "function f(x:T):asserts x is (/* a */ (U) /* b */){}",
             "function f(x: T): asserts x is /* a */ U /* b */ {}\n",
+        ),
+        ("const f=(x:T):((U // a\n))=>true;", "const f = (x: T): ((U // a\n)) => true;\n"),
+        (
+            "const f=(x:T):x is (T | ((U // a\n)) // b\n)=>true;",
+            "const f = (x: T): x is ((T | U // a\n// b\n)) => true;\n",
+        ),
+        (
+            "const f=(x:T):asserts x is ((U /* a\n */))=>{};",
+            "const f = (x: T): asserts x is ((U /* a\n */)) => {};\n",
+        ),
+        (
+            "const f=(x:T):/* c */((// a\nU/* b */))=>true;",
+            "const f = (x: T): ((\n/* c */ // a\nU /* b */)) => true;\n",
         ),
         ("type T = keyof /* keys */ (A | B);\n", "type T = keyof (/* keys */ A | B);\n"),
         ("type T = A & /* rest */ (B | C);\n", "type T = A & (/* rest */ B | C);\n"),
