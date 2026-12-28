@@ -33,7 +33,7 @@
 //! * Babel plugin implementation: <https://github.com/babel/babel/blob/v7.26.9/packages/babel-plugin-transform-explicit-resource-management>
 //! * Explicit Resource Management TC39 proposal: <https://github.com/tc39/proposal-explicit-resource-management>
 
-use std::mem;
+use std::{mem, slice};
 
 use rustc_hash::FxHashMap;
 
@@ -141,6 +141,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
                     for_of_init_symbol_id,
                 );
 
+                ctx.move_references_of_statements(slice::from_ref(&using_stmt), scope_id);
                 for_of_stmt.body.replace_with(|old_body| {
                     let new_body = ArenaVec::from_array_in([using_stmt, old_body], ctx);
                     Statement::new_block_statement_with_scope_id(SPAN, new_body, scope_id, ctx)
@@ -155,6 +156,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
             );
 
             // `for (const _x of y) { x(); }` -> `for (const _x of y) { using x = _x; x(); }`
+            ctx.move_references_of_statements(slice::from_ref(&using_stmt), body_scope_id);
             body.body.insert(0, using_stmt);
         } else {
             // `for (const _x of y) x();` -> `for (const _x of y) { using x = _x; x(); }`
@@ -169,6 +171,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
                 for_of_init_symbol_id,
             );
 
+            ctx.move_references_of_statements(slice::from_ref(&using_stmt), scope_id);
             for_of_stmt.body.replace_with(|old_body| {
                 let new_body = ArenaVec::from_array_in([using_stmt, old_body], ctx);
                 Statement::new_block_statement_with_scope_id(SPAN, new_body, scope_id, ctx)
@@ -198,8 +201,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
     /// ```
     fn exit_static_block(&mut self, block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
         let scope_id = block.scope_id();
-        if let Some((new_stmts, needs_await, using_ctx)) =
-            self.transform_statements(&mut block.body, scope_id, ctx)
+        if let Some((new_stmts, needs_await, using_ctx)) = ctx
+            .with_scope(scope_id, |ctx| self.transform_statements(&mut block.body, scope_id, ctx))
         {
             let static_block_new_scope_id = ctx.insert_scope_between(
                 ctx.scoping().scope_parent_id(scope_id).unwrap(),
@@ -585,8 +588,8 @@ impl<'a> ExplicitResourceManagement<'a> {
     ) {
         let scope_id = block.scope_id();
 
-        if let Some((new_stmts, needs_await, using_ctx)) =
-            self.transform_statements(&mut block.body, scope_id, ctx)
+        if let Some((new_stmts, needs_await, using_ctx)) = ctx
+            .with_scope(scope_id, |ctx| self.transform_statements(&mut block.body, scope_id, ctx))
         {
             let block_stmt_scope_id = ctx.insert_scope_between(
                 ctx.scoping().scope_parent_id(scope_id).unwrap(),
@@ -626,6 +629,7 @@ impl<'a> ExplicitResourceManagement<'a> {
             loop_stmt = &mut labeled.body;
         }
         let Statement::ForStatement(for_stmt) = loop_stmt else { return };
+        let for_scope_id = for_stmt.scope_id.get().unwrap();
         let Some(ForStatementInit::VariableDeclaration(decl)) = &mut for_stmt.init else {
             return;
         };
@@ -647,7 +651,7 @@ impl<'a> ExplicitResourceManagement<'a> {
                     SPAN,
                     Expression::new_static_member_expression(
                         SPAN,
-                        using_ctx.create_read_expression(ctx),
+                        ctx.with_scope(for_scope_id, |ctx| using_ctx.create_read_expression(ctx)),
                         IdentifierName::new(
                             SPAN,
                             if is_await_using { static_ident!("a") } else { static_ident!("u") },
@@ -667,7 +671,7 @@ impl<'a> ExplicitResourceManagement<'a> {
         let span = stmt.span();
         let parent_scope_id = ctx.current_scope_id();
         let body_scope_id = ctx.insert_scope_below_statement(stmt, ScopeFlags::empty());
-        let callee = helper_load(Helper::UsingCtx, ctx);
+        let callee = ctx.with_scope(body_scope_id, |ctx| helper_load(Helper::UsingCtx, ctx));
         let context_stmt = Statement::new_variable_declaration(
             SPAN,
             VariableDeclarationKind::Var,
@@ -722,8 +726,11 @@ impl<'a> ExplicitResourceManagement<'a> {
         let Statement::BlockStatement(block_stmt) = stmt else { unreachable!() };
         let span = block_stmt.span;
 
-        if let Some((new_stmts, needs_await, using_ctx)) =
-            self.transform_statements(&mut block_stmt.body, ctx.current_hoist_scope_id(), ctx)
+        let hoist_scope_id = ctx.current_hoist_scope_id();
+        if let Some((new_stmts, needs_await, using_ctx)) = ctx
+            .with_scope(block_stmt.scope_id(), |ctx| {
+                self.transform_statements(&mut block_stmt.body, hoist_scope_id, ctx)
+            })
         {
             let current_scope_id = ctx.current_scope_id();
 
@@ -804,10 +811,12 @@ impl<'a> ExplicitResourceManagement<'a> {
                             SPAN,
                             Expression::new_static_member_expression(
                                 SPAN,
-                                using_ctx
-                                    .as_ref()
-                                    .expect("`using_ctx` should have been set")
-                                    .create_read_expression(ctx),
+                                ctx.with_scope(switch_stmt_scope_id, |ctx| {
+                                    using_ctx
+                                        .as_ref()
+                                        .expect("`using_ctx` should have been set")
+                                        .create_read_expression(ctx)
+                                }),
                                 IdentifierName::new(
                                     SPAN,
                                     if needs_await {
@@ -836,7 +845,7 @@ impl<'a> ExplicitResourceManagement<'a> {
 
         ctx.scoping.move_scope(switch_stmt_scope_id, block_stmt_sid);
 
-        let callee = helper_load(Helper::UsingCtx, ctx);
+        let callee = ctx.with_scope(block_stmt_sid, |ctx| helper_load(Helper::UsingCtx, ctx));
 
         stmt.replace_with(|stmt| {
             let block = {
@@ -1039,12 +1048,12 @@ impl<'a> ExplicitResourceManagement<'a> {
                 AssignmentOperator::Assign,
                 AssignmentTarget::new_static_member_expression(
                     SPAN,
-                    using_ctx.create_read_expression(ctx),
+                    ctx.with_scope(block_scope_id, |ctx| using_ctx.create_read_expression(ctx)),
                     IdentifierName::new(SPAN, "e", ctx),
                     false,
                     ctx,
                 ),
-                ident.create_read_expression(ctx),
+                ctx.with_scope(block_scope_id, |ctx| ident.create_read_expression(ctx)),
                 ctx,
             ),
             ctx,
@@ -1074,7 +1083,7 @@ impl<'a> ExplicitResourceManagement<'a> {
             SPAN,
             Expression::new_static_member_expression(
                 SPAN,
-                using_ctx.create_read_expression(ctx),
+                ctx.with_scope(finally_scope_id, |ctx| using_ctx.create_read_expression(ctx)),
                 IdentifierName::new(SPAN, "d", ctx),
                 false,
                 ctx,

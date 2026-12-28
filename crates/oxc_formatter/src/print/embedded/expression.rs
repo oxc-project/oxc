@@ -190,8 +190,8 @@ pub(super) fn write_expression<'a>(
         f.context_mut().push_tailwind_context(context);
     }
     let hugs = match (root.layout, expression.as_ref()) {
-        (ExpressionLayout::JsxContainer { child }, expression) => {
-            container_inlines(expression, child, program.span.end, f)
+        (ExpressionLayout::JsxContainer { child }, _) => {
+            container_inlines(&expression, child, program.span.end, f)
         }
         (_, Expression::ObjectExpression(_) | Expression::ArrayExpression(_)) => true,
         (_, Expression::StringLiteral(_) | Expression::TemplateLiteral(_)) => {

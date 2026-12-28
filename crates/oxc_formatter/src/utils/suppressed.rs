@@ -4,9 +4,14 @@ use oxc_span::Span;
 
 use crate::{
     Format,
-    formatter::{prelude::*, trivia::FormatTrailingComments},
+    formatter::{
+        prelude::*,
+        trivia::{FormatLeadingComments, FormatTrailingComments},
+    },
     print::write_comments_before_closing_paren,
-    utils::typecast::{format_leading_comments_and_open_paren, write_suppressed_cast_target},
+    utils::typecast::{
+        BindingComment, format_leading_comments_and_open_paren, write_suppressed_cast_target,
+    },
     write,
 };
 
@@ -23,15 +28,56 @@ use crate::{
 /// so callers must not add parens of their own around this call.
 pub fn write_suppressed_expression(
     span: Span,
-    leading_comments_start: u32,
     needs_parentheses: bool,
+    binding_comment: BindingComment,
     f: &mut JsFormatter<'_, '_>,
 ) {
     if write_suppressed_cast_target(span, f) {
         return;
     }
 
-    format_leading_comments_and_open_paren(span, leading_comments_start, needs_parentheses, f);
+    // A line-ending one opens a block in the added parens:
+    // ```js
+    // (
+    //   // prettier-ignore
+    //   a  ||  b
+    // ).c;
+    // ```
+    // An own-line one behind the node does too.
+    // With one inside its source pair, a node on several lines keeps the block it is written in.
+    if needs_parentheses && binding_comment == BindingComment::Inside {
+        let pending = f.context().comments();
+        let (rest, comments) = pending
+            .split_comments_at_own_paren(span)
+            .or_else(|| pending.split_binding_comment_before(span.start))
+            .unwrap_or_else(|| (pending.comments_before(span.start), &[]));
+        let start = comments.first().map_or(span.start, |comment| comment.span.start);
+        let source_text = f.source_text();
+        // Otherwise the next `)` is of another pair
+        let is_own_pair = source_text.previous_non_whitespace_byte(start) == Some(b'(');
+        let trailing = is_own_pair
+            .then(|| pending.comments_before_closing_paren(span.end))
+            .flatten()
+            .unwrap_or_default();
+        let breaks = comments.iter().any(|c| c.followed_by_newline() || c.is_multiline_block())
+            || trailing.iter().any(Comment::preceded_by_newline)
+            || (!(comments.is_empty() && trailing.is_empty())
+                && source_text.contains_newline(span)
+                && is_own_pair
+                && source_text.has_line_terminator_before(start));
+        write!(f, [FormatLeadingComments::CommentsOfNode(rest, start), "("]);
+        if breaks {
+            let content = format_with(|f| {
+                write!(f, [FormatLeadingComments::Comments(comments), FormatSuppressedNode(span)]);
+                write!(f, FormatTrailingComments::Comments(trailing));
+            });
+            write!(f, [block_indent(&content), ")"]);
+            return;
+        }
+        write!(f, FormatLeadingComments::Comments(comments));
+    } else {
+        format_leading_comments_and_open_paren(span, needs_parentheses, f);
+    }
     FormatSuppressedNode(span).fmt(f);
     if needs_parentheses {
         // The trailing run before a surviving source `)` prints inside the pair (the verbatim node is one line, no group breaks for it);

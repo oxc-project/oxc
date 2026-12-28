@@ -116,6 +116,7 @@ impl<'a> TraverseScoping<'a> {
         collector.visit_statement(stmt);
         let new_scope_id = self.insert_scope_below(scope_id, &collector.scope_ids, flags);
         self.propagate_direct_eval(new_scope_id, |finder| finder.visit_statement(stmt));
+        self.move_references(new_scope_id, |mover| mover.visit_statement(stmt));
         new_scope_id
     }
 
@@ -136,6 +137,7 @@ impl<'a> TraverseScoping<'a> {
         let new_scope_id =
             self.insert_scope_below(self.current_scope_id, &collector.scope_ids, flags);
         self.propagate_direct_eval(new_scope_id, |finder| finder.visit_expression(expr));
+        self.move_references(new_scope_id, |mover| mover.visit_expression(expr));
         new_scope_id
     }
 
@@ -172,6 +174,7 @@ impl<'a> TraverseScoping<'a> {
                 finder.visit_statement(stmt);
             }
         });
+        self.move_references_of_statements(stmts, parent_id);
     }
 
     /// Move the scopes of expressions which have been moved to a new location in the AST.
@@ -189,6 +192,7 @@ impl<'a> TraverseScoping<'a> {
             }
         }
         self.propagate_direct_eval_of_expressions(exprs, parent_id);
+        self.move_references_of_expressions(exprs, parent_id);
     }
 
     /// Set the `DirectEval` flag on `scope_id` and its ancestors if `exprs`, which have been moved
@@ -205,6 +209,35 @@ impl<'a> TraverseScoping<'a> {
                 finder.visit_expression(expr);
             }
         });
+    }
+
+    /// Set the scope of references in statements which are now in `scope_id`.
+    ///
+    /// References within a child scope of the statements are not affected.
+    ///
+    /// [`TraverseScoping::move_scopes_of_statements`] and the `insert_scope_below_*` methods
+    /// do this too.
+    pub fn move_references_of_statements(&mut self, stmts: &[Statement], scope_id: ScopeId) {
+        self.move_references(scope_id, |mover| {
+            for stmt in stmts {
+                mover.visit_statement(stmt);
+            }
+        });
+    }
+
+    /// Set the scope of references in expressions which are now in `scope_id`.
+    ///
+    /// Same as [`TraverseScoping::move_references_of_statements`], but for expressions.
+    pub fn move_references_of_expressions(&mut self, exprs: &[Expression], scope_id: ScopeId) {
+        self.move_references(scope_id, |mover| {
+            for expr in exprs {
+                mover.visit_expression(expr);
+            }
+        });
+    }
+
+    fn move_references(&mut self, scope_id: ScopeId, visit: impl FnOnce(&mut ReferenceMover)) {
+        visit(&mut ReferenceMover { scoping: &mut self.scoping, scope_id, depth: 0 });
     }
 
     /// Clear the `DirectEval` flag of a class's scope if the class no longer contains
@@ -293,6 +326,7 @@ impl<'a> TraverseScoping<'a> {
         let new_scope_id =
             self.insert_scope_below(self.current_scope_id, &collector.scope_ids, flags);
         self.propagate_direct_eval(new_scope_id, |finder| finder.visit_statements(stmts));
+        self.move_references(new_scope_id, |mover| mover.visit_statements(stmts));
         new_scope_id
     }
 
@@ -363,12 +397,12 @@ impl<'a> TraverseScoping<'a> {
         let mut collector = ChildScopeCollector::new();
         collector.visit_expression(expr);
 
-        let child_ids = collector.scope_ids;
-        if !child_ids.is_empty() {
-            let parent_id = self.scoping.scope_parent_id(scope_id);
-            for child_id in child_ids {
-                self.scoping.set_scope_parent_id(child_id, parent_id);
-            }
+        let parent_id = self.scoping.scope_parent_id(scope_id);
+        for child_id in collector.scope_ids {
+            self.scoping.set_scope_parent_id(child_id, parent_id);
+        }
+        if let Some(parent_id) = parent_id {
+            self.move_references(parent_id, |mover| mover.visit_expression(expr));
         }
     }
 
@@ -629,4 +663,42 @@ impl<'a> Visit<'a> for DirectEvalFinder {
             walk::walk_call_expression(self, call);
         }
     }
+}
+
+/// Visitor which sets the scope of the references directly in the visited code.
+///
+/// References within a child scope are skipped.
+struct ReferenceMover<'s> {
+    scoping: &'s mut Scoping,
+    scope_id: ScopeId,
+    /// Number of child scopes the visitor is currently inside
+    depth: u32,
+}
+
+impl<'a> Visit<'a> for ReferenceMover<'_> {
+    fn enter_scope(&mut self, _flags: ScopeFlags, _scope_id: &Cell<Option<ScopeId>>) {
+        self.depth += 1;
+    }
+
+    fn leave_scope(&mut self) {
+        self.depth -= 1;
+    }
+
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        if self.depth == 0
+            && let Some(reference_id) = ident.reference_id.get()
+        {
+            self.scoping.get_reference_mut(reference_id).set_scope_id(self.scope_id);
+        }
+    }
+
+    // Everything in these nodes is within their own scope, so there is no need to visit them
+
+    fn visit_function(&mut self, _it: &Function<'a>, _flags: ScopeFlags) {}
+
+    fn visit_arrow_function_expression(&mut self, _it: &ArrowFunctionExpression<'a>) {}
+
+    fn visit_block_statement(&mut self, _it: &BlockStatement<'a>) {}
+
+    fn visit_static_block(&mut self, _it: &StaticBlock<'a>) {}
 }

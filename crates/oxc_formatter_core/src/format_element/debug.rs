@@ -187,7 +187,7 @@ where
                     w!(f, [token("expand_parent")]);
                 }
 
-                FormatElement::LineSuffixBoundary => {
+                FormatElement::LineSuffixBoundary { .. } => {
                     w!(f, [token("line_suffix_boundary")]);
                 }
 
@@ -337,7 +337,7 @@ where
                             );
                         }
 
-                        StartLineSuffix => {
+                        StartLineSuffix(_) => {
                             w!(f, [token("line_suffix(")]);
                         }
 

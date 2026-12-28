@@ -1,6 +1,8 @@
 //! ES2022: Class Properties
 //! Transform of class property/method computed keys.
 
+use std::slice;
+
 use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 
@@ -73,6 +75,13 @@ impl<'a> ClassProperties<'a> {
         } else {
             if is_static && let Some(class_name) = &self.current_class().bindings.name {
                 rebind_references_moved_out_of_class(&original_key, class_name, ctx);
+            }
+            if is_static {
+                // Static properties are defined after the class
+                ctx.move_references_of_expressions(
+                    slice::from_ref(&original_key),
+                    ctx.current_scope_id(),
+                );
             }
             original_key
         }

@@ -99,12 +99,13 @@
 //! ESBuild does not handle `super()` in constructor params correctly:
 //! [ESBuild REPL](https://esbuild.github.io/try/#dAAwLjI0LjAALS10YXJnZXQ9ZXMyMDIwAGNsYXNzIEMgZXh0ZW5kcyBTIHsKICBwcm9wID0gZm9vKCk7CiAgY29uc3RydWN0b3IoeCA9IHN1cGVyKCksIHkgPSBzdXBlcigpKSB7fQp9Cg)
 
-use std::iter;
+use std::{cell::Cell, iter};
 
 use oxc_allocator::{ArenaVec, ReplaceWith};
 
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, VisitMut, walk_js_mut};
+use oxc_data_structures::stack::NonEmptyStack;
 use oxc_span::SPAN;
 use oxc_syntax::{
     node::NodeId,
@@ -225,6 +226,8 @@ impl<'a> ClassProperties<'a> {
             ctx,
         );
 
+        ctx.move_references_of_expressions(&instance_inits, instance_inits_scope_id);
+
         // Insert instance initializers into constructor.
         // Create a constructor if there isn't one.
         match instance_inits_insert_location {
@@ -299,8 +302,10 @@ impl<'a> ClassProperties<'a> {
         constructor: &mut Function<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> (InstanceInitScopes, InstanceInitsInsertLocation<'a>) {
+        let constructor_scope_id = constructor.scope_id();
+
         // Find any `super()`s in constructor params and replace with `_super.call(super())`
-        let replacer = ConstructorParamsSuperReplacer::new(ctx);
+        let replacer = ConstructorParamsSuperReplacer::new(constructor_scope_id, ctx);
         if let Some((super_func_scope_id, insert_location)) = replacer.replace(constructor) {
             // `super()` found in constructor's params.
             // Property initializers will be inserted in a `_super` function *outside* class.
@@ -314,7 +319,6 @@ impl<'a> ClassProperties<'a> {
         // No `super()` in constructor params.
         // Property initializers will be inserted after `super()` statement,
         // or in a `_super` function inserted at top of constructor.
-        let constructor_scope_id = constructor.scope_id();
         let replacer = ConstructorBodySuperReplacer::new(constructor_scope_id, ctx);
         let (super_func_scope_id, insert_location) = replacer.replace(constructor);
 
@@ -357,7 +361,7 @@ impl<'a> ClassProperties<'a> {
             params_rest = Some(FormalParameterRest::boxed(SPAN, [], rest_element, None, ctx));
             stmts.push(Statement::new_expression_statement(
                 SPAN,
-                create_super_call(&args_binding, ctx),
+                ctx.with_scope(constructor_scope_id, |ctx| create_super_call(&args_binding, ctx)),
                 ctx,
             ));
         }
@@ -417,7 +421,8 @@ impl<'a> ClassProperties<'a> {
         // does not return `this`. We could alter it so it does when we have our own helper package.
         let args_binding =
             ctx.generate_uid("args", super_func_scope_id, SymbolFlags::FunctionScopedVariable);
-        let super_call = create_super_call(&args_binding, ctx);
+        let super_call =
+            ctx.with_scope(super_func_scope_id, |ctx| create_super_call(&args_binding, ctx));
         let this_expr = Expression::new_this_expression(SPAN, ctx);
         let body_exprs = Expression::new_sequence_expression(
             SPAN,
@@ -539,7 +544,12 @@ impl<'a> ClassProperties<'a> {
         let init = if self.current_class().is_declaration {
             Some(super_func)
         } else {
-            let assignment = create_assignment(super_binding, super_func, SPAN, ctx);
+            // The assignment goes beside the class, in the scope containing it
+            let class_scope_id = ctx.current_scope_id();
+            let outer_scope_id = ctx.scoping().scope_parent_id(class_scope_id).unwrap();
+            let assignment = ctx.with_scope(outer_scope_id, |ctx| {
+                create_assignment(super_binding, super_func, SPAN, ctx)
+            });
             // TODO: Why does this end up before class, not after?
             // TODO: This isn't right. Should not be adding to `insert_after_exprs` in entry phase.
             self.insert_after_exprs.push(assignment);
@@ -572,12 +582,15 @@ struct ConstructorParamsSuperReplacer<'a, 'ctx> {
     /// Binding for `_super` function.
     /// Initially `None`. Binding is created if `super()` is found.
     super_binding: Option<BoundIdentifier<'a>>,
+    /// Scopes containing the node being visited. Constructor's scope is first.
+    scope_ids_stack: NonEmptyStack<ScopeId>,
     ctx: &'ctx mut TraverseCtx<'a>,
 }
 
 impl<'a, 'ctx> ConstructorParamsSuperReplacer<'a, 'ctx> {
-    fn new(ctx: &'ctx mut TraverseCtx<'a>) -> Self {
-        Self { super_binding: None, ctx }
+    fn new(constructor_scope_id: ScopeId, ctx: &'ctx mut TraverseCtx<'a>) -> Self {
+        let scope_ids_stack = NonEmptyStack::new(constructor_scope_id);
+        Self { super_binding: None, scope_ids_stack, ctx }
     }
 
     /// Replace `super()` in constructor params with `_super().call(super())`.
@@ -625,6 +638,16 @@ impl<'a, 'ctx> ConstructorParamsSuperReplacer<'a, 'ctx> {
 }
 
 impl<'a> VisitJsMut<'a> for ConstructorParamsSuperReplacer<'a, '_> {
+    #[inline]
+    fn enter_scope(&mut self, _flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
+        self.scope_ids_stack.push(scope_id.get().unwrap());
+    }
+
+    #[inline]
+    fn leave_scope(&mut self) {
+        self.scope_ids_stack.pop();
+    }
+
     /// Replace `super()` with `_super.call(super())`.
     // `#[inline]` to make hot path for all other expressions as cheap as possible.
     #[inline]
@@ -699,13 +722,14 @@ impl<'a> ConstructorParamsSuperReplacer<'a, '_> {
             )
         });
 
+        let scope_id = *self.scope_ids_stack.last();
         let ctx = &mut *self.ctx;
         expr.replace_with(|super_call| {
             Expression::new_call_expression(
                 span,
                 Expression::new_static_member_expression(
                     SPAN,
-                    super_binding.create_read_expression(ctx),
+                    ctx.with_scope(scope_id, |ctx| super_binding.create_read_expression(ctx)),
                     IdentifierName::new(SPAN, "call", ctx),
                     false,
                     ctx,
@@ -723,6 +747,8 @@ impl<'a> ConstructorParamsSuperReplacer<'a, '_> {
 struct ConstructorBodySuperReplacer<'a, 'ctx> {
     /// Scope of class constructor
     constructor_scope_id: ScopeId,
+    /// Scopes containing the node being visited. Constructor's scope is first.
+    scope_ids_stack: NonEmptyStack<ScopeId>,
     /// Binding for `_super` function.
     /// Initially `None`. Binding is created if `super()` is found in position other than top-level,
     /// that requires a `_super` function.
@@ -732,7 +758,8 @@ struct ConstructorBodySuperReplacer<'a, 'ctx> {
 
 impl<'a, 'ctx> ConstructorBodySuperReplacer<'a, 'ctx> {
     fn new(constructor_scope_id: ScopeId, ctx: &'ctx mut TraverseCtx<'a>) -> Self {
-        Self { constructor_scope_id, super_binding: None, ctx }
+        let scope_ids_stack = NonEmptyStack::new(constructor_scope_id);
+        Self { constructor_scope_id, scope_ids_stack, super_binding: None, ctx }
     }
 
     /// If `super()` found first as a top level statement (`constructor() { let x; super(); }`),
@@ -818,6 +845,16 @@ impl<'a, 'ctx> ConstructorBodySuperReplacer<'a, 'ctx> {
 }
 
 impl<'a> VisitJsMut<'a> for ConstructorBodySuperReplacer<'a, '_> {
+    #[inline]
+    fn enter_scope(&mut self, _flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
+        self.scope_ids_stack.push(scope_id.get().unwrap());
+    }
+
+    #[inline]
+    fn leave_scope(&mut self) {
+        self.scope_ids_stack.pop();
+    }
+
     /// Replace `super()` with `_super()`.
     // `#[inline]` to make hot path for all other function calls as cheap as possible.
     #[inline]
@@ -882,7 +919,9 @@ impl<'a> ConstructorBodySuperReplacer<'a, '_> {
         }
         let super_binding = self.super_binding.as_ref().unwrap();
 
-        call_expr.callee = super_binding.create_spanned_read_expression(span, self.ctx);
+        call_expr.callee = self.ctx.with_scope(*self.scope_ids_stack.last(), |ctx| {
+            super_binding.create_spanned_read_expression(span, ctx)
+        });
     }
 
     /// Create binding for `_super` function

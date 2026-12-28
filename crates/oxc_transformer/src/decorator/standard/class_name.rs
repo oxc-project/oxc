@@ -115,37 +115,38 @@ impl<'a, 'ctx> ClassNameRewriter<'a, 'ctx> {
         self.replacement.clone()
     }
 
-    /// Whether `target` is the class name. If so, its reference is deleted.
-    fn take_class_name_target(&mut self, target: &SimpleAssignmentTarget<'a>) -> bool {
+    /// If `target` is the class name, delete its reference and return the scope it was in.
+    fn take_class_name_target(&mut self, target: &SimpleAssignmentTarget<'a>) -> Option<ScopeId> {
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(ident) = target else {
-            return false;
+            return None;
         };
         self.take_class_name_reference(ident)
     }
 
-    fn take_class_name_reference(&mut self, ident: &IdentifierReference<'a>) -> bool {
+    fn take_class_name_reference(&mut self, ident: &IdentifierReference<'a>) -> Option<ScopeId> {
         let reference_id = ident.reference_id();
-        if self.ctx.scoping().get_reference(reference_id).symbol_id() != Some(self.symbol_id) {
-            return false;
+        let reference = self.ctx.scoping().get_reference(reference_id);
+        if reference.symbol_id() != Some(self.symbol_id) {
+            return None;
         }
+        let scope_id = reference.scope_id();
         self.ctx.scoping_mut().delete_resolved_reference(self.symbol_id, reference_id);
-        true
+        Some(scope_id)
     }
 
     /// `_toSetter(_readOnlyError, ["K"])._` throws when the target is assigned, after its
     /// value and any default initializer have been evaluated. Keep the surrounding pattern
     /// or loop intact so evaluation order and iterator closing remain unchanged.
-    fn read_only_target(&mut self, span: Span) -> SimpleAssignmentTarget<'a> {
+    fn read_only_target(&mut self, span: Span, scope_id: ScopeId) -> SimpleAssignmentTarget<'a> {
         let ctx = &mut *self.ctx;
-        let error = helper_load(Helper::ReadOnlyError, ctx);
+        let error = ctx.with_scope(scope_id, |ctx| helper_load(Helper::ReadOnlyError, ctx));
         let name = Expression::new_string_literal(SPAN, self.name, None, ctx);
         let arguments =
             Expression::new_array_expression(SPAN, [ArrayExpressionElement::from(name)], ctx);
-        let setter = helper_call_expr(
-            Helper::ToSetter,
-            ArenaVec::from_array_in([Argument::from(error), Argument::from(arguments)], ctx),
-            ctx,
-        );
+        let arguments =
+            ArenaVec::from_array_in([Argument::from(error), Argument::from(arguments)], ctx);
+        let setter =
+            ctx.with_scope(scope_id, |ctx| helper_call_expr(Helper::ToSetter, arguments, ctx));
         SimpleAssignmentTarget::new_static_member_expression(
             span,
             setter,
@@ -156,23 +157,28 @@ impl<'a, 'ctx> ClassNameRewriter<'a, 'ctx> {
     }
 
     /// Read of the class name, for the read half of `K += v` or `K++`.
-    fn read(&mut self) -> Expression<'a> {
+    fn read(&mut self, scope_id: ScopeId) -> Expression<'a> {
         match self.replacement() {
-            Some(replacement) => replacement.create_read_expression(self.ctx),
+            Some(replacement) => {
+                self.ctx.with_scope(scope_id, |ctx| replacement.create_read_expression(ctx))
+            }
             // Not reachable: `new` is given either a replacement or a scope to create one in.
             None => Expression::new_identifier(SPAN, self.name, self.ctx),
         }
     }
 
     /// `(expression, _readOnlyError("K"))`
-    fn read_only_error(&mut self, expression: Expression<'a>, span: Span) -> Expression<'a> {
+    fn read_only_error(
+        &mut self,
+        expression: Expression<'a>,
+        span: Span,
+        scope_id: ScopeId,
+    ) -> Expression<'a> {
         let ctx = &mut *self.ctx;
         let message = Expression::new_string_literal(SPAN, self.name, None, ctx);
-        let error = helper_call_expr(
-            Helper::ReadOnlyError,
-            ArenaVec::from_value_in(Argument::from(message), ctx),
-            ctx,
-        );
+        let arguments = ArenaVec::from_value_in(Argument::from(message), ctx);
+        let error =
+            ctx.with_scope(scope_id, |ctx| helper_call_expr(Helper::ReadOnlyError, arguments, ctx));
         Expression::new_sequence_expression(
             span,
             ArenaVec::from_array_in([expression, error], ctx),
@@ -189,39 +195,39 @@ impl<'a> VisitMut<'a> for ClassNameRewriter<'a, '_> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         let replacement = match expr {
             Expression::AssignmentExpression(assign)
-                if assign
+                if let Some(scope_id) = assign
                     .left
                     .as_simple_assignment_target()
-                    .is_some_and(|target| self.take_class_name_target(target)) =>
+                    .and_then(|target| self.take_class_name_target(target)) =>
             {
                 self.visit_expression(&mut assign.right);
                 let value = assign.right.take_in(self.ctx);
                 if let Some(operator) = assign.operator.to_logical_operator() {
-                    let read = self.read();
-                    let error = self.read_only_error(value, SPAN);
+                    let read = self.read(scope_id);
+                    let error = self.read_only_error(value, SPAN, scope_id);
                     Expression::new_logical_expression(assign.span, read, operator, error, self.ctx)
                 } else {
                     let value = match assign.operator.to_binary_operator() {
                         Some(operator) => {
-                            let read = self.read();
+                            let read = self.read(scope_id);
                             Expression::new_binary_expression(SPAN, read, operator, value, self.ctx)
                         }
                         None => value,
                     };
-                    self.read_only_error(value, assign.span)
+                    self.read_only_error(value, assign.span, scope_id)
                 }
             }
             Expression::UpdateExpression(update)
-                if self.take_class_name_target(&update.argument) =>
+                if let Some(scope_id) = self.take_class_name_target(&update.argument) =>
             {
-                let read = self.read();
+                let read = self.read(scope_id);
                 let read = Expression::new_unary_expression(
                     SPAN,
                     UnaryOperator::UnaryPlus,
                     read,
                     self.ctx,
                 );
-                self.read_only_error(read, update.span)
+                self.read_only_error(read, update.span, scope_id)
             }
             _ => return walk_mut::walk_expression(self, expr),
         };
@@ -229,9 +235,9 @@ impl<'a> VisitMut<'a> for ClassNameRewriter<'a, '_> {
     }
 
     fn visit_simple_assignment_target(&mut self, target: &mut SimpleAssignmentTarget<'a>) {
-        if self.take_class_name_target(target) {
+        if let Some(scope_id) = self.take_class_name_target(target) {
             let span = target.span();
-            *target = self.read_only_target(span);
+            *target = self.read_only_target(span, scope_id);
         } else {
             walk_mut::walk_simple_assignment_target(self, target);
         }
@@ -239,7 +245,7 @@ impl<'a> VisitMut<'a> for ClassNameRewriter<'a, '_> {
 
     fn visit_assignment_target_property(&mut self, property: &mut AssignmentTargetProperty<'a>) {
         if let AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(shorthand) = property
-            && self.take_class_name_reference(&shorthand.binding)
+            && let Some(scope_id) = self.take_class_name_reference(&shorthand.binding)
         {
             let span = shorthand.span;
             let key = PropertyKey::new_static_identifier(
@@ -247,7 +253,8 @@ impl<'a> VisitMut<'a> for ClassNameRewriter<'a, '_> {
                 shorthand.binding.name,
                 self.ctx,
             );
-            let target = AssignmentTarget::from(self.read_only_target(shorthand.binding.span));
+            let target =
+                AssignmentTarget::from(self.read_only_target(shorthand.binding.span, scope_id));
             let target = if let Some(mut init) = shorthand.init.take() {
                 self.visit_expression(&mut init);
                 AssignmentTargetMaybeDefault::new_assignment_target_with_default(

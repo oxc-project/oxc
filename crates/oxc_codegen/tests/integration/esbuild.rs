@@ -198,7 +198,7 @@ fn test_new() {
     );
     test(
         "new Worker(\n    /* multi\n     * line\n     * webpackBar: */ 'path');",
-        "new Worker(\n\t/* multi\n\t* line\n\t* webpackBar: */\n\t\"path\"\n);\n",
+        "new Worker(\n\t/* multi\n\t * line\n\t * webpackBar: */\n\t\"path\"\n);\n",
     );
     test(
         "new Worker(/* webpackFoo: 1 */ 'path' /* webpackBar:2 */);",
@@ -266,7 +266,7 @@ fn test_call() {
     );
     test(
         "require(\n    /* multi\n     * line\n     * webpackBar: */ 'path');",
-        "require(\n\t/* multi\n\t* line\n\t* webpackBar: */\n\t\"path\"\n);\n",
+        "require(\n\t/* multi\n\t * line\n\t * webpackBar: */\n\t\"path\"\n);\n",
     );
     test(
         "require(/* webpackFoo: 1 */ 'path' /* webpackBar:2 */);",
@@ -698,7 +698,7 @@ fn test_import() {
     );
     test(
         "import(\n    /* multi\n     * line\n     * webpackBar: */ 'path');",
-        "import(\n\t/* multi\n\t* line\n\t* webpackBar: */\n\t\"path\"\n);\n",
+        "import(\n\t/* multi\n\t * line\n\t * webpackBar: */\n\t\"path\"\n);\n",
     );
     test(
         "import(/* webpackFoo: 1 */ 'path' /* webpackBar:2 */);",

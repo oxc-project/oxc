@@ -4,10 +4,10 @@ input_file: crates/oxc_react_compiler/fixtures/allocating-logical-expression-ins
 ---
 import { c as _c } from "react/compiler-runtime";
 /**
-* This is a weird case as data has type `BuiltInMixedReadonly`.
-* The only scoped value we currently infer in this program is the
-* PropertyLoad `data?.toString`.
-*/
+ * This is a weird case as data has type `BuiltInMixedReadonly`.
+ * The only scoped value we currently infer in this program is the
+ * PropertyLoad `data?.toString`.
+ */
 import { useFragment } from "shared-runtime";
 function Foo() {
 	const $ = _c(4);

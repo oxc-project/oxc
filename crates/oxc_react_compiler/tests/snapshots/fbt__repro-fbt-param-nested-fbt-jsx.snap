@@ -6,13 +6,13 @@ import { c as _c } from "react/compiler-runtime";
 import fbt from "fbt";
 import { Stringify, identity } from "shared-runtime";
 /**
-* MemoizeFbtAndMacroOperands needs to account for nested fbt calls.
-* Expected fixture `fbt-param-call-arguments` to succeed but it failed with error:
-*   /fbt-param-call-arguments.ts: Line 19 Column 11: fbt: unsupported babel node: Identifier
-*   ---
-*   t3
-*   ---
-*/
+ * MemoizeFbtAndMacroOperands needs to account for nested fbt calls.
+ * Expected fixture `fbt-param-call-arguments` to succeed but it failed with error:
+ *   /fbt-param-call-arguments.ts: Line 19 Column 11: fbt: unsupported babel node: Identifier
+ *   ---
+ *   t3
+ *   ---
+ */
 function Component(t0) {
 	"use memo";
 	const $ = _c(9);

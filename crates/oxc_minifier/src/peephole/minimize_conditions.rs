@@ -1,4 +1,3 @@
-use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
@@ -274,20 +273,23 @@ impl<'a> PeepholeOptimizations {
 
     /// `return x += y` → `return x + y` when the assignment is the only read of a local.
     pub fn minimize_returned_assignment(
-        assign: &mut AssignmentExpression<'a>,
+        expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> Option<Expression<'a>> {
+    ) -> bool {
+        let Expression::AssignmentExpression(assign) = expr else { unreachable!() };
         if !matches!(
             ctx.parent(),
             Ancestor::ReturnStatementArgument(_) | Ancestor::ArrowFunctionExpressionBody(_)
         ) || ctx.options().unused != CompressOptionsUnused::Remove
         {
-            return None;
+            return false;
         }
-        let op = assign.operator.to_binary_operator()?;
-        let AssignmentTarget::AssignmentTargetIdentifier(id) = &assign.left else { return None };
+        let Some(op) = assign.operator.to_binary_operator() else { return false };
+        let AssignmentTarget::AssignmentTargetIdentifier(id) = &assign.left else { return false };
         let scoping = ctx.scoping();
-        let symbol = scoping.get_reference(id.reference_id()).symbol_id()?;
+        let Some(symbol) = scoping.get_reference(id.reference_id()).symbol_id() else {
+            return false;
+        };
         let flags = scoping.symbol_flags(symbol);
         let scope = scoping.symbol_scope_id(symbol);
         if !flags.is_variable()
@@ -297,7 +299,7 @@ impl<'a> PeepholeOptimizations {
             || scoping.scope_flags(scope).contains_direct_eval()
             || Self::read_crosses_function_boundary(ctx.current_scope_id(), scope, ctx)
         {
-            return None;
+            return false;
         }
         // A finally block can cancel the return and let a loop repeat the same read.
         for ancestor in ctx.ancestors() {
@@ -305,26 +307,31 @@ impl<'a> PeepholeOptimizations {
                 Ancestor::FunctionBody(_) | Ancestor::ArrowFunctionExpressionBody(_) => break,
                 Ancestor::WithStatementBody(_)
                 | Ancestor::TryStatementBlock(_)
-                | Ancestor::TryStatementHandler(_) => return None,
+                | Ancestor::TryStatementHandler(_) => return false,
                 _ => {}
             }
         }
         // Extra parentheses around the right operand would cost more than the saved `=`.
         match &assign.right {
             Expression::BinaryExpression(rhs) if rhs.operator.precedence() <= op.precedence() => {
-                return None;
+                return false;
             }
             Expression::LogicalExpression(_)
             | Expression::ConditionalExpression(_)
             | Expression::AssignmentExpression(_)
             | Expression::ArrowFunctionExpression(_)
             | Expression::YieldExpression(_)
-            | Expression::PrivateInExpression(_) => return None,
+            | Expression::PrivateInExpression(_) => return false,
             _ => {}
         }
         let left = ctx.new_read_identifier(id.span, id.name, Some(symbol));
-        let right = assign.right.take_in(ctx);
-        Some(Expression::new_binary_expression(assign.span, left, op, right, ctx))
+        ctx.replace_expression_with(expr, |old, ctx| {
+            let Expression::AssignmentExpression(assign) = old else { unreachable!() };
+            let assign = assign.unbox();
+            ctx.drop_assignment_target(&assign.left);
+            Expression::new_binary_expression(assign.span, left, op, assign.right, ctx)
+        });
+        true
     }
 
     /// Compress `a -= 1` to `--a` and `a -= -1` to `++a`

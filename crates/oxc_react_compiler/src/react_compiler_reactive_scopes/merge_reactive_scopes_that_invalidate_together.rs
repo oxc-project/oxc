@@ -574,7 +574,7 @@ fn inherit_dependencies<'a>(
             }
             _ => None,
         };
-        let mut replaced: SmallVec<[_; 1]> = SmallVec::new();
+        let mut replaced: SmallVec<_, 1> = SmallVec::new();
         let mut index = 0;
         while index < dependencies.len() {
             let declaration = env.identifiers[dependencies[index].identifier].declaration_id;

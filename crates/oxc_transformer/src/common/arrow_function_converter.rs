@@ -87,6 +87,8 @@
 //! The Implementation based on
 //! <https://github.com/babel/babel/blob/d20b314c14533ab86351ecf6ca6b7296b66a57b3/packages/babel-traverse/src/path/conversion.ts#L170-L247>
 
+use std::cell::Cell;
+
 use compact_str::CompactString;
 use indexmap::IndexMap;
 use rustc_hash::{FxBuildHasher, FxHashSet};
@@ -967,7 +969,7 @@ impl<'a> ArrowFunctionConverter<'a> {
             init = Expression::new_computed_member_expression(
                 SPAN,
                 init,
-                param_binding.create_read_expression(ctx),
+                ctx.with_scope(scope_id, |ctx| param_binding.create_read_expression(ctx)),
                 false,
                 ctx,
             );
@@ -986,7 +988,7 @@ impl<'a> ArrowFunctionConverter<'a> {
             // `super[prop]` -> `super[prop] = value`
             let left = SimpleAssignmentTarget::from(init.into_member_expression());
             let left = AssignmentTarget::from(left);
-            let right = param_binding.create_read_expression(ctx);
+            let right = ctx.with_scope(scope_id, |ctx| param_binding.create_read_expression(ctx));
             init = Expression::new_assignment_expression(
                 SPAN,
                 AssignmentOperator::Assign,
@@ -1158,17 +1160,20 @@ impl<'a> ArrowFunctionConverter<'a> {
 
         Self::adjust_binding_scope(target_scope_id, &arguments_var, ctx);
 
-        let mut init =
-            ctx.create_unbound_ident_expr(SPAN, static_ident!("arguments"), ReferenceFlags::Read);
+        let mut init = ctx.with_scope(target_scope_id, |ctx| {
+            ctx.create_unbound_ident_expr(SPAN, static_ident!("arguments"), ReferenceFlags::Read)
+        });
 
         // Top level may not have `arguments`, so we need to check it.
         // `typeof arguments === "undefined" ? void 0 : arguments;`
         if ctx.scoping().root_scope_id() == target_scope_id {
-            let argument = ctx.create_unbound_ident_expr(
-                SPAN,
-                static_ident!("arguments"),
-                ReferenceFlags::Read,
-            );
+            let argument = ctx.with_scope(target_scope_id, |ctx| {
+                ctx.create_unbound_ident_expr(
+                    SPAN,
+                    static_ident!("arguments"),
+                    ReferenceFlags::Read,
+                )
+            });
             let typeof_arguments =
                 Expression::new_unary_expression(SPAN, UnaryOperator::Typeof, argument, ctx);
             let undefined_literal = Expression::new_string_literal(SPAN, "undefined", None, ctx);
@@ -1241,7 +1246,7 @@ impl<'a> ArrowFunctionConverter<'a> {
             let init = if is_constructor && *self.constructor_super_stack.last() {
                 // `super()` is called in the constructor body, so we need to insert `_this = this;`
                 // after `super()` call. Because `this` is not available before `super()` call.
-                ConstructorBodyThisAfterSuperInserter::new(&this_var, ctx)
+                ConstructorBodyThisAfterSuperInserter::new(&this_var, target_scope_id, ctx)
                     .visit_statements(statements);
                 None
             } else {
@@ -1278,16 +1283,33 @@ impl<'a> ArrowFunctionConverter<'a> {
 /// Visitor for inserting `this` after `super` in constructor body.
 struct ConstructorBodyThisAfterSuperInserter<'a, 'v> {
     this_var_binding: &'v BoundIdentifier<'a>,
+    /// Scopes containing the node being visited. Constructor's scope is first.
+    scope_ids_stack: NonEmptyStack<ScopeId>,
     ctx: &'v mut TraverseCtx<'a>,
 }
 
 impl<'a, 'v> ConstructorBodyThisAfterSuperInserter<'a, 'v> {
-    fn new(this_var_binding: &'v BoundIdentifier<'a>, ctx: &'v mut TraverseCtx<'a>) -> Self {
-        Self { this_var_binding, ctx }
+    fn new(
+        this_var_binding: &'v BoundIdentifier<'a>,
+        constructor_scope_id: ScopeId,
+        ctx: &'v mut TraverseCtx<'a>,
+    ) -> Self {
+        let scope_ids_stack = NonEmptyStack::new(constructor_scope_id);
+        Self { this_var_binding, scope_ids_stack, ctx }
     }
 }
 
 impl<'a> VisitJsMut<'a> for ConstructorBodyThisAfterSuperInserter<'a, '_> {
+    #[inline]
+    fn enter_scope(&mut self, _flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
+        self.scope_ids_stack.push(scope_id.get().unwrap());
+    }
+
+    #[inline]
+    fn leave_scope(&mut self) {
+        self.scope_ids_stack.pop();
+    }
+
     fn visit_class(&mut self, class: &mut Class<'a>) {
         // Only need to transform `super()` in:
         //
@@ -1302,6 +1324,8 @@ impl<'a> VisitJsMut<'a> for ConstructorBodyThisAfterSuperInserter<'a, '_> {
         // `@(super()) class Inner {}`
         //    ^^^^^^^
         self.visit_decorators(&mut class.decorators);
+
+        self.enter_scope(ScopeFlags::StrictMode, &class.scope_id);
 
         // `class Inner extends super() {}`
         //                      ^^^^^^^
@@ -1332,6 +1356,8 @@ impl<'a> VisitJsMut<'a> for ConstructorBodyThisAfterSuperInserter<'a, '_> {
                 _ => {}
             }
         }
+
+        self.leave_scope();
     }
 
     #[inline] // `#[inline]` because is a no-op
@@ -1395,7 +1421,9 @@ impl<'a> ConstructorBodyThisAfterSuperInserter<'a, '_> {
         Expression::new_assignment_expression(
             SPAN,
             AssignmentOperator::Assign,
-            self.this_var_binding.create_write_target(self.ctx),
+            self.ctx.with_scope(*self.scope_ids_stack.last(), |ctx| {
+                self.this_var_binding.create_write_target(ctx)
+            }),
             Expression::new_this_expression(SPAN, self.ctx),
             self.ctx,
         )

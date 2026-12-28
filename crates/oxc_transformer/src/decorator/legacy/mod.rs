@@ -45,7 +45,7 @@
 
 mod metadata;
 
-use std::mem;
+use std::{mem, slice};
 
 use oxc_allocator::{
     Address, ArenaVec, CloneIn, GetAddress, GetAllocator, ReplaceWith, TakeIn, UnstableAddress,
@@ -779,21 +779,19 @@ impl<'a> LegacyDecorator<'a> {
 
                     if has_static_field_or_block {
                         // `_Class = this`;
-                        let class_alias_with_this_assignment = Statement::new_expression_statement(
-                            SPAN,
-                            create_assignment(
-                                class_alias_binding,
-                                Expression::new_this_expression(SPAN, ctx),
-                                SPAN,
-                                ctx,
-                            ),
-                            ctx,
-                        );
-                        let body = [class_alias_with_this_assignment];
                         let scope_id = ctx.create_child_scope(
                             class.scope_id(),
                             ScopeFlags::StrictMode | ScopeFlags::ClassStaticBlock,
                         );
+                        let this = Expression::new_this_expression(SPAN, ctx);
+                        let class_alias_with_this_assignment = Statement::new_expression_statement(
+                            SPAN,
+                            ctx.with_scope(scope_id, |ctx| {
+                                create_assignment(class_alias_binding, this, SPAN, ctx)
+                            }),
+                            ctx,
+                        );
+                        let body = [class_alias_with_this_assignment];
                         let element =
                             ClassElement::new_static_block_with_scope_id(SPAN, body, scope_id, ctx);
                         Some(element)
@@ -1235,7 +1233,9 @@ impl<'a> LegacyDecorator<'a> {
             }
             PropertyKey::NullLiteral(_) => Expression::new_null_literal(SPAN, ctx),
             key @ match_expression!(PropertyKey) if !key_is_evaluated => {
-                key.to_expression_mut().take_in(ctx)
+                let key = key.to_expression_mut().take_in(ctx);
+                ctx.move_references_of_expressions(slice::from_ref(&key), ctx.current_scope_id());
+                key
             }
             match_expression!(PropertyKey) => {
                 // ```ts

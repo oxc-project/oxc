@@ -250,6 +250,7 @@ pub fn create_class_constructor<'a, 'c>(
     } else {
         ArenaVec::from_iter_in(stmts_iter, ctx)
     };
+    ctx.move_references_of_statements(&stmts, scope_id);
 
     let params =
         FormalParameters::boxed(SPAN, FormalParameterKind::FormalParameter, [], params_rest, ctx);
@@ -380,7 +381,7 @@ pub fn create_accessor_method<'a>(
     // For static accessors use class name, for instance accessors use `this`.
     let create_object = |ctx: &mut TraverseCtx<'a>| -> Expression<'a> {
         if let Some(binding) = object_binding {
-            binding.create_read_expression(ctx)
+            ctx.with_scope(scope_id, |ctx| binding.create_read_expression(ctx))
         } else {
             Expression::new_this_expression(SPAN, ctx)
         }
@@ -421,7 +422,7 @@ pub fn create_accessor_method<'a>(
                 false,
                 ctx,
             ),
-            value_binding.create_read_expression(ctx),
+            ctx.with_scope(scope_id, |ctx| value_binding.create_read_expression(ctx)),
             ctx,
         );
         let stmt = Statement::new_expression_statement(statement_span, assign, ctx);

@@ -153,9 +153,9 @@ impl<'a> StandardDecoratorState<'a> {
             .unwrap_or_else(|| Expression::new_string_literal(SPAN, "", None, ctx));
         let binding = ctx.generate_uid("class", class.scope_id(), SymbolFlags::Class);
         class.id = Some(binding.create_binding_identifier(ctx));
-        let call =
-            Self::set_inferred_class_name(Expression::new_this_expression(SPAN, ctx), name, ctx);
         let scope_id = ctx.create_child_scope(class.scope_id(), ScopeFlags::ClassStaticBlock);
+        let this = Expression::new_this_expression(SPAN, ctx);
+        let call = ctx.with_scope(scope_id, |ctx| Self::set_inferred_class_name(this, name, ctx));
         let block = ClassElement::new_static_block_with_scope_id(
             SPAN,
             ArenaVec::from_value_in(Statement::new_expression_statement(SPAN, call, ctx), ctx),

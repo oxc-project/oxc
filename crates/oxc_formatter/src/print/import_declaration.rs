@@ -12,7 +12,9 @@ use crate::{
     print::semicolon::{FormatContentWithSemicolon, OptionalSemicolon},
     utils::{
         object::should_preserve_string_quote,
-        statement_body::{FormatBeforeOpener, write_comments_between_blocks},
+        statement_body::{
+            FormatBeforeOpener, write_behind_operator, write_comments_between_blocks,
+        },
         string::{FormatLiteralStringToken, StringLiteralParentKind},
     },
     write,
@@ -168,13 +170,15 @@ impl<'a> Format<'a, JsFormatContext<'a>>
                                 FormatTrailingCommas::ES5.trailing_separator(f.options());
                             let iter = FormatSeparatedIter::new(specifiers_iter, ",")
                                 .with_trailing_separator(trailing_separator)
-                                .map(|specifier| {
+                                .enumerate()
+                                .map(|(index, specifier)| {
                                     format_with(move |f| {
-                                        // Should add empty line before the specifier if there are comments before it.
+                                        // Keep the empty line before the comments of a specifier, except the first one's.
                                         let specifier_span = specifier.span();
-                                        if f.context()
-                                            .comments()
-                                            .has_comment_before(specifier_span.start)
+                                        if index > 0
+                                            && f.context()
+                                                .comments()
+                                                .has_comment_before(specifier_span.start)
                                             && f.lines_before(specifier_span) > 1
                                         {
                                             write!(f, [empty_line()]);
@@ -289,20 +293,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ImportAttribute<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSImportEqualsDeclaration<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(
-            f,
-            [
-                "import",
-                space(),
-                self.import_kind(),
-                self.id(),
-                space(),
-                "=",
-                space(),
-                self.module_reference(),
-                OptionalSemicolon
-            ]
-        );
+        write!(f, ["import", space(), self.import_kind(), self.id(), space(), "=",]);
+        let reference = self.module_reference();
+        let leads = f.comments().has_leading_own_line_comment(reference.span().start);
+        write_behind_operator(&reference, leads, f);
+        write!(f, OptionalSemicolon);
     }
 }
 

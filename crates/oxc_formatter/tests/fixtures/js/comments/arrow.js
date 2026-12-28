@@ -25,3 +25,6 @@ call(
         //
       }
 );
+
+// DIVERGENCES.md#adjacent-comment-space
+f = (a) /* b *//* c */ => a;

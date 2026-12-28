@@ -228,6 +228,12 @@ pub(super) fn gt_run_split(code: &str, cpu: DynCpu) {
 }
 
 #[test_cpus]
+fn gt_run_splits_after_keyword_member_name(cpu: DynCpu) {
+    gt_run_split("y = z as x.any<A<T>>;", cpu);
+    gt_run_split("y = z satisfies x.null<A<T>>;", cpu);
+}
+
+#[test_cpus]
 fn jsx_element_type_argument_runs_never_reach_coalesce(cpu: DynCpu) {
     for code in [
         "const d = <div<A<B>>>x</div>;",
@@ -407,10 +413,41 @@ fn jsx_names_glue_every_hyphen(cpu: DynCpu) {
     let long = format!("x = <{}/>;", "a-".repeat(40));
     stream(&long, ScriptJSX, "IDENT = JSX_LT IDENT / JSX_TAG_END ;", cpu);
     assert_eq!(spans_of(&long, ScriptJSX, cpu)[3], (5, 85));
+    // A closing tag of more than one window
+    let name = "a-".repeat(40);
+    stream(
+        &format!("x = <{name}></{name}>;"),
+        ScriptJSX,
+        "IDENT = JSX_LT IDENT > JSX_LT / IDENT JSX_TAG_END ;",
+        cpu,
+    );
     stream(
         "<Foo<-1> data-x=\"1\"/>;",
         ScriptTSX,
         "JSX_LT IDENT < - NUMBER > IDENT = STRING / JSX_TAG_END ;",
+        cpu,
+    );
+}
+
+#[test_cpus]
+fn jsx_attributes_at_every_offset(cpu: DynCpu) {
+    for pad in 0..130 {
+        let code = format!(
+            "<a{} type={{b}} if=\"'/>\" a-b={{(c) => typeof c}} {{...d}}/>;",
+            " ".repeat(pad)
+        );
+        stream(
+            &code,
+            ScriptTSX,
+            "JSX_LT IDENT IDENT = { IDENT } IDENT = STRING IDENT = { ( IDENT ) => typeof IDENT } { ... IDENT } / JSX_TAG_END ;",
+            cpu,
+        );
+    }
+    // An HTML-like comment in a container.
+    stream(
+        "<!--\n<a b={c\n--> d}\n}/>;",
+        ScriptJSX,
+        "JSX_LT IDENT IDENT = { IDENT } / JSX_TAG_END ;",
         cpu,
     );
 }

@@ -49,11 +49,6 @@ pub struct RuleFixer<'c, 'a: 'c> {
 }
 
 impl<'c, 'a: 'c> RuleFixer<'c, 'a> {
-    /// Maximum length code snippets can be inside auto-created messages before
-    /// they get truncated. Prevents the terminal from getting flooded when a
-    /// replacement covers a large span.
-    const MAX_SNIPPET_LEN: usize = 256;
-
     pub(super) fn new(kind: FixKind, ctx: &'c LintContext<'a>) -> Self {
         Self { kind, auto_message: true, ctx }
     }
@@ -113,10 +108,7 @@ impl<'c, 'a: 'c> RuleFixer<'c, 'a> {
             let replacement_text = fixer.ctx.source_range(replacement);
             let fix = Fix::new(Cow::Owned(replacement_text.to_string()), target);
             let message = fixer.auto_message.then(|| {
-                let target_text = fixer.possibly_truncate_range(target);
-                let borrowed_replacement = Cow::Borrowed(replacement_text);
-                let replacement_text = fixer.possibly_truncate_snippet(&borrowed_replacement);
-                Cow::Owned(format_replace_message(target_text.as_ref(), replacement_text.as_ref()))
+                Cow::Owned(format_replace_message(fixer.source_range(target), replacement_text))
             });
 
             fixer.new_fix(CompositeFix::Single(fix), message)
@@ -133,10 +125,8 @@ impl<'c, 'a: 'c> RuleFixer<'c, 'a> {
             replacement: Cow<'static, str>,
         ) -> RuleFix {
             let fix = Fix::new(replacement, target);
-            let target_text = fixer.possibly_truncate_range(target);
-            let content = fixer.possibly_truncate_snippet(&fix.content);
             let message = fixer.auto_message.then(|| {
-                Cow::Owned(format_replace_message(target_text.as_ref(), content.as_ref()))
+                Cow::Owned(format_replace_message(fixer.source_range(target), &fix.content))
             });
 
             fixer.new_fix(CompositeFix::Single(fix), message)
@@ -187,8 +177,10 @@ impl<'c, 'a: 'c> RuleFixer<'c, 'a> {
     /// Creates a fix command that inserts text at the specified index in the source text.
     fn insert_text_at(&self, index: u32, text: Cow<'static, str>) -> RuleFix {
         let fix = Fix::new(text, Span::empty(index));
-        let content = self.possibly_truncate_snippet(&fix.content);
-        let message = self.auto_message.then(|| Cow::Owned(format!("Insert `{content}`")));
+        let message = self.auto_message.then(|| {
+            let (content, suffix) = snippet_parts(&fix.content);
+            Cow::Owned(["Insert `", content, suffix, "`"].concat())
+        });
         self.new_fix(CompositeFix::Single(fix), message)
     }
 
@@ -208,35 +200,26 @@ impl<'c, 'a: 'c> RuleFixer<'c, 'a> {
     pub fn noop(&self) -> RuleFix {
         self.new_fix(CompositeFix::None, None)
     }
+}
 
-    fn possibly_truncate_range(&self, span: Span) -> Cow<'a, str> {
-        let snippet = self.ctx.source_range(span);
-        self.possibly_truncate_snippet(snippet)
+/// Keep the suffix separate so a truncated snippet need not allocate its own string.
+fn snippet_parts(text: &str) -> (&str, &'static str) {
+    const MAX_SNIPPET_LEN: usize = 256;
+    if text.len() <= MAX_SNIPPET_LEN {
+        return (text, "");
     }
-
-    #[expect(clippy::unused_self)]
-    fn possibly_truncate_snippet<'s>(&self, snippet: &'s str) -> Cow<'s, str>
-    where
-        'a: 's,
-    {
-        if snippet.len() > Self::MAX_SNIPPET_LEN {
-            let substring = match snippet.char_indices().nth(Self::MAX_SNIPPET_LEN) {
-                Some((pos, _)) => Cow::Borrowed(&snippet[..pos]),
-                // slow path when MAX_SNIPPET_LEN is on a UTF-8 character boundary
-                None => Cow::Owned(snippet.chars().take(Self::MAX_SNIPPET_LEN).collect()),
-            };
-            substring + "..."
-        } else {
-            Cow::Borrowed(snippet)
-        }
-    }
+    let end = text.char_indices().nth(MAX_SNIPPET_LEN).map_or(text.len(), |(index, _)| index);
+    (&text[..end], "...")
 }
 
 fn format_replace_message(target_text: &str, replacement_text: &str) -> String {
+    let (target, target_suffix) = snippet_parts(target_text);
     if replacement_text.is_empty() {
-        format!("Remove `{target_text}`.")
+        ["Remove `", target, target_suffix, "`."].concat()
     } else {
-        format!("Replace `{target_text}` with `{replacement_text}`.")
+        let (replacement, replacement_suffix) = snippet_parts(replacement_text);
+        ["Replace `", target, target_suffix, "` with `", replacement, replacement_suffix, "`."]
+            .concat()
     }
 }
 
@@ -362,10 +345,8 @@ impl<'a> Fixer<'a> {
         let mut output = String::with_capacity(source_text.len());
         let mut last_pos: u32 = 0;
 
-        // only keep messages that were not fixed
-        let mut filtered_messages = Vec::with_capacity(self.messages.len());
-
-        for m in self.messages {
+        // Keep unfixed messages in their sorted order without a second message buffer.
+        self.messages.retain(|m| {
             let fix = match &m.fixes {
                 PossibleFixes::None => None,
                 PossibleFixes::Single(fix) => Some(fix),
@@ -374,15 +355,13 @@ impl<'a> Fixer<'a> {
                 PossibleFixes::Multiple(multiple) => multiple.get(self.fix_index as usize),
             };
             let Some(Fix { content, span, .. }) = fix else {
-                filtered_messages.push(m);
-                continue;
+                return true;
             };
             let start = span.start;
             let end = span.end;
             debug_assert!(start <= end, "Negative range is invalid: {span:?}");
             if start > end {
-                filtered_messages.push(m);
-                continue;
+                return true;
             }
 
             // Skip fixes that overlap with a previously applied fix. Boundary-adjacent fixes
@@ -392,8 +371,7 @@ impl<'a> Fixer<'a> {
             // would incorrectly be considered as overlapping.
             let overlaps = fixed && last_pos >= start;
             if overlaps {
-                filtered_messages.push(m);
-                continue;
+                return true;
             }
 
             fixed = true;
@@ -401,7 +379,8 @@ impl<'a> Fixer<'a> {
             output.push_str(&source_text[offset..start as usize]);
             output.push_str(content);
             last_pos = end;
-        }
+            false
+        });
 
         output.push_str(&source_text[last_pos as usize..]);
 
@@ -425,7 +404,7 @@ impl<'a> Fixer<'a> {
             );
         }
 
-        FixResult { fixed, fixed_code: Cow::Owned(output), messages: filtered_messages }
+        FixResult { fixed, fixed_code: Cow::Owned(output), messages: self.messages }
     }
 }
 
@@ -903,6 +882,10 @@ mod test {
     #[test]
     fn format_replace_message_for_non_empty_replacement() {
         assert_eq!(format_replace_message("{foo}", "bar"), "Replace `{foo}` with `bar`.");
+        assert_eq!(
+            format_replace_message(&"a".repeat(256), &"界".repeat(257)),
+            format!("Replace `{}` with `{}...`.", "a".repeat(256), "界".repeat(256))
+        );
     }
 
     #[test]
