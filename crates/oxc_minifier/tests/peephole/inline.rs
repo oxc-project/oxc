@@ -930,12 +930,14 @@ fn readonly_var_only_reachable_after_initialization() {
         "function read(n) { return n ? read(n - 1) : 1; } setup(), use(read);",
     );
     let options = CompressOptions::smallest();
-    test_same_options(
+    test_options(
         "setup(call); var state = 1; function read() { return state; } function call() { return read() + read(); } use(call, state);",
+        "setup(call); var state = 1; function call() { return state + state; } use(call, state);",
         &options,
     );
-    test_same_options(
+    test_options(
         "import './dep.js'; var state = 1; function read() { return state; } export function call() { return read() + read(); }",
+        "import './dep.js'; var state = 1; export function call() { return state + state; }",
         &options,
     );
     test_same_options(
@@ -1048,20 +1050,14 @@ fn readonly_var_reassigned_cross_function_read() {
     );
     test_smallest(
         "var foo = 1; foo = 2; function f() { return foo; } log(f(), f());",
-        "var foo = 1; function f() { return foo; } foo = 2, log(f(), f());",
+        "var foo = 1; foo = 2, log(foo, foo);",
     );
 }
 
 #[test]
 fn readonly_var_reader_declared_before_var() {
-    // Single-use `f` is inlined after `var foo = true`, letting the next pass
-    // fold `foo` to `!0`. When `f` is multi-use and stays declared before
-    // `var foo`, the constant isn't recorded until `exit_variable_declarator`.
     test_smallest("function f() { return foo; } var foo = true; log(f());", "log(!0);");
-    test_smallest(
-        "function f() { return foo; } var foo = true; log(f(), f());",
-        "function f() { return foo; } var foo = !0; log(f(), f());",
-    );
+    test_smallest("function f() { return foo; } var foo = true; log(f(), f());", "log(!0, !0);");
 }
 
 #[test]
@@ -1179,7 +1175,7 @@ fn readonly_var_in_function_body_unsafe_preceding_call() {
     );
     test_smallest(
         "function outer() { sideEffect(inner); var flag = true; function inner() { return flag; } return inner(); } log(outer());",
-        "log(function() { sideEffect(inner); var flag = !0; function inner() { return flag; } return inner(); }());",
+        "log(function() { sideEffect(function() { return flag; }); var flag = !0; return flag; }());",
     );
 }
 

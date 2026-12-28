@@ -301,3 +301,37 @@ fn print_cost() {
     test_same("function f(x){return x.c} use(f(a?.b),f(d?.b))");
     test("function f(){return true} use(f().x,f().y)", "function f(){return !0} use(f().x,f().y)");
 }
+
+#[test]
+fn captured_and_global_reads() {
+    test_smallest(
+        "export function distances(a,b,origin){function distance(x){return Math.abs(x-origin)}return [distance(a),distance(b)]}",
+        "export function distances(a,b,origin){return [Math.abs(a-origin),Math.abs(b-origin)]}",
+    );
+    test_smallest("function f(){return g()} console.log(f(),f())", "console.log(g(),g())");
+    test_smallest(
+        "function get(){return missing}use(typeof get(),typeof get())",
+        "use(typeof (0,missing),typeof (0,missing))",
+    );
+    test_smallest(
+        "export function run(a,b,c){function sub(x){return x-a}return [sub(a=b),sub(a=c)]}",
+        "export function run(a,b,c){return [(a=b)-a,(a=c)-a]}",
+    );
+    test_smallest(
+        "export function run(obj,a,b){function f(x){return obj.read(x)}return [f(a),f(b)]}",
+        "export function run(obj,a,b){return [obj.read(a),obj.read(b)]}",
+    );
+    test_same_smallest(
+        "export function run(table,a,b){function get(x){return table[x]}return [get(a),get(b)]}",
+    );
+    test_same_smallest(
+        "function get(){return value}export function run(value){return [get(),get()]}",
+    );
+    test_same_smallest(
+        "export function run(a,b,c){function sub(x){return a-x}return [sub(a=b),sub(a=c)]}",
+    );
+    test_same_smallest("function f(x){return g(x)}use(f(a()),f(b()))");
+    test_same_smallest(
+        "export function run(value){function get(){return value}return value=>[get(),get()]}",
+    );
+}

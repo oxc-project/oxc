@@ -301,8 +301,14 @@ declaration in total.
 
 Normalization estimates the cost before the first compression pass. The
 compressor checks binding stability and initialization order before rewriting
-calls. It can reconsider a helper when folding shortens its body. Captures,
-spreads and optional calls are outside this pass.
+calls. It can reconsider a helper when folding shortens its body. Spreads and
+optional calls are outside this pass.
+
+In strict code, a captured variable must resolve to the same binding at the
+call site and a global must remain unshadowed. Inlining preserves the lookup
+at each call. For example, `x => x - offset` can take an argument that changes
+`offset`, while `x => offset - x` would read it before the change.
+
 In sloppy scopes, operations that can invoke user code keep the helper frame
 because a getter or coercion can observe it through `Function.caller`.
 
