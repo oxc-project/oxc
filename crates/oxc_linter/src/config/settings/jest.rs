@@ -1,9 +1,10 @@
 use std::fmt;
 
-use oxc_str::CompactStr;
 use schemars::JsonSchema;
 use serde::de::Visitor;
 use serde::{Deserialize, Deserializer, Serialize};
+
+use oxc_str::CompactStr;
 
 /// Configure Jest plugin rules.
 ///
@@ -25,8 +26,6 @@ pub struct JestPluginSettings {
     /// When set, imports from this package are recognized as Jest globals
     /// instead of imports from `@jest/globals`, and
     /// `jest/prefer-importing-jest-globals` imports from it.
-    ///
-    /// This setting does not apply to Vitest rules.
     ///
     /// Example:
     ///

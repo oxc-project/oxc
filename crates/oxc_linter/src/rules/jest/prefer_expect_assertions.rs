@@ -1632,7 +1632,6 @@ fn test_global_package() {
             None,
             settings.clone(),
         ),
-        // `e` is not `expect`, because `@jest/globals` is not the global package.
         (
             r#"import { expect as e } from '@jest/globals';
             test("aliased import", () => {

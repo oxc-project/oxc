@@ -184,7 +184,6 @@ fn test() {
 fn test_jest_global_package() {
     use crate::tester::Tester;
 
-    // `settings.jest.globalPackage` does not apply to Vitest rules.
     let settings =
         Some(serde_json::json!({ "settings": { "jest": { "globalPackage": "bun:test" } } }));
 
