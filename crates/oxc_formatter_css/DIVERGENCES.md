@@ -326,6 +326,25 @@ color: ${m}!important;
 A `!important` after a placeholder is spaced as after any other value, valid whatever the placeholder expands to;
 Prettier keeps it glued because it reads the placeholder text and the flag as one word.
 
+## placeholder-glued-number
+
+- Why: semantics
+- Pin: `tests/fixtures/embedded/scss/placeholder-glued-number.scss`
+
+```scss
+/* input (css-in-js: ${d} is a template placeholder) */
+margin: 0.${d}px 1.0${d}px;
+
+/* ours */
+margin: 0.${d}px 1.0${d}px;
+
+/* prettier */
+margin: 0 ${d}px 1 ${d}px;
+```
+
+A number glued to a placeholder on either side is a part of a number only the host knows, so it prints as written (`${d}.50px` too, as in Prettier).
+Prettier normalizes the digits before a placeholder and splits the two, which changes the value.
+
 ## selector-interpolation-spaces
 
 - Why: uniform-rule (same construct, same output: `#{ }` in value position)
