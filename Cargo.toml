@@ -32,7 +32,7 @@ rust-version = "1.99.0"
 absolute_paths_not_starting_with_crate = "warn"
 non_ascii_idents = "warn"
 unit_bindings = "warn"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)', 'cfg(coverage_nightly)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)", "cfg(coverage_nightly)"] }
 tail_expr_drop_order = "warn"
 unsafe_op_in_unsafe_fn = "warn"
 unused_unsafe = "warn"
@@ -335,7 +335,7 @@ insta.opt-level = 3
 similar.opt-level = 3
 
 [profile.release.package.oxc_playground_napi]
-opt-level = 'z'
+opt-level = "z"
 
 [profile.release]
 # Configurations explicitly listed here for clarity.
