@@ -261,6 +261,10 @@ fn compressor_allocates_unique_non_dummy_node_ids() {
     let source = "
 /* unused */
 const folded = 1 + 2;
+export function squares(a, b) {
+    function square(x) { return x * x; }
+    return [square(a), square(b)];
+}
 function read(x) { return x.value & 1; }
 use(read(a()), read(b()));
 function pick(x,y) { return x[y] ? 1 : 2; }

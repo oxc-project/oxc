@@ -18,9 +18,9 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 2.14 MB     | 702,538 B   | 156,698 B   | 122,292 B   |           3 | victory.js
 
-3.20 MB     | 952,513 B   | 313,710 B   | 255,028 B   |           3 | echarts.js
+3.20 MB     | 952,488 B   | 313,721 B   | 255,042 B   |           3 | echarts.js
 
 6.69 MB     | 2,116,596 B | 451,172 B   | 354,177 B   |           3 | antd.js
 
-10.95 MB    | 3,280,611 B | 837,133 B   | 627,496 B   |           4 | typescript.js
+10.95 MB    | 3,280,603 B | 837,134 B   | 627,371 B   |           4 | typescript.js
 
