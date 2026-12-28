@@ -123,7 +123,7 @@ impl Span {
     /// assert_eq!(fifth, Span::sized(5, 0));
     /// assert_eq!(fifth, Span::new(5, 5));
     /// ```
-    pub fn empty(at: u32) -> Self {
+    pub const fn empty(at: u32) -> Self {
         Self::new(at, at)
     }
 
