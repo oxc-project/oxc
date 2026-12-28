@@ -599,11 +599,6 @@ fn run_mask(bytes: &[u8], ch: u8, escapes: bool) -> u64 {
     }
 }
 
-/// The smallest run length of `ch` absent from `text`.
-fn min_absent_run(text: &str, ch: u8) -> usize {
-    run_mask(text.as_bytes(), ch, false).trailing_ones() as usize + 1
-}
-
 /// Runs of tabs / newlines become one space (wiki link contents under wrapping).
 fn collapse_tabs_and_newlines<'a>(s: &str, f: &MarkdownFormatter<'_, 'a>) -> &'a str {
     let mut out = oxc_allocator::StringBuilder::with_capacity_in(s.len(), f.allocator());
@@ -792,11 +787,8 @@ pub fn print_code_span<'a>(code: &'a CodeSpan<'a>, f: &MarkdownFormatter<'_, 'a>
     let runs = f.context().code_span_literal_runs().borrow();
     let literal_runs =
         runs.binary_search_by_key(&code.span.start, |&(start, _)| start).map_or(0, |i| runs[i].1);
-    let mut len = min_absent_run(&value, b'`');
-    while len <= 64 && literal_runs & (1u64 << (len - 1)) != 0 {
-        len += 1;
-    }
-    let fence = fence_run(b'`', len);
+    let taken = run_mask(value.as_bytes(), b'`', false) | literal_runs;
+    let fence = fence_run(b'`', taken.trailing_ones() as usize + 1);
     let is_space_or_newline = |c: char| c == ' ' || c == '\n';
     let padding = value.starts_with('`')
         || value.ends_with('`')
