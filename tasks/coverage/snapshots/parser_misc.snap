@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 225/225 (100.00%)
 Positive Passed: 225/225 (100.00%)
-Negative Passed: 382/382 (100.00%)
+Negative Passed: 383/383 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6458,6 +6458,15 @@ Negative Passed: 382/382 (100.00%)
    ·       ───────────────────────────
  5 │     }
    ╰────
+
+  × TS(1049): A 'set' accessor must have exactly one parameter.
+   ╭─[misc/fail/setter-signature-extra-rest.ts:2:12]
+ 1 │ type Accessors = {
+ 2 │   set value(first: string, ...others: string[]);
+   ·            ────────────────────────────────────
+ 3 │ };
+   ╰────
+  help: Remove parameters except the first one here
 
   × Cannot assign to 'arguments' in strict mode
    ╭─[misc/fail/strict-arguments-for-of.js:2:6]
