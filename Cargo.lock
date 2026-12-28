@@ -1668,9 +1668,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-markdown-parser"
-version = "0.0.8"
+version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3746efb9bc56dc4c5a084e671b15174f298bcce002f804370a68fe1630615f19"
+checksum = "98c346516d56437488ed2115e30e0f59410d51ceadfb9c5bb174e67bb1377b77"
 dependencies = [
  "memchr",
  "oxc_allocator",
