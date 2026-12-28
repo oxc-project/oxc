@@ -62,6 +62,7 @@ use enums::generate_enum;
 use loc_field_adder::LocFieldAdder;
 use options::generate_option;
 use parent::get_parent_fn_names;
+use pos::PosExpr;
 use post_process::PostProcess;
 use primitives::generate_primitive;
 use structs::generate_struct;
@@ -144,6 +145,19 @@ fn generate_deserializers(
     schema: &Schema,
     codegen: &Codegen,
 ) -> Vec<(/* path */ String, /* code */ String)> {
+    // Calculate data which the code that generates deserializers shares
+    let ctx = Context::new(schema, codegen);
+
+    // Expression to get `sourceType` of `Program` from `buffer`, given position of `Program`
+    // in `pos`. `sourceType` is `source_type.module_kind`, a fieldless enum in `ENUM_PAYLOADS`.
+    let module_kind_enum = schema.type_by_name("ModuleKind").as_enum().unwrap();
+    let module_kind_fieldless_enum = ctx.enum_payloads.get(module_kind_enum).unwrap();
+    let source_type_lookup = module_kind_fieldless_enum.lookup_expr(
+        "buffer",
+        PosExpr::Offset(consts.module_kind_offset),
+        None,
+    );
+
     // Prelude to generated deserializer.
     // Defines the main `deserialize` function.
     let data_pointer_pos_32 = consts.data_pointer_pos / 4;
@@ -253,6 +267,13 @@ fn generate_deserializers(
         export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourceByteLen) => {{
             return deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram);
         }};
+
+        // Get `sourceType` of `Program`, without deserializing the AST.
+        // Reads from `buffer`, not `STATE`. `STATE` only holds the buffer while deserializing the AST.
+        export const deserializeSourceTypeOnly = (buffer) => {{
+            var pos = buffer.int32[{data_pointer_pos_32}];
+            return {source_type_lookup};
+        }};
         /* END_IF */
 
         export const resetBuffer = () => {{
@@ -297,7 +318,7 @@ fn generate_deserializers(
     // Type definition for deserialize.js (linter variant)
     #[rustfmt::skip]
     let code_type_definition_linter = "
-        import type { Program } from './types.d.ts';
+        import type { ModuleKind, Program } from './types.d.ts';
 
         type BufferViews = {
             uint8: Uint8Array;
@@ -311,6 +332,8 @@ fn generate_deserializers(
             sourceStartPosInput: number,
             sourceByteLen: number,
         ): Program;
+
+        export declare function deserializeSourceTypeOnly(buffer: BufferViews): ModuleKind;
 
         export declare function resetBuffer(): void;
     ".to_string();
@@ -334,9 +357,6 @@ fn generate_deserializers(
 
         export declare function resetBuffer(): void;
     ".to_string();
-
-    // Calculate data which the code that generates deserializers shares
-    let ctx = Context::new(schema, codegen);
 
     // Tables which all deserializers share
     let tables_code = generate_tables(&ctx.enum_payloads);

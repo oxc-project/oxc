@@ -1,7 +1,7 @@
 // Auto-generated code, DO NOT EDIT DIRECTLY!
 // To edit this generated file you have to edit `tasks/ast_tools/src/generators/raw_transfer/mod.rs`.
 
-import type { Program } from "./types.d.ts";
+import type { ModuleKind, Program } from "./types.d.ts";
 
 type BufferViews = {
   uint8: Uint8Array;
@@ -15,5 +15,7 @@ export declare function deserializeProgramOnly(
   sourceStartPosInput: number,
   sourceByteLen: number,
 ): Program;
+
+export declare function deserializeSourceTypeOnly(buffer: BufferViews): ModuleKind;
 
 export declare function resetBuffer(): void;

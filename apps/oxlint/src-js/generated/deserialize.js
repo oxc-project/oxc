@@ -87,6 +87,10 @@ const { ENUM_PAYLOADS, REGEXP_FLAGS, STRING_DECODE_ARRAYS } = tables,
 
 export const deserializeProgramOnly = (buffer, sourceText, sourceStartPos, sourceByteLen) =>
     deserializeWith(buffer, sourceText, sourceStartPos, sourceByteLen, deserializeProgram),
+  // Get `sourceType` of `Program`, without deserializing the AST.
+  // Reads from `buffer`, not `STATE`. `STATE` only holds the buffer while deserializing the AST.
+  deserializeSourceTypeOnly = (buffer) =>
+    ENUM_PAYLOADS[buffer.uint8[(buffer.int32[536870891] + 145) | 0] + 54],
   resetBuffer = () => {
     // Clear buffer and source text strings to allow them to be garbage collected
     STATE.uint8 = tables.EMPTY_UINT8_ARRAY;

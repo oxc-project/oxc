@@ -313,8 +313,11 @@ pub(super) struct FieldlessEnum {
 impl FieldlessEnum {
     /// Generate expression which looks up the value for discriminant at `pos` in `ENUM_PAYLOADS`,
     /// applying `mask` to discriminant first, if provided.
-    pub fn lookup_expr(self, pos: PosExpr<'_>, mask: Option<usize>) -> String {
-        let mut index = format!("STATE.uint8[{}]", pos.pos());
+    ///
+    /// `buffer` is the JS object which the discriminant is read from, via its `uint8` property
+    /// (`STATE` or `buffer`).
+    pub fn lookup_expr(self, buffer: &str, pos: PosExpr<'_>, mask: Option<usize>) -> String {
+        let mut index = format!("{buffer}.uint8[{}]", pos.pos());
         if let Some(mask) = mask {
             index = format!("({index} & {mask})");
         }

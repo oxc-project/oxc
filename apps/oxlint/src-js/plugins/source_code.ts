@@ -4,16 +4,16 @@ import {
   SOURCE_LEN_OFFSET,
   IS_JSX_FLAG_POS,
   IS_TS_FLAG_POS,
-  MODULE_KIND_OFFSET,
-  MODULE_KIND_SCRIPT,
-  MODULE_KIND_MODULE,
-  MODULE_KIND_COMMONJS,
   SOURCE_IS_ASCII_FLAG_POS,
 } from "../generated/constants.ts";
 
 // We use the deserializer which removes `ParenthesizedExpression`s from AST,
 // and with `range`, `loc`, and `parent` properties on AST nodes, to match ESLint
-import { deserializeProgramOnly, resetBuffer } from "../generated/deserialize.js";
+import {
+  deserializeProgramOnly,
+  deserializeSourceTypeOnly,
+  resetBuffer,
+} from "../generated/deserialize.js";
 
 import visitorKeys from "../generated/keys.ts";
 import { resetComments } from "./comments.ts";
@@ -169,20 +169,8 @@ export function resetSourceAndAst(): void {
  * @returns Module kind of the file (`"script"`, `"module"`, or `"commonjs"`)
  */
 export function getSourceType(): ModuleKind {
-  if (ast !== null) return ast.sourceType;
   debugAssertIsNonNull(buffer);
-  const programPos = buffer.int32[DATA_POINTER_POS_32];
-  const discriminant = buffer.uint8[programPos + MODULE_KIND_OFFSET];
-  switch (discriminant) {
-    case MODULE_KIND_SCRIPT:
-      return "script";
-    case MODULE_KIND_MODULE:
-      return "module";
-    case MODULE_KIND_COMMONJS:
-      return "commonjs";
-    default:
-      throw new Error(`Unexpected discriminant ${discriminant} for ModuleKind`);
-  }
+  return deserializeSourceTypeOnly(buffer);
 }
 
 /**
