@@ -27,6 +27,35 @@ fn direct_calls() {
 }
 
 #[test]
+fn repeated_parameter_reads() {
+    test_smallest(
+        "export function run(a,b){function square(x){return x*x}return [square(a),square(b),square(4)]}",
+        "export function run(a,b){return [a*a,b*b,16]}",
+    );
+    test_smallest(
+        "export function run(a,b){const abs=x=>x<0?-x:x;return [abs(a),abs(b)]}",
+        "export function run(a,b){return [a<0?-a:a,b<0?-b:b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function f(x,y){return x*y+x}return [f(a,next()),f(b,next())]}",
+        "export function run(a,b){return [a*next()+a,b*next()+b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function square(x){return x*x}function g(x){return square(x)}return [square(a),g(a),g(b)]}",
+        "export function run(a,b){return [a*a,a*a,b*b]}",
+    );
+    test_same_smallest("function f(x){return x*x} use(f(a.b),f(c.d))");
+    test_same_smallest("function f(x){return x*x} use(f(a),f(b))");
+    test_same_smallest("function f(x){return x===x} use(f({}),f({}))");
+    test_same_smallest(
+        "export function run(a,b){function f(x,y){return x*y+x}return [f(a,a=b),f(b,b=a)]}",
+    );
+    test_same_smallest(
+        "function f(x){return x+x} use(f('abcdefghijklmnop'),f('qrstuvwxyzabcdef'))",
+    );
+}
+
+#[test]
 fn argument_order() {
     for expr in ["~x & y", "y - x", "x && y", "x.p + y", "x + x", "x + captured", "this.x + y"] {
         test_same_smallest(&format!("function f(x,y){{return {expr}}} use(f(a(),b()),f(c(),d()))"));

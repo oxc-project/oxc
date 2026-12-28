@@ -7,7 +7,7 @@ use oxc_syntax::{
     precedence::{GetPrecedence, Precedence},
 };
 
-use super::{InlineFunction, PeepholeOptimizations};
+use super::{InlineFunction, Operand, PeepholeOptimizations};
 use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
 
 pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
@@ -22,14 +22,30 @@ pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
     }
 }
 
+pub(super) fn copy_cost<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> Option<usize> {
+    if !matches!(arg, Argument::Identifier(_)) {
+        return literal_cost(arg.as_expression()?);
+    }
+    let (_, symbol) = PeepholeOptimizations::stable_argument_binding(arg, ctx)?;
+    (ctx.current_scope_flags().is_strict_mode()
+        && !ctx.current_scope_flags().contains_direct_eval()
+        && PeepholeOptimizations::is_initialized_local(symbol, ctx))
+    .then_some(1)
+}
+
 // Assume one byte for the mangled callee. Argument expressions that are
 // emitted once cancel out, leaving just the parentheses and separators.
 pub(super) fn call_syntax(arity: usize) -> usize {
     "f()".len() + arity.saturating_sub(1)
 }
 
-// Both the binding and the sole read of each parameter are one byte after mangling.
-pub(super) fn declaration_cost(arity: usize, syntax: usize, initializer: bool) -> usize {
+// Each parameter binding and each read costs one byte after mangling.
+pub(super) fn declaration_cost(
+    arity: usize,
+    reads: usize,
+    syntax: usize,
+    initializer: bool,
+) -> usize {
     let header = if initializer {
         // The declarator can share a keyword with its neighbours. A function
         // expression might still be shortened to an arrow on a later pass.
@@ -37,7 +53,7 @@ pub(super) fn declaration_cost(arity: usize, syntax: usize, initializer: bool) -
     } else {
         "function f(){return}".len()
     };
-    header + 2 * arity + arity.saturating_sub(1) + syntax
+    header + arity + reads + arity.saturating_sub(1) + syntax
 }
 
 impl<'a> InlineFunction<'a> {
@@ -47,9 +63,9 @@ impl<'a> InlineFunction<'a> {
         ctx: &TraverseCtx<'a>,
     ) -> usize {
         let mut cost = self.syntax;
-        for (&(parent, adjacent), arg) in self.operands.iter().zip(&call.arguments) {
+        for &Operand { index, parent, adjacent, .. } in self.operands {
             if parent != Precedence::Lowest {
-                let arg = arg.to_expression();
+                let arg = call.arguments[usize::from(index)].to_expression();
                 cost += parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg);
             }
         }

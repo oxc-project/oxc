@@ -8,13 +8,14 @@ use oxc_syntax::{
 };
 
 use super::{
-    MAX_NODES,
+    MAX_NODES, Operand,
     cost::{Adjacent, binary_operands, literal_cost, logical_left, parens, precedence},
 };
 use crate::TraverseCtx;
 
 pub(super) struct Analysis<'b, 'a> {
-    pub(super) operands: [(Precedence, Adjacent); MAX_NODES],
+    pub(super) operands: [Operand; MAX_NODES],
+    pub(super) reads: usize,
     pub(super) nodes: usize,
     pub(super) strict: bool,
     pub(super) syntax: usize,
@@ -46,18 +47,25 @@ impl<'a> Analysis<'_, 'a> {
         // In sloppy code user-defined coercions and getters can inspect Function.caller.
         match expr {
             Expression::Identifier(id) => {
-                let param = self.params.items.get(self.next)?;
-                let BindingPattern::BindingIdentifier(binding) = &param.pattern else {
-                    return None;
-                };
-                let symbol = binding.symbol_id();
-                if ctx.scoping().get_reference(id.reference_id()).symbol_id() != Some(symbol)
-                    || !ctx.scoping().symbol_redeclarations(symbol).is_empty()
-                {
+                let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+                if !ctx.scoping().symbol_redeclarations(symbol).is_empty() {
                     return None;
                 }
-                self.operands[self.next] = (parent, adjacent);
-                self.next += 1;
+                let is_parameter = |param: &FormalParameter<'_>| matches!(&param.pattern, BindingPattern::BindingIdentifier(binding) if binding.symbol_id() == symbol);
+                let index = if self.params.items.get(self.next).is_some_and(is_parameter) {
+                    let index = u8::try_from(self.next).unwrap();
+                    self.next += 1;
+                    index
+                } else {
+                    // First reads must stay in argument order. Move the original on its last use.
+                    let previous = self.operands[..self.reads]
+                        .iter_mut()
+                        .rfind(|op| is_parameter(&self.params.items[usize::from(op.index)]))?;
+                    previous.copy = true;
+                    previous.index
+                };
+                self.operands[self.reads] = Operand { index, copy: false, parent, adjacent };
+                self.reads += 1;
                 return Some(());
             }
             Expression::UnaryExpression(e)
