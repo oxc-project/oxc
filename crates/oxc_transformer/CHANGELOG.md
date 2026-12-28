@@ -4,6 +4,14 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- 246083a transformer/class-properties: Avoid a panic on parameter decorators in static initializers (#32506) (Cameron)
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
 ## [0.165.0] - 2026-12-28
 
 ### 🚀 Features
