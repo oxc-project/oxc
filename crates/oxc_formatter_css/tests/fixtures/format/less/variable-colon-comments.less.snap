@@ -30,6 +30,25 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
    : 1px;
 @k // x
 : /* c */ { a: b; }
+// Without the first `//` too (Prettier moves the comment up to the `:`)
+@l:
+// c
+1px;
+@m:
+// c
+{ a: b; }
+// A named argument in a value
+@n: .m(@x: /* c */ 1px, @y:
+// c
+1px)[];
+@o:
+/* c */
+1px;
+@p:
+// c
+1px 2px, 3px;
+@q: // c
+1px 2px, 3px;
 
 ==================== Output ====================
 ------------------
@@ -71,6 +90,29 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 : /* c */ {
   a: b;
 }
+// Without the first `//` too (Prettier moves the comment up to the `:`)
+@l:
+  // c
+  1px;
+@m:
+// c
+{
+  a: b;
+};
+// A named argument in a value
+@n: .m(@x: /* c */ 1px, @y:
+  // c
+  1px)[];
+@o:
+  /* c */
+  1px;
+@p:
+  // c
+  1px 2px,
+  3px;
+@q: // c
+  1px 2px,
+  3px;
 
 -------------------
 { printWidth: 100 }
@@ -111,5 +153,28 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 : /* c */ {
   a: b;
 }
+// Without the first `//` too (Prettier moves the comment up to the `:`)
+@l:
+  // c
+  1px;
+@m:
+// c
+{
+  a: b;
+};
+// A named argument in a value
+@n: .m(@x: /* c */ 1px, @y:
+  // c
+  1px)[];
+@o:
+  /* c */
+  1px;
+@p:
+  // c
+  1px 2px,
+  3px;
+@q: // c
+  1px 2px,
+  3px;
 
 ===================== End =====================

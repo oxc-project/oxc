@@ -1230,6 +1230,53 @@ pub(super) fn write_colon(colon_start: u32, f: &mut CssFormatter<'_, '_>) {
     write!(f, ":");
 }
 
+/// Any still-unclaimed comment before `end` that keeps the break after it
+pub(super) fn has_breaking_comment_before(end: u32, f: &CssFormatter<'_, '_>) -> bool {
+    let source = f.context().source_text();
+    f.context().comments().iter_before(end).any(|&c| comments::breaks_after(c, source))
+}
+
+/// Whether the comments between a `:` and the value at `value_start` start their own line and end one:
+/// they keep both breaks.
+pub(super) fn has_own_line_lead(value_start: u32, f: &CssFormatter<'_, '_>) -> bool {
+    has_breaking_comment_before(value_start, f)
+        && f.context()
+            .comments()
+            .peek()
+            .is_some_and(|c| comment_is_own_line(c, f.context().source_text()))
+}
+
+/// [`write_colon`] of a key whose value starts at `value_start` (a map key, a keyword argument, ...),
+/// with the break before an own-line comment behind it.
+pub(super) fn write_key_colon(colon_start: u32, value_start: u32, f: &mut CssFormatter<'_, '_>) {
+    write_colon(colon_start, f);
+    if has_own_line_lead(value_start, f) {
+        write!(f, hard_line_break());
+    }
+}
+
+/// `: value` of a key whose pair is not indented (a parameter, a module's config, a media feature):
+/// after a comment ending its line, the value continues one level in.
+pub(super) fn write_key_colon_and_value<'a>(
+    colon_start: u32,
+    value_start: u32,
+    write_value: impl Fn(&mut CssFormatter<'_, 'a>),
+    f: &mut CssFormatter<'_, 'a>,
+) {
+    let breaks = has_breaking_comment_before(value_start, f);
+    let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
+        write_key_colon(colon_start, value_start, f);
+        write!(f, space());
+        flush_value_comments(value_start, f);
+        write_value(f);
+    });
+    if breaks {
+        write!(f, indent(&body));
+    } else {
+        write!(f, body);
+    }
+}
+
 /// `!important`, normalized (`!  IMPORTANT` too).
 /// It is a unit (FORMATTER_POLICY's unit rule): a comment between `!` and the keyword prints after it,
 /// as a comment trailing the value does (` /* c */` before the `;`, DIVERGENCES.md#important-comment-run).
@@ -1994,8 +2041,8 @@ pub(super) fn write_component_value<'a>(
             ) {
                 let name_span = to_span(kw.name.span());
                 write!(f, text(source.text_for(&name_span)));
-                write_colon(kw.colon_span.start, f);
-                write!(f, " ");
+                write_key_colon(kw.colon_span.start, kw.value.span().start, f);
+                write!(f, space());
                 // A comment after the `:` leads the value
                 flush_value_comments(kw.value.span().start, f);
                 write_component_value(&kw.value, ctx, f);
@@ -2010,7 +2057,7 @@ pub(super) fn write_component_value<'a>(
                 let name_span = to_span(kw.name.span());
                 let key = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                     write!(f, text(f.context().source_text().text_for(&name_span)));
-                    write_colon(kw.colon_span.start, f);
+                    write_key_colon(kw.colon_span.start, kw.value.span().start, f);
                 });
                 let val = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                     flush_value_comments(kw.value.span().start, f);
