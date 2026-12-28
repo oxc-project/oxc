@@ -1818,6 +1818,50 @@ so it rejects Prettier's output there.
 We keep the type in parens in those positions, as Prettier does for a function type in other ambiguous positions (a union member, an arrow function's return type).
 A function type without type parameters, a constructor type (`<new <T>() => T>f`) and a function type nested inside another type don't start with `<` and print as before.
 
+## jsdoc-nullable-type-parens
+
+- Why: semantics (Prettier's output reads as another type, or no longer parses)
+- Pin: `tests/fixtures/ts/jsdoc-types/parentheses.ts`
+
+```ts
+// input
+let a: (?A)[];
+let b: (?A)["x"];
+let c: (?A) | B;
+let d: (?A) & B;
+let e: ?(?A);
+let f: (?A) extends B ? C : D;
+let g: ("a"?)[];
+let h: ("a"?) | B;
+let i: A extends ("a"?) ? C : D;
+
+// ours
+let a: (?A)[];
+let b: (?A)["x"];
+let c: (?A) | B;
+let d: (?A) & B;
+let e: ?(?A);
+let f: (?A) extends B ? C : D;
+let g: ("a"?)[];
+let h: ("a"?) | B;
+let i: A extends ("a"?) ? C : D;
+
+// prettier
+let a: ?A[];
+let b: ?A["x"];
+let c: ?A | B;
+let d: ?A & B;
+let e: ??A;
+let f: ?A extends B ? C : D;
+let g: "a"?[];
+let h: "a"? | B;
+let i: A extends "a"? ? C : D;
+```
+
+A prefix `?` takes the whole type behind it, so `?A[]` is `?(A[])`,
+and a postfix one before what can start a type (`[`, `|`, `?`, ...) is read as a conditional type's.
+TypeScript reports these types outside a JSDoc comment, but with `jsdoc` the types of a comment print the same way.
+
 ## await-yield-identifier-parens
 
 - Why: semantics (prettier/prettier#20041)

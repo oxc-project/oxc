@@ -700,18 +700,29 @@ fn serialize_code(
     let use_fence = has_lang || opts.prefer_code_fences;
 
     if use_fence {
-        // Fenced code block
+        // The info string as written: the parsed `lang` and `meta` are unescaped
+        let info = match &code.position {
+            Some(position) if has_lang => opts.source[position.start.offset..]
+                .lines()
+                .next()
+                .map_or("", |line| line.trim_start_matches(|c| line.starts_with(c)).trim()),
+            _ => "",
+        };
+        // A backtick fence cannot have a backtick in its info string,
+        // and a fence is longer than any run of its character in the code
+        let fence_char = if info.contains('`') { '~' } else { '`' };
+        let longest_run =
+            formatted_value.split(|c| c != fence_char).map(str::len).max().unwrap_or_default();
+        let fence = fence_char.to_string().repeat(longest_run.max(2) + 1);
         {
             let s = lines.begin_line();
-            s.push_str("```");
-            if let Some(lang) = &code.lang {
-                s.push_str(lang);
-            }
+            s.push_str(&fence);
+            s.push_str(info);
         }
         for line in formatted_value.lines() {
             lines.push(line);
         }
-        lines.push("```");
+        lines.push(&fence);
     } else {
         // No language: indented code block (4-space prefix).
         // Strip common leading whitespace from the code value first — the markdown
