@@ -1606,7 +1606,10 @@ fn is_inside_effect_cleanup(stack: &[AstType]) -> bool {
         .iter()
         .position(|ty| matches!(ty, AstType::Function | AstType::ArrowFunctionExpression));
 
-    outermost_function.is_some_and(|index| stack[..index].last() == Some(&AstType::ReturnStatement))
+    outermost_function.is_some_and(|index| {
+        stack[..index].iter().rfind(|ty| **ty != AstType::ParenthesizedExpression)
+            == Some(&AstType::ReturnStatement)
+    })
 }
 
 mod fix {
@@ -3040,6 +3043,23 @@ const Component = ({ filter }) => {
             };
             registerStore(store);
             return () => unregisterStore(store);
+          }, []);
+        }",
+        r"function MyComponent() {
+          const ref = useRef(null);
+          useEffect(() => {
+            function subscribe() {
+              return () => ref.current.close();
+            }
+            subscribe();
+          }, []);
+        }",
+        r"function MyComponent() {
+          const ref = useRef(null);
+          useEffect(() => {
+            (() => {
+              return () => ref.current.close();
+            })();
           }, []);
         }",
     ];
@@ -4676,6 +4696,26 @@ const Component = ({ filter }) => {
           useEffect(() => {
             setState.call(null, 1);
           });
+        }",
+        r"function MyComponent() {
+          const ref = useRef(null);
+          useEffect(() => {
+            return () => () => ref.current.close();
+          }, []);
+        }",
+        r"function MyComponent() {
+          const ref = useRef(null);
+          useEffect(() => {
+            return (() => ref.current.close());
+          }, []);
+        }",
+        r"function MyComponent() {
+          const ref = useRef(null);
+          useEffect(() => {
+            return (() => {
+              return () => ref.current.close();
+            });
+          }, []);
         }",
     ];
 
