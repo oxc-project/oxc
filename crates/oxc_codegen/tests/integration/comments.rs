@@ -1281,6 +1281,17 @@ fn test_minify_comment_glue_idempotency() {
         "const x = { source: /** @type {string} */ (source), other: 1 };",
         &minify_with_comments,
     );
+
+    let source = "const x = /** @type {A} */\n/** @type {unknown} */{}; x.y = /** @type {B} */\n/** @type {unknown} */b;";
+    let expected = "const x=(\n/** @type {A} */\n/** @type {unknown} */{});x.y=\n/** @type {B} */\n/** @type {unknown} */b;";
+    for input in [source, expected] {
+        crate::tester::test_options_with_source_type(
+            input,
+            expected,
+            oxc_span::SourceType::unambiguous(),
+            minify_with_comments.clone(),
+        );
+    }
 }
 
 #[test]
