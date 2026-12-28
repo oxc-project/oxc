@@ -4,6 +4,14 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- 2b76563 estree: Exclude omitted type annotations from JavaScript binding spans (#32402) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES
