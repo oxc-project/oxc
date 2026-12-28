@@ -70,7 +70,9 @@ type A1 = {
 };
 
 type A2 = {
-  bar(...args): T<{
+  bar(
+    ...args
+  ): T<{
     A;
   }>;
 };
@@ -112,7 +114,9 @@ type A1 = {
 };
 
 type A2 = {
-  bar(...args): T<{
+  bar(
+    ...args
+  ): T<{
     A;
   }>;
 };

@@ -120,12 +120,27 @@ impl<'a, 'b> MemberChain<'a, 'b> {
     }
 
     /// To keep the formatting order consistent, we need to inspect all member chain groups in order.
-    fn inspect_member_chain_groups(&self, f: &mut JsFormatter<'_, 'a>) {
+    ///
+    /// Returns whether the source breaks the chain before a last group holding an object it breaks too:
+    /// what the last pass printed, or the author's (oxc#27185).
+    fn inspect_member_chain_groups(&self, f: &mut JsFormatter<'_, 'a>) -> bool {
         self.head.inspect(false, f);
 
+        let mut objects = f.context().preserved_objects;
         for member in self.tail.iter() {
+            objects = f.context().preserved_objects;
             member.inspect(true, f);
         }
+
+        f.context().preserved_objects != objects
+            && self
+                .last_group()
+                .members()
+                .first()
+                .and_then(ChainMember::as_non_computed_member)
+                .is_some_and(|(object, property_span, _)| {
+                    f.source_text().contains_newline_between(object.span().end, property_span.start)
+                })
     }
 
     /// It tells if the groups should break on multiple lines
@@ -216,7 +231,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for MemberChain<'a, '_> {
             f.join().entries(iter::once(&self.head).chain(self.tail.iter()));
         });
 
-        self.inspect_member_chain_groups(f);
+        let is_kept_broken = self.inspect_member_chain_groups(f);
 
         let has_new_line_or_comment_between =
             self.tail.iter().any(MemberChainGroup::needs_empty_line);
@@ -245,7 +260,11 @@ impl<'a> Format<'a, JsFormatContext<'a>> for MemberChain<'a, '_> {
         let format_expanded = format_with(|f| write!(f, [self.head, indent(&format_tail)]));
 
         let format_content = format_with(|f| {
-            if has_comment || has_new_line_or_comment_between || self.groups_should_break(f) {
+            if is_kept_broken
+                || has_comment
+                || has_new_line_or_comment_between
+                || self.groups_should_break(f)
+            {
                 write!(f, [group(&format_expanded)]);
             } else {
                 if self.last_group().will_break(f) {

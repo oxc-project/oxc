@@ -37,6 +37,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
         let should_expand = f.options().object_wrap == ObjectWrap::Preserve
             && f.source_text().has_line_terminator_after_skipping_comments(self.span.start + 1);
 
+        f.context_mut().preserved_objects += u32::from(should_expand);
+
         let format_inner = format_with(|f| {
             // Comments between `{` and `[` are the mapped type's dangling comments, joined by hard line breaks.
             // After the last one: a hard line break when it is a line comment or the source breaks after it,

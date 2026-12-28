@@ -388,10 +388,6 @@
   - crates/oxc_formatter/DIVERGENCES.md#type-alias-trailing-comment-move
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 
-### Not idempotent
-
-- externals/prettier/typescript/method-chain/object/issue-17239.ts
-
 ## css
 
 ### Differs from Prettier

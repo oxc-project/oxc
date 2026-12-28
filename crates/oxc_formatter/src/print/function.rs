@@ -6,6 +6,7 @@ use super::{
     FormatWrite, arrow_function_expression::FunctionCacheMode, block_statement::is_empty_block,
 };
 use crate::{
+    ObjectWrap,
     ast_nodes::AstNode,
     format_args,
     formatter::prelude::*,
@@ -75,43 +76,28 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
         FormatContentWithCacheMode::new(self.span, head, self.cache_mode).fmt(f);
 
         let format_parameters =
-            FormatContentWithCacheMode::new(self.params.span, self.params(), self.cache_mode)
-                .memoized();
+            FormatContentWithCacheMode::new(self.params.span, self.params(), self.cache_mode);
 
-        let format_return_type = self
-            .return_type()
-            .map(|return_type| {
-                let content = format_with(move |f| {
-                    // The ones behind it are for the body
-                    format_content_hiding_comments_after(&return_type, return_type.span.end, f);
-                });
-                FormatContentWithCacheMode::new(return_type.span, content, self.cache_mode)
-            })
-            .memoized();
+        let format_return_type = self.return_type().map(|return_type| {
+            let content = format_with(move |f| {
+                // The ones behind it are for the body
+                format_content_hiding_comments_after(&return_type, return_type.span.end, f);
+            });
+            FormatContentWithCacheMode::new(return_type.span, content, self.cache_mode)
+        });
 
         write!(
             f,
             [group(&format_with(|f| {
-                let params = &self.params;
-                // Inspect early, in case the `return_type` is formatted before `parameters`
-                // in `should_group_function_parameters`.
-                format_parameters.inspect(f);
-
-                let group_parameters = should_group_function_parameters(
+                write_parameters_and_return_type(
                     self.type_parameters.as_deref(),
-                    params.parameters_count() + usize::from(self.this_param.is_some()),
+                    self.params.parameters_count() + usize::from(self.this_param.is_some()),
+                    self.params.span.start,
                     self.return_type.as_deref(),
+                    &format_parameters,
                     &format_return_type,
                     f,
                 );
-
-                if group_parameters {
-                    write!(f, [group(&format_parameters)]);
-                } else {
-                    write!(f, [format_parameters]);
-                }
-
-                write!(f, [format_return_type]);
             }))]
         );
 
@@ -140,41 +126,56 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FunctionBody<'a>> {
         if is_empty_block(&statements) && directives.is_empty() {
             write!(f, ["{", format_dangling_comments(self.span).with_block_indent(), "}"]);
         } else {
+            // One in the body does not count: the body breaks before it
+            let preserved_objects = f.context().preserved_objects;
             write!(f, ["{", block_indent(&format_args!(directives, statements)), "}"]);
+            f.context_mut().preserved_objects = preserved_objects;
         }
     }
 }
 
-/// Returns `true` if the function parameters should be grouped.
+/// `type_parameters`, `parameter_count` and `return_type` decide the layout of `parameters` and `formatted_return_type`.
+///
 /// Grouping the parameters has the effect that the return type will break first.
-pub fn should_group_function_parameters<'a>(
+pub fn write_parameters_and_return_type<'a>(
     type_parameters: Option<&TSTypeParameterDeclaration<'a>>,
     parameter_count: usize,
+    parameters_start: u32,
     return_type: Option<&TSTypeAnnotation<'a>>,
-    formatted_return_type: &Memoized<'a, impl Format<'a, JsFormatContext<'a>>, JsFormatContext<'a>>,
+    parameters: &impl Format<'a, JsFormatContext<'a>>,
+    formatted_return_type: &impl Format<'a, JsFormatContext<'a>>,
     f: &mut JsFormatter<'_, 'a>,
-) -> bool {
-    if let Some(type_parameters) = type_parameters {
-        match type_parameters.params.len() {
-            0 => {} // fall through
-            1 => {
-                let first = type_parameters.params.iter().next().unwrap();
-                if first.constraint.is_some() || first.default.is_some() {
-                    return false;
-                }
-            }
-            _ => return false,
-        }
-    }
+) {
+    // Both are written more than once, in this order: each claims its comments
+    let parameters = &parameters.memoized();
+    let formatted_return_type = &formatted_return_type.memoized();
+    parameters.inspect(f);
 
-    let return_type = match return_type {
-        Some(return_type) => &return_type.type_annotation,
-        None => return false,
+    let may_group = parameter_count == 1
+        && type_parameters.is_none_or(|type_parameters| match &type_parameters.params[..] {
+            [] => true,
+            [only] => only.constraint.is_none() && only.default.is_none(),
+            _ => false,
+        });
+    let Some(return_type) = return_type.filter(|_| may_group) else {
+        return write!(f, [parameters, formatted_return_type]);
     };
 
-    parameter_count == 1
-        && (matches!(return_type, TSType::TSTypeLiteral(_) | TSType::TSMappedType(_))
-            || formatted_return_type.inspect(f).will_break())
+    let grouped = format_with(|f| write!(f, [group(parameters), formatted_return_type]));
+
+    // Broken parameters before a type with a broken object are what the last pass printed, or the author's: kept (oxc#26240)
+    let is_kept_broken = || {
+        f.options().object_wrap == ObjectWrap::Preserve
+            && f.source_text().has_line_terminator_after(parameters_start + 1)
+    };
+
+    if matches!(return_type.type_annotation, TSType::TSTypeLiteral(_) | TSType::TSMappedType(_))
+        || (!is_kept_broken() && formatted_return_type.inspect(f).will_break())
+    {
+        write!(f, [grouped]);
+    } else {
+        write!(f, [parameters, formatted_return_type]);
+    }
 }
 
 /// A wrapper that formats content and caches the result based on the given cache mode.
