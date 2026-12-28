@@ -371,6 +371,8 @@ impl<'a> TypeScriptNamespace<'a> {
                 parent_stmts.push(Statement::from(declaration));
             }
         }
+        // Assignments to the namespace object were created while traversing its parent.
+        ctx.move_references_of_statements(&new_stmts, scope_id);
         let func_body = FunctionBody::boxed(SPAN, directives, new_stmts, ctx);
 
         parent_stmts.push(Self::transform_namespace(

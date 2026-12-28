@@ -1,3 +1,5 @@
+use std::slice;
+
 use rustc_hash::FxHashSet;
 
 use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, ReplaceWith, TakeIn};
@@ -12,7 +14,9 @@ use oxc_traverse::BoundIdentifier;
 use crate::{
     common::{
         class_lowering::ClassLowering,
-        computed_key::{create_computed_key_temp_var, key_needs_temp_var},
+        computed_key::{
+            create_computed_key_temp_var, key_needs_temp_var, move_references_of_computed_keys,
+        },
         duplicate::duplicate_expression,
     },
     context::TraverseCtx,
@@ -321,6 +325,7 @@ impl<'a> TypeScript<'a> {
             lowering,
             ctx,
         );
+        move_references_of_computed_keys(&class.body, class_scope_id, ctx);
 
         // Blocks are only inserted after the visited element, and the carrier is appended,
         // so `constructor_index` is still valid.
@@ -336,6 +341,7 @@ impl<'a> TypeScript<'a> {
 
             let params_assignment = Self::convert_constructor_params(params, ctx);
             property_assignments.splice(0..0, params_assignment);
+            ctx.move_references_of_statements(&property_assignments, constructor.scope_id());
 
             if property_assignments.is_empty() {
                 // No property/parameter assignments to inject, but computed-key temp
@@ -584,6 +590,7 @@ impl<'a> TypeScript<'a> {
 
         let params = &constructor.value.params.items;
         let assignments = Self::convert_constructor_params(params, ctx).collect::<Vec<_>>();
+        ctx.move_references_of_statements(&assignments, constructor.value.scope_id());
 
         let constructor_body_statements = &mut constructor.value.body.as_mut().unwrap().statements;
         let super_call_position = Self::get_super_call_position(constructor_body_statements);
@@ -865,6 +872,7 @@ impl<'a> TypeScript<'a> {
         ) {
             class.body.body.insert(0, block);
         }
+        move_references_of_computed_keys(&class.body, class.scope_id(), ctx);
     }
 
     /// Whether legacy decorators lower the decorated `declare` fields of `class`, and so need their
@@ -950,6 +958,7 @@ impl<'a> TypeScript<'a> {
             );
             assignments.push(noop);
             let expr = Expression::new_sequence_expression(SPAN, assignments, ctx);
+            ctx.move_references_of_expressions(slice::from_ref(&expr), class_scope_id);
             decorators.push(Decorator::new(SPAN, expr, ctx));
             (PropertyKey::new_private_identifier(SPAN, name, ctx), None)
         } else {
@@ -994,7 +1003,9 @@ impl<'a> TypeScript<'a> {
                     .generate_uid_in_root_scope("computedKey", SymbolFlags::FunctionScopedVariable);
                 let symbol = static_ident!("Symbol");
                 let symbol_id = ctx.scoping().find_binding(ctx.scoping().root_scope_id(), symbol);
-                let callee = ctx.create_ident_expr(SPAN, symbol, symbol_id, ReferenceFlags::Read);
+                let callee = ctx.with_scope(ctx.scoping().root_scope_id(), |ctx| {
+                    ctx.create_ident_expr(SPAN, symbol, symbol_id, ReferenceFlags::Read)
+                });
                 let init = Expression::new_call_expression(SPAN, callee, None, [], false, ctx);
                 let declaration = create_variable_declaration(&binding, init, SPAN, ctx);
                 ctx.state.top_level_statements.insert_statement(declaration);

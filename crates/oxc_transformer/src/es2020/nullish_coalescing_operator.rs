@@ -156,6 +156,7 @@ impl<'a> NullishCoalescingOperator {
         if wrap_in_arrow {
             // Replace `function (a, x = a.b ?? c) {}` to `function (a, x = (() => a.b ?? c)() ){}`
             // so the temporary variable can be injected in correct scope
+            ctx.move_references_of_expressions(slice::from_ref(&new_expr), current_scope_id);
             let id = binding.create_binding_pattern(ctx);
             let param = FormalParameter::new_plain(SPAN, id, ctx);
             let params = FormalParameters::boxed(

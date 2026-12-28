@@ -224,6 +224,8 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
     /// Transform reference to class name to temp var
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
         self.super_converter.class_properties.replace_class_name_with_temp_var(ident, self.ctx);
+        let scope_id = self.super_converter.scope_id;
+        self.ctx.scoping_mut().get_reference_mut(ident.reference_id()).set_scope_id(scope_id);
     }
 
     #[inline]

@@ -229,6 +229,18 @@ impl<'a, State> TraverseCtx<'a, State> {
         self.scoping.ancestor_scopes()
     }
 
+    /// Run `f` with `scope_id` as the current scope.
+    ///
+    /// Use this to generate code which goes in a different scope from the one being traversed,
+    /// so that references created by `f` are recorded in the scope they are printed in.
+    pub fn with_scope<R>(&mut self, scope_id: ScopeId, f: impl FnOnce(&mut Self) -> R) -> R {
+        let previous_scope_id = self.current_scope_id();
+        self.set_current_scope_id(scope_id);
+        let result = f(self);
+        self.set_current_scope_id(previous_scope_id);
+        result
+    }
+
     /// Create new scope as child of provided scope.
     ///
     /// `flags` provided are amended to inherit from parent scope's flags.
@@ -320,6 +332,24 @@ impl<'a, State> TraverseCtx<'a, State> {
     #[inline]
     pub fn move_scopes_of_expressions(&mut self, exprs: &[Expression<'a>], parent_id: ScopeId) {
         self.scoping.move_scopes_of_expressions(exprs, parent_id);
+    }
+
+    /// Set the scope of references in statements which are now in `scope_id`.
+    ///
+    /// References within a child scope of the statements are not affected.
+    ///
+    /// This is a shortcut for `ctx.scoping.move_references_of_statements`.
+    pub fn move_references_of_statements(&mut self, stmts: &[Statement<'a>], scope_id: ScopeId) {
+        self.scoping.move_references_of_statements(stmts, scope_id);
+    }
+
+    /// Set the scope of references in expressions which are now in `scope_id`.
+    ///
+    /// References within a child scope of the expressions are not affected.
+    ///
+    /// This is a shortcut for `ctx.scoping.move_references_of_expressions`.
+    pub fn move_references_of_expressions(&mut self, exprs: &[Expression<'a>], scope_id: ScopeId) {
+        self.scoping.move_references_of_expressions(exprs, scope_id);
     }
 
     /// Insert a scope into scope tree below a `Vec` of statements.

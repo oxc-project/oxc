@@ -12,7 +12,10 @@ use oxc_syntax::{
 use oxc_traverse::{Ancestor, BoundIdentifier};
 
 use crate::{
-    common::helper_loader::{Helper, helper_call_expr},
+    common::{
+        computed_key::move_references_of_computed_keys,
+        helper_loader::{Helper, helper_call_expr},
+    },
     context::TraverseCtx,
     decorator::standard::StandardDecoratorState,
     utils::{
@@ -402,6 +405,7 @@ impl<'a> ClassProperties<'a> {
         self.current_class_mut().bindings.static_private_fields_use_temp = true;
 
         self.on_class_exit(class, ctx);
+        move_references_of_computed_keys(&class.body, class.scope_id(), ctx);
 
         // Insert temp var for class if required. Name class if required.
         let class_details = self.classes_stack.last_mut();
@@ -434,7 +438,9 @@ impl<'a> ClassProperties<'a> {
                 _ => None,
             }) {
                 let init = Expression::new_this_expression(SPAN, ctx);
-                let expr = create_assignment(binding, init, SPAN, ctx);
+                let expr = ctx.with_scope(block.scope_id(), |ctx| {
+                    create_assignment(binding, init, SPAN, ctx)
+                });
                 block.body.insert(0, Statement::new_expression_statement(SPAN, expr, ctx));
             } else {
                 let init =
@@ -637,6 +643,7 @@ impl<'a> ClassProperties<'a> {
     ) {
         let Expression::ClassExpression(class) = expr else { unreachable!() };
         let inferred_name = self.on_class_exit(class, ctx);
+        move_references_of_computed_keys(&class.body, class.scope_id(), ctx);
 
         // Insert expressions before / after class.
         // `C = class { [x()] = 1; static y = 2 };`

@@ -299,6 +299,8 @@ impl<'a> VisitMut<'a> for StaticVisitor<'a, '_> {
     /// Transform reference to class name to temp var
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
         self.super_converter.class_properties.replace_class_name_with_temp_var(ident, self.ctx);
+        let scope_id = self.super_converter.scope_id;
+        self.ctx.scoping_mut().get_reference_mut(ident.reference_id()).set_scope_id(scope_id);
     }
 
     /// Convert scope to sloppy mode if `self.make_sloppy_mode == true`.
@@ -535,7 +537,9 @@ impl<'a> StaticVisitor<'a, '_> {
         if self.this_depth == 0 {
             let class_details = self.super_converter.class_properties.current_class_mut();
             let temp_binding = class_details.bindings.get_or_init_static_binding(self.ctx);
-            *expr = temp_binding.create_spanned_read_expression(span, self.ctx);
+            *expr = self.ctx.with_scope(self.super_converter.scope_id, |ctx| {
+                temp_binding.create_spanned_read_expression(span, ctx)
+            });
         }
     }
 

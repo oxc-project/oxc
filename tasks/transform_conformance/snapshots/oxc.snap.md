@@ -1,6 +1,6 @@
 commit: 3b0ad9e9
 
-Passed: 494/539
+Passed: 496/541
 
 # All Passed:
 * babel-plugin-transform-explicit-resource-management
@@ -65,7 +65,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-react-jsx (57/59)
+# babel-plugin-transform-react-jsx (58/60)
 * refresh/react-refresh/includes-custom-hooks-into-the-signatures-when-commonjs-target-is-used/input.jsx
 x Output mismatch
 

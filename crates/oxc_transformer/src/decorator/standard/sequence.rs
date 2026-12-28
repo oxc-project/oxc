@@ -286,6 +286,7 @@ impl<'a> StandardDecoratorState<'a> {
         if let Some(decorators) = &class_decorators {
             // `Class = decorateElement(_init, 0, "Class", _Class_decorators, Class)`
             let inferred_name = self.exit.class_name.take();
+            ctx.move_references_of_expressions(inferred_name.as_slice(), ctx.current_scope_id());
             let name = match &class.id {
                 Some(id) => Expression::new_string_literal(SPAN, id.name, None, ctx),
                 None => inferred_name

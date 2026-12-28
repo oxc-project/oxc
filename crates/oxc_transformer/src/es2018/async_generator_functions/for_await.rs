@@ -113,7 +113,7 @@ impl<'a> AsyncGeneratorFunctions<'a> {
         // step.value
         let step_value = Expression::new_static_member_expression(
             SPAN,
-            step_key.create_read_expression(ctx),
+            ctx.with_scope(stmt.scope_id(), |ctx| step_key.create_read_expression(ctx)),
             IdentifierName::new(SPAN, "value", ctx),
             false,
             ctx,
@@ -278,94 +278,101 @@ impl<'a> AsyncGeneratorFunctions<'a> {
             // for statement, so its scopes now live in the for statement's scope.
             ctx.move_scopes_of_expressions(std::slice::from_ref(&iterator), for_statement_scope_id);
 
-            let for_statement = Statement::new_for_statement_with_scope_id(
-                span,
-                Some(ForStatementInit::new_variable_declaration(
-                    SPAN,
-                    VariableDeclarationKind::Var,
-                    [
-                        VariableDeclarator::new(
-                            SPAN,
-                            iterator_key.create_binding_pattern(ctx),
-                            None,
-                            Some(iterator),
-                            false,
-                            ctx,
-                        ),
-                        VariableDeclarator::new(
-                            SPAN,
-                            step_key.create_binding_pattern(ctx),
-                            None,
-                            None,
-                            false,
-                            ctx,
-                        ),
-                    ],
-                    false,
-                    ctx,
-                )),
-                Some(Expression::new_assignment_expression(
-                    SPAN,
-                    AssignmentOperator::Assign,
-                    iterator_abrupt_completion.create_write_target(ctx),
-                    Expression::new_unary_expression(
+            let for_statement = ctx.with_scope(for_statement_scope_id, |ctx| {
+                Statement::new_for_statement_with_scope_id(
+                    span,
+                    Some(ForStatementInit::new_variable_declaration(
                         SPAN,
-                        UnaryOperator::LogicalNot,
-                        Expression::new_static_member_expression(
-                            SPAN,
-                            Expression::new_parenthesized_expression(
+                        VariableDeclarationKind::Var,
+                        [
+                            VariableDeclarator::new(
                                 SPAN,
-                                Expression::new_assignment_expression(
+                                iterator_key.create_binding_pattern(ctx),
+                                None,
+                                Some(iterator),
+                                false,
+                                ctx,
+                            ),
+                            VariableDeclarator::new(
+                                SPAN,
+                                step_key.create_binding_pattern(ctx),
+                                None,
+                                None,
+                                false,
+                                ctx,
+                            ),
+                        ],
+                        false,
+                        ctx,
+                    )),
+                    Some(Expression::new_assignment_expression(
+                        SPAN,
+                        AssignmentOperator::Assign,
+                        iterator_abrupt_completion.create_write_target(ctx),
+                        Expression::new_unary_expression(
+                            SPAN,
+                            UnaryOperator::LogicalNot,
+                            Expression::new_static_member_expression(
+                                SPAN,
+                                Expression::new_parenthesized_expression(
                                     SPAN,
-                                    AssignmentOperator::Assign,
-                                    step_key.create_write_target(ctx),
-                                    Expression::new_await_expression(
+                                    Expression::new_assignment_expression(
                                         SPAN,
-                                        Expression::new_call_expression(
+                                        AssignmentOperator::Assign,
+                                        step_key.create_write_target(ctx),
+                                        Expression::new_await_expression(
                                             SPAN,
-                                            Expression::new_static_member_expression(
+                                            Expression::new_call_expression(
                                                 SPAN,
-                                                iterator_key.create_read_expression(ctx),
-                                                IdentifierName::new(SPAN, "next", ctx),
+                                                Expression::new_static_member_expression(
+                                                    SPAN,
+                                                    iterator_key.create_read_expression(ctx),
+                                                    IdentifierName::new(SPAN, "next", ctx),
+                                                    false,
+                                                    ctx,
+                                                ),
+                                                None,
+                                                [],
                                                 false,
                                                 ctx,
                                             ),
-                                            None,
-                                            [],
-                                            false,
                                             ctx,
                                         ),
                                         ctx,
                                     ),
                                     ctx,
                                 ),
+                                IdentifierName::new(SPAN, "done", ctx),
+                                false,
                                 ctx,
                             ),
-                            IdentifierName::new(SPAN, "done", ctx),
-                            false,
                             ctx,
                         ),
                         ctx,
-                    ),
-                    ctx,
-                )),
-                Some(Expression::new_assignment_expression(
-                    SPAN,
-                    AssignmentOperator::Assign,
-                    iterator_abrupt_completion.create_write_target(ctx),
-                    Expression::new_boolean_literal(SPAN, false, ctx),
-                    ctx,
-                )),
-                {
-                    // Handle the for-of statement move to the body of new for-statement
-                    let for_statement_body_scope_id = for_of_scope_id;
-                    ctx.scoping.move_scope(for_statement_body_scope_id, for_statement_scope_id);
+                    )),
+                    Some(Expression::new_assignment_expression(
+                        SPAN,
+                        AssignmentOperator::Assign,
+                        iterator_abrupt_completion.create_write_target(ctx),
+                        Expression::new_boolean_literal(SPAN, false, ctx),
+                        ctx,
+                    )),
+                    {
+                        // Handle the for-of statement move to the body of new for-statement
+                        let for_statement_body_scope_id = for_of_scope_id;
+                        ctx.scoping.move_scope(for_statement_body_scope_id, for_statement_scope_id);
 
-                    Statement::new_block_statement_with_scope_id(SPAN, body, for_of_scope_id, ctx)
-                },
-                for_statement_scope_id,
-                ctx,
-            );
+                        Statement::new_block_statement_with_scope_id(
+                            SPAN,
+                            body,
+                            for_of_scope_id,
+                            ctx,
+                        )
+                    },
+                    for_statement_scope_id,
+                    ctx,
+                )
+            });
 
             BlockStatement::boxed_with_scope_id(SPAN, [for_statement], block_scope_id, ctx)
         };
@@ -390,7 +397,9 @@ impl<'a> AsyncGeneratorFunctions<'a> {
                                 Expression::new_assignment_expression(
                                     SPAN,
                                     AssignmentOperator::Assign,
-                                    iterator_had_error_key.create_write_target(ctx),
+                                    ctx.with_scope(block_scope_id, |ctx| {
+                                        iterator_had_error_key.create_write_target(ctx)
+                                    }),
                                     Expression::new_boolean_literal(SPAN, true, ctx),
                                     ctx,
                                 ),
@@ -401,8 +410,12 @@ impl<'a> AsyncGeneratorFunctions<'a> {
                                 Expression::new_assignment_expression(
                                     SPAN,
                                     AssignmentOperator::Assign,
-                                    iterator_error_key.create_write_target(ctx),
-                                    err_ident.create_read_expression(ctx),
+                                    ctx.with_scope(block_scope_id, |ctx| {
+                                        iterator_error_key.create_write_target(ctx)
+                                    }),
+                                    ctx.with_scope(block_scope_id, |ctx| {
+                                        err_ident.create_read_expression(ctx)
+                                    }),
                                     ctx,
                                 ),
                                 ctx,
@@ -429,13 +442,17 @@ impl<'a> AsyncGeneratorFunctions<'a> {
                         SPAN,
                         Expression::new_logical_expression(
                             SPAN,
-                            iterator_abrupt_completion.create_read_expression(ctx),
+                            ctx.with_scope(try_block_scope_id, |ctx| {
+                                iterator_abrupt_completion.create_read_expression(ctx)
+                            }),
                             LogicalOperator::And,
                             Expression::new_binary_expression(
                                 SPAN,
                                 Expression::new_static_member_expression(
                                     SPAN,
-                                    iterator_key.create_read_expression(ctx),
+                                    ctx.with_scope(try_block_scope_id, |ctx| {
+                                        iterator_key.create_read_expression(ctx)
+                                    }),
                                     IdentifierName::new(SPAN, "return", ctx),
                                     false,
                                     ctx,
@@ -456,7 +473,9 @@ impl<'a> AsyncGeneratorFunctions<'a> {
                                         SPAN,
                                         Expression::new_static_member_expression(
                                             SPAN,
-                                            iterator_key.create_read_expression(ctx),
+                                            ctx.with_scope(if_block_scope_id, |ctx| {
+                                                iterator_key.create_read_expression(ctx)
+                                            }),
                                             IdentifierName::new(SPAN, "return", ctx),
                                             false,
                                             ctx,
@@ -491,12 +510,16 @@ impl<'a> AsyncGeneratorFunctions<'a> {
                             ctx.create_child_scope(finally_scope_id, ScopeFlags::empty());
                         Statement::new_if_statement(
                             SPAN,
-                            iterator_had_error_key.create_read_expression(ctx),
+                            ctx.with_scope(finally_scope_id, |ctx| {
+                                iterator_had_error_key.create_read_expression(ctx)
+                            }),
                             Statement::new_block_statement_with_scope_id(
                                 SPAN,
                                 [Statement::new_throw_statement(
                                     SPAN,
-                                    iterator_error_key.create_read_expression(ctx),
+                                    ctx.with_scope(if_block_scope_id, |ctx| {
+                                        iterator_error_key.create_read_expression(ctx)
+                                    }),
                                     ctx,
                                 )],
                                 if_block_scope_id,

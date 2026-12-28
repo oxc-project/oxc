@@ -580,7 +580,9 @@ impl<'a> StandardDecoratorState<'a> {
             let binding = ctx.generate_uid_in_current_hoist_scope("superclass");
             ctx.state.var_declarations.insert_var(&binding, &ctx.ast);
             let expr = heritage.expression.take_in(ctx);
-            heritage.expression = create_assignment(&binding, expr, SPAN, ctx);
+            heritage.expression = ctx.with_scope(class.scope_id.get().unwrap(), |ctx| {
+                create_assignment(&binding, expr, SPAN, ctx)
+            });
             self.exit.super_class = Some(binding);
         }
     }
@@ -616,7 +618,11 @@ impl<'a> StandardDecoratorState<'a> {
             ArenaVec::new_in(ctx),
             None,
             None,
-            Some(ClassHeritage::new(binding.create_read_expression(ctx), None, ctx)),
+            Some(ClassHeritage::new(
+                ctx.with_scope(check_scope_id, |ctx| binding.create_read_expression(ctx)),
+                None,
+                ctx,
+            )),
             ArenaVec::new_in(ctx),
             ClassBody::boxed(SPAN, ArenaVec::new_in(ctx), ctx),
             false,
@@ -626,6 +632,7 @@ impl<'a> StandardDecoratorState<'a> {
         ));
         exprs.extend(insert_before.drain(start..));
         exprs.push(binding.create_read_expression(ctx));
+        ctx.move_references_of_expressions(&exprs, class_scope_id);
         heritage.expression = Expression::new_sequence_expression(SPAN, exprs, ctx);
     }
 

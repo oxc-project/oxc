@@ -224,13 +224,15 @@ impl<'a> TypeScriptEnum {
             )
         });
 
-        let statements = self.transform_ts_enum_members(
-            enum_symbol_id,
-            func_scope_id,
-            &mut decl.body.members,
-            &param_binding,
-            ctx,
-        );
+        let statements = ctx.with_scope(func_scope_id, |ctx| {
+            self.transform_ts_enum_members(
+                enum_symbol_id,
+                func_scope_id,
+                &mut decl.body.members,
+                &param_binding,
+                ctx,
+            )
+        });
         let span = decl.span;
         let body = FunctionBody::boxed(span, [], statements, ctx);
         let callee = Expression::new_function_expression_with_scope_id_and_pure_and_pife(

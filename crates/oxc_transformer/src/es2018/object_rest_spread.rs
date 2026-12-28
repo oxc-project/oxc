@@ -684,7 +684,8 @@ impl<'a> ObjectRestSpread<'a> {
                 || p.initializer.as_ref().is_some_and(|e| !e.is_function() && !e.is_literal())
         });
         if !has_later_effects && !references.references_parameter && references.clashes.is_empty() {
-            return Self::replace_rest_element(
+            let body_len = body.statements.len();
+            Self::replace_rest_element(
                 VariableDeclarationKind::Var,
                 Self::parameter_binding_kind(&params.items[index].pattern, ctx),
                 &mut params.items[index].pattern,
@@ -692,6 +693,9 @@ impl<'a> ObjectRestSpread<'a> {
                 scope_id,
                 ctx,
             );
+            let inserted = body.statements.len() - body_len;
+            ctx.move_references_of_statements(&body.statements[..inserted], scope_id);
+            return;
         }
         if !references.clashes.is_empty() {
             SymbolRenamer::new(&mut references.clashes, scope_id, ctx).visit_function_body(body);
@@ -718,6 +722,7 @@ impl<'a> ObjectRestSpread<'a> {
                 ctx,
             ));
         }
+        ctx.move_references_of_statements(&body.statements[old_len..], scope_id);
         body.statements.rotate_left(old_len);
         // Keep the first default position for Function.length.
         if let Some(index) = first_default {
