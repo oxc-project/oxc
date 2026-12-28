@@ -1,3 +1,4 @@
+use oxc_allocator::ReplaceWith;
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
@@ -41,12 +42,24 @@ impl<'a> PeepholeOptimizations {
         let mut b = b;
         // "a op (b op c)" => "(a op b) op c"
         // "a op (b op (c op d))" => "((a op b) op c) op d"
-        let b = loop {
+        let mut logic_expr = loop {
             match b {
-                Expression::LogicalExpression(logical_expr) if logical_expr.operator == op => {
-                    let LogicalExpression { left, right, .. } = logical_expr.unbox();
-                    a = Self::join_with_left_associative_op(span, op, a, left, ctx);
-                    b = right;
+                Expression::LogicalExpression(mut chain) if chain.operator == op => {
+                    // Rebuilding the left spine on every prepend takes quadratic arena space.
+                    chain.left.replace_with(|left| {
+                        Self::join_with_left_associative_op(span, op, a, left, ctx)
+                    });
+                    if matches!(&chain.right, Expression::LogicalExpression(e) if e.operator == op)
+                        || matches!(chain.right, Expression::SequenceExpression(_))
+                    {
+                        // The right operand may need further rotation.
+                        let LogicalExpression { left, right, .. } = chain.unbox();
+                        a = left;
+                        b = right;
+                        continue;
+                    }
+                    chain.span = span;
+                    break Expression::LogicalExpression(chain);
                 }
                 // "a op (b, c op d)" => "a op (b, c) op d" when `c` needs parentheses
                 // as the left operand of `op`, which the sequence's own parentheses
@@ -73,12 +86,9 @@ impl<'a> PeepholeOptimizations {
                     );
                     b = right;
                 }
-                b => break b,
+                b => break Expression::new_logical_expression(span, a, op, b, ctx),
             }
         };
-        // "a op b" => "a op b"
-        // "(a op b) op c" => "(a op b) op c"
-        let mut logic_expr = Expression::new_logical_expression(span, a, op, b, ctx);
         Self::minimize_logical_expression(&mut logic_expr, ctx);
         logic_expr
     }

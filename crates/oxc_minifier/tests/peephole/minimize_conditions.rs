@@ -1,9 +1,30 @@
+use oxc_allocator::Allocator;
+use oxc_codegen::{Codegen, CodegenOptions};
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 use crate::{
-    default_options, test, test_options_source_type, test_same, test_same_options_source_type,
-    test_same_smallest, test_smallest, test_target, test_target_same,
+    Compressor, default_options, test, test_options_source_type, test_same,
+    test_same_options_source_type, test_same_smallest, test_smallest, test_target,
+    test_target_same,
 };
+
+#[test]
+fn test_long_logical_chains_arena_usage() {
+    let n = 128;
+    for (body, op, limit_kib) in [
+        (format!("{}g(){}", "if(a.b){".repeat(n), "}".repeat(n)), "&&", 128),
+        (format!("{}g()", "if(a.b)return;".repeat(n)), "||", 512),
+    ] {
+        let source = format!("export function f(a){{{body}}}");
+        let allocator = Allocator::default();
+        let mut program = Source::from_str(&source, SourceType::mjs(), &allocator).parse().program;
+        Compressor::new(&allocator).build(&mut program, default_options());
+        let code = Codegen::new().with_options(CodegenOptions::minify()).build(&program).code;
+        assert_eq!(code, format!("export function f(a){{{}g()}}", format!("a.b{op}").repeat(n)));
+        assert!(allocator.used_bytes() < limit_kib * 1024, "{op}: {}", allocator.used_bytes());
+    }
+}
 
 /** Check that removing blocks with 1 child works */
 #[test]
@@ -1585,6 +1606,8 @@ fn test_rotate_logical_out_of_sequence() {
     test("function f(){if(a){b();if(c=d)e()}}", "function f(){a&&(b(),c=d)&&e()}");
     // Otherwise nothing is saved, so the shape is left alone.
     test("function f(){if(a){b();if(c)e()}}", "function f(){a&&(b(),c&&e())}");
+    test("if(a())b()&&(c(),(d()||e())&&g())", "a()&&b()&&(c(),d()||e())&&g()");
+    test("if(a())b()&&(c(),d()&&e())", "a()&&b()&&(c(),d()&&e())");
     // Reduced from yaml's parse-cst.js: the single-use `msg` declaration is removed
     // in the same pass, so the inner `if` folds before the outer one.
     test_smallest(
