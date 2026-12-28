@@ -499,11 +499,12 @@ struct SlotFrequency {
 
 impl SlotFrequency {
     fn can_swap_for_alias(&self, other: &Self, name_len: usize) -> bool {
-        // Bound the shorthand scan even if the same slot is targeted repeatedly.
-        const MAX_OCCURRENCES: usize = 24;
+        const MAX_SHARED_OCCURRENCES: usize = 24;
+        if self.symbols.len() == 1 && other.symbols.len() == 1 {
+            return true;
+        }
         let occurrences = |slot: &Self| slot.frequency + slot.symbols.len();
-        (name_len == 1 || (self.symbols.len() == 1 && other.symbols.len() == 1))
-            && occurrences(self).max(occurrences(other)) <= MAX_OCCURRENCES
+        name_len == 1 && occurrences(self).max(occurrences(other)) <= MAX_SHARED_OCCURRENCES
     }
 }
 
@@ -1052,8 +1053,8 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
             else {
                 continue;
             };
-            let mut alias = preference.first;
-            if !preference.multiple && (alias[1] == 0) != (names[index].len() == 1) {
+            let current = short_key(names[index].as_str());
+            if !preference.multiple && (preference.first[1] == 0) != (current[1] == 0) {
                 continue;
             }
             let positions = available.get_or_insert_with(|| {
@@ -1062,23 +1063,21 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
                     allocator,
                 )
             });
-            // Keep an existing shorthand before trying another spelling. A binding
-            // can be exported under several names, even when it is also imported.
-            if preference.multiple && alias != short_key(names[index].as_str()) {
-                let mut matched = positions.contains_key(&alias);
+            let mut alias = preference.first;
+            // Prefer the current name over a swap when several aliases are available.
+            if preference.multiple && alias != current {
                 for reference in scoping.get_resolved_references(symbol) {
                     let AstKind::ExportSpecifier(spec) = nodes.parent_kind(reference.node_id())
                     else {
                         continue;
                     };
                     let Some(key) = short_alias(spec.exported.name().as_str()) else { continue };
-                    if key == short_key(names[index].as_str()) {
+                    if key == current {
                         alias = key;
                         break;
                     }
-                    if !matched && positions.contains_key(&key) {
+                    if !positions.contains_key(&alias) && positions.contains_key(&key) {
                         alias = key;
-                        matched = true;
                     }
                 }
             }
@@ -1088,23 +1087,7 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
             }
             positions.remove(&alias);
             if target != index {
-                // Dropping one alias saves 5 or 6 bytes. Expanding three object
-                // shorthands costs 6 or 9 bytes across the two affected slots.
-                if slot.frequency + slots[target].frequency >= 3 {
-                    let shorthands = |i: usize| {
-                        let current = names[i].as_str();
-                        symbol_ids[slots[i].symbols.clone()].iter()
-                            .flat_map(|&id| scoping.get_resolved_references(id))
-                            .filter(|reference| matches!(nodes.parent_kind(reference.node_id()),
-                                AstKind::ObjectProperty(prop) if prop.key.is_specific_literal_name(current)))
-                            .take(3)
-                            .count()
-                    };
-                    if shorthands(index) + shorthands(target) >= 3 {
-                        continue;
-                    }
-                }
-                positions.insert(short_key(names[index].as_str()), target);
+                positions.insert(current, target);
                 names.swap(index, target);
             }
         }

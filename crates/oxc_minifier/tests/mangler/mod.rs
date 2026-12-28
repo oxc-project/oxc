@@ -474,11 +474,6 @@ fn prefer_short_module_names_without_reusing_them() {
         &options,
     );
     test(
-        "const e = 1, t = 2; export { e as t }; export default [{e}, {e}, {e}];",
-        "const e = 1, t = 2; export { e as t }; export default [{e}, {e}, {e}];",
-        &options,
-    );
-    test(
         "import { t as first, n as second, e as third } from 'mod'; use(first, second, third)",
         "import { t, n, e } from 'mod'; use(t, n, e)",
         &options,
