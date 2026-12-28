@@ -71,22 +71,13 @@ impl FormatElements for [FormatElement<'_>] {
     fn will_break(&self) -> bool {
         let mut ignore_depth = 0usize;
 
-        // One `match` per element: this walks the content of most calls, at every nesting level
         for element in self {
             let breaks = match element {
                 FormatElement::ExpandParent => true,
-                // No `ignore_depth` check on purpose: like Prettier's `willBreak`,
-                // any always-breaking line counts — even directly inside a line suffix,
-                // and independently of whether it propagates expansion
-                // (`HardWithoutExpand` answers "will this print a newline" with yes too).
+                // Counts inside a line suffix too, as in Prettier's `willBreak`
                 FormatElement::Line(line) if line.will_break() => return true,
-                // NOTE: intentionally `propagates_expand`, not a will-break analogue:
-                // a `without_expand_parent` text's embedded newlines don't count as breaking here,
-                // while a `HardWithoutExpand` LINE does (the line above)
                 FormatElement::Text { text: _, width } => width.propagates_expand(),
                 FormatElement::Tag(Tag::StartGroup(group)) => !group.mode().is_flat(),
-                // Line suffix: Ignore its content, except for direct `Line` elements (see above)
-                // and one that may print in place
                 FormatElement::Tag(Tag::StartLineSuffix(mode)) => {
                     ignore_depth += usize::from(ignore_depth > 0 || !mode.in_place);
                     false
@@ -96,12 +87,9 @@ impl FormatElements for [FormatElement<'_>] {
                     false
                 }
                 FormatElement::Interned(interned) => ignore_depth == 0 && interned.will_break(),
-                // Traverse into the most flat version because the content is guaranteed to expand when even
-                // the most flat version contains some content that forces a break.
                 FormatElement::BestFitting(best_fitting) => {
                     ignore_depth == 0 && best_fitting.most_flat().will_break()
                 }
-                // `FormatElement::Token` cannot contain line breaks
                 FormatElement::Token { .. }
                 | FormatElement::Line(_)
                 | FormatElement::LineSuffixBoundary { .. }
