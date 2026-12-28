@@ -1,6 +1,6 @@
-commit: 3b0ad9e9
+commit: 47844bcd
 
-Passed: 800/1282
+Passed: 800/1283
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -1753,32 +1753,35 @@ x Expected transform error, but transformation succeeded: transform-react-jsx: S
 
 
 
-# babel-plugin-transform-react-jsx-development (0/9)
-* cross-platform/auto-import-dev/input.js
+# babel-plugin-transform-react-jsx-development (0/10)
+* development/auto-import-dev/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/classic-runtime/input.js
+* development/classic-runtime/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/fragments/input.js
+* development/fragments/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/handle-fragments-with-key/input.js
+* development/handle-fragments-with-key/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/handle-nonstatic-children/input.js
+* development/handle-nonstatic-children/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/handle-static-children/input.js
+* development/handle-static-children/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/no-source-self/input.js
+* development/no-source-self/input.js
 x Output mismatch
 
-* cross-platform/within-derived-classes-constructor/input.js
+* development/self-inside-arrow/input.mjs
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/within-ts-module-block/input.ts
+* development/within-derived-classes-constructor/input.js
+transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
+
+* development/within-ts-module-block/input.ts
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
 
