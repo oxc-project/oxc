@@ -49,28 +49,21 @@
 // ]
 // ```
 //
-// # Object reuse
+// # Compilation lifecycle and object reuse
 //
-// No more than 1 compiled visitor exists at any time, so we reuse a single array `compiledVisitor`,
-// rather than creating a new array for each file being linted.
+// Multiple `Visitor` instances can exist at the same time, and each `Visitor` instance can walk
+// multiple ASTs. Each compilation creates a dedicated compiled visitor array and dedicated
+// `{ enter, exit }` objects so that `Visitor` instances remain independent and do not retain
+// closures from earlier `Visitor` instances in module-scoped caches.
 //
 // To compile visitors, call:
-// * `initCompiledVisitor` once.
+// * `createCompiledVisitor` once.
 // * `addVisitorToCompiled` with each visitor object.
 // * `finalizeCompiledVisitor` once.
+// * `resetCompiledVisitorState` in a `finally` block to clear temporary compilation state.
 //
-// After this sequence of calls, `compiledVisitor` is ready to be used to walk the AST.
-//
-// We also recycle:
-//
-// * `{ enter, exit }` objects which are stored in compiled visitor.
-// * Temporary arrays used to store multiple visit functions, which are merged into a single function
-//   in `finalizeCompiledVisitor`.
-//
-// The aim is to reduce pressure on the garbage collector. All these recycled objects are long-lived
-// and will graduate to "old space", which leaves as much capacity as possible in "new space"
-// for objects created by user code in visitors. If ephemeral user-created objects all fit in new space,
-// it will avoid full GC runs, which should greatly improve performance.
+// During compilation, `visitFnArrayCache` recycles temporary arrays that hold multiple visit
+// functions before `finalizeCompiledVisitor` merges them into a single function.
 
 import {
   LEAF_NODE_TYPES_COUNT,
@@ -78,16 +71,19 @@ import {
   NODE_TYPES_COUNT,
 } from "../generated/visit/type_ids.js";
 
-// Compiled visitor used for visiting each file.
-// Same array is reused for each file.
+// Compiled visitor array currently being populated.
 //
 // Initialized with `.push()` to ensure V8 treats the array as "packed" (linear array),
 // not "holey" (hash map). This is critical, as looking up elements in this array is a very hot path
 // during AST visitation, and holey arrays are much slower.
 // https://v8.dev/blog/elements-kinds
-let compiledVisitor;
+let compiledVisitor = null;
 
 export function createCompiledVisitor() {
+  if (compiledVisitor !== null || hasActiveVisitors) {
+    resetCompiledVisitorState();
+  }
+
   // Create a new compiled visitor array
   compiledVisitor = [];
   for (let i = NODE_TYPES_COUNT; i !== 0; i--) {
@@ -121,25 +117,8 @@ mergedExitVisitorTypeIds.length = 0;
 // `true` if `addVisitor` has been called with a visitor which visits at least one AST type
 let hasActiveVisitors = false;
 
-// Enter+exit object cache.
-//
-// `compiledVisitor` may contain many `{ enter, exit }` objects.
-// Use this cache to reuse those objects across all visitor compilations.
-//
-// `enterExitObjectCacheNextIndex` is the index of first object in cache which is currently unused.
-// It may point to the end of the cache array.
-const enterExitObjectCache = [];
-let enterExitObjectCacheNextIndex = 0;
-
 function getEnterExitObject() {
-  if (enterExitObjectCacheNextIndex < enterExitObjectCache.length) {
-    return enterExitObjectCache[enterExitObjectCacheNextIndex++];
-  }
-
-  const enterExit = { enter: null, exit: null };
-  enterExitObjectCache.push(enterExit);
-  enterExitObjectCacheNextIndex++;
-  return enterExit;
+  return { enter: null, exit: null };
 }
 
 // Visit function arrays cache.
@@ -169,21 +148,23 @@ function createVisitFnArray(visit1, visit2) {
 }
 
 /**
- * Initialize compiled visitor, ready for calls to `addVisitor`.
+ * Reset module-level compilation state.
+ *
+ * Clears temporary arrays and releases the reference to `compiledVisitor`
+ * so visitor closures are not retained after compilation finishes or throws.
  */
-export function initCompiledVisitor() {
-  // Reset `compiledVisitor` array after previous compilation
-  for (let i = 0; i < NODE_TYPES_COUNT; i++) {
-    compiledVisitor[i] = null;
-  }
+export function resetCompiledVisitorState() {
+  mergedLeafVisitorTypeIds.length = 0;
+  mergedEnterVisitorTypeIds.length = 0;
+  mergedExitVisitorTypeIds.length = 0;
 
-  // Reset enter+exit objects which were used in previous compilation
-  for (let i = 0; i < enterExitObjectCacheNextIndex; i++) {
-    const enterExit = enterExitObjectCache[i];
-    enterExit.enter = null;
-    enterExit.exit = null;
+  for (let i = 0; i < visitFnArrayCacheNextIndex; i++) {
+    visitFnArrayCache[i].length = 0;
   }
-  enterExitObjectCacheNextIndex = 0;
+  visitFnArrayCacheNextIndex = 0;
+
+  hasActiveVisitors = false;
+  compiledVisitor = null;
 }
 
 /**
@@ -192,6 +173,9 @@ export function initCompiledVisitor() {
  * @param visitor - Visitor object
  */
 export function addVisitorToCompiled(visitor) {
+  if (compiledVisitor === null) {
+    throw new Error("Compiled visitor is not initialized");
+  }
   if (visitor === null || typeof visitor !== "object") {
     throw new TypeError("Visitor must be an object");
   }
@@ -283,7 +267,10 @@ export function addVisitorToCompiled(visitor) {
  * @returns {boolean} - `true` if compiled visitor visits at least 1 AST type
  */
 export function finalizeCompiledVisitor() {
-  if (hasActiveVisitors === false) return false;
+  if (hasActiveVisitors === false) {
+    compiledVisitor = null;
+    return false;
+  }
 
   // Merge visit functions for node types which have multiple visitors from different rules,
   // or enter+exit functions for leaf nodes
@@ -304,16 +291,10 @@ export function finalizeCompiledVisitor() {
     enterExit.exit = mergeVisitFns(enterExit.exit);
   }
 
-  // Reset state, ready for next time
-  mergedLeafVisitorTypeIds.length = 0;
-  mergedEnterVisitorTypeIds.length = 0;
-  mergedExitVisitorTypeIds.length = 0;
-
   // Note: Visit function arrays have been emptied in `mergeVisitFns`, so all arrays in `visitFnArrayCache`
-  // are now empty and ready for reuse. We just need to reset the index.
+  // are now empty and ready for reuse. Reset the index first so `resetCompiledVisitorState` skips re-clearing them.
   visitFnArrayCacheNextIndex = 0;
-
-  hasActiveVisitors = false;
+  resetCompiledVisitorState();
 
   return true;
 }
