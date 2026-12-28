@@ -3550,7 +3550,7 @@ impl Gen for PrivateIdentifier<'_> {
         });
         // Name the mapping after what is printed, not after what the AST holds, so a mangled name
         // is recorded as a rename and an unmangled one as no rename at all
-        let name = mangled.as_ref().map_or(self.name.as_str(), |mangled| mangled.as_str());
+        let name = mangled.as_deref().unwrap_or(self.name.as_str());
 
         p.add_source_mapping_for_private_name(self.span, name);
         p.print_ascii_byte(b'#');
