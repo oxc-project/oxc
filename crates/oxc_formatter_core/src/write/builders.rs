@@ -419,7 +419,18 @@ impl<C> LineSuffix<'_, '_, C> {
 impl<'ast, C> Format<'ast, C> for LineSuffix<'_, 'ast, C> {
     fn fmt(&self, f: &mut Formatter<'_, 'ast, C>) {
         f.write_element(FormatElement::Tag(StartLineSuffix(self.mode)));
+
+        let elements_length = f.elements().len();
+
         Arguments::from(&self.content).fmt(f);
+
+        // The printer counts an empty one as waiting too: a boundary would break the line for nothing
+        debug_assert_ne!(
+            elements_length,
+            f.elements().len(),
+            "LineSuffix's content must produce at least one element"
+        );
+
         f.write_element(FormatElement::Tag(EndLineSuffix));
     }
 }
