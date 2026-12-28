@@ -306,7 +306,7 @@ impl<'a> VisitMut<'a> for StaticVisitor<'a, '_> {
     #[inline]
     fn enter_scope(&mut self, _flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
         let scope_id = scope_id.get().unwrap();
-        self.super_converter.scope_id = scope_id;
+        self.super_converter.enter_scope(scope_id);
         if self.make_sloppy_mode {
             *self.ctx.scoping_mut().scope_flags_mut(scope_id) -= ScopeFlags::StrictMode;
         }
@@ -314,8 +314,7 @@ impl<'a> VisitMut<'a> for StaticVisitor<'a, '_> {
 
     #[inline]
     fn leave_scope(&mut self) {
-        self.super_converter.scope_id =
-            self.ctx.scoping().scope_parent_id(self.super_converter.scope_id).unwrap();
+        self.super_converter.leave_scope();
     }
 
     // Increment `this_depth` when entering code where `this` refers to a different `this`

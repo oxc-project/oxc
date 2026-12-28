@@ -1,0 +1,4 @@
+{
+  "plugins": ["transform-typescript", "transform-class-properties"],
+  "throws": "Decorators are not valid here."
+}
