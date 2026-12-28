@@ -23,6 +23,9 @@ declare_oxc_lint!(
     ///
     /// Disallow let or var variables that are read but never assigned.
     ///
+    /// In HTML files, this rule skips global bindings in classic scripts
+    /// because other scripts and event handlers can assign to them.
+    ///
     /// #### Ignored Files
     /// This rule ignores `.svelte` and `.vue` files entirely. Oxlint only parses the
     /// `<script>` blocks of these files, so a binding that the template assigns looks
@@ -99,6 +102,9 @@ impl Rule for NoUnassignedVars {
             return;
         }
         for ident in identifiers {
+            if ctx.is_html_global(ident.symbol_id()) {
+                continue;
+            }
             let mut has_read = false;
             for reference in ctx.symbol_references(ident.symbol_id()) {
                 if reference.is_write() {
@@ -237,5 +243,19 @@ fn test_vue() {
 
     Tester::new(NoUnassignedVars::NAME, NoUnassignedVars::PLUGIN, pass, vec![])
         .change_rule_path("test.vue")
+        .test();
+}
+
+#[test]
+fn test_html() {
+    use crate::tester::Tester;
+
+    let pass = vec!["<script>let x; function f() { return x; }</script><script>x = 1;</script>"];
+    let fail = vec![
+        "<script>function f() { let x; return x; }</script>",
+        "<script type=module>let x; use(x);</script>",
+    ];
+    Tester::new(NoUnassignedVars::NAME, NoUnassignedVars::PLUGIN, pass, fail)
+        .change_rule_path("test.htm")
         .test();
 }

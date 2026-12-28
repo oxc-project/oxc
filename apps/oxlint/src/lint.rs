@@ -1335,6 +1335,11 @@ mod test {
                 "<script>var x = new String('Hello world');</script>\n<script>var y = new String('Hello world');</script>\n",
                 "<script>var x = 'Hello world';</script>\n<script>var y = 'Hello world';</script>\n",
             ),
+            (
+                "fix.html",
+                "<p>π</p>\n<script>var x = new String('x');</script>\n<script type=module>export const y = new String('y');</script>\n",
+                "<p>π</p>\n<script>var x = 'x';</script>\n<script type=module>export const y = 'y';</script>\n",
+            ),
         ] {
             tester.test_fix(file, before, before);
             tester.test_fix_with_args(file, before, after, &["--fix-suggestions"]);

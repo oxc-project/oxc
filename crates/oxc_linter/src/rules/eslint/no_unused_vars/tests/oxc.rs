@@ -2620,3 +2620,24 @@ fn disabled_arguments_do_not_report_used_ignore_patterns() {
         .intentionally_allow_no_fix_tests()
         .test();
 }
+
+#[test]
+fn test_html() {
+    let pass = vec![
+        "<script>const x = 1;</script><script>use(x);</script>",
+        r#"<script>function f() {}</script><button onclick="f()">"#,
+    ];
+    let fail = vec![
+        "<script>function f() { const x = 1; }</script>",
+        "<script type=module>const x = 1;</script>",
+    ];
+    Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)
+        .change_rule_path("test.html")
+        .expect_fix(vec![(
+            "<script type=module>const x = 1;</script>",
+            "<script type=module></script>",
+            None,
+            FixKind::DangerousSuggestion,
+        )])
+        .test();
+}

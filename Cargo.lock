@@ -1658,8 +1658,7 @@ dependencies = [
 [[package]]
 name = "oxc-htmlish-parser"
 version = "0.0.21"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "916a71f1410e4dcee493107de83bceb6dc97c137e412860fadd9ecd328a408f4"
+source = "git+https://github.com/domenic/oxc-htmlish-parser.git?rev=26c5119bcdaf16f7d2b895b1ec7beac1706f2ea7#26c5119bcdaf16f7d2b895b1ec7beac1706f2ea7"
 dependencies = [
  "cow-utils",
  "memchr",
@@ -2278,6 +2277,7 @@ dependencies = [
  "markdown",
  "memchr",
  "nodejs-built-in-modules",
+ "oxc-htmlish-parser",
  "oxc-schemars",
  "oxc_allocator",
  "oxc_ast",

@@ -313,6 +313,8 @@ ignored = ["oxc_transform_napi", "oxc_transform_relay_napi", "oxc_parser_napi", 
 # Force the registry request to resolve to the workspace copy so there's a single instance.
 [patch.crates-io]
 oxc_allocator = { path = "crates/oxc_allocator" }
+# Use the HTML raw text option until the next parser release.
+oxc-htmlish-parser = { git = "https://github.com/domenic/oxc-htmlish-parser.git", rev = "26c5119bcdaf16f7d2b895b1ec7beac1706f2ea7" }
 
 [profile.dev]
 # Disabling debug info speeds up local and CI builds,
