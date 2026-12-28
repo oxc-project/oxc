@@ -90,6 +90,22 @@
    /** Enables spell checking on the textarea. */
    @property({
      type: Boolean,
+@@ -355,12 +379,11 @@
+     this.input.select();
+   }
+ 
+   /** Gets or sets the textarea's scroll position. */
+-  scrollPosition(position?: {
+-    top?: number;
+-    left?: number;
+-  }): { top: number; left: number } | undefined {
++  scrollPosition(position?: { top?: number; left?: number }):
++    | { top: number; left: number }
++    | undefined {
+     if (position) {
+       if (typeof position.top === "number") this.input.scrollTop = position.top;
+       if (typeof position.left === "number")
+         this.input.scrollLeft = position.left;
 
 `````
 
@@ -478,10 +494,9 @@ export default class WaTextarea extends WebAwesomeFormAssociatedElement {
   }
 
   /** Gets or sets the textarea's scroll position. */
-  scrollPosition(position?: {
-    top?: number;
-    left?: number;
-  }): { top: number; left: number } | undefined {
+  scrollPosition(position?: { top?: number; left?: number }):
+    | { top: number; left: number }
+    | undefined {
     if (position) {
       if (typeof position.top === "number") this.input.scrollTop = position.top;
       if (typeof position.left === "number")
@@ -1229,6 +1244,22 @@ declare global {
    /**
     * Only required for SSR. Set to `true` if you're slotting in a `label` element so the server-rendered markup
     * includes the label before the component hydrates on the client.
+@@ -335,12 +342,11 @@
+     this.input.select();
+   }
+ 
+   /** Gets or sets the textarea's scroll position. */
+-  scrollPosition(position?: {
+-    top?: number;
+-    left?: number;
+-  }): { top: number; left: number } | undefined {
++  scrollPosition(position?: { top?: number; left?: number }):
++    | { top: number; left: number }
++    | undefined {
+     if (position) {
+       if (typeof position.top === "number") this.input.scrollTop = position.top;
+       if (typeof position.left === "number") this.input.scrollLeft = position.left;
+       return undefined;
 
 `````
 
@@ -1580,10 +1611,9 @@ export default class WaTextarea extends WebAwesomeFormAssociatedElement {
   }
 
   /** Gets or sets the textarea's scroll position. */
-  scrollPosition(position?: {
-    top?: number;
-    left?: number;
-  }): { top: number; left: number } | undefined {
+  scrollPosition(position?: { top?: number; left?: number }):
+    | { top: number; left: number }
+    | undefined {
     if (position) {
       if (typeof position.top === "number") this.input.scrollTop = position.top;
       if (typeof position.left === "number") this.input.scrollLeft = position.left;

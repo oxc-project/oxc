@@ -412,6 +412,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTemplateExpression<'a, '_> {
             TemplateExpression::TSType(t) => write!(f, t),
         });
 
+        let flat_objects = f.context().flat_objects();
+
         // Intern the expression to check if it will break
         let interned_expression = f.intern(&format_expression);
 
@@ -429,6 +431,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTemplateExpression<'a, '_> {
         // Format based on layout
         let format_inner = format_with(|f: &mut JsFormatter<'_, 'a>| match layout {
             TemplateElementLayout::SingleLine => {
+                // An object in it never breaks
+                f.context_mut().set_flat_objects(flat_objects);
                 // Remove soft line breaks for single-line layout
                 if let Some(element) = &interned_expression {
                     f.remove_soft_lines(|f| f.write_element(element.clone()));
