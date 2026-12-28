@@ -169,8 +169,6 @@ pub struct Codegen<'a> {
     comment_slots: Vec<u8>,
     available_slots: u8,
     has_property_key_annotations: bool,
-    /// Kept separately because a call can also carry a pure annotation.
-    no_inline_comments: FxHashMap<u32, Comment>,
 
     #[cfg(feature = "sourcemap")]
     sourcemap_builder: Option<SourcemapBuilder<'a>>,
@@ -269,7 +267,6 @@ impl<'a> Codegen<'a> {
             comment_slots: Vec::new(),
             available_slots: 0,
             has_property_key_annotations: false,
-            no_inline_comments: FxHashMap::default(),
             #[cfg(feature = "sourcemap")]
             sourcemap_builder: None,
         }

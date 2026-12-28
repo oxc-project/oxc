@@ -1872,9 +1872,6 @@ impl GenExpr for CallExpression<'_> {
 
         p.wrap(wrap, |p| {
             let is_arrow_body = p.start_of_arrow_expr == p.code_len();
-            if !p.no_inline_comments.is_empty() {
-                p.print_no_inline_annotation(self.span.start);
-            }
             if pure {
                 p.add_source_mapping(self.span);
                 p.print_annotation_comment(self.node_id(), AnnotationKind::Pure, false);
