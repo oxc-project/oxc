@@ -16712,13 +16712,20 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Add a parameter here
 
-  × Expected `(` but found `<`
+  × TS(1094): An accessor cannot have type parameters.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/get-set-type-parameters/input.ts:2:10]
  1 │ interface Foo {
  2 │   get foo<T>(): string;
-   ·          ┬
-   ·          ╰── `(` expected
+   ·          ───
  3 │   set bar<T>(v);
+   ╰────
+
+  × TS(1094): An accessor cannot have type parameters.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/get-set-type-parameters/input.ts:3:10]
+ 2 │   get foo<T>(): string;
+ 3 │   set bar<T>(v);
+   ·          ───
+ 4 │ }
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
