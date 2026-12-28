@@ -268,11 +268,15 @@ arrows keep the same ordering restrictions as `var` function expressions.
 ### Inlining functions with multiple calls
 
 [`inline_call`](../src/peephole/inline_call/mod.rs) considers local function declarations, arrows and anonymous
-function expressions with one return expression. The first read of each parameter must
-occur in argument order before an operation can throw, run user code or skip an
-argument. Later reads can repeat a stable local or a small primitive literal.
+function expressions with one return expression. Stable locals and small
+primitive literals can be read repeatedly, out of order or only on one branch.
 For example, `square(a)` can become `a*a` when `a` is an unchanged parameter,
 while `square(next())` must evaluate `next()` only once.
+
+Other arguments must run once in their original order before the body can
+throw, run user code or skip a read. For a helper that returns its second
+parameter, `second(f(), g())` can become `(f(), g())`. Returning the first
+parameter instead would require saving the result of `f()` across `g()`.
 
 In `x & ~y`, both arguments are read before applying `~`, while
 `~x & y` could throw before the second argument runs.

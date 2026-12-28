@@ -1,27 +1,36 @@
-use oxc_allocator::{CloneIn, GetAllocator, TakeIn};
+use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuild};
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_span::{GetSpanMut, Span};
 
-use super::{InlineFunction, Operand};
+use super::{CallPlan, Operand};
 use crate::TraverseCtx;
 
-impl<'a> InlineFunction<'a> {
+impl<'a> CallPlan<'a> {
     pub(super) fn expand(
+        self,
         call: &mut CallExpression<'a>,
-        body: &'a Expression<'a>,
-        operands: &[Operand],
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let span = call.span;
-        let mut result = body.clone_in(ctx.allocator());
+        let mut result = self.body.clone_in(ctx.allocator());
         {
             let mut substitute =
-                Substitute { args: &mut call.arguments, operands: operands.iter(), span, ctx };
+                Substitute { args: &mut call.arguments, operands: self.operands.iter(), span, ctx };
             substitute.visit_expression(&mut result);
             debug_assert!(substitute.operands.next().is_none());
         }
-        result
+        if self.effects == 0 {
+            return result;
+        }
+        let mut sequence = ArenaVec::with_capacity_in(self.effects.count_ones() as usize + 1, ctx);
+        for (index, arg) in call.arguments.iter_mut().enumerate() {
+            if self.effects & (1 << index) != 0 {
+                sequence.push(arg.to_expression_mut().take_in(ctx));
+            }
+        }
+        sequence.push(result);
+        Expression::new_sequence_expression(span, sequence, ctx)
     }
 }
 

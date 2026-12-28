@@ -22,7 +22,7 @@ pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
     }
 }
 
-pub(super) fn copy_cost<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> Option<usize> {
+pub(super) fn stable_argument_cost<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> Option<usize> {
     if !matches!(arg, Argument::Identifier(_)) {
         return literal_cost(arg.as_expression()?);
     }
@@ -60,6 +60,7 @@ impl<'a> InlineFunction<'a> {
     pub(super) fn replacement_cost(
         &self,
         call: &CallExpression<'a>,
+        effects: u16,
         ctx: &TraverseCtx<'a>,
     ) -> usize {
         let mut cost = self.syntax;
@@ -69,9 +70,12 @@ impl<'a> InlineFunction<'a> {
                 cost += parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg);
             }
         }
+        if effects != 0 {
+            return cost + effects.count_ones() as usize + 2;
+        }
         let result = match self.body {
             Expression::Identifier(_) => {
-                let arg = call.arguments[0].to_expression();
+                let arg = call.arguments[usize::from(self.operands[0].index)].to_expression();
                 if PeepholeOptimizations::should_keep_indirect_access(arg, ctx) {
                     return "(0,)".len();
                 }
