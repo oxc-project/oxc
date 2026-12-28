@@ -310,16 +310,12 @@ impl ConfigStoreBuilder {
             builder = builder.with_filter(&filter);
         }
 
-        {
-            let all_rules = builder.get_all_rules();
-
-            configured_rules.override_rules(
-                &mut builder.rules,
-                &mut builder.external_rules,
-                &all_rules,
-                external_plugin_store,
-            )?;
-        }
+        configured_rules.override_rules(
+            &mut builder.rules,
+            &mut builder.external_rules,
+            builder.config.plugins,
+            external_plugin_store,
+        )?;
 
         Ok(builder)
     }
@@ -410,41 +406,17 @@ impl ConfigStoreBuilder {
         self
     }
 
-    /// Warn/Deny a let of rules based on some predicate. Rules already in `self.rules` get
-    /// re-configured, while those that are not are added. Affects rules where `query` returns
-    /// `true`.
-    fn get_all_rules(&self) -> Vec<RuleEnum> {
-        self.get_all_rules_for_plugins(None)
-    }
-
-    fn get_all_rules_for_plugins(&self, override_plugins: Option<LintPlugins>) -> Vec<RuleEnum> {
-        let builtin_plugins = if let Some(override_plugins) = override_plugins {
-            self.config.plugins | override_plugins
-        } else {
-            self.config.plugins
-        };
-
-        if builtin_plugins.is_all() {
-            RULES.clone()
-        } else {
-            RULES
-                .iter()
-                .filter(|rule| {
-                    LintPlugins::try_from(rule.plugin_name())
-                        .is_ok_and(|plugin_flag| builtin_plugins.contains(plugin_flag))
-                })
-                .cloned()
-                .collect()
-        }
-    }
-
+    /// Set the severity for matching rules from enabled plugins, preserving existing options.
     fn upsert_where<F>(&mut self, severity: AllowWarnDeny, query: F)
     where
         F: Fn(&&RuleEnum) -> bool,
     {
-        let all_rules = self.get_all_rules();
-        // NOTE: we may want to warn users if they're configuring a rule that does not exist.
-        let rules_to_configure = all_rules.iter().filter(query);
+        let plugins = self.config.plugins;
+        let rules_to_configure = RULES.iter().filter(query).filter(|rule| {
+            plugins.is_all()
+                || LintPlugins::try_from(rule.plugin_name())
+                    .is_ok_and(|plugin| plugins.contains(plugin))
+        });
         for rule in rules_to_configure {
             // If the rule is already in the list, just update its severity.
             // Otherwise, add it to the map.
@@ -510,13 +482,14 @@ impl ConfigStoreBuilder {
                 let mut rules_map = FxHashMap::default();
                 let mut external_rules_map = FxHashMap::default();
 
-                let all_rules = self.get_all_rules_for_plugins(override_config.plugins);
+                let plugins = self.config.plugins
+                    | override_config.plugins.unwrap_or_else(LintPlugins::empty);
 
                 // Resolve rules for this override
                 override_config.rules.override_rules(
                     &mut rules_map,
                     &mut external_rules_map,
-                    &all_rules,
+                    plugins,
                     external_plugin_store,
                 )?;
 

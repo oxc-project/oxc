@@ -460,6 +460,12 @@ fn nullish_coalesce() {
 
 #[test]
 fn test_fold_arrow_function_return() {
+    test("const foo = () => void 0", "const foo = () => {}");
+    test("const foo = () => undefined", "const foo = () => {}");
+    test("const foo = value => void log(value)", "const foo = value => { log(value) }");
+    test("const foo = () => void (a(), b())", "const foo = () => { a(), b() }");
+    test("const foo = async () => void await f()", "const foo = async () => { await f() }");
+    test_same("const foo = undefined => undefined");
     test("const foo = () => { return 'baz' }", "const foo = () => 'baz'");
     test("const foo = () => { foo.foo; return 'baz' }", "const foo = () => (foo.foo, 'baz')");
 }
@@ -1090,6 +1096,18 @@ fn test_object_callee_indirect_call() {
 
 #[test]
 fn test_rewrite_arguments_copy_loop() {
+    test_same(
+        "async function f() { for (await using r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (const r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (using r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (var r = [], i = 0; i < arguments.length; i--) r[i] = arguments[i]; use(r) }",
+    );
     test(
         "function _() { for (var e = arguments.length, r = Array(e), a = 0; a < e; a++) r[a] = arguments[a]; console.log(r) }",
         "function _() { console.log([...arguments]) }",

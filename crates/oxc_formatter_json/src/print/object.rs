@@ -57,7 +57,7 @@ impl<'a> Format<'a, JsonFormatContext<'a>> for FmtJsonObject<'a, '_> {
             write_separated(f, &spans, trailing, self.object.span.end, no_holes, |i, f| {
                 let property = &self.object.properties[i];
                 match property {
-                    ObjectPropertyKind::ObjectProperty(prop) => {
+                    ObjectPropertyKind::ObjectProperty(prop) if !prop.shorthand => {
                         if is_suppressed_before(f, prop.span.start) {
                             write!(f, FormatSuppressedNode(prop.span));
                         } else {
@@ -71,7 +71,8 @@ impl<'a> Format<'a, JsonFormatContext<'a>> for FmtJsonObject<'a, '_> {
                             FmtJsonValue { expression: &prop.value }.fmt(f);
                         }
                     }
-                    ObjectPropertyKind::MethodProperty(_)
+                    ObjectPropertyKind::ObjectProperty(_)
+                    | ObjectPropertyKind::MethodProperty(_)
                     | ObjectPropertyKind::SpreadProperty(_) => {
                         write!(f, FormatInvalidJson(property.span()));
                     }

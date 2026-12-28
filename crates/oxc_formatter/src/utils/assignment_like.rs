@@ -10,19 +10,22 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::{
         JsFormatter,
-        prelude::{FormatElements, format_once, line_suffix_boundary, *},
+        prelude::{FormatElements, format_once, *},
         trivia::{FormatTrailingComments, is_alignable_block_comment},
     },
     print::{
         BinaryLikeExpression, alias_union_breaks_after_operator, alias_union_owns_break, embed_hug,
-        is_line_ending_trailing_jsdoc_comment, type_alias_left_end,
+        is_line_ending_trailing_jsdoc_comment, type_alias_left_end, write_static,
     },
     utils::{
+        expression::{LeftSide, expression_comments_start, outer_comments_end},
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         member_chain::is_member_call_chain,
-        object::{format_property_key, write_member_name},
+        object::{format_property_key, property_key_end, write_member_name},
+        statement_body::{FormatBeforeOpener, write_fluid_right},
         tailwindcss::{collapsed_class_list_width, tailwind_context_for_callee},
         typecast::is_cast_target,
+        typescript::left_edge_type_start,
     },
     write,
 };
@@ -144,6 +147,42 @@ pub enum AssignmentLikeLayout {
     SuppressedInitializer,
 }
 
+/// The non-empty comment run ending an operator's line (`= // c`), a suppression among them kept for the right-hand side.
+pub fn write_operator_line_run<'a>(
+    run: &'a [Comment],
+    right_start: Option<u32>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    // Indented as the right-hand side: one behind a line comment of the left side starts a line
+    write!(f, indent(&FormatTrailingComments::Comments(run)));
+    if let Some(start) = right_start {
+        f.context_mut().comments_mut().carry_suppression(run, start);
+    }
+}
+
+/// The left side without its trailing comments ([`format_left_trailing_comments`]).
+/// In a group of its own before a comment: an object pattern leaves its breaks to the group around it
+/// (`ObjectPatternLayout::Inline`), which the comment expands (`const { a } // c` + break + `= b`).
+struct FormatLeftTarget<'b, T>(&'b T);
+
+impl<'a, T> Format<'a, JsFormatContext<'a>> for FormatLeftTarget<'_, T>
+where
+    T: Format<'a, JsFormatContext<'a>> + GetSpan,
+{
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        let target = FormatNodeWithoutTrailingComments(self.0);
+        let end = self.0.span().end;
+        let is_before_comment = f.comments().comments_after(end).first().is_some_and(|comment| {
+            f.source_text().all_bytes_match(end, comment.span.start, |b| b.is_ascii_whitespace())
+        });
+        if is_before_comment {
+            write!(f, group(&target));
+        } else {
+            write!(f, target);
+        }
+    }
+}
+
 /// The left side's trailing comments up to the operator (see DIVERGENCES.md#eol-comment-after-assign-colon).
 fn format_left_trailing_comments(start: u32, f: &mut JsFormatter<'_, '_>) {
     let end_of_line_comments = f.context().comments().end_of_line_comments_after(start);
@@ -169,13 +208,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
         match self {
             AssignmentLike::VariableDeclarator(declarator) => {
                 if declarator.init.is_some() {
-                    write!(
-                        f,
-                        [
-                            FormatNodeWithoutTrailingComments(&declarator.id()),
-                            declarator.type_annotation()
-                        ]
-                    );
+                    write!(f, [FormatLeftTarget(&declarator.id()), declarator.type_annotation()]);
                     format_left_trailing_comments(declarator.id.span().end, f);
                 } else {
                     write!(
@@ -190,7 +223,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 false
             }
             AssignmentLike::AssignmentExpression(assignment) => {
-                write!(f, [FormatNodeWithoutTrailingComments(&assignment.left()),]);
+                write!(f, FormatLeftTarget(&assignment.left()));
                 format_left_trailing_comments(assignment.left.span().end, f);
                 false
             }
@@ -200,7 +233,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
                 // Handle computed properties
                 if property.key.is_computed() {
-                    write!(f, ["[", property.key(), "]"]);
+                    format_property_key(&property.key(), f);
                     f.source_text().text_for(&property.key).width() + 2 < text_width_for_break
                 } else if property.shorthand {
                     let PropertyKey::StaticIdentifier(ident) = &property.key else {
@@ -230,7 +263,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
 
                 // Handle computed properties
                 if property.key.is_computed() {
-                    write!(f, ["[", property.key(), "]"]);
+                    format_property_key(&property.key(), f);
                     f.source_text().text_for(&property.key).width() + 2 < text_width_for_break
                 } else {
                     let width = write_member_name(&property.key(), f);
@@ -243,7 +276,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     (f.options().indent_width.value() + MIN_OVERLAP_FOR_BREAK) as usize;
 
                 if property.name.is_computed() {
-                    write!(f, ["[", property.name(), "]"]);
+                    format_property_key(&property.name(), f);
                     f.source_text().text_for(&property.name).width() + 2 < text_width_for_break
                 } else {
                     let width = write_member_name(&property.name(), f);
@@ -261,7 +294,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     write!(f, [accessibility.as_str(), space()]);
                 }
                 if property.r#static {
-                    write!(f, ["static", space()]);
+                    write_static(property.key.span().start, f);
                 }
                 if property.r#type == PropertyDefinitionType::TSAbstractPropertyDefinition {
                     write!(f, ["abstract", space()]);
@@ -292,7 +325,7 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     write!(f, [accessibility.as_str(), space()]);
                 }
                 if property.r#static {
-                    write!(f, ["static", space()]);
+                    write_static(property.key.span().start, f);
                 }
                 if property.r#type.is_abstract() {
                     write!(f, ["abstract", space()]);
@@ -317,7 +350,10 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 if let Some(type_parameters) = &declaration.type_parameters() {
                     write!(
                         f,
-                        [declaration.id(), FormatNodeWithoutTrailingComments(type_parameters)]
+                        [
+                            FormatBeforeOpener(&declaration.id(), b'<'),
+                            FormatNodeWithoutTrailingComments(type_parameters)
+                        ]
                     );
                 } else {
                     write!(f, [FormatNodeWithoutTrailingComments(&declaration.id())]);
@@ -421,19 +457,22 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 .callee
                 .get_identifier_reference()
                 .is_some_and(|ident| ident.name == "require")
-            && !f.comments().has_leading_own_line_comment(call_expression.span.start)
+            && !self.right_has_leading_own_line_comment(f)
         {
             return AssignmentLikeLayout::NeverBreakAfterOperator;
-        }
-
-        if self.should_break_left_hand_side(right_shape, left_may_break) {
-            return AssignmentLikeLayout::BreakLeftHandSide;
         }
 
         // Before the alias union's predicates: they read the comments still to print,
         // and only this layout prints any between here and the union (the operator's line run, after a line comment)
         if has_line_comment_on_operator_line {
             return AssignmentLikeLayout::BreakAfterOperator;
+        }
+
+        // A comment on its own line breaks after the operator first (`should_break_after_operator`)
+        if self.should_break_left_hand_side(right_shape, left_may_break)
+            && !self.right_has_leading_own_line_comment(f)
+        {
+            return AssignmentLikeLayout::BreakLeftHandSide;
         }
 
         let alias_union_owns_break = matches!(
@@ -494,14 +533,29 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     /// Reads the unprinted view, so it runs after `write_left`.
     /// An alias-level union sees the same comment and hands its indent over (`alias_union_breaks_after_operator`).
     fn right_has_leading_alignable_block_comment(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        self.right_start().is_some_and(|right_start| {
+        self.right_comments_start(f).is_some_and(|right_start| {
             f.comments()
                 .comments_before_iter(right_start)
                 .any(|comment| is_alignable_block_comment(comment, f.source_text()))
         })
     }
 
+    fn right_has_leading_own_line_comment(&self, f: &JsFormatter<'_, 'a>) -> bool {
+        self.right_comments_start(f)
+            .is_some_and(|start| f.comments().has_leading_own_line_comment(start))
+    }
+
+    /// [Self::right_start], past the comments in the dropped parens at the value's left edge, which lead it too.
+    fn right_comments_start(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
+        match self.get_right_expression() {
+            Some(right) => Some(right_comments_start(&right, f)),
+            None => self.right_start(),
+        }
+    }
+
     /// Start of the RHS: the value, the type annotation of a type alias.
+    /// A suppression printed on the operator's line is marked for it (`Comments::carry_suppression`),
+    /// so it is the `span().start` the generated `fmt` of that node asks `is_suppressed` with.
     fn right_start(&self) -> Option<u32> {
         let span = match self {
             AssignmentLike::VariableDeclarator(declarator) => declarator.init.as_ref()?.span(),
@@ -536,7 +590,11 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     fn commented_operator_position(&self, f: &JsFormatter<'_, 'a>) -> Option<u32> {
         let right_start = self.right_start()?;
         let comments = f.context().comments();
-        if !comments.has_any_comment_in_range(self.left_end(), right_start) {
+        if !comments.has_any_comment_in_range(self.left_span_end().0, right_start) {
+            return None;
+        }
+        let left_end = self.left_end(f);
+        if !comments.has_any_comment_in_range(left_end, right_start) {
             return None;
         }
         let operator = match self {
@@ -545,42 +603,60 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
             | Self::AssignmentTargetPropertyProperty(_) => b':',
             _ => b'=',
         };
-        Some(comments.position_after_character(self.left_end(), operator))
+        Some(comments.position_after_character(left_end, operator))
     }
 
     /// The comments glued after the operator up to a line comment ending its line (`= /* c */ // d`),
-    /// printed right after the operator (see `Comments::mark_suppressed_after_operator` for their suppression target).
+    /// printed right after the operator (see `Comments::carry_suppression` for their suppression target).
     /// Comments the left side deferred are still pending: nothing glues, all lead the right-hand side in order.
-    fn operator_line_run(operator_end: u32, f: &JsFormatter<'_, 'a>) -> &'a [Comment] {
+    /// Nor when one of them goes inside parens around the right-hand side: the whole run is left to it.
+    fn operator_line_run(&self, operator_end: u32, f: &JsFormatter<'_, 'a>) -> &'a [Comment] {
         if f.context().comments().has_comment_before(operator_end) {
             return &[];
         }
         let run = f.context().comments().end_of_line_comments_after(operator_end);
-        if run.last().is_some_and(Comment::is_line) { run } else { &[] }
+        let Some(last) = run.last().filter(|last| last.is_line()) else { return &[] };
+        let is_left_to_right = self
+            .get_right_expression()
+            .is_some_and(|right| outer_comments_end(&right, f) <= last.span.start);
+        if is_left_to_right { &[] } else { run }
     }
 
     /// End of the left-hand side (type annotation included), before the operator and any comments around it.
     /// Distinct from the comment-scan start in `write_left`, which begins at the id.
-    fn left_end(&self) -> u32 {
+    /// Ending at a computed key it stops before the `]`: see [`Self::left_end`].
+    fn left_span_end(&self) -> (u32, Option<&PropertyKey<'a>>) {
         match self {
-            Self::VariableDeclarator(declarator) => declarator
-                .type_annotation
-                .as_ref()
-                .map_or(declarator.id.span().end, |annotation| annotation.span.end),
-            Self::AssignmentExpression(assignment) => assignment.left.span().end,
-            Self::ObjectProperty(property) => property.key.span().end,
-            Self::BindingProperty(property) => property.key.span().end,
-            Self::AssignmentTargetPropertyProperty(property) => property.name.span().end,
-            Self::PropertyDefinition(property) => property
-                .type_annotation
-                .as_ref()
-                .map_or(property.key.span().end, |annotation| annotation.span.end),
-            Self::AccessorProperty(property) => property
-                .type_annotation
-                .as_ref()
-                .map_or(property.key.span().end, |annotation| annotation.span.end),
-            Self::TSTypeAliasDeclaration(declaration) => type_alias_left_end(declaration),
+            Self::VariableDeclarator(declarator) => (
+                declarator
+                    .type_annotation
+                    .as_ref()
+                    .map_or(declarator.id.span().end, |annotation| annotation.span.end),
+                None,
+            ),
+            Self::AssignmentExpression(assignment) => (assignment.left.span().end, None),
+            Self::ObjectProperty(property) => (property.key.span().end, Some(&property.key)),
+            Self::BindingProperty(property) => (property.key.span().end, Some(&property.key)),
+            Self::AssignmentTargetPropertyProperty(property) => {
+                (property.name.span().end, Some(&property.name))
+            }
+            Self::PropertyDefinition(property) => property.type_annotation.as_ref().map_or_else(
+                || (property.key.span().end, Some(&property.key)),
+                |annotation| (annotation.span.end, None),
+            ),
+            Self::AccessorProperty(property) => property.type_annotation.as_ref().map_or_else(
+                || (property.key.span().end, Some(&property.key)),
+                |annotation| (annotation.span.end, None),
+            ),
+            Self::TSTypeAliasDeclaration(declaration) => (type_alias_left_end(declaration), None),
         }
+    }
+
+    /// [`Self::left_span_end`], past the `]` of a computed key: a comment inside it is not around the operator.
+    /// Asked only when a comment is behind the span's end.
+    fn left_end(&self, f: &JsFormatter<'_, 'a>) -> u32 {
+        let (end, key) = self.left_span_end();
+        key.map_or(end, |key| property_key_end(key, f))
     }
 
     /// Checks that a [AssignmentLike] consists only of the left part usually,
@@ -717,7 +793,9 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                     };
                     is_generic(&conditional_type.check_type)
                         || is_generic(&conditional_type.extends_type)
-                        || comments.has_leading_own_line_comment(annotation_start)
+                        || comments.has_leading_own_line_comment(left_edge_type_start(
+                            &decl.type_annotation,
+                        ))
                 }
                 // `TSUnionType` has its own indentation logic,
                 // EXCEPT when the union suppresses it and relies on the operator-side break + indent instead.
@@ -743,12 +821,13 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
                 }
                 _ => {
                     // Only comments on their own line force the break
-                    comments.has_leading_own_line_comment(annotation_start)
+                    comments
+                        .has_leading_own_line_comment(left_edge_type_start(&decl.type_annotation))
                 }
             }
         } else {
             // A pattern on the right side: only comments on their own line force the break
-            self.right_start().is_some_and(|start| comments.has_leading_own_line_comment(start))
+            self.right_has_leading_own_line_comment(f)
         }
     }
 
@@ -810,6 +889,20 @@ impl<'a, 'b> AssignmentLike<'a, 'b> {
     }
 }
 
+/// [expression_comments_start] of a right side, but the comments inside the parens a sequence keeps are not before it:
+/// `x = (` + break + `// c` + break + `a, b` + break + `)`.
+/// Only a sequence is asked, as asking for every right side is measurably slower.
+fn right_comments_start<'a>(
+    right: &AstNode<'_, 'a, Expression<'a>>,
+    f: &JsFormatter<'_, 'a>,
+) -> u32 {
+    if matches!(right.as_ref(), Expression::SequenceExpression(_)) {
+        outer_comments_end(right, f)
+    } else {
+        expression_comments_start(right, f)
+    }
+}
+
 /// Checks if the function is entitled to be printed with layout [AssignmentLikeLayout::BreakAfterOperator]
 ///
 /// Based on <https://github.com/prettier/prettier/blob/0273e33fc691e28e4ab3f3c8ee86918b65cf823d/src/language-js/print/assignment.js#L196-L264>
@@ -823,9 +916,7 @@ fn should_break_after_operator<'a>(
     }
 
     let comments = f.context().comments();
-    for comment in comments.comments_before_iter(right.span().start) {
-        // Like Prettier's `hasLeadingOwnLineComment` (the same rule as the type-alias arms):
-        // only a comment on its own line (followed by a newline) forces the break.
+    for comment in comments.comments_before_iter(right_comments_start(right, f)) {
         if comment.followed_by_newline() {
             return true;
         }
@@ -851,16 +942,16 @@ fn should_break_after_operator<'a>(
             matches!(assignment.right, Expression::AssignmentExpression(_))
                 && !is_cast_target(assignment.right.span(), f)
         }
-        Expression::BinaryExpression(_) | Expression::SequenceExpression(_) => true,
+        Expression::BinaryExpression(_) => true,
         Expression::LogicalExpression(logical) => {
-            !BinaryLikeExpression::can_inline_logical_expr(logical)
+            !BinaryLikeExpression::can_inline_logical_expr(logical, f)
         }
         Expression::ConditionalExpression(conditional) => match &conditional.test {
             // A cast-parenthesized test is opaque, same as the whole-RHS case above
             test if is_cast_target(test.span(), f) => false,
             Expression::BinaryExpression(_) => true,
             Expression::LogicalExpression(logical) => {
-                !BinaryLikeExpression::can_inline_logical_expr(logical)
+                !BinaryLikeExpression::can_inline_logical_expr(logical, f)
             }
             _ => false,
         },
@@ -931,16 +1022,28 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
             let operator_end = self.commented_operator_position(f);
             let view_limit =
                 operator_end.map(|end| f.context_mut().comments_mut().limit_comments_up_to(end));
-            let is_left_short = formatted_left.write(f, |f| self.write_left(f));
+            let is_left_short = formatted_left.write(f, |f| {
+                let is_left_short = self.write_left(f);
+                // The ones on the line of a computed key's `]`, which the key leaves
+                if let Some(end) = operator_end {
+                    let comments = f.context().comments().comments_before(end);
+                    let len = comments.iter().take_while(|c| !c.preceded_by_newline()).count();
+                    write!(f, FormatTrailingComments::Comments(&comments[..len]));
+                }
+                is_left_short
+            });
             if let Some(view_limit) = view_limit {
                 f.context_mut().comments_mut().restore_view_limit(view_limit);
             }
             let operator_line_run =
-                operator_end.map_or(&[][..], |end| Self::operator_line_run(end, f));
+                operator_end.map_or(&[][..], |end| self.operator_line_run(end, f));
             // A line comment on the operator's line, before it (printed by the left side) or after it (the run):
             // the pending `line_suffix` must be followed by the break, or it flushes past the right-hand side
             let has_line_comment_on_operator_line = !operator_line_run.is_empty()
-                || f.context().comments().printed_line_comment_after(self.left_end()).is_some();
+                || f.comments().printed_line_comment_after(0).is_some_and(|comment| {
+                    comment.span.start >= self.left_span_end().0
+                        && comment.span.start >= self.left_end(f)
+                });
             let left_may_break = formatted_left.may_directly_break();
 
             let left = format_once(move |f| f.write_elements(formatted_left.drain()));
@@ -972,30 +1075,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AssignmentLike<'a, '_> {
                 if layout != AssignmentLikeLayout::SuppressedInitializer {
                     self.write_operator(f);
                     if !operator_line_run.is_empty() {
-                        write!(f, [FormatTrailingComments::Comments(operator_line_run)]);
-                        if operator_line_run
-                            .iter()
-                            .any(|c| f.context().comments().is_suppression_comment(c))
-                            && let Some(start) = self.right_start()
-                        {
-                            f.context_mut().comments_mut().mark_suppressed_after_operator(start);
-                        }
+                        write_operator_line_run(operator_line_run, self.right_start(), f);
                     }
                 }
 
                 #[expect(clippy::match_same_arms)]
                 match layout {
                     AssignmentLikeLayout::Fluid => {
-                        let group_id = f.group_id("assignment_like");
-                        write!(
-                            f,
-                            [
-                                group(&indent(&soft_line_break_or_space()))
-                                    .with_group_id(Some(group_id)),
-                                line_suffix_boundary(),
-                                indent_if_group_breaks(&right, group_id)
-                            ]
-                        );
+                        write_fluid_right(&right, "assignment_like", f);
                     }
                     AssignmentLikeLayout::BreakAfterOperator => {
                         // NOTE: Prettier instead lets the comment flush past a fitting right-hand side (prettier#14617 family).
@@ -1080,6 +1167,28 @@ impl<'a> Format<'a, JsFormatContext<'a>> for WithAssignmentLayout<'a, '_> {
     }
 }
 
+/// Whether a comment ending its line is before a `.` or a `[` of the member or call chain in `expression`.
+fn chain_breaks_at_comment(expression: &Expression<'_>, f: &JsFormatter<'_, '_>) -> bool {
+    LeftSide::Expression(expression).iter().any(|side| {
+        let LeftSide::Expression(side) = side else { return false };
+        let member = match side {
+            Expression::ChainExpression(chain) => chain.expression.as_member_expression(),
+            expression => expression.as_member_expression(),
+        };
+        member.is_some_and(|member| {
+            let start = member.object().span().end;
+            let end = match member {
+                MemberExpression::ComputedMemberExpression(_) => {
+                    f.comments().position_after_character(start, b'[')
+                }
+                MemberExpression::StaticMemberExpression(member) => member.property.span.start,
+                MemberExpression::PrivateFieldExpression(member) => member.field.span.start,
+            };
+            f.comments().has_own_line_comment_in_range(start, end)
+        })
+    })
+}
+
 /// A chain that has no calls at all or all of whose calls have no arguments
 /// or have only one which [is_short_argument], except for member call chains
 /// [Prettier applies]: <https://github.com/prettier/prettier/blob/a043ac0d733c4d53f980aa73807a63fc914f23bd/src/language-js/print/assignment.js#L329>
@@ -1161,14 +1270,17 @@ fn is_poorly_breakable_member_or_call_chain<'a>(
     if !is_chain || !is_chain_head_simple {
         return false;
     }
+    if first_call.is_some_and(|call| f.comments().has_comment_in_span(call.span)) {
+        return false;
+    }
+    // A comment ending its line before a `.` or an opener breaks the chain already
+    if f.comments().has_comment_in_span(right.span()) && chain_breaks_at_comment(right, f) {
+        return false;
+    }
 
     let Some(first_call) = first_call else {
         return true;
     };
-
-    if f.comments().has_comment_in_span(first_call.span) {
-        return false;
-    }
 
     // The nodes of the calls, as the checks below need the parents:
     // the walk of `get_innermost_expression` and the loop above, with the links in the arena

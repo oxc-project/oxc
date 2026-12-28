@@ -20,7 +20,7 @@ type A4 =
   // prettier-ignore
   | Aaaa<X,Y>
   | Bbbb<X,Y>;
-// annotation, own-line: hoisted onto the `:` line, then column 0 (both AGENTS.md "Open debts")
+// annotation, own-line: stays so, indented
 let a5:
   // prettier-ignore
   | Aaaa<X,Y>
@@ -32,7 +32,7 @@ type A6 =
 // single member alias
 type A9 = /* prettier-ignore */ Aaaa<X,Y>;
 // operator line's line comment: the whole union under the operator
-// (`let :` prints it from column 0 like any suppressed type there, Prettier too; AGENTS.md "Open debts")
+// (an annotation's too, DIVERGENCES.md#type-own-line-comment)
 let a10: // prettier-ignore
   | Aaaa<X,Y>
   | Bbbb<X,Y>;
@@ -62,6 +62,7 @@ type S1 = Foo<X, // prettier-ignore
   Aaaa<X,Y> | Bbbb<X,Y>>;
 type S2 = [X, // prettier-ignore
   Aaaa<X,Y> | Bbbb<X,Y>];
+// After a keyword it leads the type, like `extends` elsewhere (DIVERGENCES.md#conditional-type-extends-comments)
 type S3 = X extends // prettier-ignore
   Aaaa<X,Y> | Bbbb<X,Y> ? 1 : 2;
 // Under a formatter paren the comment prints outside the `(` before the union decides; the rule is unchanged

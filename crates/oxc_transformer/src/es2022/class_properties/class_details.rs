@@ -1,6 +1,6 @@
 use oxc_ast::ast::*;
 use oxc_data_structures::stack::NonEmptyStack;
-use oxc_traverse::BoundIdentifier;
+use oxc_traverse::{Ancestor, BoundIdentifier};
 
 use oxc_syntax::{scope::ScopeId, symbol::SymbolFlags};
 
@@ -21,19 +21,43 @@ pub(super) enum ClassTemps {
     Hoisted(ScopeId),
     /// `let`s in the enclosing block scope.
     ///
-    /// Used for classes with per-evaluation standard decorator state (decorator context, or
-    /// auto-accessor storage), so each evaluation of the class, e.g. in a loop body, keeps its
-    /// own temporaries. Such a class also lowers its own static blocks.
+    /// Used for decorator state, auto-accessors and private names captured in loops.
     Block(ScopeId),
 }
 
 impl ClassTemps {
-    pub fn new(per_evaluation: bool, ctx: &TraverseCtx<'_>) -> Self {
-        if per_evaluation {
+    pub fn new(per_evaluation: bool, body: &ClassBody<'_>, ctx: &TraverseCtx<'_>) -> Self {
+        if per_evaluation || Self::has_loop_private_names(body, ctx) {
             Self::Block(VarDeclarationsStore::block_scope_id(ctx))
         } else {
             Self::Hoisted(ctx.state.var_declarations.var_scope_id(ctx))
         }
+    }
+
+    // Private brands and field storage must be fresh on each evaluation.
+    // A nested function or static block already provides a fresh hoist scope.
+    fn has_loop_private_names(body: &ClassBody<'_>, ctx: &TraverseCtx<'_>) -> bool {
+        if !body
+            .body
+            .iter()
+            .any(|element| element.property_key().is_some_and(PropertyKey::is_private_identifier))
+        {
+            return false;
+        }
+        for ancestor in ctx.ancestors() {
+            match ancestor {
+                Ancestor::ForStatementBody(_)
+                | Ancestor::ForInStatementBody(_)
+                | Ancestor::ForOfStatementBody(_)
+                | Ancestor::WhileStatementBody(_)
+                | Ancestor::DoWhileStatementBody(_) => return true,
+                Ancestor::FunctionBody(_)
+                | Ancestor::ArrowFunctionExpressionBody(_)
+                | Ancestor::StaticBlockBody(_) => return false,
+                _ => {}
+            }
+        }
+        false
     }
 
     pub fn is_per_evaluation(self) -> bool {

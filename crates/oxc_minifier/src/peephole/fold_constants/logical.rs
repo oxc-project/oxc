@@ -114,12 +114,6 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn take_logical_left(e: Expression<'a>, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
-        let Expression::LogicalExpression(e) = e else { unreachable!() };
-        ctx.drop_expression(&e.right);
-        e.unbox().left
-    }
-
     /// Unfold the left side of the logical expression.
     /// `X && true`, `X || false`, `5 ?? **`
     fn unfold_left_from_logical_expression(

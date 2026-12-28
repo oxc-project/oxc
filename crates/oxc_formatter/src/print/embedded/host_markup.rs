@@ -38,7 +38,7 @@ pub fn write_hole(start: u32, f: &mut JsFormatter<'_, '_>) -> bool {
         return false;
     };
     // A line comment pending before the hole ends before the host's markup, not inside it
-    f.write_element(FormatElement::LineSuffixBoundary);
+    f.write_element(FormatElement::LineSuffixBoundary { ends_line: false });
     f.write_elements(ir.iter().cloned());
     true
 }

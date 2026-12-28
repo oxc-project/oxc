@@ -14,6 +14,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
+    ast_util::has_comments_outside,
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::{DefaultRuleConfig, Rule},
@@ -247,13 +248,6 @@ impl Rule for NoUselessRename {
             _ => {}
         }
     }
-}
-
-/// Whether `outer` contains comments that are not inside `inner`, which a fix
-/// replacing `outer` with the text of `inner` would delete.
-fn has_comments_outside(outer: Span, inner: Span, ctx: &LintContext) -> bool {
-    ctx.has_comments_between(Span::new(outer.start, inner.start))
-        || ctx.has_comments_between(Span::new(inner.end, outer.end))
 }
 
 /// Fix for object pattern properties like `{foo: foo}` -> `{foo}`.

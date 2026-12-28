@@ -1,4 +1,4 @@
-use crate::TraverseCtx;
+use crate::{TraverseCtx, traverse_context::as_direct_eval_call};
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
@@ -29,66 +29,70 @@ impl<'a> PeepholeOptimizations {
             return Expression::SequenceExpression(sequence_expr);
         }
 
-        // Wrap the fresh conditional in an `Expression` slot so that, if the
-        // fold returns a replacement, `ctx.replace_expression` can walk the
-        // mutated transient conditional and mark its leaked refs dead. Without
-        // the slot wrapping, refs left in untouched slots of the discarded
-        // transient `ConditionalExpression` (e.g. the leftover `b` in
-        // `b == null ? c : b` -> `b ?? c`) would never reach `PassChanges`.
-        let mut as_expr =
+        let mut expr =
             Expression::new_conditional_expression(span, test, consequent, alternate, ctx);
-        let Expression::ConditionalExpression(cond_box) = &mut as_expr else { unreachable!() };
-        let folded = Self::minimize_conditional_expression(cond_box, ctx);
-        if let Some(new_expr) = folded {
-            ctx.replace_expression(&mut as_expr, new_expr);
-        }
-        as_expr
+        Self::minimize_conditional_expression(&mut expr, ctx);
+        expr
     }
 
     /// `MangleIfExpr`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_ast/js_ast_helpers.go#L2745>
-    pub fn minimize_conditional_expression(
-        expr: &mut ConditionalExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Option<Expression<'a>> {
+    pub fn minimize_conditional_expression(slot: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Expression::ConditionalExpression(expr) = slot else { unreachable!() };
+        let expr = expr.as_mut();
         match &mut expr.test {
             // `(a, b) ? c : d` => `a, b ? c : d`
             Expression::SequenceExpression(sequence_expr)
                 if sequence_expr.expressions.len() > 1 =>
             {
-                let ConditionalExpression { test, consequent, alternate, span, .. } =
-                    expr.take_in(ctx);
-                return Some(Self::minimize_conditional(span, test, consequent, alternate, ctx));
+                ctx.replace_conditional_with(slot, |cond, ctx| {
+                    Self::minimize_conditional(
+                        cond.span,
+                        cond.test,
+                        cond.consequent,
+                        cond.alternate,
+                        ctx,
+                    )
+                });
+                return;
             }
             // "!a ? b : c" => "a ? c : b"
             Expression::UnaryExpression(test_expr) if test_expr.operator.is_not() => {
                 std::mem::swap(&mut expr.consequent, &mut expr.alternate);
                 ctx.replace_expression_with(&mut expr.test, Self::unwrap_unary);
-                return Self::minimize_conditional_expression(expr, ctx);
+                return Self::minimize_conditional_expression(slot, ctx);
             }
             Expression::Identifier(id) => {
                 // "a ? a : b" => "a || b"
                 if let Expression::Identifier(id2) = &expr.consequent
                     && id.name == id2.name
                 {
-                    return Some(Self::join_with_left_associative_op(
-                        expr.span,
-                        LogicalOperator::Or,
-                        expr.test.take_in(ctx),
-                        expr.alternate.take_in(ctx),
-                        ctx,
-                    ));
+                    ctx.replace_conditional_with(slot, |cond, ctx| {
+                        ctx.drop_expression(&cond.consequent);
+                        Self::join_with_left_associative_op(
+                            cond.span,
+                            LogicalOperator::Or,
+                            cond.test,
+                            cond.alternate,
+                            ctx,
+                        )
+                    });
+                    return;
                 }
                 // "a ? b : a" => "a && b"
                 if let Expression::Identifier(id2) = &expr.alternate
                     && id.name == id2.name
                 {
-                    return Some(Self::join_with_left_associative_op(
-                        expr.span,
-                        LogicalOperator::And,
-                        expr.test.take_in(ctx),
-                        expr.consequent.take_in(ctx),
-                        ctx,
-                    ));
+                    ctx.replace_conditional_with(slot, |cond, ctx| {
+                        ctx.drop_expression(&cond.alternate);
+                        Self::join_with_left_associative_op(
+                            cond.span,
+                            LogicalOperator::And,
+                            cond.test,
+                            cond.consequent,
+                            ctx,
+                        )
+                    });
+                    return;
                 }
             }
             // `x != y ? b : c` -> `x == y ? c : b`
@@ -101,7 +105,7 @@ impl<'a> PeepholeOptimizations {
                 test_expr.operator = test_expr.operator.equality_inverse_operator().unwrap();
                 std::mem::swap(&mut expr.consequent, &mut expr.alternate);
                 ctx.notice_change();
-                return Self::minimize_conditional_expression(expr, ctx);
+                return Self::minimize_conditional_expression(slot, ctx);
             }
             _ => {}
         }
@@ -112,30 +116,40 @@ impl<'a> PeepholeOptimizations {
             (Expression::ConditionalExpression(inner), other)
                 if ctx.expr_eq(&inner.alternate, other) =>
             {
-                let inner = inner.take_in(ctx);
-                ctx.replace_expression(&mut expr.consequent, inner.consequent);
-                ctx.drop_expression(&inner.alternate);
-                Some((LogicalOperator::And, inner.test))
+                Some((&mut expr.consequent, LogicalOperator::And))
             }
             (other, Expression::ConditionalExpression(inner))
                 if ctx.expr_eq(&inner.consequent, other) =>
             {
-                let inner = inner.take_in(ctx);
-                ctx.replace_expression(&mut expr.alternate, inner.alternate);
-                ctx.drop_expression(&inner.consequent);
-                Some((LogicalOperator::Or, inner.test))
+                Some((&mut expr.alternate, LogicalOperator::Or))
             }
             _ => None,
         };
-        if let Some((operator, test)) = nested {
-            ctx.replace_expression_with(&mut expr.test, |left, ctx| {
-                Self::join_with_left_associative_op(left.span(), operator, left, test, ctx)
+        if let Some((branch, operator)) = nested {
+            ctx.replace_conditional_with(branch, |inner, ctx| {
+                let (keep, discard) = if operator.is_and() {
+                    (inner.consequent, inner.alternate)
+                } else {
+                    (inner.alternate, inner.consequent)
+                };
+                ctx.drop_expression(&discard);
+                ctx.replace_expression_with(&mut expr.test, |left, ctx| {
+                    Self::join_with_left_associative_op(
+                        left.span(),
+                        operator,
+                        left,
+                        inner.test,
+                        ctx,
+                    )
+                });
+                keep
             });
-            return Self::minimize_conditional_expression(expr, ctx);
+            return Self::minimize_conditional_expression(slot, ctx);
         }
 
         if let Some(folded) = Self::fold_sequence_branches(expr, ctx) {
-            return Some(folded);
+            ctx.replace_expression(slot, folded);
+            return;
         }
 
         // `a ? b || c : c` => `(a && b) || c`
@@ -144,70 +158,82 @@ impl<'a> PeepholeOptimizations {
             (Expression::LogicalExpression(inner), other)
                 if inner.operator.is_or() && ctx.expr_eq(&inner.right, other) =>
             {
-                Some((inner, LogicalOperator::And))
+                Some(LogicalOperator::And)
             }
             (other, Expression::LogicalExpression(inner))
                 if inner.operator.is_and() && ctx.expr_eq(&inner.right, other) =>
             {
-                Some((inner, LogicalOperator::Or))
+                Some(LogicalOperator::Or)
             }
             _ => None,
         };
-        if let Some((inner, operator)) = logical {
-            let mut logical = inner.take_in_box(ctx);
-            logical.span = expr.span;
-            let test = expr.test.take_in(ctx);
-            ctx.replace_expression_with(&mut logical.left, |left, ctx| {
-                Self::join_with_left_associative_op(test.span(), operator, test, left, ctx)
+        if let Some(operator) = logical {
+            ctx.replace_conditional_with(slot, |cond, ctx| {
+                let (branch, discard) = if operator.is_and() {
+                    (cond.consequent, cond.alternate)
+                } else {
+                    (cond.alternate, cond.consequent)
+                };
+                let Expression::LogicalExpression(mut logical) = branch else { unreachable!() };
+                logical.span = cond.span;
+                ctx.replace_expression_with(&mut logical.left, |left, ctx| {
+                    Self::join_with_left_associative_op(
+                        cond.test.span(),
+                        operator,
+                        cond.test,
+                        left,
+                        ctx,
+                    )
+                });
+                ctx.drop_expression(&discard);
+                Expression::LogicalExpression(logical)
             });
-            return Some(Expression::LogicalExpression(logical));
+            return;
         }
 
-        // `a ? b(c, d) : b(e, d)` -> `b(a ? c : e, d)`
-        // `a ? new b(c, d) : new b(e, d)` -> `new b(a ? c : e, d)`
-        match (&mut expr.consequent, &mut expr.alternate) {
+        // `a ? b(c, d) : b(e, d)` -> `b(a ? c : e, d)`, also for `new`.
+        let merge = match (&expr.consequent, &expr.alternate) {
             (Expression::CallExpression(a), Expression::CallExpression(b)) => {
-                let no_inline = ctx.state.is_no_inline(a.span);
-                if no_inline != ctx.state.is_no_inline(b.span) {
-                    return None;
+                if ctx.state.is_no_inline(a.span) != ctx.state.is_no_inline(b.span) {
+                    return;
                 }
-                let (a, b) = (a.as_mut(), b.as_mut());
-                if Self::merge_conditional_arguments(
-                    &mut expr.test,
+                Self::can_merge_conditional_arguments(
+                    &expr.test,
                     &a.callee,
                     &b.callee,
-                    &mut a.arguments,
-                    &mut b.arguments,
+                    &a.arguments,
+                    &b.arguments,
                     ctx,
-                ) {
-                    if !no_inline {
-                        a.span = expr.span;
-                    }
-                    a.pure &= b.pure;
-                    return Some(expr.consequent.take_in(ctx));
-                }
+                )
             }
             (Expression::NewExpression(a), Expression::NewExpression(b)) => {
-                let (a, b) = (a.as_mut(), b.as_mut());
-                if Self::merge_conditional_arguments(
-                    &mut expr.test,
+                Self::can_merge_conditional_arguments(
+                    &expr.test,
                     &a.callee,
                     &b.callee,
-                    &mut a.arguments,
-                    &mut b.arguments,
+                    &a.arguments,
+                    &b.arguments,
                     ctx,
-                ) {
-                    a.span = expr.span;
-                    a.pure &= b.pure;
-                    return Some(expr.consequent.take_in(ctx));
-                }
+                )
             }
-            _ => {}
+            _ => false,
+        };
+        if merge {
+            ctx.replace_conditional_with(slot, Self::merge_conditional_arguments);
+            return;
         }
 
-        // Not part of esbuild
-        if let Some(e) = Self::try_merge_conditional_expression_inside(expr, ctx) {
-            return Some(e);
+        if Self::can_merge_conditional_assignment(expr, ctx) {
+            ctx.replace_conditional_with(slot, |cond, ctx| {
+                let Expression::AssignmentExpression(a) = cond.consequent else { unreachable!() };
+                let Expression::AssignmentExpression(b) = cond.alternate else { unreachable!() };
+                let (a, b) = (a.unbox(), b.unbox());
+                let value = Self::minimize_conditional(cond.span, cond.test, a.right, b.right, ctx);
+                let result = ctx.new_assignment_expression(cond.span, a.operator, b.left, value);
+                ctx.drop_assignment_target(&a.left);
+                result
+            });
+            return;
         }
 
         // Try using the "??" or "?." operators.
@@ -226,13 +252,17 @@ impl<'a> PeepholeOptimizations {
             {
                 // `a == null ? b : a` -> `a ?? b`
                 // `(a = foo) == null ? b : a` -> `(a = foo) ?? b`
-                return Some(Expression::new_logical_expression(
-                    expr.span,
-                    value_expr.take_in(ctx),
-                    LogicalOperator::Coalesce,
-                    expr.consequent.take_in(ctx),
-                    ctx,
-                ));
+                ctx.replace_conditional_with(slot, |cond, ctx| {
+                    ctx.drop_expression(&cond.alternate);
+                    Expression::new_logical_expression(
+                        cond.span,
+                        Self::into_null_comparison_operand(cond.test),
+                        LogicalOperator::Coalesce,
+                        cond.consequent,
+                        ctx,
+                    )
+                });
+                return;
             }
             if ctx.supports_feature(ESFeature::ES2020OptionalChaining)
                 && ctx.is_expression_undefined(&expr.consequent)
@@ -245,40 +275,46 @@ impl<'a> PeepholeOptimizations {
             {
                 // "a == null ? undefined : a.b.c[d](e)" => "a?.b.c[d](e)"
                 // "(a = foo) == null ? undefined : a.b.c[d](e)" => "(a = foo)?.b.c[d](e)"
-                let chain = expr.alternate.take_in(ctx);
-                return Some(Self::preserve_indirect_access_if_needed(expr.span, chain, ctx));
+                ctx.replace_conditional_with(slot, |cond, ctx| {
+                    let chain =
+                        Self::preserve_indirect_access_if_needed(cond.span, cond.alternate, ctx);
+                    ctx.drop_expression(&cond.test);
+                    ctx.drop_expression(&cond.consequent);
+                    chain
+                });
+                return;
             }
         }
 
         if let Some(folded) = Self::fold_constant_branches(expr, ctx) {
-            return Some(folded);
+            ctx.replace_expression(slot, folded);
+            return;
         }
 
         if ctx.expr_eq(&expr.alternate, &expr.consequent) {
-            // "/* @__PURE__ */ a() ? b : b" => "b"
-            if !expr.test.may_have_side_effects(ctx) {
-                let result_expr = expr.consequent.take_in(ctx);
-                // "(a ? eval : eval)(x)" => "(0, eval)(x)" — the bare branch
-                // would form a direct eval call / rebind a member call's `this`.
-                return Some(Self::preserve_indirect_access_if_needed(expr.span, result_expr, ctx));
-            }
-
-            // "a ? b : b" => "a, b"
-            let test = expr.test.take_in(ctx);
-            let consequent = expr.consequent.take_in(ctx);
-            return Some(Self::join_sequence(expr.span, test, consequent, ctx));
+            ctx.replace_conditional_with(slot, |cond, ctx| {
+                let result = if cond.test.may_have_side_effects(ctx) {
+                    Self::join_sequence(cond.span, cond.test, cond.consequent, ctx)
+                } else {
+                    // A bare branch in callee position could form a direct eval or rebind this.
+                    let value =
+                        Self::preserve_indirect_access_if_needed(cond.span, cond.consequent, ctx);
+                    ctx.drop_expression(&cond.test);
+                    value
+                };
+                ctx.drop_expression(&cond.alternate);
+                result
+            });
         }
-
-        None
     }
 
-    fn merge_conditional_arguments(
-        test: &mut Expression<'a>,
+    fn can_merge_conditional_arguments(
+        test: &Expression<'a>,
         callee: &Expression<'a>,
         other_callee: &Expression<'a>,
-        args: &mut [Argument<'a>],
-        other_args: &mut [Argument<'a>],
-        ctx: &mut TraverseCtx<'a>,
+        args: &[Argument<'a>],
+        other_args: &[Argument<'a>],
+        ctx: &TraverseCtx<'a>,
     ) -> bool {
         let ([first, rest @ ..], [other, tail @ ..]) = (args, other_args) else {
             return false;
@@ -289,28 +325,45 @@ impl<'a> PeepholeOptimizations {
             || test.may_have_side_effects(ctx)
             || callee.may_have_side_effects(ctx)
             || !ctx.expr_eq(callee, other_callee)
-            || !rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
         {
             return false;
         }
 
-        let (left, right) = match (first, other) {
-            // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)`
-            (Argument::SpreadElement(left), Argument::SpreadElement(right)) => {
-                (&mut left.argument, &mut right.argument)
+        rest.iter().zip(tail).all(|(left, right)| left.content_eq(right))
+    }
+
+    fn merge_conditional_arguments(
+        mut cond: ConditionalExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Expression<'a> {
+        let (args, other_args) = match (&mut cond.consequent, &mut cond.alternate) {
+            (Expression::CallExpression(a), Expression::CallExpression(b)) => {
+                if !ctx.state.is_no_inline(a.span) {
+                    a.span = cond.span;
+                }
+                a.pure &= b.pure;
+                (&mut a.arguments, &mut b.arguments)
             }
-            (left, right) => (left.to_expression_mut(), right.to_expression_mut()),
+            (Expression::NewExpression(a), Expression::NewExpression(b)) => {
+                a.span = cond.span;
+                a.pure &= b.pure;
+                (&mut a.arguments, &mut b.arguments)
+            }
+            _ => unreachable!(),
+        };
+        let left = match &mut args[0] {
+            Argument::SpreadElement(spread) => &mut spread.argument,
+            arg => arg.to_expression_mut(),
+        };
+        let right = match other_args.swap_remove(0) {
+            Argument::SpreadElement(spread) => spread.unbox().argument,
+            arg => arg.into_expression(),
         };
         ctx.replace_expression_with(left, |left, ctx| {
-            Self::minimize_conditional(
-                test.span(),
-                test.take_in(ctx),
-                left,
-                right.take_in(ctx),
-                ctx,
-            )
+            Self::minimize_conditional(cond.test.span(), cond.test, left, right, ctx)
         });
-        true
+        ctx.drop_expression(&cond.alternate);
+        cond.consequent
     }
 
     fn fold_sequence_branches(
@@ -492,21 +545,21 @@ impl<'a> PeepholeOptimizations {
     /// - `x ? a = 0 : a = 1` -> `a = x ? 0 : 1`
     /// - `x ? a.b = 0 : a.b = 1` -> `a.b = x ? 0 : 1`
     /// - `x ? a += 0 : a += 1` -> `a += x ? 0 : 1`
-    fn try_merge_conditional_expression_inside(
-        expr: &mut ConditionalExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Option<Expression<'a>> {
+    fn can_merge_conditional_assignment(
+        expr: &ConditionalExpression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
         let (
             Expression::AssignmentExpression(consequent),
             Expression::AssignmentExpression(alternate),
-        ) = (&mut expr.consequent, &mut expr.alternate)
+        ) = (&expr.consequent, &expr.alternate)
         else {
-            return None;
+            return false;
         };
 
         if consequent.operator != alternate.operator || consequent.left.content_ne(&alternate.left)
         {
-            return None;
+            return false;
         }
 
         // `f = () => {}` names the function `f`, but `f = x ? () => {} : ...` does not,
@@ -517,10 +570,10 @@ impl<'a> PeepholeOptimizations {
             && (ctx.is_expression_whose_name_needs_to_be_kept(&consequent.right)
                 || ctx.is_expression_whose_name_needs_to_be_kept(&alternate.right))
         {
-            return None;
+            return false;
         }
 
-        let is_safe = if consequent.operator == AssignmentOperator::Assign {
+        if consequent.operator == AssignmentOperator::Assign {
             match &consequent.left {
                 AssignmentTarget::AssignmentTargetIdentifier(_) => true,
                 // Merging moves the object and computed key before the condition.
@@ -558,19 +611,7 @@ impl<'a> PeepholeOptimizations {
                     }
                     _ => false,
                 }
-        };
-        if !is_safe {
-            return None;
         }
-        let cond_expr = Self::minimize_conditional(
-            expr.span,
-            expr.test.take_in(ctx),
-            consequent.right.take_in(ctx),
-            alternate.right.take_in(ctx),
-            ctx,
-        );
-        let left = alternate.left.take_in(ctx);
-        Some(ctx.new_assignment_expression(expr.span, consequent.operator, left, cond_expr))
     }
 
     /// Modify `expr` if that has `target_expr` as a parent, and returns true if modified.
@@ -616,6 +657,11 @@ impl<'a> PeepholeOptimizations {
                 (&mut e.optional, &mut e.object)
             }
             Expression::CallExpression(e) => {
+                // A local binding can hold the intrinsic eval. Making the call
+                // optional would turn direct eval into indirect eval.
+                if as_direct_eval_call(e).is_some() {
+                    return false;
+                }
                 let e = &mut **e;
                 (&mut e.optional, &mut e.callee)
             }
@@ -641,6 +687,11 @@ impl<'a> PeepholeOptimizations {
             let new_base = expr_to_inject.take_in(ctx);
             ctx.replace_expression(base, new_base);
             return true;
+        }
+        // In `(x.y?.z)[key()]`, a nullish `y` must still evaluate the key and throw.
+        // Extending the inner chain through a non-optional step would skip both.
+        if !*optional && matches!(base, Expression::ChainExpression(_)) {
+            return false;
         }
         Self::inject_optional_chaining_if_matched_inner(target_id_name, expr_to_inject, base, ctx)
     }

@@ -64,9 +64,7 @@ impl Rule for RequireYieldsType {
                     continue;
                 }
 
-                let (type_part, _) = tag.type_comment();
-
-                if type_part.is_some() {
+                if tag.r#type().is_some_and(|ty| !ty.parsed().is_empty()) {
                     continue;
                 }
 
@@ -98,6 +96,8 @@ fn test() {
                      * @yields
                      */
                   ",
+        "/** @next */",
+        "/** @yield {{ name: string }} The next user. */",
     ];
 
     let fail = vec![
@@ -122,6 +122,8 @@ fn test() {
                      * @yield
                      */
                   ",
+        "/** @yields {} The next user. */",
+        "/** @yield {  } */",
     ];
 
     Tester::new(RequireYieldsType::NAME, RequireYieldsType::PLUGIN, pass, fail).test_and_snapshot();

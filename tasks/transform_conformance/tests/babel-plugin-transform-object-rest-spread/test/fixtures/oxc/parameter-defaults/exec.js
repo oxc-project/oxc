@@ -52,3 +52,24 @@ function patternDefault({ a = outer, ...rest }) {
   return [a, outer];
 }
 expect(patternDefault({})).toEqual([3, 7]);
+
+function valueRedeclaration({ value, ...rest }) {
+  var value;
+  return [value, rest];
+}
+expect(valueRedeclaration({ value: 1, extra: 2 })).toEqual([1, { extra: 2 }]);
+
+function restRedeclaration({ value, ...rest }) {
+  if (value) {
+    var rest = { value };
+  }
+  return rest;
+}
+expect(restRedeclaration({ extra: 2 })).toEqual({ extra: 2 });
+expect(restRedeclaration({ value: 1 })).toEqual({ value: 1 });
+
+const nestedRedeclaration = ([{ value, ...rest }]) => {
+  var rest;
+  return rest;
+};
+expect(nestedRedeclaration([{ value: 1, extra: 2 }])).toEqual({ extra: 2 });

@@ -13,7 +13,8 @@ use unicode_width::UnicodeWidthChar;
 
 use crate::{
     ActualStart, BestFittingElement, Condition, DedentMode, FormatElement, GroupId, IndentStyle,
-    IndentWidth, InvalidDocumentError, LineMode, PrintError, PrintMode, Tag, TagKind,
+    IndentWidth, InvalidDocumentError, LineMode, LineSuffixMode, PrintError, PrintMode, Tag,
+    TagKind,
     format_element::{
         TextWidth,
         flat::{Analyzer, Flat, FlatTag, ends_group_at},
@@ -197,7 +198,7 @@ impl<'a> Printer<'a> {
                 // Handled by the group analysis (`format_element/flat.rs`)
             }
 
-            FormatElement::LineSuffixBoundary => {
+            FormatElement::LineSuffixBoundary { .. } => {
                 const HARD_BREAK: &FormatElement = &FormatElement::Line(LineMode::Hard);
                 self.flush_line_suffixes(queue, stack, indent_stack, Some(HARD_BREAK));
             }
@@ -386,9 +387,20 @@ impl<'a> Printer<'a> {
                 stack.push(TagKind::IndentIfGroupBreaks, args.with_indented(indented));
             }
 
-            FormatElement::Tag(StartLineSuffix) => {
+            FormatElement::Tag(StartLineSuffix(LineSuffixMode { in_place: true, .. }))
+                if !self.state.line_suffixes.has_pending() =>
+            {
+                stack.push(TagKind::LineSuffix, args);
+                let indention = indent_stack.indention();
+                indent_stack.current_stack_mut().push(indention);
+            }
+            FormatElement::Tag(StartLineSuffix(mode)) => {
                 indent_stack.push_suffix(indent_stack.indention());
-                self.state.line_suffixes.extend(args, queue.iter_content(TagKind::LineSuffix));
+                self.state.line_suffixes.extend(
+                    args,
+                    mode.apart,
+                    queue.iter_content(TagKind::LineSuffix),
+                );
             }
             FormatElement::Tag(tag @ (StartLabelled(_) | StartEntry)) => {
                 stack.push(tag.kind(), args);
@@ -551,7 +563,7 @@ impl<'a> Printer<'a> {
                     | LineMode::Literal,
                 )
                 | FormatElement::ExpandParent
-                | FormatElement::LineSuffixBoundary
+                | FormatElement::LineSuffixBoundary { .. }
                 | FormatElement::TailwindClass(_)
                 | FormatElement::EmbedPlaceholder(_) => {
                     debug_assert!(false, "{element:?} in a group with a flat summary");
@@ -1626,9 +1638,13 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 return Ok(self.fits_leaf(element, args.mode()).unwrap_or(Fits::Yes));
             }
 
-            FormatElement::LineSuffixBoundary => {
+            FormatElement::LineSuffixBoundary { ends_line } => {
                 if self.state.has_line_suffix {
-                    return Ok(Fits::No);
+                    return Ok(if *ends_line && !args.mode().is_flat() {
+                        Fits::Yes
+                    } else {
+                        Fits::No
+                    });
                 }
             }
 
@@ -1715,7 +1731,12 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 }
             }
 
-            FormatElement::Tag(StartLineSuffix) => {
+            FormatElement::Tag(StartLineSuffix(LineSuffixMode { in_place: true, .. }))
+                if !self.state.has_line_suffix =>
+            {
+                self.stack.push(TagKind::LineSuffix, args);
+            }
+            FormatElement::Tag(StartLineSuffix(_)) => {
                 self.queue.skip_content(TagKind::LineSuffix);
                 self.state.has_line_suffix = true;
             }
@@ -1751,7 +1772,7 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 };
                 self.stack.push(tag.kind(), args);
             }
-            // `EndLineSuffix` is reached only when measuring inside flushed line suffix content
+            // `EndLineSuffix` is reached for one measured in place, and inside flushed line suffix content
             // (`flush_line_suffixes` pushes the frame and its end tag), so leave it like the printer does
             FormatElement::Tag(
                 tag @ (EndLabelled
@@ -1938,14 +1959,16 @@ mod tests {
     use oxc_allocator::{Allocator, ArenaVec};
 
     use crate::{
-        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, LineMode, PrintMode,
-        Printed, Printer, PrinterOptions, SimpleFormatContext, Tag, TagKind, best_fitting,
+        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, LineMode,
+        LineSuffixMode, PrintMode, Printed, Printer, PrinterOptions, SimpleFormatContext, Tag,
+        TagKind, best_fitting,
         builders::{
-            align, block_indent, dedent, dedent_to_root, embedded_root, empty_line,
-            exact_line_breaks, group, hard_line_break, host_frame, host_part, if_group_breaks,
-            if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix, literal_line_break,
-            mark_as_root, prefix_align, soft_block_indent, soft_line_break,
-            soft_line_break_or_space, space, space_align, text, token,
+            LineSuffixBoundary, align, block_indent, dedent, dedent_to_root, embedded_root,
+            empty_line, exact_line_breaks, group, hard_line_break, host_frame, host_part,
+            if_group_breaks, if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix,
+            line_suffix_boundary, literal_line_break, mark_as_root, prefix_align,
+            soft_block_indent, soft_line_break, soft_line_break_or_space, space, space_align, text,
+            token,
         },
         format_args,
         format_element::{
@@ -2758,6 +2781,97 @@ a",
         );
 
         assert_eq!("a // c\nb", result.as_code());
+    }
+
+    #[test]
+    fn line_suffix_modes() {
+        fn print(
+            first: &'static str,
+            between: &'static str,
+            (apart, in_place): (bool, bool),
+        ) -> String {
+            let allocator = Allocator::default();
+            let second = test_format_with(|f| {
+                let comment = test_format_with(|f| write!(f, [space(), token("/* 2 */")]));
+                let mut second = line_suffix(&comment);
+                if apart {
+                    second = second.apart();
+                }
+                if in_place {
+                    second = second.in_place();
+                }
+                write!(f, second);
+            });
+            let result = format_simple(
+                &allocator,
+                &format_args!(
+                    token("a"),
+                    line_suffix(&format_args!(space(), token(first))),
+                    group(&format_args!(soft_line_break(), token(between))),
+                    second,
+                    token(";"),
+                    hard_line_break(),
+                    token("b")
+                ),
+            );
+            result.as_code().to_string()
+        }
+
+        assert_eq!("ab; // 1 /* 2 */\nb", print("// 1", "b", (false, false)));
+        assert_eq!("ab; // 1\n/* 2 */\nb", print("// 1", "b", (true, false)));
+        assert_eq!("ab; // 1\n/* 2 */\nb", print("// 1", "b", (true, true)));
+
+        // Where the soft line breaks, the first one does not wait any more
+        let long = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        assert_eq!(format!("a // 1\n{long} /* 2 */;\nb"), print("// 1", long, (true, true)));
+        assert_eq!(format!("a // 1\n{long}; /* 2 */\nb"), print("// 1", long, (true, false)));
+    }
+
+    #[test]
+    fn line_suffix_boundary_breaks_enclosing_group() {
+        fn print(has_comment: bool) -> String {
+            let allocator = Allocator::default();
+            let comment = token(" // c");
+            let result = format_simple(
+                &allocator,
+                &group(&format_args!(
+                    token("["),
+                    soft_block_indent(&format_args!(
+                        token("1,"),
+                        has_comment.then(|| line_suffix(&comment)),
+                        soft_line_break_or_space(),
+                        line_suffix_boundary(),
+                        token("2")
+                    )),
+                    token("]")
+                )),
+            );
+            result.as_code().to_string()
+        }
+
+        assert_eq!("[1, 2]", print(false));
+        assert_eq!("[\n  1, // c\n  2\n]", print(true));
+    }
+
+    #[test]
+    fn line_suffix_boundary_after_group() {
+        fn print(boundary: LineSuffixBoundary) -> String {
+            let allocator = Allocator::default();
+            let result = format_simple(
+                &allocator,
+                &format_args!(
+                    group(&format_args!(token("a"), soft_line_break_or_space(), token("b"))),
+                    line_suffix(&token(" // c")),
+                    boundary,
+                    token("d")
+                ),
+            );
+            result.as_code().to_string()
+        }
+
+        assert_eq!("a\nb // c\nd", print(line_suffix_boundary()));
+        assert_eq!("a b // c\nd", print(line_suffix_boundary().ends_line()));
     }
 
     #[test]
@@ -3766,7 +3880,7 @@ two lines`,
                 TagKind::Entry => vec![(Tag::StartEntry, vec![], Tag::EndEntry)],
                 TagKind::LineSuffix => {
                     vec![(
-                        Tag::StartLineSuffix,
+                        Tag::StartLineSuffix(LineSuffixMode::default()),
                         vec![FormatElement::token("//")],
                         Tag::EndLineSuffix,
                     )]

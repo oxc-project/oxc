@@ -8,9 +8,9 @@ struct TomlHarness;
 
 impl FixtureFormatter for TomlHarness {
     type Options = TomlFormatOptions;
-    /// Every character but whitespace and commas:
-    /// formatting only moves those, so a dropped comment, key or value changes it.
-    /// Commas and whitespace inside strings and comments are not covered.
+    /// Every character but whitespace and commas, with `'` read as `"`:
+    /// a dropped comment, key or value changes it.
+    /// Quote changes, and commas and whitespace inside strings and comments, are left to the snapshots.
     type Fingerprint = String;
 
     fn apply_option(options: &mut Self::Options, key: &str, value: &OptionValue) -> bool {
@@ -36,7 +36,11 @@ impl FixtureFormatter for TomlHarness {
     }
 
     fn fingerprint(source: &str, _path: &Path, _options: &Self::Options) -> String {
-        source.chars().filter(|c| !c.is_whitespace() && *c != ',').collect()
+        source
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != ',')
+            .map(|c| if c == '\'' { '"' } else { c })
+            .collect()
     }
 
     fn input_variants(_path: &Path) -> &'static [InputVariant] {

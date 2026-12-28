@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 223/223 (100.00%)
-Positive Passed: 223/223 (100.00%)
-Negative Passed: 380/380 (100.00%)
+AST Parsed     : 224/224 (100.00%)
+Positive Passed: 224/224 (100.00%)
+Negative Passed: 381/381 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -722,6 +722,13 @@ Negative Passed: 380/380 (100.00%)
    ╰────
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
+  × The keyword 'await' is reserved
+   ╭─[misc/fail/computed-interface-await.mts:1:23]
+ 1 │ export interface I { [await](): void }
+   ·                       ─────
+   ╰────
+  note: The identifier `await` is reserved in module code
+
   × TS(1093): Type annotation cannot appear on a constructor declaration.
    ╭─[misc/fail/constructor-overload-return-type.ts:2:18]
  1 │ class C {
@@ -808,6 +815,22 @@ Negative Passed: 380/380 (100.00%)
    ·   ────
  9 │ }
    ╰────
+
+  × Decorators are not valid here.
+    ╭─[misc/fail/decorated-constructor-overloads.ts:12:15]
+ 11 │ class C {
+ 12 │   constructor(@dec x: number);
+    ·               ────
+ 13 │   constructor(@dec x: number) {}
+    ╰────
+
+  × Decorators are not valid here.
+    ╭─[misc/fail/decorated-constructor-overloads.ts:14:10]
+ 13 │   constructor(@dec x: number) {}
+ 14 │   method(@dec ...args: number[]): void;
+    ·          ────
+ 15 │   method(@dec ...args: number[]) {}
+    ╰────
 
   × Decorators are not valid here.
    ╭─[misc/fail/decorated-constructor.js:2:3]

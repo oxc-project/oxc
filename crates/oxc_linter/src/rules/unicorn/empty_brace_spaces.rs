@@ -29,7 +29,7 @@ declare_oxc_lint!(
     ///
     /// ### Examples
     ///
-    /// <!-- prettier-ignore-start -->
+    /// <!-- oxfmt-ignore-start -->
     /// Examples of **incorrect** code for this rule:
     /// ```javascript
     /// const a = {  };
@@ -37,7 +37,7 @@ declare_oxc_lint!(
     /// }
     /// ```
     ///
-    /// <!-- prettier-ignore-end -->
+    /// <!-- oxfmt-ignore-end -->
     ///
     /// Examples of **correct** code for this rule:
     /// ```javascript

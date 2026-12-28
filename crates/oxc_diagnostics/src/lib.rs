@@ -81,7 +81,7 @@ fn render(diagnostic: &dyn Diagnostic) -> String {
 /// Owned labels attached to an [`OxcDiagnostic`].
 ///
 /// The common one- and two-label cases are stored inline.
-pub type Labels = smallvec::SmallVec<[LabeledSpan; 2]>;
+pub type Labels = smallvec::SmallVec<LabeledSpan, 2>;
 
 /// A collection of [`OxcDiagnostic`]s.
 ///

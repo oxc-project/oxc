@@ -42,3 +42,17 @@ source: crates/oxc_linter/src/tester.rs
  6 │                       
    ╰────
   help: Add {type} to `@yields` tag.
+
+  ⚠ jsdoc(require-yields-type): Missing JSDoc `@yields` type.
+   ╭─[require_yields_type.tsx:1:1]
+ 1 │ /** @yields {} The next user. */
+   · ────────────────────────────────
+   ╰────
+  help: Add {type} to `@yields` tag.
+
+  ⚠ jsdoc(require-yields-type): Missing JSDoc `@yields` type.
+   ╭─[require_yields_type.tsx:1:1]
+ 1 │ /** @yield {  } */
+   · ──────────────────
+   ╰────
+  help: Add {type} to `@yields` tag.

@@ -1602,6 +1602,10 @@ fn test_fold_delete() {
     fold("delete null", "!0");
     fold("delete (0, x)", "(x, !0)");
 
+    test("delete (mark(), null)?.x;", "mark();");
+    fold("delete (mark(), null)?.[key()]", "(mark(), !0)");
+    fold("delete (void mark())?.x", "(mark(), !0)");
+
     fold("delete a()", "(a(), !0)");
     fold("delete new a()", "(new a(), !0)");
     fold("delete a.b()", "(a.b(), !0)");

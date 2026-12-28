@@ -11143,6 +11143,31 @@
       },
       "additionalProperties": false
     },
+    "ErrorClassName": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "argumentPosition",
+            "name"
+          ],
+          "properties": {
+            "argumentPosition": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1.0
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "ExhaustiveDepsConfig": {
       "type": "object",
       "properties": {
@@ -13368,6 +13393,12 @@
     "MaxNestedCallbacks": {
       "type": "object",
       "properties": {
+        "checkConstructorCallCallbacks": {
+          "description": "Count callbacks passed to constructors such as `new Promise(callback)`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Count callbacks passed to constructors such as `new Promise(callback)`."
+        },
         "max": {
           "description": "The `max` enforces a maximum depth that callbacks can be nested.",
           "default": 10,
@@ -14664,16 +14695,32 @@
       "additionalProperties": false
     },
     "NoExtraBooleanCast": {
-      "type": "object",
-      "properties": {
-        "enforceForInnerExpressions": {
-          "description": "when set to `true`, in addition to checking default contexts, checks\nwhether extra boolean casts are present in expressions whose result is\nused in a boolean context. See examples below. Default is `false`,\nmeaning that this rule by default does not warn about extra booleans\ncast inside inner expressions.",
-          "default": false,
-          "type": "boolean",
-          "markdownDescription": "when set to `true`, in addition to checking default contexts, checks\nwhether extra boolean casts are present in expressions whose result is\nused in a boolean context. See examples below. Default is `false`,\nmeaning that this rule by default does not warn about extra booleans\ncast inside inner expressions."
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "enforceForInnerExpressions": {
+              "description": "Check casts in logical operands, the right side of `??`, conditional branches,\nand the last expression of a sequence used in a boolean context.",
+              "default": false,
+              "type": "boolean",
+              "markdownDescription": "Check casts in logical operands, the right side of `??`, conditional branches,\nand the last expression of a sequence used in a boolean context."
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enforceForLogicalOperands": {
+              "description": "Deprecated. Only check additional casts in operands of `&&` and `||`.",
+              "default": false,
+              "type": "boolean",
+              "markdownDescription": "Deprecated. Only check additional casts in operands of `&&` and `||`."
+            }
+          },
+          "additionalProperties": false
         }
-      },
-      "additionalProperties": false
+      ]
     },
     "NoExtraneousClass": {
       "type": "object",
@@ -18545,6 +18592,16 @@
     "PreserveCaughtErrorOptions": {
       "type": "object",
       "properties": {
+        "errorClassNames": {
+          "description": "Additional error classes to check. A name alone uses the second argument for options.\nUse an object with a one-based `argumentPosition` to choose another argument.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ErrorClassName"
+          },
+          "uniqueItems": true,
+          "markdownDescription": "Additional error classes to check. A name alone uses the second argument for options.\nUse an object with a one-based `argumentPosition` to choose another argument."
+        },
         "requireCatchParameter": {
           "description": "When set to `true`, requires catch clauses that throw a new error to have a\ncaught error parameter, so the caught error is not discarded when re-throwing.",
           "default": false,
@@ -19543,6 +19600,12 @@
           "default": true,
           "type": "boolean",
           "markdownDescription": "Whether the sort comparison is case-sensitive (A < a when true)."
+        },
+        "ignoreComputedKeys": {
+          "description": "Ignore computed keys and sort the groups on either side independently.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Ignore computed keys and sort the groups on either side independently."
         },
         "minKeys": {
           "description": "Minimum number of properties required in an object before sorting is enforced.",

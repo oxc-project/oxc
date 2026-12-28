@@ -4,7 +4,7 @@ use oxc_ast::{
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_span::{FileExtension, Span};
+use oxc_span::{FileExtension, GetSpan, Span};
 
 use crate::{
     AstNode,
@@ -96,7 +96,7 @@ impl Rule for NoUnnecessaryTypeConstraint {
                 continue;
             };
 
-            let (value, ty_span) = match ty {
+            let (value, ty_span) = match ty.without_parenthesized() {
                 TSType::TSAnyKeyword(t) => ("any", t.span),
                 TSType::TSUnknownKeyword(t) => ("unknown", t.span),
                 _ => continue,
@@ -110,10 +110,12 @@ impl Rule for NoUnnecessaryTypeConstraint {
                     ty_span,
                 ),
                 |fixer| {
+                    let fix_span = Span::new(param.name.span.end, ty.span().end);
+                    if ctx.has_comments_between(fix_span) {
+                        return fixer.noop();
+                    }
                     let replacement =
                         if should_add_trailing_comma(decl, node, param, ctx) { "," } else { "" };
-
-                    let fix_span = Span::new(param.name.span.end, ty_span.end);
 
                     fixer.replace(fix_span, replacement)
                 },
@@ -193,6 +195,9 @@ fn test() {
         "const Data = class { member<T extends unknown>() {} };",
         "interface Data<T extends unknown> {}",
         "type Data<T extends unknown> = {};",
+        "type Box<T extends ((unknown))> = T;",
+        "const identity = <T extends (any)>(value: T) => value;",
+        "type Box<T extends /* keep */ unknown> = T;",
     ];
 
     let fix: Vec<ExpectFixTestCase> = vec![
@@ -253,6 +258,19 @@ fn test() {
             .into(),
         ("interface Data<T extends unknown> {}", "interface Data<T> {}").into(),
         ("type Data<T extends unknown> = {};", "type Data<T> = {};").into(),
+        ("type Box<T extends ((unknown))> = T;", "type Box<T> = T;").into(),
+        (
+            "const identity = <T extends (any)>(value: T) => value;",
+            "const identity = <T,>(value: T) => value;",
+        )
+            .into(),
+        (
+            "type Box<T extends /* keep */ unknown> = T;",
+            "type Box<T extends /* keep */ unknown> = T;",
+        )
+            .into(),
+        ("type Box<T /* keep */ extends any> = T;", "type Box<T /* keep */ extends any> = T;")
+            .into(),
     ];
 
     Tester::new(NoUnnecessaryTypeConstraint::NAME, NoUnnecessaryTypeConstraint::PLUGIN, pass, fail)
