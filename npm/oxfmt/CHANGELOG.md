@@ -4,6 +4,14 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 📚 Documentation
+
+- 0cbac7a oxfmt: State how to skip Svelte and Astro files in the option descriptions (#32481) (Yuji Sugiura)
+- 36f13e8 oxfmt: Correct the languages each option affects (#32242) (Yuji Sugiura)
+- c47b341 oxfmt: Correct when `htmlWhitespaceSensitivity` applies to Astro (#31882) (Sonsu/이성수)
+
 ## [0.84.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES
