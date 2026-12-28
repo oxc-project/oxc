@@ -18,10 +18,7 @@ use crate::{
     parentheses::NeedsParentheses,
     print::{
         block_statement::is_empty_block,
-        function::{
-            ParametersLayout, function_content_end, function_signature_end,
-            write_parameters_broken_unless_object_breaks,
-        },
+        function::{ParametersLayout, function_content_end, function_signature_end},
         semicolon::{
             OptionalSemicolon, right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
         },
@@ -758,9 +755,8 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
         // in `ParametersLayout::new`.
         format_parameters.inspect(f);
 
-        let should_break_parameters = should_break_function_parameters(params);
-        let layout = if should_break_parameters {
-            ParametersLayout::Grouped
+        let layout = if should_break_function_parameters(params) {
+            ParametersLayout::Grouped { should_expand: true }
         } else {
             ParametersLayout::new(
                 type_parameters.as_ref().map(AsRef::as_ref),
@@ -771,21 +767,7 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
             )
         };
 
-        match layout {
-            ParametersLayout::Plain => write!(f, [format_parameters]),
-            ParametersLayout::Grouped => {
-                write!(f, [group(&format_parameters).should_expand(should_break_parameters)]);
-            }
-            ParametersLayout::BrokenUnlessObjectBreaks => {
-                return write_parameters_broken_unless_object_breaks(
-                    &format_parameters,
-                    &format_return_type,
-                    f,
-                );
-            }
-        }
-
-        write!(f, [format_return_type]);
+        layout.write(&format_parameters, &format_return_type, f);
     }))
     .fmt(f);
 }

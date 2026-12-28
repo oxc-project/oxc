@@ -4,7 +4,7 @@ use crate::{
     ast_nodes::AstNode,
     format_args,
     formatter::prelude::*,
-    print::function::{ParametersLayout, write_parameters_broken_unless_object_breaks},
+    print::function::ParametersLayout,
     utils::{
         format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
         object::format_property_key,
@@ -89,29 +89,18 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMethodSignature<'a>> {
 
             let format_return_type = self.return_type().memoized();
 
-            let layout = ParametersLayout::new(
+            ParametersLayout::new(
                 self.type_parameters.as_deref(),
                 self.params.parameters_count() + usize::from(self.this_param.is_some()),
                 self.return_type.as_deref(),
                 &format_return_type,
                 f,
+            )
+            .write(
+                &format_args!(format_type_parameters, format_parameters),
+                &group(&format_return_type),
+                f,
             );
-
-            match layout {
-                ParametersLayout::Plain => write!(f, [format_type_parameters, format_parameters]),
-                ParametersLayout::Grouped => {
-                    write!(f, [group(&format_args!(format_type_parameters, format_parameters))]);
-                }
-                ParametersLayout::BrokenUnlessObjectBreaks => {
-                    return write_parameters_broken_unless_object_breaks(
-                        &format_args!(format_type_parameters, format_parameters),
-                        &group(&format_return_type),
-                        f,
-                    );
-                }
-            }
-
-            write!(f, group(&format_return_type));
         });
 
         write!(f, group(&format_inner));
@@ -161,30 +150,18 @@ pub fn format_grouped_parameters_with_return_type<'a>(
         format_type_parameters.inspect(f);
         format_parameters.inspect(f);
 
-        let layout = ParametersLayout::new(
+        ParametersLayout::new(
             type_parameters.as_ref().map(AsRef::as_ref),
             params.parameters_count() + usize::from(this_param.is_some()),
             return_type.as_ref().map(AsRef::as_ref),
             &format_return_type,
             f,
+        )
+        .write(
+            &format_args!(format_type_parameters, format_parameters),
+            &format_args!(is_function_or_constructor_type.then_some(space()), format_return_type),
+            f,
         );
-
-        let separator = is_function_or_constructor_type.then_some(space());
-        match layout {
-            ParametersLayout::Plain => write!(f, [format_type_parameters, format_parameters]),
-            ParametersLayout::Grouped => {
-                write!(f, [group(&format_args!(format_type_parameters, format_parameters))]);
-            }
-            ParametersLayout::BrokenUnlessObjectBreaks => {
-                return write_parameters_broken_unless_object_breaks(
-                    &format_args!(format_type_parameters, format_parameters),
-                    &format_args!(separator, format_return_type),
-                    f,
-                );
-            }
-        }
-
-        write!(f, [separator, format_return_type]);
     }))
     .fmt(f);
 }

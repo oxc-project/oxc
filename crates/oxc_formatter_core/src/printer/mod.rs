@@ -683,24 +683,29 @@ impl<'a> Printer<'a> {
         stack: &mut PrintCallStack,
         indent_stack: &mut PrintIndentStack,
     ) -> PrintResult<bool> {
+        let args = stack.top().with_print_mode(PrintMode::Expanded);
+        if self.state.in_trial {
+            // Given up, it gives up the one around it too, which rolls back
+            queue.extend_back(variant);
+            self.print_entry(queue, stack, indent_stack, args)?;
+            return Ok(true);
+        }
+
         let snapshot = self.state.snapshot();
         let stacks = (queue.clone(), stack.clone(), indent_stack.clone());
-        let is_nested = std::mem::replace(&mut self.state.in_trial, true);
 
+        self.state.in_trial = true;
         queue.extend_back(variant);
-        let args = stack.top().with_print_mode(PrintMode::Expanded);
         let result = self.print_entry(queue, stack, indent_stack, args);
+        self.state.in_trial = false;
 
-        self.state.in_trial = is_nested;
         match result {
-            Ok(()) => Ok(true),
-            // The outer trial is given up too otherwise, and rolls back
-            Err(PrintError::TrialGivenUp) if !is_nested => {
+            Err(PrintError::TrialGivenUp) => {
                 self.state.restore(snapshot);
                 (*queue, *stack, *indent_stack) = stacks;
                 Ok(false)
             }
-            Err(error) => Err(error),
+            result => result.map(|()| true),
         }
     }
 

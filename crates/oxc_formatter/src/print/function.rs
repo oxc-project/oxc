@@ -98,27 +98,14 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
                 // in `ParametersLayout::new`.
                 format_parameters.inspect(f);
 
-                let layout = ParametersLayout::new(
+                ParametersLayout::new(
                     self.type_parameters.as_deref(),
                     params.parameters_count() + usize::from(self.this_param.is_some()),
                     self.return_type.as_deref(),
                     &format_return_type,
                     f,
-                );
-
-                match layout {
-                    ParametersLayout::Plain => write!(f, [format_parameters]),
-                    ParametersLayout::Grouped => write!(f, [group(&format_parameters)]),
-                    ParametersLayout::BrokenUnlessObjectBreaks => {
-                        return write_parameters_broken_unless_object_breaks(
-                            &format_parameters,
-                            &format_return_type,
-                            f,
-                        );
-                    }
-                }
-
-                write!(f, [format_return_type]);
+                )
+                .write(&format_parameters, &format_return_type, f);
             }))]
         );
 
@@ -155,7 +142,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FunctionBody<'a>> {
 pub enum ParametersLayout {
     Plain,
     /// Grouping the parameters has the effect that the return type will break first.
-    Grouped,
+    Grouped {
+        should_expand: bool,
+    },
     /// See [`write_parameters_broken_unless_object_breaks`].
     BrokenUnlessObjectBreaks,
 }
@@ -187,16 +176,33 @@ impl ParametersLayout {
         };
 
         if is_object_like_type(return_type) {
-            return Self::Grouped;
+            return Self::Grouped { should_expand: false };
         }
 
         let formatted_return_type = formatted_return_type.inspect(f);
         if formatted_return_type.will_break() {
-            Self::Grouped
+            Self::Grouped { should_expand: false }
         } else if formatted_return_type.may_stay_broken() {
             Self::BrokenUnlessObjectBreaks
         } else {
             Self::Plain
+        }
+    }
+
+    pub fn write<'a>(
+        self,
+        parameters: &impl Format<'a, JsFormatContext<'a>>,
+        return_type: &impl Format<'a, JsFormatContext<'a>>,
+        f: &mut JsFormatter<'_, 'a>,
+    ) {
+        match self {
+            Self::Plain => write!(f, [parameters, return_type]),
+            Self::Grouped { should_expand } => {
+                write!(f, [group(parameters).should_expand(should_expand), return_type]);
+            }
+            Self::BrokenUnlessObjectBreaks => {
+                write_parameters_broken_unless_object_breaks(parameters, return_type, f);
+            }
         }
     }
 }
@@ -204,7 +210,7 @@ impl ParametersLayout {
 /// An object that breaks in the return type is broken in the source for the next pass, which groups the parameters then.
 /// Prints what it settles on (oxc#26240): the parameters broken only if no object breaks then.
 #[cold]
-pub fn write_parameters_broken_unless_object_breaks<'a>(
+fn write_parameters_broken_unless_object_breaks<'a>(
     parameters: &dyn Format<'a, JsFormatContext<'a>>,
     return_type: &dyn Format<'a, JsFormatContext<'a>>,
     f: &mut JsFormatter<'_, 'a>,

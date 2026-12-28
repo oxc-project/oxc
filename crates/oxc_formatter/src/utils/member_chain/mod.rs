@@ -6,7 +6,6 @@ use std::iter;
 
 use unicode_width::UnicodeWidthStr;
 
-use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
 use oxc_formatter_core::{Format, FormatElement};
 use oxc_span::GetSpan;
@@ -17,9 +16,7 @@ use crate::{
     best_fitting,
     formatter::{JsFormatter, prelude::*},
     parentheses::NeedsParentheses,
-    print::{
-        call_like_expression::arguments::with_broken_arguments, semicolon::kept_parens_content_end,
-    },
+    print::{broken_arguments, semicolon::kept_parens_content_end},
     utils::{
         is_long_curried_call,
         member_chain::{
@@ -131,7 +128,7 @@ impl<'a, 'b> MemberChain<'a, 'b> {
         }
     }
 
-    /// It tells if the groups should break on multiple lines
+    /// It tells if the groups should break on multiple lines, whether the last one breaks or not
     fn groups_should_break(&self, f: &JsFormatter<'_, 'a>) -> bool {
         let mut calls_count = 0;
         let mut has_complex_args = false;
@@ -150,10 +147,6 @@ impl<'a, 'b> MemberChain<'a, 'b> {
             return true;
         }
 
-        if self.last_call_breaks(f) && self.has_function_like_argument_before_last_call() {
-            return true;
-        }
-
         self.tail.any_except_last_will_break(f)
     }
 
@@ -169,28 +162,6 @@ impl<'a, 'b> MemberChain<'a, 'b> {
             ChainMember::CallExpression { expression, .. } => Some(*expression),
             _ => None,
         })
-    }
-
-    /// Whether the chain ends with a call and the last group will break.
-    fn last_call_breaks(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        let last_group = self.last_group();
-
-        matches!(last_group.members().last(), Some(ChainMember::CallExpression { .. }))
-            && last_group.will_break(f)
-    }
-
-    /// The last group as it prints once an object in the arguments of its last call has a forced break.
-    /// `None` if it holds no object, or not where that is known.
-    fn last_group_with_broken_arguments(
-        &self,
-        f: &JsFormatter<'_, 'a>,
-    ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
-        match self.last_group().formatted() {
-            Some(FormatElement::Interned(elements)) if elements.may_stay_broken() => {
-                with_broken_arguments(&elements, f)
-            }
-            _ => None,
-        }
     }
 
     fn last_group(&self) -> &MemberChainGroup<'a, 'b> {
@@ -264,34 +235,44 @@ impl<'a> Format<'a, JsFormatContext<'a>> for MemberChain<'a, '_> {
         let format_content = format_with(|f| {
             if has_comment || has_new_line_or_comment_between || self.groups_should_break(f) {
                 write!(f, [group(&format_expanded)]);
-            } else {
-                if self.last_group().will_break(f) {
-                    write!(f, [expand_parent()]);
-                } else if !self.has_function_like_argument_before_last_call()
-                    && let Some(last_group) = self.last_group_with_broken_arguments(f)
-                {
-                    // An object that breaks is broken in the source for the next pass, which takes the branch above.
-                    // Print what it settles on (oxc#27185): split if no object breaks then, else on one line up to the object.
-                    // One that breaks before the last group does not fit on that line either: split too, as the next pass does
-                    let format_one_line_up_to_object = format_with(|f| {
-                        let rest = self.tail.iter().take(self.tail.len() - 1);
-                        f.join().entries(iter::once(&self.head).chain(rest));
-                        f.write_elements(last_group.iter().cloned());
-                    });
-                    write!(
-                        f,
-                        [best_fitting!(
-                            format_one_line,
-                            group(&format_expanded).trial(),
-                            format_one_line_up_to_object,
-                            format_expanded
-                        )]
-                    );
+                return;
+            }
+
+            let last_group = self.last_group();
+            let last_group_breaks = last_group.will_break(f);
+            if self.has_function_like_argument_before_last_call() {
+                if last_group_breaks {
+                    write!(f, [group(&format_expanded)]);
                     return;
                 }
-
-                write!(f, [best_fitting!(format_one_line, format_expanded)]);
+            } else if last_group_breaks {
+                write!(f, [expand_parent()]);
+            } else if let Some(FormatElement::Interned(last_group)) = last_group.formatted()
+                && last_group.may_stay_broken()
+                && let Some((index, broken)) = broken_arguments(&last_group, f)
+            {
+                // An object that breaks is broken in the source for the next pass, which takes the branch above.
+                // Print what it settles on (oxc#27185): split if no object breaks then, else on one line up to the object.
+                // One that breaks before the last group does not fit on that line either: split too, as the next pass does
+                let format_one_line_up_to_object = format_with(|f| {
+                    f.join().entries(iter::once(&self.head).chain(self.tail.iter_except_last()));
+                    f.write_elements(last_group[..index].iter().cloned());
+                    f.write_element(broken.clone());
+                    f.write_elements(last_group[index + 1..].iter().cloned());
+                });
+                write!(
+                    f,
+                    [best_fitting!(
+                        format_one_line,
+                        group(&format_expanded).trial(),
+                        format_one_line_up_to_object,
+                        format_expanded
+                    )]
+                );
+                return;
             }
+
+            write!(f, [best_fitting!(format_one_line, format_expanded)]);
         });
 
         write!(f, [labelled(LabelId::of(JsLabels::MemberChain), &format_content)]);
