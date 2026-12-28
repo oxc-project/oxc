@@ -255,7 +255,7 @@ fn check_slice_comparison<'a>(
         return;
     }
 
-    let Some(method) = get_slice_method(slice_call, search_arg, ctx) else {
+    let Some((method, used_search_length)) = get_slice_method(slice_call, search_arg, ctx) else {
         return;
     };
 
@@ -269,14 +269,14 @@ fn check_slice_comparison<'a>(
         return;
     }
 
-    // Replacing `search === target.slice(...)` with `target.startsWith(search)` evaluates the
-    // receiver before the search value, and drops the second evaluation of `search` when the
-    // slice bound came from `search.length`.
+    // Replacing `search === target.slice(...)` with `target.startsWith(search)` reverses
+    // evaluation order of both operands, and drops the second evaluation of `search` when
+    // the slice bound came from `search.length`.
     let se_ctx = PreferStringStartsEndsWithSideEffectsContext { ctx };
-    let target_has_side_effect = slice_on_right && target.may_have_side_effects(&se_ctx);
-    let search_has_side_effect = used_search_length_arg(slice_call, search_arg, ctx)
-        && search_arg.may_have_side_effects(&se_ctx);
-    let fix_kind = if target_has_side_effect || search_has_side_effect {
+    let reordered_has_side_effect = slice_on_right
+        && (target.may_have_side_effects(&se_ctx) || search_arg.may_have_side_effects(&se_ctx));
+    let search_has_side_effect = used_search_length && search_arg.may_have_side_effects(&se_ctx);
+    let fix_kind = if reordered_has_side_effect || search_has_side_effect {
         FixKind::Suggestion
     } else {
         FixKind::Fix
@@ -397,20 +397,25 @@ fn get_slice_method<'a>(
     slice_call: &CallExpression<'a>,
     search_arg: &Expression<'a>,
     ctx: &LintContext<'a>,
-) -> Option<SliceMethod> {
+) -> Option<(SliceMethod, bool)> {
     let first_arg = slice_call.arguments[0].as_expression()?;
     let search_len = get_static_string_utf16_len(search_arg, ctx);
 
     if slice_call.arguments.len() == 2 {
         let second_arg = slice_call.arguments[1].as_expression()?;
-        let matches_len = search_len.is_some_and(|len| {
+        if !is_zero_literal(first_arg) {
+            return None;
+        }
+        let matches_static = search_len.is_some_and(|len| {
             #[expect(clippy::cast_precision_loss)]
             let expected = len as f64;
             get_numeric_literal_value(second_arg) == Some(expected)
-        }) || is_matching_length_property(second_arg, search_arg, ctx);
-
-        if is_zero_literal(first_arg) && matches_len {
-            return Some(SliceMethod::StartsWith);
+        });
+        if matches_static {
+            return Some((SliceMethod::StartsWith, false));
+        }
+        if is_matching_length_property(second_arg, search_arg, ctx) {
+            return Some((SliceMethod::StartsWith, true));
         }
         return None;
     }
@@ -421,10 +426,11 @@ fn get_slice_method<'a>(
     {
         #[expect(clippy::cast_precision_loss)]
         let expected = -(len as f64);
-        if get_numeric_literal_value(first_arg) == Some(expected)
-            || is_matching_negative_length_property(first_arg, search_arg, ctx)
-        {
-            return Some(SliceMethod::EndsWith);
+        if get_numeric_literal_value(first_arg) == Some(expected) {
+            return Some((SliceMethod::EndsWith, false));
+        }
+        if is_matching_negative_length_property(first_arg, search_arg, ctx) {
+            return Some((SliceMethod::EndsWith, true));
         }
     }
 
@@ -447,29 +453,14 @@ fn has_comments_outside_operands(
         || ctx.has_comments_between(Span::new(second.end, outer_span.end))
 }
 
-fn used_search_length_arg<'a>(
-    slice_call: &CallExpression<'a>,
-    search_arg: &Expression<'a>,
-    ctx: &LintContext<'a>,
-) -> bool {
-    if let (2, Some(second_arg)) =
-        (slice_call.arguments.len(), slice_call.arguments.get(1).and_then(|a| a.as_expression()))
-    {
-        return is_matching_length_property(second_arg, search_arg, ctx);
-    }
-    if let (1, Some(first_arg)) =
-        (slice_call.arguments.len(), slice_call.arguments.first().and_then(|a| a.as_expression()))
-    {
-        return is_matching_negative_length_property(first_arg, search_arg, ctx);
-    }
-    false
-}
-
 fn is_at_expression_statement_start(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
     let node_start = node.span().start;
     for ancestor in ctx.nodes().ancestors(node.id()) {
         match ancestor.kind() {
             AstKind::ExpressionStatement(stmt) => return stmt.span.start == node_start,
+            AstKind::ExportDefaultDeclaration(decl) => {
+                return decl.declaration.span().start == node_start;
+            }
             AstKind::ArrowFunctionExpression(arrow)
                 if !matches!(arrow.body, oxc_ast::ast::ArrowFunctionBody::FunctionBody(_)) =>
             {
@@ -809,17 +800,16 @@ fn is_const_or_unmodified_var(
     if !ctx.scoping().symbol_redeclarations(symbol_id).is_empty() {
         return false;
     }
+    // Exclude `var` because hoisting/conditional init lets it be `undefined` at runtime.
     matches!(
         ctx.nodes().parent_kind(decl_id),
         AstKind::VariableDeclaration(var_decl)
             if var_decl.kind == VariableDeclarationKind::Const
-                || (matches!(
-                    var_decl.kind,
-                    VariableDeclarationKind::Let | VariableDeclarationKind::Var
-                ) && ctx
-                    .scoping()
-                    .get_resolved_references(symbol_id)
-                    .all(|r| !r.is_write()))
+                || (var_decl.kind == VariableDeclarationKind::Let
+                    && ctx
+                        .scoping()
+                        .get_resolved_references(symbol_id)
+                        .all(|r| !r.is_write()))
     )
 }
 
@@ -1179,6 +1169,8 @@ fn test() {
         r"const modes = new Set(['foo']); modes.clear(); 'foo'.slice(0, 1) === ((modes.size && 'f') || prefix);",
         r#"var foo = "hello"; var foo = ["h"]; foo.indexOf("h") === 0;"#,
         r#"var s = "hello"; var s = ["h"]; s.slice(0, 1) === "h";"#,
+        r#"if (cond) { var s = "abc"; } s.indexOf("a") === 0;"#,
+        r#"s.indexOf("a") === 0; var s = "abc";"#,
     ];
 
     let fail = vec![
@@ -1452,9 +1444,14 @@ fn test() {
 
     // Verify concise arrow body wraps ambiguous leading `{...}` in parens and side-effecting
     // slice comparisons are emitted only as Suggestion (not Fix).
+    let extra_pass = vec![
+        r#"let target: string = "abc"; (target = "xyz", "abc") === target.slice(0, 3);"#,
+        r#"function h(value: string, obj: { prefix: string }) { return value.slice(0, (obj.prefix as string).length) === (obj.prefix as string); }"#,
+    ];
     let extra_fail = vec![
         r#"const f = () => ({value: "abc"}.value.indexOf("a")) === 0;"#,
         r#"const f = () => ({value: "abc"}.value.slice(0, 1)) === "a";"#,
+        r#"export default ({value: "abc"}.value.indexOf("a")) === 0;"#,
         r#""x" === String(getVal()).slice(0, 1)"#,
     ];
     let extra_fix = vec![
@@ -1467,6 +1464,12 @@ fn test() {
         (
             r#"const f = () => ({value: "abc"}.value.slice(0, 1)) === "a";"#,
             r#"const f = () => ({value: "abc"}.value).startsWith("a");"#,
+            None,
+            FixKind::Fix,
+        ),
+        (
+            r#"export default ({value: "abc"}.value.indexOf("a")) === 0;"#,
+            r#"export default ({value: "abc"}.value).startsWith("a");"#,
             None,
             FixKind::Fix,
         ),
@@ -1486,7 +1489,7 @@ fn test() {
     Tester::new(
         PreferStringStartsEndsWith::NAME,
         PreferStringStartsEndsWith::PLUGIN,
-        vec![],
+        extra_pass,
         extra_fail,
     )
     .change_rule_path_extension("ts")
