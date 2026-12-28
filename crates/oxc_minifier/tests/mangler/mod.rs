@@ -449,8 +449,30 @@ fn commonjs_wrapper_names() {
 }
 
 #[test]
-fn prefer_short_import_names_without_reusing_them() {
+fn prefer_short_module_names_without_reusing_them() {
     let options = MangleOptions::default();
+    test(
+        "const [first, second] = [1, 2]; export { first as t, second as e };",
+        "const [t, e] = [1, 2]; export { t, e };",
+        &options,
+    );
+    for alias in ["é", "do", "in", "if", r#""""#, r#""!""#, r#""t\0""#, "$", "ee"] {
+        test(
+            &format!(r"const a = 1, b = 2; export {{ a as {alias}, a as \u0074 }};"),
+            &format!("const t = 1, e = 2; export {{ t as {alias}, t }};"),
+            &options,
+        );
+    }
+    test(
+        "import { x as a } from 'lib'; const b = 2; export { a as t };",
+        "import { x as t } from 'lib'; const e = 2; export { t };",
+        &options,
+    );
+    test(
+        r#"const a = 1, b = 2; export { a as x, a as t, a as "e" };"#,
+        r#"const e = 1, t = 2; export { e as x, e as t, e as "e" };"#,
+        &options,
+    );
     test(
         "import { t as first, n as second, e as third } from 'mod'; use(first, second, third)",
         "import { t, n, e } from 'mod'; use(t, n, e)",
