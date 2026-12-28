@@ -12,7 +12,26 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -248,11 +248,9 @@
+@@ -77,12 +77,14 @@
+     let tableName = current?.table ?? null;
+ 
+     if (!tableName && tableId) {
+       try {
+-        const table = await sdk.forProject(page.params.region, page.params.project).tablesDB.getTable({
+-          databaseId,
+-          tableId,
+-        });
++        const table = await sdk
++          .forProject(page.params.region, page.params.project)
++          .tablesDB.getTable({
++            databaseId,
++            tableId,
++          });
+         tableName = table.name;
+       } catch {
+         tableName = null;
+       }
+@@ -248,11 +250,9 @@
    <Layout.Stack direction="column" gap="l" alignItems="flex-end">
      <section class="upload-box">
        <header class="upload-box-header">
@@ -25,7 +44,7 @@
          <button
            class="upload-box-button"
            class:is-open={isOpen}
-@@ -278,10 +276,9 @@
+@@ -278,10 +278,9 @@
                    </div>
                    <div
                      class="progress-bar-container"
@@ -123,10 +142,12 @@
 
     if (!tableName && tableId) {
       try {
-        const table = await sdk.forProject(page.params.region, page.params.project).tablesDB.getTable({
-          databaseId,
-          tableId,
-        });
+        const table = await sdk
+          .forProject(page.params.region, page.params.project)
+          .tablesDB.getTable({
+            databaseId,
+            tableId,
+          });
         tableName = table.name;
       } catch {
         tableName = null;

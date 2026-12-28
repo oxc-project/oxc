@@ -480,7 +480,26 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -127,10 +127,9 @@
+@@ -101,14 +101,12 @@
+   <Layout.Stack>
+     <Layout.Stack gap="s" direction="row" alignItems="flex-start">
+       <InputSelect
+         id="column"
+-        options={$columns
+-          .filter((c) => c.filter !== false)
+-          .map((c) => ({
+-            label: c.title,
+-            value: c.id,
+-          }))}
++        options={$columns.filter((c) => c.filter !== false).map((c) => ({
++          label: c.title,
++          value: c.id,
++        }))}
+         placeholder="Select column"
+         bind:value={selectedColumn} />
+       <InputSelect
+         id="operator"
+@@ -127,10 +125,9 @@
              options={column?.elements?.map((e) => ({
                label: e?.label ?? e,
                value: e?.value ?? e,
@@ -602,12 +621,10 @@
     <Layout.Stack gap="s" direction="row" alignItems="flex-start">
       <InputSelect
         id="column"
-        options={$columns
-          .filter((c) => c.filter !== false)
-          .map((c) => ({
-            label: c.title,
-            value: c.id,
-          }))}
+        options={$columns.filter((c) => c.filter !== false).map((c) => ({
+          label: c.title,
+          value: c.id,
+        }))}
         placeholder="Select column"
         bind:value={selectedColumn} />
       <InputSelect

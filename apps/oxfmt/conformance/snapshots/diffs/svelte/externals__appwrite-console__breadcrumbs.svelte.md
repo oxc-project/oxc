@@ -12,7 +12,34 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -293,9 +293,10 @@
+@@ -149,16 +149,18 @@
+     isLoadingProjects = true;
+ 
+     // null on non-org/project path like `onboarding`.
+     loadedProjects =
+-      (await sdk.forConsole.organization(organization.$id).listProjects({
+-        queries: [
+-          Query.equal("teamId", organizationId ?? page.data.currentOrgId),
+-          Query.limit(5),
+-          Query.orderDesc("$updatedAt"),
+-          Query.select(["$id", "name", "region", "teamId"]),
+-        ],
+-      })) ?? loadedProjects;
++      (await sdk.forConsole
++        .organization(organization.$id)
++        .listProjects({
++          queries: [
++            Query.equal("teamId", organizationId ?? page.data.currentOrgId),
++            Query.limit(5),
++            Query.orderDesc("$updatedAt"),
++            Query.select(["$id", "name", "region", "teamId"]),
++          ],
++        })) ?? loadedProjects;
+ 
+     for (const project of loadedProjects.projects) {
+       project.region ??= "default";
+     }
+@@ -293,9 +295,10 @@
          aria-label="Open organizations tab"
        >
          <span class="orgName">{selectedOrg?.name ?? "Organization"}</span>
@@ -182,14 +209,16 @@
 
     // null on non-org/project path like `onboarding`.
     loadedProjects =
-      (await sdk.forConsole.organization(organization.$id).listProjects({
-        queries: [
-          Query.equal("teamId", organizationId ?? page.data.currentOrgId),
-          Query.limit(5),
-          Query.orderDesc("$updatedAt"),
-          Query.select(["$id", "name", "region", "teamId"]),
-        ],
-      })) ?? loadedProjects;
+      (await sdk.forConsole
+        .organization(organization.$id)
+        .listProjects({
+          queries: [
+            Query.equal("teamId", organizationId ?? page.data.currentOrgId),
+            Query.limit(5),
+            Query.orderDesc("$updatedAt"),
+            Query.select(["$id", "name", "region", "teamId"]),
+          ],
+        })) ?? loadedProjects;
 
     for (const project of loadedProjects.projects) {
       project.region ??= "default";
@@ -1324,7 +1353,34 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -360,9 +360,10 @@
+@@ -114,16 +114,18 @@
+     isLoadingProjects = true;
+ 
+     // null on non-org/project path like `onboarding`.
+     loadedProjects =
+-      (await sdk.forConsole.organization(organization.$id).listProjects({
+-        queries: [
+-          Query.equal('teamId', organizationId ?? page.data.currentOrgId),
+-          Query.limit(5),
+-          Query.orderDesc('$updatedAt'),
+-          Query.select(['$id', 'name', 'region', 'teamId']),
+-        ],
+-      })) ?? loadedProjects;
++      (await sdk.forConsole
++        .organization(organization.$id)
++        .listProjects({
++          queries: [
++            Query.equal('teamId', organizationId ?? page.data.currentOrgId),
++            Query.limit(5),
++            Query.orderDesc('$updatedAt'),
++            Query.select(['$id', 'name', 'region', 'teamId']),
++          ],
++        })) ?? loadedProjects;
+ 
+     for (const project of loadedProjects.projects) {
+       project.region ??= 'default';
+     }
+@@ -360,9 +362,10 @@
        <span class="breadcrumb-separator">/</span>
        <button type="button" class="trigger" use:melt={$triggerOrganizations} aria-label="Open organizations tab">
          <span class="orgName">{selectedOrg?.name ?? 'Organization'}</span>
@@ -1459,14 +1515,16 @@
 
     // null on non-org/project path like `onboarding`.
     loadedProjects =
-      (await sdk.forConsole.organization(organization.$id).listProjects({
-        queries: [
-          Query.equal('teamId', organizationId ?? page.data.currentOrgId),
-          Query.limit(5),
-          Query.orderDesc('$updatedAt'),
-          Query.select(['$id', 'name', 'region', 'teamId']),
-        ],
-      })) ?? loadedProjects;
+      (await sdk.forConsole
+        .organization(organization.$id)
+        .listProjects({
+          queries: [
+            Query.equal('teamId', organizationId ?? page.data.currentOrgId),
+            Query.limit(5),
+            Query.orderDesc('$updatedAt'),
+            Query.select(['$id', 'name', 'region', 'teamId']),
+          ],
+        })) ?? loadedProjects;
 
     for (const project of loadedProjects.projects) {
       project.region ??= 'default';

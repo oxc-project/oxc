@@ -18,7 +18,7 @@ use crate::{
     format_element::{
         TextWidth,
         flat::{Analyzer, Flat, FlatTag, ends_group_at},
-        tag::{Group, Prefix},
+        tag::{Group, GroupMode, Prefix},
         text_width,
     },
 };
@@ -621,7 +621,17 @@ impl<'a> Printer<'a> {
             let (most_expanded, remaining_variants) =
                 best_fitting.split_to_most_expanded_and_flat_variants();
 
-            for variant in remaining_variants {
+            let is_probe = |variant: &[FormatElement]| matches!(variant.get(1), Some(FormatElement::Tag(Tag::StartGroup(group))) if group.mode() == GroupMode::Probe);
+            let probe = remaining_variants.get(1).filter(|variant| is_probe(variant));
+            debug_assert!(!is_probe(most_expanded), "a probe needs a variant behind it");
+
+            for (index, variant) in remaining_variants.iter().enumerate() {
+                let measured = match (index, probe) {
+                    (0, Some(probe)) => probe,
+                    (1, Some(_)) => continue,
+                    _ => variant,
+                };
+
                 // Test if this variant fits and if so, use it. Otherwise try the next
                 // variant.
 
@@ -634,7 +644,7 @@ impl<'a> Printer<'a> {
 
                 // Skip the first element because we want to override the args for the entry and the
                 // args must be popped from the stack as soon as it sees the matching end entry.
-                let content = &variant[1..];
+                let content = &measured[1..];
 
                 queue.extend_back(content);
                 stack.push(TagKind::Entry, entry_args);
@@ -1699,8 +1709,10 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                     return Ok(Fits::No);
                 }
 
-                let group_mode =
-                    if group.mode().is_flat() { args.mode() } else { PrintMode::Expanded };
+                let group_mode = match group.mode() {
+                    GroupMode::Flat | GroupMode::Probe => args.mode(),
+                    GroupMode::Expand | GroupMode::Propagated => PrintMode::Expanded,
+                };
 
                 if let Some(id) = group.id() {
                     self.group_modes_mut().insert_print_mode(id, group_mode);

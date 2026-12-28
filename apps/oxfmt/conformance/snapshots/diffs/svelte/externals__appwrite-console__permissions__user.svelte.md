@@ -512,7 +512,26 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -153,14 +153,13 @@
+@@ -47,12 +47,14 @@
+ 
+   async function request() {
+     if (!show) return;
+     isLoading = true;
+-    results = await sdk.forProject(page.params.region, page.params.project).users.list({
+-      queries: [Query.limit(5), Query.offset(offset)],
+-      search: search || undefined,
+-    });
++    results = await sdk
++      .forProject(page.params.region, page.params.project)
++      .users.list({
++        queries: [Query.limit(5), Query.offset(offset)],
++        search: search || undefined,
++      });
+     isLoading = false;
+   }
+ 
+   function onSelection(role: string) {
+@@ -153,14 +155,13 @@
    {:else}
      <Card.Base padding="none">
        <Empty title="No users yet. Create a user to see it here." type="secondary">
@@ -587,10 +606,12 @@
   async function request() {
     if (!show) return;
     isLoading = true;
-    results = await sdk.forProject(page.params.region, page.params.project).users.list({
-      queries: [Query.limit(5), Query.offset(offset)],
-      search: search || undefined,
-    });
+    results = await sdk
+      .forProject(page.params.region, page.params.project)
+      .users.list({
+        queries: [Query.limit(5), Query.offset(offset)],
+        search: search || undefined,
+      });
     isLoading = false;
   }
 

@@ -49,15 +49,19 @@ const schema = computed(() =>
   yup.object({
     a: yup.object({
       b: yup.object({
-        c: yup.object().when(() =>
-          yup.object({
-            d: yup.object().when(() =>
-              yup.object({
-                e: yup.object({ f: yup.object({ g: yup.string() }) }),
-              }),
-            ),
-          }),
-        ),
+        c: yup
+          .object()
+          .when(() =>
+            yup.object({
+              d: yup
+                .object()
+                .when(() =>
+                  yup.object({
+                    e: yup.object({ f: yup.object({ g: yup.string() }) }),
+                  }),
+                ),
+            }),
+          ),
       }),
     }),
   }),
@@ -82,15 +86,19 @@ const schema = computed(() =>
     yup.object({
       a: yup.object({
         b: yup.object({
-          c: yup.object().when(() =>
-            yup.object({
-              d: yup.object().when(() =>
-                yup.object({
-                  e: yup.object({ f: yup.object({ g: yup.string() }) }),
-                }),
-              ),
-            }),
-          ),
+          c: yup
+            .object()
+            .when(() =>
+              yup.object({
+                d: yup
+                  .object()
+                  .when(() =>
+                    yup.object({
+                      e: yup.object({ f: yup.object({ g: yup.string() }) }),
+                    }),
+                  ),
+              }),
+            ),
         }),
       }),
     }),

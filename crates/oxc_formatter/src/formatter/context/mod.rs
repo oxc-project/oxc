@@ -5,7 +5,7 @@ use oxc_span::{GetSpan, SourceType, Span};
 use rustc_hash::FxHashMap;
 
 use crate::{
-    options::{JsFormatOptions, QuoteStyle},
+    options::{JsFormatOptions, ObjectWrap, QuoteStyle},
     utils::assignment_like::AssignmentLikeLayout,
 };
 
@@ -102,6 +102,9 @@ pub struct JsFormatContext<'ast> {
     /// - `None` hides the context below it, inside a nested non-Tailwind call
     tailwind_context_stack: Vec<Option<TailwindContextEntry>>,
 
+    /// See [`Self::preserved_objects`].
+    preserved_objects: u32,
+
     embedding: embedding::Embedding<'ast>,
 }
 
@@ -149,8 +152,42 @@ impl<'ast> JsFormatContext<'ast> {
             arrow_assignment_layout: None,
             quote_needed_stack: Vec::new(),
             tailwind_context_stack: Vec::new(),
+            preserved_objects: 0,
             embedding: embedding::Embedding::default(),
         }
+    }
+
+    /// The number of objects printed so far that are broken only because the source does (`objectWrap: preserve`).
+    /// A difference tells whether what was formatted in between holds one.
+    ///
+    /// One in a function's body does not count: the body breaks before it, whatever it does.
+    pub(crate) fn preserved_objects(&self) -> u32 {
+        self.preserved_objects
+    }
+
+    pub(crate) fn set_preserved_objects(&mut self, count: u32) {
+        self.preserved_objects = count;
+    }
+
+    pub(crate) fn count_preserved_object(&mut self) {
+        self.preserved_objects += 1;
+    }
+
+    /// Runs `f` as if no object was broken in the source, on a cache of its own.
+    pub(crate) fn enter_collapsed(&mut self) -> (ObjectWrap, FxHashMap<Span, FormatElement<'ast>>) {
+        (
+            std::mem::replace(&mut self.options.object_wrap, ObjectWrap::Collapse),
+            std::mem::take(&mut self.cached_elements),
+        )
+    }
+
+    /// Undoes [`Self::enter_collapsed`].
+    pub(crate) fn leave_collapsed(
+        &mut self,
+        (object_wrap, cached_elements): (ObjectWrap, FxHashMap<Span, FormatElement<'ast>>),
+    ) {
+        self.options.object_wrap = object_wrap;
+        self.cached_elements = cached_elements;
     }
 
     /// Returns a reference to the program's comments.

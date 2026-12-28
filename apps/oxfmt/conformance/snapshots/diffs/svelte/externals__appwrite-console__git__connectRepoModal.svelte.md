@@ -397,7 +397,28 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -128,9 +128,10 @@
+@@ -56,13 +56,15 @@
+ 
+   async function connectRepo() {
+     try {
+       if (repositoryBehaviour === 'new') {
+-        const repo = await sdk.forProject(page.params.region, page.params.project).vcs.createRepository({
+-          installationId: $installation.$id,
+-          name: repositoryName,
+-          xprivate: repositoryPrivate,
+-        });
++        const repo = await sdk
++          .forProject(page.params.region, page.params.project)
++          .vcs.createRepository({
++            installationId: $installation.$id,
++            name: repositoryName,
++            xprivate: repositoryPrivate,
++          });
+         repository.set(repo);
+         selectedRepository = repo.id;
+       }
+ 
+@@ -128,9 +130,10 @@
      {#if repositoryBehaviour === 'existing'}
        <Layout.Stack>
          <Link variant="quiet" href={connectGitHub(callbackState).toString()}>
@@ -474,11 +495,13 @@
   async function connectRepo() {
     try {
       if (repositoryBehaviour === 'new') {
-        const repo = await sdk.forProject(page.params.region, page.params.project).vcs.createRepository({
-          installationId: $installation.$id,
-          name: repositoryName,
-          xprivate: repositoryPrivate,
-        });
+        const repo = await sdk
+          .forProject(page.params.region, page.params.project)
+          .vcs.createRepository({
+            installationId: $installation.$id,
+            name: repositoryName,
+            xprivate: repositoryPrivate,
+          });
         repository.set(repo);
         selectedRepository = repo.id;
       }

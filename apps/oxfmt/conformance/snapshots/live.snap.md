@@ -26,7 +26,7 @@
 
 ## html-in-js
 
-### Option 1: 159/184 (86.41%)
+### Option 1: 158/184 (85.87%)
 
 ```json
 {"printWidth":80}
@@ -55,6 +55,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/webawesome/format-number/format-number.ts](diffs/html-in-js/externals__webawesome__format-number__format-number.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/webawesome/include/include.test.ts](diffs/html-in-js/externals__webawesome__include__include.test.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#preserved-object-break-ignored
 - [externals/webawesome/input/input.ts](diffs/html-in-js/externals__webawesome__input__input.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/webawesome/number-input/number-input.styles.ts](diffs/html-in-js/externals__webawesome__number-input__number-input.styles.ts.md)
@@ -85,7 +87,7 @@
 - [externals/webawesome/textarea/textarea.ts](diffs/html-in-js/externals__webawesome__textarea__textarea.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 
-### Option 2: 173/184 (94.02%)
+### Option 2: 172/184 (93.48%)
 
 ```json
 {"printWidth":100,"htmlWhitespaceSensitivity":"ignore"}
@@ -104,6 +106,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/webawesome/icon/icon.ts](diffs/html-in-js/externals__webawesome__icon__icon.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/webawesome/include/include.test.ts](diffs/html-in-js/externals__webawesome__include__include.test.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#preserved-object-break-ignored
 - [externals/webawesome/input/input.ts](diffs/html-in-js/externals__webawesome__input__input.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/webawesome/page/page.ts](diffs/html-in-js/externals__webawesome__page__page.ts.md)
@@ -334,6 +338,7 @@
   - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
   - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
 - [externals/appwrite-console/git/repositories.svelte](diffs/svelte/externals__appwrite-console__git__repositories.svelte.md)
+  - crates/oxc_formatter/DIVERGENCES.md#preserved-object-break-ignored
   - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
 - [externals/appwrite-console/impersonation/picker.svelte](diffs/svelte/externals__appwrite-console__impersonation__picker.svelte.md)
   - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
@@ -503,7 +508,7 @@
 - [externals/shadcn-svelte/textarea/textarea.svelte](diffs/svelte/externals__shadcn-svelte__textarea__textarea.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
 
-### Option 2: 1026/1138 (90.16%)
+### Option 2: 1023/1138 (89.89%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"htmlWhitespaceSensitivity":"ignore","bracketSameLine":true,"svelteIndentScriptAndStyle":true,"svelteSortOrder":"options-scripts-styles-markup","svelte":{"indentScriptAndStyle":true,"sortOrder":"options-scripts-styles-markup"}}
@@ -605,8 +610,15 @@
 - [externals/appwrite-console/git/DirectoryItem.svelte](diffs/svelte/externals__appwrite-console__git__DirectoryItem.svelte.md)
   - apps/oxfmt/DIVERGENCES.md#svelte-expression-code-as-js
   - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
+- [externals/appwrite-console/git/productionBranchFieldset.svelte](diffs/svelte/externals__appwrite-console__git__productionBranchFieldset.svelte.md)
+  - crates/oxc_formatter/DIVERGENCES.md#preserved-object-break-ignored
+- [externals/appwrite-console/git/repositories.svelte](diffs/svelte/externals__appwrite-console__git__repositories.svelte.md)
+  - crates/oxc_formatter/DIVERGENCES.md#preserved-object-break-ignored
+  - apps/oxfmt/DIVERGENCES.md#svelte-block-head-breaks
 - [externals/appwrite-console/git/repositoryCard.svelte](diffs/svelte/externals__appwrite-console__git__repositoryCard.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
+- [externals/appwrite-console/git/selectRootModal.svelte](diffs/svelte/externals__appwrite-console__git__selectRootModal.svelte.md)
+  - crates/oxc_formatter/DIVERGENCES.md#preserved-object-break-ignored
 - [externals/appwrite-console/impersonation/banner.svelte](diffs/svelte/externals__appwrite-console__impersonation__banner.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
 - [externals/appwrite-console/limit.svelte](diffs/svelte/externals__appwrite-console__limit.svelte.md)

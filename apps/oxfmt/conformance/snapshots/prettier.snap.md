@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 883/999 | 88.39% | 22 | 38 | 53 | 1 |  | 2 |
+| javascript | 881/999 | 88.19% | 22 | 40 | 53 | 1 |  | 2 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 548/604 | 90.73% |  | 20 | 25 |  | 7 | 4 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -138,6 +138,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js (💥, 81.16%)
   - crates/oxc_formatter/DIVERGENCES.md#deferred-own-line-comment-stays-own-line
+- externals/prettier/js/function-first-param/function_expression.js (💥, 64.52%)
+  - crates/oxc_formatter/DIVERGENCES.md#preserved-object-break-ignored
 - externals/prettier/js/identifier/await/snippet: #0 (💥, 0.00%)
   - crates/oxc_formatter/DIVERGENCES.md#await-yield-identifier-parens
 - externals/prettier/js/identifier/await/snippet: #1 (💥, 0.00%)
@@ -215,6 +217,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#eol-comment-after-assign-colon
 - externals/prettier/js/method-chain/comment.js (💥, 91.80%)
   - crates/oxc_formatter/DIVERGENCES.md#return-member-comment-no-parens
+- externals/prettier/js/method-chain/multiple-members.js (💥, 82.35%)
+  - crates/oxc_formatter/DIVERGENCES.md#preserved-object-break-ignored
 - externals/prettier/js/multiparser-comments/tagged.js (💥, 14.29%)
   - crates/oxc_formatter/DIVERGENCES.md#member-line-comment-indent
 - externals/prettier/js/multiparser-css/styled-components.js (💥, 98.49%)
@@ -387,10 +391,6 @@
 - externals/prettier/typescript/union/union-parens.ts (💥, 97.67%)
   - crates/oxc_formatter/DIVERGENCES.md#type-alias-trailing-comment-move
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
-
-### Not idempotent
-
-- externals/prettier/typescript/method-chain/object/issue-17239.ts
 
 ## css
 

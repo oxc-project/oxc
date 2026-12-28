@@ -193,6 +193,9 @@ pub enum GroupMode {
 
     /// Expand mode has been propagated from an enclosing group to this group.
     Propagated = 2,
+
+    /// See [`crate::builders::Group::probe`].
+    Probe = 3,
 }
 
 impl GroupMode {
@@ -264,7 +267,8 @@ impl Group {
         match self.bits.get() & MODE_MASK {
             0 => GroupMode::Flat,
             1 => GroupMode::Expand,
-            _ => GroupMode::Propagated,
+            2 => GroupMode::Propagated,
+            _ => GroupMode::Probe,
         }
     }
 
