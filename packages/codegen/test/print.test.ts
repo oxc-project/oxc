@@ -312,10 +312,21 @@ describe("strings", () => {
       e(str('"\\\0' + "1\n\r\u0007\u000b\f\u001b\u00a0\u2028\u2029")),
       '("\\"\\\\\\x001\\n\\r\\x07\\v\\f\\x1B\\xA0\\u2028\\u2029");\n',
     ],
+    ["ASCII controls", e(str("a\x01b\x7fc\t\x1e")), '("a\\x01b\\x7Fc\\t\\x1E");\n'],
     ["paired surrogate", e(str("\ud83d\ude00")), '("😀");\n'],
     ["lone high surrogate", e(str("\ud800")), '("\\ud800");\n'],
     ["lone low surrogate", e(str("\udc00")), '("\\udc00");\n'],
   ]);
+
+  test("control characters in raw strings", () => {
+    const { program: parsed, errors } = parseSync(
+      "fixture.js",
+      "'\x01'; f(`\\\x01${x}\\\\\x1e`, tag`\x7f`);",
+      PARSE_OPTIONS,
+    );
+    expect(errors).toHaveLength(0);
+    expect(printSync(parsed).code).toBe('"\\x01";\nf(`\\x01${x}\\\\\\x1E`, tag`\x7f`);\n');
+  });
 
   test("template literal quasis also escape script close tags", () => {
     const { program: parsed, errors } = parseSync(

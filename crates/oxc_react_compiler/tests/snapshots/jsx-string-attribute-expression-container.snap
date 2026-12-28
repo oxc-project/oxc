@@ -7,7 +7,7 @@ function Component() {
 	const $ = _c(1);
 	let t0;
 	if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-		t0 = <div><Text value={"\n"} /><Text value={"A	E"} /><Text value={"나은"} /><Text value="Lauren" /><Text value={"சத்யா"} /><Text value="Sathya" /><Text value={"welcome 👋"} /></div>;
+		t0 = <div><Text value={"\n"} /><Text value={"A\tE"} /><Text value={"나은"} /><Text value="Lauren" /><Text value={"சத்யா"} /><Text value="Sathya" /><Text value={"welcome 👋"} /></div>;
 		$[0] = t0;
 	} else {
 		t0 = $[0];

@@ -62,7 +62,7 @@ import {
   PREC_PREFIX,
   PREC_YIELD,
 } from "./precedence.ts";
-import { escapeScriptCloseTag } from "./string.ts";
+import { escapeTemplateRaw } from "./string.ts";
 import {
   printTSAsOrSatisfiesExpression,
   printTSTypeAssertion,
@@ -173,13 +173,13 @@ export function printExpression(
       printNewExpression(node, state, precedence);
       break;
     case "TemplateLiteral":
-      printTemplateLiteral(node, state);
+      printTemplateLiteral(node, state, false);
       break;
     case "TaggedTemplateExpression":
       markMapStart(state, node.start, node.end, node);
       printExpression(node.tag, state, PREC_POSTFIX, ctx & CTX_FORBID_CALL);
       if (TS) printTypeArguments(node.typeArguments, state);
-      printTemplateLiteral(node.quasi, state);
+      printTemplateLiteral(node.quasi, state, true);
       break;
     case "ClassExpression":
       printClass(node, state);
@@ -1000,14 +1000,15 @@ function printNewExpression(node: ESTree.NewExpression, state: State, precedence
  *
  * @param node - Template literal
  * @param state - Printer state
+ * @param tagged - Whether the tag can observe the raw text
  */
-function printTemplateLiteral(node: ESTree.TemplateLiteral, state: State): void {
+function printTemplateLiteral(node: ESTree.TemplateLiteral, state: State, tagged: boolean): void {
   writeWithMapNoLast(state, "`", node.start, node.end, node);
 
   const { quasis, expressions } = node;
   const { length } = expressions;
   const firstQuasi = quasis[0];
-  writeNoLast(state, templateQuasiRaw(firstQuasi));
+  writeNoLast(state, templateQuasiRaw(firstQuasi, tagged));
 
   for (let i = 0; i < length; i++) {
     write(state, "${", CAT_OTHER);
@@ -1015,7 +1016,7 @@ function printTemplateLiteral(node: ESTree.TemplateLiteral, state: State): void 
     writeNoLast(state, "}");
 
     const quasi = quasis[i + 1];
-    const raw = templateQuasiRaw(quasi);
+    const raw = templateQuasiRaw(quasi, tagged);
     // A TS-shaped Oxc ESTree quasi includes the substitution's closing `}` in its span.
     // The JS-shaped ESTree quasi and Oxc's Rust AST both start at the raw template text.
     if (raw.length > 0) markMapAtStartOffset(state, TS ? 1 : 0, quasi.start, quasi.end, quasi);
@@ -1032,13 +1033,14 @@ function printTemplateLiteral(node: ESTree.TemplateLiteral, state: State): void 
  * and would otherwise close a surrounding script element.
  *
  * @param quasi - Template element
+ * @param tagged - Whether the tag can observe the raw text
  */
-function templateQuasiRaw(quasi: ESTree.TemplateElement): string {
+function templateQuasiRaw(quasi: ESTree.TemplateElement, tagged: boolean): string {
   // Line terminators in template raws are normalized to LF at parse time.
   // TS-ESLint's `raw` keeps the source bytes, so normalize here.
   let { raw } = quasi.value;
   if (raw.includes("\r")) raw = raw.replace(/\r\n?/g, "\n");
-  return escapeScriptCloseTag(raw);
+  return escapeTemplateRaw(raw, tagged);
 }
 
 /**

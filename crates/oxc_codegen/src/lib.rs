@@ -526,6 +526,25 @@ impl<'a> Codegen<'a> {
         self.print_ascii_byte(b'}');
     }
 
+    fn print_control_escape(&mut self, byte: u8, next: Option<u8>) {
+        match byte {
+            // A digit after `\0` would form a legacy decimal or octal escape.
+            0 if !next.is_some_and(|b| b.is_ascii_digit()) => self.print_str("\\0"),
+            0x08 => self.print_str("\\b"),
+            b'\t' => self.print_str("\\t"),
+            b'\n' => self.print_str("\\n"),
+            0x0B => self.print_str("\\v"),
+            0x0C => self.print_str("\\f"),
+            b'\r' => self.print_str("\\r"),
+            _ => {
+                const HEX: &[u8; 16] = b"0123456789ABCDEF";
+                self.print_str("\\x");
+                self.print_ascii_byte(HEX[(byte >> 4) as usize]);
+                self.print_ascii_byte(HEX[(byte & 0xF) as usize]);
+            }
+        }
+    }
+
     #[inline]
     fn print_u16_escape(&mut self, unit: u16) {
         const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -541,54 +560,77 @@ impl<'a> Codegen<'a> {
         unsafe { self.code.print_bytes_unchecked(&bytes) };
     }
 
-    /// Print a template literal quasi's raw text, removing redundant dollar escapes when minifying
-    /// untagged templates. Only untagged templates are escaped under
-    /// [CodegenOptions::ascii_only]: a tag function (e.g. `String.raw`) can observe the raw
-    /// text, which escaping would change.
     #[inline]
     pub(crate) fn print_template_quasi_raw(&mut self, raw: &str, tagged: bool) {
-        let mut start = 0;
-        if self.options.minify && !tagged {
-            let bytes = raw.as_bytes();
-            for (index, _) in raw.match_indices("\\$") {
-                // Keep escapes which prevent interpolation.
-                if bytes.get(index + 2) == Some(&b'{') {
-                    continue;
-                }
-
-                // Keep backslashes which are themselves escaped.
-                let preceding_backslashes =
-                    bytes[..index].iter().rev().take_while(|&&b| b == b'\\').count();
-                if preceding_backslashes % 2 != 0 {
-                    continue;
-                }
-
-                // The preserved chunk ends with an even backslash run, and the next starts
-                // with `$`, so printing them separately preserves escape handling.
-                self.print_template_quasi_raw_chunk(&raw[start..index], tagged);
-                start = index + 1;
-            }
-        }
-        self.print_template_quasi_raw_chunk(&raw[start..], tagged);
-    }
-
-    #[inline]
-    fn print_template_quasi_raw_chunk(&mut self, raw: &str, tagged: bool) {
-        if !self.options.ascii_only || tagged || raw.is_ascii() {
+        // A tag such as `String.raw` can observe the spelling of escapes.
+        if tagged {
             self.print_str_escaping_script_close_tag(raw);
         } else {
-            self.print_non_ascii_escaped(raw, NonAsciiEscape::TemplateRaw);
+            self.print_raw_string(raw, NonAsciiEscape::TemplateRaw);
         }
     }
 
-    /// Print a directive's raw string text, escaping non-ASCII characters under
-    /// [CodegenOptions::ascii_only].
     #[inline]
     pub(crate) fn print_directive_raw(&mut self, raw: &str) {
-        if !self.options.ascii_only || raw.is_ascii() {
-            self.code.print_str(raw);
+        self.print_raw_string(raw, NonAsciiEscape::Directive);
+    }
+
+    /// Preserve existing escapes and line continuations in directives and untagged templates.
+    fn print_raw_string(&mut self, raw: &str, mode: NonAsciiEscape) {
+        // Keep the scan to one lookup per ordinary byte, including line breaks.
+        static SPECIAL: [bool; 256] = {
+            let mut table = [false; 256];
+            let mut i = 0;
+            while i < 32 {
+                table[i] = true;
+                i += 1;
+            }
+            table[b'\n' as usize] = false;
+            table[b'\r' as usize] = false;
+            table[0x7F] = true;
+            table[b'$' as usize] = true;
+            table
+        };
+        let bytes = raw.as_bytes();
+        let template = mode == NonAsciiEscape::TemplateRaw;
+        let minify_template = template && self.options.minify;
+        let mut start = 0;
+        for (i, byte) in raw.bytes().enumerate() {
+            if !SPECIAL[byte as usize] {
+                continue;
+            }
+            // Remove redundant `\$` escapes, but keep those preventing interpolation.
+            if (byte == b'$' && (!minify_template || bytes.get(i + 1) == Some(&b'{')))
+                || (byte == b'\t' && template)
+            {
+                continue;
+            }
+
+            // Consume an unpaired backslash so it won't escape the new escape sequence.
+            let backslashes = bytes[start..i].iter().rev().take_while(|&&b| b == b'\\').count();
+            let escaped = backslashes % 2 == 1;
+            if byte == b'$' && !escaped {
+                continue;
+            }
+            self.print_raw_string_chunk(&raw[start..i - usize::from(escaped)], mode);
+            if byte == b'$' {
+                start = i;
+            } else {
+                start = i + 1;
+                self.print_control_escape(byte, bytes.get(start).copied());
+            }
+        }
+        self.print_raw_string_chunk(&raw[start..], mode);
+    }
+
+    #[inline]
+    fn print_raw_string_chunk(&mut self, raw: &str, mode: NonAsciiEscape) {
+        if self.options.ascii_only && !raw.is_ascii() {
+            self.print_non_ascii_escaped(raw, mode);
+        } else if mode == NonAsciiEscape::TemplateRaw {
+            self.print_str_escaping_script_close_tag(raw);
         } else {
-            self.print_non_ascii_escaped(raw, NonAsciiEscape::Directive);
+            self.code.print_str(raw);
         }
     }
 

@@ -269,7 +269,7 @@ impl PrintStringState<'_> {
         let mut bytes = self.bytes.clone();
         while let Some(b) = bytes.next() {
             match b {
-                b'\n' => backtick_cost -= 1,
+                b'\n' | b'\t' => backtick_cost -= 1,
                 b'\'' => single_cost += 1,
                 b'"' => double_cost += 1,
                 b'`' => backtick_cost += 1,
@@ -340,24 +340,17 @@ const NBSP_LAST_BYTE: u8 = NBSP_BYTES[1];
 #[repr(u8)]
 enum Escape {
     __ = 0,  // No escape required
-    NU = 1,  // \x00  - Null byte
-    BE = 2,  // \x07  - Bell
-    BK = 3,  // \b    - Backspace
-    VT = 4,  // \v    - Vertical tab
-    FF = 5,  // \f    - Form feed
-    NL = 6,  // \n    - New line
-    CR = 7,  // \r    - Carriage return
-    ES = 8,  // \x1B  - Escape
-    BS = 9,  // \\    - Backslash
-    SQ = 10, // '     - Single quote
-    DQ = 11, // "     - Double quote
-    BQ = 12, // `     - Backtick quote
-    DO = 13, // $     - Dollar sign
-    LT = 14, // <     - Less-than sign
-    LS = 15, // LS/PS - U+2028 LINE SEPARATOR or U+2029 PARAGRAPH SEPARATOR (first byte)
-    NB = 16, // NBSP  - Non-breaking space (first byte)
-    SU = 17, // 0xED  - Lone surrogate or U+D000..U+D7FF (first byte)
-    UC = 18, // any non-ASCII character (UTF-8 lead byte) - `ascii_only` mode
+    CT = 1,  // ASCII control character
+    BS = 2,  // \\    - Backslash
+    SQ = 3,  // '     - Single quote
+    DQ = 4,  // "     - Double quote
+    BQ = 5,  // `     - Backtick quote
+    DO = 6,  // $     - Dollar sign
+    LT = 7,  // <     - Less-than sign
+    LS = 8,  // LS/PS - U+2028 LINE SEPARATOR or U+2029 PARAGRAPH SEPARATOR (first byte)
+    NB = 9,  // NBSP  - Non-breaking space (first byte)
+    SU = 10, // 0xED  - Lone surrogate or U+D000..U+D7FF (first byte)
+    UC = 11, // any non-ASCII character (UTF-8 lead byte) - `ascii_only` mode
 }
 
 /// Struct which ensures content is aligned on 128.
@@ -374,14 +367,14 @@ static ESCAPES: Aligned128<[Escape; 256]> = {
     use Escape::*;
     Aligned128([
         //   1   2   3   4   5   6   7   8   9   A   B   C   D   E   F
-        NU, __, __, __, __, __, __, BE, BK, __, NL, VT, FF, CR, __, __, // 0
-        __, __, __, __, __, __, __, __, __, __, __, ES, __, __, __, __, // 1
+        CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, // 0
+        CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, CT, // 1
         __, __, DQ, __, DO, __, __, SQ, __, __, __, __, __, __, __, __, // 2
         __, __, __, __, __, __, __, __, __, __, __, __, LT, __, __, __, // 3
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 4
         __, __, __, __, __, __, __, __, __, __, __, __, BS, __, __, __, // 5
         BQ, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 6
-        __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 7
+        __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, CT, // 7
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 8
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 9
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // A
@@ -421,18 +414,9 @@ type ByteHandler = unsafe fn(&mut Codegen, &mut PrintStringState);
 /// Indexed by `escape as usize - 1` (where `escape` is not `Escape::__`).
 /// Must be in same order as discriminants in `Escape`.
 ///
-/// On 64-bit targets, the 18 function pointer entries occupy 144 bytes before alignment padding.
-/// Aligned on 128, so the first 16 entries occupy a pair of 64-byte cache lines.
-/// The remaining two handlers process surrogates and Unicode escapes.
-static BYTE_HANDLERS: Aligned128<[ByteHandler; 18]> = Aligned128([
-    print_null,
-    print_bell,
-    print_backspace,
-    print_vertical_tab,
-    print_form_field,
-    print_new_line,
-    print_carriage_return,
-    print_escape,
+/// On 64-bit targets, the 11 function pointer entries fit in two 64-byte cache lines.
+static BYTE_HANDLERS: Aligned128<[ByteHandler; 11]> = Aligned128([
+    print_control,
     print_backslash,
     print_single_quote,
     print_double_quote,
@@ -472,80 +456,17 @@ unsafe fn handle_escape(escape: Escape, codegen: &mut Codegen, state: &mut Print
 // * There must be at least 1 byte remaining in `bytes` iterator.
 // * The byte handler is only called for the byte it expects.
 
-// \x00
-unsafe fn print_null(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(0x00));
-
-    // SAFETY: Next byte is `\x00`, which is ASCII
-    unsafe { state.flush_and_consume_byte(codegen) };
-    if state.peek().is_some_and(|b| b.is_ascii_digit()) {
-        codegen.print_str("\\x00");
-    } else {
-        codegen.print_str("\\0");
-    }
-}
-
-// \x07
-unsafe fn print_bell(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(0x07));
-    // SAFETY: Next byte is `\x07`, which is ASCII
-    unsafe { state.flush_and_consume_byte(codegen) };
-    codegen.print_str("\\x07");
-}
-
-// \b
-unsafe fn print_backspace(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(0x08));
-    // SAFETY: Next byte is `\b`, which is ASCII
-    unsafe { state.flush_and_consume_byte(codegen) };
-    codegen.print_str("\\b");
-}
-
-// \v
-unsafe fn print_vertical_tab(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(0x0B));
-    // SAFETY: Next byte is `\v`, which is ASCII
-    unsafe { state.flush_and_consume_byte(codegen) };
-    codegen.print_str("\\v");
-}
-
-// \f
-unsafe fn print_form_field(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(0x0C));
-    // SAFETY: Next byte is `\f`, which is ASCII
-    unsafe { state.flush_and_consume_byte(codegen) };
-    codegen.print_str("\\f");
-}
-
-// \n
-unsafe fn print_new_line(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(b'\n'));
-
-    if state.calculate_quote(codegen) == Quote::Backtick {
-        // No need to escape.
-        // SAFETY: Next byte is `\n`, which is ASCII.
+unsafe fn print_control(codegen: &mut Codegen, state: &mut PrintStringState) {
+    let byte = state.peek().unwrap();
+    debug_assert!(byte.is_ascii_control());
+    if matches!(byte, b'\n' | b'\t') && state.calculate_quote(codegen) == Quote::Backtick {
+        // SAFETY: The next byte is an ASCII newline or tab.
         unsafe { state.consume_byte_unchecked() };
     } else {
-        // SAFETY: Next byte is `\n`, which is ASCII
+        // SAFETY: The next byte is an ASCII control character.
         unsafe { state.flush_and_consume_byte(codegen) };
-        codegen.print_str("\\n");
+        codegen.print_control_escape(byte, state.peek());
     }
-}
-
-// \r
-unsafe fn print_carriage_return(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(b'\r'));
-    // SAFETY: Next byte is `\r`, which is ASCII
-    unsafe { state.flush_and_consume_byte(codegen) };
-    codegen.print_str("\\r");
-}
-
-// \x1B
-unsafe fn print_escape(codegen: &mut Codegen, state: &mut PrintStringState) {
-    debug_assert_eq!(state.peek(), Some(0x1B));
-    // SAFETY: Next byte is `\x1B`, which is ASCII
-    unsafe { state.flush_and_consume_byte(codegen) };
-    codegen.print_str("\\x1B");
 }
 
 // \

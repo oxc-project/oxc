@@ -34,7 +34,7 @@ import {
 import { CTX_FORBID_IN, CTX_NONE } from "./operators.ts";
 import { isLetIdentifier } from "./parens.ts";
 import { PREC_COMMA, PREC_LOWEST } from "./precedence.ts";
-import { printString } from "./string.ts";
+import { escapeDirective, printString } from "./string.ts";
 import {
   printTSEnumDeclaration,
   printTSImportEqualsDeclaration,
@@ -155,7 +155,7 @@ function printDirective(stmt: ESTree.Directive, state: State): void {
   }
 
   writeWithMapNoLast(state, quote, stmt.start, stmt.end, stmt);
-  writeNoLast(state, directive);
+  writeNoLast(state, escapeDirective(directive));
   writeNoLast(state, quote);
   write(state, ";\n", CAT_OTHER);
 }

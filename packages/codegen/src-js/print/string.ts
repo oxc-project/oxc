@@ -15,7 +15,7 @@ import type { UnnamedMappableNode } from "./types.ts";
  */
 const STRING_ESCAPE_REGEX =
   // eslint-disable-next-line no-control-regex
-  /[\0\x07\b\v\f\n\r\x1B\\"\u2028\u2029\xA0\uD800-\uDFFF]|<\/script/i;
+  /[\x00-\x1F\x7F\\"\u2028\u2029\xA0\uD800-\uDFFF]|<\/script/i;
 
 /**
  * Print a string literal, quotes and all.
@@ -67,37 +67,6 @@ function printEscapedStringContents(state: State, value: string): void {
 
     const code = value.charCodeAt(i);
     switch (code) {
-      case 0:
-        if (i + 1 < length) {
-          const next = value.charCodeAt(i + 1);
-          if (next >= "0".charCodeAt(0) && next <= "9".charCodeAt(0)) {
-            escape = "\\x00";
-            break;
-          }
-        }
-        escape = "\\0";
-        break;
-      case 7:
-        escape = "\\x07";
-        break;
-      case 8:
-        escape = "\\b";
-        break;
-      case 11:
-        escape = "\\v";
-        break;
-      case 12:
-        escape = "\\f";
-        break;
-      case 10:
-        escape = "\\n";
-        break;
-      case 13:
-        escape = "\\r";
-        break;
-      case 27:
-        escape = "\\x1B";
-        break;
       case 92:
         escape = "\\\\";
         break;
@@ -121,6 +90,10 @@ function printEscapedStringContents(state: State, value: string): void {
         escape = "\\xA0";
         break;
       default:
+        if (code < 32 || code === 127) {
+          escape = escapeControl(value, i);
+          break;
+        }
         if (code >= 0xd800 && code <= 0xdfff) {
           // Escape lone surrogates. Paired surrogates pass through.
           if (code <= 0xdbff && i + 1 < length) {
@@ -148,17 +121,50 @@ function printEscapedStringContents(state: State, value: string): void {
   writeNoLast(state, value.slice(chunkStart));
 }
 
-// `</script` -> `<\/script` in template literal quasis.
-/**
- * Break up any `</script` in text which is printed raw, so the output cannot end an inline script
- * element early.
- *
- * For template literal quasis, which are printed from their raw text and so never pass through the
- * string escaper.
- *
- * @param text - Raw text
- */
-export function escapeScriptCloseTag(text: string): string {
-  if (!text.includes("</")) return text;
-  return text.replace(/<\/(script)/gi, "<\\/$1");
+function escapeControl(value: string, index: number): string {
+  const code = value.charCodeAt(index);
+  switch (code) {
+    case 0: {
+      const next = value.charCodeAt(index + 1);
+      return next >= 48 && next <= 57 ? "\\x00" : "\\0";
+    }
+    case 8:
+      return "\\b";
+    case 9:
+      return "\\t";
+    case 10:
+      return "\\n";
+    case 11:
+      return "\\v";
+    case 12:
+      return "\\f";
+    case 13:
+      return "\\r";
+    default:
+      return "\\x" + code.toString(16).toUpperCase().padStart(2, "0");
+  }
+}
+
+// Line continuations stay intact. A tab can also stay raw in a template.
+// eslint-disable-next-line no-control-regex
+const TEMPLATE_CONTROL = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
+// eslint-disable-next-line no-control-regex
+const DIRECTIVE_CONTROL = /[\x00-\x09\x0B\x0C\x0E-\x1F\x7F]/g;
+
+function replaceControl(_match: string, index: number, raw: string): string {
+  // Reuse an unpaired backslash immediately before the control character.
+  let start = index;
+  while (start > 0 && raw[start - 1] === "\\") start--;
+  return escapeControl(raw, index).slice((index - start) % 2);
+}
+
+export function escapeDirective(raw: string): string {
+  return raw.replace(DIRECTIVE_CONTROL, replaceControl);
+}
+
+export function escapeTemplateRaw(raw: string, tagged: boolean): string {
+  // Tags can observe the raw text through `strings.raw`.
+  if (!tagged) raw = raw.replace(TEMPLATE_CONTROL, replaceControl);
+  if (raw.includes("</")) raw = raw.replace(/<\/(script)/gi, "<\\/$1");
+  return raw;
 }

@@ -33,3 +33,26 @@ pub fn constant_upper_bound(constant: &ConstantValue<'_>) -> Option<usize> {
         ConstantValue::BigInt(_) => None,
     }
 }
+
+/// Codegen escapes controls even in raw template text. Count the added bytes
+/// before comparing lengths so the first and second minification agree.
+pub fn control_escape_overhead(bytes: &[u8], raw: bool) -> usize {
+    let mut overhead = 0;
+    for (i, &byte) in bytes.iter().enumerate() {
+        let extra = match byte {
+            b'\t' | b'\n' => continue,
+            b'\r' if raw => continue,
+            0 if bytes.get(i + 1).is_some_and(u8::is_ascii_digit) => 3,
+            0 | 8 | 11 | 12 | b'\r' => 1,
+            _ if byte.is_ascii_control() => 3,
+            _ => continue,
+        };
+        overhead += extra;
+        if raw {
+            // Codegen reuses an unpaired backslash preceding the control.
+            let backslashes = bytes[..i].iter().rev().take_while(|&&b| b == b'\\').count();
+            overhead -= backslashes % 2;
+        }
+    }
+    overhead
+}

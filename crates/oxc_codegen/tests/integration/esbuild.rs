@@ -338,7 +338,7 @@ fn test_string() {
     test("let x = ''", "let x = \"\";\n");
     test("let x = '\\b'", "let x = \"\\b\";\n");
     test("let x = '\\f'", "let x = \"\\f\";\n");
-    test("let x = '\t'", "let x = \"\t\";\n");
+    test("let x = '\t'", "let x = \"\\t\";\n");
     test("let x = '\\v'", "let x = \"\\v\";\n");
     test("let x = '\\n'", "let x = \"\\n\";\n");
     test("let x = '\\r'", "let x = \"\\r\";\n");
@@ -360,9 +360,9 @@ fn test_string() {
     test("let x = '\x071'", "let x = \"\\x071\";\n");
     test("let x = '\\7'", "let x = \"\\x07\";\n");
     test("let x = '\\7!'", "let x = \"\\x07!\";\n");
-    test("let x = '\\01'", "let x = \"\x01\";\n");
-    test("let x = '\x10'", "let x = \"\x10\";\n");
-    test("let x = '\\x10'", "let x = \"\x10\";\n");
+    test("let x = '\\01'", "let x = \"\\x01\";\n");
+    test("let x = '\x10'", "let x = \"\\x10\";\n");
+    test("let x = '\\x10'", "let x = \"\\x10\";\n");
     test("let x = '\x1B'", "let x = \"\\x1B\";\n");
     test("let x = '\\x1B'", "let x = \"\\x1B\";\n");
     test("let x = '\\x41'", "let x = \"A\";\n");

@@ -14,7 +14,7 @@ export declare enum Ev {
 	Adjacent = "appx1y",
 	Qualified = "app:x1y",
 	Nested = "ab3cd",
-	Escapes = "AB😀	`$\\",
+	Escapes = "AB😀\t`$\\",
 	Surrogates = "𐀀\ud801",
 	Numbers = "0,-1.5,1e+21,Infinity,NaN",
 	Runtime
