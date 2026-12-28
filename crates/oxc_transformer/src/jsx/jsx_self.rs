@@ -29,7 +29,7 @@
 //! * Babel plugin implementation: <https://github.com/babel/babel/blob/v7.26.2/packages/babel-plugin-transform-react-jsx-self/src/index.ts>
 
 use oxc_ast::ast::*;
-use oxc_span::SPAN;
+use oxc_span::{SPAN, Span};
 use oxc_str::{Ident, static_ident};
 use oxc_traverse::{Ancestor, Traverse};
 
@@ -76,11 +76,15 @@ impl<'a> JsxSelf {
         true
     }
 
+    /// Build the `__self: this` property of a classic-runtime `createElement` call.
+    ///
+    /// `span` is the span of the element `this` is captured for, so the property maps to it.
     pub fn get_object_property_kind_for_jsx_plugin(
+        span: Span,
         ctx: &TraverseCtx<'a>,
     ) -> ObjectPropertyKind<'a> {
         let key = PropertyKey::new_static_identifier(SPAN, SELF, ctx);
-        let value = Expression::new_this_expression(SPAN, ctx);
+        let value = Expression::new_this_expression(span, ctx);
         ObjectPropertyKind::new_object_property(SPAN, key, value, false, ctx)
     }
 
@@ -102,7 +106,7 @@ impl<'a> JsxSelf {
 
         let name = JSXAttributeName::new_identifier(SPAN, SELF, ctx);
         let value = {
-            let jsx_expr = JSXExpression::new_this_expression(SPAN, ctx);
+            let jsx_expr = JSXExpression::new_this_expression(elem.span, ctx);
             JSXAttributeValue::new_expression_container(SPAN, jsx_expr, ctx)
         };
         let attribute = JSXAttributeItem::new_attribute(SPAN, name, Some(value), ctx);

@@ -1471,10 +1471,19 @@ impl<'a> Codegen<'a> {
 
     #[cfg(feature = "sourcemap")]
     fn add_source_mapping(&mut self, span: Span) {
-        if let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
-            && !span.is_empty()
-        {
-            sourcemap_builder.add_source_mapping(self.code.as_bytes(), span.start, None);
+        if let Some(sourcemap_builder) = self.sourcemap_builder.as_mut() {
+            if span.is_unspanned() {
+                // The node is compiler-generated: it has no source position of its own, so end
+                // the preceding source range instead of letting its output inherit the last
+                // mapping. `cover_line` then does not cover the lines it prints, so tools which
+                // remap through the map do not attribute generated code to the user's source.
+                // `is_unspanned` rather than `is_empty`: a zero-width span such as a template
+                // literal's empty tail quasi is still a position in the source, and prints
+                // without a mapping, like the JS printer.
+                sourcemap_builder.add_unmapped_source_mapping(self.code.as_bytes());
+            } else if !span.is_empty() {
+                sourcemap_builder.add_source_mapping(self.code.as_bytes(), span.start, None);
+            }
         }
     }
 

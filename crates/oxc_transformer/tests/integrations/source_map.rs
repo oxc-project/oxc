@@ -43,6 +43,9 @@ fn transform_with_codegen(
         .map
         .unwrap()
         .get_tokens()
+        // Deliberately unmapped tokens mark output which is not from the source, so consumers
+        // resolve nothing there. Exclude them, like a source map consumer does.
+        .filter(|token| token.get_source_id().is_some())
         .map(|t| ((t.get_dst_line(), t.get_dst_col()), (t.get_src_line(), t.get_src_col())))
         .collect();
     (ret.code, tokens)
@@ -104,6 +107,38 @@ fn lowered_auto_accessor() {
             ("static set #y(value)", "static accessor #y"),
             ("C.#_y_accessor_storage = value", "#y = 2"),
         ],
+    );
+}
+
+/// The `typeof X === "undefined" ? Object : X` guards which legacy `emitDecoratorMetadata`
+/// emits for referenced types are compiler-generated. Their lines are deliberately left
+/// unmapped instead of being attributed to the decorator call which precedes them, so
+/// coverage tools which remap through the source map do not count their unreachable branch
+/// as the user's code. https://github.com/oxc-project/oxc/issues/32473
+#[test]
+fn legacy_decorator_metadata_guards_are_unmapped() {
+    let source =
+        "import { A } from './a';\ndeclare const D: any;\nclass C {\n  @D() m(@D() a: A) {}\n}\n";
+    let options = TransformOptions {
+        decorator: DecoratorOptions {
+            legacy: true,
+            emit_decorator_metadata: true,
+            ..DecoratorOptions::default()
+        },
+        ..TransformOptions::default()
+    };
+    let (code, tokens) = transform(source, SourceType::ts(), &options);
+    // The guard resolves to nothing, wherever it prints.
+    let guard = position(&code, "typeof A === \"undefined\"");
+    assert_eq!(original(&tokens, guard), None, "{code}");
+    // So does the whole line of the `design:paramtypes` metadata call which contains it.
+    assert_eq!(original(&tokens, (guard.0, 0)), None, "{code}");
+    // The decorators the user wrote still map to their source.
+    assert_maps(
+        source,
+        &code,
+        &tokens,
+        &[("D()", "D()"), ("m(a) {}", "m(@D() a: A) {}"), ("class C {", "class C {")],
     );
 }
 
@@ -172,9 +207,9 @@ fn lowered_private_name_storage() {
 }
 
 /// The debug object and the closing `}, this)` of a dev-mode `jsxDEV` call are synthesized, and
-/// the lines they are printed on have no mapping of their own. They are covered by repeating
-/// the previous mapping, so coverage entries which end there are not dropped.
-/// https://github.com/oxc-project/oxc/issues/31191
+/// the lines they are printed on have no mapping of their own. The transform gives the object
+/// and the `this` argument the element's span, so the lines map to the element, and coverage
+/// entries which end there are not dropped. https://github.com/oxc-project/oxc/issues/31191
 #[test]
 fn jsx_dev_debug_object_lines_are_covered() {
     let source = "export const View = ({ ready }) => (\n  <div>\n    {ready && <span>ready</span>}\n  </div>\n);\n";
@@ -201,13 +236,14 @@ fn jsx_dev_debug_object_lines_are_covered() {
         let column = u32::try_from(text.len().saturating_sub(1)).unwrap();
         assert!(original(&tokens, (line, column)).is_some(), "line {} unmapped\n{code}", line + 1);
     }
-    // The element's debug object lines and its closing `}, this);` repeat the element's end
-    // mapping, the `>` of `</div>`.
+    // The object's `{` maps to the element's start, the position its recorded line and column
+    // describe, and its `}` maps to the element's end, the `>` of its closing tag.
     let (div_line, div_column) = position(source, "</div>");
     let div_end = Some((div_line, div_column + 5));
+    let div_start = Some(position(source, "<div>"));
     let close = position(&code, "}, this);");
     assert_eq!(original(&tokens, close), div_end, "{code}");
-    assert_eq!(original(&tokens, (close.0 - 1, 0)), div_end, "{code}");
+    assert_eq!(original(&tokens, (close.0 - 1, 0)), div_start, "{code}");
 }
 
 #[test]

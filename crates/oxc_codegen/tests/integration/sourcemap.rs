@@ -947,6 +947,8 @@ fn unmapped_output_lines_are_not_covered() {
     let map = output.map.unwrap();
     assert_eq!(
         resolve_line_ends(&output.code, &map),
-        [Some((0, 0)), Some((0, 15)), None, Some((1, 6))]
+        // The generated arrow body's `{` has no span, so it ends the range of `wrap` on its
+        // line instead of inheriting it, and `a()` inside still maps to the source.
+        [None, Some((0, 15)), None, Some((1, 6))]
     );
 }

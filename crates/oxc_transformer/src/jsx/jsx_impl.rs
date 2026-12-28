@@ -736,25 +736,26 @@ impl<'a> JsxImpl<'a> {
             // { __source: { fileName, lineNumber, columnNumber } }
             if self.options.jsx_source_plugin {
                 let (line, column) = self.jsx_source.get_line_column(span.start, ctx);
-                let expr = self.jsx_source.get_source_object(line, column, ctx);
+                let expr = self.jsx_source.get_source_object(line, column, span, ctx);
                 arguments.push(Argument::from(expr));
             }
 
             // this
             if self.options.jsx_self_plugin && JsxSelf::can_add_self_attribute(ctx) {
-                arguments.push(Argument::new_this_expression(SPAN, ctx));
+                arguments.push(Argument::new_this_expression(span, ctx));
             }
         } else {
             // React.createElement's second argument
             if is_element {
                 if self.options.jsx_self_plugin && JsxSelf::can_add_self_attribute(ctx) {
-                    properties.push(JsxSelf::get_object_property_kind_for_jsx_plugin(ctx));
+                    properties.push(JsxSelf::get_object_property_kind_for_jsx_plugin(span, ctx));
                 }
 
                 if self.options.jsx_source_plugin {
                     let (line, column) = self.jsx_source.get_line_column(span.start, ctx);
                     properties.push(
-                        self.jsx_source.get_object_property_kind_for_jsx_plugin(line, column, ctx),
+                        self.jsx_source
+                            .get_object_property_kind_for_jsx_plugin(line, column, span, ctx),
                     );
                 }
             }

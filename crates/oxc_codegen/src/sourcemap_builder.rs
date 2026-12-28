@@ -203,7 +203,12 @@ impl<'a> SourcemapBuilder<'a> {
                 if last.get_dst_line() == self.generated_line
                     && last.get_dst_col() == self.generated_column =>
             {
-                *last = token;
+                // A mapping an outer node added at this exact position claims the token which
+                // prints here, such as the span a transform gave the statement the generated
+                // node belongs to. Keep it, so the node inherits its range.
+                if last.get_source_id().is_none() {
+                    *last = token;
+                }
             }
             _ => self.tokens.push(token),
         }
