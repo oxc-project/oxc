@@ -28,6 +28,8 @@ bitflags! {
         const TYPESCRIPT  = 1 << 2;
         /// The current template literal is tagged, so preserve its raw quasis.
         const TAGGED_TEMPLATE = 1 << 3;
+        /// The return type immediately precedes an arrow function's `=>`.
+        const ARROW_RETURN = 1 << 4;
     }
 }
 

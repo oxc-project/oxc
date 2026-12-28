@@ -2252,7 +2252,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             });
             p.print_inline_trailing_comments(self.params.node_id());
             if let Some(return_type) = &self.return_type {
-                p.print_type_annotation(return_type, ctx);
+                p.print_type_annotation(return_type, ctx | Context::ARROW_RETURN);
             }
             p.print_soft_space();
             p.print_str("=>");
@@ -3933,7 +3933,24 @@ impl Codegen<'_> {
 
 impl Gen for TSTypeAnnotation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        self.type_annotation.print(p, ctx);
+        let ty = &self.type_annotation;
+        if ctx.contains(Context::ARROW_RETURN) && !matches!(ty, TSType::TSTypePredicate(_)) {
+            let ctx = ctx - Context::ARROW_RETURN;
+            if p.trailing_comment_breaks_line(ty.node_id())
+                || p.trailing_comment_breaks_line(self.node_id())
+                || p.comments_break_line(ty.node_id(), Slot::Leading)
+            {
+                // A single `(T) =>` can be parsed as the start of a function type.
+                p.print_str("((");
+                ty.print(p, ctx);
+                p.print_inline_trailing_comments(self.node_id());
+                p.print_str("))");
+                return;
+            }
+            ty.print(p, ctx);
+        } else {
+            ty.print(p, ctx);
+        }
         p.print_inline_trailing_comments(self.node_id());
     }
 }
