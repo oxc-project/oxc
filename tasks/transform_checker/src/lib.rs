@@ -113,6 +113,24 @@ pub fn check_semantic_after_transform(
     scoping_after_transform: &Scoping,
     program: &Program,
 ) -> Option<Vec<OxcDiagnostic>> {
+    check_semantic(scoping_after_transform, program, true)
+}
+
+/// Same as [`check_semantic_after_transform`], but don't check the scopes of references.
+///
+/// The minifier doesn't update `Reference::scope_id` when it moves code between scopes.
+pub fn check_semantic_after_minify(
+    scoping_after_minify: &Scoping,
+    program: &Program,
+) -> Option<Vec<OxcDiagnostic>> {
+    check_semantic(scoping_after_minify, program, false)
+}
+
+fn check_semantic(
+    scoping_after_transform: &Scoping,
+    program: &Program,
+    check_reference_scopes: bool,
+) -> Option<Vec<OxcDiagnostic>> {
     let mut errors = Errors::default();
 
     let source_type = program.source_type;
@@ -170,6 +188,7 @@ pub fn check_semantic_after_transform(
         symbol_ids_map,
         reference_ids_map,
         reference_names,
+        check_reference_scopes,
         errors,
     };
     checker.check_scopes();
@@ -195,6 +214,7 @@ struct PostTransformChecker<'a, 's> {
     symbol_ids_map: IdMapping<SymbolId>,
     reference_ids_map: IdMapping<ReferenceId>,
     reference_names: Vec<Str<'a>>,
+    check_reference_scopes: bool,
     errors: Errors,
 }
 
@@ -478,12 +498,11 @@ impl PostTransformChecker<'_, '_> {
                 );
             }
 
-            // Ignore `MemberWriteTarget` flag - it's set by `SemanticBuilder` but not by the transformer.
             // Check scope IDs match
             let scope_ids = self.get_pair(reference_ids, |scoping, reference_id| {
                 scoping.get_reference(reference_id).scope_id()
             });
-            if self.remap_scope_ids(scope_ids).is_mismatch() {
+            if self.check_reference_scopes && self.remap_scope_ids(scope_ids).is_mismatch() {
                 self.errors.push_mismatch(
                     &format!("Reference scope ID mismatch for {name:?}"),
                     reference_ids,
@@ -491,6 +510,7 @@ impl PostTransformChecker<'_, '_> {
                 );
             }
 
+            // Ignore `MemberWriteTarget` flag - it's set by `SemanticBuilder` but not by the transformer.
             let flags = self.get_pair(reference_ids, |scoping, reference_id| {
                 scoping.get_reference(reference_id).flags() - ReferenceFlags::MemberWriteTarget
             });

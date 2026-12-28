@@ -20,7 +20,9 @@ use oxc::{
     syntax::node::NodeId,
     transformer::{TransformOptions, TransformerReturn},
 };
-use oxc_tasks_transform_checker::{check_semantic_after_transform, check_semantic_ids};
+use oxc_tasks_transform_checker::{
+    check_semantic_after_minify, check_semantic_after_transform, check_semantic_ids,
+};
 
 use crate::TestResult;
 
@@ -125,7 +127,7 @@ impl CompilerInterface for Driver {
 
     fn after_compress(&mut self, program: &mut Program<'_>, scoping: &Scoping) -> ControlFlow<()> {
         if self.check_semantic_after_compress
-            && let Some(errors) = check_semantic_after_transform(scoping, program)
+            && let Some(errors) = check_semantic_after_minify(scoping, program)
         {
             self.semantic_after_compress_errors.extend(errors);
             return ControlFlow::Break(());
