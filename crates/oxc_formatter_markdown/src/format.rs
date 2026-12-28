@@ -68,7 +68,7 @@ pub fn format_with_session<'a>(
     let elements = buffer.into_vec();
     let context = state.into_context();
 
-    let ir = Document::new(elements, session.take_sorted_tailwind_classes());
+    let ir = Document::new(elements, session.take_sorted_tailwind_classes()?);
 
     Ok(Formatted::new(ir, context))
 }
