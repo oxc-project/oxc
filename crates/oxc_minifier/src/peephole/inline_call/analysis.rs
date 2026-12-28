@@ -8,21 +8,34 @@ use oxc_syntax::{
 };
 
 use super::{
-    MAX_NODES,
+    ArgumentOrder, MAX_NODES, Operand,
     cost::{Adjacent, binary_operands, literal_cost, logical_left, parens, precedence},
 };
 use crate::TraverseCtx;
 
 pub(super) struct Analysis<'b, 'a> {
-    pub(super) operands: [(Precedence, Adjacent); MAX_NODES],
+    pub(super) operands: [Operand; MAX_NODES],
+    pub(super) reads: usize,
     pub(super) nodes: usize,
     pub(super) strict: bool,
     pub(super) syntax: usize,
-    pub(super) next: usize,
+    pub(super) eager: usize,
     pub(super) params: &'b FormalParameters<'a>,
 }
 
 impl<'a> Analysis<'_, 'a> {
+    pub(super) fn argument_order(&self) -> ArgumentOrder {
+        let operands = &self.operands[..self.reads];
+        if self.reads == self.params.items.len()
+            && self.reads <= self.eager
+            && operands.iter().enumerate().all(|(i, op)| usize::from(op.index) == i)
+        {
+            return ArgumentOrder::Direct;
+        }
+        let used = operands.iter().fold(0, |mask, op| mask | (1 << op.index));
+        ArgumentOrder::Check { used, eager: u8::try_from(self.eager).unwrap() }
+    }
+
     pub(super) fn record(
         &mut self,
         expr: &Expression<'a>,
@@ -46,18 +59,24 @@ impl<'a> Analysis<'_, 'a> {
         // In sloppy code user-defined coercions and getters can inspect Function.caller.
         match expr {
             Expression::Identifier(id) => {
-                let param = self.params.items.get(self.next)?;
-                let BindingPattern::BindingIdentifier(binding) = &param.pattern else {
-                    return None;
-                };
-                let symbol = binding.symbol_id();
-                if ctx.scoping().get_reference(id.reference_id()).symbol_id() != Some(symbol)
-                    || !ctx.scoping().symbol_redeclarations(symbol).is_empty()
-                {
+                let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+                if !ctx.scoping().symbol_redeclarations(symbol).is_empty() {
                     return None;
                 }
-                self.operands[self.next] = (parent, adjacent);
-                self.next += 1;
+                let index = self.params.items.iter().position(|param| {
+                    let BindingPattern::BindingIdentifier(id) = &param.pattern else {
+                        return false;
+                    };
+                    id.symbol_id() == symbol
+                })?;
+                let index = u8::try_from(index).unwrap();
+                if let Some(previous) =
+                    self.operands[..self.reads].iter_mut().rfind(|op| op.index == index)
+                {
+                    previous.copy = true;
+                }
+                self.operands[self.reads] = Operand { index, copy: false, parent, adjacent };
+                self.reads += 1;
                 return Some(());
             }
             Expression::UnaryExpression(e)
@@ -98,17 +117,13 @@ impl<'a> Analysis<'_, 'a> {
             Expression::LogicalExpression(e) => {
                 self.record(&e.left, logical_left(e.operator), ctx)?;
                 // Argument evaluation cannot move into a branch that may be skipped.
-                if self.next != self.params.items.len() {
-                    return None;
-                }
+                self.eager = self.eager.min(self.reads);
                 self.record(&e.right, e.operator.precedence(), ctx)?;
                 self.syntax += e.operator.as_str().len();
             }
             Expression::ConditionalExpression(e) => {
                 self.record(&e.test, Precedence::Conditional, ctx)?;
-                if self.next != self.params.items.len() {
-                    return None;
-                }
+                self.eager = self.eager.min(self.reads);
                 self.record(&e.consequent, Precedence::Comma, ctx)?;
                 self.record(&e.alternate, Precedence::Comma, ctx)?;
                 self.syntax += 2;
@@ -117,8 +132,8 @@ impl<'a> Analysis<'_, 'a> {
         }
         // A coercion or exception here must not precede a later argument.
         // For example, a & ~b consumes both arguments before ~, but ~a & b does not.
-        if self.next != self.params.items.len() && !expr.is_literal() {
-            return None;
+        if !expr.is_literal() {
+            self.eager = self.eager.min(self.reads);
         }
         self.syntax += parens(precedence(expr), parent) + adjacent.space(expr);
         Some(())

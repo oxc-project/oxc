@@ -147,3 +147,23 @@ try {
 using x = g();
 ----------
 using x = g();
+
+########## 18 es2026
+using x = g(); await using y = h();
+----------
+import _usingCtx2 from '@oxc-project/runtime/helpers/usingCtx';
+try {
+	var _usingCtx = _usingCtx2();
+	var x = _usingCtx.u(g());
+	var y = _usingCtx.a(h());
+} catch (_) {
+	_usingCtx.e = _;
+} finally {
+	await _usingCtx.d();
+}
+
+########## 19 es2027
+using x = g(); await using y = h();
+----------
+using x = g();
+await using y = h();

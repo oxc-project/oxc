@@ -27,6 +27,72 @@ fn direct_calls() {
 }
 
 #[test]
+fn repeated_parameter_reads() {
+    test_smallest(
+        "export function run(a,b){function square(x){return x*x}return [square(a),square(b),square(4)]}",
+        "export function run(a,b){return [a*a,b*b,16]}",
+    );
+    test_smallest(
+        "export function run(a,b){const abs=x=>x<0?-x:x;return [abs(a),abs(b)]}",
+        "export function run(a,b){return [a<0?-a:a,b<0?-b:b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function f(x,y){return x*y+x}return [f(a,next()),f(b,next())]}",
+        "export function run(a,b){return [a*next()+a,b*next()+b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function square(x){return x*x}function g(x){return square(x)}return [square(a),g(a),g(b)]}",
+        "export function run(a,b){return [a*a,a*a,b*b]}",
+    );
+    test_same_smallest("function f(x){return x*x} use(f(a.b),f(c.d))");
+    test_same_smallest("function f(x){return x*x} use(f(a),f(b))");
+    test_same_smallest("function f(x){return x===x} use(f({}),f({}))");
+    test_same_smallest(
+        "export function run(a,b){function f(x,y){return x*y+x}return [f(a,a=b),f(b,b=a)]}",
+    );
+    test_same_smallest(
+        "function f(x){return x+x} use(f('abcdefghijklmnop'),f('qrstuvwxyzabcdef'))",
+    );
+}
+
+#[test]
+fn reordered_and_conditional_reads() {
+    test_smallest(
+        "export function run(a,b,c){function h(x,y,z){return z?y:x}return [h(a,b,c),h(b,a,c)]}",
+        "export function run(a,b,c){return [c?b:a,c?a:b]}",
+    );
+    test_smallest("function h(x,y){return y-x}use(h(a(),1),h(2,b()))", "use(1-a(),b()-2)");
+    test_smallest("function h(x,y){return x&&y}use(h(a(),1),h(b(),2))", "use(a()&&1,b()&&2)");
+    test_smallest("function h(x,y){return x.p+y}use(h(a(),1),h(b(),2))", "use(a().p+1,b().p+2)");
+    test_same_smallest("function h(x,y){return y||x}use(h(a(),1),h(b(),2))");
+    test_same_smallest("function h(x,y){return x.p+y}use(h(a,b()),h(c,d()))");
+    test_same_smallest("function h(x,y){return ~x&y}use(h(1,a()),h(2,b()))");
+}
+
+#[test]
+fn unused_parameter_effects() {
+    test_smallest(
+        "export function run(a,b){function h(x,y){return x}return [h(a,f()),h(b,g())]}",
+        "export function run(a,b){return f(),g(),[a,b]}",
+    );
+    test_smallest(
+        "function h(x,y){return y}use(h(a(),b()),h(c(),d()))",
+        "use((a(),b()),(c(),d()))",
+    );
+    test_smallest(
+        "function h(x,y){return 1}use(h(a(),b()),h(c(),d()))",
+        "use((a(),b(),1),(c(),d(),1))",
+    );
+    test_smallest(
+        "function h(x,y){return y}use(h(0,o.m)(),h(1,p.m)())",
+        "use((0,o.m)(),(0,p.m)())",
+    );
+    test_same_smallest("function h(x,y){return x}use(h(a(),b()),h(c(),d()))");
+    test_same_smallest("function h(x,y){return x*x}use(h(a(),0),h(b(),1))");
+    test_same_smallest("function h(x,y){return y}use(h(0,()=>{}));export const a=h(1,()=>{})");
+}
+
+#[test]
 fn argument_order() {
     for expr in ["~x & y", "y - x", "x && y", "x.p + y", "x + x", "x + captured", "this.x + y"] {
         test_same_smallest(&format!("function f(x,y){{return {expr}}} use(f(a(),b()),f(c(),d()))"));

@@ -3,7 +3,7 @@ commit: 89f33179
 parser_typescript Summary:
 AST Parsed     : 10153/10159 (99.94%)
 Positive Passed: 10141/10159 (99.82%)
-Negative Passed: 1754/2833 (61.91%)
+Negative Passed: 1756/2833 (61.98%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -1072,13 +1072,9 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncArrowFunction/asyncArrowFunction3_es5.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncDeclare_es5.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es5/functionDeclarations/asyncFunctionDeclaration3_es5.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es6/asyncArrowFunction/asyncArrowFunction3_es6.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es6/asyncDeclare_es6.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es6/await_unaryExpression_es6_1.ts
 
@@ -17724,6 +17720,12 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │   }
    ╰────
 
+  × TS(1040): 'async' modifier cannot be used in an ambient context.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncDeclare_es5.ts:1:9]
+ 1 │ declare async function foo(): Promise<void>;
+   ·         ─────
+   ╰────
+
   × 'async' modifier cannot be used here.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncEnum_es5.ts:1:1]
  1 │ async enum E {
@@ -17860,6 +17862,12 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │   async constructor() {    
    ·         ───────────
  3 │   }
+   ╰────
+
+  × TS(1040): 'async' modifier cannot be used in an ambient context.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es6/asyncDeclare_es6.ts:1:9]
+ 1 │ declare async function foo(): Promise<void>;
+   ·         ─────
    ╰────
 
   × 'async' modifier cannot be used here.

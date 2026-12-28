@@ -1,6 +1,6 @@
 use crate::{
     test_idempotency, test_idempotency_options,
-    tester::{test, test_options, test_same, test_ts, test_with_parse_options},
+    tester::{test, test_options, test_same, test_ts, test_unambiguous, test_with_parse_options},
 };
 
 #[test]
@@ -184,6 +184,9 @@ fn test_comments_preserved_once_and_idempotent() {
         "enum E { A, B = 1, // first\n/* second */ }",
         "enum E { A // first\n// second\n/* third */, B }",
         "type T = [A,\n/* keep */\n];",
+        "type Z = [((U) // a\n)?];",
+        "type Z = ((T) // a\n)[U];",
+        "type Z = (string // a\n)[][K];",
         "type T = [a: A, b: B, // first\n/* second */];",
         "type M = { readonly /* bracket */ [/* key */ K in T]: V; /* end */ };",
         "const n /* count */: number /* units */ = 1;",
@@ -223,6 +226,32 @@ fn test_comments_preserved_once_and_idempotent() {
     }
     test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
     test("export /* keep */ default 1; // trailing", "/* keep */ export default 1; // trailing\n");
+}
+
+#[test]
+fn inline_jsdoc() {
+    for (source, expected) in [
+        (
+            "'use strict'; /** @type {T} */ let a=x;",
+            "\"use strict\"; /** @type {T} */ let a = x;\n",
+        ),
+        ("const p=1;/** @type {T} */ let a=x;", "const p = 1; /** @type {T} */ let a = x;\n"),
+        ("const p=1;\n/** @type {T} */ let a=x;", "const p = 1;\n/** @type {T} */ let a = x;\n"),
+        ("class A { /** @type {T} */ a=x; }", "class A { /** @type {T} */ a = x;\n}\n"),
+        ("class A {\n/** @type {T} */ a=x; }", "class A {\n\t/** @type {T} */ a = x;\n}\n"),
+        (
+            "const o={ /** @type {T} */\n a:x,b:1 };",
+            "const o = { /** @type {T} */\n\ta: x,\n\tb: 1\n};\n",
+        ),
+        (
+            "function f(){ /** @type {T} */ let a=x; }",
+            "function f() { /** @type {T} */ let a = x;\n}\n",
+        ),
+        ("class A { b; /** @type {T} */ a=x; }", "class A {\n\tb; /** @type {T} */ a = x;\n}\n"),
+    ] {
+        test_unambiguous(source, expected);
+        test_unambiguous(expected, expected);
+    }
 }
 
 #[test]
@@ -674,6 +703,9 @@ fn typescript_inline_type_comments() {
             "const f=(x:T):/* c */((// a\nU/* b */))=>true;",
             "const f = (x: T): ((\n/* c */ // a\nU /* b */)) => true;\n",
         ),
+        ("type Z=[((U) // a\n)?];", "type Z = [(U // a\n)?];\n"),
+        ("type Z=((T) // a\n)[U];", "type Z = (T // a\n)[U];\n"),
+        ("type Z=F<((T) // a\n)[]>;", "type Z = F<(T // a\n)[]>;\n"),
         ("type T = keyof /* keys */ (A | B);\n", "type T = keyof (/* keys */ A | B);\n"),
         ("type T = A & /* rest */ (B | C);\n", "type T = A & (/* rest */ B | C);\n"),
     ] {
@@ -1264,6 +1296,17 @@ fn test_minify_comment_glue_idempotency() {
         "const x = { source: /** @type {string} */ (source), other: 1 };",
         &minify_with_comments,
     );
+
+    let source = "const x = /** @type {A} */\n/** @type {unknown} */{}; x.y = /** @type {B} */\n/** @type {unknown} */b;";
+    let expected = "const x=(\n/** @type {A} */\n/** @type {unknown} */{});x.y=\n/** @type {B} */\n/** @type {unknown} */b;";
+    for input in [source, expected] {
+        crate::tester::test_options_with_source_type(
+            input,
+            expected,
+            oxc_span::SourceType::unambiguous(),
+            minify_with_comments.clone(),
+        );
+    }
 }
 
 #[test]

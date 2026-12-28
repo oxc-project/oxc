@@ -16679,15 +16679,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  3 │ }
    ╰────
 
-  × TS(1049): A 'set' accessor must have exactly one parameter.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/get-set-invalid-reset-parameter/input.ts:2:10]
- 1 │ interface Foo {
- 2 │   set bar(...v);
-   ·          ──────
- 3 │ }
-   ╰────
-  help: Add a parameter here
-
   × TS(1095): A 'set' accessor cannot have a return type annotation.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/get-set-invalid-return-types/input.ts:2:17]
  1 │ interface Foo {

@@ -40,6 +40,11 @@ fn breaks_line_after(last: &Comment) -> bool {
     last.is_line() || last.followed_by_newline()
 }
 
+fn is_inline_jsdoc(comment: &Comment) -> bool {
+    matches!(comment.content, CommentContent::Jsdoc | CommentContent::JsdocLegal)
+        && !comment.preceded_by_newline()
+}
+
 fn would_strand_comments(comments: &[Comment]) -> bool {
     // The comments before the first line break.
     let first_line =
@@ -185,6 +190,23 @@ impl Codegen<'_> {
     #[cold]
     fn has_uncached_comment(&self, id: NodeId, slot: Slot) -> bool {
         self.comments.contains_key(&(id, slot))
+    }
+
+    // In checked JavaScript, moving JSDoc after code onto its own line can
+    // make TypeScript apply its tags to the following declaration.
+    pub(crate) fn print_newline_before(&mut self, next: Option<NodeId>) {
+        if !self.options.minify
+            && !self.source_type.is_typescript()
+            && let Some(id) = next
+            && self.has_leading_comments(id)
+            && let Some(group) = self.comments.get(&(id, Slot::Leading))
+            && is_inline_jsdoc(&group[0])
+            && self.last_byte() != Some(b'\n')
+        {
+            self.print_next_indent_as_space = true;
+        } else {
+            self.print_statement_newline();
+        }
     }
 
     pub(crate) fn print_soft_space_before_comments(&mut self, id: NodeId) {
@@ -680,7 +702,13 @@ impl Codegen<'_> {
             self.wrap_restricted_argument();
         }
 
-        if first.preceded_by_newline() || would_strand_comments(comments) {
+        if first.preceded_by_newline()
+            || (would_strand_comments(comments)
+                && (self.options.minify
+                    || !self.print_next_indent_as_space
+                    || self.source_type.is_typescript()
+                    || !is_inline_jsdoc(first)))
+        {
             self.clear_pending_indent_space();
             // Skip printing newline if this comment is already on a newline.
             if let Some(b) = self.last_byte() {

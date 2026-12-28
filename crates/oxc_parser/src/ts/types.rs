@@ -1865,14 +1865,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         return_type.span,
                     ));
                 }
-                if let Some(rest) = &params.rest {
+                let count = params.parameters_count();
+                if count != 1 {
+                    self.error(diagnostics::setter_with_parameters(params.span, count));
+                } else if let Some(rest) = &params.rest {
                     self.error(diagnostics::setter_with_rest_parameter(rest.span));
-                }
-                if params.items.len() != 1 {
-                    self.error(diagnostics::setter_with_parameters(
-                        params.span,
-                        params.items.len(),
-                    ));
                 } else if let Some(param) = params.items.first()
                     && param.optional
                 {

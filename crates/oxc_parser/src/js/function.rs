@@ -6,7 +6,7 @@ use super::FunctionKind;
 use crate::{
     Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
     lexer::Kind,
-    modifiers::{ModifierKind, ModifierKinds, Modifiers},
+    modifiers::{Modifier, ModifierKind, ModifierKinds, Modifiers},
 };
 
 impl FunctionKind {
@@ -449,9 +449,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     | FunctionKind::DefaultExport
                     | FunctionKind::TSDeclaration
             )
-            && let Some(body) = &body
         {
-            self.error(diagnostics::implementation_in_ambient(Span::empty(body.span.start)));
+            if r#async {
+                // Plain and default-exported async declarations consume `async` before
+                // parsing the function and don't include it in the modifier list.
+                let modifier = modifiers
+                    .get(ModifierKind::Async)
+                    .unwrap_or_else(|| Modifier::new(start, ModifierKind::Async));
+                self.error(diagnostics::modifier_cannot_be_used_in_ambient_context(
+                    modifier.span(),
+                    ModifierKind::Async,
+                ));
+            }
+            if let Some(body) = &body {
+                self.error(diagnostics::implementation_in_ambient(Span::empty(body.span.start)));
+            }
         }
 
         if let Some(generator) = generator {

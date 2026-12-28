@@ -92,8 +92,8 @@ impl Gen for Hashbang<'_> {
     }
 }
 
-impl Gen for Directive<'_> {
-    fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+impl GenStatement for Directive<'_> {
+    fn gen_statement(&self, p: &mut Codegen, _ctx: Context) {
         p.print_leading_comments(self.node_id());
         p.print_indent();
         p.add_source_mapping(self.span);
@@ -126,7 +126,6 @@ impl Gen for Directive<'_> {
         p.print_inline_trailing_comments(self.expression.node_id());
         p.print_ascii_byte(b';');
         p.print_statement_trailing_comments(self.node_id());
-        p.print_statement_newline();
     }
 }
 
@@ -289,7 +288,7 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
         }
         stmt if wrap_to_avoid_ambiguous_else(stmt) => {
             p.print_soft_space();
-            p.print_curly_braces(stmt.span(), false, |p| {
+            p.print_curly_braces(stmt.span(), false, Some(stmt.node_id()), |p| {
                 stmt.print(p, ctx);
                 p.needs_semicolon = false;
             });
@@ -582,7 +581,8 @@ impl GenStatement for SwitchStatement<'_> {
         p.print_control_flow_expression(&self.discriminant, Precedence::Lowest);
         p.print_ascii_byte(b')');
         p.print_soft_space();
-        p.print_braced_body(self.node_id(), self.span, self.cases.is_empty(), |p| {
+        let first = self.cases.first().map(GetNodeId::node_id);
+        p.print_braced_body(self.node_id(), self.span, first, |p| {
             for case in &self.cases {
                 case.print(p, ctx);
             }
@@ -896,7 +896,12 @@ impl Gen for FunctionBody<'_> {
             && dangling.as_ref().is_none_or(|comments| {
                 comments.iter().all(|comment| !comment.has_newlines_around() && !comment.is_line())
             });
-        p.print_curly_braces(self.span, single_line, |p| {
+        let first = self
+            .directives
+            .first()
+            .map(GetNodeId::node_id)
+            .or_else(|| self.statements.first().map(GetNodeId::node_id));
+        p.print_curly_braces(self.span, single_line, first, |p| {
             p.print_directives_and_statements(&self.directives, &self.statements, ctx);
             if let Some(comments) = dangling {
                 if single_line {
@@ -2037,7 +2042,7 @@ impl GenExpr for ObjectExpression<'_> {
                     p.print_comma();
                 }
                 if is_multi_line {
-                    p.print_soft_newline();
+                    p.print_newline_before(Some(item.node_id()));
                     p.print_leading_comments(item.node_id());
                     p.print_indent();
                 } else {
@@ -3114,14 +3119,15 @@ impl Gen for Class<'_> {
 
 impl Gen for ClassBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.print_curly_braces(self.span, self.body.is_empty(), |p| {
-            for item in &self.body {
+        let first = self.body.first().map(GetNodeId::node_id);
+        p.print_curly_braces(self.span, self.body.is_empty(), first, |p| {
+            for (i, item) in self.body.iter().enumerate() {
                 p.print_semicolon_if_needed();
                 p.print_class_member_comments(item);
                 p.print_indent();
                 item.gen_statement(p, ctx);
                 p.print_statement_trailing_comments(item.node_id());
-                p.print_statement_newline();
+                p.print_newline_before(self.body.get(i + 1).map(GetNodeId::node_id));
             }
             if self.body.is_empty() {
                 p.print_dangling_comments(self.node_id());
@@ -3446,7 +3452,8 @@ impl Gen for StaticBlock<'_> {
         p.add_source_mapping(self.span);
         p.print_str("static");
         p.print_soft_space();
-        p.print_braced_body(self.node_id(), self.span, self.body.is_empty(), |p| {
+        let first = self.body.first().map(GetNodeId::node_id);
+        p.print_braced_body(self.node_id(), self.span, first, |p| {
             p.print_stmts(&self.body, ctx);
         });
         p.needs_semicolon = false;
@@ -3918,7 +3925,7 @@ impl Codegen<'_> {
         members: &[TSSignature<'_>],
         ctx: Context,
     ) {
-        self.print_braced_body(id, span, members.is_empty(), |p| {
+        self.print_braced_body(id, span, members.first().map(GetNodeId::node_id), |p| {
             for member in members {
                 p.print_leading_comments(member.node_id());
                 p.print_indent();
@@ -4005,11 +4012,18 @@ impl Gen for TSType<'_> {
     }
 }
 
+impl Codegen<'_> {
+    fn print_postfix_type_operand(&mut self, ty: &TSType<'_>, ctx: Context) {
+        // A line break before `[` or `?` can end the type.
+        let wrap = parenthesize_check_type_of_postfix_type(ty)
+            || self.trailing_comment_breaks_line(ty.node_id());
+        self.wrap(wrap, |p| ty.print(p, ctx));
+    }
+}
+
 impl Gen for TSArrayType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.wrap(parenthesize_check_type_of_postfix_type(&self.element_type), |p| {
-            self.element_type.print(p, ctx);
-        });
+        p.print_postfix_type_operand(&self.element_type, ctx);
         p.print_ascii_byte(b'[');
         p.print_dangling_comments(self.node_id());
         p.print_ascii_byte(b']');
@@ -4297,9 +4311,7 @@ impl Gen for TSInferType<'_> {
 
 impl Gen for TSIndexedAccessType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.wrap(parenthesize_check_type_of_postfix_type(&self.object_type), |p| {
-            self.object_type.print(p, ctx);
-        });
+        p.print_postfix_type_operand(&self.object_type, ctx);
         p.print_ascii_byte(b'[');
         self.index_type.print(p, ctx);
         p.print_ascii_byte(b']');
@@ -4767,9 +4779,7 @@ impl Gen for TSTupleElement<'_> {
             match_ts_type!(TSTupleElement) => self.to_ts_type().print(p, ctx),
             TSTupleElement::TSOptionalType(ts_type) => {
                 p.print_inline_leading_comments(ts_type.node_id());
-                p.wrap(parenthesize_check_type_of_postfix_type(&ts_type.type_annotation), |p| {
-                    ts_type.type_annotation.print(p, ctx);
-                });
+                p.print_postfix_type_operand(&ts_type.type_annotation, ctx);
                 p.print_ascii_byte(b'?');
                 p.print_inline_trailing_comments(ts_type.node_id());
             }
@@ -4841,7 +4851,7 @@ fn print_ts_module_attributes(attributes: &WithClause<'_>, p: &mut Codegen, ctx:
     // ESTree exposes only the entries. Anchor braces to the first and last entries
     // so native and ESTree codegen produce the same source maps.
     let span = Span::new(first.span.start, attributes.with_entries.last().unwrap().span.end);
-    p.print_braced_body(attributes.node_id(), span, false, |p| {
+    p.print_braced_body(attributes.node_id(), span, Some(first.node_id()), |p| {
         for attribute in &attributes.with_entries {
             p.print_leading_comments(attribute.node_id());
             p.print_indent();
@@ -4905,8 +4915,12 @@ impl Gen for TSGlobalDeclaration<'_> {
 impl Gen for TSModuleBlock<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_inline_leading_comments(self.node_id());
-        let is_empty = self.directives.is_empty() && self.body.is_empty();
-        p.print_braced_body(self.node_id(), self.span, is_empty, |p| {
+        let first = self
+            .directives
+            .first()
+            .map(GetNodeId::node_id)
+            .or_else(|| self.body.first().map(GetNodeId::node_id));
+        p.print_braced_body(self.node_id(), self.span, first, |p| {
             p.print_directives_and_statements(&self.directives, &self.body, ctx);
         });
         p.needs_semicolon = false;
@@ -5030,7 +5044,8 @@ impl Gen for TSEnumBody<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_inline_leading_comments(self.node_id());
         let keep_comma = p.has_dangling_comments(self.node_id());
-        p.print_braced_body(self.node_id(), self.span, self.members.is_empty(), |p| {
+        let first = self.members.first().map(GetNodeId::node_id);
+        p.print_braced_body(self.node_id(), self.span, first, |p| {
             for (index, member) in self.members.iter().enumerate() {
                 p.print_leading_comments(member.node_id());
                 p.print_indent();

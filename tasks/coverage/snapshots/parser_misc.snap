@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 224/224 (100.00%)
-Positive Passed: 224/224 (100.00%)
-Negative Passed: 381/381 (100.00%)
+AST Parsed     : 225/225 (100.00%)
+Positive Passed: 225/225 (100.00%)
+Negative Passed: 383/383 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -42,6 +42,30 @@ Negative Passed: 381/381 (100.00%)
    ╭─[misc/fail/accessor-modifier-static-setter.ts:1:18]
  1 │ class C { static accessor set x(value: number) {} }
    ·                  ────────
+   ╰────
+
+  × TS(1040): 'async' modifier cannot be used in an ambient context.
+   ╭─[misc/fail/ambient-async-modifier.ts:2:3]
+ 1 │ declare namespace API {
+ 2 │   async function read(): Promise<void>;
+   ·   ─────
+ 3 │   class Client {
+   ╰────
+
+  × TS(1040): 'async' modifier cannot be used in an ambient context.
+   ╭─[misc/fail/ambient-async-modifier.ts:4:12]
+ 3 │   class Client {
+ 4 │     static async connect(): Promise<Client>;
+   ·            ─────
+ 5 │   }
+   ╰────
+
+  × TS(1040): 'async' modifier cannot be used in an ambient context.
+   ╭─[misc/fail/ambient-async-modifier.ts:8:18]
+ 7 │ declare module "service" {
+ 8 │   export default async function start(): Promise<void>;
+   ·                  ─────
+ 9 │ }
    ╰────
 
   × TS(1558): An import attributes property cannot have a 'readonly' modifier.
@@ -6434,6 +6458,15 @@ Negative Passed: 381/381 (100.00%)
    ·       ───────────────────────────
  5 │     }
    ╰────
+
+  × TS(1049): A 'set' accessor must have exactly one parameter.
+   ╭─[misc/fail/setter-signature-extra-rest.ts:2:12]
+ 1 │ type Accessors = {
+ 2 │   set value(first: string, ...others: string[]);
+   ·            ────────────────────────────────────
+ 3 │ };
+   ╰────
+  help: Remove parameters except the first one here
 
   × Cannot assign to 'arguments' in strict mode
    ╭─[misc/fail/strict-arguments-for-of.js:2:6]
