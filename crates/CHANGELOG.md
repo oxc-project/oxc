@@ -45,6 +45,16 @@ Each package has its own changelog with only the changes relevant to it:
 
 <!-- cargo-release-oxc: releases -->
 
+## [0.165.1] - 2026-12-28
+
+### 🚀 Features
+
+- 506c2df span: Make Span::empty const (#32482) (sadan)
+
+### 🐛 Bug Fixes
+
+- 246083a transformer/class-properties: Avoid a panic on parameter decorators in static initializers (#32506) (Cameron)
+
 ## [0.165.0] - 2026-12-28
 
 ### 💥 BREAKING CHANGES
