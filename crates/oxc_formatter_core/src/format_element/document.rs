@@ -69,30 +69,49 @@ impl<'a> Deref for Document<'a> {
 
 impl FormatElements for [FormatElement<'_>] {
     fn will_break(&self) -> bool {
-        use Tag::{EndLineSuffix, StartLineSuffix};
         let mut ignore_depth = 0usize;
 
+        // One `match` per element: this walks the content of most calls, at every nesting level
         for element in self {
-            match element {
-                // Line suffix: Ignore its content, except for direct `Line` elements (see below)
-                // and one that may print in place
-                FormatElement::Tag(StartLineSuffix(mode)) => {
-                    ignore_depth += usize::from(ignore_depth > 0 || !mode.in_place);
-                }
-                FormatElement::Tag(EndLineSuffix) => {
-                    ignore_depth = ignore_depth.saturating_sub(1);
-                }
-                // No `ignore_depth` guard on purpose: like Prettier's `willBreak`,
+            let breaks = match element {
+                FormatElement::ExpandParent => true,
+                // No `ignore_depth` check on purpose: like Prettier's `willBreak`,
                 // any always-breaking line counts — even directly inside a line suffix,
                 // and independently of whether it propagates expansion
                 // (`HardWithoutExpand` answers "will this print a newline" with yes too).
-                FormatElement::Line(line) if line.will_break() => {
-                    return true;
+                FormatElement::Line(line) if line.will_break() => return true,
+                // NOTE: intentionally `propagates_expand`, not a will-break analogue:
+                // a `without_expand_parent` text's embedded newlines don't count as breaking here,
+                // while a `HardWithoutExpand` LINE does (the line above)
+                FormatElement::Text { text: _, width } => width.propagates_expand(),
+                FormatElement::Tag(Tag::StartGroup(group)) => !group.mode().is_flat(),
+                // Line suffix: Ignore its content, except for direct `Line` elements (see above)
+                // and one that may print in place
+                FormatElement::Tag(Tag::StartLineSuffix(mode)) => {
+                    ignore_depth += usize::from(ignore_depth > 0 || !mode.in_place);
+                    false
                 }
-                element if ignore_depth == 0 && element.will_break() => {
-                    return true;
+                FormatElement::Tag(Tag::EndLineSuffix) => {
+                    ignore_depth = ignore_depth.saturating_sub(1);
+                    false
                 }
-                _ => {}
+                FormatElement::Interned(interned) => ignore_depth == 0 && interned.will_break(),
+                // Traverse into the most flat version because the content is guaranteed to expand when even
+                // the most flat version contains some content that forces a break.
+                FormatElement::BestFitting(best_fitting) => {
+                    ignore_depth == 0 && best_fitting.most_flat().will_break()
+                }
+                // `FormatElement::Token` cannot contain line breaks
+                FormatElement::Token { .. }
+                | FormatElement::Line(_)
+                | FormatElement::LineSuffixBoundary { .. }
+                | FormatElement::Space
+                | FormatElement::Tag(_)
+                | FormatElement::TailwindClass(_)
+                | FormatElement::EmbedPlaceholder(_) => false,
+            };
+            if breaks && ignore_depth == 0 {
+                return true;
             }
         }
 
