@@ -29,6 +29,7 @@ oxc_str = { workspace = true }
 
 bitflags = { workspace = true }
 cow-utils = { workspace = true }
+memchr = { workspace = true }
 nonmax = { workspace = true }
 phf = { workspace = true, features = ["macros"] }
 unicode-id-start = { workspace = true }

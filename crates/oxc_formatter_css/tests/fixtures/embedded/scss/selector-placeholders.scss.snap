@@ -31,6 +31,18 @@ a[data-x=`oxfmt_css_6`] {
 html {
   margin: 0;
 }
+/* A placeholder naming an attribute selector: the rule must not be read as
+   a declaration, whose `:` would take a space (`${a}: hover`). */
+`oxfmt_css_12`:hover > &,
+[`oxfmt_css_13`] > & {
+  color: red;
+}
+`oxfmt_css_14`:focus, [`oxfmt_css_15`='x'] {
+  color: red;
+}
+&[`oxfmt_css_16`]:hover {
+  color: red;
+}
 
 ==================== Output ====================
 ------------------
@@ -66,6 +78,18 @@ a[data-x=`oxfmt_css_6`] {
 html {
   margin: 0;
 }
+/* A placeholder naming an attribute selector: the rule must not be read as
+   a declaration, whose `:` would take a space (`${a}: hover`). */
+`oxfmt_css_12`:hover > &,
+[`oxfmt_css_13`] > & {
+  color: red;
+}
+`oxfmt_css_14`:focus, [`oxfmt_css_15`='x'] {
+  color: red;
+}
+&[`oxfmt_css_16`]:hover {
+  color: red;
+}
 
 -------------------
 { printWidth: 100 }
@@ -99,6 +123,18 @@ a[data-x=`oxfmt_css_6`] {
 `oxfmt_css_10` `oxfmt_css_11`
 html {
   margin: 0;
+}
+/* A placeholder naming an attribute selector: the rule must not be read as
+   a declaration, whose `:` would take a space (`${a}: hover`). */
+`oxfmt_css_12`:hover > &,
+[`oxfmt_css_13`] > & {
+  color: red;
+}
+`oxfmt_css_14`:focus, [`oxfmt_css_15`='x'] {
+  color: red;
+}
+&[`oxfmt_css_16`]:hover {
+  color: red;
 }
 
 ===================== End =====================

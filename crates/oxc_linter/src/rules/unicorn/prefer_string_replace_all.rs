@@ -150,8 +150,8 @@ impl PreferStringReplaceAll {
         let Some(identifier) = declarator.id.get_binding_identifier() else {
             return;
         };
-        let mut pending: smallvec::SmallVec<[SymbolId; 4]> =
-            smallvec::smallvec![identifier.symbol_id()];
+        let mut pending: smallvec::SmallVec<SymbolId, 4> =
+            smallvec::SmallVec::from([identifier.symbol_id()]);
         while let Some(symbol_id) = pending.pop() {
             if binding_has_writes(symbol_id, ctx) {
                 continue;

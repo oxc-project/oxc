@@ -57,6 +57,7 @@ use rustc_hash::FxHashMap;
 
 use crate::{
     common::class_lowering::ClassLowering,
+    common::computed_key::move_references_of_computed_keys,
     common::helper_loader::{Helper, helper_call_expr},
     common::var_declarations::VarDeclarationsStore,
     context::TraverseCtx,
@@ -492,8 +493,8 @@ impl<'a> ClassStaticBlock<'a> {
             ctx.generate_uid("object", scope_id, SymbolFlags::FunctionScopedVariable);
         let body = Expression::new_computed_member_expression(
             SPAN,
-            object_binding.create_read_expression(ctx),
-            key_binding.create_read_expression(ctx),
+            ctx.with_scope(scope_id, |ctx| object_binding.create_read_expression(ctx)),
+            ctx.with_scope(scope_id, |ctx| key_binding.create_read_expression(ctx)),
             false,
             ctx,
         );
@@ -681,8 +682,15 @@ impl<'a> ClassStaticBlock<'a> {
                 ));
             }
         }
+        let class_scope_id = class.scope_id();
+        for element in &captures {
+            if let ClassElement::PropertyDefinition(prop) = element {
+                ctx.move_references_of_expressions(prop.value.as_slice(), class_scope_id);
+            }
+        }
         captures.append(&mut class.body.body);
         class.body.body = captures;
+        move_references_of_computed_keys(&class.body, class_scope_id, ctx);
     }
 
     fn has_trailing_blocks(class: &Class<'_>) -> bool {
@@ -845,7 +853,7 @@ impl<'a> ClassStaticBlock<'a> {
         let binding = ctx.generate_uid("value", scope_id, SymbolFlags::FunctionScopedVariable);
         let body = Expression::new_sequence_expression(
             SPAN,
-            [assignment, binding.create_read_expression(ctx)],
+            [assignment, ctx.with_scope(scope_id, |ctx| binding.create_read_expression(ctx))],
             ctx,
         );
         prop.value = Some(Self::create_arrow_call(scope_id, [&binding], body, [value], ctx));

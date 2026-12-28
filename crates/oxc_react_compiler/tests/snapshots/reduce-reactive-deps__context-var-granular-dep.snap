@@ -5,15 +5,15 @@ input_file: crates/oxc_react_compiler/fixtures/reduce-reactive-deps/context-var-
 import { c as _c } from "react/compiler-runtime";
 import { throwErrorWithMessage, ValidateMemoization } from "shared-runtime";
 /**
-* Context variables are local variables that (1) have at least one reassignment
-* and (2) are captured into a function expression. These have a known mutable
-* range: from first declaration / assignment to the last direct or aliased,
-* mutable reference.
-*
-* This fixture validates that forget can take granular dependencies on context
-* variables when the reference to a context var happens *after* the end of its
-* mutable range.
-*/
+ * Context variables are local variables that (1) have at least one reassignment
+ * and (2) are captured into a function expression. These have a known mutable
+ * range: from first declaration / assignment to the last direct or aliased,
+ * mutable reference.
+ *
+ * This fixture validates that forget can take granular dependencies on context
+ * variables when the reference to a context var happens *after* the end of its
+ * mutable range.
+ */
 function Component(t0) {
 	const $ = _c(10);
 	const { cond, a } = t0;

@@ -52,7 +52,8 @@ pub enum FormatElement<'a> {
 
     /// Prevents that line suffixes move past this boundary. Forces the printer to print any pending
     /// line suffixes, potentially by inserting a hard line break.
-    LineSuffixBoundary,
+    /// `ends_line`: what is before it fits when a line suffix waits, except in flat mode.
+    LineSuffixBoundary { ends_line: bool },
 
     /// An interned format element. Useful when the same content must be emitted multiple times to avoid
     /// deep cloning the IR when using the `best_fitting!` macro or `if_group_fits_on_line` and `if_group_breaks`.
@@ -85,7 +86,7 @@ impl std::fmt::Debug for FormatElement<'_> {
             FormatElement::ExpandParent => fmt.write_str("ExpandParent"),
             FormatElement::Token { text } => fmt.debug_tuple("Token").field(text).finish(),
             FormatElement::Text { text, .. } => fmt.debug_tuple("Text").field(text).finish(),
-            FormatElement::LineSuffixBoundary => fmt.write_str("LineSuffixBoundary"),
+            FormatElement::LineSuffixBoundary { .. } => fmt.write_str("LineSuffixBoundary"),
             FormatElement::BestFitting(best_fitting) => {
                 fmt.debug_tuple("BestFitting").field(&best_fitting).finish()
             }
@@ -235,7 +236,7 @@ impl FormatElements for FormatElement<'_> {
             FormatElement::BestFitting(best_fitting) => best_fitting.most_flat().will_break(),
             // `FormatElement::Token` cannot contain line breaks
             FormatElement::Token { .. }
-            | FormatElement::LineSuffixBoundary
+            | FormatElement::LineSuffixBoundary { .. }
             | FormatElement::Space
             | FormatElement::Tag(_)
             | FormatElement::TailwindClass(_)

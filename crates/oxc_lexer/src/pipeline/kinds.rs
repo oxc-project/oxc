@@ -33,12 +33,6 @@ impl<'a> Kinds<'a> {
         self.0.as_ptr().cast::<u8>().cast_mut()
     }
 
-    /// The first len kinds, checked once, for code that reads or writes below len.
-    #[inline(always)]
-    pub(super) fn first(self, len: usize) -> Self {
-        Self(&self.0[..len])
-    }
-
     /// The number of kinds.
     #[inline(always)]
     pub(super) fn len(self) -> usize {

@@ -1,58 +1,42 @@
 use oxc_ast::ast::*;
 use oxc_formatter_core::Format;
-use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::{AstNode, AstNodes},
-    formatter::{JsFormatter, prelude::*},
-    print::semicolon::write_trailing_comments_inside_parens,
+    format_args,
+    formatter::{JsFormatter, prelude::*, separated::FormatSeparatedIter},
+    options::TrailingSeparator,
+    parentheses::NeedsParentheses,
+    print::semicolon::{
+        write_comments_inside_source_parens, write_trailing_comments_inside_parens,
+    },
     write,
 };
 
 use super::FormatWrite;
 
-/// The sequence spans from the first element's source `(` when it is parenthesized,
-/// so a comment inside those dropped parentheses sits within the sequence's span but leads the sequence,
-/// not the element: it prints OUTSIDE the formatter-added parentheses
-/// (prettier#19894's fixpoint):
-///
-/// ```js
-/// ((/* c */ a), b);
-/// // ->
-/// /* c */ (a, b);
-/// ```
-pub fn sequence_leading_comments_start(sequence: &SequenceExpression<'_>) -> u32 {
-    sequence.expressions.first().map_or(sequence.span.start, |e| e.span().start)
-}
-
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, SequenceExpression<'a>> {
-    fn leading_comments_start(&self) -> u32 {
-        sequence_leading_comments_start(self)
-    }
-
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
+        let parent = self.parent();
+        // A statement indents the rest only, a block of the parentheses has indented it already
+        let is_statement = matches!(parent, AstNodes::ExpressionStatement(_));
+        let is_in_own_parens = !is_statement
+            && self.needs_parentheses(f)
+            && !f.comments().is_in_paren_block(self.span);
+
         let format_inner = format_with(|f| {
-            let mut expressions = self.expressions().iter();
-            let separator = format_with(|f| {
-                write!(f, [",", line_suffix_boundary(), soft_line_break_or_space()]);
-            })
-            .memoized();
+            let mut expressions = FormatSeparatedIter::new(self.expressions().iter(), ",")
+                .with_trailing_separator(TrailingSeparator::Disallowed);
 
-            write!(f, [expressions.next()]);
-
-            if self.expressions.len() > 1 {
-                write!(f, [",", line_suffix_boundary()]);
-            }
+            write!(f, [expressions.next(), line_suffix_boundary()]);
 
             let rest = format_once(|f| {
                 write!(f, soft_line_break_or_space());
-                let mut joiner = f.join_with(separator);
-                joiner.entries(expressions);
+                f.join_with(format_args!(line_suffix_boundary(), soft_line_break_or_space()))
+                    .entries(expressions);
             });
 
-            if matches!(self.parent(), AstNodes::ForStatement(_))
-                || matches!(self.parent(), AstNodes::ExpressionStatement(_))
-            {
+            if is_statement || matches!(parent, AstNodes::ForStatement(_)) {
                 write!(f, [indent(&rest)]);
             } else {
                 rest.fmt(f);
@@ -60,23 +44,21 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, SequenceExpression<'a>> {
 
             // Print the comments before the closing paren inside the group,
             // so they stay on the last expression's line.
-            write_trailing_comments_inside_parens(f, self.parent(), self.span.end, true);
+            write_trailing_comments_inside_parens(f, parent, self.span.end);
+            if is_in_own_parens {
+                write_comments_inside_source_parens(self.span, parent, f);
+            }
         });
 
-        // For arrow bodies, own the `soft_block_indent` so the break decision is made
-        // at the opening `(`, not at the already-indented column inside it. The arrow
-        // body handler skips its own indent to defer to this group.
-        // A unary's argument indents inside its parentheses too:
+        // Own the `soft_block_indent` inside the parentheses, an arrow's around its body too,
+        // so the break decision is made at the opening `(`, not at the already-indented column inside it:
         // ```js
         // !(
         //   a,
         //   b
         // );
         // ```
-        if matches!(
-            self.parent(),
-            AstNodes::ArrowFunctionExpression(_) | AstNodes::UnaryExpression(_)
-        ) {
+        if is_in_own_parens || matches!(parent, AstNodes::ArrowFunctionExpression(_)) {
             write!(f, group(&soft_block_indent(&format_inner)));
         } else {
             write!(f, group(&format_inner));

@@ -103,8 +103,49 @@ impl<'a> PeepholeOptimizations {
         let dirty_since = ctx.state.pass_changes.dirty_symbols.len();
         let was_recording =
             std::mem::replace(&mut ctx.state.pass_changes.record_dirty_symbols, true);
+        let mut new_stmts = Self::minimize_statement_list(stmts.take_in(ctx), ctx);
+
+        // Drop a trailing unconditional jump statement if applicable
+        if let Some(last_stmt) = new_stmts.last()
+            && Self::can_remove_termination_statement(last_stmt, ctx)
+        {
+            let dropped = new_stmts.pop().unwrap();
+            ctx.drop_statement(&dropped);
+        }
+        if !ctx.is_tree_shake_only() && ctx.parent().is_function_body() {
+            Self::drop_trailing_jump_in_statements(&mut new_stmts, Jump::Return(&None), ctx);
+        }
+        if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
+            Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
+            // A nested call leaves its records to the enclosing list.
+            if !was_recording {
+                ctx.state.pass_changes.dirty_symbols.truncate(dirty_since);
+            }
+        }
+        ctx.state.pass_changes.record_dirty_symbols = was_recording;
+        if ctx.options().join_vars
+            && new_stmts.len() >= 3
+            && !ctx.current_scope_flags().contains_direct_eval()
+        {
+            Self::join_bare_lets(&mut new_stmts, ctx);
+        }
+        *stmts = new_stmts;
+    }
+
+    fn minimize_statement_list(
+        mut stmts: ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> ArenaVec<'a, Statement<'a>> {
+        // With no following statements to consume, reuse the input buffer for the result.
+        if stmts.len() == 1 {
+            let stmt = stmts.pop().unwrap();
+            let mut pending = ArenaVec::new_in(ctx).into_iter();
+            Self::minimize_statement(stmt, &mut pending, &mut stmts, ctx);
+            return stmts;
+        }
+
         let mut new_stmts = ArenaVec::with_capacity_in(stmts.len(), ctx);
-        let mut old_stmts = stmts.take_in(ctx).into_iter();
+        let mut old_stmts = stmts.into_iter();
         let mut is_control_flow_dead = false;
         let mut keep_var = KeepVar::new();
         let mut identity_drops = 0u32;
@@ -159,32 +200,7 @@ impl<'a> PeepholeOptimizations {
                 None => ctx.notice_change(),
             }
         }
-
-        // Drop a trailing unconditional jump statement if applicable
-        if let Some(last_stmt) = new_stmts.last()
-            && Self::can_remove_termination_statement(last_stmt, ctx)
-        {
-            let dropped = new_stmts.pop().unwrap();
-            ctx.drop_statement(&dropped);
-        }
-        if !ctx.is_tree_shake_only() && ctx.parent().is_function_body() {
-            Self::drop_trailing_jump_in_statements(&mut new_stmts, Jump::Return(&None), ctx);
-        }
-        if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
-            Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
-            // A nested call leaves its records to the enclosing list.
-            if !was_recording {
-                ctx.state.pass_changes.dirty_symbols.truncate(dirty_since);
-            }
-        }
-        ctx.state.pass_changes.record_dirty_symbols = was_recording;
-        if ctx.options().join_vars
-            && new_stmts.len() >= 3
-            && !ctx.current_scope_flags().contains_direct_eval()
-        {
-            Self::join_bare_lets(&mut new_stmts, ctx);
-        }
-        *stmts = new_stmts;
+        new_stmts
     }
 
     /// React Compiler emits `let a; if (...) ...; let b; if (...) ...` (#31309).

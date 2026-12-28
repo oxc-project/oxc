@@ -87,3 +87,21 @@ if (base.endsWith('.js') || base === `/worker-entries`) a; // for dev
 if (cond) stuff;
 /* comment*/
 else stuff;
+
+// DIVERGENCES.md#mid-line-block-comment
+do /* c */
+{} while (a);
+switch (a) {
+  default: /* c */
+  { b }
+}
+
+switch (a) { // c
+  case 1: }
+switch (a) /* c */ { case 1: }
+switch (a) // c
+{ case 1: }
+switch (a)
+// c
+{ case 1: }
+switch (a /* c */) { case 1: }

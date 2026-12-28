@@ -1,5 +1,7 @@
 //! Named evaluation of classes in decorated positions.
 
+use std::slice;
+
 use oxc_allocator::{Address, ArenaVec, GetAddress, TakeIn};
 use oxc_ast::ast::*;
 use oxc_span::SPAN;
@@ -106,6 +108,8 @@ impl<'a> StandardDecoratorState<'a> {
         name: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
+        // The name was captured where the key is, which can be a different scope from the class
+        ctx.move_references_of_expressions(slice::from_ref(&name), ctx.current_scope_id());
         helper_call_expr(
             Helper::SetClassName,
             ArenaVec::from_array_in([Argument::from(class), Argument::from(name)], ctx),

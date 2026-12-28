@@ -329,12 +329,10 @@ impl ClassProperties<'_> {
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for ClassProperties<'a> {
-    // `#[inline]` because this runs on every statement and is a no-op unless standard decorator
-    // lowering is enabled
     #[inline]
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         self.transform_anonymous_export_default_class(stmt, ctx);
-        self.decorator_state.wrap_decorated_loop_body(stmt, ctx);
+        self.decorator_state.scope_class_loop(stmt, ctx);
     }
 
     fn enter_decorator(&mut self, decorator: &mut Decorator<'a>, ctx: &mut TraverseCtx<'a>) {

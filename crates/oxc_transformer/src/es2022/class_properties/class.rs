@@ -12,11 +12,14 @@ use oxc_syntax::{
 use oxc_traverse::{Ancestor, BoundIdentifier};
 
 use crate::{
-    common::helper_loader::{Helper, helper_call_expr},
+    common::{
+        computed_key::move_references_of_computed_keys,
+        helper_loader::{Helper, helper_call_expr},
+    },
     context::TraverseCtx,
     decorator::standard::StandardDecoratorState,
     utils::{
-        ast_builder::{create_assignment, create_new_weakset, create_variable_declaration},
+        ast_builder::{create_assignment, create_new_weakset},
         class_binding::rebind_references_moved_out_of_class,
     },
 };
@@ -240,7 +243,7 @@ impl<'a> ClassProperties<'a> {
 
         let class_brand_binding = has_instance_private_method.then(|| {
             // `_Class_brand`
-            let name = class_name_binding.as_ref().map_or_else(|| "Class", |binding| &binding.name);
+            let name = class_name_binding.as_ref().map_or("Class", |binding| &binding.name);
             let name = &format!("_{name}_brand");
             temps.create_binding(name, ctx)
         });
@@ -402,6 +405,7 @@ impl<'a> ClassProperties<'a> {
         self.current_class_mut().bindings.static_private_fields_use_temp = true;
 
         self.on_class_exit(class, ctx);
+        move_references_of_computed_keys(&class.body, class.scope_id(), ctx);
 
         // Insert temp var for class if required. Name class if required.
         let class_details = self.classes_stack.last_mut();
@@ -434,7 +438,9 @@ impl<'a> ClassProperties<'a> {
                 _ => None,
             }) {
                 let init = Expression::new_this_expression(SPAN, ctx);
-                let expr = create_assignment(binding, init, SPAN, ctx);
+                let expr = ctx.with_scope(block.scope_id(), |ctx| {
+                    create_assignment(binding, init, SPAN, ctx)
+                });
                 block.body.insert(0, Statement::new_expression_statement(SPAN, expr, ctx));
             } else {
                 let init =
@@ -523,7 +529,9 @@ impl<'a> ClassProperties<'a> {
                     for (name, binding, span) in props_to_init {
                         // `var _prop = _classPrivateFieldLooseKey("prop");`
                         let value = Self::create_private_prop_key_loose(name, ctx);
-                        stmts.push(create_variable_declaration(&binding, value, span, ctx));
+                        stmts.push(
+                            class_details.bindings.temps.declaration(&binding, value, span, ctx),
+                        );
                     }
                     ctx.state.statement_injector.insert_many_before(&stmt_address, stmts);
                 }
@@ -635,6 +643,7 @@ impl<'a> ClassProperties<'a> {
     ) {
         let Expression::ClassExpression(class) = expr else { unreachable!() };
         let inferred_name = self.on_class_exit(class, ctx);
+        move_references_of_computed_keys(&class.body, class.scope_id(), ctx);
 
         // Insert expressions before / after class.
         // `C = class { [x()] = 1; static y = 2 };`
@@ -689,8 +698,7 @@ impl<'a> ClassProperties<'a> {
                         return None;
                     }
 
-                    // Insert `var _prop;` declaration
-                    ctx.state.var_declarations.insert_var(&prop.binding, &ctx.ast);
+                    class_details.bindings.temps.declare(&prop.binding, ctx);
 
                     // `_prop = _classPrivateFieldLooseKey("prop")`
                     let value = Self::create_private_prop_key_loose(name, ctx);
@@ -716,7 +724,6 @@ impl<'a> ClassProperties<'a> {
                         return Some(create_assignment(binding, value, prop.span, ctx));
                     }
 
-                    // Insert `var _prop;` declaration
                     class_details.bindings.temps.declare(&prop.binding, ctx);
 
                     if prop.uses_static_lowering() {
@@ -732,7 +739,7 @@ impl<'a> ClassProperties<'a> {
 
         // Insert private methods.
         if private_method_helpers_in_class_sequence {
-            // A concise arrow has no statement list to inject a function declaration into.
+            // A concise arrow or an unbraced statement has no list for a declaration.
             // Emit `_m = function () {}` into the class sequence instead. Adding `var _m`
             // expands the concise arrow to a block, so the binding is fresh for every call.
             for stmt in self.insert_after_stmts.drain(..) {
@@ -776,9 +783,8 @@ impl<'a> ClassProperties<'a> {
 
         // Insert class + static property assignments + static blocks
         if let Some(binding) = &class_details.bindings.temp {
-            // Insert `var _Class` statement, if it wasn't already in entry phase
             if !class_details.bindings.temp_var_is_created {
-                ctx.state.var_declarations.insert_var(binding, &ctx.ast);
+                class_details.bindings.temps.declare(binding, ctx);
             }
 
             // `_Class = class {}`

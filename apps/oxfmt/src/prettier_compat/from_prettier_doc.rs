@@ -13,7 +13,8 @@ use serde_json::Value;
 use oxc_allocator::{Allocator, ArenaStringBuilder, ArenaVec};
 use oxc_formatter_core::{
     Align, Condition, DedentMode, FormatElement, Group, GroupId, GroupMode, IndentWidth, LineMode,
-    Prefix, PrintMode, Tag, UniqueGroupIdBuilder, format_element::BestFittingElement,
+    LineSuffixMode, Prefix, PrintMode, Tag, UniqueGroupIdBuilder,
+    format_element::BestFittingElement,
 };
 
 /// Marker string used to represent `-Infinity` in JSON.
@@ -113,7 +114,7 @@ fn convert_doc<'a>(
                 "fill" => convert_fill(obj, out, ctx),
                 "line-suffix" => convert_line_suffix(obj, out, ctx),
                 "line-suffix-boundary" => {
-                    out.push(FormatElement::LineSuffixBoundary);
+                    out.push(FormatElement::LineSuffixBoundary { ends_line: false });
                     Ok(())
                 }
                 "break-parent" => {
@@ -438,7 +439,7 @@ fn convert_line_suffix<'a>(
     out: &mut ArenaVec<'a, FormatElement<'a>>,
     ctx: &mut FmtCtx<'a, '_>,
 ) -> Result<(), String> {
-    out.push(FormatElement::Tag(Tag::StartLineSuffix));
+    out.push(FormatElement::Tag(Tag::StartLineSuffix(LineSuffixMode::default())));
     if let Some(contents) = obj.get("contents") {
         convert_doc(contents, out, ctx)?;
     }

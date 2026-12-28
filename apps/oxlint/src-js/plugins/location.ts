@@ -75,19 +75,6 @@ export function initLines(): void {
   // Once we introduce lazy deserialization, presumably we'll use proxy arrays (like `NodeArray`), which will make
   // them immutable by user. Maybe we can leave it until then. (@overlookmotel)
 
-  // This implementation is based on the one in ESLint.
-  // TODO: Investigate if using `String.prototype.matchAll` is faster.
-  // This comment is above ESLint's implementation:
-  /*
-   * Previously, this was implemented using a regex that
-   * matched a sequence of non-linebreak characters followed by a
-   * linebreak, then adding the lengths of the matches. However,
-   * this caused a catastrophic backtracking issue when the end
-   * of a file contained a large number of non-newline characters.
-   * To avoid this, the current implementation just matches newlines
-   * and uses match.index to get the correct line start indices.
-   */
-
   // `lineStartIndices` starts as `[0]`, and is reset to length 1 in `resetLinesAndLocs`.
   // Debug check that `lines` and `lineStartIndices` are not already initialized.
   debugAssert(lines.length === 0, "`lines` should be empty at start of `initLines`");
@@ -96,13 +83,16 @@ export function initLines(): void {
     "`lineStartIndices` should have length 1 at start of `initLines`",
   );
 
-  let lastOffset = 0,
-    offset,
-    match;
-  while ((match = LINE_BREAK_PATTERN.exec(sourceText)) !== null) {
-    offset = match.index;
-    lines.push(sourceText.slice(lastOffset, offset));
-    lineStartIndices.push((lastOffset = offset + match[0].length));
+  // Use the end of each match to avoid creating a match array per line.
+  let lastOffset = 0;
+  while (LINE_BREAK_PATTERN.test(sourceText)) {
+    const nextOffset = LINE_BREAK_PATTERN.lastIndex;
+    let end = nextOffset - 1;
+    // CRLF is the only two-character match. Ignore a CR belonging to the previous line.
+    if (end > lastOffset && sourceText[end - 1] === "\r") end--;
+    lines.push(sourceText.slice(lastOffset, end));
+    lineStartIndices.push(nextOffset);
+    lastOffset = nextOffset;
   }
   lines.push(sourceText.slice(lastOffset));
 

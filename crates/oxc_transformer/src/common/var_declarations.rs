@@ -14,6 +14,8 @@
 //! ctx.state.var_declarations.insert_let(name2, binding2, None, &ctx.ast);
 //! ```
 
+use std::slice;
+
 use oxc_allocator::ArenaVec;
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_data_structures::stack::SparseStack;
@@ -147,6 +149,9 @@ impl<'a> VarDeclarationsStore<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> BoundIdentifier<'a> {
         let binding = Self::generate_uid_var(name, ctx);
+        // The declaration may be in an outer scope, e.g. when transforming function parameters
+        let scope_id = Self::block_scope_id(ctx);
+        ctx.move_references_of_expressions(slice::from_ref(&expression), scope_id);
         ctx.state.var_declarations.insert_var_with_init(&binding, expression, &ctx.ast);
         binding
     }

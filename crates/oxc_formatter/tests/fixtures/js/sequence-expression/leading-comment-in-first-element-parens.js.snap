@@ -2,12 +2,9 @@
 source: crates/oxc_formatter/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
-// A comment inside the first element's dropped source parentheses sits within
-// the sequence's span but leads the sequence, not the element: it prints
-// outside the formatter-added parentheses.
-// (Prettier 3.9 prints it inside on its first pass and moves it out on the
-// second; DIVERGES: oxfmt prints that fixpoint directly,
-// see DIVERGENCES.md#paren-comment-fixpoint)
+// A comment inside the first element's dropped source parentheses leads the sequence:
+// a same-line block comment stays inside the parentheses the output keeps (DIVERGENCES.md#kept-paren-comment-position),
+// with a line or own-line one they print as a block
 ((/* c */ a), b);
 ((/* c1 */ /* c2 */ a), b);
 ((
@@ -37,17 +34,16 @@ for ((/* c */ a), b; ; );
 ------------------
 { printWidth: 80 }
 ------------------
-// A comment inside the first element's dropped source parentheses sits within
-// the sequence's span but leads the sequence, not the element: it prints
-// outside the formatter-added parentheses.
-// (Prettier 3.9 prints it inside on its first pass and moves it out on the
-// second; DIVERGES: oxfmt prints that fixpoint directly,
-// see DIVERGENCES.md#paren-comment-fixpoint)
-/* c */ (a, b);
-/* c1 */ /* c2 */ (a, b);
-// own line
-(a, b);
-const v = /* c */ (a, b);
+// A comment inside the first element's dropped source parentheses leads the sequence:
+// a same-line block comment stays inside the parentheses the output keeps (DIVERGENCES.md#kept-paren-comment-position),
+// with a line or own-line one they print as a block
+(/* c */ a, b);
+(/* c1 */ /* c2 */ a, b);
+(
+  // own line
+  a, b
+);
+const v = (/* c */ a, b);
 
 // A comment on a later element stays with that element
 (a, /* c */ b);
@@ -70,17 +66,16 @@ for (/* c */ a, b; ;);
 -------------------
 { printWidth: 100 }
 -------------------
-// A comment inside the first element's dropped source parentheses sits within
-// the sequence's span but leads the sequence, not the element: it prints
-// outside the formatter-added parentheses.
-// (Prettier 3.9 prints it inside on its first pass and moves it out on the
-// second; DIVERGES: oxfmt prints that fixpoint directly,
-// see DIVERGENCES.md#paren-comment-fixpoint)
-/* c */ (a, b);
-/* c1 */ /* c2 */ (a, b);
-// own line
-(a, b);
-const v = /* c */ (a, b);
+// A comment inside the first element's dropped source parentheses leads the sequence:
+// a same-line block comment stays inside the parentheses the output keeps (DIVERGENCES.md#kept-paren-comment-position),
+// with a line or own-line one they print as a block
+(/* c */ a, b);
+(/* c1 */ /* c2 */ a, b);
+(
+  // own line
+  a, b
+);
+const v = (/* c */ a, b);
 
 // A comment on a later element stays with that element
 (a, /* c */ b);

@@ -9,7 +9,10 @@ use oxc_syntax::scope::ScopeId;
 use oxc_traverse::BoundIdentifier;
 
 use crate::{
-    common::{computed_key::create_computed_key_temp_var, duplicate::duplicate_expression},
+    common::{
+        computed_key::{create_computed_key_temp_var, move_references_of_computed_keys},
+        duplicate::duplicate_expression,
+    },
     context::TraverseCtx,
     utils::{
         ast_builder::{create_accessor_method, create_to_property_key, take_literal_property_key},
@@ -201,6 +204,7 @@ pub(super) fn lower_auto_accessors<'a>(
         ]);
     }
     body.body = new_body;
+    move_references_of_computed_keys(body, class_scope_id, ctx);
 }
 
 /// Storage name for a key without a usable spelling: `_0_accessor_storage`, `_1_accessor_storage`, ...

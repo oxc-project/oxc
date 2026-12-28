@@ -273,7 +273,9 @@ impl<'a> AsyncGeneratorExecutor<'a> {
             Self::create_empty_params(ctx)
         };
 
-        let callee = self.create_async_to_generator_call(params, body, generator_scope_id, ctx);
+        let callee = ctx.with_scope(wrapper_scope_id, |ctx| {
+            self.create_async_to_generator_call(params, body, generator_scope_id, ctx)
+        });
         let (callee, arguments) = if needs_move_parameters_to_inner_function {
             // callee.apply(this, arguments)
             let property = IdentifierName::new(SPAN, "apply", ctx);
@@ -282,11 +284,13 @@ impl<'a> AsyncGeneratorExecutor<'a> {
 
             // this, arguments
             let this_argument = Argument::new_this_expression(SPAN, ctx);
-            let arguments_argument = Argument::from(ctx.create_unbound_ident_expr(
-                SPAN,
-                static_ident!("arguments"),
-                ReferenceFlags::Read,
-            ));
+            let arguments_argument = Argument::from(ctx.with_scope(wrapper_scope_id, |ctx| {
+                ctx.create_unbound_ident_expr(
+                    SPAN,
+                    static_ident!("arguments"),
+                    ReferenceFlags::Read,
+                )
+            }));
             (callee, ArenaVec::from_array_in([this_argument, arguments_argument], ctx))
         } else {
             // callee()
@@ -357,8 +361,9 @@ impl<'a> AsyncGeneratorExecutor<'a> {
         let caller_function = {
             let scope_id = ctx.create_child_scope(wrapper_scope_id, ScopeFlags::Function);
             let params = Self::create_placeholder_params(&params, scope_id, inferred_name, ctx);
-            let statements =
-                ArenaVec::from_value_in(Self::create_apply_call_statement(&bound_ident, ctx), ctx);
+            let statement = ctx
+                .with_scope(scope_id, |ctx| Self::create_apply_call_statement(&bound_ident, ctx));
+            let statements = ArenaVec::from_value_in(statement, ctx);
             let body = FunctionBody::boxed(SPAN, [], statements, ctx);
             let (r#type, id) = if id.is_some() {
                 // Caller is emitted as a function declaration inside the wrapper; its binding
@@ -379,23 +384,22 @@ impl<'a> AsyncGeneratorExecutor<'a> {
 
         {
             // Modify the wrapper function to add new body, params, and scope_id.
-            let async_to_gen_decl = self.create_async_to_generator_declaration(
-                &bound_ident,
-                params,
-                body,
-                generator_scope_id,
-                ctx,
-            );
+            let async_to_gen_decl = ctx.with_scope(wrapper_scope_id, |ctx| {
+                self.create_async_to_generator_declaration(
+                    &bound_ident,
+                    params,
+                    body,
+                    generator_scope_id,
+                    ctx,
+                )
+            });
             let statements = if has_function_id {
                 let id = caller_function.id.as_ref().unwrap();
                 // If the function has an id, then we need to return the id.
                 // `function foo() { ... }` -> `function foo() {} return foo;`
-                let reference = ctx.create_bound_ident_expr(
-                    SPAN,
-                    id.name,
-                    id.symbol_id(),
-                    ReferenceFlags::Read,
-                );
+                let reference = ctx.with_scope(wrapper_scope_id, |ctx| {
+                    BoundIdentifier::from_binding_ident(id).create_read_expression(ctx)
+                });
                 let func_decl = Statement::FunctionDeclaration(caller_function);
                 let statement_return = Statement::new_return_statement(SPAN, Some(reference), ctx);
                 ArenaVec::from_array_in([async_to_gen_decl, func_decl, statement_return], ctx)
@@ -460,30 +464,34 @@ impl<'a> AsyncGeneratorExecutor<'a> {
             wrapper_function.r#async = false;
             wrapper_function.generator = false;
             sync_function_symbol_flags(wrapper_function, ctx);
-            let statements =
-                ArenaVec::from_value_in(Self::create_apply_call_statement(&bound_ident, ctx), ctx);
+            let statement = ctx.with_scope(wrapper_scope_id, |ctx| {
+                Self::create_apply_call_statement(&bound_ident, ctx)
+            });
+            let statements = ArenaVec::from_value_in(statement, ctx);
             debug_assert!(wrapper_function.body.is_none());
             wrapper_function.body.replace(FunctionBody::boxed(SPAN, [], statements, ctx));
         }
 
         // function _name() { _ref.apply(this, arguments); }
         {
-            let statements = ArenaVec::from_array_in(
-                [
-                    self.create_async_to_generator_assignment(
-                        &bound_ident,
-                        params,
-                        body,
-                        generator_scope_id,
-                        ctx,
-                    ),
-                    Self::create_apply_call_statement(&bound_ident, ctx),
-                ],
-                ctx,
-            );
+            let scope_id = ctx.create_child_scope(ctx.current_scope_id(), ScopeFlags::Function);
+            let statements = ctx.with_scope(scope_id, |ctx| {
+                ArenaVec::from_array_in(
+                    [
+                        self.create_async_to_generator_assignment(
+                            &bound_ident,
+                            params,
+                            body,
+                            generator_scope_id,
+                            ctx,
+                        ),
+                        Self::create_apply_call_statement(&bound_ident, ctx),
+                    ],
+                    ctx,
+                )
+            });
             let body = FunctionBody::boxed(SPAN, [], statements, ctx);
 
-            let scope_id = ctx.create_child_scope(ctx.current_scope_id(), ScopeFlags::Function);
             // The generator function will move to this function, so we need
             // to change the parent scope of the generator function to the scope of this function.
             ctx.scoping.move_scope(generator_scope_id, scope_id);
@@ -562,8 +570,9 @@ impl<'a> AsyncGeneratorExecutor<'a> {
         let caller_function = {
             let scope_id = ctx.create_child_scope(wrapper_scope_id, ScopeFlags::Function);
             let params = Self::create_placeholder_params(&params, scope_id, function_name, ctx);
-            let statements =
-                ArenaVec::from_value_in(Self::create_apply_call_statement(&bound_ident, ctx), ctx);
+            let statement = ctx
+                .with_scope(scope_id, |ctx| Self::create_apply_call_statement(&bound_ident, ctx));
+            let statements = ArenaVec::from_value_in(statement, ctx);
             let body = FunctionBody::boxed(SPAN, [], statements, ctx);
             let id = function_name.map(|name| {
                 ctx.generate_binding(name, scope_id, SymbolFlags::Function)
@@ -583,13 +592,15 @@ impl<'a> AsyncGeneratorExecutor<'a> {
 
         // Wrapper function
         {
-            let statement = self.create_async_to_generator_declaration(
-                &bound_ident,
-                params,
-                body,
-                generator_function_id,
-                ctx,
-            );
+            let statement = ctx.with_scope(wrapper_scope_id, |ctx| {
+                self.create_async_to_generator_declaration(
+                    &bound_ident,
+                    params,
+                    body,
+                    generator_function_id,
+                    ctx,
+                )
+            });
             let body = FunctionBody::boxed(SPAN, [], [statement, caller_function], ctx);
             let params = Self::create_empty_params(ctx);
             let wrapper_function = Self::create_function(
@@ -900,7 +911,7 @@ impl<'a> AsyncGeneratorExecutor<'a> {
         caller_name: Option<Ident<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> BoundIdentifier<'a> {
-        let name = id.as_ref().map_or_else(|| "ref", |id| id.name.as_str());
+        let name = id.as_ref().map_or("ref", |id| id.name.as_str());
         Self::generate_uid_except(name, scope_id, flags, caller_name, ctx)
     }
 
@@ -1038,6 +1049,13 @@ impl<'a> VisitJs<'a> for BindingMover<'a, '_> {
             self.visit_property_key(&property.key);
         }
         self.visit_binding_pattern(&property.value);
+    }
+
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        self.ctx
+            .scoping_mut()
+            .get_reference_mut(ident.reference_id())
+            .set_scope_id(self.target_scope_id);
     }
 
     #[inline]

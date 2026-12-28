@@ -1,7 +1,9 @@
 //! Utilities to computed key expressions.
 
-use oxc_ast::ast::Expression;
-use oxc_semantic::SymbolFlags;
+use std::slice;
+
+use oxc_ast::ast::{ClassBody, Expression};
+use oxc_semantic::{ScopeId, SymbolFlags};
 use oxc_span::SPAN;
 
 use crate::{
@@ -74,4 +76,20 @@ pub fn create_computed_key_temp_var<'a>(
     let ident = binding.create_read_expression(ctx);
 
     (assignment, ident)
+}
+
+/// Move references in the computed keys of a class into the class's scope.
+///
+/// Call this after replacing keys with code generated while another scope was current,
+/// e.g. `[foo()]` -> `[_foo]`.
+pub fn move_references_of_computed_keys<'a>(
+    body: &ClassBody<'a>,
+    class_scope_id: ScopeId,
+    ctx: &mut TraverseCtx<'a>,
+) {
+    for element in &body.body {
+        if let Some(key) = element.property_key().and_then(|key| key.as_expression()) {
+            ctx.move_references_of_expressions(slice::from_ref(key), class_scope_id);
+        }
+    }
 }

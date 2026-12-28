@@ -5,9 +5,9 @@ input_file: crates/oxc_react_compiler/fixtures/inner-function/nullable-objects/a
 import { c as _c } from "react/compiler-runtime";
 import { createHookWrapper, useIdentity } from "shared-runtime";
 /**
-* Assume that functions passed hook arguments are invoked and that their
-* property loads are hoistable.
-*/
+ * Assume that functions passed hook arguments are invoked and that their
+ * property loads are hoistable.
+ */
 function useMakeCallback(t0) {
 	const $ = _c(3);
 	const { obj, setState } = t0;

@@ -2,12 +2,11 @@ use oxc_simd::{Cpu, cpu_multiversion};
 
 use crate::pipeline::{
     bitmap::{Bitmaps, bits_from},
-    find::{ByteSet, find_set, hits64},
-    kinds::Kinds,
+    find::{ByteSet, hits64},
     source::Source,
 };
 
-use super::{super::openers::Openers, mark_stray_quotes};
+use super::super::openers::Openers;
 
 /// What ends a run of JSX text.
 const TEXT_BYTES: ByteSet<4> = ByteSet::new([b'<', b'>', b'{', b'}']);
@@ -18,33 +17,11 @@ const CHUNK: usize = 32;
 /// JavaScript in a container or a substitution, which stops at openers and braces.
 pub(super) const BRACED: usize = 0;
 
-/// A tag, which stops at openers, braces and angle brackets. [`tag_stop_at`] skips needless ones.
+/// A tag, which stops at openers, braces and angle brackets.
 pub(super) const TAG: usize = 1;
 
 /// Text, which stops at braces and angle brackets.
 pub(super) const TEXT: usize = 2;
-
-/// The bytes that mean something in a tag.
-const TAG_BYTES: ByteSet<6> = ByteSet::new([b'"', b'\'', b'/', b'<', b'>', b'{']);
-
-/// First stop of a tag at or after s. Only a malformed tag has a stray backtick or brace.
-#[cpu_multiversion]
-#[inline(always)]
-pub(super) fn tag_stop_at(src: Source, kinds: Kinds, s: usize, cpu: impl Cpu) -> usize {
-    if s < src.len() && matches!(src[s], b'`' | b'}') {
-        return find_tag_stop(src, kinds, s, cpu);
-    }
-    s
-}
-
-#[cpu_multiversion]
-#[cold]
-#[inline(never)]
-fn find_tag_stop(src: Source, kinds: Kinds, s: usize, cpu: impl Cpu) -> usize {
-    let stop = find_set(src, s, &TAG_BYTES, [], cpu);
-    mark_stray_quotes(src, kinds, s, stop);
-    stop
-}
 
 /// Finds the next stop of each JSX carve mode, nearly always within 64 bytes.
 pub(super) struct Stops<'a> {
@@ -94,6 +71,19 @@ impl<'a> Stops<'a> {
         i + bits.trailing_zeros() as usize
     }
 
+    /// The stops of a tag and of a container in the 64 bytes from i on.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn tag_window(&mut self, i: usize, cpu: impl Cpu) -> (u64, u64) {
+        let block = i / 64;
+        if block / CHUNK != self.chunk {
+            self.fill(block / CHUNK, cpu);
+        }
+        let [braced, tag, _] = &self.stops;
+        let block = block % CHUNK;
+        (bits_from(i, tag[block], tag[block + 1]), bits_from(i, braced[block], braced[block + 1]))
+    }
+
     /// First stop of MODE in this block or a later one.
     #[cpu_multiversion]
     #[inline(never)]
@@ -116,16 +106,10 @@ impl<'a> Stops<'a> {
     #[cpu_multiversion]
     #[inline(never)]
     fn fill(&mut self, chunk: usize, cpu: impl Cpu) {
-        let is_clear = self.chunk == usize::MAX;
         self.chunk = chunk;
         let first = chunk * CHUNK;
         let count = self.src.block_count().saturating_sub(first).min(CHUNK + 1);
-        if count <= CHUNK && !is_clear {
-            // The last chunk of the source, over an earlier one.
-            for stops in &mut self.stops {
-                stops[count..].fill(0);
-            }
-        }
+        // Stops an earlier chunk left past the source are fine: there, any position means none.
         let (blocks, _) = self.src.padded().as_chunks::<64>();
         let blocks = &blocks[first..first + count];
         let opener = self.bitmaps.opener.blocks(first, count);

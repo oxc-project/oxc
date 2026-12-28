@@ -145,7 +145,7 @@ pub struct HirBuilder<'a, 'b> {
     shared: &'b mut LowerSharedState<'a>,
     /// Undo log of context identifiers inserted by hoisting inside this builder,
     /// reverted when this builder finishes so nested hoisting never leaks to parent.
-    added_context_ids: SmallVec<[SymbolId; 4]>,
+    added_context_ids: SmallVec<SymbolId, 4>,
     env: &'b mut Environment<'a>,
     scope: &'b ScopeResolver<'b>,
     exception_handler_stack: Vec<BlockId>,

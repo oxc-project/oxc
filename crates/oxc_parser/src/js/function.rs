@@ -398,6 +398,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         if body.is_none() {
             self.check_signature_parameters(&params.items);
+            // Only class members allow parameter decorators, and only on implementations.
+            if matches!(func_kind, FunctionKind::ClassMethod | FunctionKind::Constructor) {
+                let decorators = params
+                    .items
+                    .iter()
+                    .map(|param| &param.decorators)
+                    .chain(params.rest.iter().map(|rest| &rest.decorators));
+                for decorator in decorators.flatten() {
+                    self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
+                }
+            }
         }
         let function_type = match func_kind {
             FunctionKind::Declaration | FunctionKind::DefaultExport => {

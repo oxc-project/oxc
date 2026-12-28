@@ -76,6 +76,8 @@ where
 pub struct JoinNodesBuilder<'fmt, 'buf, 'ast, Separator> {
     /// The separator to insert between nodes. Either a soft or hard line break
     separator: Separator,
+    /// Whether the separator always breaks
+    is_hard: bool,
     fmt: &'fmt mut JsFormatter<'buf, 'ast>,
     has_elements: bool,
 }
@@ -84,8 +86,12 @@ impl<'fmt, 'buf, 'ast, Separator> JoinNodesBuilder<'fmt, 'buf, 'ast, Separator>
 where
     Separator: Format<'ast, JsFormatContext<'ast>>,
 {
-    pub(super) fn new(separator: Separator, fmt: &'fmt mut JsFormatter<'buf, 'ast>) -> Self {
-        Self { separator, fmt, has_elements: false }
+    pub(super) fn new(
+        separator: Separator,
+        is_hard: bool,
+        fmt: &'fmt mut JsFormatter<'buf, 'ast>,
+    ) -> Self {
+        Self { separator, is_hard, fmt, has_elements: false }
     }
 
     /// Returns a reference to the formatter.
@@ -115,10 +121,14 @@ where
     /// Writes a separator for before `span`, without adding an entry.
     pub fn separator_no_entry(&mut self, span: Span) {
         if self.has_elements {
-            if self.has_lines_before(span) {
+            let has_empty_line = self.has_lines_before(span);
+            if has_empty_line {
                 write!(self.fmt, empty_line());
             } else {
                 self.separator.fmt(self.fmt);
+            }
+            if self.is_hard || has_empty_line {
+                self.fmt.context_mut().comments_mut().set_comment_may_wait(false);
             }
         }
     }

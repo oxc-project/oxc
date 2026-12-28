@@ -598,8 +598,11 @@ impl<'a> ReactRefresh<'a> {
         let mut arguments = arguments.clone_in_with_semantic_ids(ctx.allocator());
         // `function () { return custom_hooks_in_scope }`
         if let Some(Argument::FunctionExpression(func)) = arguments.last_mut() {
-            func.set_scope_id(ctx.create_child_scope_of_current(ScopeFlags::Function));
-            ReferenceDuplicator { ctx }.visit_function_body(func.body.as_ref().unwrap());
+            let scope_id = ctx.create_child_scope_of_current(ScopeFlags::Function);
+            func.set_scope_id(scope_id);
+            ctx.with_scope(scope_id, |ctx| {
+                ReferenceDuplicator { ctx }.visit_function_body(func.body.as_ref().unwrap());
+            });
         }
         arguments
     }
@@ -684,6 +687,7 @@ impl<'a> ReactRefresh<'a> {
                 ctx,
             );
             let scope_id = ctx.create_child_scope_of_current(ScopeFlags::Function);
+            ctx.move_references_of_statements(&function_body.statements, scope_id);
             let function = Argument::new_function_expression_with_scope_id_and_pure_and_pife(
                 SPAN,
                 FunctionType::FunctionExpression,
@@ -720,7 +724,7 @@ impl<'a> ReactRefresh<'a> {
             SPAN,
             Expression::new_call_expression(
                 SPAN,
-                binding.create_read_expression(ctx),
+                ctx.with_scope(scope_id, |ctx| binding.create_read_expression(ctx)),
                 None,
                 [],
                 false,

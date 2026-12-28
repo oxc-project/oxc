@@ -5,7 +5,7 @@ use oxc_allocator::ArenaVec;
 use oxc_ast::{
     AstKind,
     ast::{
-        ChainElement, Expression, FormalParameter, TSLiteral, TSType, TSTypeAnnotation, TSTypeName,
+        ChainElement, Expression, FormalParameter, TSType, TSTypeAnnotation, TSTypeName,
         UnaryOperator,
     },
 };
@@ -83,10 +83,7 @@ impl Rule for NoInferrableTypes {
                 {
                     let delete_span =
                         get_delete_span(ctx, type_annotation.span(), variable_decl.definite, false);
-                    ctx.diagnostic_with_suggestion(
-                        no_inferrable_types_diagnostic(type_annotation.span()),
-                        |fixer| fixer.delete_range(delete_span),
-                    );
+                    report(ctx, type_annotation.span(), delete_span);
                 }
             }
             AstKind::Function(function) => {
@@ -116,10 +113,7 @@ impl Rule for NoInferrableTypes {
                         property_definition.definite,
                         false,
                     );
-                    ctx.diagnostic_with_suggestion(
-                        no_inferrable_types_diagnostic(type_annotation.span()),
-                        |fixer| fixer.delete_range(delete_span),
-                    );
+                    report(ctx, type_annotation.span(), delete_span);
                 }
             }
             AstKind::AccessorProperty(accessor_property) => {
@@ -136,10 +130,7 @@ impl Rule for NoInferrableTypes {
                         accessor_property.definite,
                         false,
                     );
-                    ctx.diagnostic_with_suggestion(
-                        no_inferrable_types_diagnostic(type_annotation.span()),
-                        |fixer| fixer.delete_range(delete_span),
-                    );
+                    report(ctx, type_annotation.span(), delete_span);
                 }
             }
             _ => {}
@@ -164,10 +155,7 @@ impl NoInferrableTypes {
             {
                 let delete_span =
                     get_delete_span(ctx, type_annotation.span(), false, param.optional);
-                ctx.diagnostic_with_suggestion(
-                    no_inferrable_types_diagnostic(type_annotation.span()),
-                    |fixer| fixer.delete_range(delete_span),
-                );
+                report(ctx, type_annotation.span(), delete_span);
             }
         }
     }
@@ -194,169 +182,84 @@ fn get_delete_span(
     type_annotation_span
 }
 
+fn report(ctx: &LintContext, annotation: Span, delete_span: Span) {
+    let diagnostic = no_inferrable_types_diagnostic(annotation);
+    if ctx.has_comments_between(delete_span) {
+        ctx.diagnostic(diagnostic);
+    } else {
+        ctx.diagnostic_with_suggestion(diagnostic, |fixer| fixer.delete_range(delete_span));
+    }
+}
+
 fn is_inferrable_type(type_annotation: &TSTypeAnnotation, init: &Expression) -> bool {
-    match &type_annotation.type_annotation {
-        TSType::TSLiteralType(ts_literal_type) => match &ts_literal_type.literal {
-            TSLiteral::BooleanLiteral(_) => is_init_boolean(init),
-            TSLiteral::NumericLiteral(_) => is_init_number(init),
-            TSLiteral::BigIntLiteral(_) => is_init_bigint(init),
-            TSLiteral::StringLiteral(_) => is_init_string(init),
-            TSLiteral::TemplateLiteral(_) | TSLiteral::UnaryExpression(_) => false,
-        },
-        TSType::TSStringKeyword(_) => is_init_string(init),
-        TSType::TSBigIntKeyword(_) => is_init_bigint(init),
-        TSType::TSBooleanKeyword(_) => is_init_boolean(init),
-        TSType::TSNumberKeyword(_) => is_init_number(init),
-        TSType::TSNullKeyword(_) => is_init_null(init),
-        TSType::TSSymbolKeyword(_) => {
-            if is_chain_call_expression_with_name(init, "Symbol") {
-                return true;
-            }
-            if let Expression::CallExpression(call_expr) = init.get_inner_expression() {
-                call_expr.callee.get_identifier_reference().is_some_and(|id| id.name == "Symbol")
-            } else {
-                false
-            }
+    // Assertions can change the inferred type, even when the underlying value is a literal.
+    let init = init.without_parentheses();
+    match type_annotation.type_annotation.without_parenthesized() {
+        TSType::TSStringKeyword(_) => {
+            matches!(init, Expression::StringLiteral(_) | Expression::TemplateLiteral(_))
+                || is_function_call(init, "String")
         }
-        TSType::TSTypeReference(type_reference) => {
-            if let TSTypeName::IdentifierReference(ident) = &type_reference.type_name
-                && ident.name == "RegExp"
-            {
-                return is_init_regexp(init);
-            }
-
-            false
+        TSType::TSBigIntKeyword(_) => {
+            let init = match init {
+                Expression::UnaryExpression(unary)
+                    if unary.operator == UnaryOperator::UnaryNegation =>
+                {
+                    unary.argument.without_parentheses()
+                }
+                _ => init,
+            };
+            matches!(init, Expression::BigIntLiteral(_)) || is_function_call(init, "BigInt")
         }
-        TSType::TSUndefinedKeyword(_) => match init.get_inner_expression() {
-            Expression::Identifier(id) => id.is_undefined(),
-            Expression::UnaryExpression(unary_expr) => unary_expr.operator.is_void(),
-            _ => false,
-        },
+        TSType::TSBooleanKeyword(_) => {
+            matches!(init, Expression::BooleanLiteral(_))
+                || matches!(init, Expression::UnaryExpression(unary) if unary.operator == UnaryOperator::LogicalNot)
+                || is_function_call(init, "Boolean")
+        }
+        TSType::TSNumberKeyword(_) => {
+            let init = match init {
+                Expression::UnaryExpression(unary)
+                    if matches!(
+                        unary.operator,
+                        UnaryOperator::UnaryPlus | UnaryOperator::UnaryNegation
+                    ) =>
+                {
+                    unary.argument.without_parentheses()
+                }
+                _ => init,
+            };
+            matches!(init, Expression::NumericLiteral(_))
+                || matches!(init, Expression::Identifier(id) if id.name == "Infinity" || id.name == "NaN")
+                || is_function_call(init, "Number")
+        }
+        TSType::TSNullKeyword(_) => init.is_null(),
+        TSType::TSSymbolKeyword(_) => is_function_call(init, "Symbol"),
+        TSType::TSTypeReference(reference) if matches!(&reference.type_name, TSTypeName::IdentifierReference(id) if id.name == "RegExp") => {
+            matches!(init, Expression::RegExpLiteral(_))
+                || matches!(init, Expression::NewExpression(new) if is_identifier(&new.callee, "RegExp"))
+                || is_function_call(init, "RegExp")
+        }
+        TSType::TSUndefinedKeyword(_) => {
+            matches!(init, Expression::Identifier(id) if id.is_undefined())
+                || matches!(init, Expression::UnaryExpression(unary) if unary.operator.is_void())
+        }
         _ => false,
     }
 }
 
-fn is_chain_call_expression_with_name(init: &Expression, name: &str) -> bool {
-    if let Expression::ChainExpression(chain_expr) = init
-        && let ChainElement::CallExpression(call_expr) = &chain_expr.expression
-    {
-        return call_expr.callee.get_identifier_reference().is_some_and(|id| id.name == name);
-    }
-    false
-}
-
-fn is_init_bigint(init: &Expression) -> bool {
-    let init = {
-        let init = init.get_inner_expression();
-        if let Expression::UnaryExpression(unary_expr) = init {
-            if matches!(
-                unary_expr.operator,
-                UnaryOperator::UnaryPlus | UnaryOperator::UnaryNegation
-            ) {
-                unary_expr.argument.get_inner_expression()
-            } else {
-                init
-            }
-        } else {
-            init
+fn is_function_call(init: &Expression, name: &str) -> bool {
+    let call = match init {
+        Expression::CallExpression(call) => call,
+        Expression::ChainExpression(chain) => {
+            let ChainElement::CallExpression(call) = &chain.expression else { return false };
+            call
         }
+        _ => return false,
     };
-
-    if is_chain_call_expression_with_name(init, "BigInt") {
-        return true;
-    }
-
-    match init {
-        Expression::CallExpression(call_expr) => {
-            call_expr.callee.get_identifier_reference().is_some_and(|id| id.name == "BigInt")
-        }
-        Expression::BigIntLiteral(_) => true,
-        _ => false,
-    }
+    is_identifier(&call.callee, name)
 }
 
-fn is_init_boolean(init: &Expression) -> bool {
-    if is_chain_call_expression_with_name(init, "Boolean") {
-        return true;
-    }
-    match init.get_inner_expression() {
-        Expression::UnaryExpression(unary_expr) => {
-            matches!(unary_expr.operator, UnaryOperator::LogicalNot)
-        }
-        Expression::CallExpression(call_expr) => {
-            call_expr.callee.get_identifier_reference().is_some_and(|id| id.name == "Boolean")
-        }
-        Expression::BooleanLiteral(_) => true,
-        _ => false,
-    }
-}
-
-fn is_init_null(init: &Expression) -> bool {
-    init.get_inner_expression().is_null()
-}
-
-fn is_init_number(init: &Expression) -> bool {
-    let init = {
-        let init = init.get_inner_expression();
-        if let Expression::UnaryExpression(unary_expr) = init {
-            if matches!(
-                unary_expr.operator,
-                UnaryOperator::UnaryPlus | UnaryOperator::UnaryNegation
-            ) {
-                unary_expr.argument.get_inner_expression()
-            } else {
-                init
-            }
-        } else {
-            init
-        }
-    };
-    if is_chain_call_expression_with_name(init, "Number") {
-        return true;
-    }
-    match init {
-        Expression::Identifier(id) => id.name == "Infinity" || id.name == "NaN",
-        Expression::CallExpression(call_expr) => {
-            call_expr.callee.get_identifier_reference().is_some_and(|id| id.name == "Number")
-        }
-        Expression::NumericLiteral(_) => true,
-        _ => false,
-    }
-}
-fn is_init_string(init: &Expression) -> bool {
-    if is_chain_call_expression_with_name(init, "String") {
-        return true;
-    }
-    match init {
-        Expression::CallExpression(call_expr) => {
-            call_expr.callee.get_identifier_reference().is_some_and(|id| id.name == "String")
-        }
-        Expression::StringLiteral(_) | Expression::TemplateLiteral(_) => true,
-        _ => false,
-    }
-}
-fn is_init_regexp(init: &Expression) -> bool {
-    if is_chain_call_expression_with_name(init, "RegExp") {
-        return true;
-    }
-    match init.get_inner_expression() {
-        Expression::RegExpLiteral(_) => true,
-        Expression::NewExpression(new_expr) => {
-            if let Expression::Identifier(id) = new_expr.callee.get_inner_expression() {
-                id.name == "RegExp"
-            } else {
-                false
-            }
-        }
-        Expression::CallExpression(call_expr) => {
-            if let Expression::Identifier(id) = call_expr.callee.get_inner_expression() {
-                id.name == "RegExp"
-            } else {
-                false
-            }
-        }
-        _ => false,
-    }
+fn is_identifier(expr: &Expression, name: &str) -> bool {
+    matches!(expr.without_parentheses(), Expression::Identifier(id) if id.name == name)
 }
 
 #[test]
@@ -470,6 +373,15 @@ fn test() {
             None,
         ),
         ("class Foo { constructor(public a = true) {} }", None),
+        ("let mode: 'dev' = 'dev';", None),
+        ("function fail(code: 404 = 404) {}", None),
+        ("class State { ready: true = true; }", None),
+        ("let version: 1n = 1n;", None),
+        ("let count: number = 1 as const;", None),
+        ("let enabled: boolean = false satisfies boolean;", None),
+        ("let count: number = Number('1') as any;", None),
+        ("let count: number = (Number as any)(1);", None),
+        ("let count: bigint = +1n;", None),
     ];
 
     let fail = vec![
@@ -554,6 +466,9 @@ fn test() {
                   ",
             None,
         ),
+        ("let name: string = ('dev');", None),
+        ("let count: (number) = (Number)(1);", None),
+        ("let enabled: /* keep */ boolean = false;", None),
     ];
 
     let fix = vec![
@@ -660,6 +575,13 @@ fn test() {
               accessor a = 5;
             }
                   ",
+            None,
+        ),
+        ("let name: string = ('dev');", "let name = ('dev');", None),
+        ("let count: (number) = (Number)(1);", "let count = (Number)(1);", None),
+        (
+            "let enabled: /* keep */ boolean = false;",
+            "let enabled: /* keep */ boolean = false;",
             None,
         ),
     ];

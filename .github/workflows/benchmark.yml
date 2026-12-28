@@ -59,9 +59,10 @@ jobs:
           echo "Matrix: $MATRIX"
           echo "matrix=$MATRIX" >> $GITHUB_OUTPUT
 
-  # Instruction counts and estimated cycles from Seabed (https://github.com/oxc-project/seabed). Each
-  # benchmark runs once per process under `seabed-inscount`, then under `seabed-valgrind`, whose
-  # callgrind cache simulation replaces CodSpeed's. Seabed compares each PR with its base and comments.
+  # Instruction counts, estimated cycles, peak memory and allocations from Seabed
+  # (https://github.com/oxc-project/seabed). Each benchmark runs once per process under `seabed-inscount`,
+  # then under `seabed-valgrind`, whose callgrind cache simulation replaces CodSpeed's, then under
+  # `seabed-memory` (Valgrind DHAT). Seabed compares each PR with its base and comments.
   seabed:
     needs: determine-matrix
     # Runs on every PR, including the middle of a native GitHub stack: Seabed compares each PR with the PR below it.
@@ -100,7 +101,9 @@ jobs:
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
       - name: Measure with Seabed
-        uses: oxc-project/seabed/actions/criterion@1b60bad543c6e7d7444fe32c72e3a0d5240662ae
+        uses: oxc-project/seabed/actions/criterion@0fb5488d51688cfe1090c1d382d333301a053edc
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
-          tools: inscount valgrind
+          # `memory` sees only `malloc` and friends. The benchmarks' global allocator in `tasks/benchmark/src/lib.rs`
+          # delegates to the system allocator, so DHAT sees every allocation, including `oxc_allocator`'s arena chunks.
+          tools: inscount valgrind memory size

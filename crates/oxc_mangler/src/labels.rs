@@ -16,22 +16,24 @@ pub fn mangle_labels<const CAPACITY: usize>(
     scoping: &mut Scoping,
     generate_name: impl Fn(u32) -> InlineString<CAPACITY, u8>,
 ) {
-    if scoping.has_unresolved_labels() {
+    if scoping.labels_len() == 0 || scoping.has_unresolved_labels() {
         return;
     }
-    let Some(max_depth) = scoping.label_ids().map(|label_id| scoping.label_depth(label_id)).max()
-    else {
-        return;
-    };
-    let names = ArenaVec::from_iter_in(
-        (0..)
-            .map(generate_name)
-            .filter(|name| !is_reserved_keyword(name.as_str()))
-            .take(max_depth as usize + 1),
-        &allocator,
-    );
+    let mut candidates =
+        (0..).map(generate_name).filter(|name| !is_reserved_keyword(name.as_str()));
+    // Most labels are siblings. Cache deeper names only when nesting requires them.
+    let first = candidates.next().unwrap();
+    let mut nested = ArenaVec::new_in(&allocator);
     for label_id in (0..scoping.labels_len()).map(LabelId::from_usize) {
-        let name = &names[scoping.label_depth(label_id) as usize];
+        let depth = scoping.label_depth(label_id) as usize;
+        let name = if depth == 0 {
+            &first
+        } else {
+            while nested.len() < depth {
+                nested.push(candidates.next().unwrap());
+            }
+            &nested[depth - 1]
+        };
         scoping.set_label_name(label_id, name.as_str().into());
     }
 }
@@ -64,6 +66,14 @@ mod test {
 
     #[test]
     fn sibling_label_names() {
+        let allocator = Allocator::default();
+        let mut siblings = Scoping::default();
+        let left = siblings.create_label("left".into(), 0);
+        let right = siblings.create_label("right".into(), 0);
+        mangle_labels(&allocator, &mut siblings, base54);
+        assert_eq!([left, right].map(|id| siblings.label_name(id)), ["e", "e"]);
+        assert_eq!(allocator.used_bytes(), 0);
+
         let mut scoping = Scoping::default();
         let outer = scoping.create_label("outer".into(), 0);
         let first = scoping.create_label("first".into(), 1);

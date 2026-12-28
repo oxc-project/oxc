@@ -1,0 +1,49 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+f /* prettier-ignore */ <C,D>(a);
+f // prettier-ignore
+  <C,D>(a);
+new B /* prettier-ignore */ <C,D>(a);
+a.b /* prettier-ignore */ <C,D>(a).c().d();
+class A extends B /* prettier-ignore */ <C,D> implements E /* prettier-ignore */ <F,G> {}
+class A2 extends B
+  // prettier-ignore
+  <C,D> {}
+interface I extends B /* prettier-ignore */ <C,D> {}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+f /* prettier-ignore */<C,D>(a);
+f // prettier-ignore
+  <C,D>(a);
+new B /* prettier-ignore */<C,D>(a);
+a.b /* prettier-ignore */<C,D>(a).c().d();
+class A
+  extends B /* prettier-ignore */<C,D>
+  implements E /* prettier-ignore */<F,G> {}
+class A2
+  extends B
+  // prettier-ignore
+  <C,D> {}
+interface I extends B /* prettier-ignore */<C,D> {}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+f /* prettier-ignore */<C,D>(a);
+f // prettier-ignore
+  <C,D>(a);
+new B /* prettier-ignore */<C,D>(a);
+a.b /* prettier-ignore */<C,D>(a).c().d();
+class A extends B /* prettier-ignore */<C,D> implements E /* prettier-ignore */<F,G> {}
+class A2
+  extends B
+  // prettier-ignore
+  <C,D> {}
+interface I extends B /* prettier-ignore */<C,D> {}
+
+===================== End =====================

@@ -1,6 +1,6 @@
 use oxc_ast::{
     AstKind,
-    ast::{JSXAttributeValue, JSXExpression},
+    ast::{Expression, JSXAttributeValue},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -83,32 +83,38 @@ impl Rule for IframeHasTitle {
                 return;
             }
             Some(JSXAttributeValue::ExpressionContainer(container)) => {
-                match &container.expression {
-                    JSXExpression::StringLiteral(str) if !str.value.is_empty() => {
-                        return;
+                if let Some(expression) = container.expression.as_expression() {
+                    match expression.get_inner_expression() {
+                        Expression::StringLiteral(str) if !str.value.is_empty() => {
+                            return;
+                        }
+                        Expression::TemplateLiteral(tmpl)
+                            if (!tmpl.quasis.is_empty()
+                                && tmpl
+                                    .quasis
+                                    .iter()
+                                    .any(|q| !q.value.raw.as_str().is_empty()))
+                                || !tmpl.expressions.is_empty() =>
+                        {
+                            return;
+                        }
+                        expr @ Expression::Identifier(_) if !expr.is_undefined() => {
+                            return;
+                        }
+                        // These expressions are considered valid
+                        // (e.g., titleGenerator('hello'), file.name, obj.prop, obj['key'],
+                        //  a ? b : c, i18n`title`, new Title())
+                        Expression::ChainExpression(_)
+                        | Expression::CallExpression(_)
+                        | Expression::StaticMemberExpression(_)
+                        | Expression::ComputedMemberExpression(_)
+                        | Expression::PrivateFieldExpression(_)
+                        | Expression::LogicalExpression(_)
+                        | Expression::ConditionalExpression(_)
+                        | Expression::TaggedTemplateExpression(_)
+                        | Expression::NewExpression(_) => return,
+                        _ => {}
                     }
-                    JSXExpression::TemplateLiteral(tmpl)
-                        if (!tmpl.quasis.is_empty()
-                            && tmpl.quasis.iter().any(|q| !q.value.raw.as_str().is_empty()))
-                            || !tmpl.expressions.is_empty() =>
-                    {
-                        return;
-                    }
-                    expr @ JSXExpression::Identifier(_) if !expr.is_undefined() => {
-                        return;
-                    }
-                    // These expressions are considered valid
-                    // (e.g., titleGenerator('hello'), file.name, obj.prop, obj['key'],
-                    //  a ? b : c, i18n`title`, new Title())
-                    JSXExpression::CallExpression(_)
-                    | JSXExpression::StaticMemberExpression(_)
-                    | JSXExpression::ComputedMemberExpression(_)
-                    | JSXExpression::PrivateFieldExpression(_)
-                    | JSXExpression::LogicalExpression(_)
-                    | JSXExpression::ConditionalExpression(_)
-                    | JSXExpression::TaggedTemplateExpression(_)
-                    | JSXExpression::NewExpression(_) => return,
-                    _ => {}
                 }
             }
             _ => {}
@@ -153,6 +159,11 @@ fn test() {
               }, }
             })),
         ),
+        ("<iframe title={page?.title} />", None, None),
+        ("<iframe title={getTitle?.()} />", None, None),
+        ("<iframe title={(page?.title ?? fallback)} />", None, None),
+        ("<iframe title={title!} />", None, None),
+        ("<iframe title={'Preview' as const} />", None, None),
     ];
 
     let fail = vec![
@@ -178,6 +189,8 @@ fn test() {
               }, }
             })),
         ),
+        ("<iframe title={'' as const} />", None, None),
+        ("<iframe title={(undefined)} />", None, None),
     ];
 
     Tester::new(IframeHasTitle::NAME, IframeHasTitle::PLUGIN, pass, fail).test_and_snapshot();

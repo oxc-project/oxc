@@ -313,6 +313,17 @@ fn has_namespace(decl: &ImportDeclaration) -> bool {
     })
 }
 
+fn has_value_specifiers(decl: &ImportDeclaration) -> bool {
+    decl.import_kind.is_value()
+        && decl.specifiers.as_ref().is_some_and(|items| {
+            items.iter().any(|item| {
+                !matches!(
+                    item, ImportDeclarationSpecifier::ImportSpecifier(s) if s.import_kind.is_type()
+                )
+            })
+        })
+}
+
 fn has_named_specifiers(decl: &ImportDeclaration) -> bool {
     decl.specifiers.as_ref().is_some_and(|specifiers| {
         specifiers.iter().any(|s| matches!(s, ImportDeclarationSpecifier::ImportSpecifier(_)))
@@ -447,6 +458,19 @@ fn merge_imports_fix<'a>(
     let should_remove_unnecessary = !unnecessary.is_empty();
 
     if !(should_add_default || should_add_specifiers || should_remove_unnecessary) {
+        return fixer.noop();
+    }
+
+    // A mixed import would be split into separate type and value declarations again.
+    if prefer_inline
+        && (first.import_kind.is_type() && has_named_specifiers(first)
+            || specifiers.iter().any(|s| s.is_type && !s.is_empty))
+        && (has_value_specifiers(first) || mergeable.iter().any(|decl| has_value_specifiers(decl)))
+        && ctx.has_competing_fix(first.span, FixKind::SafeFix, |rule| {
+            matches!(rule, crate::RuleEnum::ImportConsistentTypeSpecifierStyle(style)
+                if style.splits_mixed_imports(first))
+        })
+    {
         return fixer.noop();
     }
 
@@ -689,10 +713,12 @@ fn push_removal<'a>(
     ctx: &LintContext<'a>,
     span: Span,
 ) {
-    let mut end = span.end;
-    if ctx.semantic().source_text().as_bytes().get(end as usize) == Some(&b'\n') {
-        end += 1;
-    }
+    let end = span.end
+        + match &ctx.source_text().as_bytes()[span.end as usize..] {
+            [b'\r', b'\n', ..] => 2,
+            [b'\n', ..] => 1,
+            _ => 0,
+        };
     fixes.push(fixer.delete_range(Span::new(span.start, end)));
 }
 
@@ -1313,6 +1339,11 @@ import { Qux } from "someImport";
         (
             r"import type {Observable} from './foo'; import {from} from './foo'",
             r"import {type Observable,from} from './foo'; ",
+            Some(json!([{ "prefer-inline": true }])),
+        ),
+        (
+            "import { bar } from 'pkg';\r\nimport type { Foo } from 'pkg';\r\n",
+            "import { bar,type Foo } from 'pkg';\r\n",
             Some(json!([{ "prefer-inline": true }])),
         ),
     ];

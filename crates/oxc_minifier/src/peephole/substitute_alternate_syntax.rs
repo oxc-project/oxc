@@ -15,7 +15,7 @@ use oxc_span::{GetSpan, SPAN};
 use oxc_str::static_ident;
 use oxc_syntax::{
     identifier::is_identifier_name_patched,
-    operator::{BinaryOperator, UnaryOperator},
+    operator::{BinaryOperator, UnaryOperator, UpdateOperator},
     precedence::GetPrecedence,
 };
 
@@ -233,7 +233,19 @@ impl<'a> PeepholeOptimizations {
         arrow_expr: &mut ArrowFunctionExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if let Some(body) = arrow_expr.get_function_body_mut()
+        if let ArrowFunctionBody::UnaryExpression(unary) = &mut arrow_expr.body
+            && unary.operator == UnaryOperator::Void
+        {
+            let span = unary.span;
+            arrow_expr.body = if unary.argument.is_number_0() {
+                ArrowFunctionBody::new_function_body(span, [], [], ctx)
+            } else {
+                let value = unary.argument.take_in(ctx);
+                let stmt = Statement::new_expression_statement(value.span(), value, ctx);
+                ArrowFunctionBody::new_function_body(span, [], [stmt], ctx)
+            };
+            ctx.notice_change();
+        } else if let Some(body) = arrow_expr.get_function_body_mut()
             && body.directives.is_empty()
             && body.statements.len() == 1
             && let Statement::ReturnStatement(return_statement) = &mut body.statements[0]
@@ -386,19 +398,16 @@ impl<'a> PeepholeOptimizations {
         if right.operator != e.operator {
             return;
         }
-        let Expression::LogicalExpression(right) = e.right.take_in(ctx) else { return };
-        let LogicalExpression { left: right_left, right: right_right, .. } = right.unbox();
-        let mut new_left = Expression::new_logical_expression(
-            e.span,
-            e.left.take_in(ctx),
-            e.operator,
-            right_left,
-            ctx,
-        );
-        Self::substitute_rotate_logical_expression(&mut new_left, ctx);
-        let new_value =
-            Expression::new_logical_expression(e.span, new_left, e.operator, right_right, ctx);
-        ctx.replace_expression(expr, new_value);
+        ctx.replace_expression_with(expr, |old, ctx| {
+            let Expression::LogicalExpression(e) = old else { unreachable!() };
+            let LogicalExpression { span, left, operator, right, .. } = e.unbox();
+            let Expression::LogicalExpression(right) = right else { unreachable!() };
+            let right = right.unbox();
+            let mut new_left =
+                Expression::new_logical_expression(span, left, operator, right.left, ctx);
+            Self::substitute_rotate_logical_expression(&mut new_left, ctx);
+            Expression::new_logical_expression(span, new_left, operator, right.right, ctx)
+        });
     }
 
     /// Rotate associative binary operators:
@@ -427,21 +436,16 @@ impl<'a> PeepholeOptimizations {
                 _ => false,
             }
         {
-            let Expression::BinaryExpression(right) = e.right.take_in(ctx) else {
-                return;
-            };
-            let BinaryExpression { left: right_left, right: right_right, .. } = right.unbox();
-            let mut new_left = Expression::new_binary_expression(
-                e.span,
-                e.left.take_in(ctx),
-                e.operator,
-                right_left,
-                ctx,
-            );
-            Self::substitute_rotate_binary_expression(&mut new_left, ctx);
-            let new_value =
-                Expression::new_binary_expression(e.span, new_left, e.operator, right_right, ctx);
-            ctx.replace_expression(expr, new_value);
+            ctx.replace_expression_with(expr, |old, ctx| {
+                let Expression::BinaryExpression(e) = old else { unreachable!() };
+                let BinaryExpression { span, left, operator, right, .. } = e.unbox();
+                let Expression::BinaryExpression(right) = right else { unreachable!() };
+                let right = right.unbox();
+                let mut new_left =
+                    Expression::new_binary_expression(span, left, operator, right.left, ctx);
+                Self::substitute_rotate_binary_expression(&mut new_left, ctx);
+                Expression::new_binary_expression(span, new_left, operator, right.right, ctx)
+            });
             return;
         }
 
@@ -510,18 +514,13 @@ impl<'a> PeepholeOptimizations {
         ) else {
             return;
         };
-        let span = e.span;
-        let Expression::LogicalExpression(left) = &mut e.left else {
-            return;
-        };
-        let new_value = Expression::new_logical_expression(
-            span,
-            left.left.take_in(ctx),
-            e.operator,
-            new_expr,
-            ctx,
-        );
-        ctx.replace_expression(expr, new_value);
+        ctx.replace_expression_with(expr, |old, ctx| {
+            let Expression::LogicalExpression(e) = old else { unreachable!() };
+            let e = e.unbox();
+            let left = Self::take_logical_left(e.left, ctx);
+            ctx.drop_expression(&e.right);
+            Expression::new_logical_expression(e.span, left, e.operator, new_expr, ctx)
+        });
     }
 
     fn try_compress_is_object_and_not_null_for_left_and_right(
@@ -743,7 +742,7 @@ impl<'a> PeepholeOptimizations {
         let SimpleAssignmentTarget::AssignmentTargetIdentifier(updated) = &update.argument else {
             return;
         };
-        if updated.name != index.name {
+        if update.operator != UpdateOperator::Increment || updated.name != index.name {
             return;
         }
 
@@ -765,6 +764,11 @@ impl<'a> PeepholeOptimizations {
         let Some(ForStatementInit::VariableDeclaration(var_init)) = &mut for_stmt.init else {
             return;
         };
+        // A const index throws on update. A using declaration additionally
+        // performs resource acquisition before the first iteration.
+        if !matches!(var_init.kind, VariableDeclarationKind::Var | VariableDeclarationKind::Let) {
+            return;
+        }
         let leading_var_count = if var_init.kind.is_var() {
             var_init.declarations.iter().take_while(|decl| decl.init.is_none()).count()
         } else {
@@ -1306,11 +1310,11 @@ impl<'a> PeepholeOptimizations {
         }
 
         let span = inner_call.span;
-        let Some(arg_expr) = inner_call.arguments[0].as_expression_mut() else {
+        if inner_call.arguments[0].is_spread() {
             return;
-        };
-
-        let new_callee = Self::preserve_indirect_access(span, arg_expr.take_in(ctx), ctx);
+        }
+        let arg = inner_call.arguments.pop().unwrap().into_expression();
+        let new_callee = Self::preserve_indirect_access(span, arg, ctx);
         ctx.replace_expression(&mut expr.callee, new_callee);
     }
 
@@ -1531,11 +1535,14 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let mut seq_expr = seq_expr.take_in_box(ctx);
-        *argument = seq_expr.expressions.pop().unwrap();
-        seq_expr.expressions.push(expr.take_in(ctx));
-        let new_value = Expression::SequenceExpression(seq_expr);
-        ctx.replace_expression(expr, new_value);
+        let last = seq_expr.expressions.pop().unwrap();
+        let Expression::SequenceExpression(mut seq_expr) = std::mem::replace(argument, last) else {
+            unreachable!()
+        };
+        ctx.replace_expression_with(expr, |old, _| {
+            seq_expr.expressions.push(old);
+            Expression::SequenceExpression(seq_expr)
+        });
     }
 
     fn catch_body_has_same_name_var(body: &BlockStatement<'a>, name: Ident<'a>) -> bool {

@@ -1,0 +1,26 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// A line break inside an argument's cast parens is no blank line between the arguments
+foo(
+  arg,
+  /** @type {T} */ (
+    options
+  ),
+);
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// A line break inside an argument's cast parens is no blank line between the arguments
+foo(arg, /** @type {T} */ (options));
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// A line break inside an argument's cast parens is no blank line between the arguments
+foo(arg, /** @type {T} */ (options));
+
+===================== End =====================

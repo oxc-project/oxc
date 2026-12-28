@@ -44,7 +44,7 @@ struct State {
 }
 
 struct PrunedInfo {
-    active_scopes: SmallVec<[ScopeId; 2]>,
+    active_scopes: SmallVec<ScopeId, 2>,
     used_outside_scope: bool,
 }
 
@@ -97,7 +97,7 @@ pub fn promote_used_temporaries(func: &mut ReactiveFunction, env: &mut Environme
     };
 
     // Phase 1: collect promotable temporaries (jsx tags, pruned scope usage)
-    let mut active_scopes: SmallVec<[ScopeId; 2]> = SmallVec::new();
+    let mut active_scopes: SmallVec<ScopeId, 2> = SmallVec::new();
     collect_promotable_block(&func.body, &mut state, &mut active_scopes, env);
     for id in std::mem::take(&mut state.hook_results_used_in_scope) {
         if env.identifiers[id].name.is_none() {
@@ -163,7 +163,7 @@ pub fn promote_used_temporaries(func: &mut ReactiveFunction, env: &mut Environme
 fn collect_promotable_block(
     block: &ReactiveBlock,
     state: &mut State,
-    active_scopes: &mut SmallVec<[ScopeId; 2]>,
+    active_scopes: &mut SmallVec<ScopeId, 2>,
     env: &Environment,
 ) {
     for stmt in block {
@@ -218,7 +218,7 @@ fn collect_promotable_place(
 fn collect_promotable_instruction(
     instr: &ReactiveInstruction,
     state: &mut State,
-    active_scopes: &mut SmallVec<[ScopeId; 2]>,
+    active_scopes: &mut SmallVec<ScopeId, 2>,
     env: &Environment,
 ) {
     collect_promotable_value(&instr.value, state, active_scopes, env);
@@ -236,7 +236,7 @@ fn collect_promotable_instruction(
 fn collect_promotable_value(
     value: &ReactiveValue,
     state: &mut State,
-    active_scopes: &mut SmallVec<[ScopeId; 2]>,
+    active_scopes: &mut SmallVec<ScopeId, 2>,
     env: &Environment,
 ) {
     match value {
@@ -275,7 +275,7 @@ fn collect_promotable_value(
 fn collect_promotable_terminal(
     stmt: &ReactiveTerminalStatement,
     state: &mut State,
-    active_scopes: &mut SmallVec<[ScopeId; 2]>,
+    active_scopes: &mut SmallVec<ScopeId, 2>,
     env: &Environment,
 ) {
     match &stmt.terminal {
