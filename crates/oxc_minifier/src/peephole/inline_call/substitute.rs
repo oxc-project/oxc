@@ -43,22 +43,12 @@ struct Substitute<'b, 'a> {
 
 impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
-        if matches!(expr, Expression::Identifier(_)) {
-            let operand = self.operands.next().unwrap();
-            let index = match operand.source {
-                Source::Argument(index) => index,
-                Source::Capture(symbol) => {
-                    self.ctx.state.symbols.seen_references.set_bit(symbol.index());
-                    let name =
-                        self.ctx.scoping().symbol_ident(symbol).clone_in(self.ctx.allocator());
-                    *expr = self.ctx.new_read_identifier(self.span, name, Some(symbol));
-                    return;
-                }
-                Source::Global(name) => {
-                    *expr = self.ctx.new_read_identifier(self.span, name, None);
-                    return;
-                }
+        if let Expression::Identifier(id) = expr {
+            let Source::Argument(index) = self.operands.as_slice()[0].source else {
+                self.visit_identifier_reference(id);
+                return;
             };
+            let operand = self.operands.next().unwrap();
             let arg = self.args[usize::from(index)].to_expression_mut();
             *expr = if !operand.copy {
                 arg.take_in(self.ctx)
@@ -72,9 +62,34 @@ impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
             };
             return;
         }
+        if let Expression::StaticMemberExpression(member) = expr {
+            self.visit_static_member_expression(member);
+            return;
+        }
         expr.set_node_id(self.ctx.ast.node_id());
         *expr.span_mut() = self.span;
         walk_js_mut::walk_expression(self, expr);
+    }
+
+    fn visit_identifier_reference(&mut self, id: &mut IdentifierReference<'a>) {
+        let reference = match self.operands.next().unwrap().source {
+            Source::Capture(symbol, flags) => {
+                self.ctx.state.symbols.seen_references.set_bit(symbol.index());
+                id.name = self.ctx.scoping().symbol_ident(symbol).clone_in(self.ctx.allocator());
+                self.ctx.create_reference(id.name, Some(symbol), flags)
+            }
+            Source::Global(name) => self.ctx.create_read_reference(name, None),
+            Source::Argument(_) => unreachable!(),
+        };
+        id.span = self.span;
+        id.set_node_id(self.ctx.ast.node_id());
+        id.reference_id.set(Some(reference));
+    }
+
+    fn visit_static_member_expression(&mut self, member: &mut StaticMemberExpression<'a>) {
+        member.set_node_id(self.ctx.ast.node_id());
+        member.span = self.span;
+        walk_js_mut::walk_static_member_expression(self, member);
     }
 
     fn visit_identifier_name(&mut self, id: &mut IdentifierName<'a>) {
