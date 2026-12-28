@@ -12,7 +12,7 @@ use oxc_ast::ast::*;
 use oxc_ecmascript::{IsSimpleParameterList, side_effects::MayHaveSideEffectsContext};
 use oxc_span::Span;
 use oxc_str::Ident;
-use oxc_syntax::{precedence::Precedence, symbol::SymbolId};
+use oxc_syntax::{precedence::Precedence, reference::ReferenceFlags, symbol::SymbolId};
 
 use self::{
     analysis::Analysis,
@@ -46,7 +46,7 @@ struct CallPlan<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source<'a> {
     Argument(u8),
-    Capture(SymbolId),
+    Capture(SymbolId, ReferenceFlags),
     Global(Ident<'a>),
 }
 
@@ -58,7 +58,7 @@ struct Operand<'a> {
     adjacent: Adjacent,
 }
 
-/// A detached expression with one operand per identifier read in evaluation order.
+/// A detached expression with one operand per identifier in evaluation order.
 pub struct InlineFunction<'a> {
     body: &'a Expression<'a>,
     operands: &'a [Operand<'a>],
@@ -423,7 +423,14 @@ impl<'a> InlineFunction<'a> {
         self.operands.iter().all(|op| match op.source {
             Source::Argument(_) => true,
             Source::Global(name) => scoping.find_binding(scope, name).is_none(),
-            Source::Capture(symbol) => {
+            Source::Capture(symbol, flags) => {
+                // Keep writes in the declaring scope. Mangling can otherwise
+                // remove a shadowing name and enable writes on a second run.
+                if (flags.is_write() || flags.is_member_write_target())
+                    && scope != scoping.symbol_scope_id(symbol)
+                {
+                    return false;
+                }
                 !ctx.state.symbols.usage(symbol).is_unused()
                     && !ctx.state.symbols.inline_functions.contains_key(&symbol)
                     && scoping.find_binding(scope, scoping.symbol_ident(symbol)) == Some(symbol)

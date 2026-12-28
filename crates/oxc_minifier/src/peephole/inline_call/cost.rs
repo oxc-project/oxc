@@ -71,7 +71,7 @@ impl<'a> InlineFunction<'a> {
                 cost += parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg);
             }
         }
-        if effects != 0 {
+        if effects != 0 || matches!(self.body, Expression::SequenceExpression(_)) {
             return cost + effects.count_ones() as usize + 2;
         }
         let result = match self.body {
@@ -88,7 +88,9 @@ impl<'a> InlineFunction<'a> {
                 }
                 argument_precedence(arg, ctx)
             }
-            Expression::StaticMemberExpression(_) | Expression::ComputedMemberExpression(_) => {
+            Expression::StaticMemberExpression(_)
+            | Expression::ComputedMemberExpression(_)
+            | Expression::ChainExpression(_) => {
                 if matches!(
                     ctx.parent(),
                     Ancestor::CallExpressionCallee(_)
@@ -98,7 +100,7 @@ impl<'a> InlineFunction<'a> {
                 {
                     cost += "(0,)".len();
                 }
-                Precedence::Member
+                precedence(self.body)
             }
             Expression::NumericLiteral(n) if matches!(ctx.parent(), Ancestor::StaticMemberExpressionObject(p) if !p.optional()) =>
             {

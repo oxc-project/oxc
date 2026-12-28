@@ -51,7 +51,8 @@ impl<'a> Analysis<'_, 'a> {
         ctx: &TraverseCtx<'a>,
     ) -> Option<Source<'a>> {
         let scoping = ctx.scoping();
-        let symbol = scoping.get_reference(id.reference_id()).symbol_id();
+        let reference = scoping.get_reference(id.reference_id());
+        let symbol = reference.symbol_id();
         if let Some(symbol) = symbol {
             if !scoping.symbol_redeclarations(symbol).is_empty() {
                 return None;
@@ -84,7 +85,44 @@ impl<'a> Analysis<'_, 'a> {
         // A later argument could mutate a capture, or a global lookup could throw.
         self.eager = self.eager.min(self.reads);
         self.syntax += if symbol.is_some() { 1 } else { id.name.len() };
-        Some(symbol.map_or(Source::Global(id.name), Source::Capture))
+        Some(match symbol {
+            Some(symbol) => Source::Capture(symbol, reference.flags()),
+            None => Source::Global(id.name),
+        })
+    }
+
+    fn write_target(
+        &mut self,
+        target: &SimpleAssignmentTarget<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<()> {
+        let (id, nodes) = match target {
+            SimpleAssignmentTarget::AssignmentTargetIdentifier(id) => (&**id, 1),
+            SimpleAssignmentTarget::StaticMemberExpression(member) => {
+                let Expression::Identifier(id) = &member.object else { return None };
+                self.syntax += 1 + member.property.name.len();
+                (&**id, 2)
+            }
+            _ => return None,
+        };
+        self.nodes += nodes;
+        if self.nodes > MAX_NODES {
+            return None;
+        }
+        // Writing a parameter would change the caller's binding. A const
+        // capture can be the base of a property write, but cannot be rebound.
+        let source @ Source::Capture(symbol, _) = self.identifier(id, ctx)? else {
+            return None;
+        };
+        if matches!(target, SimpleAssignmentTarget::AssignmentTargetIdentifier(_))
+            && ctx.scoping().symbol_flags(symbol).is_const_variable()
+        {
+            return None;
+        }
+        self.operands[self.reads] =
+            Operand { source, copy: false, parent: Precedence::Lowest, adjacent: Adjacent::None };
+        self.reads += 1;
+        Some(())
     }
 
     pub(super) fn record(
@@ -115,12 +153,31 @@ impl<'a> Analysis<'_, 'a> {
                 self.reads += 1;
                 return Some(());
             }
+            Expression::AssignmentExpression(e) if self.strict => {
+                self.write_target(e.left.as_simple_assignment_target()?, ctx)?;
+                self.record(&e.right, Precedence::Comma, ctx)?;
+                self.syntax += e.operator.as_str().len();
+            }
+            Expression::UpdateExpression(e) if self.strict => {
+                self.write_target(&e.argument, ctx)?;
+                self.syntax += 2;
+            }
+            Expression::SequenceExpression(e) => {
+                for item in &e.expressions {
+                    self.record(item, Precedence::Comma, ctx)?;
+                }
+                self.syntax += e.expressions.len() - 1;
+            }
             Expression::UnaryExpression(e)
                 if !e.operator.is_delete()
-                    && !e.operator.is_typeof()
                     && (self.strict
                         || !(e.operator.is_arithmetic() || e.operator.is_bitwise())) =>
             {
+                // Substituting an unresolved name directly into typeof would
+                // suppress the ReferenceError from evaluating the argument.
+                if e.operator.is_typeof() && e.argument.is_identifier_reference() {
+                    self.eager = self.eager.min(self.reads);
+                }
                 self.record_operand(
                     &e.argument,
                     Precedence::Exponentiation,
@@ -145,6 +202,17 @@ impl<'a> Analysis<'_, 'a> {
                 self.record_operand(&e.object, Precedence::Postfix, Adjacent::Dot, ctx)?;
                 self.syntax += 1 + e.property.name.len();
             }
+            Expression::ChainExpression(e) if self.strict => {
+                let ChainElement::StaticMemberExpression(member) = &e.expression else {
+                    return None;
+                };
+                if !member.optional || self.nodes == MAX_NODES {
+                    return None;
+                }
+                self.nodes += 1;
+                self.record(&member.object, Precedence::Postfix, ctx)?;
+                self.syntax += 2 + member.property.name.len();
+            }
             Expression::ComputedMemberExpression(e) if self.strict && !e.optional => {
                 let start = self.reads;
                 self.record(&e.object, Precedence::Postfix, ctx)?;
@@ -152,7 +220,7 @@ impl<'a> Analysis<'_, 'a> {
                 // changing which calls inline on a second minification.
                 if self.operands[start..self.reads]
                     .iter()
-                    .any(|op| matches!(op.source, Source::Capture(_)))
+                    .any(|op| matches!(op.source, Source::Capture(..)))
                 {
                     return None;
                 }

@@ -613,7 +613,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     }
 
     #[cfg_attr(debug_assertions, track_caller)]
-    fn create_reference(
+    pub(crate) fn create_reference(
         &mut self,
         name: Ident<'_>,
         symbol_id: Option<SymbolId>,
