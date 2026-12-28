@@ -973,71 +973,20 @@ pub(super) fn format_default_value(value: &str, quote_style: QuoteStyle) -> Cow<
 /// Strip an existing "Default is `...`" or "Default is ..." suffix from a description.
 /// The plugin always recomputes this from the `[name=value]` syntax.
 ///
-/// Handles cases where "Default is" may be split across lines (e.g., "Default\nis `X`")
-/// by searching a whitespace-normalized version of the text and mapping the position
-/// back to the original.
+/// Handles cases where "Default is" may be split across lines (e.g., "Default\nis `X`").
 pub(super) fn strip_default_is_suffix(desc: &str) -> Cow<'_, str> {
-    // First try the fast path: "Default is " on a single line
-    if let Some(pos) = desc.find("Default is ") {
-        let before = desc[..pos].trim_end();
-        let before = before.strip_suffix('.').unwrap_or(before);
-        return Cow::Borrowed(before.trim_end());
-    }
-
-    // Handle "Default is" at end of string (no value follows)
-    if desc.trim_end().ends_with("Default is") {
-        let trimmed = desc.trim_end();
-        let before = trimmed[..trimmed.len() - "Default is".len()].trim_end();
-        let before = before.strip_suffix('.').unwrap_or(before);
-        return Cow::Borrowed(before.trim_end());
-    }
-
-    // Slow path: "Default" and "is" may be split across lines.
-    // Build a mapping from normalized (whitespace-collapsed) positions back to
-    // original positions, then search the normalized text.
-    // We only need to find "Default is " or "Default is\n" in the collapsed form.
-    let bytes = desc.as_bytes();
-    let mut norm_pos_to_orig: Vec<usize> = Vec::with_capacity(desc.len());
-    let mut prev_was_ws = false;
-    for (i, &b) in bytes.iter().enumerate() {
-        let is_ws = b == b' ' || b == b'\n' || b == b'\r' || b == b'\t';
-        if is_ws {
-            if !prev_was_ws {
-                // Emit a single space for the first whitespace char in a run
-                norm_pos_to_orig.push(i);
-            }
-            prev_was_ws = true;
-        } else {
-            norm_pos_to_orig.push(i);
-            prev_was_ws = false;
+    let whitespace = [' ', '\n', '\r', '\t'];
+    for (position, word) in desc.match_indices("Default") {
+        let rest = &desc[position + word.len()..];
+        let after = rest.trim_start_matches(whitespace);
+        if after.len() < rest.len()
+            && after
+                .strip_prefix("is")
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(whitespace))
+        {
+            let before = desc[..position].trim_end();
+            return Cow::Borrowed(before.strip_suffix('.').unwrap_or(before).trim_end());
         }
-    }
-
-    // Build the normalized string
-    let normalized: String = {
-        let mut s = String::with_capacity(norm_pos_to_orig.len());
-        let mut prev_ws = false;
-        for &b in bytes {
-            let is_ws = b == b' ' || b == b'\n' || b == b'\r' || b == b'\t';
-            if is_ws {
-                if !prev_ws {
-                    s.push(' ');
-                }
-                prev_ws = true;
-            } else {
-                s.push(b as char);
-                prev_ws = false;
-            }
-        }
-        s
-    };
-
-    if let Some(norm_pos) = normalized.find("Default is ") {
-        // Map back to original position
-        let orig_pos = norm_pos_to_orig[norm_pos];
-        let before = desc[..orig_pos].trim_end();
-        let before = before.strip_suffix('.').unwrap_or(before);
-        return Cow::Borrowed(before.trim_end());
     }
 
     Cow::Borrowed(desc)
