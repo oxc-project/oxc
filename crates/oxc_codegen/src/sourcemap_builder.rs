@@ -167,14 +167,9 @@ impl<'a> SourcemapBuilder<'a> {
     ///
     /// The token is `#name`, so that is what the mapping is compared against and what it records.
     pub fn add_source_mapping_for_private_name(&mut self, output: &[u8], span: Span, name: &str) {
-        let original_name = self.original_name(span, name);
-        let unchanged = original_name.is_some_and(|original| {
-            original
-                .as_bytes()
-                .split_first()
-                .is_some_and(|(&hash, rest)| hash == b'#' && rest == name.as_bytes())
-        });
-        let token_name = if unchanged { None } else { original_name };
+        let token_name = self
+            .original_name(span, name)
+            .filter(|original| original.strip_prefix('#') != Some(name));
         self.add_source_mapping(output, span.start, token_name);
     }
 
