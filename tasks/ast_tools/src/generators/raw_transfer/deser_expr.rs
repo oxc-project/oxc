@@ -84,13 +84,13 @@ pub(super) fn generate_deser_expr(
             (expr, Some(preamble), StructFieldPosition::After)
         }
         TypeDef::Enum(enum_def) if let Some(fieldless_enum) = ctx.enum_payloads.get(enum_def) => {
-            (fieldless_enum.lookup_expr("STATE", pos, None), None, StructFieldPosition::Inline)
+            (fieldless_enum.lookup_expr("STATE", pos, false), None, StructFieldPosition::Inline)
         }
         TypeDef::Option(option_def)
             if let Some(fieldless_enum) =
                 ctx.enum_payloads.get_option_inner(option_def, ctx.schema) =>
         {
-            let expr = fieldless_enum.lookup_expr("STATE", pos, fieldless_enum.option_mask);
+            let expr = fieldless_enum.lookup_expr("STATE", pos, true);
             (expr, None, StructFieldPosition::Inline)
         }
         TypeDef::Cell(cell_def) if is_inlined_type(type_def, ctx) => {

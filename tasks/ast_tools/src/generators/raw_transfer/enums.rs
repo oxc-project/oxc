@@ -307,18 +307,20 @@ pub(super) struct FieldlessEnum {
     offset: usize,
     /// Mask applied to discriminant when deserializing `Option<Enum>`, to map `None` to a `null`
     /// slot in enum's range. `None` if no mask is required.
-    pub option_mask: Option<usize>,
+    option_mask: Option<usize>,
 }
 
 impl FieldlessEnum {
-    /// Generate expression which looks up the value for discriminant at `pos` in `ENUM_PAYLOADS`,
-    /// applying `mask` to discriminant first, if provided.
+    /// Generate expression which looks up the value for discriminant at `pos` in `ENUM_PAYLOADS`.
     ///
     /// `buffer` is the JS object which the discriminant is read from, via its `uint8` property
     /// (`STATE` or `buffer`).
-    pub fn lookup_expr(self, buffer: &str, pos: PosExpr<'_>, mask: Option<usize>) -> String {
+    ///
+    /// `is_option` is `true` if the value at `pos` is an `Option<Enum>`.
+    /// The enum's option mask is applied to the discriminant first, if it has one.
+    pub fn lookup_expr(self, buffer: &str, pos: PosExpr<'_>, is_option: bool) -> String {
         let mut index = format!("{buffer}.uint8[{}]", pos.pos());
-        if let Some(mask) = mask {
+        if is_option && let Some(mask) = self.option_mask {
             index = format!("({index} & {mask})");
         }
         if self.offset != 0 {

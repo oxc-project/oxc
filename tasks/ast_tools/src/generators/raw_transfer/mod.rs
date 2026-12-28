@@ -155,7 +155,7 @@ fn generate_deserializers(
     let source_type_lookup = module_kind_fieldless_enum.lookup_expr(
         "buffer",
         PosExpr::Offset(consts.module_kind_offset),
-        None,
+        false,
     );
 
     // Prelude to generated deserializer.
