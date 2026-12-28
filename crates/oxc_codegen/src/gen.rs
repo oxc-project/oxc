@@ -3988,11 +3988,18 @@ impl Gen for TSType<'_> {
     }
 }
 
+impl Codegen<'_> {
+    fn print_postfix_type_operand(&mut self, ty: &TSType<'_>, ctx: Context) {
+        // A line break before `[` or `?` can end the type.
+        let wrap = parenthesize_check_type_of_postfix_type(ty)
+            || self.trailing_comment_breaks_line(ty.node_id());
+        self.wrap(wrap, |p| ty.print(p, ctx));
+    }
+}
+
 impl Gen for TSArrayType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.wrap(parenthesize_check_type_of_postfix_type(&self.element_type), |p| {
-            self.element_type.print(p, ctx);
-        });
+        p.print_postfix_type_operand(&self.element_type, ctx);
         p.print_ascii_byte(b'[');
         p.print_dangling_comments(self.node_id());
         p.print_ascii_byte(b']');
@@ -4280,9 +4287,7 @@ impl Gen for TSInferType<'_> {
 
 impl Gen for TSIndexedAccessType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        p.wrap(parenthesize_check_type_of_postfix_type(&self.object_type), |p| {
-            self.object_type.print(p, ctx);
-        });
+        p.print_postfix_type_operand(&self.object_type, ctx);
         p.print_ascii_byte(b'[');
         self.index_type.print(p, ctx);
         p.print_ascii_byte(b']');
@@ -4750,9 +4755,7 @@ impl Gen for TSTupleElement<'_> {
             match_ts_type!(TSTupleElement) => self.to_ts_type().print(p, ctx),
             TSTupleElement::TSOptionalType(ts_type) => {
                 p.print_inline_leading_comments(ts_type.node_id());
-                p.wrap(parenthesize_check_type_of_postfix_type(&ts_type.type_annotation), |p| {
-                    ts_type.type_annotation.print(p, ctx);
-                });
+                p.print_postfix_type_operand(&ts_type.type_annotation, ctx);
                 p.print_ascii_byte(b'?');
                 p.print_inline_trailing_comments(ts_type.node_id());
             }
