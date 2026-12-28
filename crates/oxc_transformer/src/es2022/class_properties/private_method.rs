@@ -241,7 +241,8 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
 
     #[inline]
     fn enter_scope(&mut self, flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
-        self.super_converter.scope_id = scope_id.get().unwrap();
+        let scope_id = scope_id.get().unwrap();
+        self.super_converter.enter_scope(scope_id);
         if !self.make_sloppy_mode {
             return;
         }
@@ -249,15 +250,13 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
         if self.strict_scope_depth > 0 || flags.is_strict_mode() {
             self.strict_scope_depth += 1;
         } else {
-            *self.ctx.scoping_mut().scope_flags_mut(scope_id.get().unwrap()) -=
-                ScopeFlags::StrictMode;
+            *self.ctx.scoping_mut().scope_flags_mut(scope_id) -= ScopeFlags::StrictMode;
         }
     }
 
     #[inline]
     fn leave_scope(&mut self) {
-        self.super_converter.scope_id =
-            self.ctx.scoping().scope_parent_id(self.super_converter.scope_id).unwrap();
+        self.super_converter.leave_scope();
         self.strict_scope_depth = self.strict_scope_depth.saturating_sub(1);
     }
 }
