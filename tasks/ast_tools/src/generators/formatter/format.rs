@@ -71,6 +71,7 @@ const AST_NODE_NEEDS_PARENTHESES: &[&str] = &[
     "TSTypeQuery",
     "TSFunctionType",
     "TSTypeOperator",
+    "JSDocNullableType",
 ];
 
 pub struct FormatterFormatGenerator;

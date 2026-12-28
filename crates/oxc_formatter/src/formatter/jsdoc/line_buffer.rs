@@ -74,7 +74,7 @@ impl LineBuffer {
         // that the serializer normalizes to `1. ` before they reach this buffer.
         // Included for consistency with the shared alphabet, defensive only
         super::markers::list_marker(last).is_some()
-            || last.trim_start().starts_with("```")
+            || super::markers::starts_with_code_fence(last.trim_start())
             || last.starts_with("    ")
     }
 

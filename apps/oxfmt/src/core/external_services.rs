@@ -11,7 +11,7 @@ use std::sync::{Arc, RwLock};
 
 use napi::{
     Status,
-    bindgen_prelude::{FnArgs, Promise, block_on},
+    bindgen_prelude::{Either, FnArgs, Promise, block_on},
     threadsafe_function::ThreadsafeFunction,
 };
 use serde_json::Value;
@@ -73,11 +73,11 @@ pub type JsFormatEmbeddedDocCb = ThreadsafeFunction<
 >;
 
 /// Type alias for Tailwind class processing callback.
-/// Takes (options, classes) and returns sorted array or null on error.
+/// Takes (options, classes) and returns sorted array or an error message.
 /// The `filepath` is included in `options`.
 pub type JsSortTailwindClassesCb = ThreadsafeFunction<
-    FnArgs<(Value, Vec<String>)>, // Input: (options, classes)
-    Promise<Option<Vec<String>>>, // Return: promise of sorted array or null
+    FnArgs<(Value, Vec<String>)>,         // Input: (options, classes)
+    Promise<Either<Vec<String>, String>>, // Return: promise of sorted array or error message
     FnArgs<(Value, Vec<String>)>,
     Status,
     false,
@@ -220,7 +220,9 @@ impl ExternalServices {
             format_embedded_doc: Arc::new(|_, _: &str| {
                 Err("Dummy format_embedded_doc called".to_string())
             }),
-            sort_tailwindcss_classes: Arc::new(|_, _| vec![]),
+            sort_tailwindcss_classes: Arc::new(|_, _| {
+                Err("Dummy sort_tailwindcss_classes called".to_string())
+            }),
         }
     }
 }
@@ -346,19 +348,19 @@ fn wrap_sort_tailwind_classes(
     Arc::new(move |options: &Value, classes: Vec<String>| {
         let guard = cb_handle.read().unwrap();
         let Some(cb) = guard.as_ref() else {
-            // Return original classes if callback unavailable
-            return classes;
+            return Err("JS callback unavailable (environment shutting down)".to_string());
         };
         let result = block_on(async {
-            let args = FnArgs::from((options.clone(), classes.clone()));
-            match cb.call_async(args).await {
+            let status = cb.call_async(FnArgs::from((options.clone(), classes))).await;
+            match status {
                 Ok(promise) => match promise.await {
-                    Ok(Some(sorted)) => sorted,
-                    // JS side never rejects; it returns `null` on error instead.
+                    Ok(Either::A(sorted)) => Ok(sorted),
+                    // JS side never rejects; it returns the error message instead.
                     // `Err` here would only come from a napi-rs internal failure.
-                    Ok(None) | Err(_) => classes,
+                    Ok(Either::B(err)) => Err(err),
+                    Err(err) => Err(err.reason),
                 },
-                Err(_) => classes,
+                Err(err) => Err(err.reason),
             }
         });
         drop(guard);

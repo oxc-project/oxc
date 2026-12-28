@@ -10,3 +10,7 @@ const broken = gql`
 const ok = gql`
   query {   user( id : 5 ) { name }  }
 `;
+
+// Only insignificant commas: nothing to print, so the template stays as-is too.
+const comma = gql`,`;
+const commaBetween = gql`${a},${b}`;

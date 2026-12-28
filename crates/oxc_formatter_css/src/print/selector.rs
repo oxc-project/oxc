@@ -19,11 +19,10 @@ use oxc_formatter_core::{
 };
 
 use crate::{
-    comments::{self, BlockCommentAfter, FormatCommentBeforeContent},
     format::to_span,
     print::{
-        CssFormatter, format_with, less, normalize_whitespace, split_verbatim, value,
-        write_maybe_lowercase,
+        CssFormatter, format_with, has_comments_between, less, normalize_whitespace,
+        split_verbatim, value, write_maybe_lowercase,
     },
 };
 
@@ -87,38 +86,14 @@ pub(super) fn write_selector_list<'a>(
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
         for (i, complex) in list.selectors.iter().enumerate() {
             if i > 0 {
-                write!(f, ",");
-                // A comment trailing the comma stays on the same line:
-                // a lone block comment (`a, /* b */ c`), or a run ending in a `//` (`a, /* b */ // c`).
-                // A `//` ends the line itself; the separator below then merges into its break.
-                let next_start = complex.span().start;
-                if let Some(comment) = f.context().comments().peek()
-                    && comment.span.end <= next_start
-                {
-                    let source = f.context().source_text();
-                    let prev_end = list.selectors[i - 1].span().end;
-                    if comments::classify_gap(source.bytes_range(prev_end, comment.span.start))
-                        == comments::Gap::None
-                    {
-                        let run_end = value::line_comment_run_end(
-                            comment.span.start,
-                            f.context().comments().iter_remaining(),
-                            source,
-                        );
-                        let upper_bound = run_end.unwrap_or(comment.span.end);
-                        value::flush_same_line_comments(comment.span.start, upper_bound, f);
-                    }
-                }
+                value::write_group_comma(list.comma_spans.get(i - 1).map(|sp| sp.start), f);
                 match style {
                     SelectorListStyle::Hard => write!(f, hard_line_break()),
                     SelectorListStyle::Line => write!(f, soft_line_break_or_space()),
                 }
             }
-            // Comments on their own line between selectors
             let start = complex.span().start;
-            for &comment in f.context().comments().take_before(start) {
-                write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::HardLine));
-            }
+            value::flush_value_comments(start, f);
             if let Some((index, placeholder)) = verbatim_from
                 && index == i
             {
@@ -141,6 +116,8 @@ pub(super) fn write_selector_list<'a>(
             }
             write_complex_selector(complex, f);
         }
+        // Before a trailing comma, which is dropped (`@at-root .a /* c */, {}`)
+        value::flush_trailing_value_comments(list.span.end, f);
     });
     write!(f, group(&body));
 }
@@ -160,6 +137,14 @@ pub(super) fn write_complex_selector<'a>(
     complex: &ComplexSelector<'a>,
     f: &mut CssFormatter<'_, 'a>,
 ) {
+    // A comment inside prints with the selector as written, as in a rule's (`write_qualified_rule`):
+    // moving it would change which compound it annotates
+    let span = to_span(complex.span());
+    if has_comments_between(span.start, span.end, f) {
+        value::write_verbatim(span, f);
+        return;
+    }
+
     let flat_len: usize = complex
         .children
         .iter()

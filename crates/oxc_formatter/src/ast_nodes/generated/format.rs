@@ -8528,18 +8528,47 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, JSDocNullableType<'
             self.span(),
             || self.parent.span(),
             self.following_span_start,
-            false,
+            true,
         ) {
+            debug_assert!(
+                matches!(classify_type_cast(self.span(), f), TypeCast::None),
+                "a quiet node is in a type cast"
+            );
+            let needs_parentheses = self.needs_parentheses(f);
+            if needs_parentheses {
+                "(".fmt(f);
+            }
             self.write(f);
+            if needs_parentheses {
+                ")".fmt(f);
+            }
             return;
         }
         let is_suppressed = self.is_suppressed(f);
-        self.write_before_leading_comments(f);
-        self.format_leading_comments(f);
         if is_suppressed {
-            FormatSuppressedNode(self.span()).fmt(f);
-        } else {
-            self.write(f);
+            write_suppressed_expression(
+                self.span(),
+                self.needs_parentheses(f),
+                BindingComment::Outside,
+                f,
+            );
+            self.format_trailing_comments(f);
+            return;
+        }
+        if format_type_cast_comment_node(self, false, f) {
+            return;
+        }
+        let needs_parentheses = self.needs_parentheses(f);
+        format_node_leading_comments_and_open_paren(
+            &AstNodes::JSDocNullableType(self),
+            needs_parentheses,
+            BindingComment::Outside,
+            f,
+        );
+        self.write(f);
+        if needs_parentheses {
+            write_comments_inside_source_parens(self.span(), self.parent(), f);
+            ")".fmt(f);
         }
         self.format_trailing_comments(f);
     }

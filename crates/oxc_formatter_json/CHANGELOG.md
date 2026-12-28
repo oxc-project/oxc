@@ -4,6 +4,12 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- 6eab4f5 formatter_json: Reject shorthand properties in JSON objects (#32265) (Cameron)
+
 ## [0.84.0] - 2026-12-21
 
 No significant changes.

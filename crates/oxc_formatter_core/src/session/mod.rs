@@ -6,6 +6,7 @@ pub mod placeholder;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use oxc_allocator::Allocator;
+use oxc_diagnostics::OxcDiagnostic;
 
 use crate::{
     DispatchRequest, DispatchResponse, Document, EmbeddedIr, FormatDispatcher, LineEnding,
@@ -29,7 +30,10 @@ pub type StringEmbedder = Arc<dyn Fn(&str, &str, usize) -> Result<String, String
 
 /// Print-time batch sorter for the classes referenced by `FormatElement::TailwindClass(index)`;
 /// runs once when a root formatter finalizes its `Document` ([`FormatSession::take_sorted_tailwind_classes`]).
-pub type TailwindSorter = Arc<dyn Fn(Vec<String>) -> Vec<String> + Send + Sync>;
+///
+/// `Err` fails the root's format: printing the classes unsorted would hide e.g. a wrong stylesheet path.
+/// A JSDoc code block sorts on its own, so there it only keeps the block verbatim.
+pub type TailwindSorter = Arc<dyn Fn(Vec<String>) -> Result<Vec<String>, String> + Send + Sync>;
 
 /// The three per-run services a host installs on a [`FormatSession`], one field per duty, and the off flag core applies to dispatch.
 ///
@@ -206,7 +210,7 @@ impl<'a> FormatSession<'a> {
     /// (see [`DispatchResponse::PreserveOriginal`]); the caller keeps its original text.
     ///
     /// # Errors
-    /// Operational failures only (dispatch transport, recursion limit, print).
+    /// Operational failures only (dispatch transport, recursion limit, Tailwind sorting, print).
     pub fn dispatch_to_string(
         &self,
         request: DispatchRequest<'a, '_>,
@@ -218,7 +222,8 @@ impl<'a> FormatSession<'a> {
             return Ok(None);
         };
 
-        let code = Document::new(doc, scoped.take_sorted_tailwind_classes())
+        let classes = scoped.take_sorted_tailwind_classes().map_err(|err| err.to_string())?;
+        let code = Document::new(doc, classes)
             .print(text_len, printer_options.with_line_ending(LineEnding::Lf))
             .map_err(|err| err.to_string())?
             .into_code();
@@ -278,17 +283,22 @@ impl<'a> FormatSession<'a> {
     /// Takes the current scope's classes, sorted through the print-time service ([`TailwindSorter`])
     /// or unsorted when this run installs no sorter.
     /// Called once by a root formatter when it finalizes its `Document`.
-    pub fn take_sorted_tailwind_classes(&self) -> Vec<String> {
+    ///
+    /// # Errors
+    /// The sorter failed.
+    pub fn take_sorted_tailwind_classes(&self) -> Result<Vec<String>, OxcDiagnostic> {
         let classes = self.tailwind_classes.take();
         match &self.services.tailwind_sorter {
             Some(sort) if !classes.is_empty() => {
                 let len = classes.len();
-                let sorted = sort(classes);
+                let sorted = sort(classes).map_err(|err| {
+                    OxcDiagnostic::error(format!("Failed to sort Tailwind CSS classes\n{err}"))
+                })?;
                 // `TailwindClass(index)` stays valid only if the sorter keeps one entry per class, in order
                 debug_assert_eq!(sorted.len(), len, "TailwindSorter must keep one entry per class");
-                sorted
+                Ok(sorted)
             }
-            _ => classes,
+            _ => Ok(classes),
         }
     }
 }
@@ -427,7 +437,7 @@ mod tests {
     /// Reverses the words of each class string, so a sorted class is distinguishable from an unsorted one.
     fn reversing_sorter() -> TailwindSorter {
         Arc::new(|classes: Vec<String>| {
-            classes.iter().map(|c| c.split(' ').rev().collect::<Vec<_>>().join(" ")).collect()
+            Ok(classes.iter().map(|c| c.split(' ').rev().collect::<Vec<_>>().join(" ")).collect())
         })
     }
 
@@ -466,7 +476,7 @@ mod tests {
         );
         elements.extend(payload.ir);
 
-        let printed = Document::new(elements, session.take_sorted_tailwind_classes())
+        let printed = Document::new(elements, session.take_sorted_tailwind_classes().unwrap())
             .print(0, PrinterOptions::default())
             .unwrap();
         assert_eq!(printed.as_code(), "b a d c");
@@ -481,8 +491,8 @@ mod tests {
         // A root finalized on the same session (e.g. a JSDoc snippet) takes only its own scope
         let nested = host.with_new_tailwind_scope();
         nested.add_tailwind_class("nested".to_string());
-        assert_eq!(nested.take_sorted_tailwind_classes(), ["nested"]);
-        assert_eq!(host.take_sorted_tailwind_classes(), ["host"]);
+        assert_eq!(nested.take_sorted_tailwind_classes().unwrap(), ["nested"]);
+        assert_eq!(host.take_sorted_tailwind_classes().unwrap(), ["host"]);
     }
 
     #[test]

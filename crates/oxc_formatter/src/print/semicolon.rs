@@ -122,23 +122,25 @@ pub fn right_edge_leaf_end<'a>(
 ) -> u32 {
     let comments = f.comments();
     let span = expr.span();
-    // Fast path: the end only bounds comments in the expression's trailing run of `)`s (the leaf ends in it) or past it,
-    // so with none from that run's start to past the `)`s after the expression there is nothing to bound
-    let bytes = f.source_text().as_str().as_bytes();
-    let is_paren_run = |byte: &u8| byte.is_ascii_whitespace() || *byte == b')';
-    let tail_start = bytes[span.start as usize..span.end as usize]
-        .iter()
-        .rposition(|byte| !is_paren_run(byte))
-        .map_or(span.start, |offset| span.start + u32::try_from(offset).unwrap() + 1);
-    let parens_end = bytes[span.end as usize..]
-        .iter()
-        .position(|byte| !is_paren_run(byte))
-        .map_or(span.end, |offset| span.end + u32::try_from(offset).unwrap());
-    if comments
-        .comments_after(tail_start)
-        .first()
-        .is_none_or(|comment| comment.span.start > parens_end)
-    {
+    // Fast path: no comment behind the leaf with only `)`s and comments between.
+    // Inside the expression, the last such comment ends where its trailing `)`s start, so looking from there is enough
+    let source = f.source_text();
+    let is_paren_run = |byte: u8| byte.is_ascii_whitespace() || byte == b')';
+    let first = match comments.unprinted_comments().first() {
+        Some(comment) if comment.span.start < span.end => {
+            let tail_start = source
+                .bytes_range(span.start, span.end)
+                .iter()
+                .rposition(|&byte| !is_paren_run(byte))
+                .map_or(span.start, |offset| span.start + u32::try_from(offset).unwrap() + 1);
+            comments.comments_after(tail_start).first()
+        }
+        first => first,
+    };
+    if first.is_none_or(|comment| {
+        comment.span.start > span.end
+            && !source.all_bytes_match(span.end, comment.span.start, is_paren_run)
+    }) {
         return span.end;
     }
 

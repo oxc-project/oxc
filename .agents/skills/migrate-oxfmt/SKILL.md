@@ -73,14 +73,14 @@ Biome option mapping:
 | `javascript.formatter.trailingCommas`                       | `trailingComma`                   |
 | `javascript.formatter.semicolons` (`"always"`/`"asNeeded"`) | `semi` (`true`/`false`)           |
 | `javascript.formatter.arrowParentheses` (`"asNeeded"`)      | `arrowParens` (`"avoid"`)         |
-| `javascript.formatter.bracketSameLine`                      | `bracketSameLine`                 |
+| `formatter.bracketSameLine`                                 | `bracketSameLine`                 |
 | `formatter.bracketSpacing`                                  | `bracketSpacing`                  |
 | `formatter.attributePosition` (`"multiline"`)               | `singleAttributePerLine` (`true`) |
 | `formatter.lineEnding` (`"lf"`/`"crlf"`/`"cr"`)             | `endOfLine`                       |
 
 Notes (Biome):
 
-- For `formatter.*` options in the table, a `javascript.formatter.*` value of the same name takes precedence when present. `bracketSameLine` is read only from `javascript.formatter.bracketSameLine`.
+- For `formatter.*` options in the table, a `javascript.formatter.*` value of the same name takes precedence when present.
 - Options not set in `biome.json` are written to `.oxfmtrc.json` with Biome's default values explicitly (e.g. `printWidth: 80`, `useTabs: true`), so the output preserves Biome's formatting behavior.
 - If no Biome config is found, creates a blank `.oxfmtrc.json` instead.
 - `lineEnding: "auto"` is not supported and is skipped with a warning.
