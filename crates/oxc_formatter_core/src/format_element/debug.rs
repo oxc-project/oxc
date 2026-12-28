@@ -366,6 +366,9 @@ where
                                 GroupMode::Propagated => {
                                     w!(f, [token("expand: propagated,"), space()]);
                                 }
+                                GroupMode::Probe => {
+                                    w!(f, [token("probe: true,"), space()]);
+                                }
                             }
                         }
 

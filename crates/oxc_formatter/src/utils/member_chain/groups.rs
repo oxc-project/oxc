@@ -8,7 +8,9 @@ use oxc_span::GetSpan;
 use super::chain_member::ChainMember;
 use crate::{
     ast_nodes::AstNodes,
-    formatter::{JsFormatter, prelude::*, trivia::FormatTrailingComments},
+    formatter::{
+        JsFormatter, comments::CommentSnapshot, prelude::*, trivia::FormatTrailingComments,
+    },
     write,
 };
 
@@ -173,6 +175,21 @@ impl<'a, 'b> MemberChainGroup<'a, 'b> {
 
             *cell = interned;
         }
+    }
+
+    /// The formatted result of this group, once [`Self::inspect`] was called.
+    pub(super) fn formatted(&self) -> Option<FormatElement<'a>> {
+        self.formatted.borrow().clone()
+    }
+
+    /// Formats this group again, see [`JsFormatterExt::format_collapsed`].
+    pub(super) fn format_collapsed(
+        &self,
+        tail: bool,
+        comments: CommentSnapshot,
+        f: &mut JsFormatter<'_, 'a>,
+    ) -> Option<FormatElement<'a>> {
+        f.format_collapsed(comments, &FormatMemberChainGroup { group: self, is_indented: tail })
     }
 
     /// Tests if the formatted result of this group results in a [break](FormatElements::will_break).

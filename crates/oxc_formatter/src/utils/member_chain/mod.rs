@@ -7,16 +7,18 @@ use std::iter;
 use unicode_width::UnicodeWidthStr;
 
 use oxc_ast::ast::*;
-use oxc_formatter_core::Format;
+use oxc_formatter_core::{Format, FormatElement};
 use oxc_span::GetSpan;
 
 use crate::{
-    JsLabels,
+    JsLabels, ObjectWrap,
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     best_fitting,
     formatter::{JsFormatter, prelude::*},
     parentheses::NeedsParentheses,
-    print::semicolon::kept_parens_content_end,
+    print::{
+        call_like_expression::arguments::with_broken_arguments, semicolon::kept_parens_content_end,
+    },
     utils::{
         is_long_curried_call,
         member_chain::{
@@ -120,16 +122,35 @@ impl<'a, 'b> MemberChain<'a, 'b> {
     }
 
     /// To keep the formatting order consistent, we need to inspect all member chain groups in order.
-    fn inspect_member_chain_groups(&self, f: &mut JsFormatter<'_, 'a>) {
+    ///
+    /// Returns the last group as it prints with no object broken in the source, if one is.
+    fn inspect_member_chain_groups(
+        &self,
+        f: &mut JsFormatter<'_, 'a>,
+    ) -> Option<FormatElement<'a>> {
         self.head.inspect(false, f);
 
-        for member in self.tail.iter() {
+        let (mut comments, mut preserved_objects) = (None, 0);
+        for (index, member) in self.tail.iter().enumerate() {
+            if index + 1 == self.tail.len() {
+                comments = Some(f.comments().snapshot());
+                preserved_objects = f.context().preserved_objects();
+            }
             member.inspect(true, f);
         }
+
+        // A single group is not split
+        if self.tail.len() < 2
+            || self.ends_with_object(f)
+            || f.context().preserved_objects() == preserved_objects
+        {
+            return None;
+        }
+        self.last_group().format_collapsed(true, comments?, f)
     }
 
     /// It tells if the groups should break on multiple lines
-    fn groups_should_break(&self, f: &JsFormatter<'_, 'a>) -> bool {
+    fn groups_should_break(&self, last_group_will_break: bool, f: &JsFormatter<'_, 'a>) -> bool {
         let mut call_expressions = self
             .members()
             .filter_map(|member| match member {
@@ -161,19 +182,35 @@ impl<'a, 'b> MemberChain<'a, 'b> {
             return true;
         }
 
-        if self.last_call_breaks(f) && has_function_like_argument {
+        // The last group ends with a call, the root
+        if last_group_will_break && has_function_like_argument {
             return true;
         }
 
         self.tail.any_except_last_will_break(f)
     }
 
-    /// Whether the chain ends with a call and the last group will break.
-    fn last_call_breaks(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        let last_group = self.last_group();
-
-        matches!(last_group.members().last(), Some(ChainMember::CallExpression { .. }))
-            && last_group.will_break(f)
+    /// Whether the last call ends with an object, or an arrow function returning one: it hugs it.
+    fn ends_with_object(&self, f: &JsFormatter<'_, 'a>) -> bool {
+        let Some((last, rest)) = self.root.arguments.split_last() else { return false };
+        let is_object = |expression: &Expression<'_>| matches!(expression, Expression::ObjectExpression(object) if !object.properties.is_empty());
+        f.options().object_wrap == ObjectWrap::Preserve
+            && self.root.type_arguments.is_none()
+            && !rest.iter().any(|argument| argument.as_expression().is_some_and(is_object))
+            && last.as_expression().is_some_and(|last| match last {
+                Expression::ArrowFunctionExpression(arrow) => {
+                    arrow.get_expression().is_some_and(is_object)
+                }
+                last => is_object(last),
+            })
+            // With one, a last call that breaks splits the chain
+            && !self.members().any(|member| match member {
+                ChainMember::CallExpression { expression, .. } => {
+                    expression.span != self.root.span
+                        && has_arrow_or_function_expression_arg(expression)
+                }
+                _ => false,
+            })
     }
 
     fn last_group(&self) -> &MemberChainGroup<'a, 'b> {
@@ -216,7 +253,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for MemberChain<'a, '_> {
             f.join().entries(iter::once(&self.head).chain(self.tail.iter()));
         });
 
-        self.inspect_member_chain_groups(f);
+        let collapsed_last_group = self.inspect_member_chain_groups(f);
 
         let has_new_line_or_comment_between =
             self.tail.iter().any(MemberChainGroup::needs_empty_line);
@@ -245,13 +282,43 @@ impl<'a> Format<'a, JsFormatContext<'a>> for MemberChain<'a, '_> {
         let format_expanded = format_with(|f| write!(f, [self.head, indent(&format_tail)]));
 
         let format_content = format_with(|f| {
-            if has_comment || has_new_line_or_comment_between || self.groups_should_break(f) {
-                write!(f, [group(&format_expanded)]);
-            } else {
-                if self.last_group().will_break(f) {
-                    write!(f, [expand_parent()]);
-                }
+            let will_break = self.last_group().will_break(f);
+            let decides_break =
+                collapsed_last_group.as_ref().map_or(will_break, FormatElements::will_break);
 
+            if has_comment
+                || has_new_line_or_comment_between
+                || self.groups_should_break(decides_break, f)
+            {
+                write!(f, [group(&format_expanded)]);
+                return;
+            }
+
+            if will_break {
+                write!(f, [expand_parent()]);
+            }
+
+            if !will_break
+                && self.ends_with_object(f)
+                && let Some(FormatElement::Interned(last_group)) = self.last_group().formatted()
+                && let Some(last_group) = with_broken_arguments(&last_group, f)
+            {
+                // The object breaks before the chain does, as it does when the source breaks it
+                let format_up_to_object = format_with(|f| {
+                    let rest = self.tail.iter().take(self.tail.len() - 1);
+                    f.join().entries(iter::once(&self.head).chain(rest));
+                    f.write_elements(last_group.iter().cloned());
+                });
+                write!(f, [best_fitting!(format_one_line, format_up_to_object, format_expanded)]);
+            } else if let Some(last_group) = &collapsed_last_group {
+                let format_collapsed = format_with(|f| {
+                    let rest = self.tail.iter().take(self.tail.len() - 1);
+                    f.join().entries(iter::once(&self.head).chain(rest));
+                    f.write_element(last_group.clone());
+                });
+                let probe = group(&format_collapsed).probe();
+                write!(f, [best_fitting!(format_one_line, probe, format_expanded)]);
+            } else {
                 write!(f, [best_fitting!(format_one_line, format_expanded)]);
             }
         });

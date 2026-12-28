@@ -5,7 +5,7 @@
 //! the JS-specific operations are exposed via the [`JsFormatter`] type alias and an
 //! extension trait that is blanket-implemented for the alias.
 
-use oxc_formatter_core::{Format, Formatter, GroupId, SourceText};
+use oxc_formatter_core::{Format, FormatElement, Formatter, GroupId, SourceText};
 use oxc_span::{GetSpan, Span};
 
 use crate::source_text::SourceTextExt as _;
@@ -13,6 +13,7 @@ use crate::source_text::SourceTextExt as _;
 use crate::formatter::{
     Comments, JsFormatContext,
     builders::{JoinNodesBuilder, Line, Space},
+    comments::CommentSnapshot,
     prelude::{hard_line_break, soft_line_break_or_space, space, token},
 };
 
@@ -36,6 +37,11 @@ pub trait JsFormatterExt<'buf, 'ast> {
         &mut self,
         content: &(impl Format<'ast, JsFormatContext<'ast>> + GetSpan),
     ) -> bool;
+    fn format_collapsed(
+        &mut self,
+        comments: CommentSnapshot,
+        content: &impl Format<'ast, JsFormatContext<'ast>>,
+    ) -> Option<FormatElement<'ast>>;
 }
 
 impl<'buf, 'ast> JsFormatterExt<'buf, 'ast> for Formatter<'buf, 'ast, JsFormatContext<'ast>> {
@@ -85,6 +91,26 @@ impl<'buf, 'ast> JsFormatterExt<'buf, 'ast> for Formatter<'buf, 'ast, JsFormatCo
         let will_break = self.content_will_break(content);
         self.context_mut().comments_mut().restore(snapshot);
         will_break
+    }
+
+    /// Formats `content` again, as if no object in it was broken in the source.
+    ///
+    /// The break behind the `{` of an object may be the last pass's own (`objectWrap: preserve`),
+    /// so it decides nothing but how the object prints: a layout around it looks at this instead.
+    ///
+    /// `comments`: from before `content` was formatted.
+    fn format_collapsed(
+        &mut self,
+        comments: CommentSnapshot,
+        content: &impl Format<'ast, JsFormatContext<'ast>>,
+    ) -> Option<FormatElement<'ast>> {
+        let after = self.context().comments().snapshot();
+        self.context_mut().comments_mut().restore(comments);
+        let saved = self.context_mut().enter_collapsed();
+        let collapsed = self.intern(content);
+        self.context_mut().leave_collapsed(saved);
+        self.context_mut().comments_mut().restore(after);
+        collapsed
     }
 }
 
