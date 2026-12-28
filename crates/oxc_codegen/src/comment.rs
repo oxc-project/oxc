@@ -704,7 +704,8 @@ impl Codegen<'_> {
 
         if first.preceded_by_newline()
             || (would_strand_comments(comments)
-                && (!self.print_next_indent_as_space
+                && (self.options.minify
+                    || !self.print_next_indent_as_space
                     || self.source_type.is_typescript()
                     || !is_inline_jsdoc(first)))
         {
