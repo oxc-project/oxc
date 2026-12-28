@@ -5,16 +5,20 @@ use oxc_ast::ast::*;
 use oxc_syntax::{
     operator::BinaryOperator,
     precedence::{GetPrecedence, Precedence},
+    symbol::SymbolId,
 };
 
 use super::{
-    ArgumentOrder, MAX_NODES, Operand,
+    ArgumentOrder, MAX_NODES, Operand, Source,
     cost::{Adjacent, binary_operands, literal_cost, logical_left, parens, precedence},
+    preserve_annotated_call,
 };
 use crate::TraverseCtx;
 
 pub(super) struct Analysis<'b, 'a> {
-    pub(super) operands: [Operand; MAX_NODES],
+    pub(super) operands: [Operand<'a>; MAX_NODES],
+    pub(super) arguments: usize,
+    pub(super) function: SymbolId,
     pub(super) reads: usize,
     pub(super) nodes: usize,
     pub(super) strict: bool,
@@ -28,12 +32,59 @@ impl<'a> Analysis<'_, 'a> {
         let operands = &self.operands[..self.reads];
         if self.reads == self.params.items.len()
             && self.reads <= self.eager
-            && operands.iter().enumerate().all(|(i, op)| usize::from(op.index) == i)
+            && operands.iter().enumerate().all(
+                |(i, op)| matches!(op.source, Source::Argument(index) if usize::from(index) == i),
+            )
         {
             return ArgumentOrder::Direct;
         }
-        let used = operands.iter().fold(0, |mask, op| mask | (1 << op.index));
+        let used = operands.iter().fold(0, |mask, op| match op.source {
+            Source::Argument(index) => mask | (1 << index),
+            _ => mask,
+        });
         ArgumentOrder::Check { used, eager: u8::try_from(self.eager).unwrap() }
+    }
+
+    fn identifier(
+        &mut self,
+        id: &IdentifierReference<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Source<'a>> {
+        let scoping = ctx.scoping();
+        let symbol = scoping.get_reference(id.reference_id()).symbol_id();
+        if let Some(symbol) = symbol {
+            if !scoping.symbol_redeclarations(symbol).is_empty() {
+                return None;
+            }
+            if let Some(index) = self.params.items.iter().position(|param| {
+                let BindingPattern::BindingIdentifier(binding) = &param.pattern else {
+                    return false;
+                };
+                binding.symbol_id() == symbol
+            }) {
+                let source = Source::Argument(u8::try_from(index).unwrap());
+                if let Some(previous) =
+                    self.operands[..self.reads].iter_mut().rfind(|op| op.source == source)
+                {
+                    previous.copy = true;
+                }
+                self.arguments += 1;
+                return Some(source);
+            }
+            if symbol == self.function
+                || !scoping.symbol_flags(symbol).is_variable()
+                || scoping.symbol_scope_id(symbol) != ctx.current_scope_id()
+            {
+                return None;
+            }
+        }
+        if !self.strict || matches!(id.name.as_str(), "arguments" | "eval" | "await" | "yield") {
+            return None;
+        }
+        // A later argument could mutate a capture, or a global lookup could throw.
+        self.eager = self.eager.min(self.reads);
+        self.syntax += if symbol.is_some() { 1 } else { id.name.len() };
+        Some(symbol.map_or(Source::Global(id.name), Source::Capture))
     }
 
     pub(super) fn record(
@@ -59,23 +110,8 @@ impl<'a> Analysis<'_, 'a> {
         // In sloppy code user-defined coercions and getters can inspect Function.caller.
         match expr {
             Expression::Identifier(id) => {
-                let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
-                if !ctx.scoping().symbol_redeclarations(symbol).is_empty() {
-                    return None;
-                }
-                let index = self.params.items.iter().position(|param| {
-                    let BindingPattern::BindingIdentifier(id) = &param.pattern else {
-                        return false;
-                    };
-                    id.symbol_id() == symbol
-                })?;
-                let index = u8::try_from(index).unwrap();
-                if let Some(previous) =
-                    self.operands[..self.reads].iter_mut().rfind(|op| op.index == index)
-                {
-                    previous.copy = true;
-                }
-                self.operands[self.reads] = Operand { index, copy: false, parent, adjacent };
+                let source = self.identifier(id, ctx)?;
+                self.operands[self.reads] = Operand { source, copy: false, parent, adjacent };
                 self.reads += 1;
                 return Some(());
             }
@@ -110,9 +146,34 @@ impl<'a> Analysis<'_, 'a> {
                 self.syntax += 1 + e.property.name.len();
             }
             Expression::ComputedMemberExpression(e) if self.strict && !e.optional => {
+                let start = self.reads;
                 self.record(&e.object, Precedence::Postfix, ctx)?;
+                // A shadowed lookup table can become visible only after mangling,
+                // changing which calls inline on a second minification.
+                if self.operands[start..self.reads]
+                    .iter()
+                    .any(|op| matches!(op.source, Source::Capture(_)))
+                {
+                    return None;
+                }
                 self.record(&e.expression, Precedence::Lowest, ctx)?;
                 self.syntax += 2;
+            }
+            Expression::CallExpression(e) if self.strict && !e.optional => {
+                if preserve_annotated_call(e.span, e.pure, ctx) {
+                    return None;
+                }
+                let reads = self.reads;
+                let arguments = self.arguments;
+                self.record(&e.callee, Precedence::Postfix, ctx)?;
+                // Substituting a member for a parameter callee could bind a receiver.
+                if self.reads == reads || self.arguments != arguments {
+                    return None;
+                }
+                for arg in &e.arguments {
+                    self.record(arg.as_expression()?, Precedence::Comma, ctx)?;
+                }
+                self.syntax += 2 + e.arguments.len().saturating_sub(1);
             }
             Expression::LogicalExpression(e) => {
                 self.record(&e.left, logical_left(e.operator), ctx)?;

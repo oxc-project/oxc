@@ -3,7 +3,7 @@ use oxc_ast::{ast::*, builder::AstBuild};
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_span::{GetSpanMut, Span};
 
-use super::{CallPlan, Operand};
+use super::{CallPlan, Operand, Source};
 use crate::TraverseCtx;
 
 impl<'a> CallPlan<'a> {
@@ -36,7 +36,7 @@ impl<'a> CallPlan<'a> {
 
 struct Substitute<'b, 'a> {
     args: &'b mut [Argument<'a>],
-    operands: std::slice::Iter<'b, Operand>,
+    operands: std::slice::Iter<'b, Operand<'a>>,
     span: Span,
     ctx: &'b mut TraverseCtx<'a>,
 }
@@ -45,7 +45,21 @@ impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         if matches!(expr, Expression::Identifier(_)) {
             let operand = self.operands.next().unwrap();
-            let arg = self.args[usize::from(operand.index)].to_expression_mut();
+            let index = match operand.source {
+                Source::Argument(index) => index,
+                Source::Capture(symbol) => {
+                    self.ctx.state.symbols.seen_references.set_bit(symbol.index());
+                    let name =
+                        self.ctx.scoping().symbol_ident(symbol).clone_in(self.ctx.allocator());
+                    *expr = self.ctx.new_read_identifier(self.span, name, Some(symbol));
+                    return;
+                }
+                Source::Global(name) => {
+                    *expr = self.ctx.new_read_identifier(self.span, name, None);
+                    return;
+                }
+            };
+            let arg = self.args[usize::from(index)].to_expression_mut();
             *expr = if !operand.copy {
                 arg.take_in(self.ctx)
             } else if let Expression::Identifier(id) = arg {
