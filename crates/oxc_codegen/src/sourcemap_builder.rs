@@ -198,15 +198,7 @@ impl<'a> SourcemapBuilder<'a> {
         self.update_generated_line_and_column(output);
         let token =
             oxc_sourcemap::Token::new(self.generated_line, self.generated_column, 0, 0, None, None);
-        match self.tokens.last_mut() {
-            Some(last)
-                if last.get_dst_line() == self.generated_line
-                    && last.get_dst_col() == self.generated_column =>
-            {
-                *last = token;
-            }
-            _ => self.tokens.push(token),
-        }
+        self.push_or_replace_token(token);
         self.last_position = None;
         self.last_token_has_name = false;
     }
@@ -241,21 +233,23 @@ impl<'a> SourcemapBuilder<'a> {
             Some(0),
             name_id,
         );
-        // Nothing was printed since the last mapping, so the last mapping is for an outer node
-        // (for example a class member that starts at a removed `public` modifier, or a removed `(`).
-        // Source map consumers use the first mapping at a generated position,
-        // so replace it with this mapping, which is for the token that is printed here.
+        self.push_or_replace_token(token);
+        self.last_position = Some(position);
+        self.last_token_has_name = name_id.is_some();
+    }
+
+    fn push_or_replace_token(&mut self, token: oxc_sourcemap::Token) {
+        // Consumers use the first mapping at a generated position. Replace an outer node's
+        // mapping if nothing was printed before the next one (e.g. a removed `public` modifier).
         match self.tokens.last_mut() {
             Some(last)
-                if last.get_dst_line() == self.generated_line
-                    && last.get_dst_col() == self.generated_column =>
+                if last.get_dst_line() == token.get_dst_line()
+                    && last.get_dst_col() == token.get_dst_col() =>
             {
                 *last = token;
             }
             _ => self.tokens.push(token),
         }
-        self.last_position = Some(position);
-        self.last_token_has_name = name_id.is_some();
     }
 
     fn add_name(&mut self, name: &'a str) -> u32 {
