@@ -737,6 +737,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         modifiers: &Modifiers,
         decorators: ArenaVec<'a, Decorator<'a>>,
     ) -> ClassElement<'a> {
+        if self.ctx.has_ambient()
+            && let Some(modifier) = modifiers.get(ModifierKind::Async)
+        {
+            self.error(diagnostics::modifier_cannot_be_used_in_ambient_context(
+                modifier.span(),
+                ModifierKind::Async,
+            ));
+        }
         let value = self.parse_method(
             modifiers.contains(ModifierKind::Async),
             generator,
