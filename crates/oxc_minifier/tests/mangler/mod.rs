@@ -635,6 +635,16 @@ fn annex_b_block_scoped_function() {
 #[test]
 fn catch_parameter_scope() {
     let options = MangleOptions::default();
+    test(
+        "function run() { try { throw 1 } catch (longError) { var longError = 2; use(longError) } return longError } function sibling(longError) { return longError }",
+        "function run() { try { throw 1 } catch (longError) { var longError = 2; use(longError) } return longError } function sibling(e) { return e }",
+        &options,
+    );
+    test(
+        "export function run() { try { throw 1 } catch (longError) { var longError = 2 } } export function sibling(longError) { return longError }",
+        "export function run() { try { throw 1 } catch (longError) { var longError = 2 } } export function sibling(e) { return e }",
+        &options,
+    );
     // A catch binding must not take the name of an outer binding that its own default value or
     // computed key reads.
     test(

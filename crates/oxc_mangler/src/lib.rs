@@ -572,7 +572,7 @@ impl<'a> Constraints<'a> {
             } else {
                 (ArenaIdentHashSet::new_in(allocator), None, false)
             };
-        let (keep_name_names, keep_name_symbols) = collect_keep_name_symbols(
+        let (mut keep_name_names, mut keep_name_symbols) = collect_keep_name_symbols(
             options.keep_names,
             allocator,
             scoping,
@@ -583,10 +583,34 @@ impl<'a> Constraints<'a> {
             options.reserved.iter().map(|name| Ident::from(name.as_str())),
             allocator,
         );
-        // A `var` that redeclares a catch parameter prints one name for two bindings (see
-        // `Scoping::catch_var_binding`), and a block function in that catch can assign the same
-        // name (Annex B.3.3). Keep every binding with that name, as for `options.reserved`.
-        reserved.extend(scoping.catch_var_bindings().map(|(catch, _)| scoping.symbol_ident(catch)));
+        // A var redeclaring a catch parameter prints a single name for both symbols.
+        // Unrelated bindings of the same name can still be shortened.
+        let mut catch_names = ArenaIdentHashSet::new_in(allocator);
+        for (catch, outer) in scoping.catch_var_bindings() {
+            let name = scoping.symbol_ident(catch);
+            catch_names.insert(name);
+            let kept = keep_name_symbols
+                .get_or_insert_with(|| BitSet::new_in(scoping.symbols_len(), allocator));
+            kept.set_bit(catch.index());
+            kept.set_bit(outer.index());
+        }
+        if !catch_names.is_empty() {
+            if !scoping.scope_flags(scoping.root_scope_id()).is_strict_mode() {
+                // An Annex B block function can assign the outer var by name.
+                for symbol in scoping.symbol_ids() {
+                    if scoping.symbol_flags(symbol).is_function()
+                        && catch_names.contains(&scoping.symbol_ident(symbol))
+                    {
+                        reserved.insert(scoping.symbol_ident(symbol));
+                    }
+                }
+            }
+            if keep_name_names.is_empty() {
+                keep_name_names = catch_names;
+            } else {
+                keep_name_names.extend(catch_names);
+            }
+        }
         Self {
             top_level,
             reserved,
