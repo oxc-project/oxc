@@ -1,6 +1,6 @@
 use crate::{
     test_idempotency, test_idempotency_options,
-    tester::{test, test_options, test_same, test_ts, test_with_parse_options},
+    tester::{test, test_options, test_same, test_ts, test_unambiguous, test_with_parse_options},
 };
 
 #[test]
@@ -224,6 +224,32 @@ fn test_comments_preserved_once_and_idempotent() {
     }
     test("function f(){return (// c\nx);}", "function f() {\n\treturn (\n\t// c\n\tx);\n}\n");
     test("export /* keep */ default 1; // trailing", "/* keep */ export default 1; // trailing\n");
+}
+
+#[test]
+fn inline_jsdoc() {
+    for (source, expected) in [
+        (
+            "'use strict'; /** @type {T} */ let a=x;",
+            "\"use strict\"; /** @type {T} */ let a = x;\n",
+        ),
+        ("const p=1;/** @type {T} */ let a=x;", "const p = 1; /** @type {T} */ let a = x;\n"),
+        ("const p=1;\n/** @type {T} */ let a=x;", "const p = 1;\n/** @type {T} */ let a = x;\n"),
+        ("class A { /** @type {T} */ a=x; }", "class A { /** @type {T} */ a = x;\n}\n"),
+        ("class A {\n/** @type {T} */ a=x; }", "class A {\n\t/** @type {T} */ a = x;\n}\n"),
+        (
+            "const o={ /** @type {T} */\n a:x,b:1 };",
+            "const o = { /** @type {T} */\n\ta: x,\n\tb: 1\n};\n",
+        ),
+        (
+            "function f(){ /** @type {T} */ let a=x; }",
+            "function f() { /** @type {T} */ let a = x;\n}\n",
+        ),
+        ("class A { b; /** @type {T} */ a=x; }", "class A {\n\tb; /** @type {T} */ a = x;\n}\n"),
+    ] {
+        test_unambiguous(source, expected);
+        test_unambiguous(expected, expected);
+    }
 }
 
 #[test]
