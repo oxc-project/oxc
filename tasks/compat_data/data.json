@@ -973,7 +973,7 @@
     "name": "ExplicitResourceManagement",
     "babel": "transform-explicit-resource-management",
     "features": ["Explicit Resource Management"],
-    "es": "ES2026",
+    "es": "ES2027",
     "targets": {
       "chrome": "134",
       "edge": "134",

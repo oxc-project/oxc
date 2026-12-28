@@ -13,7 +13,7 @@ use crate::{
     es2020::ES2020Options,
     es2021::ES2021Options,
     es2022::ES2022Options,
-    es2026::ES2026Options,
+    es2027::ES2027Options,
     jsx::JsxOptions,
     plugins::{PluginsOptions, StyledComponentsOptions},
     proposals::ProposalOptions,
@@ -140,7 +140,7 @@ impl TransformOptions {
     /// may still enable available transforms, but do not guarantee fully compatible
     /// pre-ES2015 output.
     ///
-    /// `target`: `es2015` ... `es2024`, `esnext`.
+    /// `target`: `es2015` ... `es2027`, `esnext`.
     /// `environment`: `chrome`, `deno`, `edge`, `firefox`, `hermes`, `ie`, `ios`, `node`, `opera`, `rhino`, `safari`
     ///
     /// <https://esbuild.github.io/api/#target>
@@ -317,7 +317,7 @@ impl TryFrom<&BabelOptions> for TransformOptions {
             env: EnvOptions {
                 module,
                 standard_decorators: env.standard_decorators,
-                es2026: ES2026Options {
+                es2027: ES2027Options {
                     explicit_resource_management: options.plugins.explicit_resource_management,
                 },
                 es2022,
