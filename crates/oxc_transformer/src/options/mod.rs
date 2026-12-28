@@ -96,7 +96,7 @@ impl TransformOptions {
             typescript: TypeScriptOptions::default(),
             decorator: DecoratorOptions {
                 legacy: true,
-                lower: Some(true),
+                lower: None,
                 emit_decorator_metadata: true,
                 strict_null_checks: true,
             },
@@ -187,11 +187,12 @@ impl TryFrom<&BabelOptions> for TransformOptions {
             ));
         }
 
+        let legacy = options.plugins.legacy_decorator.is_some();
         let decorator = DecoratorOptions {
-            legacy: options.plugins.legacy_decorator.is_some(),
-            // Babel lowers decorators only when its plugin is listed; `preset-env` targets never
-            // enable it, so without the plugin the syntax passes through for a later tool.
-            lower: Some(options.plugins.proposal_decorators.is_some()),
+            legacy,
+            // Babel lowers standard decorators only when its plugin is listed; `preset-env` targets
+            // never enable it. Legacy decorators have their own mode and do not use `lower`.
+            lower: (!legacy).then_some(options.plugins.proposal_decorators.is_some()),
             emit_decorator_metadata: options
                 .plugins
                 .legacy_decorator

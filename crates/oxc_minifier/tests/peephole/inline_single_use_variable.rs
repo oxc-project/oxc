@@ -478,8 +478,10 @@ fn test_inline_read_before_await_tdz() {
         "let iter = init({}), first = iter.next(); export let key = +ext(); function* init(obj) { let num = yield foo(); obj[key] = num } iter.next(0); export { first }",
         "let iter = function*(obj) { let num = yield foo(); obj[key] = num; }({}), first = iter.next(); export let key = +ext(); iter.next(0); export { first };",
     );
-    // `var` / parameter bindings are not TDZ-subject, so reordering the read
-    // past the await is safe and still merges.
+    // The outer `var` initializer can run during suspension.
+    test_same("export async function init(fn) { let num = await foo(); fn(v, num) } var v = ext()");
+    test_same("export function* init() { let num = yield foo(); v.x = num } var v = {}");
+    // Same-function `var` and parameter bindings are safe to read before suspension.
     test(
         "export async function init(fn, v) { let num = await foo(); fn(v, num) }",
         "export async function init(fn, v) { fn(v, await foo()) }",

@@ -80,12 +80,31 @@ struct ExtractedMemoArgs<'a> {
 // Main pass
 // =============================================================================
 
+/// Classify a potential memo load. For properties, the caller still needs
+/// to verify that the receiver resolves to React.
+fn manual_memo_load(value: &InstructionValue<'_>) -> Option<ManualMemoKind> {
+    let name = match value {
+        InstructionValue::LoadGlobal { binding, .. } => get_hook_detection_name(binding)?,
+        InstructionValue::PropertyLoad { property: PropertyLiteral::String(name), .. } => {
+            name.as_str()
+        }
+        _ => return None,
+    };
+    match name {
+        "useMemo" => Some(ManualMemoKind::UseMemo),
+        "useCallback" => Some(ManualMemoKind::UseCallback),
+        _ => None,
+    }
+}
 /// Drop manual memoization (useMemo/useCallback calls), replacing them
 /// with direct invocations/references.
 pub fn drop_manual_memoization<'a>(
     func: &mut HirFunction<'a>,
     env: &mut Environment<'a>,
 ) -> Result<(), OxcDiagnostic> {
+    if !func.instructions.iter().any(|instr| manual_memo_load(&instr.value).is_some()) {
+        return Ok(());
+    }
     let is_validation_enabled = env.validate_preserve_existing_memoization_guarantees
         || env.validate_no_set_state_in_render
         || env.enable_preserve_existing_memoization_guarantees;
@@ -176,13 +195,7 @@ pub fn drop_manual_memoization<'a>(
 
         if has_changes {
             mark_instruction_ids(&mut func.body, &mut func.instructions);
-            func.features.insert(crate::react_compiler_hir::HirFeatures::HAS_START_MEMOIZE);
-            env.all_fn_features.insert(crate::react_compiler_hir::HirFeatures::HAS_START_MEMOIZE);
         }
-    }
-    if !sidemap.manual_memos.is_empty() {
-        func.features.insert(crate::react_compiler_hir::HirFeatures::HAS_CALL);
-        env.all_fn_features.insert(crate::react_compiler_hir::HirFeatures::HAS_CALL);
     }
 
     Ok(())
@@ -290,48 +303,21 @@ fn collect_temporaries<'a>(
             sidemap.functions.insert(lvalue_id, lowered_func.func);
         }
         InstructionValue::LoadGlobal { binding, .. } => {
-            let hook_name = get_hook_detection_name(binding);
-            let mut detected = false;
-            if let Some(name) = hook_name {
-                if name == "useMemo" {
-                    sidemap.manual_memos.insert(
-                        lvalue_id,
-                        ManualMemoCallee { kind: ManualMemoKind::UseMemo, load_instr_id: instr_id },
-                    );
-                    detected = true;
-                } else if name == "useCallback" {
-                    sidemap.manual_memos.insert(
-                        lvalue_id,
-                        ManualMemoCallee {
-                            kind: ManualMemoKind::UseCallback,
-                            load_instr_id: instr_id,
-                        },
-                    );
-                    detected = true;
-                }
-            }
-            if !detected && binding.name() == "React" {
+            if let Some(kind) = manual_memo_load(&instr.value) {
+                sidemap
+                    .manual_memos
+                    .insert(lvalue_id, ManualMemoCallee { kind, load_instr_id: instr_id });
+            } else if binding.name() == "React" {
                 sidemap.react.insert(lvalue_id);
             }
         }
-        InstructionValue::PropertyLoad { object, property, .. } => {
+        InstructionValue::PropertyLoad { object, .. } => {
             if sidemap.react.contains(&object.identifier)
-                && let PropertyLiteral::String(prop_name) = property
+                && let Some(kind) = manual_memo_load(&instr.value)
             {
-                if prop_name == "useMemo" {
-                    sidemap.manual_memos.insert(
-                        lvalue_id,
-                        ManualMemoCallee { kind: ManualMemoKind::UseMemo, load_instr_id: instr_id },
-                    );
-                } else if prop_name == "useCallback" {
-                    sidemap.manual_memos.insert(
-                        lvalue_id,
-                        ManualMemoCallee {
-                            kind: ManualMemoKind::UseCallback,
-                            load_instr_id: instr_id,
-                        },
-                    );
-                }
+                sidemap
+                    .manual_memos
+                    .insert(lvalue_id, ManualMemoCallee { kind, load_instr_id: instr_id });
             }
         }
         InstructionValue::ArrayExpression { elements, .. } => {

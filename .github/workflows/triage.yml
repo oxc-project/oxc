@@ -146,8 +146,11 @@ jobs:
           pr-skill: .agents/skills/triage-bot-pr-writer
           # The action invokes the PR skill by frontmatter name, which defaults to `pr-writer`.
           pr-skill-name: triage-bot-pr-writer
-          # Leave assigned issues with their assignees; only auto-open PRs for unassigned issues.
-          auto-pr-on-fix: ${{ !github.event.issue.assignees[0] }}
+          # Only auto-open PRs for unassigned linter issues reported from outside the team.
+          auto-pr-on-fix: >-
+            ${{ !github.event.issue.assignees[0] &&
+            (startsWith(github.event.issue.title, 'linter') || startsWith(github.event.issue.title, 'oxlint')) &&
+            !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association) }}
           bot-logins: oxc-captain[bot]
           # Pick area labels from the existing `A-*` labels.
           label-package-prefix: "A-"

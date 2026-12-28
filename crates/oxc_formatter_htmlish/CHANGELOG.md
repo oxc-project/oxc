@@ -4,6 +4,30 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.84.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- d970b18 oxfmt: [**BREAKING**] Format `.svelte` natively (#31593) (Yuji Sugiura)
+
+### 🚀 Features
+
+- 6a0d770 formatter_htmlish: Support `.svelte` files (#31592) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- b55bf67 formatter_htmlish: Keep prettier-ignore targets and conditional comments whole (#31808) (Yuji Sugiura)
+- bf6438d formatter_htmlish: Print a prettier-ignore target's start tag as written (#31807) (Yuji Sugiura)
+- ac17bed formatter_htmlish: Keep a Svelte `<script>` end tag whole, trim a fragment edge past a block that may render nothing (#31802) (Yuji Sugiura)
+- e41741f formatter_htmlish: Keep the whitespace Svelte renders next to blocks, snippets and a `<pre>`'s first line break (#31797) (Yuji Sugiura)
+- 0d3ba58 formatter_htmlish,oxfmt: Parse embedded JS as an ES module where its reader runs it as one (#31794) (Yuji Sugiura)
+- e3bd2e0 formatter_htmlish: Print Svelte hidden tags' braces once and take a shorthand in parens in one pass (#31789) (Yuji Sugiura)
+- 9d78176 formatter_htmlish,formatter: Lay out markup in an Astro `{}` in parens as JSX's in every `compressHTML` mode (#31787) (Yuji Sugiura)
+- adbd1e3 formatter_htmlish,formatter: Follow `jsxSingleQuote` for the attributes htmlish writes in an Astro `jsx` template (#31608) (Yuji Sugiura)
+- d0a48f3 formatter_htmlish,formatter: Astro start-tag comments, custom element classes, and whitespace that renders (#31600) (Yuji Sugiura)
+- 3e14cc1 formatter_htmlish,formatter,oxfmt: Resolve the htmlish known issues (#31467) (Yuji Sugiura)
+- 11cbda8 formatter_htmlish,oxfmt: Lay out hugged interpolations by one rule across dialects (#31465) (Yuji Sugiura)
+
 ## [0.83.0] - 2026-12-14
 
 ### 💥 BREAKING CHANGES

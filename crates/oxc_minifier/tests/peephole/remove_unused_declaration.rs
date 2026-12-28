@@ -731,6 +731,16 @@ fn recursive_function_with_var_redeclaration() {
 }
 
 #[test]
+fn remove_function_when_later_statement_drops_last_reference() {
+    test_options_with_iterations(
+        "function f() {} export function run() { if (false) f() }",
+        "export function run() {}",
+        1,
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
 fn recursive_function_var_redeclaration_uses_current_pass_reference_count() {
     let options = CompressOptions::smallest();
     test_options_with_iterations("function f() { f() } var f;", "", 1, &options);

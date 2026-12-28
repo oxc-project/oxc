@@ -40,16 +40,18 @@ pub fn hoist_jsx_prop_literals<'a>(
     env: &mut Environment<'a>,
     opts: &PluginOptions,
 ) {
-    // Cheap early exit: nothing to hoist if `func` has no nested FunctionExpressions.
-    let has_nested_fn = func.body.blocks.values().any(|block| {
-        block.instructions.iter().any(|&iid| {
-            matches!(
-                func.instructions[iid.index()].value,
-                InstructionValue::FunctionExpression { .. }
-            )
-        })
-    });
-    if !has_nested_fn {
+    // The first hoist needs a literal and a JSX sink in the same nested
+    // function. Forwarded hoists can only arise after that first one.
+    if !env.functions.iter().any(|inner| {
+        inner.instructions.iter().any(|i| matches!(i.value, InstructionValue::JsxExpression { .. }))
+            && inner.instructions.iter().any(|i| {
+                matches!(
+                    i.value,
+                    InstructionValue::ObjectExpression { .. }
+                        | InstructionValue::ArrayExpression { .. }
+                )
+            })
+    }) {
         return;
     }
 

@@ -117,6 +117,50 @@ the content column is the marker plus one space, so any padding lands inside the
 (the rule indented code in a list item follows, applied to the marker).
 Prettier pads it when the code starts at a tab stop in the source, which `>2.     foo` does only because of the `>`.
 
+## list-item-starting-with-list
+
+- Why: semantics
+- Pin: `tests/fixtures/markdown/tab-width-4/list-item-starting-with-list.md`
+
+```markdown
+<!-- input (tabWidth: 4) -->
+1. - a
+
+   <div>
+
+***
+
+- -    a
+
+      code
+
+<!-- ours -->
+1.  - a
+
+    <div>
+
+---
+
+-   -    a
+
+        code
+
+<!-- prettier (the html leaves the list, the code becomes a paragraph) -->
+1.  - a
+
+   <div>
+
+---
+
+-   -    a
+
+      code
+```
+
+The spaces that move an item's first list towards `tabWidth` belong to the marker on the next parse,
+so the item's other children are printed as far in as that list.
+Prettier moves the list alone, and prints an HTML or indented code block after it where it would be without those spaces.
+
 ## list-html-block-alignment
 
 - Why: semantics
@@ -660,6 +704,67 @@ A fenced code block whose info string has a backtick keeps its `~~~` fence; any 
 A backtick fence cannot have a backtick in its info string (CommonMark),
 so Prettier's opener is a paragraph on the next parse and its closer opens a code block that runs to the end of the document.
 
+A character reference counts too (`&#x60;`): it is printed decoded.
+A part that the next parse would decode further prints as written (`fence-info-escape.md`: `a\\[b`, `&amp;lt;`).
+
+## math-fence
+
+- Why: semantics
+- Pin: `tests/fixtures/markdown/math-fence.md`
+
+```markdown
+<!-- input -->
+$$$
+a
+$$
+b
+$$$
+
+<!-- ours -->
+$$$
+a
+$$
+b
+$$$
+
+<!-- prettier -->
+$$
+a
+$$
+b
+$$
+```
+
+A math block whose content has a line that would close a `$$` fence gets a longer one; any other fence is `$$`.
+Prettier's `$$` is closed by the content's line on the next parse, and its closer opens a block that runs to the end of the document.
+
+## reference-label-as-written
+
+- Why: semantics (prettier/prettier#20608, prettier/prettier#20864)
+- Pin: `tests/fixtures/markdown/reference-label.md`
+
+```markdown
+<!-- input -->
+See [a&amp;b].
+
+[a&amp;b]: https://example.com/
+
+<!-- ours -->
+See [a&amp;b].
+
+[a&amp;b]: https://example.com/
+
+<!-- prettier -->
+See [a&amp;b].
+
+[a&b]: https://example.com/
+```
+
+A reference label prints as written, only its whitespace is collapsed.
+CommonMark matches labels by their source text, character references and escapes included.
+Prettier decodes the label of a definition and of a full reference, but keeps a collapsed or shortcut link's text as written,
+so that link no longer finds its definition and becomes text.
+
 ## footnote-kept-line-break
 
 - Why: semantics
@@ -720,3 +825,29 @@ Layout-only, and only for a multi-line definition title under `always`.
 Matching it fully needs a core `TextWidth` mode for a whole-string measure, as markdown does not know the definition's start column when building the IR.
 Summing the widths from column 0 and expanding the group where they overflow would match a top-level definition, not yet done here:
 `oxc_formatter_htmlish` does so for Angular's block parameters (crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).
+
+## footnote-astral-label
+
+- Why: uniform-rule (same construct, same output: `[^é]: 1) x`)
+- Pin: `tests/fixtures/markdown/footnote-astral-label.md`
+
+```markdown
+<!-- input -->
+[^😀]: 1. x
+
+[^🎉]:1. x
+
+<!-- ours -->
+[^😀]: 1. x
+
+[^🎉]: 1.  x
+
+<!-- prettier -->
+[^😀]: 1.  x
+
+[^🎉]: 1. x
+```
+
+An ordered list whose content starts at a tab stop in the source is kept aligned, with more spaces after the marker.
+Ours counts that column in characters, as the parser counts them for a tab; Prettier in UTF-16 code units, where an emoji is 2 and `é` is 1.
+It is a position in the source, not the width of printed text (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width").

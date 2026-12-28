@@ -265,6 +265,39 @@ allows a call inside a later function declaration. A hoisted function can
 observe a `var` binding as `undefined` before its initializer runs, so `var`
 arrows keep the same ordering restrictions as `var` function expressions.
 
+### Inlining functions with multiple calls
+
+[`inline_call`](../src/peephole/inline_call/mod.rs) considers local function declarations, arrows and anonymous
+function expressions with one return expression. Each parameter must be read
+exactly once, in order, before an operation can throw, run user code or skip an
+argument. For example, `x & ~y` reads both arguments before applying `~`, while
+`~x & y` could throw before the second argument runs.
+
+```javascript
+// Before
+function remove(x, y) {
+  return x & ~y;
+}
+use(remove(a(), b()), remove(c(), d()));
+
+// After
+use(a() & ~b(), c() & ~d());
+```
+
+Argument bytes appear once on each side of the estimate. The inliner compares
+the remaining operators, literals, parentheses and required spaces with the
+call syntax, assuming one-byte mangled names. It can inline a call that shrinks
+even if the function escapes. If every reference is an eligible call and unused
+bindings can be removed, the remaining calls can grow by less than the size of the
+declaration in total.
+
+Normalization estimates the cost before the first compression pass. The
+compressor checks binding stability and initialization order before rewriting
+calls. It can reconsider a helper when folding shortens its body. Captures,
+repeated parameter reads, spreads and optional calls are outside this pass.
+In sloppy scopes, operations that can invoke user code keep the helper frame
+because a getter or coercion can observe it through `Function.caller`.
+
 ### Switch Statement Optimization
 
 **Module**: `minimize_switch_statements.rs`
@@ -298,13 +331,18 @@ Ordinary functions keep their wrapper when the expression depends on the
 function's name, `this`, `arguments`, `new.target`, or direct `eval`. Nested
 arrows inherit those bindings; nested ordinary functions have their own.
 
-When a parameterless IIFE is called without arguments as a standalone
-statement, a straight-line body can become a block. For example,
-`(() => { let x = read(); return log(x, x) })()` becomes
-`{ let x = read(); log(x, x) }`. The block retains the original lexical
-scope, including for closures that outlive the call. Only expressions and
-`let` or `const` declarations may precede a final `return` or `throw`.
-The wrapper stays for `var`, early returns, directives and direct `eval`.
+A standalone IIFE can become a block that binds simple parameters with
+`let`. Omitted parameters start as `undefined` on each invocation, including
+inside loops. Extra arguments run after the supplied parameter initializers
+and before the body. For example, `(x => { if (!x) throw fail(); save(x) })(read(), extra())`
+becomes `{ let x = read(); extra(); if (!x) throw fail(); save(x) }`.
+If a body declaration would shadow a name in an argument, the body keeps
+its own nested block.
+
+A standalone call discards the final return value but keeps its effects.
+For a directly returned call, the block must end in a `return` so execution
+cannot fall through into the caller. The inliner keeps wrappers with
+`var`, early returns, directives or direct `eval`.
 
 ## Ideas for Further Optimization
 

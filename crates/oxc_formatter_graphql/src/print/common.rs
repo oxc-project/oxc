@@ -20,8 +20,8 @@ use crate::comments::{
 };
 
 use super::{
-    GraphqlFormatter, SeparatorKind, format_with,
-    span::{Spanned, close_delim_start, next_token_start_after, to_span},
+    GraphqlFormatter, SeparatorKind, flush_leading_before_literal, format_with,
+    span::{Spanned, close_delim_start, to_span},
     string, value,
     verbatim::{self, Piece},
     write_sequence,
@@ -46,8 +46,7 @@ pub(super) fn write_description(
     // Own-line comments between the description and what follows stay in place, at line start.
     // Without this, a following bare keyword (`type`, ...) offers no claim site
     // and the comment would cross it forward to the name's flush.
-    let next_token_start = next_token_start_after(&f.context().source_text(), to_span(sv.span).end);
-    flush_leading_comments(next_token_start, f);
+    flush_leading_before_literal(to_span(sv.span).end, f);
 }
 
 /// Mirrors Prettier's `printDescription`.

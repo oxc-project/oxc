@@ -13,8 +13,6 @@
 
 use std::fmt::{Display, Formatter, Result as FmtResult};
 
-use bitflags::bitflags;
-
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, CloneIn, CloneInOptions};
 use oxc_ast::ast::LogicalOperator;
 use oxc_span::Span;
@@ -27,22 +25,6 @@ use crate::react_compiler_hir::{
 // =============================================================================
 // ReactiveFunction
 // =============================================================================
-
-bitflags! {
-    /// Compact bitflags populated inline during `build_reactive_function` so inapplicable
-    /// `ReactiveFunction` passes skip in O(1) without extra tree walks.
-    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-    pub struct ReactiveFunctionFeatures: u16 {
-        const HAS_SCOPES = 1 << 0;
-        const HAS_MULTI_SCOPES = 1 << 1;
-        const HAS_LABELS = 1 << 2;
-        const HAS_BREAK_OR_CONTINUE = 1 << 3;
-        const HAS_EARLY_RETURNS_IN_SCOPE = 1 << 4;
-        const HAS_DESTRUCTURING = 1 << 5;
-        const HAS_HOISTED_CTX = 1 << 6;
-        const HAS_START_MEMOIZE = 1 << 7;
-    }
-}
 
 /// Tree representation of a compiled function, converted from the CFG-based HIR.
 /// TS: ReactiveFunction in HIR.ts
@@ -59,7 +41,6 @@ pub struct ReactiveFunction<'a> {
     pub is_async: bool,
     pub body: ReactiveBlock<'a>,
     pub directives: Vec<FunctionDirective<'a>>,
-    pub features: ReactiveFunctionFeatures,
     // No env field — passed separately per established Rust convention
 }
 
@@ -311,7 +292,6 @@ impl<'a> CloneIn<'a> for ReactiveFunction<'a> {
             is_async: self.is_async,
             body: clone_reactive_block_in(&self.body, sem, alloc),
             directives: self.directives.clone(),
-            features: self.features,
         }
     }
 

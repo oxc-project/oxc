@@ -141,7 +141,14 @@ fn standard_decorators_follow_target() {
     assert!(legacy_output.contains("_decorate("));
     assert!(!legacy_output.contains("decorateElement"));
     legacy_options.decorator.lower = Some(false);
-    assert_eq!(test(source, &legacy_options), Ok(legacy_output));
+    let legacy_with_lower =
+        test(source, &legacy_options).expect_err("the option combination should emit a warning");
+    assert_eq!(legacy_with_lower.len(), 1);
+    assert_eq!(legacy_with_lower[0].severity, oxc_diagnostics::Severity::Warning);
+    assert_eq!(
+        legacy_with_lower[0].to_string(),
+        "When `decorator.legacy` is enabled, `decorator.lower` is ignored."
+    );
 }
 
 #[test]
@@ -368,5 +375,22 @@ fn standard_parameter_decorators_are_reported() {
         TransformOptions { decorator: legacy, ..TransformOptions::from(ESTarget::ES2022) };
     for source in sources {
         assert!(test_with_source_type(source, SourceType::ts(), &options).is_ok());
+    }
+}
+
+#[test]
+fn legacy_and_lower_options_emit_a_warning() {
+    for lower in [Some(false), Some(true)] {
+        let decorator = DecoratorOptions { legacy: true, lower, ..DecoratorOptions::default() };
+        let options = TransformOptions { decorator, ..TransformOptions::from(ESTarget::ES2022) };
+        let source = "@dec class A {}";
+        let errors = test_with_source_type(source, SourceType::ts(), &options)
+            .expect_err("the option combination should emit a warning");
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].severity, oxc_diagnostics::Severity::Warning);
+        assert_eq!(
+            errors[0].to_string(),
+            "When `decorator.legacy` is enabled, `decorator.lower` is ignored."
+        );
     }
 }

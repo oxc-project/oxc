@@ -91,7 +91,7 @@ pub struct TransformerReturn {
     /// Updated semantic scoping after all transforms have run.
     pub scoping: Scoping,
     /// Helpers used by this transform.
-    #[deprecated = "Internal usage only"]
+    #[deprecated(since = "0.40.0", note = "Internal usage only")]
     pub helpers_used: FxHashMap<Helper, String>,
 }
 
@@ -142,6 +142,14 @@ impl<'a> Transformer<'a> {
     ) -> TransformerReturn {
         let allocator = self.allocator;
         let decorator_mode = self.decorator.mode(&self.env, &scoping);
+        if self.decorator.legacy
+            && self.decorator.lower.is_some()
+            && scoping.has_decorators_or_auto_accessors()
+        {
+            self.state.error(oxc_diagnostics::OxcDiagnostic::warn(
+                "When `decorator.legacy` is enabled, `decorator.lower` is ignored.",
+            ));
+        }
         self.state.init_class_lowering(&self.env, decorator_mode);
 
         let ast_builder = AstBuilder::from_program(allocator, program);
@@ -468,20 +476,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         self.x2_es2022.enter_assignment_target(node, ctx);
     }
 
-    fn enter_formal_parameters(
-        &mut self,
-        node: &mut FormalParameters<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        self.x2_es2020.enter_formal_parameters(node, ctx);
+    fn enter_formal_parameters(&mut self, _: &mut FormalParameters<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.var_declarations.parameter_depth += 1;
     }
 
-    fn exit_formal_parameters(
-        &mut self,
-        node: &mut FormalParameters<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        self.x2_es2020.exit_formal_parameters(node, ctx);
+    fn exit_formal_parameters(&mut self, _: &mut FormalParameters<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.var_declarations.parameter_depth -= 1;
     }
 
     fn enter_formal_parameter(
@@ -634,6 +634,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         self.decorator.exit_accessor_property(node, ctx);
     }
 
+    #[inline]
     fn enter_statements(
         &mut self,
         stmts: &mut ArenaVec<'a, Statement<'a>>,
@@ -699,16 +700,17 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
                 | Statement::ClassDeclaration(_)
                 | Statement::ExportDeclaration(_)
                 | Statement::ExportDefaultDeclaration(_)
+                | Statement::DoWhileStatement(_)
+                | Statement::ForInStatement(_)
                 | Statement::ForOfStatement(_)
                 | Statement::ForStatement(_)
+                | Statement::WhileStatement(_)
                 | Statement::LabeledStatement(_)
                 | Statement::SwitchStatement(_)
                 | Statement::TSEnumDeclaration(_)
                 | Statement::TSExportAssignment(_)
         ) {
             self.enter_statement_impl(stmt, ctx);
-        } else if self.x2_es2022.needs_all_statement_entry() {
-            self.x2_es2022.enter_statement(stmt, ctx);
         }
     }
 

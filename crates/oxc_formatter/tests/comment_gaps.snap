@@ -1,0 +1,278 @@
+---
+source: crates/oxc_formatter/tests/comment_gaps.rs
+---
+7399 inputs, 21 violations
+
+=== input
+export /* c */
+ default a;
+--- output
+export default /* c */
+a;
+--- second pass
+export default /* c */ a;
+
+=== input
+++a /* @__PURE__ */ ; a++;
+--- output
+++a; /* @__PURE__ */
+a++;
+--- second pass
+++a;
+/* @__PURE__ */
+a++;
+
+=== input
+function /* c */
+* a( ) { yield b }
+--- output
+function* /* c */
+a() {
+  yield b;
+}
+--- second pass
+function* /* c */ a() {
+  yield b;
+}
+
+=== input
+class A extends B { static a = b /* @__PURE__ */ ; get c( ) { } #d }
+--- output
+class A extends B {
+  static a = b; /* @__PURE__ */
+  get c() {}
+  #d;
+}
+--- second pass
+class A extends B {
+  static a = b;
+  /* @__PURE__ */
+  get c() {}
+  #d;
+}
+
+=== input
+for ( const /* c */
+ a of b ) c;
+--- output
+for (
+  const /* c */ a of b
+)
+  c;
+--- second pass
+for (const /* c */ a of b) c;
+
+=== input
+for ( const /* c */
+ a in b ) { }
+--- output
+for (
+  const /* c */ a in b
+) {
+}
+--- second pass
+for (const /* c */ a in b) {
+}
+
+=== input
+switch ( a ) { case b: c /* @__PURE__ */ ; default: d }
+--- output
+switch (a) {
+  case b:
+    c; /* @__PURE__ */
+  default:
+    d;
+}
+--- second pass
+switch (a) {
+  case b:
+    c;
+  /* @__PURE__ */
+  default:
+    d;
+}
+
+=== input
+switch ( a ) { case b: c /** @type {T} */ ; default: d }
+--- output
+switch (a) {
+  case b:
+    c; /** @type {T} */
+  default:
+    d;
+}
+--- second pass
+switch (a) {
+  case b:
+    c;
+  /** @type {T} */
+  default:
+    d;
+}
+
+=== input
+x = function ( ) { return new. /* c */
+target };
+--- output
+x = function () {
+  return new /* c */
+    .target;
+};
+--- second pass
+x = function () {
+  return new /* c */.target;
+};
+
+=== input
+delete a.b /* @__PURE__ */ ; void a;
+--- output
+delete a.b; /* @__PURE__ */
+void a;
+--- second pass
+delete a.b;
+/* @__PURE__ */
+void a;
+
+=== input
+function a( ) { return b || c /* @__PURE__ */ ; throw d, e }
+--- output
+function a() {
+  return b || c; /* @__PURE__ */
+  throw (d, e);
+}
+--- second pass
+function a() {
+  return b || c;
+  /* @__PURE__ */
+  throw (d, e);
+}
+
+=== input
+function a( ) { return b || c /** @type {T} */ ; throw d, e }
+--- output
+function a() {
+  return b || c; /** @type {T} */
+  throw (d, e);
+}
+--- second pass
+function a() {
+  return b || c;
+  /** @type {T} */
+  throw (d, e);
+}
+
+=== input
+function a( ) { "use strict" /* @__PURE__ */ ; b }
+--- output
+function a() {
+  "use strict"; /* @__PURE__ */
+  b;
+}
+--- second pass
+function a() {
+  "use strict";
+  /* @__PURE__ */
+  b;
+}
+
+=== input
+x = <a.b c:d e // c
+={ f } />;
+--- output
+x = (
+  <a.b
+    c:d
+    e={ // c
+      f
+    }
+  />
+);
+--- second pass
+x = (
+  <a.b
+    c:d
+    e={
+      // c
+      f
+    }
+  />
+);
+
+=== input
+abstract class A { private readonly a: B /* @__PURE__ */ ; constructor( private b: C ) { } }
+--- output
+abstract class A {
+  private readonly a: B; /* @__PURE__ */
+  constructor(private b: C) {}
+}
+--- second pass
+abstract class A {
+  private readonly a: B;
+  /* @__PURE__ */
+  constructor(private b: C) {}
+}
+
+=== input
+export /* c */
+ = a;
+--- output
+export = /* c */
+a;
+--- second pass
+export = /* c */ a;
+
+=== input
+type A = ( B | C )[ /* c */
+ ];
+--- output
+type A = (B | C)[] /* c */;
+--- second pass
+type A = (B | C)[]; /* c */
+
+=== input
+type A = readonly B[ /* c */
+ ];
+--- output
+type A = readonly B[] /* c */;
+--- second pass
+type A = readonly B[]; /* c */
+
+=== input
+let a! /* c */
+: B;
+--- output
+let a /* c */! : B;
+--- second pass
+let a /* c */!: B;
+
+=== input
+class A< B > extends C< D > implements E, F { declare a?: B /* @__PURE__ */ ; static readonly b = c; override d( ): E; }
+--- output
+class A<B> extends C<D> implements E, F {
+  declare a?: B; /* @__PURE__ */
+  static readonly b = c;
+  override d(): E;
+}
+--- second pass
+class A<B> extends C<D> implements E, F {
+  declare a?: B;
+  /* @__PURE__ */
+  static readonly b = c;
+  override d(): E;
+}
+
+=== input
+class A< B > extends C< D > implements E, F { declare a?: B; static readonly b = c /* @__PURE__ */ ; override d( ): E; }
+--- output
+class A<B> extends C<D> implements E, F {
+  declare a?: B;
+  static readonly b = c; /* @__PURE__ */
+  override d(): E;
+}
+--- second pass
+class A<B> extends C<D> implements E, F {
+  declare a?: B;
+  static readonly b = c;
+  /* @__PURE__ */
+  override d(): E;
+}

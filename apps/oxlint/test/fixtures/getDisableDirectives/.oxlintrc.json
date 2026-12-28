@@ -1,6 +1,8 @@
 {
   "jsPlugins": ["./plugin.ts"],
+  "categories": { "correctness": "off" },
   "rules": {
-    "get-disable-directives-plugin/get-disable-directives": "error"
+    "get-disable-directives-plugin/get-disable-directives": "error",
+    "no-debugger": "error"
   }
 }

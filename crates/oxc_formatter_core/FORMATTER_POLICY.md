@@ -101,7 +101,7 @@ Rules:
 - A divergence, recorded or chosen, is never "fixed" by following Prettier; a chosen one an admission reason covers is recorded instead
   - Chosen means an oxc commit, PR, or code comment stating the choice; a snapshot only shows the output was accepted
   - A change of a fixture-pinned output to Prettier's says in its PR or report why the old one was not chosen
-- `DIVERGENCES.md` holds entries only, opening with one back-reference to this section; `AGENTS.md` keeps policy translations and mechanism prose
+- `DIVERGENCES.md` holds entries only, opening with one back-reference to this section; `AGENTS.md` keeps policy translations, the module docs and rustdocs how it works
 
 ## Comment placement
 
@@ -109,19 +109,23 @@ Comments are the user's: what they mean to machines is a MUST, the line breaks a
 
 MUST (a violation is a bug even where Prettier disagrees: fixed once found, or listed in "Known issues" while deferred, see "Fixing"):
 
-- Lossless and idempotent (reason (2)): every comment printed exactly once, its text as written, never added, dropped, or merged into another, the same on a second pass
+- Lossless and idempotent (reason (2)): every comment printed exactly once, in the source order, its text as written, never added, dropped, or merged into another, the same on a second pass
 - A comment keeps what a compiler or a tool binds it to:
   - Semantics: neither moving a comment nor keeping its place changes the code's meaning (e.g. a JS cast `/** @type {T} */ (x)` binds to the parens after it; a break after `return` changes what it returns)
-  - The next node: a suppression comment, `/*#__PURE__*/`, `istanbul ignore next`, ...
+  - The next node: a bundler annotation (`/*#__PURE__*/`, `/*#__NO_SIDE_EFFECTS__*/`) wherever it binds,
+    a suppression comment and any other tool's (`istanbul ignore next`, ...) right before its node, on the node's line or alone on the line above; elsewhere its side is best effort
   - The next line: the code that started the line after an own-line comment still starts it, nothing is glued after the comment on its line (`eslint-disable-next-line`, `@ts-expect-error`, ...);
-    moving the comment to the end of the previous line keeps that, and so does an operator an option moves to the line start (`experimentalOperatorPosition: "start"`);
+    moving the comment to the end of the previous line keeps that, and so does an operator moved to the line start (`experimentalOperatorPosition: "start"`, the `|` of a union that breaks)
+    or a token glued to that code (JS's `.` or `...`, the crate's AGENTS.md lists them);
     a line starting inside a unit binds nothing (the unit rule below).
-    A reader takes such a comment to be about that line too, so the check is strict: `.b` moved into `a.b` fails it although a tool would still match
+    A reader takes such a comment to be about that line too, so the check is strict: `.b` pulled up into `a.b` fails it although a tool would still match
   - Best effort instead: a directive bound to its own line (`-line`, `NOLINT`, ...; a `-next-line` variant covers it),
     and any binding this list does not name (range directives, file pragmas, ...) unless a crate's AGENTS.md names it
 - A suppression comment (`prettier-ignore` / `oxfmt-ignore`) targets what follows it, which prints as written
   - A trailing one (after content on its line, the opener rule below aside) is an ordinary comment, even where Prettier honors it
   - JS/TS is the one exception: a trailing one also targets the node it trails (`oxc_formatter`'s AGENTS.md "Suppression")
+  - Where it could be read either way (inside a head, around an operator), its target is best effort: a clear place, on the line above the node, is always there.
+    No new rule is added for such a place; it stays lossless and idempotent like any comment
 
 Terms, by the comment's source line: own-line, only whitespace precedes it; ending its line, only whitespace then a line break follows it; alone on its line, both.
 
@@ -135,10 +139,22 @@ The line breaks around a comment are kept as written (`uniform-rule (comment lin
   - E3, the unit rule (below)
   - E4, a break the language forbids or that would change the code's meaning (JS's `return` + break)
   - E5, an own-line comment with content after it on its line belongs to that content's line: the break before it is the layout's (e.g. CSS's value fill, where keeping it would not be idempotent)
+  - E6, in JS/TS only, a block comment in the middle of a line, between a token (an operator, a keyword, an opener) and the operand it needs, or between a head and its `{`:
+    the break after it is the layout's, and decides none (`a = /* c */` + break + `b` prints as `a = /* c */ b`).
+    A single-line or a multiline one, whatever it says; a `-next-line` directive written so is best effort, as a line comment can always take its place.
+    The break after a block comment is the layout's at two more places:
+    - behind the `,` of a list (`a, /* c */` + break + `b`): a list that breaks puts the next element on a line of its own anyway
+    - before a token glued to what is before it (`foo /* c */` + break + `(a)`, the crate's AGENTS.md lists them)
+
+    It keeps the break where that is not the layout's:
+    - behind a `{` or the `=` of a type alias, whose content (a union's members) starts a line, or a conditional's `?` or `:`, a `|` or a `&`, starting its line
+    - before a comment alone on its line, or a line comment
+    - at the end of a complete operand or statement, behind which it trails (`a() /* c */` + break + `.b()`)
 
 Best effort, the comment's side of each token: it stays on its source side of every token.
 
 - A site keeps it where it can do so predictably, never at a MUST's expense
+  - A side may be given up for a simpler implementation where the shape is rare; a MUST may not, however rare
 - Every placement is one of two, which keeps it explainable:
   - Ours, placed by the rules here (the side kept, the line breaks, or the separator, opener and unit rules): a difference from Prettier is a divergence under (3),
     `uniform-rule (comment position kept)`, or the rule's name (`uniform-rule (comment line breaks kept)`, `uniform-rule (opener rule)`, `uniform-rule (unit rule)`)
@@ -151,7 +167,7 @@ Best effort, the comment's side of each token: it stays on its source side of ev
   - The formatter owns terminators (e.g. a statement's `;`) and the trivia up to them
   - The user owns content
   - Terminator vs separator: a terminator cannot be replaced by another token (`;` after a JS statement); a separator can (`,` / `;` between TS interface members)
-    - Comments may move behind a terminator (per-language compat tables decide when); they always stay before a separator
+    - Comments may move behind a terminator (per-language compat tables decide when); one before a separator always stays before it
       - Except a same-line line comment: it rides a `line_suffix` and lands just past the separator (`a // c\n, b` -> `a, // c`), the separator cannot follow it on the line;
       - an own-line comment leads what follows the separator instead
   - A grammar-fixed DELIMITER (braces, a head's parens, an argument list's parens) is neither: it bounds a region and stays user content
@@ -179,6 +195,8 @@ Printed text is measured by its display width (`TextWidth` / `text_width`, via `
 
 This holds for the printer's line width and for every heuristic comparing text with a column budget (`tabWidth`, a share of `printWidth`, a short object key, ...),
 never a byte or UTF-16 length, even where Prettier uses a JS `.length`.
+
+A position in the source is not a text width: it counts characters, as the parsers do.
 
 ## Blank lines
 

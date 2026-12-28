@@ -21,8 +21,15 @@ export async function toFormatFileResult(run: Promise<string>): Promise<FormatFi
 }
 
 /**
+ * Wrap a `sortTailwindClasses`-shaped `Promise<string[]>` so it never rejects, resolving to the error message instead.
+ */
+export async function toSortedOrError(run: Promise<string[]>): Promise<string[] | string> {
+  return run.catch((err) => String(err));
+}
+
+/**
  * Wrap a best-effort formatter `Promise<T>` so it never rejects, discarding the error as `null`.
- * Used for embedded code / tailwind sorting, where Rust falls back to the original code on failure.
+ * Used for embedded code, where Rust falls back to the original code on failure.
  */
 export async function toNullable<T>(run: Promise<T>): Promise<T | null> {
   return run.catch(() => null);

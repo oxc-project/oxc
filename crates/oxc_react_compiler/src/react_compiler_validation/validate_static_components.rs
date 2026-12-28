@@ -52,7 +52,7 @@ pub fn validate_static_components<'a>(
     let mut error = Diagnostics::new();
     let mut known_dynamic_components: FxHashMap<IdentifierId, Option<Span>> = FxHashMap::default();
     let mut memo_callbacks = FxHashMap::default();
-    let mut worklist: SmallVec<[_; 1]> = smallvec::smallvec![(steps(func), None)];
+    let mut worklist: SmallVec<_, 1> = SmallVec::from([(steps(func), None)]);
 
     while let Some((steps_iter, call_result)) = worklist.last_mut() {
         let Some(step) = steps_iter.next() else {

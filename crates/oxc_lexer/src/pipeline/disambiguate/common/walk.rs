@@ -14,7 +14,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use oxc_simd::{Cpu, cpu_multiversion};
+use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
 
 use crate::token::{OP_KIND_BASE, is_trivia_byte};
 
@@ -32,8 +32,9 @@ use super::TokensView;
 /// as the matches reach it: crossing a group costs a step per bracket, not per token, and a file
 /// whose queries stay local never has the whole bitmap built. Owned by the lexer and shared with
 /// every [`TokensView`] of the lex, so the words are cells.
-#[derive(Default)]
 pub struct Brackets {
+    /// What builds the words. The walks which ask for them have only a generic version.
+    cpu: DynCpu,
     /// Bracket bytes of the source. token_start is applied when a word is read, not stored, because
     /// `carve` is still clearing literal interiors while the matches run.
     bits: Vec<Cell<u64>>,
@@ -52,11 +53,19 @@ struct Pairs {
 }
 
 impl Brackets {
+    #[cpu_version(Generic)]
+    pub fn new(cpu: DynCpu) -> Self {
+        Self { cpu, bits: Vec::new(), built: Vec::new(), pairs: RefCell::default() }
+    }
+
     /// A new lex over `n` bytes: size the buffers and forget every word of the previous one.
     #[cpu_multiversion]
     pub fn begin(&mut self, n: usize, _cpu: impl Cpu) {
         let nwords = n.div_ceil(64) + 1;
-        self.bits.resize(nwords, Cell::new(0));
+        // Never shrinks, so that a longer source after a shorter one doesn't fill it again.
+        if self.bits.len() < nwords {
+            self.bits.resize(nwords, Cell::new(0));
+        }
         self.built.clear();
         self.built.resize(nwords.div_ceil(64), Cell::new(0));
         let pairs = self.pairs.get_mut();
@@ -70,11 +79,11 @@ impl Brackets {
     /// The bracket bits of word `w`, built on first use.
     #[cpu_multiversion]
     #[inline]
-    fn word(&self, src: &[u8], n: usize, w: usize, cpu: impl Cpu) -> u64 {
+    fn word(&self, src: &[u8], n: usize, w: usize, _cpu: impl Cpu) -> u64 {
         let (i, b) = (w >> 6, 1u64 << (w & 63));
         let built = &self.built[i];
         if built.get() & b == 0 {
-            self.bits[w].set(bracket_word(src, w << 6, n, cpu));
+            self.bits[w].set(bracket_word(src, w << 6, n, self.cpu));
             built.set(built.get() | b);
         }
         self.bits[w].get()

@@ -37,8 +37,8 @@ pub fn merge_consecutive_blocks<'a>(
     functions: &mut IndexSlice<FunctionId, [HirFunction<'a>]>,
     alloc: &'a Allocator,
 ) -> Result<(), OxcDiagnostic> {
-    // Collect inner function IDs for recursive processing when nested functions exist.
-    if func.features.contains(crate::react_compiler_hir::HirFeatures::HAS_NESTED_FN) {
+    // Skip searching for nested functions when the function table is empty.
+    if !functions.is_empty() {
         let inner_func_ids: Vec<FunctionId> = func
             .body
             .blocks

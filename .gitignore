@@ -19,7 +19,6 @@ target/
 /tasks/compat_data/compat-table/
 /tasks/e2e/node_modules/
 /tasks/pgo/node_modules/
-/tasks/sprout/node_modules/
 /plugins/node_modules/
 /tasks/e2e/tests/nestjs/node_modules/
 /npm/*/node_modules

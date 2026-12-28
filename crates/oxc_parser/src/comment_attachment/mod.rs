@@ -2,7 +2,8 @@
 //!
 //! Each comment is owned by the deepest node containing it, or by a child of that node next to it.
 //! A child is next to the comment if only whitespace and comments are between them, or for the
-//! preceding child, also a comma on the comment's line.
+//! preceding child, also a comma on the comment's line. Grouping parentheses omitted from the
+//! AST do not separate their contents from adjacent comments.
 //!
 //! * If both children are next to it, the comment trails the preceding child if it is on the same
 //!   line as the end of that child or the comma after it, and a line break follows it before the
@@ -44,13 +45,13 @@ use std::ops::Range;
 
 use oxc_ast::{
     Comment, CommentContent, CommentPlacement,
-    ast::{ClassElement, Directive, Program, Statement, SwitchCase},
+    ast::{AssignmentTarget, ClassElement, Directive, Program, Statement, SwitchCase},
 };
 use oxc_ast_visit::Visit;
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::node::{GetNodeId, NodeId};
 
-use crate::{Kind, ParserConfig as Config, ParserImpl};
+use crate::{Kind, ParserConfig as Config, ParserImpl, lexer::Token};
 
 pub use walker::CommentAttacher;
 use walker::{Walker, decorators_before, trailing_prefix_end};
@@ -293,6 +294,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
+    #[inline]
+    pub(crate) fn record_stripped_parens(&mut self, opening: Token, node: &impl GetNodeId) {
+        if opening.follows_comment() || self.cur_token().follows_comment() {
+            self.comment_attacher
+                .stripped_parens
+                .insert(node.node_id(), self.end_span(opening.start()));
+        }
+    }
+
     /// Assign an unassigned comment.
     fn assign_comment(&mut self, index: usize, node_id: NodeId, placement: CommentPlacement) {
         let trivia = &mut self.lexer.trivia_builder;
@@ -353,17 +363,41 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             && let Some(last) = list.last()
             && last.span().end == self.prev_token_end
         {
-            self.attach_trailing_comments_before_token(last.node_id());
+            let start = self.lexer.trivia_builder.token_comments_start as usize;
+            let end = self.lexer.trivia_builder.comments.len();
+            debug_assert_eq!(start, self.leading_comments_start() as usize);
+            self.assign_comments(start..end, last.node_id(), CommentPlacement::Trailing);
         }
     }
 
-    pub(crate) fn attach_trailing_comments_before_token(&mut self, node_id: NodeId) {
-        let start = self.lexer.trivia_builder.token_comments_start as usize;
-        let end = self.lexer.trivia_builder.comments.len();
-        debug_assert_eq!(start, self.leading_comments_start() as usize);
-        for index in start..end {
+    /// Cover grammar drops all the parentheses in `(/* a */ (x) /* b */) /* c */ = y`.
+    /// The operator is still the current token, so every comment after the target trails it.
+    #[cold]
+    pub(crate) fn attach_parenthesized_target_comments(
+        &mut self,
+        start: u32,
+        target: &AssignmentTarget<'_>,
+    ) {
+        let span = target.span();
+        let comments = &self.lexer.trivia_builder.comments;
+        let first = comments.partition_point(|c| c.span.start < start);
+        let leading_end = first + comments[first..].partition_point(|c| c.span.end <= span.start);
+        let trailing =
+            leading_end + comments[leading_end..].partition_point(|c| c.span.start < span.end);
+        let end = comments.len();
+        self.assign_comments(first..leading_end, target.node_id(), CommentPlacement::Leading);
+        self.assign_comments(trailing..end, target.node_id(), CommentPlacement::Trailing);
+    }
+
+    fn assign_comments(
+        &mut self,
+        range: Range<usize>,
+        node_id: NodeId,
+        placement: CommentPlacement,
+    ) {
+        for index in range {
             if self.lexer.trivia_builder.comments[index].node_id.get().is_none() {
-                self.assign_comment(index, node_id, CommentPlacement::Trailing);
+                self.assign_comment(index, node_id, placement);
             }
         }
     }

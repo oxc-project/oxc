@@ -4,6 +4,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, BitSet, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::{
+    BoundNames,
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
     side_effects::MayHaveSideEffects,
 };
@@ -102,8 +103,49 @@ impl<'a> PeepholeOptimizations {
         let dirty_since = ctx.state.pass_changes.dirty_symbols.len();
         let was_recording =
             std::mem::replace(&mut ctx.state.pass_changes.record_dirty_symbols, true);
+        let mut new_stmts = Self::minimize_statement_list(stmts.take_in(ctx), ctx);
+
+        // Drop a trailing unconditional jump statement if applicable
+        if let Some(last_stmt) = new_stmts.last()
+            && Self::can_remove_termination_statement(last_stmt, ctx)
+        {
+            let dropped = new_stmts.pop().unwrap();
+            ctx.drop_statement(&dropped);
+        }
+        if !ctx.is_tree_shake_only() && ctx.parent().is_function_body() {
+            Self::drop_trailing_jump_in_statements(&mut new_stmts, Jump::Return(&None), ctx);
+        }
+        if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
+            Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
+            // A nested call leaves its records to the enclosing list.
+            if !was_recording {
+                ctx.state.pass_changes.dirty_symbols.truncate(dirty_since);
+            }
+        }
+        ctx.state.pass_changes.record_dirty_symbols = was_recording;
+        if ctx.options().join_vars
+            && new_stmts.len() >= 3
+            && !ctx.current_scope_flags().contains_direct_eval()
+        {
+            Self::join_bare_lets(&mut new_stmts, ctx);
+        }
+        *stmts = new_stmts;
+    }
+
+    fn minimize_statement_list(
+        mut stmts: ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> ArenaVec<'a, Statement<'a>> {
+        // With no following statements to consume, reuse the input buffer for the result.
+        if stmts.len() == 1 {
+            let stmt = stmts.pop().unwrap();
+            let mut pending = ArenaVec::new_in(ctx).into_iter();
+            Self::minimize_statement(stmt, &mut pending, &mut stmts, ctx);
+            return stmts;
+        }
+
         let mut new_stmts = ArenaVec::with_capacity_in(stmts.len(), ctx);
-        let mut old_stmts = stmts.take_in(ctx).into_iter();
+        let mut old_stmts = stmts.into_iter();
         let mut is_control_flow_dead = false;
         let mut keep_var = KeepVar::new();
         let mut identity_drops = 0u32;
@@ -111,6 +153,7 @@ impl<'a> PeepholeOptimizations {
             if is_control_flow_dead
                 && !stmt.is_module_declaration()
                 && !matches!(stmt.as_declaration(), Some(Declaration::FunctionDeclaration(_)))
+                && !Self::declares_lexical_export(&stmt, ctx)
             {
                 // Harvest any `var` bindings so they re-emit at the end of
                 // the block (see `keep_var.get_variable_declaration_statement`
@@ -157,32 +200,7 @@ impl<'a> PeepholeOptimizations {
                 None => ctx.notice_change(),
             }
         }
-
-        // Drop a trailing unconditional jump statement if applicable
-        if let Some(last_stmt) = new_stmts.last()
-            && Self::can_remove_termination_statement(last_stmt, ctx)
-        {
-            let dropped = new_stmts.pop().unwrap();
-            ctx.drop_statement(&dropped);
-        }
-        if !ctx.is_tree_shake_only() && ctx.parent().is_function_body() {
-            Self::drop_trailing_jump_in_statements(&mut new_stmts, Jump::Return(&None), ctx);
-        }
-        if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
-            Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
-            // A nested call leaves its records to the enclosing list.
-            if !was_recording {
-                ctx.state.pass_changes.dirty_symbols.truncate(dirty_since);
-            }
-        }
-        ctx.state.pass_changes.record_dirty_symbols = was_recording;
-        if ctx.options().join_vars
-            && new_stmts.len() >= 3
-            && !ctx.current_scope_flags().contains_direct_eval()
-        {
-            Self::join_bare_lets(&mut new_stmts, ctx);
-        }
-        *stmts = new_stmts;
+        new_stmts
     }
 
     /// React Compiler emits `let a; if (...) ...; let b; if (...) ...` (#31309).
@@ -435,6 +453,17 @@ impl<'a> PeepholeOptimizations {
     ) {
         match stmt {
             Statement::EmptyStatement(_) => (),
+            // A later statement may have dropped the last reference since we visited the declaration.
+            Statement::FunctionDeclaration(ref f) => {
+                if let Some(id) = &f.id
+                    && ctx.state.symbols.usage(id.symbol_id()).is_unused()
+                    && Self::can_remove_unused_function(id.symbol_id(), ctx)
+                {
+                    ctx.drop_statement(&stmt);
+                } else {
+                    result.push(stmt);
+                }
+            }
             Statement::VariableDeclaration(var_decl) => {
                 Self::handle_variable_declaration(var_decl, result, ctx);
             }
@@ -1575,6 +1604,33 @@ impl<'a> PeepholeOptimizations {
             result.append(&mut block_stmt.unbox().body);
             ctx.notice_change();
         }
+    }
+
+    /// Whether a separate `export { a }` names something that this statement declares. Such a name
+    /// must be declared even if the module never gets there. `var`s are kept by [`KeepVar`].
+    fn declares_lexical_export(stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        if !ctx.source_type().is_module() {
+            return false;
+        }
+        let mut is_export = false;
+        let mut visit = |id: &BindingIdentifier<'a>| {
+            is_export |= ctx.state.symbols.is_implicitly_observable(id.symbol_id());
+        };
+        match stmt {
+            // Every `using` binding is implicitly observable because of disposal, so only one
+            // that something still refers to (such as `export { a }`) can be exported.
+            Statement::VariableDeclaration(declaration) if declaration.kind.is_using() => {
+                declaration.bound_names(&mut |id| {
+                    is_export |= !ctx.symbol_has_no_live_references(id.symbol_id());
+                });
+            }
+            Statement::VariableDeclaration(declaration) if declaration.kind.is_lexical() => {
+                declaration.bound_names(&mut visit);
+            }
+            Statement::ClassDeclaration(class) => class.bound_names(&mut visit),
+            _ => {}
+        }
+        is_export
     }
 
     /// `statementCaresAboutScope`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9754-L9768>

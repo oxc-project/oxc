@@ -278,7 +278,17 @@ fn test_fold_if_statement() {
         SourceType::script(),
         &default_options(),
     );
-    test("if (false) { var a; console.log(a) }", "if (0) var a");
+    // `{ var f; function f() {} }` would be a SyntaxError.
+    test_same_options_source_type(
+        "if (1) function f() {} else var f; use(f);",
+        SourceType::script(),
+        &default_options(),
+    );
+    test("if (false) { var a; console.log(a) }", "var a");
+    test("if (false) var a; else b()", "var a; b()");
+    test("if (true) b(); else var a", "var a; b()");
+    test("if (x) if (0) var a; else b(); else c()", "if (x) { var a; b() } else c()");
+    test("for (;;) if (0) var a;", "for (;;) var a;");
     test_unused("if (false) { var a; console.log(a) }", "");
 }
 
@@ -305,6 +315,31 @@ fn test_remove_empty_static_block() {
 fn keep_module_syntax() {
     test_same("throw foo; export let bar");
     test_same("throw foo; export default bar");
+
+    // Without the declarations, `export { ... }` is a syntax error.
+    test_same("throw foo; let a = b(), { c } = d; export { a, c };");
+    test_same("throw foo; class A {} export { A as B };");
+    test_unused(
+        "throw foo; const a = b(), c = d(); class A {} var e = f(); export { c, e };",
+        "throw foo; const c = d(); export { c, e }; var e;",
+    );
+    // A `using` that no export names is still dead.
+    test("throw foo; using a = b(); export {};", "throw foo; export {};");
+    test_same("throw foo; using a = b(); export { a };");
+    test_same("throw foo; await using a = b(); export { a };");
+}
+
+#[test]
+fn keep_var_scopes_in_dead_code() {
+    // The `var` belongs to the callback. Declared outside, it would redeclare the `let`.
+    test(
+        "let a = b(); if (false) while (c(function () { var a = d(); return a + a; })) e(); f(a);",
+        "let a = b(); f(a);",
+    );
+    test(
+        "let a = b(); if (false) for (var i = () => { var a = d(); return a + a; };;) e(i); f(a, i);",
+        "let a = b(); var i; f(a, i);",
+    );
 }
 
 #[test]

@@ -89,7 +89,7 @@ const SUBMASKS: [u16; 16] = {
 /// entries and spilling to an auxiliary hash set for deduplication past 16 entries.
 #[derive(Debug, Default)]
 struct SmallIdxMap {
-    entries: SmallVec<[(u32, usize); 4]>,
+    entries: SmallVec<(u32, usize), 4>,
     seen: Option<Box<FxHashSet<u32>>>,
 }
 
@@ -121,7 +121,7 @@ impl SmallIdxMap {
 /// Small per-instruction `IdentifierId -> Effect` map kept on the stack for the
 /// typical <= 16 entries and spilling to `FxHashMap` on large instructions.
 enum OperandEffects {
-    Small(SmallVec<[(IdentifierId, Effect); 8]>),
+    Small(SmallVec<(IdentifierId, Effect), 8>),
     Large(FxHashMap<IdentifierId, Effect>),
 }
 
@@ -200,7 +200,7 @@ struct Node {
     captures: SmallIdxMap,
     aliases: SmallIdxMap,
     maybe_aliases: SmallIdxMap,
-    edges: SmallVec<[Edge; 4]>,
+    edges: SmallVec<Edge, 4>,
     transitive: Option<MutationInfo>,
     local: Option<MutationInfo>,
     last_mutated: usize,
@@ -372,7 +372,7 @@ impl AliasingState {
         };
         self.ensure_scratch_len();
         let epoch = self.next_epoch();
-        let mut stack: SmallVec<[u32; 16]> = SmallVec::new();
+        let mut stack: SmallVec<u32, 16> = SmallVec::new();
         stack.push(start_idx);
         while let Some(current_idx) = stack.pop() {
             let idx = current_idx as usize;
@@ -668,7 +668,7 @@ fn directly_called_declarations(
 fn append_function_errors(env: &mut Environment, function_id: FunctionId) {
     let func = &env.functions[function_id];
     // Collect diagnostic ids first to avoid borrow conflict, then resolve + record.
-    let ids: SmallVec<[_; 4]> = if let Some(ref effects) = func.aliasing_effects {
+    let ids: SmallVec<_, 4> = if let Some(ref effects) = func.aliasing_effects {
         effects
             .iter()
             .filter_map(|effect| match effect {

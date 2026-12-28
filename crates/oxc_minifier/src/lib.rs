@@ -52,6 +52,7 @@ mod compressor;
 pub(crate) mod generated;
 mod is_terminated;
 mod keep_var;
+mod literal_size;
 mod minifier_traverse;
 mod options;
 #[cfg(debug_assertions)]

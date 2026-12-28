@@ -3,16 +3,31 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+<pre>
+{#if ast}
+{ast.type}
+{/if}
+</pre>
 
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
 ------------------
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+<pre>
+{#if ast}
+{ast.type}
+{/if}
+</pre>
 
 -------------------
 { printWidth: 100 }
 -------------------
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+<pre>
+{#if ast}
+{ast.type}
+{/if}
+</pre>
 
 ===================== End =====================

@@ -2324,7 +2324,7 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 
 ## svelte-pre-with-markup-as-written
 
-- Why: uniform-rule (same construct, same output: Vue's and Angular's `{{ }}` in a `pre` holding markup)
+- Why: semantics (whitespace in a block's content renders in a `pre`)
 - Pin: `tests/fixtures/svelte/pre-with-markup.svelte`
 - Conformance:
   - `externals/plugin-svelte/pre-mustache.svelte`
@@ -2332,18 +2332,48 @@ Where none follows the parts, the whitespace before them is the gap: the plugin 
 ```svelte
 <!-- input -->
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+<pre>
+{#if ast}
+{ast.type}
+{/if}
+</pre>
 
 <!-- ours -->
 <pre>a {JSON.stringify({   foo:1},null,  2)} <code>{  c  }</code></pre>
+<pre>
+{#if ast}
+{ast.type}
+{/if}
+</pre>
 
 <!-- prettier -->
 <pre>a {JSON.stringify({ foo: 1 }, null, 2)} <code>{c}</code></pre>
+<pre>
+{#if ast}
+    {ast.type}
+  {/if}
+</pre>
 ```
 
-A `pre` holding markup prints as written between its tags, its `{}` too, as Prettier prints a Vue or Angular `pre` with its `{{ }}`
-(`shouldPreserveContent`: laid out, its markup would take whitespace that is content); one holding text and `{}` only formats the `{}`' code, as there and in Astro.
-`prettier-plugin-svelte` (and rsvelte, which prints the same) formats the `{}`' code there, which renders the same:
-a printer keeping a `pre`'s markup as written but its interpolations would do so in every dialect, leaving Prettier's Vue and Angular (13 of the 10k corpus components have such a `pre`).
+A `pre` holding markup (an element, a block, a comment) prints as written between its tags, its `{}` too; one holding text and `{}` only formats the `{}`' code.
+`prettier-plugin-svelte` lays out all but its text as outside a `pre`: the `{}`' code, the tags and the blocks, whose content it indents by its depth.
+That indentation renders in a `pre` (`{ast.type}` renders indented), which content written from the line's start, as a `pre`'s usually is, does not take.
+It is a uniform rule too: Prettier prints a Vue or Angular `pre` holding markup as written, its `{{ }}` included.
+
+Formatting such a `pre` without changing what renders would format only the `{}`' code, in every dialect, leaving Prettier's Vue and Angular.
+Measured, that mostly adds noise: such a `pre` is laid out by hand and its long lines stay as written, so the code of each `{}` on one breaks at its delimiters, and the line fits no better:
+
+```svelte
+<pre><code><span class="read">{source.slice(
+  0,
+  read,
+)}</span><span class="held" title="fed, and held until the parser can decide">{source.slice(
+  read,
+  fed,
+)}</span></code></pre>
+```
+
+Formatting the code only where it fits its line would be a rule no other `pre` has.
 
 ## svelte-whitespace-ignore-as-html
 

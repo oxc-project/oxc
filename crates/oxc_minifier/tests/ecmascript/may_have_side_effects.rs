@@ -1184,6 +1184,58 @@ fn test_known_global_property_deep() {
     test_with_global_variables("Array.prototype.indexOf", &[], true);
 }
 
+#[test]
+fn test_known_globals_through_global_this() {
+    let test = |source_text, expected| {
+        test_with_ctx_with_and_without_parens(source_text, &Ctx::default(), expected);
+    };
+
+    test("globalThis.Array", false);
+    test("globalThis.document", false);
+    test("globalThis.undefined", false);
+    test("globalThis?.Array", false);
+    test("globalThis['Array']", false);
+    test("globalThis[`Array`]", false);
+    test("(globalThis).Array", false);
+    test("globalThis.globalThis.Array", false);
+    test("globalThis['globalThis'][`globalThis`].Array", false);
+
+    test("globalThis.Math.PI", false);
+    test("globalThis['Math']['PI']", false);
+    test("(globalThis.Math).PI", false);
+    test("globalThis.globalThis.Math.PI", false);
+    test("globalThis.Object.prototype.hasOwnProperty", false);
+    test("globalThis[`Object`]['prototype'].hasOwnProperty", false);
+    test("globalThis.globalThis.Object.prototype.hasOwnProperty", false);
+
+    // Unknown properties may be getters
+    test("globalThis.customThing", true);
+    test("globalThis.customThing.Array", true);
+    test("globalThis.globalThis.customThing", true);
+    test("globalThis.Math.unknownProp", true);
+    test("globalThis.Object.prototype.__proto__", true);
+    test("globalThis[Array]", true);
+    test("globalThis[`${Array}`]", true);
+    test("foo.Array", true);
+    test("foo.globalThis.Array", true);
+    test("Math.globalThis.Array", true);
+
+    // Only reads are covered
+    test("globalThis.Array = 1", true);
+    test("globalThis.Array++", true);
+    test("delete globalThis.Array", true);
+    test("globalThis.Array()", true);
+    test("new globalThis.Array()", true);
+
+    // A shadowed `globalThis` is an ordinary object
+    test_with_global_variables("globalThis.Array", &["Array"], true);
+    test_with_global_variables("globalThis.globalThis.Array", &["Array"], true);
+    test_with_global_variables("globalThis.Math.PI", &["Math"], true);
+    test_with_global_variables("globalThis.Object.prototype.toString", &["Object"], true);
+    // A local with the same name does not shadow the property of `globalThis`
+    test_with_global_variables("globalThis.Math.PI", &["globalThis"], false);
+}
+
 // `[ValueProperties]: PURE` in <https://github.com/rollup/rollup/blob/master/src/ast/nodes/shared/knownGlobals.ts>
 #[test]
 fn test_new_expressions() {
@@ -1501,6 +1553,15 @@ fn test_call_expressions() {
     test("Uint32Array.of()", false);
     test("Uint8Array.of()", false);
     test("Uint8ClampedArray.of()", false);
+    test("Uint8Array.of(1, 2n)", true);
+    test("Float32Array.of(Symbol())", true);
+    test("Uint8Array.of([Symbol()])", true);
+    test("Int16Array.of(1, '2', false)", false);
+    test("BigInt64Array.of(1)", true);
+    test("BigUint64Array.of(1n, null)", true);
+    test("BigInt64Array.of('1.5')", true);
+    test("BigUint64Array.of(1n, '2', true)", false);
+    test("Array.of(1n, 2)", false);
 
     // `String.prototype` methods folded at build time, on a string literal.
     test("'a'.replaceAll('a', 1)", false);

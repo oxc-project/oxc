@@ -67,7 +67,7 @@ pub fn expand(args: TokenStream, item: TokenStream) -> Result<TokenStream> {
 /// /// Do some stuff (AVX2 version).
 /// #[inline(always)]
 /// fn foo<'a, const N: usize, T>(arr: &'a [T; N], cpu: Avx2) -> bool {
-///     #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]
+///     #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt"))]
 ///     #[inline(never)]
 ///     fn __impl<'a, const N: usize, T>(mut arr: &'a [T; N], cpu: Avx2) -> bool {
 ///         // ... original function body ...

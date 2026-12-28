@@ -200,11 +200,17 @@ impl<'a> PeepholeOptimizations {
 
     pub fn remove_unused_function_declaration(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::FunctionDeclaration(f) = stmt else { return };
-        if ctx.options().unused == CompressOptionsUnused::Keep {
-            return;
-        }
         let Some(id) = &f.id else { return };
-        let symbol_id = id.symbol_id();
+        if Self::can_remove_unused_function(id.symbol_id(), ctx) {
+            let new_stmt = Statement::new_empty_statement(f.span, ctx);
+            ctx.replace_statement(stmt, new_stmt);
+        }
+    }
+
+    pub(super) fn can_remove_unused_function(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        if ctx.options().unused == CompressOptionsUnused::Keep {
+            return false;
+        }
         if Self::is_script_root_scope(ctx)
             || (ctx.current_scope_flags().contains_direct_eval()
                 && ctx.state.symbols.liveness().is_none_or(|l| {
@@ -212,13 +218,9 @@ impl<'a> PeepholeOptimizations {
                         || l.has_live_direct_eval(ctx.scoping().symbol_scope_id(symbol_id))
                 }))
         {
-            return;
+            return false;
         }
-        if !Self::function_has_no_live_references(symbol_id, ctx) {
-            return;
-        }
-        let new_stmt = Statement::new_empty_statement(f.span, ctx);
-        ctx.replace_statement(stmt, new_stmt);
+        Self::function_has_no_live_references(symbol_id, ctx)
     }
 
     pub fn remove_unused_class_declaration(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {

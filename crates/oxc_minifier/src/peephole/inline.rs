@@ -12,7 +12,7 @@ use oxc_syntax::{
 use crate::TraverseCtx;
 use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin};
 
-use super::PeepholeOptimizations;
+use super::{InlineFunction, PeepholeOptimizations};
 
 impl<'a> PeepholeOptimizations {
     pub fn init_symbol_value(decl: &mut VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -29,8 +29,10 @@ impl<'a> PeepholeOptimizations {
         // constants establish the falsy fact.
         let init = decl.init.as_ref();
         let init_constant = init.and_then(|e| e.evaluate_value(ctx));
-        let falsy_init = init_constant.as_ref().is_some_and(Self::is_falsy_constant);
         let parent = ctx.ancestor(1);
+        // `for (var x = 0 in y)` writes `x` on every iteration without a reference.
+        let falsy_init = !parent.is_parent_of_for_statement_left()
+            && init_constant.as_ref().is_some_and(Self::is_falsy_constant);
         // Exporting a declaration doesn't change whether it executes unconditionally.
         // A brace-less conditional, however, need not introduce its own scope.
         let is_body_statement = matches!(
@@ -77,6 +79,14 @@ impl<'a> PeepholeOptimizations {
             init.is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
         let origin =
             Self::declarator_origin(decl, declaration_kind, is_straight_line, symbol_id, ctx);
+        if is_body_statement
+            && matches!(
+                init,
+                Some(Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_))
+            )
+        {
+            InlineFunction::initialize(ident, ctx);
+        }
         ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
     }
 
@@ -180,6 +190,10 @@ impl<'a> PeepholeOptimizations {
         if !scoping.symbol_redeclarations(alias).is_empty()
             || symbols.references(source).has_writes()
             || !scoping.symbol_redeclarations(source).is_empty()
+            || (!ctx.current_scope_flags().is_strict_mode()
+                && (symbols.is_implicitly_observable(source)
+                    || Self::has_sloppy_alias_hazard(source, ctx)
+                    || Self::has_sloppy_alias_hazard(alias, ctx)))
             || !Self::is_initialized_local(source, ctx)
         {
             return None;
@@ -200,13 +214,26 @@ impl<'a> PeepholeOptimizations {
         Some(InitializedValue::LocalAlias(ident.name, source))
     }
 
-    fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn has_sloppy_alias_hazard(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        let name = scoping.symbol_ident(symbol);
+        ctx.state.body_frames.last().annex_b_functions.contains(&name)
+            || match name.as_str() {
+                "eval" | "arguments" => true,
+                // CommonJS wrapper parameters can be written through mapped arguments.
+                "exports" | "require" | "module" | "__filename" | "__dirname" => {
+                    scoping.symbol_scope_id(symbol) == scoping.root_scope_id()
+                }
+                name => is_reserved_keyword(name),
+            }
+    }
+
+    pub(super) fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
         let body = ctx.current_hoist_scope_id();
         let flags = scoping.scope_flags(body);
         let scope = scoping.symbol_scope_id(source);
-        if !flags.is_strict_mode()
-            || !(flags.is_function() || (flags.is_top() && ctx.source_type().is_module()))
+        if !(flags.is_function() || (flags.is_top() && !ctx.source_type().is_script()))
             || (scope != body && !scoping.scope_is_descendant_of(scope, body))
         {
             return false;
@@ -348,6 +375,8 @@ impl<'a> PeepholeOptimizations {
                     || len == pending.len()
                     || symbols.seen_references.has_bit(owner.index())
                     || symbols.is_implicitly_observable(owner)
+                    || (!ctx.current_scope_flags().is_strict_mode()
+                        && Self::has_sloppy_alias_hazard(owner, ctx))
                     || scoping.symbol_scope_id(owner) != body
                     || !scoping.symbol_redeclarations(owner).is_empty()
                 {

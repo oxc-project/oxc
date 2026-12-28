@@ -1,8 +1,8 @@
 // oxlint-disable no-console, no-await-in-loop -- Install and collect one repository at a time to bound disk usage.
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, extname, join } from "node:path";
+import { extname, join } from "node:path";
 import { workerData } from "node:worker_threads";
 import { CorpusWriter, isBundle, verifyCorpus } from "./corpus.ts";
 import type { CorpusRepository, PrepareTransformSync, SourceLang, SourceType } from "./corpus.ts";
@@ -32,7 +32,7 @@ const encodings: Record<string, string> = {
   feff: "utf-16be",
 };
 
-const { directory, sources } = workerData as { directory: string; sources?: string[] };
+const { directory } = workerData as { directory: string };
 // Keep checkouts outside Oxc's pnpm workspace so package managers use their own config.
 const temporary = await mkdtemp(join(tmpdir(), "oxc-pgo-"));
 const writer = new CorpusWriter(directory);
@@ -153,29 +153,6 @@ async function prepare(repository: string, path: string, checkout: string): Prom
   console.log(`${repository}: collected ${files} files`);
 }
 
-async function prepareLocal(
-  sourceDir: string,
-  repository: string,
-  path: string,
-  fallbackRevision: string,
-): Promise<void> {
-  if (!(await stat(sourceDir)).isDirectory()) {
-    throw new Error(`PGO source is not a directory: ${sourceDir}`);
-  }
-  console.log(`Collecting ${repository} (${sourceDir})`);
-  await collect(sourceDir, path);
-  const files = writer.counts[path];
-  if (!files) throw new Error(`No JS/TS sources in ${sourceDir}`);
-  let revision = fallbackRevision;
-  try {
-    revision = await git(sourceDir, ["rev-parse", "HEAD"]);
-  } catch {
-    // Non-git local directories inherit the Oxc revision.
-  }
-  repositories.push({ repository, path, revision, files });
-  console.log(`${repository}: collected ${files} files`);
-}
-
 await mkdir(directory, { recursive: true });
 // A failed preparation must not leave an old manifest that looks usable.
 await rm(join(directory, "manifest.json"), { force: true });
@@ -200,45 +177,29 @@ const { transformSync } = createRequire(import.meta.url)(helper) as {
   transformSync: PrepareTransformSync;
 };
 
-const oxcRevision = await git(root, ["rev-parse", "HEAD"]);
-if (sources?.length) {
-  for (const [index, sourceDir] of sources.entries()) {
-    const label = basename(sourceDir) || `source-${index}`;
-    await prepareLocal(sourceDir, `local/${label}`, `local/${index}-${label}`, oxcRevision);
-  }
-} else {
-  for (const name of ["oxc-ecosystem-ci", "monitor-oxc"]) {
-    const checkout = join(temporary, name);
-    await clone(`oxc-project/${name}`, checkout);
-    await prepare(`oxc-project/${name}`, name, checkout);
-  }
-  const ecosystem = join(temporary, "oxc-ecosystem-ci");
-  const monitor = join(temporary, "monitor-oxc");
-  const matrices = (
-    await Promise.all(
-      ["oxlint", "oxfmt"].map((tool) =>
-        json<MatrixEntry[]>(join(ecosystem, `${tool}-matrix.json`)),
-      ),
-    )
-  ).flat();
-  const entries = [...new Map(matrices.map((entry) => [entry.path, entry])).values()];
-  for (const entry of entries) entry.path = `oxc-ecosystem-ci/repos/${entry.path}`;
-  for (const entry of await json<MonitorRepo[]>(join(monitor, "runtime-repos.json"))) {
-    const path = `monitor-oxc/repos/${entry.name}`;
-    entries.push({ repository: entry.repo, ref: entry.sha, path });
-  }
-  for (const { repository, path, ref } of entries) {
-    const checkout = join(temporary, "checkout");
-    await clone(repository, checkout, ref);
-    await prepare(repository, path, checkout);
-    await rm(checkout, { force: true, recursive: true });
-  }
-  await prepareLocal(
-    join(root, "crates/oxc_react_compiler/fixtures"),
-    "oxc-project/oxc",
-    "oxc/crates/oxc_react_compiler/fixtures",
-    oxcRevision,
-  );
+for (const name of ["oxc-ecosystem-ci", "monitor-oxc"]) {
+  const checkout = join(temporary, name);
+  await clone(`oxc-project/${name}`, checkout);
+  await prepare(`oxc-project/${name}`, name, checkout);
+}
+const ecosystem = join(temporary, "oxc-ecosystem-ci");
+const monitor = join(temporary, "monitor-oxc");
+const matrices = (
+  await Promise.all(
+    ["oxlint", "oxfmt"].map((tool) => json<MatrixEntry[]>(join(ecosystem, `${tool}-matrix.json`))),
+  )
+).flat();
+const entries = [...new Map(matrices.map((entry) => [entry.path, entry])).values()];
+for (const entry of entries) entry.path = `oxc-ecosystem-ci/repos/${entry.path}`;
+for (const entry of await json<MonitorRepo[]>(join(monitor, "runtime-repos.json"))) {
+  const path = `monitor-oxc/repos/${entry.name}`;
+  entries.push({ repository: entry.repo, ref: entry.sha, path });
+}
+for (const { repository, path, ref } of entries) {
+  const checkout = join(temporary, "checkout");
+  await clone(repository, checkout, ref);
+  await prepare(repository, path, checkout);
+  await rm(checkout, { force: true, recursive: true });
 }
 await writer.closeShard();
 await writeFile(
@@ -246,7 +207,7 @@ await writeFile(
   JSON.stringify(
     {
       version: 2,
-      oxcRevision,
+      oxcRevision: await git(root, ["rev-parse", "HEAD"]),
       repositories,
       counts: writer.counts,
       extensions,

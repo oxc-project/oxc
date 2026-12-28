@@ -4,6 +4,47 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- d2991ec transformer/decorators: [**BREAKING**] Lower decorators by default when a target is set (4/4) (#28882) (Dunqing)
+- 1ef5475 transformer/decorators: [**BREAKING**] Handle class decorators that replace the class (3/4) (#29751) (Dunqing)
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+
+### 🚀 Features
+
+- ebec927 transformer/decorators: Lower `@dec` on class members and classes (2/4) (#29750) (Dunqing)
+- 6378a9e transformer/decorators: Lower `accessor` fields without decorators (#29749) (Dunqing)
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 14a70e6 transformer/object-rest-spread: Preserve `__proto__` after a spread (#31733) (Cameron)
+- 1cd09d8 transformer/optional-chaining: Isolate temporaries in parameter defaults (#23641) (Jerry Zhao)
+- 2f1d600 transformer/typescript: Keep decorated field key IDs on emitted assignments (#31646) (Cameron)
+- 4eb3753 codegen: Cover generated lines which no mapping reaches (#31388) (Dunqing)
+
+### ⚡ Performance
+
+- 9db4b16 transformer/class-properties: Skip initializer scans when names cannot clash (#31669) (Cameron)
+- 40509cf transformer/jsx: Reuse attribute literals and avoid single-child arrays (#31667) (Cameron)
+- a671901 transformer/react-refresh: Skip function bodies without candidate references (#31666) (Cameron)
+- 60ccea3 transformer/react-refresh: Skip call exits without a pending signature (#31665) (Cameron)
+- 8c94f44 transformer/jsx: Trim JSX text at line boundaries (#31664) (Cameron)
+- f1a7f1d transformer: Skip expression entry hooks for unaffected nodes (#31641) (Cameron)
+- 2f36fd2 transformer/react-refresh: Skip JSX binding collection without candidates (#31640) (Cameron)
+- 2b19236 transformer: Skip statement hooks for unaffected statement kinds (#31630) (Cameron)
+- 041ec22 transformer/react-jsx-source: Count JSX line breaks with sparse checkpoints (#31628) (Cameron)
+- 28e3f09 transformer/react-jsx-source: Index JSX source positions on demand (#31627) (Cameron)
+- ebcc072 transformer/styled-components: Skip hooks when no bindings are imported (#31626) (Cameron)
+
+### 📚 Documentation
+
+- 31bc807 agents: Scope compiler testing guidance to the owning crates (#31781) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
 ## [0.163.0] - 2026-12-14
 
 ### 🐛 Bug Fixes

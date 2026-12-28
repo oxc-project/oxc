@@ -40,6 +40,44 @@ pub fn validate_exhaustive_dependencies(
     func: &mut HirFunction,
     env: &mut Environment,
 ) -> Result<(), OxcDiagnostic> {
+    // Only root instructions receive memo/effect validation callbacks.
+    if func.instructions.iter().any(|instr| {
+        matches!(
+            instr.value,
+            InstructionValue::StartMemoize { .. } | InstructionValue::FinishMemoize { .. }
+        ) || is_checked_effect_call(&instr.value, env)
+    }) {
+        validate_impl(func, env)?;
+    }
+    Ok(())
+}
+
+/// The lint shortcut reaches this point without manual memoization or
+/// reactive-place inference. Only pay for inference if an effect needs it.
+pub(crate) fn validate_exhaustive_effect_dependencies_for_lint(
+    func: &mut HirFunction,
+    env: &mut Environment,
+) -> Result<(), OxcDiagnostic> {
+    if func.instructions.iter().any(|instr| is_checked_effect_call(&instr.value, env)) {
+        crate::react_compiler_inference::infer_reactive_places(func, env)?;
+        validate_impl(func, env)?;
+    }
+    Ok(())
+}
+
+fn is_checked_effect_call(value: &InstructionValue, env: &Environment) -> bool {
+    if env.config.validate_exhaustive_effect_dependencies == ExhaustiveEffectDepsMode::Off {
+        return false;
+    }
+    let callee = match value {
+        InstructionValue::CallExpression { callee, .. } => callee,
+        InstructionValue::MethodCall { property, .. } => property,
+        _ => return false,
+    };
+    is_effect_hook(&env.types[env.identifiers[callee.identifier].type_])
+}
+
+fn validate_impl(func: &mut HirFunction, env: &mut Environment) -> Result<(), OxcDiagnostic> {
     let reactive = collect_reactive_identifiers(func, &env.functions);
 
     let mut temporaries: FxHashMap<IdentifierId, Temporary> = FxHashMap::default();

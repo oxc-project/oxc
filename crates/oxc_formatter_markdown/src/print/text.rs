@@ -245,7 +245,7 @@ pub fn push_whitespace<'a>(
     // A space only matters where it may become a break (`always`)
     let prose_wrap = if !cx.is_link
         && (newline || options.prose_wrap == ProseWrap::Always)
-        && prevents_break(newline, cx.next_word, options.prose_wrap)
+        && prevents_break(f.context().constructs(), newline, cx.next_word, options.prose_wrap)
     {
         ProseWrap::Never
     } else {
@@ -279,13 +279,18 @@ pub fn push_whitespace<'a>(
 }
 
 /// Never break before a word that would start a block.
-fn prevents_break(newline: bool, next: Option<NextWord<'_>>, prose_wrap: ProseWrap) -> bool {
+fn prevents_break(
+    constructs: &Constructs,
+    newline: bool,
+    next: Option<NextWord<'_>>,
+    prose_wrap: ProseWrap,
+) -> bool {
     let Some(next) = next else { return false };
     if next.escaped {
         return false;
     }
     // Under `preserve` lines stay where they are, so whether the word stands alone is known
-    if !looks_like_block_start(next, prose_wrap == ProseWrap::Preserve) {
+    if !looks_like_block_start(constructs, next, prose_wrap == ProseWrap::Preserve) {
         return false;
     }
     // A lone `---` / `===` after a newline is going to be escaped as a fake setext underline instead
@@ -298,7 +303,7 @@ fn prevents_break(newline: bool, next: Option<NextWord<'_>>, prose_wrap: ProseWr
 /// list markers, `#`s, `>`, thematic breaks and setext underlines, fences, HTML and directive openers,
 /// table rows, footnote definitions.
 /// (Prettier tests `/^>|^(?:[*+-]|#{1,6}|\d+[).])$/` only, which is how a wrapped `<div>` or `***` opens a block.)
-fn looks_like_block_start(next: NextWord<'_>, exact: bool) -> bool {
+fn looks_like_block_start(constructs: &Constructs, next: NextWord<'_>, exact: bool) -> bool {
     // `exact` (a kept break under `preserve`): the line is known, ask about it.
     // Otherwise the line depends on the wrapping itself, so both candidates count:
     // the word alone (`***` is a break, `-|-` a delimiter row)
@@ -310,15 +315,16 @@ fn looks_like_block_start(next: NextWord<'_>, exact: bool) -> bool {
     if exact {
         // A `|` row is inert on its own: the delimiter row after it is what makes a table, and that break is kept apart
         let opens = next.header.map_or_else(
-            || line_opens_block(target, true),
-            |header| lexical::table_delimiter_activates(&Constructs::markdown(), header, target),
+            || line_opens_block(constructs, target, true),
+            |header| lexical::table_delimiter_activates(constructs, header, target),
         );
-        return opens || is_line_shape_start(target);
+        return opens || is_line_shape_start(constructs, target);
     }
-    let constructs = Constructs::markdown();
     // A dialect line shape at a line start is printed raw from then on: never create one
     // (asked about the word alone, a `:::` word counts even where `::: note` would be an opener)
-    if lexical::line_start(&constructs, target, true).is_some() || is_line_shape_start(target) {
+    if lexical::line_start(constructs, target, true).is_some()
+        || is_line_shape_start(constructs, target)
+    {
         return true;
     }
     let mut buf = [0u8; 64];
@@ -329,5 +335,5 @@ fn looks_like_block_start(next: NextWord<'_>, exact: bool) -> bool {
     buf[..len].copy_from_slice(next.word.as_bytes());
     buf[len..len + 2].copy_from_slice(b" x");
     let line = std::str::from_utf8(&buf[..len + 2]).unwrap_or(next.word);
-    lexical::line_start(&constructs, line, true).is_some()
+    lexical::line_start(constructs, line, true).is_some()
 }

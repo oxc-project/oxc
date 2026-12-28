@@ -33,6 +33,9 @@ impl<'a> VisitJs<'a> for KeepVar<'a> {
         }
     }
 
+    /// A `var` in an expression belongs to a function in it.
+    fn visit_expression(&mut self, _: &Expression<'a>) {}
+
     fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
         if it.kind.is_var() {
             self.single_declaration_id = self.vars.is_empty().then(|| it.node_id());

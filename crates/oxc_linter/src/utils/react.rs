@@ -720,8 +720,18 @@ pub fn get_element_type<'c, 'a>(
             has_jsx_prop_ignore_case(element, polymorphic_prop_name_value)
         })
         .and_then(get_prop_value)
-        .and_then(JSXAttributeValue::as_string_literal)
-        .and_then(|s| s.value.as_str());
+        .and_then(|value| match value {
+            JSXAttributeValue::StringLiteral(lit) => lit.value.as_str(),
+            JSXAttributeValue::ExpressionContainer(container) => {
+                match container.expression.as_expression()?.get_inner_expression() {
+                    Expression::StringLiteral(lit) => lit.value.as_str(),
+                    Expression::TemplateLiteral(tpl) => tpl.single_quasi()?.as_str(),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .filter(|name| !name.is_empty());
 
     let raw_type = polymorphic_prop.map_or(name, Cow::Borrowed);
     match jsx_a11y.components.get(raw_type.as_ref()) {

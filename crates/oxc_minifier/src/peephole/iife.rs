@@ -8,7 +8,7 @@ use oxc_ecmascript::{
     side_effects::MayHaveSideEffectsContext,
 };
 use oxc_semantic::{ScopeId, Scoping};
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 use oxc_str::Ident;
 use oxc_syntax::{reference::ReferenceId, scope::ScopeFlags, symbol::SymbolId};
 
@@ -232,14 +232,14 @@ impl<'a> PeepholeOptimizations {
         } else {
             let name = ctx.promote_iife_binding(id);
             let value = argument.to_expression_mut().take_in(ctx);
-            (name, None, Some(ctx.new_iife_assignment(id, name, value)))
+            (name, None, Some(ctx.new_local_assignment(id.span, name, id.symbol_id(), value)))
         };
         let mut effects = ArenaVec::new_in(ctx);
         for local in &mut *body.locals {
             let BindingPattern::BindingIdentifier(id) = &mut local.id else { unreachable!() };
             id.name = ctx.promote_iife_binding(id);
             if let Some(init) = local.init.take() {
-                effects.push(ctx.new_iife_assignment(id, id.name, init));
+                effects.push(ctx.new_local_assignment(id.span, id.name, id.symbol_id(), init));
             }
         }
         if let Some(effect) = body.effect {
@@ -431,12 +431,19 @@ impl<'a> PeepholeOptimizations {
         argument: &Argument<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<(Ident<'a>, SymbolId)> {
+        let (name, symbol) = Self::stable_argument_binding(argument, ctx)?;
+        (ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()).then_some((name, symbol))
+    }
+
+    pub(super) fn stable_argument_binding(
+        argument: &Argument<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<(Ident<'a>, SymbolId)> {
         let Argument::Identifier(ident) = argument else { return None };
         let scoping = ctx.scoping();
         let symbol_id = scoping.get_reference(ident.reference_id()).symbol_id()?;
         let flags = scoping.symbol_flags(symbol_id);
-        if scoping.symbol_scope_id(symbol_id) != ctx.current_scope_id()
-            || !flags.is_variable()
+        if !flags.is_variable()
             || (flags.is_block_scoped() && ctx.state.symbols.value(symbol_id).is_none())
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || ctx.state.symbols.is_implicitly_observable(symbol_id)
@@ -503,8 +510,13 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let flags = ctx.scoping().scope_flags(scope_id);
+        // Sloppy eval can declare `var` in the arrow's own scope. Moving it to
+        // the caller could conflict with a lexical binding there.
         if flags.contains_direct_eval()
-            && (!flags.is_arrow() || params.has_parameter() || !call.arguments.is_empty())
+            && (!flags.is_arrow()
+                || !flags.is_strict_mode()
+                || params.has_parameter()
+                || !call.arguments.is_empty())
         {
             return None;
         }
@@ -697,7 +709,8 @@ impl<'a> PeepholeOptimizations {
             {
                 return false;
             }
-            let Some(slot) = Self::first_iife_read_mut(body, reference_id, ctx) else {
+            let Some(slot) = Self::first_iife_read_mut(body, reference_id, &arguments[index], ctx)
+            else {
                 return false;
             };
             ctx.replace_expression(slot, arguments[index].to_expression_mut().take_in(ctx));
@@ -737,6 +750,7 @@ impl<'a> PeepholeOptimizations {
     fn first_iife_read_mut<'b>(
         mut expr: &'b mut Expression<'a>,
         reference_id: ReferenceId,
+        argument: &Argument<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<&'b mut Expression<'a>> {
         loop {
@@ -745,9 +759,18 @@ impl<'a> PeepholeOptimizations {
                 Expression::LogicalExpression(logical) => &mut logical.left,
                 Expression::ConditionalExpression(conditional) => &mut conditional.test,
                 Expression::SequenceExpression(sequence) => sequence.expressions.first_mut()?,
-                Expression::UnaryExpression(unary)
-                    if !unary.operator.is_delete() && !unary.operator.is_typeof() =>
-                {
+                Expression::UnaryExpression(unary) if !unary.operator.is_delete() => {
+                    if unary.operator.is_typeof() {
+                        // Moving an unresolved name under typeof would suppress a ReferenceError.
+                        if !unary.argument.is_identifier_reference()
+                            || ctx
+                                .ancestor_scopes()
+                                .any(|scope| ctx.scoping().scope_flags(scope).is_with())
+                        {
+                            return None;
+                        }
+                        Self::stable_argument_binding(argument, ctx)?;
+                    }
                     &mut unary.argument
                 }
                 Expression::StaticMemberExpression(member) => &mut member.object,
@@ -769,10 +792,17 @@ impl<'a> PeepholeOptimizations {
     }
 
     pub(super) fn take_iife_block(
-        call: &mut CallExpression<'a>,
+        stmt: &mut Statement<'a>,
         destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
+        let (expr, returned) = match stmt {
+            Statement::ExpressionStatement(stmt) => (&mut stmt.expression, false),
+            Statement::ReturnStatement(stmt) => (stmt.argument.as_mut()?, true),
+            _ => return None,
+        };
+        let Expression::CallExpression(call) = expr else { return None };
+        let call = &mut **call;
         if call.optional || (call.pure && ctx.annotations()) || ctx.state.is_no_inline(call.span) {
             return None;
         }
@@ -794,12 +824,18 @@ impl<'a> PeepholeOptimizations {
         let flags = ctx.scoping().scope_flags(scope_id);
         if !body.directives.is_empty()
             || flags.contains_direct_eval()
-            || params.items.len() != call.arguments.len()
             || !params.is_simple_parameter_list()
         {
             return None;
         }
         let (last, preceding) = body.statements.split_last()?;
+        // Removing the caller's return must not let execution fall through.
+        if returned
+            && (!matches!(last, Statement::ReturnStatement(_))
+                || ctx.is_closest_function_scope_an_async_generator())
+        {
+            return None;
+        }
         let mut check = IifeScopeCheck {
             is_arrow: flags.is_arrow(),
             check_statements: true,
@@ -820,13 +856,13 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
 
-        let parameter_scope = if params.is_empty() {
+        let parameter_scope = if params.is_empty() && call.arguments.is_empty() {
             scope_id
         } else {
             Self::bind_iife_parameters(params, &call.arguments, body, scope_id, destination, ctx)?
         };
         let mut statements = body.statements.take_in(ctx);
-        if let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
+        if !returned && let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
             let span = ret.span;
             let argument = ret.argument.take();
             statements.pop();
@@ -838,48 +874,46 @@ impl<'a> PeepholeOptimizations {
         let block = |statements, scope| {
             Statement::new_block_statement_with_scope_id(body.span, statements, scope, ctx)
         };
+        if parameter_scope != scope_id {
+            // Evaluate all arguments outside the body's shadowing bindings.
+            statements = ArenaVec::from_array_in([block(statements, scope_id)], ctx);
+        }
+        // Extra arguments run between parameter initialization and the first body statement.
+        if call.arguments.len() > params.items.len() {
+            let extra = call.arguments.drain(params.items.len()..).map(|arg| {
+                Statement::new_expression_statement(arg.span(), arg.into_expression(), ctx)
+            });
+            statements.splice(0..0, extra);
+        }
         if !params.is_empty() {
-            let leading_let = if parameter_scope == scope_id
-                && ctx.options().join_vars
-                && let Some(Statement::VariableDeclaration(first)) = statements.first_mut()
-                && first.kind == VariableDeclarationKind::Let
-            {
-                Some(first)
-            } else {
-                None
-            };
-            let capacity = params.items.len()
-                + leading_let.as_ref().map_or(0, |first| first.declarations.len());
-            let mut declarations = ArenaVec::with_capacity_in(capacity, ctx);
-            for (param, argument) in params.items.drain(..).zip(call.arguments.drain(..)) {
-                declarations.push(VariableDeclarator::new(
+            let mut arguments = call.arguments.drain(..);
+            // A bare `let` initializes an omitted parameter to undefined on every invocation.
+            let declarations = params.items.take_in(ctx).into_iter().map(|param| {
+                VariableDeclarator::new(
                     param.span,
                     param.pattern,
                     None,
-                    Some(argument.into_expression()),
+                    arguments.next().map(Argument::into_expression),
                     false,
                     ctx,
-                ));
-            }
-            if let Some(first) = leading_let {
-                declarations.append(&mut first.declarations);
-                first.declarations = declarations;
+                )
+            });
+            if ctx.options().join_vars
+                && let Some(Statement::VariableDeclaration(first)) = statements.first_mut()
+                && first.kind == VariableDeclarationKind::Let
+            {
+                first.declarations.reserve_exact(declarations.len());
+                first.declarations.splice(0..0, declarations);
                 first.span = params.span;
             } else {
                 let declaration = Statement::new_variable_declaration(
                     params.span,
                     VariableDeclarationKind::Let,
-                    declarations,
+                    ArenaVec::from_iter_in(declarations, ctx),
                     false,
                     ctx,
                 );
-                if parameter_scope == scope_id {
-                    statements.insert(0, declaration);
-                } else {
-                    // Keep argument evaluation outside the body's shadowing bindings.
-                    statements =
-                        ArenaVec::from_array_in([declaration, block(statements, scope_id)], ctx);
-                }
+                statements.insert(0, declaration);
             }
         }
         Some(block(statements, parameter_scope))
@@ -949,17 +983,17 @@ impl<'a> PeepholeOptimizations {
             }
             ctx.make_iife_parameter_lexical(symbol_id, parameter_scope);
         }
-        Self::rename_local_references(&conflicts, body, ctx);
+        Self::rename_local_references(&conflicts, &mut body.statements, ctx);
         Some(parameter_scope)
     }
 
     pub(super) fn rename_local_references(
         names: &ArenaHashMap<'a, SymbolId, Ident<'a>>,
-        body: &mut FunctionBody<'a>,
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         if !names.is_empty() {
-            LocalReferenceRenamer { names, ctx }.visit_function_body(body);
+            LocalReferenceRenamer { names, ctx }.visit_statements(stmts);
         }
     }
 

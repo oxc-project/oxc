@@ -242,6 +242,7 @@ static JSON_EXTENSIONS: phf::Set<&'static str> = phf_set! {
     "har",
     "ice",
     "JSON-tmLanguage",
+    "jsonld",
     "mcmeta",
     "sarif",
     "tact",
@@ -563,6 +564,7 @@ mod tests {
             // JSON_EXTENSIONS
             ("data.json", JsonVariant::Json),
             ("config.webmanifest", JsonVariant::Json),
+            ("context.jsonld", JsonVariant::Json),
             ("infra.tfstate", JsonVariant::Json),
             // Compound extensions (`Path::extension()` only sees the last segment)
             ("config.json.example", JsonVariant::Json),

@@ -53,7 +53,7 @@ define_nonmax_u32_index_type! {
 pub struct LineOffsetTables {
     lines: Vec<Line>,
     column_offsets: IndexVec<ColumnOffsetsId, ColumnOffsets>,
-    columns: Vec<u32>,
+    columns: Vec<ColumnBlock>,
 }
 
 #[derive(Debug)]
@@ -66,6 +66,25 @@ pub struct Line {
 pub struct ColumnOffsets {
     byte_offset_to_first: u32,
     start: u32,
+}
+
+/// UTF-16 columns for 16 consecutive byte positions, starting at the first
+/// non-ASCII byte on a line. Each position has two bits. Set one bit per
+/// UTF-16 code unit at the position *after* each character, so positions
+/// inside a multibyte character still resolve to its starting column.
+#[derive(Debug)]
+struct ColumnBlock {
+    base: u32,
+    increments: u32,
+}
+
+impl ColumnBlock {
+    const LEN: usize = 16;
+
+    fn column(&self, offset: usize) -> u32 {
+        let shift = 2 * (Self::LEN - 1 - offset % Self::LEN);
+        self.base + (self.increments << shift).count_ones()
+    }
 }
 
 pub struct SourcemapBuilder<'a> {
@@ -137,10 +156,10 @@ impl<'a> SourcemapBuilder<'a> {
     }
 
     pub fn add_source_mapping_for_name(&mut self, output: &[u8], span: Span, name: &str) {
-        let original_name = self.original_name(span, name);
-        // The token name should be original name.
-        // If it hasn't changed, name should be `None` to reduce `SourceMap` size.
-        let token_name = if original_name == Some(name) { None } else { original_name };
+        // Unchanged identifiers usually borrow their spelling from the source.
+        let token_name = self
+            .original_name(span, name)
+            .filter(|&original| !std::ptr::eq(original, name) && original != name);
         self.add_source_mapping(output, span.start, token_name);
     }
 
@@ -279,8 +298,9 @@ impl<'a> SourcemapBuilder<'a> {
         if let Some(column_offsets_id) = line.column_offsets_id {
             let column_offsets = &self.line_offset_tables.column_offsets[column_offsets_id];
             if original_column >= column_offsets.byte_offset_to_first {
-                original_column = self.line_offset_tables.columns[column_offsets.start as usize
-                    + (original_column - column_offsets.byte_offset_to_first) as usize];
+                let offset = (original_column - column_offsets.byte_offset_to_first) as usize;
+                let block = column_offsets.start as usize + offset / ColumnBlock::LEN;
+                original_column = self.line_offset_tables.columns[block].column(offset);
             }
         }
         (original_line as u32, original_column)
@@ -361,21 +381,20 @@ impl<'a> SourcemapBuilder<'a> {
         lines.len() - 1
     }
 
+    #[cold]
     fn search_original_line_backwards(&self, position: u32) -> usize {
         let lines = &self.line_offset_tables.lines;
-        let mut idx = self.last_line_lookup as usize;
+        let end = self.last_line_lookup as usize;
+        let start = end.saturating_sub(LINE_SEARCH_LINEAR_ITERATIONS);
 
-        while lines[idx].byte_offset_to_start_of_line > position {
-            idx -= 1;
+        if let Some(idx) =
+            lines[start..end].iter().rposition(|line| line.byte_offset_to_start_of_line <= position)
+        {
+            return start + idx;
         }
 
-        if lines[idx].byte_offset_to_start_of_line < position {
-            idx = lines
-                .partition_point(|table| table.byte_offset_to_start_of_line <= position)
-                .saturating_sub(1);
-        }
-
-        idx
+        // Line zero starts at byte zero, so the remaining prefix contains a match.
+        lines[..start].partition_point(|line| line.byte_offset_to_start_of_line <= position) - 1
     }
 
     /// Cover the current generated line, which is being left without a token: add one at its
@@ -420,38 +439,32 @@ impl<'a> SourcemapBuilder<'a> {
             "the line a scan starts on should have the last token"
         );
 
+        // Short runs between mappings often contain only ASCII. Read the last
+        // word and discard bytes already accounted for by the previous mapping.
+        let delta = len - start_index;
+        if delta == 0 {
+            return;
+        }
+        if delta <= STRIDE
+            && let Some(bytes) = output.last_chunk::<STRIDE>()
+            && special_bytes(u64::from_le_bytes(*bytes) >> (8 * (STRIDE - delta))) == 0
+        {
+            self.generated_column += delta as u32;
+            self.last_generated_update = len;
+            return;
+        }
+
         // Find last line break
         let mut line_start_index = start_index;
         let mut idx = start_index;
-        let mut last_line_is_ascii = true;
+        let mut excess_bytes = 0;
 
         while idx < len {
-            // Fast-forward over runs of "boring" bytes `STRIDE` at a time. The vast
-            // majority of output is ASCII that is neither a line break nor part of a
-            // Unicode char; such bytes don't change the line count or the last-line
-            // ASCII flag, so a run of them can be skipped in bulk instead of matched
-            // byte-by-byte. `special_bytes` detects, branchlessly, whether any byte of an
-            // 8-byte word is `\n`, `\r`, or non-ASCII; if none are, the whole word is skipped.
-            // Only whether the mask is zero matters here, so native byte order is fine.
-            while idx + STRIDE <= len {
-                let word = u64::from_ne_bytes(output[idx..idx + STRIDE].try_into().unwrap());
-                if special_bytes(word) != 0 {
+            if output[idx].is_ascii() {
+                idx += Self::find_ascii_line_end(&output[idx..]);
+                if idx >= len {
                     break;
                 }
-                idx += STRIDE;
-            }
-
-            // The word scan stops at a special byte within the next word, or at
-            // a tail shorter than STRIDE. Skip common ASCII bytes (space and above)
-            // without repeating the word scan for every byte.
-            while idx < len {
-                if !(b' '..=0x7f).contains(&output[idx]) {
-                    break;
-                }
-                idx += 1;
-            }
-            if idx >= len {
-                break;
             }
 
             let byte = output[idx];
@@ -463,37 +476,20 @@ impl<'a> SourcemapBuilder<'a> {
                         idx += 1;
                     }
                 }
-                _ if byte.is_ascii() => {
-                    idx += 1;
-                    continue;
-                }
-                LS_OR_PS_FIRST_BYTE => {
-                    let next_two_bytes = output.get(idx + 1..idx + 3);
-                    if next_two_bytes != Some(&LS_LAST_2_BYTES[..])
-                        && next_two_bytes != Some(&PS_LAST_2_BYTES[..])
+                _ => {
+                    if byte == LS_OR_PS_FIRST_BYTE
+                        && let Some(next) = output.get(idx + 1..idx + 3)
+                        && (next == LS_LAST_2_BYTES || next == PS_LAST_2_BYTES)
                     {
-                        last_line_is_ascii = false;
-                        // 3-byte Unicode char that isn't a line break.
-                        // We know it's 3 bytes, so we could do `idx += 3`, but that's more instruction bytes
-                        // than `idx += 1` (`inc` instruction). This branch is extremely rarely taken, and this
-                        // is in a hot loop, so it's better to optimize for the common case.
-                        // The remaining 2 bytes will hit the "Unicode char" branch below on next turns of the loop,
-                        // and they'll be skipped too.
-                        idx += 1;
+                        idx += 2;
+                    } else {
+                        // UTF-8 lead bytes encode the width in their leading ones.
+                        // Only four-byte characters need two UTF-16 code units.
+                        let width = byte.leading_ones() as usize;
+                        excess_bytes += width - 1 - usize::from(width == 4);
+                        idx += width;
                         continue;
                     }
-                    // 3-byte line break. Add 2 to `idx` here, as 1 more is added below.
-                    idx += 2;
-                }
-                _ => {
-                    // Unicode char
-                    last_line_is_ascii = false;
-                    // Note: Only increment `idx` by 1. We don't know how many bytes the char is, and non-ASCII
-                    // chars are rare, so it's not worthwhile adding more instructions to this hot loop to find out.
-                    // The remaining bytes of the char will hit this branch again on next turns of the loop,
-                    // and they'll be skipped too.
-                    idx += 1;
-                    continue;
                 }
             }
 
@@ -507,20 +503,11 @@ impl<'a> SourcemapBuilder<'a> {
             line_start_index = idx + 1;
             self.generated_line += 1;
             self.generated_column = 0;
-            last_line_is_ascii = true;
+            excess_bytes = 0;
             idx += 1;
         }
 
-        // Calculate column
-        self.generated_column += if last_line_is_ascii {
-            (len - line_start_index) as u32
-        } else {
-            // TODO: It'd be better if could use `from_utf8_unchecked` here, but we'd need to make this
-            // function unsafe and caller guarantees `output` contains a valid UTF-8 string
-            let last_line = std::str::from_utf8(&output[line_start_index..]).unwrap();
-            // Mozilla's "source-map" library counts columns using UTF-16 code units
-            last_line.encode_utf16().count() as u32
-        };
+        self.generated_column += (len - line_start_index - excess_bytes) as u32;
         self.last_generated_update = len;
     }
 
@@ -609,52 +596,32 @@ impl<'a> SourcemapBuilder<'a> {
                     start,
                 }));
 
-            // Loop through rest of line char-by-char.
-            // `chunk_byte_offset` in this loop is byte offset from start of this 1st
-            // Unicode char.
-            let mut column = byte_offset_from_line_start;
+            let mut block = ColumnBlock { base: byte_offset_from_line_start, increments: 0 };
             line_byte_offset += byte_offset_from_line_start;
             let remaining = &content[line_byte_offset as usize..];
-            for (chunk_byte_offset, ch) in remaining.char_indices() {
-                #[expect(clippy::cast_possible_truncation)]
-                let mut chunk_byte_offset = chunk_byte_offset as u32;
-                columns.extend(std::iter::repeat_n(column, ch.len_utf8()));
-
-                match ch {
-                    '\r' => {
-                        // Handle Windows-specific "\r\n" newlines
-                        chunk_byte_offset += 1;
-                        if remaining.as_bytes().get(chunk_byte_offset as usize) == Some(&b'\n') {
-                            chunk_byte_offset += 1;
-                            columns.push(column + 1);
-                        }
-                    }
-                    '\n' => {
-                        chunk_byte_offset += 1;
-                    }
-                    LS | PS => {
-                        chunk_byte_offset += 3;
-                    }
-                    #[expect(clippy::cast_possible_truncation)]
-                    _ => {
-                        // Mozilla's "source-map" library counts columns using UTF-16 code units
-                        column += ch.len_utf16() as u32;
-                        continue;
-                    }
+            for (offset, ch) in remaining.char_indices() {
+                let end = offset + ch.len_utf8();
+                if end / ColumnBlock::LEN != offset / ColumnBlock::LEN {
+                    let base = block.base + block.increments.count_ones();
+                    columns.push(block);
+                    block = ColumnBlock { base, increments: 0 };
                 }
+                let bits = if ch.len_utf16() == 2 { 3 } else { 1 };
+                block.increments |= bits << (2 * (end % ColumnBlock::LEN));
 
-                // Line break found.
-                // `chunk_byte_offset` is now the offset of *end* of the line break.
-                line_byte_offset += chunk_byte_offset;
-
-                // Revert back to outer loop for next line
-                continue 'lines;
+                if matches!(ch, '\r' | '\n' | LS | PS) {
+                    columns.push(block);
+                    #[expect(clippy::cast_possible_truncation)]
+                    let byte_len = end as u32;
+                    line_byte_offset += byte_len;
+                    if ch == '\r' && remaining.as_bytes().get(end) == Some(&b'\n') {
+                        line_byte_offset += 1;
+                    }
+                    continue 'lines;
+                }
             }
 
-            // EOF.
-            // One last column entry for EOF position.
-            columns.push(column);
-
+            columns.push(block);
             break 'lines;
         }
 
@@ -791,7 +758,15 @@ mod test {
     #[test]
     fn builder_unicode_columns_at_word_boundaries() {
         for prefix_len in 0..=16 {
-            for unicode in ["é", "中", "😀"] {
+            for unicode in [
+                "é",
+                "中",
+                "😀",
+                "😀0123456789中é😀0123456789😀",
+                "é0123456789abc",
+                "é0123456789ab",
+                "é0123456789ab😀",
+            ] {
                 for terminator in ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}"] {
                     // Alternate ASCII and Unicode lines, then finish with a Unicode EOF
                     // entry. Different prefixes exercise every word alignment.
@@ -850,7 +825,7 @@ mod test {
             let tables = SourcemapBuilder::generate_line_offset_tables(&source);
             assert_eq!(tables.lines.len(), LINE_COUNT + 1);
             assert_eq!(tables.column_offsets.len(), LINE_COUNT);
-            assert_eq!(tables.columns.len(), LINE_COUNT * 3);
+            assert_eq!(tables.columns.len(), LINE_COUNT);
             for (index, line) in tables.lines.iter().enumerate() {
                 assert_eq!(line.byte_offset_to_start_of_line as usize, index * 5);
                 if index == LINE_COUNT {
@@ -859,8 +834,8 @@ mod test {
                     let offsets = &tables.column_offsets[line.column_offsets_id.unwrap()];
                     assert_eq!(offsets.byte_offset_to_first, 2);
                     let start = offsets.start as usize;
-                    assert_eq!(start, index * 3);
-                    assert_eq!(&tables.columns[start..start + 3], &[2, 2, 2]);
+                    assert_eq!(start, index);
+                    assert_eq!(tables.columns[start].base, 2);
                 }
             }
         }
@@ -917,6 +892,8 @@ mod test {
         create_mappings("\r\nabc", 1, 3);
         create_mappings("abc\r\n", 1, 0);
         create_mappings("ÖÖ\nÖ\nÖÖÖ", 2, 3);
+        create_mappings("😀é中€\r\n😄€é中x", 1, 6);
+        create_mappings("😀é中€\u{2028}😀😀\u{2029}é€😄", 2, 4);
         create_mappings("\u{2028}", 1, 0);
         create_mappings("\u{2029}", 1, 0);
         create_mappings("a\u{2028}b", 1, 1);
@@ -945,6 +922,8 @@ mod test {
         for prefix_len in 0..=24 {
             for (suffix, expected_line, expected_column) in [
                 ("", 0, prefix_len),
+                ("1234567\n", 1, 0),
+                ("12345678", 0, prefix_len + 8),
                 ("\txyz", 0, prefix_len + 4),
                 ("é😀", 0, prefix_len + 3),
                 ("\nxyz", 1, 3),
@@ -954,38 +933,34 @@ mod test {
                 ("\u{2029}xyz", 1, 3),
             ] {
                 let output = format!("{}{suffix}", "a".repeat(prefix_len as usize));
-                let mut builder = SourcemapBuilder::new(Path::new("x.js"), "");
-                builder.update_generated_line_and_column(output.as_bytes());
-                assert_eq!(
-                    (builder.generated_line, builder.generated_column),
-                    (expected_line, expected_column),
-                    "prefix length {prefix_len}, suffix {suffix:?}"
-                );
-                assert_eq!(builder.last_generated_update, output.len());
+                // Scan the whole output and then just the suffix after an earlier mapping.
+                for split in [0, prefix_len as usize] {
+                    let mut builder = SourcemapBuilder::new(Path::new("x.js"), "");
+                    builder.update_generated_line_and_column(&output.as_bytes()[..split]);
+                    builder.update_generated_line_and_column(output.as_bytes());
+                    assert_eq!(
+                        (builder.generated_line, builder.generated_column),
+                        (expected_line, expected_column),
+                        "prefix length {prefix_len}, suffix {suffix:?}, split {split}"
+                    );
+                    assert_eq!(builder.last_generated_update, output.len());
+                }
             }
         }
     }
 
     #[test]
     fn add_source_mapping_for_name() {
-        let mut builder = SourcemapBuilder::new(Path::new("x.js"), "ab");
-        builder.add_source_mapping_for_name(b"", Span::new(0, 1), "a");
+        let source = "abcde";
+        let mut builder = SourcemapBuilder::new(Path::new("x.js"), source);
+        builder.add_source_mapping_for_name(b"", Span::new(0, 1), &source[..1]);
         builder.add_source_mapping_for_name(b"a", Span::new(1, 2), "c");
+        let copied = source[2..3].to_owned();
+        builder.add_source_mapping_for_name(b"ac", Span::new(2, 3), &copied);
+        builder.add_source_mapping_for_name(b"acc", Span::new(3, 5), &source[3..4]);
         let sm = builder.into_sourcemap();
-        // The name `a` not change.
-        assert_eq!(
-            sm.get_source_view_token(0_u32)
-                .as_ref()
-                .and_then(oxc_sourcemap::SourceViewToken::get_name),
-            None
-        );
-        // The name `b` -> `c`, save `b` to token.
-        assert_eq!(
-            sm.get_source_view_token(1_u32)
-                .as_ref()
-                .and_then(oxc_sourcemap::SourceViewToken::get_name),
-            Some("b")
-        );
+        let names = sm.get_source_view_tokens().map(|token| token.get_name()).collect::<Vec<_>>();
+        assert_eq!(names, [None, Some("b"), None, Some("de")]);
     }
 
     #[test]

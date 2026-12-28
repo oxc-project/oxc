@@ -114,7 +114,7 @@ minifier = [
   "dep:oxc_span",
   "dep:oxc_transformer",
 ]
-codegen = ["semantic", "dep:oxc_codegen", "dep:oxc_transformer"]
+codegen = ["semantic", "dep:oxc_codegen", "dep:oxc_mangler", "dep:oxc_transformer"]
 formatter = ["common", "dep:oxc_formatter"]
 pipeline = ["dep:oxc", "dep:oxc_tasks_common"]
 linter = [

@@ -10,7 +10,7 @@ use oxc_str::JSStr;
 use oxc_syntax::operator::BinaryOperator;
 
 use super::super::PeepholeOptimizations;
-use crate::TraverseCtx;
+use crate::{TraverseCtx, literal_size};
 
 impl<'a> PeepholeOptimizations {
     /// Lower bound for the minified size of a string addition operand, along with
@@ -28,9 +28,9 @@ impl<'a> PeepholeOptimizations {
                 // The raw spelling, not the cooked value, is what codegen emits.
                 (lit.quasis[0].value.raw.len() + 2, false)
             }
-            Expression::NumericLiteral(lit) => (Self::number_literal_source_len(lit.value)?, false),
-            Expression::BooleanLiteral(_) => (2, false),
-            Expression::NullLiteral(_) => (4, false),
+            Expression::NumericLiteral(lit) => (literal_size::finite_number(lit.value)?, false),
+            Expression::BooleanLiteral(_) => (literal_size::BOOLEAN, false),
+            Expression::NullLiteral(_) => (literal_size::NULL, false),
             Expression::Identifier(ident) => (
                 ident.name.len(),
                 ident

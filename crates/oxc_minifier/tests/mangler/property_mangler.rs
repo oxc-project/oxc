@@ -230,6 +230,11 @@ fn cache_targets_are_not_remapped_during_rewrite() {
     options.cache.insert("_first".into(), Some("_second".into())).unwrap();
     options.cache.insert("_second".into(), Some("final".into())).unwrap();
     test(
+        "obj['_first']['_first']; obj['_first'][key._first];",
+        "obj._second._second; obj._second[key._second];",
+        options.clone(),
+    );
+    test(
         "obj._first; obj['_first']; ({ '_first': 1 }); helper(/* @__KEY__ */ '_first'); obj._second;",
         "obj._second; obj._second; ({ _second: 1 }); helper(/* @__KEY__ */ '_second'); obj.final;",
         options,

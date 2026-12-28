@@ -82,7 +82,7 @@ struct Scopes<'a> {
     seen: FxHashMap<DeclarationId, IdentifierName<'a>>,
     active_names: IdentHashSet<'a>,
     scope_entries: Vec<Ident<'a>>,
-    scope_frames: SmallVec<[ScopeFrame; 8]>,
+    scope_frames: SmallVec<ScopeFrame, 8>,
     suffix_counters: IdentHashMap<'a, u32>,
     suffix_undo: Vec<(Ident<'a>, Option<u32>)>,
     globals: IdentHashSet<'a>,

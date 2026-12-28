@@ -1,16 +1,19 @@
-use oxc_ast::ast::Expression;
+use oxc_ast::{Comment, ast::Expression};
 use oxc_span::{GetSpan, Span};
 
 use crate::{
     Format,
+    ast_nodes::AstNode,
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _, trivia::format_leading_comments,
     },
-    print::semicolon::right_edge_leaf_end,
+    parentheses::NeedsParentheses,
+    print::semicolon::{kept_parens_content_end, right_edge_leaf_end},
     utils::{
         suppressed::FormatSuppressedNode,
         typecast::{cast_target_end, is_cast_target},
     },
+    write,
 };
 
 /// Generic wrapper for formatting a node without its trailing comments.
@@ -41,6 +44,29 @@ where
     }
 }
 
+/// [`FormatNodeWithoutTrailingComments`] for an expression:
+/// the block comments in a source pair it re-prints are not trailing, it prints them inside ([`kept_parens_content_end`]).
+pub struct FormatExpressionWithoutTrailingComments<'a, 'b>(pub &'b AstNode<'b, 'a, Expression<'a>>);
+
+impl<'a> Format<'a, JsFormatContext<'a>> for FormatExpressionWithoutTrailingComments<'a, '_> {
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        // The common case, no comment in the whole parent
+        if !f.comments().has_comment_before(self.0.parent().span().end) {
+            return write!(f, self.0);
+        }
+        let end = kept_parens_content_end(self.0, f);
+        if f.comments().has_trailing_suppression_comment(end) && self.0.needs_parentheses(f) {
+            // The node prints it inside the parens it needs
+            write!(f, self.0);
+        } else if end == self.0.span().end {
+            // No kept pair to print comments in: as everywhere else (a cast target, a suppression comment)
+            write!(f, FormatNodeWithoutTrailingComments(self.0));
+        } else {
+            format_content_without_comments_after(self.0, end, f);
+        }
+    }
+}
+
 /// Writes `content`, the `child` at its parent's right edge (a conditional's alternate, a binary's right operand,
 /// an arrow's expression body), without the comments from its right edge leaf on ([`right_edge_leaf_end`]):
 /// those in dropped parens there go to the outermost node's trailing pass, outside every group on the edge.
@@ -48,27 +74,38 @@ where
 /// Writes `fallback` when there is nothing to hide (no comment from `child` to the end of `parent`),
 /// for a JSX child, which prints them inside its re-added parens (`AnyJsxTagWithChildren`),
 /// for a trailing suppression comment at the leaf, which stays visible to the node,
-/// and when the parent prints parens of its own (`parent_needs_parentheses`, a JSDoc cast):
-/// a comment past them moves on a second pass by the rules outside (`return !!(a & (b /* c */))`).
+/// for a JSDoc cast parent, and when the parent prints parens of its own (`parent_needs_parentheses`)
+/// with only block comments there: they stay inside those parens (`return !!(a & (b /* c */))`).
+/// A line comment in parens dropped there rides past the parent's `)` instead, so the outermost node ending at that run of `)` prints it
+/// and the same group breaks on every pass (`(a & (b // c` + break + `)) !== 1`).
 /// The walk per edge node is quadratic on a long chain holding a comment, none in practice.
 pub fn write_right_edge<'a>(
-    child: &Expression<'a>,
+    child: &AstNode<'_, 'a, Expression<'a>>,
     parent: Span,
     parent_needs_parentheses: impl FnOnce(&JsFormatter<'_, 'a>) -> bool,
     content: &impl Format<'a, JsFormatContext<'a>>,
     fallback: &impl Format<'a, JsFormatContext<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    if !child.is_jsx()
-        && f.comments().has_comment_in_range(child.span().start, parent.end)
-        && !parent_needs_parentheses(f)
-        && !is_cast_target(parent, f)
+    if child.is_jsx()
+        || !f.comments().has_comment_in_range(child.span().start, parent.end)
+        || is_cast_target(parent, f)
     {
-        let end = right_edge_leaf_end(child, f);
-        if !f.comments().has_trailing_suppression_comment(end) {
-            format_content_without_comments_after(content, end, f);
-            return;
-        }
+        return fallback.fmt(f);
+    }
+    let has_line_comment = |start: u32, f: &JsFormatter<'_, 'a>| {
+        f.comments().comments_in_range(start, parent.end).iter().any(Comment::is_line)
+    };
+    // Parens of the parent's own keep a block comment inside them: only a line comment rides past
+    let parens = parent_needs_parentheses(f);
+    if parens && !has_line_comment(child.span().start, f) {
+        return fallback.fmt(f);
+    }
+    let end = right_edge_leaf_end(child, f);
+    if (!parens || has_line_comment(end, f)) && !f.comments().has_trailing_suppression_comment(end)
+    {
+        format_content_without_comments_after(content, end, f);
+        return;
     }
     fallback.fmt(f);
 }
@@ -89,7 +126,19 @@ pub fn format_content_without_comments_after<'a, T>(
     // Hiding a trailing suppression comment would silently reformat the suppressed content;
     // every caller must check (or route through `FormatNodeWithoutTrailingComments`, which does) before hiding.
     debug_assert!(!f.comments().has_trailing_suppression_comment(end));
+    format_content_hiding_comments_after(content, end, f);
+}
 
+/// [`format_content_without_comments_after`] where a suppression comment may be behind `end`:
+/// it is for another node (the one behind an operator, a function's body),
+/// or the caller handed it to the content (`Comments::carry_suppression`).
+pub fn format_content_hiding_comments_after<'a, T>(
+    content: &T,
+    end: u32,
+    f: &mut JsFormatter<'_, 'a>,
+) where
+    T: Format<'a, JsFormatContext<'a>>,
+{
     // Save the current comment view limit and temporarily restrict it
     // to hide comments that start at or after the end position.
     let previous_limit = f.context_mut().comments_mut().limit_comments_up_to(end);

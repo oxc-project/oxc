@@ -26,7 +26,7 @@ This crate provides an [LSP](https://microsoft.github.io/language-server-protoco
 
 ## Workspace Options
 
-These options can be passed with [initialize](#initialize), [workspace/didChangeConfiguration](#workspace/didChangeConfiguration) and [workspace/configuration](#workspace/configuration).
+These options can be passed with [initialize](#initialize), [workspace/didChangeConfiguration](#workspacedidchangeconfiguration) and [workspace/configuration](#workspaceconfiguration).
 
 | Option Key                | Value(s)                          | Default                  | Description                                                                                                                                                                                  |
 | ------------------------- | --------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -144,7 +144,7 @@ The client can pass the workspace options like following:
 }
 ```
 
-When the client does not pass workspace options, the server will request them with [workspace/configuration](#workspace/configuration).
+When the client does not pass workspace options, the server will request them with [workspace/configuration](#workspaceconfiguration).
 The server will revalidate or reset the diagnostics for all open files and send one or more [textDocument/publishDiagnostics](#textdocumentpublishdiagnostics) requests to the client.
 
 When changing the `oxc.configPath` settings:

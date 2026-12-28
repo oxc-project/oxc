@@ -4,6 +4,39 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+
+### 🐛 Bug Fixes
+
+- b81cae9 react_compiler: Fixes a bug in CowRadixTree that suppresses validations (#31791) (Joe Savona)
+- e99efb7 react-compiler: Outline captured closures across reactive scopes to prevent V8 context leaks (#31541) (lauren)
+- 0f85391 codegen: Parenthesize destructuring assignments in argument lists (#31477) (Cameron)
+- 30535c8 react_compiler: Preserve use() reads in nested callbacks (#31372) (Joe Savona)
+
+### ⚡ Performance
+
+- ff597d7 react_compiler: Unmemoized functions void downstream memoization (#31533) (Joe Savona)
+- ba88f57 react-compiler: Keep temporary IR out of the AST arena (#31655) (lauren)
+- 7ffe8cb react-compiler: Stop copying analysis state at every branch and loop (#31657) (lauren)
+- 2b23d90 react-compiler,linter: Exit early on files without React code (#31661) (lauren)
+- 5c9a5e4 react-compiler: Avoid cloning in codegen and prune the AST rewrite (#31656) (lauren)
+- 00b5018 react-compiler: Skip passes that have nothing to do (#31660) (lauren)
+- e5965c5 react-compiler: Avoid repeated work in type inference and validation (#31662) (lauren)
+- cf580bb react-compiler: Speed up memo block and dependency analysis (#31659) (lauren)
+- 0ea7b4b react-compiler: Remove per-function whole-file scans from lowering (#31658) (lauren)
+- 8bde1a1 react-compiler: Fix exponential variable renaming and speed up SSA (#31652) (lauren)
+
+### 📚 Documentation
+
+- ea64c5d react_compiler: Document the convention against abbreviated names (#31728) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
 ## [0.163.0] - 2026-12-14
 
 ### 🐛 Bug Fixes

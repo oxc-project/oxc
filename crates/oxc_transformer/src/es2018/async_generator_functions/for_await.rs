@@ -359,12 +359,7 @@ impl<'a> AsyncGeneratorFunctions<'a> {
                 {
                     // Handle the for-of statement move to the body of new for-statement
                     let for_statement_body_scope_id = for_of_scope_id;
-                    {
-                        ctx.scoping_mut().change_scope_parent_id(
-                            for_statement_body_scope_id,
-                            Some(for_statement_scope_id),
-                        );
-                    }
+                    ctx.scoping.move_scope(for_statement_body_scope_id, for_statement_scope_id);
 
                     Statement::new_block_statement_with_scope_id(SPAN, body, for_of_scope_id, ctx)
                 },

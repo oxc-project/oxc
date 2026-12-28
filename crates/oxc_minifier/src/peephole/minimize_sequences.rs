@@ -63,6 +63,45 @@ impl<'a> AssignmentValue<'a> {
 }
 
 impl<'a> PeepholeOptimizations {
+    // Inlined calls can leave a sequence in each element. Pull the effects
+    // out of a returned array while preceding values are safe to delay.
+    pub(super) fn lift_array_sequences(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Expression::ArrayExpression(array) = expr else { return };
+        if !matches!(ctx.parent(), Ancestor::ReturnStatementArgument(_)) {
+            return;
+        }
+        let mut prefix: Option<Expression<'a>> = None;
+        for element in &mut array.elements {
+            let Some(value) = element.as_expression_mut() else { break };
+            let Expression::SequenceExpression(seq) = value else { break };
+            let last = seq.expressions.pop().unwrap();
+            if let Some(Expression::SequenceExpression(head)) = &mut prefix {
+                head.expressions.append(&mut seq.expressions);
+                ctx.replace_expression(value, last);
+            } else {
+                prefix = Some(std::mem::replace(value, last));
+            }
+            match AssignmentValue::from_expression(value, ctx) {
+                Some(AssignmentValue::Local(id))
+                    if !ctx.current_scope_flags().is_strict_mode()
+                        || ctx.state.symbols.references(id).has_writes()
+                        || ctx.state.symbols.is_implicitly_observable(id)
+                        || !Self::is_initialized_local(id, ctx) =>
+                {
+                    break;
+                }
+                None => break,
+                _ => {}
+            }
+        }
+        if let Some(prefix) = prefix {
+            let span = array.span;
+            ctx.replace_expression_with(expr, |array, ctx| {
+                Self::join_sequence(span, prefix, array, ctx)
+            });
+        }
+    }
+
     /// Joins two expressions into a sequence, preserving evaluation order.
     pub fn join_sequence(
         span: Span,
@@ -257,22 +296,21 @@ impl<'a> PeepholeOptimizations {
             let Some(first) = seq.expressions.first_mut() else { return false };
             next = first;
         }
-        let can_forward = matches!(&*prev, Expression::AssignmentExpression(assign)
-            if Self::can_elide_local_read(assign, symbol_id, ctx));
         let slot = if let (
             Expression::AssignmentExpression(assign),
             Expression::AssignmentExpression(copy),
         ) = (&*prev, &mut *next)
             && !matches!(copy.left, AssignmentTarget::ComputedMemberExpression(_))
         {
-            if !can_forward
-                || !copy.operator.is_assign()
+            if !copy.operator.is_assign()
                 || !Self::can_extend_assignment_chain(assign, symbol_id, copy, ctx)
             {
                 return false;
             }
             &mut copy.right
         } else {
+            let can_forward = matches!(&*prev, Expression::AssignmentExpression(assign)
+                if Self::can_elide_local_read(assign, symbol_id, ctx));
             let Some(slot) =
                 Self::first_evaluated_symbol_read_mut(next, symbol_id, can_forward, ctx)
             else {
@@ -321,6 +359,13 @@ impl<'a> PeepholeOptimizations {
                 Some(value)
             }
         };
+        // Sharing a local RHS eliminates only the duplicate read of that local.
+        // Keep the forwarding limits for copies and literals.
+        if !matches!(value, Some(AssignmentValue::Local(_)))
+            && !Self::can_elide_local_read(assign, source, ctx)
+        {
+            return false;
+        }
         let Some(receiver) = copy
             .left
             .as_simple_assignment_target()

@@ -4,6 +4,16 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.84.0] - 2026-12-21
+
+### 🐛 Bug Fixes
+
+- 7c6c075 formatter_graphql: Keep escapes in string literals as written (#31596) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- dffaa86 formatter_graphql: Adopt oxc-graphql-parser 0.0.11's span-only AST (#31597) (Yuji Sugiura)
+
 ## [0.83.0] - 2026-12-14
 
 ### 📚 Documentation

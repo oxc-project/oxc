@@ -80,19 +80,6 @@ where
 
         lower_with_mutation_aliasing(&mut inner_func, env, debug_logger)?;
 
-        if !env.has_mutable_nested_fn
-            && inner_func.aliasing_effects.as_ref().is_some_and(|effects| {
-                effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        AliasingEffect::Mutate { .. } | AliasingEffect::MutateTransitive { .. }
-                    )
-                })
-            })
-        {
-            env.has_mutable_nested_fn = true;
-        }
-
         // If an invariant error was recorded, put the function back and stop processing
         if env.has_invariant_errors() {
             env.functions[func_id] = inner_func;

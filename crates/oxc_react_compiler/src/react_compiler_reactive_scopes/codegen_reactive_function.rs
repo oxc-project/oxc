@@ -325,7 +325,7 @@ fn count_codegen_temp_def_uses(
     env: &Environment<'_>,
     counts: &mut Vec<u8>,
 ) {
-    let mut nested_fns: SmallVec<[FunctionId; 4]> = SmallVec::new();
+    let mut nested_fns: SmallVec<FunctionId, 4> = SmallVec::new();
 
     if let Some(place) = &func.self_binding {
         record_temp_def(counts, env.identifiers[place.identifier].declaration_id);
@@ -383,7 +383,7 @@ fn count_reactive_block(
     block: &ReactiveBlock<'_>,
     env: &Environment<'_>,
     counts: &mut Vec<u8>,
-    nested_fns: &mut SmallVec<[FunctionId; 4]>,
+    nested_fns: &mut SmallVec<FunctionId, 4>,
 ) {
     for stmt in block {
         match stmt {
@@ -405,7 +405,7 @@ fn count_reactive_instruction(
     instr: &ReactiveInstruction<'_>,
     env: &Environment<'_>,
     counts: &mut Vec<u8>,
-    nested_fns: &mut SmallVec<[FunctionId; 4]>,
+    nested_fns: &mut SmallVec<FunctionId, 4>,
 ) {
     if let Some(lvalue) = &instr.lvalue {
         record_temp_def(counts, env.identifiers[lvalue.identifier].declaration_id);
@@ -442,7 +442,7 @@ fn count_reactive_value(
     value: &ReactiveValue<'_>,
     env: &Environment<'_>,
     counts: &mut Vec<u8>,
-    nested_fns: &mut SmallVec<[FunctionId; 4]>,
+    nested_fns: &mut SmallVec<FunctionId, 4>,
 ) {
     match value {
         ReactiveValue::Instruction(iv) => {
@@ -479,7 +479,7 @@ fn count_reactive_terminal(
     terminal: &ReactiveTerminal<'_>,
     env: &Environment<'_>,
     counts: &mut Vec<u8>,
-    nested_fns: &mut SmallVec<[FunctionId; 4]>,
+    nested_fns: &mut SmallVec<FunctionId, 4>,
 ) {
     match terminal {
         ReactiveTerminal::Break { .. } | ReactiveTerminal::Continue { .. } => {}
@@ -1348,7 +1348,7 @@ fn ox_codegen_reactive_scope<'a: 'ir, 'ir>(
     block: &ReactiveBlock<'ir>,
 ) -> Result<(), OxcDiagnostic> {
     let dep_len = cx.env.scopes[scope_id].dependencies.len();
-    let mut dep_indices: SmallVec<[usize; 8]> = (0..dep_len).collect();
+    let mut dep_indices: SmallVec<usize, 8> = (0..dep_len).collect();
     if dep_indices.len() > 1 {
         let scope_deps = &cx.env.scopes[scope_id].dependencies;
         dep_indices.sort_unstable_by(|&a, &b| {
@@ -1356,14 +1356,15 @@ fn ox_codegen_reactive_scope<'a: 'ir, 'ir>(
         });
     }
     let mut decls: SmallVec<
-        [(IdentifierId, crate::react_compiler_hir::ReactiveScopeDeclaration); 8],
+        (IdentifierId, crate::react_compiler_hir::ReactiveScopeDeclaration),
+        8,
     > = cx.env.scopes[scope_id].declarations.iter().copied().collect();
     if decls.len() > 1 {
         decls.sort_unstable_by(|(_id_a, a), (_id_b, b)| compare_scope_declaration(a, b, cx.env));
     }
-    let scope_reassignments: SmallVec<[IdentifierId; 4]> =
+    let scope_reassignments: SmallVec<IdentifierId, 4> =
         cx.env.scopes[scope_id].reassignments.iter().copied().collect();
-    let reassigned_declarations: SmallVec<[DeclarationId; 4]> =
+    let reassigned_declarations: SmallVec<DeclarationId, 4> =
         scope_reassignments.iter().map(|id| cx.env.identifiers[*id].declaration_id).collect();
 
     let cache_name: &'a str =
@@ -1381,8 +1382,8 @@ fn ox_codegen_reactive_scope<'a: 'ir, 'ir>(
         );
     let mut cache_load_stmts: oxc_allocator::Vec<'a, oxc::Statement<'a>> =
         oxc_allocator::ArenaVec::with_capacity_in(decls.len() + scope_reassignments.len(), &cx.ast);
-    let mut cache_loads: SmallVec<[(&'a str, u32); 8]> = SmallVec::new();
-    let mut change_exprs: SmallVec<[oxc::Expression<'a>; 8]> = SmallVec::new();
+    let mut cache_loads: SmallVec<(&'a str, u32), 8> = SmallVec::new();
+    let mut change_exprs: SmallVec<oxc::Expression<'a>, 8> = SmallVec::new();
 
     for dep_idx in dep_indices {
         let index = cx.alloc_cache_index();
