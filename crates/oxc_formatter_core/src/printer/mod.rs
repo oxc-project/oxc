@@ -675,6 +675,7 @@ impl<'a> Printer<'a> {
 
     /// Prints a trial `variant` (see [`crate::builders::Group::trial`]) as the most expanded one is.
     /// Returns `false`, with everything rolled back, if it is given up.
+    #[cold]
     fn print_trial(
         &mut self,
         variant: &'a [FormatElement<'a>],
