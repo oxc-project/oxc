@@ -1,0 +1,58 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+with (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa && bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb && cccccccccccccccccccccccc) {
+  x();
+}
+with (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb * cccccccccccccccccccccccc) x();
+with (
+  foo ?? // 5
+    bar // 52
+) {
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb &&
+  cccccccccccccccccccccccc
+) {
+  x();
+}
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb * cccccccccccccccccccccccc
+)
+  x();
+with (
+  foo ?? // 5
+  bar // 52
+) {
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa &&
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb &&
+  cccccccccccccccccccccccc
+) {
+  x();
+}
+with (
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb * cccccccccccccccccccccccc
+)
+  x();
+with (
+  foo ?? // 5
+  bar // 52
+) {
+}
+
+===================== End =====================

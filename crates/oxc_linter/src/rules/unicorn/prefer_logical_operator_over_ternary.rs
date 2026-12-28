@@ -43,7 +43,8 @@ declare_oxc_lint!(
     recommended,
     suggestion,
     version = "0.0.15",
-    short_description = "This rule finds ternary expressions that can be simplified to a logical operator.",
+    short_description =
+        "This rule finds ternary expressions that can be simplified to a logical operator.",
 );
 
 impl Rule for PreferLogicalOperatorOverTernary {
@@ -58,9 +59,8 @@ impl Rule for PreferLogicalOperatorOverTernary {
                 &conditional_expression.test,
                 &conditional_expression.consequent,
             );
-            let test_text =
-                wrap_nullish_coalesce_operand(test_expr, ctx.source_range(test_expr.span()));
-            let alternate_text = wrap_nullish_coalesce_operand(
+            let test_text = wrap_logical_or_operand(test_expr, ctx.source_range(test_expr.span()));
+            let alternate_text = wrap_logical_or_operand(
                 &conditional_expression.alternate,
                 ctx.source_range(conditional_expression.alternate.span()),
             );
@@ -83,11 +83,9 @@ impl Rule for PreferLogicalOperatorOverTernary {
                 &conditional_expression.alternate,
                 ctx,
             );
-            let alternate_text = wrap_nullish_coalesce_operand(
-                alternate_expr,
-                ctx.source_range(alternate_expr.span()),
-            );
-            let consequent_text = wrap_nullish_coalesce_operand(
+            let alternate_text =
+                wrap_logical_or_operand(alternate_expr, ctx.source_range(alternate_expr.span()));
+            let consequent_text = wrap_logical_or_operand(
                 &conditional_expression.consequent,
                 ctx.source_range(conditional_expression.consequent.span()),
             );
@@ -136,16 +134,32 @@ fn preferred_alternate_expr<'a>(
     &inner_unary.argument
 }
 
-fn wrap_nullish_coalesce_operand(expr: &Expression, text: &str) -> String {
+fn wrap_logical_or_operand(expr: &Expression, text: &str) -> String {
     if matches!(expr, Expression::ParenthesizedExpression(_)) {
         return text.to_string();
     }
 
+    if needs_parentheses_as_logical_or_operand(expr) {
+        return format!("({text})");
+    }
+
+    text.to_string()
+}
+
+/// Whether `expr` needs parentheses when used as an operand of `||`.
+///
+/// Conditionals, arrow functions, assignments, `yield`, and sequences bind
+/// looser than `||` (or cannot appear unparenthesized as its operand), and a
+/// coalescing `??` expression cannot mix with `||` without parentheses.
+fn needs_parentheses_as_logical_or_operand(expr: &Expression) -> bool {
     match expr.without_parentheses() {
-        Expression::LogicalExpression(logical_expr) if logical_expr.operator.is_coalesce() => {
-            format!("({text})")
-        }
-        _ => text.to_string(),
+        Expression::ConditionalExpression(_)
+        | Expression::ArrowFunctionExpression(_)
+        | Expression::AssignmentExpression(_)
+        | Expression::YieldExpression(_)
+        | Expression::SequenceExpression(_) => true,
+        Expression::LogicalExpression(logical_expr) => logical_expr.operator.is_coalesce(),
+        _ => false,
     }
 }
 
@@ -155,32 +169,22 @@ fn is_same_node(left: &Expression, right: &Expression, ctx: &LintContext) -> boo
     }
 
     match (left, right) {
-        (
-            Expression::AwaitExpression(left_await_expr),
-            Expression::AwaitExpression(right_await_expr),
-        ) => return is_same_node(&left_await_expr.argument, &right_await_expr.argument, ctx),
-        (
-            Expression::LogicalExpression(left_await_expr),
-            Expression::LogicalExpression(right_await_expr),
-        ) => {
-            return is_same_node(&left_await_expr.left, &right_await_expr.left, ctx)
-                && is_same_node(&left_await_expr.right, &right_await_expr.right, ctx);
+        (Expression::AwaitExpression(a), Expression::AwaitExpression(b)) => {
+            is_same_node(&a.argument, &b.argument, ctx)
         }
-        (
-            Expression::UnaryExpression(left_await_expr),
-            Expression::UnaryExpression(right_await_expr),
-        ) => return is_same_node(&left_await_expr.argument, &right_await_expr.argument, ctx),
-        (Expression::UpdateExpression(_), Expression::UpdateExpression(_)) => return false,
-        (Expression::ParenthesizedExpression(left_paren_expr), _) => {
-            return is_same_node(&left_paren_expr.expression, right, ctx);
+        (Expression::LogicalExpression(a), Expression::LogicalExpression(b)) => {
+            a.operator == b.operator
+                && is_same_node(&a.left, &b.left, ctx)
+                && is_same_node(&a.right, &b.right, ctx)
         }
-        (_, Expression::ParenthesizedExpression(right_paren_expr)) => {
-            return is_same_node(left, &right_paren_expr.expression, ctx);
+        (Expression::UnaryExpression(a), Expression::UnaryExpression(b)) => {
+            a.operator == b.operator && is_same_node(&a.argument, &b.argument, ctx)
         }
-        _ => {}
+        (Expression::UpdateExpression(_), Expression::UpdateExpression(_)) => false,
+        (Expression::ParenthesizedExpression(a), _) => is_same_node(&a.expression, right, ctx),
+        (_, Expression::ParenthesizedExpression(b)) => is_same_node(left, &b.expression, ctx),
+        _ => ctx.source_range(left.span()) == ctx.source_range(right.span()),
     }
-
-    left.span().source_text(ctx.source_text()) == right.span().source_text(ctx.source_text())
 }
 
 #[test]
@@ -193,6 +197,10 @@ fn test() {
         "foo.bar ? foo1.bar : foo.baz",
         "++foo ? ++foo : bar;",
         "!!bar ? foo : bar;",
+        "a || b ? a && b : c;",
+        "+n ? -n : c;",
+        "!(a || b) ? c : (a && b);",
+        "a ?? call() ? a || call() : b;",
     ];
 
     let fail = vec![
@@ -218,6 +226,14 @@ fn test() {
          !+a ? b : +a",
         "const foo = [];
          a && b ? a && b : 1",
+        "foo ? foo : bar ? 1 : 2",
+        "foo ? foo : () => {}",
+        "foo ? foo : bar = baz",
+        "function* g() { foo ? foo : yield bar; }",
+        "!foo ? bar ? 1 : 2 : foo",
+        "!foo ? () => bar : foo",
+        "(foo = bar) ? foo = bar : baz",
+        "(foo ? 1 : 2) ? foo ? 1 : 2 : bar",
     ];
 
     let fix = vec![
@@ -239,6 +255,14 @@ fn test() {
         ("await a ? (await (a)) : (foo)", "await a || (foo)"),
         ("(await a) ? await (a) : (foo)", "await (a) || (foo)"),
         ("(await a) ? (await (a)) : (foo)", "await (a) || (foo)"),
+        ("foo ? foo : bar ? 1 : 2", "foo || (bar ? 1 : 2)"),
+        ("foo ? foo : () => {}", "foo || (() => {})"),
+        ("foo ? foo : bar = baz", "foo || (bar = baz)"),
+        ("function* g() { foo ? foo : yield bar; }", "function* g() { foo || (yield bar); }"),
+        ("!foo ? bar ? 1 : 2 : foo", "foo || (bar ? 1 : 2)"),
+        ("!foo ? () => bar : foo", "foo || (() => bar)"),
+        ("(foo = bar) ? foo = bar : baz", "(foo = bar) || baz"),
+        ("(foo ? 1 : 2) ? foo ? 1 : 2 : bar", "(foo ? 1 : 2) || bar"),
     ];
 
     Tester::new(

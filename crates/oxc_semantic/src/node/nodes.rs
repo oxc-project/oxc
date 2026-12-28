@@ -24,8 +24,6 @@ pub struct AstNodes<'a> {
     nodes: IndexVec<NodeId, AstNode<'a>>,
     /// `node` -> `parent`
     parent_ids: IndexVec<NodeId, NodeId>,
-    /// `node` -> `flags`
-    flags: IndexVec<NodeId, NodeFlags>,
     /// `node` -> `cfg_id` (control flow graph node)
     #[cfg(feature = "cfg")]
     cfg_ids: IndexVec<NodeId, BlockNodeId>,
@@ -138,13 +136,13 @@ impl<'a> AstNodes<'a> {
     /// Get flags for a node.
     #[inline]
     pub fn flags(&self, node_id: NodeId) -> NodeFlags {
-        self.flags[node_id]
+        self.nodes[node_id].flags
     }
 
     /// Get a mutable reference to a node's flags.
     #[inline]
     pub fn flags_mut(&mut self, node_id: NodeId) -> &mut NodeFlags {
-        &mut self.flags[node_id]
+        &mut self.nodes[node_id].flags
     }
 
     /// ID of the control flow graph node this node is in.
@@ -183,14 +181,10 @@ impl<'a> AstNodes<'a> {
         #[cfg(feature = "cfg")] cfg_id: BlockNodeId,
         flags: NodeFlags,
     ) {
-        // `node_id` is allocated by the builder's standalone node-id counter; this
-        // store just records the node at the next index, which must equal `node_id`
-        // as nodes are added in id order.
         debug_assert_eq!(self.parent_ids.len(), node_id.index());
         self.parent_ids.push(parent_node_id);
-        let node = AstNode::new(kind, scope_id);
+        let node = AstNode::new(kind, scope_id, flags);
         self.nodes.push(node);
-        self.flags.push(flags);
         #[cfg(feature = "cfg")]
         self.cfg_ids.push(cfg_id);
         #[cfg(feature = "linter")]
@@ -216,8 +210,7 @@ impl<'a> AstNodes<'a> {
         );
         // `Program` always has node id `NodeId::ROOT`, set by the builder.
         self.parent_ids.push(NodeId::ROOT);
-        self.nodes.push(AstNode::new(kind, scope_id));
-        self.flags.push(flags);
+        self.nodes.push(AstNode::new(kind, scope_id, flags));
         #[cfg(feature = "cfg")]
         self.cfg_ids.push(cfg_id);
         #[cfg(feature = "linter")]
@@ -228,7 +221,6 @@ impl<'a> AstNodes<'a> {
     pub fn reserve(&mut self, additional: usize) {
         self.nodes.reserve(additional);
         self.parent_ids.reserve(additional);
-        self.flags.reserve(additional);
         #[cfg(feature = "cfg")]
         self.cfg_ids.reserve(additional);
     }

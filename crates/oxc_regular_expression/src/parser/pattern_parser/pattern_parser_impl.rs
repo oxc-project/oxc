@@ -1,4 +1,5 @@
-use oxc_allocator::{Allocator, ArenaBox, ArenaStringBuilder, ArenaVec, GetAllocator};
+use oxc_allocator::{Allocator, ArenaBox, ArenaStringBuilder, ArenaVec, FromIn, GetAllocator};
+use oxc_data_structures::buffered_vec::BufferedVec;
 use oxc_diagnostics::Result;
 use oxc_str::Str;
 
@@ -22,6 +23,36 @@ pub struct PatternParser<'a> {
     reader: Reader<'a>,
     state: State<'a>,
     span_factory: SpanFactory,
+    /// `"General_Category"` string, allocated in arena.
+    /// `None` until it's first needed. Reused after that.
+    general_category_string: Option<Str<'a>>,
+}
+
+// Range endpoints are stored inline in `CharacterClassRange`. Delay boxing characters
+// until we know that the class atom is not an endpoint.
+enum ClassAtom<'a> {
+    Character(ast::Character),
+    CharacterClassEscape(ArenaBox<'a, ast::CharacterClassEscape>),
+    UnicodePropertyEscape(ArenaBox<'a, ast::UnicodePropertyEscape<'a>>),
+}
+
+impl<'a> ClassAtom<'a> {
+    fn into_class_contents(
+        self,
+        allocator: &impl GetAllocator<'a>,
+    ) -> ast::CharacterClassContents<'a> {
+        match self {
+            Self::Character(character) => {
+                ast::CharacterClassContents::Character(ArenaBox::new_in(character, allocator))
+            }
+            Self::CharacterClassEscape(escape) => {
+                ast::CharacterClassContents::CharacterClassEscape(escape)
+            }
+            Self::UnicodePropertyEscape(escape) => {
+                ast::CharacterClassContents::UnicodePropertyEscape(escape)
+            }
+        }
+    }
 }
 
 impl<'a> PatternParser<'a> {
@@ -36,6 +67,7 @@ impl<'a> PatternParser<'a> {
             reader,
             state: State::new(unicode_mode, unicode_sets_mode),
             span_factory: SpanFactory::new(span_offset),
+            general_category_string: None,
         }
     }
 
@@ -108,14 +140,15 @@ impl<'a> PatternParser<'a> {
     fn parse_disjunction(&mut self) -> Result<ast::Disjunction<'a>> {
         let span_start = self.reader.offset();
 
-        let mut body = ArenaVec::new_in(self);
-        loop {
-            body.push(self.parse_alternative()?);
-
-            if !self.reader.eat('|') {
-                break;
+        let mut first = true;
+        let body = self.collect_list(|p| {
+            if first {
+                first = false;
+            } else if !p.reader.eat('|') {
+                return Ok(None);
             }
-        }
+            p.parse_alternative().map(Some)
+        })?;
 
         Ok(ast::Disjunction {
             span: self.span_factory.create(span_start, self.reader.offset()),
@@ -131,15 +164,40 @@ impl<'a> PatternParser<'a> {
     fn parse_alternative(&mut self) -> Result<ast::Alternative<'a>> {
         let span_start = self.reader.offset();
 
-        let mut body = ArenaVec::new_in(self);
-        while let Some(term) = self.parse_term()? {
-            body.push(term);
-        }
+        let body = self.collect_list(Self::parse_term)?;
 
         Ok(ast::Alternative {
             span: self.span_factory.create(span_start, self.reader.offset()),
             body,
         })
+    }
+
+    /// Buffer up to four elements before allocating the completed list. Once the
+    /// list spills, append directly to the arena vector without checking a stack buffer.
+    #[inline]
+    fn collect_list<T>(
+        &mut self,
+        mut next: impl FnMut(&mut Self) -> Result<Option<T>>,
+    ) -> Result<ArenaVec<'a, T>> {
+        let Some(first) = next(self)? else { return Ok(ArenaVec::new_in(self)) };
+        let Some(second) = next(self)? else {
+            return Ok(ArenaVec::from_value_in(first, self));
+        };
+        let Some(third) = next(self)? else {
+            return Ok(ArenaVec::from_array_in([first, second], self));
+        };
+        let Some(fourth) = next(self)? else {
+            return Ok(ArenaVec::from_array_in([first, second, third], self));
+        };
+        let Some(fifth) = next(self)? else {
+            return Ok(ArenaVec::from_array_in([first, second, third, fourth], self));
+        };
+        let mut list = ArenaVec::with_capacity_in(8, self);
+        list.extend([first, second, third, fourth, fifth]);
+        while let Some(element) = next(self)? {
+            list.push(element);
+        }
+        Ok(list)
     }
 
     // ```
@@ -154,6 +212,26 @@ impl<'a> PatternParser<'a> {
     // ```
     // (Annex B)
     fn parse_term(&mut self) -> Result<Option<ast::Term<'a>>> {
+        // Fast path, not part of the grammar above.
+        // A non-SyntaxCharacter can only be a PatternCharacter in Atom,
+        // or an ExtendedPatternCharacter in ExtendedAtom (Annex B), and both parse the same.
+        let span_start = self.reader.offset();
+        if let Some(character) = self.parse_pattern_character(span_start) {
+            let Some(((min, max), greedy)) = self.consume_quantifier()? else {
+                return Ok(Some(character));
+            };
+            return Ok(Some(ast::Term::Quantifier(ArenaBox::new_in(
+                ast::Quantifier {
+                    span: self.span_factory.create(span_start, self.reader.offset()),
+                    greedy,
+                    min,
+                    max,
+                    body: character,
+                },
+                self,
+            ))));
+        }
+
         // [+UnicodeMode] Assertion
         // [+UnicodeMode] Atom Quantifier
         // [+UnicodeMode] Atom
@@ -337,19 +415,7 @@ impl<'a> PatternParser<'a> {
         let span_start = self.reader.offset();
 
         // PatternCharacter
-        if let Some(cp) = self.reader.peek().filter(|&cp| !character::is_syntax_character(cp)) {
-            let kind = Self::escape_kind_to_character_kind(self.reader.peek_escape_kind());
-            self.reader.advance();
-
-            return Ok(Some(ast::Term::Character(ArenaBox::new_in(
-                ast::Character {
-                    span: self.span_factory.create(span_start, self.reader.offset()),
-                    kind,
-                    value: cp,
-                },
-                self,
-            ))));
-        }
+        // Handled by the fast path in `parse_term()`.
 
         // .
         if self.reader.eat('.') {
@@ -386,6 +452,25 @@ impl<'a> PatternParser<'a> {
         }
 
         Ok(None)
+    }
+
+    // ```
+    // PatternCharacter ::
+    //   SourceCharacter but not SyntaxCharacter
+    // ```
+    fn parse_pattern_character(&mut self, span_start: u32) -> Option<ast::Term<'a>> {
+        let cp = self.reader.peek().filter(|&cp| !character::is_syntax_character(cp))?;
+        let kind = Self::escape_kind_to_character_kind(self.reader.peek_escape_kind());
+        self.reader.advance();
+
+        Some(ast::Term::Character(ArenaBox::new_in(
+            ast::Character {
+                span: self.span_factory.create(span_start, self.reader.offset()),
+                kind,
+                value: cp,
+            },
+            self,
+        )))
     }
 
     // ```
@@ -857,7 +942,7 @@ impl<'a> PatternParser<'a> {
         &mut self,
     ) -> Result<(ast::CharacterClassContentsKind, ArenaVec<'a, ast::CharacterClassContents<'a>>)>
     {
-        let mut body = ArenaVec::new_in(self);
+        let mut body = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
 
         loop {
             let range_span_start = self.reader.offset();
@@ -869,7 +954,7 @@ impl<'a> PatternParser<'a> {
             let span_start = self.reader.offset();
             if !self.reader.eat('-') {
                 // ClassAtom[?UnicodeMode]
-                body.push(class_atom);
+                body.push(class_atom.into_class_contents(self));
                 continue;
             }
 
@@ -879,7 +964,7 @@ impl<'a> PatternParser<'a> {
                 // ClassAtom[?UnicodeMode] NonemptyClassRangesNoDash[?UnicodeMode]
                 // => ClassAtom[?UnicodeMode] ClassAtom[?UnicodeMode]
                 // => ClassAtom[?UnicodeMode] -
-                body.push(class_atom);
+                body.push(class_atom.into_class_contents(self));
                 body.push(ast::CharacterClassContents::Character(ArenaBox::new_in(
                     ast::Character {
                         span: dash_span,
@@ -893,10 +978,8 @@ impl<'a> PatternParser<'a> {
 
             // ClassAtom[?UnicodeMode] - ClassAtom[?UnicodeMode] ClassContents[?UnicodeMode, ~UnicodeSetsMode]
             // If both sides are characters, it is a range.
-            if let (
-                ast::CharacterClassContents::Character(from),
-                ast::CharacterClassContents::Character(to),
-            ) = (&class_atom, &class_atom_to)
+            if let (ClassAtom::Character(from), ClassAtom::Character(to)) =
+                (&class_atom, &class_atom_to)
             {
                 // [SS:EE] NonemptyClassRanges :: ClassAtom - ClassAtom ClassContents
                 // [SS:EE] NonemptyClassRangesNoDash :: ClassAtomNoDash - ClassAtom ClassContents
@@ -916,8 +999,8 @@ impl<'a> PatternParser<'a> {
                 body.push(ast::CharacterClassContents::CharacterClassRange(ArenaBox::new_in(
                     ast::CharacterClassRange {
                         span: from.span.merge(to.span),
-                        min: **from,
-                        max: **to,
+                        min: *from,
+                        max: *to,
                     },
                     self,
                 )));
@@ -936,7 +1019,7 @@ impl<'a> PatternParser<'a> {
                 ));
             }
 
-            body.push(class_atom);
+            body.push(class_atom.into_class_contents(self));
             body.push(ast::CharacterClassContents::Character(ArenaBox::new_in(
                 ast::Character {
                     span: dash_span,
@@ -945,9 +1028,10 @@ impl<'a> PatternParser<'a> {
                 },
                 self,
             )));
-            body.push(class_atom_to);
+            body.push(class_atom_to.into_class_contents(self));
         }
 
+        let body = body.into_vec();
         // [empty] is already covered by the caller, but for sure
         debug_assert!(!body.is_empty());
 
@@ -959,18 +1043,15 @@ impl<'a> PatternParser<'a> {
     //   -
     //   ClassAtomNoDash[?UnicodeMode]
     // ```
-    fn parse_class_atom(&mut self) -> Result<Option<ast::CharacterClassContents<'a>>> {
+    fn parse_class_atom(&mut self) -> Result<Option<ClassAtom<'a>>> {
         let span_start = self.reader.offset();
 
         if self.reader.eat('-') {
-            return Ok(Some(ast::CharacterClassContents::Character(ArenaBox::new_in(
-                ast::Character {
-                    span: self.span_factory.create(span_start, self.reader.offset()),
-                    kind: ast::CharacterKind::Symbol,
-                    value: '-' as u32,
-                },
-                self,
-            ))));
+            return Ok(Some(ClassAtom::Character(ast::Character {
+                span: self.span_factory.create(span_start, self.reader.offset()),
+                kind: ast::CharacterKind::Symbol,
+                value: '-' as u32,
+            })));
         }
 
         self.parse_class_atom_no_dash()
@@ -983,7 +1064,7 @@ impl<'a> PatternParser<'a> {
     //   \ [lookahead = c]
     // ```
     // (Annex B)
-    fn parse_class_atom_no_dash(&mut self) -> Result<Option<ast::CharacterClassContents<'a>>> {
+    fn parse_class_atom_no_dash(&mut self) -> Result<Option<ClassAtom<'a>>> {
         let span_start = self.reader.offset();
 
         if let Some(cp) = self
@@ -994,14 +1075,11 @@ impl<'a> PatternParser<'a> {
             let kind = Self::escape_kind_to_character_kind(self.reader.peek_escape_kind());
             self.reader.advance();
 
-            return Ok(Some(ast::CharacterClassContents::Character(ArenaBox::new_in(
-                ast::Character {
-                    span: self.span_factory.create(span_start, self.reader.offset()),
-                    kind,
-                    value: cp,
-                },
-                self,
-            ))));
+            return Ok(Some(ClassAtom::Character(ast::Character {
+                span: self.span_factory.create(span_start, self.reader.offset()),
+                kind,
+                value: cp,
+            })));
         }
 
         if self.reader.eat('\\') {
@@ -1013,14 +1091,11 @@ impl<'a> PatternParser<'a> {
             if !self.state.unicode_mode
                 && self.reader.peek().as_ref().is_some_and(|&cp| cp == 'c' as u32)
             {
-                return Ok(Some(ast::CharacterClassContents::Character(ArenaBox::new_in(
-                    ast::Character {
-                        span: self.span_factory.create(span_start, self.reader.offset()),
-                        kind: ast::CharacterKind::Symbol,
-                        value: '\\' as u32,
-                    },
-                    self,
-                ))));
+                return Ok(Some(ClassAtom::Character(ast::Character {
+                    span: self.span_factory.create(span_start, self.reader.offset()),
+                    kind: ast::CharacterKind::Symbol,
+                    value: '\\' as u32,
+                })));
             }
 
             return Err(diagnostics::invalid_class_atom(
@@ -1044,32 +1119,23 @@ impl<'a> PatternParser<'a> {
     //   _
     // ```
     // (Annex B)
-    fn parse_class_escape(
-        &mut self,
-        span_start: u32,
-    ) -> Result<Option<ast::CharacterClassContents<'a>>> {
+    fn parse_class_escape(&mut self, span_start: u32) -> Result<Option<ClassAtom<'a>>> {
         // b
         if self.reader.eat('b') {
-            return Ok(Some(ast::CharacterClassContents::Character(ArenaBox::new_in(
-                ast::Character {
-                    span: self.span_factory.create(span_start, self.reader.offset()),
-                    kind: ast::CharacterKind::SingleEscape,
-                    value: 0x08,
-                },
-                self,
-            ))));
+            return Ok(Some(ClassAtom::Character(ast::Character {
+                span: self.span_factory.create(span_start, self.reader.offset()),
+                kind: ast::CharacterKind::SingleEscape,
+                value: 0x08,
+            })));
         }
 
         // [+UnicodeMode] -
         if self.state.unicode_mode && self.reader.eat('-') {
-            return Ok(Some(ast::CharacterClassContents::Character(ArenaBox::new_in(
-                ast::Character {
-                    span: self.span_factory.create(span_start, self.reader.offset()),
-                    kind: ast::CharacterKind::SingleEscape,
-                    value: '-' as u32,
-                },
-                self,
-            ))));
+            return Ok(Some(ClassAtom::Character(ast::Character {
+                span: self.span_factory.create(span_start, self.reader.offset()),
+                kind: ast::CharacterKind::SingleEscape,
+                value: '-' as u32,
+            })));
         }
 
         // [~UnicodeMode] c ClassControlLetter
@@ -1084,14 +1150,11 @@ impl<'a> PatternParser<'a> {
                 {
                     self.reader.advance();
 
-                    return Ok(Some(ast::CharacterClassContents::Character(ArenaBox::new_in(
-                        ast::Character {
-                            span: self.span_factory.create(span_start, self.reader.offset()),
-                            kind: ast::CharacterKind::ControlLetter,
-                            value: cp % 0x20,
-                        },
-                        self,
-                    ))));
+                    return Ok(Some(ClassAtom::Character(ast::Character {
+                        span: self.span_factory.create(span_start, self.reader.offset()),
+                        kind: ast::CharacterKind::ControlLetter,
+                        value: cp % 0x20,
+                    })));
                 }
 
                 self.reader.rewind(checkpoint);
@@ -1100,7 +1163,7 @@ impl<'a> PatternParser<'a> {
 
         // CharacterClassEscape[?UnicodeMode]
         if let Some(character_class_escape) = self.parse_character_class_escape(span_start) {
-            return Ok(Some(ast::CharacterClassContents::CharacterClassEscape(ArenaBox::new_in(
+            return Ok(Some(ClassAtom::CharacterClassEscape(ArenaBox::new_in(
                 character_class_escape,
                 self,
             ))));
@@ -1108,7 +1171,7 @@ impl<'a> PatternParser<'a> {
         if let Some(unicode_property_escape) =
             self.parse_character_class_escape_unicode(span_start)?
         {
-            return Ok(Some(ast::CharacterClassContents::UnicodePropertyEscape(ArenaBox::new_in(
+            return Ok(Some(ClassAtom::UnicodePropertyEscape(ArenaBox::new_in(
                 unicode_property_escape,
                 self,
             ))));
@@ -1116,10 +1179,7 @@ impl<'a> PatternParser<'a> {
 
         // CharacterEscape[?UnicodeMode, ?NamedCaptureGroups]
         if let Some(character_escape) = self.parse_character_escape(span_start)? {
-            return Ok(Some(ast::CharacterClassContents::Character(ArenaBox::new_in(
-                character_escape,
-                self,
-            ))));
+            return Ok(Some(ClassAtom::Character(character_escape)));
         }
 
         Ok(None)
@@ -1173,7 +1233,7 @@ impl<'a> PatternParser<'a> {
         class_set_range_or_class_set_operand: ast::CharacterClassContents<'a>,
     ) -> Result<(ast::CharacterClassContentsKind, ArenaVec<'a, ast::CharacterClassContents<'a>>)>
     {
-        let mut body = ArenaVec::new_in(self);
+        let mut body = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
         body.push(class_set_range_or_class_set_operand);
 
         loop {
@@ -1185,7 +1245,7 @@ impl<'a> PatternParser<'a> {
             break;
         }
 
-        Ok((ast::CharacterClassContentsKind::Union, body))
+        Ok((ast::CharacterClassContentsKind::Union, body.into_vec()))
     }
 
     // ```
@@ -1198,7 +1258,7 @@ impl<'a> PatternParser<'a> {
         class_set_operand: ast::CharacterClassContents<'a>,
     ) -> Result<(ast::CharacterClassContentsKind, ArenaVec<'a, ast::CharacterClassContents<'a>>)>
     {
-        let mut body = ArenaVec::new_in(self);
+        let mut body = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
         body.push(class_set_operand);
 
         loop {
@@ -1227,7 +1287,7 @@ impl<'a> PatternParser<'a> {
             ));
         }
 
-        Ok((ast::CharacterClassContentsKind::Intersection, body))
+        Ok((ast::CharacterClassContentsKind::Intersection, body.into_vec()))
     }
 
     // ```
@@ -1240,7 +1300,7 @@ impl<'a> PatternParser<'a> {
         class_set_operand: ast::CharacterClassContents<'a>,
     ) -> Result<(ast::CharacterClassContentsKind, ArenaVec<'a, ast::CharacterClassContents<'a>>)>
     {
-        let mut body = ArenaVec::new_in(self);
+        let mut body = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
         body.push(class_set_operand);
 
         loop {
@@ -1262,7 +1322,7 @@ impl<'a> PatternParser<'a> {
             ));
         }
 
-        Ok((ast::CharacterClassContentsKind::Subtraction, body))
+        Ok((ast::CharacterClassContentsKind::Subtraction, body.into_vec()))
     }
 
     // ```
@@ -1436,7 +1496,7 @@ impl<'a> PatternParser<'a> {
     fn parse_class_string_disjunction_contents(
         &mut self,
     ) -> Result<(ArenaVec<'a, ast::ClassString<'a>>, bool)> {
-        let mut body = ArenaVec::new_in(self);
+        let mut body = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
         let mut strings = false;
 
         loop {
@@ -1453,7 +1513,7 @@ impl<'a> PatternParser<'a> {
             }
         }
 
-        Ok((body, strings))
+        Ok((body.into_vec(), strings))
     }
 
     // ```
@@ -1468,11 +1528,12 @@ impl<'a> PatternParser<'a> {
     fn parse_class_string(&mut self) -> Result<ast::ClassString<'a>> {
         let span_start = self.reader.offset();
 
-        let mut body = ArenaVec::new_in(self);
+        let mut body = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
         while let Some(class_set_character) = self.parse_class_set_character()? {
             body.push(class_set_character);
         }
 
+        let body = body.into_vec();
         // `true` if empty or contains 2 or more characters
         let strings = body.len() != 1;
 
@@ -1918,7 +1979,12 @@ impl<'a> PatternParser<'a> {
             // [SS:EE] UnicodePropertyValueExpression :: LoneUnicodePropertyNameOrValue
             // It is a Syntax Error if the source text matched by LoneUnicodePropertyNameOrValue is not a Unicode property value or property value alias for the General_Category (gc) property listed in PropertyValueAliases.txt, nor a binary property or binary property alias listed in the “Property name and aliases” column of Table 66, nor a binary property of strings listed in the “Property name” column of Table 67.
             if unicode_property::is_valid_unicode_property("General_Category", &name_or_value) {
-                return Ok(Some(("General_Category".into(), Some(name_or_value), false)));
+                // Copy name into arena. All non-empty strings in AST must be in arena or source text.
+                // Only allocate it once, and reuse it after that.
+                let name = *self
+                    .general_category_string
+                    .get_or_insert_with(|| Str::from_in("General_Category", self.allocator));
+                return Ok(Some((name, Some(name_or_value), false)));
             }
             if unicode_property::is_valid_lone_unicode_property(&name_or_value) {
                 return Ok(Some((name_or_value, None, false)));

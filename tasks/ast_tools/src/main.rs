@@ -225,11 +225,17 @@ const AST_VISIT_CRATE_PATH: &str = "crates/oxc_ast_visit";
 /// Path to `oxc_ast_macros` crate
 const AST_MACROS_CRATE_PATH: &str = "crates/oxc_ast_macros";
 
+/// Path to `oxc_parser` crate
+const PARSER_CRATE_PATH: &str = "crates/oxc_parser";
+
 /// Path to `oxc_traverse` crate
 const TRAVERSE_CRATE_PATH: &str = "crates/oxc_traverse";
 
 /// Path to `oxc_minifier` crate
 const MINIFIER_CRATE_PATH: &str = "crates/oxc_minifier";
+
+/// Path to `oxc_coverage` crate
+const COVERAGE_CRATE_PATH: &str = "tasks/coverage";
 
 /// Path to write TS type definitions to
 const TYPESCRIPT_DEFINITIONS_PATH: &str = "npm/oxc-types/types.d.ts";
@@ -269,6 +275,8 @@ const GENERATORS: &[&(dyn Generator + Sync)] = &[
     &generators::VisitJsGenerator,
     &generators::ScopesCollectorGenerator,
     &generators::Utf8ToUtf16ConverterGenerator,
+    &generators::FullEqGenerator,
+    &generators::CheckPointersGenerator,
     #[cfg(feature = "generate-js")]
     &generators::ESTreeVisitGenerator,
     #[cfg(feature = "generate-js")]

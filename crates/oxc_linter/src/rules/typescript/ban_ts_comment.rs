@@ -1,10 +1,11 @@
 use cow_utils::CowUtils;
 use lazy_regex::Regex;
-use oxc_diagnostics::OxcDiagnostic;
-use oxc_macros::declare_oxc_lint;
-use oxc_span::Span;
 use schemars::JsonSchema;
 use serde::Deserialize;
+
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_macros::declare_oxc_lint;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     context::{ContextHost, LintContext},
@@ -190,10 +191,11 @@ declare_oxc_lint!(
     typescript,
     pedantic,
     recommended,
-    conditional_fix,
+    conditional_suggestion,
     config = BanTsCommentConfig,
     version = "0.0.8",
-    short_description = "This rule lets you set which directive comments you want to allow in your codebase.",
+    short_description =
+        "This rule lets you set which directive comments you want to allow in your codebase.",
 );
 
 impl Rule for BanTsComment {
@@ -202,6 +204,13 @@ impl Rule for BanTsComment {
     }
 
     fn run_once(&self, ctx: &LintContext) {
+        let program = ctx.nodes().program();
+        let first_statement_start = program
+            .directives
+            .first()
+            .map(|directive| directive.span.start)
+            .or_else(|| program.body.first().map(|stmt| stmt.span().start));
+
         let comments = ctx.comments();
         for comm in comments {
             let raw = ctx.source_range(comm.content_span());
@@ -216,11 +225,17 @@ impl Rule for BanTsComment {
                     continue;
                 }
 
+                if directive == TsCommentDirective::NoCheck
+                    && first_statement_start.is_some_and(|start| start <= comm.span.start)
+                {
+                    continue;
+                }
+
                 match self.option(directive) {
                     DirectiveConfig::Boolean(on) => {
                         if *on {
                             if directive == TsCommentDirective::Ignore {
-                                ctx.diagnostic_with_fix(
+                                ctx.diagnostic_with_suggestion(
                                     ignore_instead_of_expect_error(comm.content_span()),
                                     |fixer| {
                                         fixer.replace(
@@ -344,8 +359,8 @@ pub fn find_ts_comment_directive(
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
-    // A total of 51 test cases passed successfully.
+    use crate::{fixer::FixKind, tester::Tester};
+
     let pass = vec![
         // ts-expect-error
         ("// just a comment containing @ts-expect-error somewhere", None),
@@ -703,9 +718,27 @@ fn test() {
                 },
             ])),
         ),
+        ("export const a = 1;\n// @ts-nocheck\nexport const b = 2;", None),
+        ("export const a = 1; // @ts-nocheck", None),
+        (
+            r#"
+"use strict";
+// @ts-nocheck
+export const a = 1;
+"#,
+            None,
+        ),
+        (
+            r"
+if (false) {
+    // @ts-nocheck: Unreachable code error
+    console.log('hello');
+}
+            ",
+            None,
+        ),
     ];
 
-    // A total of 57 test cases failed.
     let fail = vec![
         // ts-expect-error
         ("// @ts-expect-error", Some(serde_json::json!([{ "ts-expect-error": true }]))),
@@ -954,15 +987,6 @@ if (false) {
         ("// @ts-nocheck", Some(serde_json::json!([{ "ts-nocheck": true}]))),
         ("// @ts-nocheck", None),
         ("// @ts-nocheck: Suppress next line", None),
-        (
-            r"
-if (false) {
-    // @ts-nocheck: Unreachable code error
-    console.log('hello');
-}
-            ",
-            None,
-        ),
         ("// @ts-nocheck", Some(serde_json::json!([{ "ts-nocheck": "allow-with-description" }]))),
         (
             "// @ts-nocheck: TS1234 because xyz",
@@ -1048,6 +1072,13 @@ if (false) {
         ("// @ts-ignore: TS1234", r"// @ts-expect-error: TS1234"),
         ("// @ts-ignore    : TS1234 because xyz", r"// @ts-expect-error    : TS1234 because xyz"),
     ];
+
+    let mut fix = fix
+        .into_iter()
+        .map(|(source, expected)| (source, expected, None, FixKind::Suggestion))
+        .collect::<Vec<_>>();
+    let ts_ignore = "// @ts-ignore\nconst n: number = 1;\n";
+    fix.push((ts_ignore, ts_ignore, None, FixKind::SafeFix));
 
     Tester::new(BanTsComment::NAME, BanTsComment::PLUGIN, pass, fail)
         .expect_fix(fix)

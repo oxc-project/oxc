@@ -11,7 +11,7 @@ pub mod utils;
 #[cfg(feature = "napi")]
 mod external_services;
 
-pub use config::{ConfigResolver, ConfigScopes, ResolveOutcome, config_discovery};
+pub use config::{ConfigResolver, ConfigScopes, config_discovery};
 #[cfg(feature = "napi")]
 pub use config::{JsConfigLoaderCb, JsLoadJsConfigCb, create_js_config_loader, resolve_for_api};
 pub use format::{FormatPlan, FormatResult, SourceFormatter};

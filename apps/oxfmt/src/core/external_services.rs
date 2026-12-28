@@ -3,7 +3,7 @@
 //!
 //! [`ExternalServices`] wraps the JS callbacks as `Arc<dyn Fn>`s (private `wrap_*` helpers), serving:
 //! - [`ExternalServices::init`]: JS-side worker-pool setup
-//! - [`ExternalServices::format_file`]: Tier 3/4 whole-file delegation (`core::format`)
+//! - [`ExternalServices::format_file`]: Whole-file delegation (`core::format`)
 //! - the embed callback `Arc`s (`format_embedded_doc` / `sort_tailwindcss_classes`),
 //!   consumed by the `core::embed::services` profiles
 
@@ -11,7 +11,7 @@ use std::sync::{Arc, RwLock};
 
 use napi::{
     Status,
-    bindgen_prelude::{FnArgs, Promise, block_on},
+    bindgen_prelude::{Either, FnArgs, Promise, block_on},
     threadsafe_function::ThreadsafeFunction,
 };
 use serde_json::Value;
@@ -19,7 +19,7 @@ use tracing::debug_span;
 
 use crate::core::embed::{FormatEmbeddedDocWithConfigCallback, TailwindWithConfigCallback};
 
-/// Callback function type for formatting whole files (Tier 3/4 delegation).
+/// Callback function type for formatting whole files.
 /// Takes (options, code) and returns formatted code or an error.
 /// The `options` Value is owned and includes `parser` and `filepath` set by the caller.
 pub type FormatFileWithConfigCallback =
@@ -73,11 +73,11 @@ pub type JsFormatEmbeddedDocCb = ThreadsafeFunction<
 >;
 
 /// Type alias for Tailwind class processing callback.
-/// Takes (options, classes) and returns sorted array or null on error.
+/// Takes (options, classes) and returns sorted array or an error message.
 /// The `filepath` is included in `options`.
 pub type JsSortTailwindClassesCb = ThreadsafeFunction<
-    FnArgs<(Value, Vec<String>)>, // Input: (options, classes)
-    Promise<Option<Vec<String>>>, // Return: promise of sorted array or null
+    FnArgs<(Value, Vec<String>)>,         // Input: (options, classes)
+    Promise<Either<Vec<String>, String>>, // Return: promise of sorted array or error message
     FnArgs<(Value, Vec<String>)>,
     Status,
     false,
@@ -220,7 +220,9 @@ impl ExternalServices {
             format_embedded_doc: Arc::new(|_, _: &str| {
                 Err("Dummy format_embedded_doc called".to_string())
             }),
-            sort_tailwindcss_classes: Arc::new(|_, _| vec![]),
+            sort_tailwindcss_classes: Arc::new(|_, _| {
+                Err("Dummy sort_tailwindcss_classes called".to_string())
+            }),
         }
     }
 }
@@ -229,15 +231,13 @@ impl ExternalServices {
 
 // NOTE: These methods are all wrapped by `block_on` to run the async JS calls in a blocking manner.
 //
-// When called from `rayon` worker threads (Mode::Cli), this works fine.
-// Because `rayon` threads are separate from the `tokio` runtime.
+// Code running on a Tokio worker (inside `napi`'s `async` functions) must stay in `block_in_place()`
+// for the whole time it blocks:
+// - Calling `block_on` directly panics with nested async runtime access
+// - Other blocking (e.g. `mpsc` recv) keeps the worker's core,
+//   and tasks it waits on never run with a single worker
 //
-// However, in cases like `--stdin-filepath` or Node.js API calls,
-// where already inside an async context (the `napi`'s `async` function),
-// calling `block_on` directly would cause issues with nested async runtime access.
-//
-// Therefore, `block_in_place()` is used at the call site
-// to temporarily convert the current async task into a blocking context.
+// `rayon` threads (Mode::Cli formatting) are separate from the `tokio` runtime, so they can call these directly.
 
 /// Wrap JS `initExternalServices` callback as a normal Rust function.
 fn wrap_init_external_services(
@@ -348,19 +348,19 @@ fn wrap_sort_tailwind_classes(
     Arc::new(move |options: &Value, classes: Vec<String>| {
         let guard = cb_handle.read().unwrap();
         let Some(cb) = guard.as_ref() else {
-            // Return original classes if callback unavailable
-            return classes;
+            return Err("JS callback unavailable (environment shutting down)".to_string());
         };
         let result = block_on(async {
-            let args = FnArgs::from((options.clone(), classes.clone()));
-            match cb.call_async(args).await {
+            let status = cb.call_async(FnArgs::from((options.clone(), classes))).await;
+            match status {
                 Ok(promise) => match promise.await {
-                    Ok(Some(sorted)) => sorted,
-                    // JS side never rejects; it returns `null` on error instead.
+                    Ok(Either::A(sorted)) => Ok(sorted),
+                    // JS side never rejects; it returns the error message instead.
                     // `Err` here would only come from a napi-rs internal failure.
-                    Ok(None) | Err(_) => classes,
+                    Ok(Either::B(err)) => Err(err),
+                    Err(err) => Err(err.reason),
                 },
-                Err(_) => classes,
+                Err(err) => Err(err.reason),
             }
         });
         drop(guard);

@@ -1,5 +1,8 @@
 use itertools::Itertools;
 use lazy_regex::{Lazy, Regex, lazy_regex};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_allocator::Allocator;
 use oxc_ast::{
     AstKind,
@@ -13,12 +16,10 @@ use oxc_regular_expression::{
     visit::{RegExpAstKind, Visit},
 };
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
-    context::LintContext,
+    context::{ContextHost, LintContext},
     fixer::{RuleFix, RuleFixer},
     rule::{DefaultRuleConfig, Rule},
     utils::{
@@ -195,6 +196,10 @@ impl Rule for NoMisleadingCharacterClass {
         DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        crate::utils::has_regex_nodes(ctx)
+    }
+
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         run_on_regex_node(node, ctx, |pattern, _span| {
             let mut collector = CharacterSequenceCollector::new();
@@ -343,7 +348,7 @@ fn is_surrogate_pair(hi: u32, lo: u32) -> bool {
 // tries to align how `oxc_parser` uses `unicode_code_point`
 fn is_unicode_code_point_escape(char: &Character, source_text: &str) -> bool {
     let char_source = char.span.source_text(source_text);
-    let Some(hex) = char_source.strip_prefix("\\u{").and_then(|s| s.strip_suffix('}')) else {
+    let Some(hex) = char_source.strip_circumfix("\\u{", '}') else {
         return false;
     };
 

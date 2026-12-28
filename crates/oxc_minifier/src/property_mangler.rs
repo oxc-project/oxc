@@ -8,7 +8,7 @@
 //!
 //! Keeping these steps separate lets bundlers share one mapping across programs.
 
-use oxc_allocator::{Allocator, TakeIn};
+use oxc_allocator::{Allocator, ReplaceWith};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_ast_visit::{Visit, VisitMut, walk, walk_mut};
 use oxc_ecmascript::StringToNumber;
@@ -312,8 +312,15 @@ impl<'o, 'a> PropertyCollector<'o, 'a> {
     fn classify_property_key(&mut self, key: &PropertyKey<'a>) {
         match key {
             PropertyKey::StaticIdentifier(identifier) => self.candidate(identifier.name),
-            PropertyKey::PrivateIdentifier(_) => {}
-            PropertyKey::NumericLiteral(literal) => {
+            PropertyKey::PrivateIdentifier(_) | PropertyKey::StaticBigIntLiteral(_) => {}
+            PropertyKey::StaticStringLiteral(literal) => {
+                if !self.special_literal(literal.span)
+                    && let Some(name) = literal.value.as_str()
+                {
+                    self.quoted(Ident::from(name));
+                }
+            }
+            PropertyKey::StaticNumericLiteral(literal) | PropertyKey::NumericLiteral(literal) => {
                 let name = numeric_key_string(literal.value);
                 self.occupy(Ident::from_str_in(&name, &self.allocator));
             }
@@ -562,7 +569,8 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
     }
 
     fn direct_string_key(key: &PropertyKey<'a>) -> Option<(Str<'a>, Span)> {
-        if let PropertyKey::StringLiteral(literal) = key {
+        if let PropertyKey::StaticStringLiteral(literal) | PropertyKey::StringLiteral(literal) = key
+        {
             literal.value.as_str().map(|name| (Str::from(name), literal.span))
         } else {
             None
@@ -572,7 +580,6 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
     fn rewrite_key_position(
         &self,
         key: &mut PropertyKey<'a>,
-        computed: &mut bool,
         original_string: Option<(Str<'a>, Span)>,
     ) {
         if let Some((original, span)) = original_string
@@ -584,10 +591,9 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
                 Ident::from_str_in(target.as_str(), &self.ast),
                 &self.ast,
             ));
-            *computed = false;
             return;
         }
-        if *computed && let Some(expression) = key.as_expression_mut() {
+        if let Some(expression) = key.as_expression_mut() {
             self.rename_key_expression(expression);
         }
     }
@@ -597,6 +603,39 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
             && let Some(target) = self.target(identifier.name)
         {
             identifier.name = Ident::from_str_in(target.as_str(), &self.ast);
+        }
+    }
+
+    // Inlining can hoist loads of the rewriter's fields into every expression visit.
+    #[inline(never)]
+    fn visit_computed_member(&mut self, expression: &mut Expression<'a>) {
+        let Expression::ComputedMemberExpression(member) = expression else { unreachable!() };
+        if let Expression::StringLiteral(literal) = &member.expression
+            && self.should_rewrite_literal(literal.span)
+            && let Some(original) = literal.value.as_str()
+            && let Some(target) = self.target(Ident::from(original))
+        {
+            let property = IdentifierName::new(
+                literal.span,
+                Ident::from_str_in(target.as_str(), &self.ast),
+                &self.ast,
+            );
+            expression.replace_with(|old| {
+                let Expression::ComputedMemberExpression(member) = old else { unreachable!() };
+                let member = member.unbox();
+                Expression::StaticMemberExpression(StaticMemberExpression::boxed(
+                    member.span,
+                    member.object,
+                    property,
+                    member.optional,
+                    &self.ast,
+                ))
+            });
+            if let Expression::StaticMemberExpression(member) = expression {
+                self.visit_expression(&mut member.object);
+            }
+        } else {
+            self.visit_computed_member_expression(member);
         }
     }
 }
@@ -620,35 +659,11 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
     }
 
     fn visit_expression(&mut self, expression: &mut Expression<'a>) {
-        if let Expression::ComputedMemberExpression(member) = expression
-            && let Expression::StringLiteral(literal) = &member.expression
-        {
-            let original = literal.value;
-            let property_span = literal.span;
-            if self.should_rewrite_literal(property_span)
-                && let Some(original) = original.as_str()
-                && let Some(target) = self.target(Ident::from(original))
-            {
-                let property = IdentifierName::new(
-                    property_span,
-                    Ident::from_str_in(target.as_str(), &self.ast),
-                    &self.ast,
-                );
-                let replacement = StaticMemberExpression::boxed(
-                    member.span,
-                    member.object.take_in(&self.ast),
-                    property,
-                    member.optional,
-                    &self.ast,
-                );
-                *expression = Expression::StaticMemberExpression(replacement);
-                if let Expression::StaticMemberExpression(member) = expression {
-                    self.visit_expression(&mut member.object);
-                }
-                return;
-            }
+        if matches!(expression, Expression::ComputedMemberExpression(_)) {
+            self.visit_computed_member(expression);
+        } else {
+            walk_mut::walk_expression(self, expression);
         }
-        walk_mut::walk_expression(self, expression);
     }
 
     fn visit_computed_member_expression(&mut self, expression: &mut ComputedMemberExpression<'a>) {
@@ -669,7 +684,13 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
         if expands_shorthand {
             property.shorthand = false;
         }
-        self.rewrite_key_position(&mut property.key, &mut property.computed, original_string);
+        self.rewrite_key_position(&mut property.key, original_string);
+    }
+
+    fn visit_object_method_property(&mut self, property: &mut ObjectMethodProperty<'a>) {
+        let original_string = Self::direct_string_key(&property.key);
+        walk_mut::walk_object_method_property(self, property);
+        self.rewrite_key_position(&mut property.key, original_string);
     }
 
     fn visit_binding_property(&mut self, property: &mut BindingProperty<'a>) {
@@ -680,7 +701,7 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
         if expands_shorthand {
             property.shorthand = false;
         }
-        self.rewrite_key_position(&mut property.key, &mut property.computed, original_string);
+        self.rewrite_key_position(&mut property.key, original_string);
     }
 
     fn visit_assignment_target_property(&mut self, property: &mut AssignmentTargetProperty<'a>) {
@@ -735,7 +756,7 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
                     &self.ast,
                 ));
                 *property = AssignmentTargetProperty::new_assignment_target_property_property(
-                    span, name, binding, false, &self.ast,
+                    span, name, binding, &self.ast,
                 );
             }
             return;
@@ -749,25 +770,25 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
     ) {
         let original_string = Self::direct_string_key(&property.name);
         walk_mut::walk_assignment_target_property_property(self, property);
-        self.rewrite_key_position(&mut property.name, &mut property.computed, original_string);
+        self.rewrite_key_position(&mut property.name, original_string);
     }
 
     fn visit_property_definition(&mut self, property: &mut PropertyDefinition<'a>) {
         let original_string = Self::direct_string_key(&property.key);
         walk_mut::walk_property_definition(self, property);
-        self.rewrite_key_position(&mut property.key, &mut property.computed, original_string);
+        self.rewrite_key_position(&mut property.key, original_string);
     }
 
     fn visit_accessor_property(&mut self, property: &mut AccessorProperty<'a>) {
         let original_string = Self::direct_string_key(&property.key);
         walk_mut::walk_accessor_property(self, property);
-        self.rewrite_key_position(&mut property.key, &mut property.computed, original_string);
+        self.rewrite_key_position(&mut property.key, original_string);
     }
 
     fn visit_method_definition(&mut self, method: &mut MethodDefinition<'a>) {
         let original_string = Self::direct_string_key(&method.key);
         walk_mut::walk_method_definition(self, method);
-        self.rewrite_key_position(&mut method.key, &mut method.computed, original_string);
+        self.rewrite_key_position(&mut method.key, original_string);
     }
 
     fn visit_binary_expression(&mut self, expression: &mut BinaryExpression<'a>) {
@@ -873,7 +894,7 @@ impl<'a> PropertyMangler<'a> {
             mapping: &self.mapping,
             mangle_quoted: self.options.mangle_quoted,
             key_annotated: &key_annotated,
-            ast: AstBuilder::new(self.allocator),
+            ast: AstBuilder::from_program(self.allocator, program),
         };
         rewriter.visit_program(program);
     }

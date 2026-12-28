@@ -4,6 +4,59 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
+## [0.164.0] - 2026-12-21
+
+### ⚡ Performance
+
+- 3e62f71 linter,diagnostics: Find report positions in one pass per file (#31691) (Sebastian)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+No significant changes.
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+No significant changes.
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- eb7b58b diagnostics: Collapse long source spans (#28995) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- 8c2abc4 diagnostics: [**BREAKING**] Implement `SourceCode` for `&T` (#29852) (overlookmotel)
+- 2bc8e89 diagnostics: [**BREAKING**] `NamedSource` support `&str` as name (#29851) (overlookmotel)
+
+### ⚡ Performance
+
+- 27777a9 diagnostics: Loosen lifetime bound on `OxcDiagnostic::with_source_code` (#29849) (overlookmotel)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
 ## [0.155.0] - 2026-10-19
 
 ### ⚡ Performance

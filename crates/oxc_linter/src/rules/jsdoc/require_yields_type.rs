@@ -64,13 +64,12 @@ impl Rule for RequireYieldsType {
                     continue;
                 }
 
-                let (type_part, _) = tag.type_comment();
-
-                if type_part.is_some() {
+                if tag.r#type().is_some_and(|ty| !ty.parsed().is_empty()) {
                     continue;
                 }
 
-                ctx.diagnostic(require_yields_type_diagnostic(tag_name.span));
+                ctx.diagnostic(require_yields_type_diagnostic(jsdoc.comment_span()));
+                break;
             }
         }
     }
@@ -91,6 +90,14 @@ fn test() {
                      * @yield {SomeType}
                      */
                   ",
+        "
+                    // oxlint-disable-next-line jsdoc/require-yields-type
+                    /**
+                     * @yields
+                     */
+                  ",
+        "/** @next */",
+        "/** @yield {{ name: string }} The next user. */",
     ];
 
     let fail = vec![
@@ -109,6 +116,14 @@ fn test() {
                      * @yield Foo.
                      */
                   ",
+        "
+                    /**
+                     * @yields
+                     * @yield
+                     */
+                  ",
+        "/** @yields {} The next user. */",
+        "/** @yield {  } */",
     ];
 
     Tester::new(RequireYieldsType::NAME, RequireYieldsType::PLUGIN, pass, fail).test_and_snapshot();

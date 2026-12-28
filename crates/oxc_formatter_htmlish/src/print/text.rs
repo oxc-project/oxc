@@ -3,15 +3,14 @@
 use oxc_allocator::StringBuilder;
 use oxc_formatter_core::{
     FormatOptions,
-    builders::{align, dedent_to_root, exact_line_breaks, soft_line_break_or_space, text},
+    builders::{align, dedent_to_root, hard_line_break, soft_line_break_or_space, space, text},
+    spec::cjk,
     text_width, write,
 };
 use oxc_htmlish_parser::ast::NodeId;
 
 use super::{
-    HtmlishFormatter,
-    embed::write_embedded_content,
-    format_with,
+    HtmlishFormatter, format_with,
     tag::{closing_tag_suffix, opening_tag_prefix},
 };
 use crate::tree::Tree;
@@ -32,22 +31,30 @@ pub fn write_text<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 
         write!(f, suffix);
         return;
     }
-    if parent.script_like {
-        write!(f, prefix);
-        if !write_embedded_content(t, t.parent(id), value, f) {
-            write_dedented_lines(value, f);
-        }
-        write!(f, suffix);
+    debug_assert!(!parent.script_like, "a script-like body is written by its element");
+
+    // One word: no separator for a fill to decide
+    let word = value.trim_ascii();
+    if !word.is_empty() && !word.bytes().any(|b| b.is_ascii_whitespace()) {
+        write!(f, [prefix, text(word), suffix]);
         return;
     }
 
-    let mut words = words(value, t[id].has_cdata).peekable();
+    let mut words = words(value).peekable();
     let mut fill = f.fill();
-    let mut first = true;
-    while let Some(word) = words.next() {
-        let last = words.peek().is_none();
+    let mut prev_word = "";
+    while let Some((word, after_line_break)) = words.next() {
+        let (first, last) = (prev_word.is_empty(), words.peek().is_none());
+        // Between two Chinese / Japanese characters Firefox drops a line break, which other browsers render as a space:
+        // the whitespace keeps its kind (DIVERGENCES.md#cj-whitespace)
+        let between_cj = cjk::between_cj(prev_word, word);
+        prev_word = word;
         fill.entry(
-            &soft_line_break_or_space(),
+            &format_with(|f| match (between_cj, after_line_break) {
+                (false, _) => write!(f, soft_line_break_or_space()),
+                (true, true) => write!(f, hard_line_break()),
+                (true, false) => write!(f, space()),
+            }),
             &format_with(|f| {
                 if first {
                     write!(f, prefix);
@@ -58,47 +65,24 @@ pub fn write_text<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 
                 }
             }),
         );
-        first = false;
     }
     fill.finish();
 }
 
-/// Writes `value`'s lines, trimmed and dedented ([`trim_preserving_indentation`], [`dedent`]),
-/// joined by line breaks: every blank line is kept, and prints without indentation.
-pub fn write_dedented_lines<'a>(value: &'a str, f: &mut HtmlishFormatter<'_, 'a>) {
-    let mut breaks = 0;
-    for line in dedent(trim_preserving_indentation(value)) {
-        if line.is_empty() {
-            breaks += 1;
-            continue;
-        }
-        if breaks > 0 {
-            write!(f, exact_line_breaks(breaks));
-        }
-        write!(f, text(line));
-        breaks = 1;
-    }
-}
-
-/// Whitespace-separated words; with `cdata`, a CDATA section is part of one word, whatever it holds
-/// (DIVERGENCES.md#cdata-as-written).
-fn words(value: &str, cdata: bool) -> impl Iterator<Item = &str> {
+/// Whitespace-separated words, each with whether a line break precedes it
+fn words(value: &str) -> impl Iterator<Item = (&str, bool)> {
     let bytes = value.as_bytes();
     let mut pos = 0;
     std::iter::from_fn(move || {
-        pos += bytes[pos..].iter().take_while(|b| b.is_ascii_whitespace()).count();
+        let gap = bytes[pos..].iter().take_while(|b| b.is_ascii_whitespace()).count();
+        let after_line_break = bytes[pos..pos + gap].iter().any(|&b| matches!(b, b'\n' | b'\r'));
+        pos += gap;
         if pos == bytes.len() {
             return None;
         }
         let start = pos;
-        while pos < bytes.len() && !bytes[pos].is_ascii_whitespace() {
-            pos = if cdata && bytes[pos..].starts_with(b"<![CDATA[") {
-                memchr::memmem::find(&bytes[pos..], b"]]>").map_or(bytes.len(), |end| pos + end + 3)
-            } else {
-                pos + 1
-            };
-        }
-        Some(&value[start..pos])
+        pos += bytes[pos..].iter().take_while(|b| !b.is_ascii_whitespace()).count();
+        Some((&value[start..pos], after_line_break))
     })
 }
 
@@ -116,7 +100,7 @@ pub fn trim_preserving_indentation(value: &str) -> &str {
     &value[start..]
 }
 
-/// [`dedent`] as one text; borrowed when no line is indented.
+/// The lines of `value` with their common indentation removed, as one text; borrowed when no line is indented.
 pub fn dedent_string<'a>(value: &'a str, f: &HtmlishFormatter<'_, 'a>) -> &'a str {
     let min = common_indentation(value);
     if min == 0 {
@@ -130,11 +114,6 @@ pub fn dedent_string<'a>(value: &'a str, f: &HtmlishFormatter<'_, 'a>) -> &'a st
         out.push_str(line);
     }
     out.into_str()
-}
-
-/// The lines of `value` with their common indentation removed.
-fn dedent(value: &str) -> impl Iterator<Item = &str> {
-    dedent_by(value, common_indentation(value))
 }
 
 /// The lines of `value` with `min` bytes of indentation removed.

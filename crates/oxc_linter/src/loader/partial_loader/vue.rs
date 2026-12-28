@@ -18,7 +18,13 @@ impl<'a> VuePartialLoader<'a> {
         Self { source_text }
     }
 
-    pub fn parse(self) -> Vec<JavaScriptSource<'a>> {
+    /// Find the JS/TS code in the file.
+    ///
+    /// The sections must be returned in the order they appear in the file, and must not overlap.
+    /// See [`PartialLoader::parse`].
+    ///
+    /// [`PartialLoader::parse`]: super::PartialLoader::parse
+    pub fn parse(self) -> Vec<JavaScriptSource> {
         self.parse_scripts()
     }
 
@@ -26,7 +32,7 @@ impl<'a> VuePartialLoader<'a> {
     ///  * one `<script>` block (excluding `<script setup>`).
     ///  * one `<script setup>` block (excluding normal `<script>`).
     ///    <https://vuejs.org/api/sfc-spec.html#script>
-    fn parse_scripts(&self) -> Vec<JavaScriptSource<'a>> {
+    fn parse_scripts(&self) -> Vec<JavaScriptSource> {
         let mut pointer = 0;
         let Some(result1) = self.parse_script(&mut pointer) else {
             return vec![];
@@ -37,7 +43,8 @@ impl<'a> VuePartialLoader<'a> {
         vec![result1, result2]
     }
 
-    fn parse_script(&self, pointer: &mut usize) -> Option<JavaScriptSource<'a>> {
+    /// Find the next `<script>` block, starting at offset `pointer`, and advance `pointer` past it.
+    fn parse_script(&self, pointer: &mut usize) -> Option<JavaScriptSource> {
         let script_start_finder = Finder::new(SCRIPT_START);
         let comment_start_finder = FinderRev::new(COMMENT_START);
         let comment_end_finder: Finder<'_> = Finder::new(COMMENT_END);
@@ -83,14 +90,13 @@ impl<'a> VuePartialLoader<'a> {
         let js_end = *pointer + offset;
         *pointer += offset + SCRIPT_END.len();
 
-        let source_text = &self.source_text[js_start..js_end];
         // NOTE: loader checked that source_text.len() is less than u32::MAX
         #[expect(clippy::cast_possible_truncation)]
         Some(JavaScriptSource::partial_with_framework_options(
-            source_text,
             source_type,
             if is_setup { FrameworkOptions::VueSetup } else { FrameworkOptions::Default },
             js_start as u32,
+            js_end as u32,
         ))
     }
 
@@ -134,10 +140,18 @@ impl<'a> VuePartialLoader<'a> {
 
 #[cfg(test)]
 mod test {
-    use super::{JavaScriptSource, VuePartialLoader};
+    use crate::loader::partial_loader::test_utils::SourcePart;
 
-    fn parse_vue(source_text: &str) -> JavaScriptSource<'_> {
-        let sources = VuePartialLoader::new(source_text).parse();
+    use super::VuePartialLoader;
+
+    /// Parse `source_text` as a `.vue` file, and get its JS/TS sections.
+    fn parse_vue_sections(source_text: &str) -> Vec<SourcePart<'_>> {
+        SourcePart::collect(VuePartialLoader::new(source_text).parse(), source_text)
+    }
+
+    /// Parse `source_text` as a `.vue` file, and get the first JS/TS section.
+    fn parse_vue(source_text: &str) -> SourcePart<'_> {
+        let sources = parse_vue_sections(source_text);
         *sources.first().unwrap()
     }
 
@@ -247,7 +261,7 @@ mod test {
         <script>a</script>
         <script setup>b</script>
         ";
-        let sources = VuePartialLoader::new(source_text).parse();
+        let sources = parse_vue_sections(source_text);
         assert_eq!(sources.len(), 2);
         assert_eq!(sources[0].source_text, "a");
         assert_eq!(sources[1].source_text, "b");
@@ -287,7 +301,7 @@ mod test {
         <template><script-view /></template>
         <script>a</script>
         ";
-        let sources = VuePartialLoader::new(source_text).parse();
+        let sources = parse_vue_sections(source_text);
         assert_eq!(sources.len(), 1);
         assert_eq!(sources[0].source_text, "a");
     }
@@ -310,7 +324,7 @@ mod test {
         <script>b</script>
         ";
 
-        let result: JavaScriptSource<'_> = parse_vue(source_text);
+        let result = parse_vue(source_text);
         assert_eq!(result.source_text, "b");
         assert_eq!(result.start, 79);
     }

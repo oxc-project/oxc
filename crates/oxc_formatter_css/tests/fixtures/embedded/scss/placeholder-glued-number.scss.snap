@@ -1,0 +1,136 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// A number glued to a placeholder is a part of an unknown token, so it prints as written.
+// Prettier splits the ones before a placeholder (`0 ${d}s`).
+transition: `oxfmt_css_0`.5s;
+transition: `oxfmt_css_1`1.50s;
+transition: 0.`oxfmt_css_2`s;
+transition: 1.0`oxfmt_css_3`s;
+transition: opacity `oxfmt_css_4`.5s, color 1.50s;
+width: `oxfmt_css_5`1.50%;
+width: calc(`oxfmt_css_6`.5s * 1.50);
+width: calc(1.50 * 1.0`oxfmt_css_8`s);
+width: min(`oxfmt_css_9`.5px, 1.0`oxfmt_css_10`px, 1.0px);
+width: (`oxfmt_css_11`.50px + 1.50px);
+width: 1.50px + 1.0`oxfmt_css_12`px;
+$a: `oxfmt_css_13`.50px;
+aspect-ratio: 1.0`oxfmt_css_14` / 1.0;
+aspect-ratio: 1.0 / 1.0`oxfmt_css_15`;
+margin: `oxfmt_css_16` 1.50px `oxfmt_css_17`;
+@media (min-width: `oxfmt_css_18`.50px) {
+  a: b;
+}
+@media (min-width: 1.0`oxfmt_css_19`px) {
+  a: b;
+}
+@include foo(`oxfmt_css_20`.50px, $b: 1.0`oxfmt_css_21`px);
+width: calc(2 * `oxfmt_css_22`.50px);
+width: calc(1.0`oxfmt_css_23`px * 2);
+width: calc(1px + `oxfmt_css_24`.50px - 1.0`oxfmt_css_25`px);
+width: 1.0`oxfmt_css_26` + 1.0;
+width: -`oxfmt_css_27`.50;
+width: `oxfmt_css_28`💡1.50px;
+@media screen and(min-width: `oxfmt_css_29`.50px) {
+  a: b;
+}
+@media (min-width: 1.0px)and(max-width: 1.0`oxfmt_css_30`px) {
+  a: b;
+}
+@media screen and(max-width: `oxfmt_css_31`-1.50px) {
+  a: b;
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// A number glued to a placeholder is a part of an unknown token, so it prints as written.
+// Prettier splits the ones before a placeholder (`0 ${d}s`).
+transition: `oxfmt_css_0`.5s;
+transition: `oxfmt_css_1`1.50s;
+transition: 0.`oxfmt_css_2`s;
+transition: 1.0`oxfmt_css_3`s;
+transition:
+  opacity `oxfmt_css_4`.5s,
+  color 1.5s;
+width: `oxfmt_css_5`1.50%;
+width: calc(`oxfmt_css_6`.5s * 1.5);
+width: calc(1.5 * 1.0`oxfmt_css_8`s);
+width: min(`oxfmt_css_9`.5px, 1.0`oxfmt_css_10`px, 1px);
+width: (`oxfmt_css_11`.50px + 1.5px);
+width: 1.5px + 1.0`oxfmt_css_12`px;
+$a: `oxfmt_css_13`.50px;
+aspect-ratio: 1.0`oxfmt_css_14` / 1;
+aspect-ratio: 1 / 1.0`oxfmt_css_15`;
+margin: `oxfmt_css_16` 1.5px `oxfmt_css_17`;
+@media (min-width: `oxfmt_css_18`.50px) {
+  a: b;
+}
+@media (min-width: 1.0`oxfmt_css_19`px) {
+  a: b;
+}
+@include foo(`oxfmt_css_20`.50px, $b: 1.0`oxfmt_css_21`px);
+width: calc(2 * `oxfmt_css_22`.50px);
+width: calc(1.0`oxfmt_css_23`px * 2);
+width: calc(1px + `oxfmt_css_24`.50px - 1.0`oxfmt_css_25`px);
+width: 1.0`oxfmt_css_26` + 1;
+width: -`oxfmt_css_27`.50;
+width: `oxfmt_css_28`💡1.50px;
+@media screen and(min-width: `oxfmt_css_29`.50px) {
+  a: b;
+}
+@media (min-width: 1px) and(max-width: 1.0`oxfmt_css_30`px) {
+  a: b;
+}
+@media screen and(max-width: `oxfmt_css_31`-1.50px) {
+  a: b;
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// A number glued to a placeholder is a part of an unknown token, so it prints as written.
+// Prettier splits the ones before a placeholder (`0 ${d}s`).
+transition: `oxfmt_css_0`.5s;
+transition: `oxfmt_css_1`1.50s;
+transition: 0.`oxfmt_css_2`s;
+transition: 1.0`oxfmt_css_3`s;
+transition:
+  opacity `oxfmt_css_4`.5s,
+  color 1.5s;
+width: `oxfmt_css_5`1.50%;
+width: calc(`oxfmt_css_6`.5s * 1.5);
+width: calc(1.5 * 1.0`oxfmt_css_8`s);
+width: min(`oxfmt_css_9`.5px, 1.0`oxfmt_css_10`px, 1px);
+width: (`oxfmt_css_11`.50px + 1.5px);
+width: 1.5px + 1.0`oxfmt_css_12`px;
+$a: `oxfmt_css_13`.50px;
+aspect-ratio: 1.0`oxfmt_css_14` / 1;
+aspect-ratio: 1 / 1.0`oxfmt_css_15`;
+margin: `oxfmt_css_16` 1.5px `oxfmt_css_17`;
+@media (min-width: `oxfmt_css_18`.50px) {
+  a: b;
+}
+@media (min-width: 1.0`oxfmt_css_19`px) {
+  a: b;
+}
+@include foo(`oxfmt_css_20`.50px, $b: 1.0`oxfmt_css_21`px);
+width: calc(2 * `oxfmt_css_22`.50px);
+width: calc(1.0`oxfmt_css_23`px * 2);
+width: calc(1px + `oxfmt_css_24`.50px - 1.0`oxfmt_css_25`px);
+width: 1.0`oxfmt_css_26` + 1;
+width: -`oxfmt_css_27`.50;
+width: `oxfmt_css_28`💡1.50px;
+@media screen and(min-width: `oxfmt_css_29`.50px) {
+  a: b;
+}
+@media (min-width: 1px) and(max-width: 1.0`oxfmt_css_30`px) {
+  a: b;
+}
+@media screen and(max-width: `oxfmt_css_31`-1.50px) {
+  a: b;
+}
+
+===================== End =====================

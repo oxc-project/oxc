@@ -9,10 +9,10 @@ use serde::Deserialize;
 use oxc_ast::{
     AstKind, AstType,
     ast::{
-        Argument, ArrayExpressionElement, ArrowFunctionBody, ArrowFunctionExpression,
-        BindingIdentifier, BindingPattern, CallExpression, ChainElement, Expression,
-        FormalParameters, Function, FunctionBody, IdentifierReference, StaticMemberExpression,
-        VariableDeclarationKind,
+        Argument, ArrayExpressionElement, ArrayPatternElement, ArrowFunctionBody,
+        ArrowFunctionExpression, BindingIdentifier, BindingPattern, CallExpression, ChainElement,
+        Expression, FormalParameters, Function, FunctionBody, IdentifierReference,
+        StaticMemberExpression, VariableDeclarationKind,
     },
     match_expression,
 };
@@ -24,16 +24,16 @@ use oxc_ast_visit::{
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::{ReferenceId, ScopeId, Semantic, SymbolId};
+use oxc_semantic::{NodeId, ReferenceId, ScopeId, Semantic, SymbolId};
 use oxc_span::{GetSpan, Span};
 use oxc_str::Str;
 use oxc_syntax::scope::ScopeFlags;
 
 use crate::{
     AstNode,
-    ast_util::variable_declaration_kind,
     ast_util::{
         get_declaration_from_reference_id, get_declaration_of_variable, get_enclosing_function,
+        variable_declaration_kind,
     },
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
@@ -135,6 +135,17 @@ fn dependency_array_not_array_literal_diagnostic(hook_name: &str, span: Span) ->
     ))
     .with_label(span)
     .with_help("Use an array literal as the second argument.")
+    .with_error_code_scope(SCOPE)
+}
+
+fn stale_assignment_diagnostic(hook_name: &str, dep_name: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!(
+        "Assignments to the '{dep_name}' variable from inside React Hook {hook_name} \
+        will be lost after each render. To preserve the value over time, \
+        store it in a useRef Hook and keep the mutable value in the '.current' property. \
+        Otherwise, you can move this variable directly inside {hook_name}.",
+    ))
+    .with_label(span)
     .with_error_code_scope(SCOPE)
 }
 
@@ -277,7 +288,7 @@ declare_oxc_lint!(
     react,
     correctness,
     recommended,
-    safe_fixes_and_dangerous_suggestions,
+    dangerous_suggestion,
     config = ExhaustiveDepsConfig,
     version = "0.12.0",
     short_description = "Verifies the list of dependencies for Hooks like `useEffect` and similar.",
@@ -323,10 +334,7 @@ impl Rule for ExhaustiveDeps {
 
         if dependencies_node.is_none() && !is_effect {
             if HOOKS_USELESS_WITHOUT_DEPENDENCIES.contains(&hook_name) {
-                ctx.diagnostic_with_fix(
-                    dependency_array_required_diagnostic(hook_name, call_expr.span()),
-                    |fixer| fixer.insert_text_after(callback_node, ", []"),
-                );
+                ctx.diagnostic(dependency_array_required_diagnostic(hook_name, call_expr.span()));
             }
             return;
         }
@@ -473,8 +481,9 @@ impl Rule for ExhaustiveDeps {
             }
         });
 
-        let (found_dependencies, refs_inside_cleanups) = {
-            let mut found_dependencies = ExhaustiveDepsVisitor::new(ctx.semantic());
+        let (found_dependencies, refs_inside_cleanups, stale_writes) = {
+            let mut found_dependencies =
+                ExhaustiveDepsVisitor::new(ctx.semantic(), Some(callback_node.node_id()));
 
             found_dependencies.visit_formal_parameters(callback_node.parameters());
 
@@ -482,7 +491,11 @@ impl Rule for ExhaustiveDeps {
                 function_body.visit(&mut found_dependencies);
             }
 
-            (found_dependencies.found_dependencies, found_dependencies.refs_inside_cleanups)
+            (
+                found_dependencies.found_dependencies,
+                found_dependencies.refs_inside_cleanups,
+                found_dependencies.stale_writes,
+            )
         };
 
         if is_effect {
@@ -514,10 +527,48 @@ impl Rule for ExhaustiveDeps {
             }
         }
 
+        // Matches upstream `reportStaleAssignment`: report stale writes and skip other diagnostics for this hook.
+        {
+            let mut stale_assignments: Vec<StaleWrite<'_>> = vec![];
+            for stale_write in stale_writes {
+                if get_component_scope_declaration(
+                    stale_write.reference_id,
+                    stale_write.span,
+                    ctx,
+                    component_scope_id,
+                )
+                .is_none()
+                {
+                    continue;
+                }
+                match stale_assignments.iter_mut().find(|stale| stale.name == stale_write.name) {
+                    // Match upstream's DFS scope pre-order first-write selection.
+                    Some(stale) => {
+                        if (stale_write.scope_id, stale_write.span) < (stale.scope_id, stale.span) {
+                            *stale = stale_write;
+                        }
+                    }
+                    None => stale_assignments.push(stale_write),
+                }
+            }
+
+            if !stale_assignments.is_empty() {
+                stale_assignments.sort_unstable_by_key(|stale| stale.write_expr_span.start);
+                for stale in stale_assignments {
+                    ctx.diagnostic(stale_assignment_diagnostic(
+                        hook_name,
+                        &stale.name,
+                        stale.write_expr_span,
+                    ));
+                }
+                return;
+            }
+        }
+
         let Some(dependencies_node) = dependencies_node else {
             if is_effect {
                 let contains_set_state_call = {
-                    let mut finder = ExhaustiveDepsVisitor::new(ctx.semantic());
+                    let mut finder = ExhaustiveDepsVisitor::new(ctx.semantic(), None);
                     if let Some(function_body) = callback_node.body() {
                         function_body.visit_root(&mut finder);
                     }
@@ -776,11 +827,7 @@ fn is_symbol_declaration_referentially_unique(symbol_id: SymbolId, ctx: &LintCon
 
             let Some(init) = &decl.init else { return false };
 
-            if is_expression_referentially_unique(init) {
-                return true;
-            }
-
-            false
+            is_expression_referentially_unique(init)
         }
         _ => false,
     }
@@ -849,6 +896,13 @@ impl<'a> CallbackBody<'a, '_> {
 }
 
 impl<'a> CallbackNode<'a> {
+    fn node_id(&self) -> NodeId {
+        match self {
+            CallbackNode::Function(func) => func.node_id(),
+            CallbackNode::ArrowFunction(func) => func.node_id(),
+        }
+    }
+
     fn is_async(&self) -> bool {
         match self {
             CallbackNode::Function(func) => func.r#async,
@@ -1047,6 +1101,22 @@ fn is_identifier_a_dependency<'a>(
         &mut visited,
     )
 }
+fn get_component_scope_declaration<'a, 'b>(
+    ident_reference_id: ReferenceId,
+    ident_span: Span,
+    ctx: &'b LintContext<'a>,
+    component_scope_id: ScopeId,
+) -> Option<&'b AstNode<'a>> {
+    let declaration = get_declaration_from_reference_id(ident_reference_id, ctx)?;
+    if declaration.scope_id() != component_scope_id {
+        return None;
+    }
+    if declaration.span().contains_inclusive(ident_span) {
+        return None;
+    }
+    Some(declaration)
+}
+
 fn is_identifier_a_dependency_impl<'a>(
     ident_name: Str<'a>,
     ident_reference_id: ReferenceId,
@@ -1055,54 +1125,13 @@ fn is_identifier_a_dependency_impl<'a>(
     component_scope_id: ScopeId,
     visited: &mut FxHashSet<SymbolId>,
 ) -> bool {
-    let Some(declaration) = get_declaration_from_reference_id(ident_reference_id, ctx) else {
-        // No declaration means it's a global variable, e.g. `console` or `window`,
-        // which are not dependencies
+    let Some(declaration) =
+        get_component_scope_declaration(ident_reference_id, ident_span, ctx, component_scope_id)
+    else {
         return false;
     };
 
-    // As long as the variable is not declared inside the component, it is not a dependency.
-    if declaration.scope_id() != component_scope_id {
-        // 1. Variable was declared outside the component scope
-        // ```tsx
-        // const id = crypto.randomUUID();
-        // function MyComponent() {
-        //   useEffect(() => {
-        //     console.log(id);
-        //   }, []);
-        //   return <div />;
-        // }
-        // ```
-        //
-        // 2. Variable was declared inside a child scope
-        // ```tsx
-        // function MyComponent() {
-        //   useEffect(() => {
-        //     const id = crypto.randomUUID();
-        //     console.log(id);
-        //   }, []);
-        //  return <div />;
-        // }
-        // ```
-        return false;
-    }
-
-    if declaration.span().contains_inclusive(ident_span) {
-        return false;
-    }
-
-    if is_stable_value(
-        declaration,
-        ident_name,
-        ident_reference_id,
-        ctx,
-        component_scope_id,
-        visited,
-    ) {
-        return false;
-    }
-
-    true
+    !is_stable_value(declaration, ident_name, ident_reference_id, ctx, component_scope_id, visited)
 }
 
 // https://github.com/facebook/react/blob/fee786a057774ab687aff765345dd86fce534ab2/packages/eslint-plugin-react-hooks/src/ExhaustiveDeps.js#L164
@@ -1181,7 +1210,9 @@ fn is_stable_value<'a, 'b>(
                 return false;
             };
 
-            let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+            let Some(second_arg) =
+                array_pat.elements.get(1).and_then(ArrayPatternElement::as_binding_pattern)
+            else {
                 return false;
             };
 
@@ -1189,7 +1220,7 @@ fn is_stable_value<'a, 'b>(
                 return false;
             };
 
-            if (init_name == "useState"
+            (init_name == "useState"
                 || init_name == "useReducer"
                 || init_name == "useTransition"
                 || init_name == "useActionState")
@@ -1210,11 +1241,6 @@ fn is_stable_value<'a, 'b>(
                             false
                         }
                     })
-            {
-                return true;
-            }
-
-            false
         }
         AstKind::ArrowFunctionExpression(arrow_func) => is_function_stable(
             CallbackBody::Arrow(&arrow_func.body),
@@ -1246,7 +1272,7 @@ fn is_function_stable<'a, 'b>(
     visited: &mut FxHashSet<SymbolId>,
 ) -> bool {
     let deps = {
-        let mut collector = ExhaustiveDepsVisitor::new(ctx.semantic());
+        let mut collector = ExhaustiveDepsVisitor::new(ctx.semantic(), None);
         function_body.visit(&mut collector);
         collector.found_dependencies
     };
@@ -1285,27 +1311,100 @@ fn func_call_without_react_namespace<'a>(call_expr: &'a CallExpression<'a>) -> O
     None
 }
 
+#[derive(Debug)]
+struct StaleWrite<'a> {
+    name: Str<'a>,
+    reference_id: ReferenceId,
+    span: Span,
+    write_expr_span: Span,
+    scope_id: ScopeId,
+}
+
 struct ExhaustiveDepsVisitor<'a, 'b> {
     semantic: &'b Semantic<'a>,
+    callback_node_id: Option<NodeId>,
     stack: Vec<AstType>,
     skip_reporting_dependency: bool,
     set_state_call: bool,
     is_callee_of_call_expr: bool,
     found_dependencies: FxHashSet<Dependency<'a>>,
     refs_inside_cleanups: Vec<&'a StaticMemberExpression<'a>>,
+    stale_writes: Vec<StaleWrite<'a>>,
 }
 
 impl<'a, 'b> ExhaustiveDepsVisitor<'a, 'b> {
-    fn new(semantic: &'b Semantic<'a>) -> Self {
+    fn new(semantic: &'b Semantic<'a>, callback_node_id: Option<NodeId>) -> Self {
         Self {
             semantic,
+            callback_node_id,
             stack: vec![],
             skip_reporting_dependency: false,
             set_state_call: false,
             is_callee_of_call_expr: false,
             found_dependencies: FxHashSet::default(),
             refs_inside_cleanups: vec![],
+            stale_writes: vec![],
         }
+    }
+
+    fn record_stale_write(&mut self, ident: &IdentifierReference<'a>, reference_id: ReferenceId) {
+        let Some(callback_node_id) = self.callback_node_id else { return };
+        let nodes = self.semantic.nodes();
+
+        let mut write_expr_span = None;
+        for ancestor in nodes.ancestors(ident.node_id()) {
+            if ancestor.id() == callback_node_id {
+                break;
+            }
+            match ancestor.kind() {
+                AstKind::AssignmentTargetPropertyIdentifier(target)
+                    if target.binding.span == ident.span =>
+                {
+                    if let Some(init) = &target.init {
+                        write_expr_span = Some(init.span());
+                        break;
+                    }
+                }
+                AstKind::AssignmentTargetWithDefault(target)
+                    if target.binding.span().contains_inclusive(ident.span) =>
+                {
+                    write_expr_span = Some(target.init.span());
+                    break;
+                }
+                AstKind::AssignmentExpression(expr)
+                    if expr.left.span().contains_inclusive(ident.span) =>
+                {
+                    write_expr_span = Some(expr.right.span());
+                    break;
+                }
+                AstKind::ForOfStatement(stmt)
+                    if stmt.left.span().contains_inclusive(ident.span) =>
+                {
+                    write_expr_span = Some(stmt.right.span());
+                    break;
+                }
+                AstKind::ForInStatement(stmt)
+                    if stmt.left.span().contains_inclusive(ident.span) =>
+                {
+                    write_expr_span = Some(stmt.right.span());
+                    break;
+                }
+                AstKind::UpdateExpression(_) => return,
+                _ => {}
+            }
+        }
+
+        let Some(write_expr_span) = write_expr_span else { return };
+
+        let scope_id = self.semantic.scoping().get_reference(reference_id).scope_id();
+
+        self.stale_writes.push(StaleWrite {
+            name: ident.name.into(),
+            reference_id,
+            span: ident.span,
+            write_expr_span,
+            scope_id,
+        });
     }
 }
 
@@ -1377,6 +1476,19 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
         if let Ok(source) = analyze_property_chain(&it.object, self.semantic) {
             if let Some(source) = source {
                 if is_parent_call_expr {
+                    // For method calls on `ref.current` (e.g. `ref.current.focus()`),
+                    // also track the base object (`ref`), same as for `.current` reads.
+                    if source.chain.last().is_some_and(|part| part == "current") {
+                        let mut base_chain = source.chain.clone();
+                        base_chain.pop();
+                        self.found_dependencies.insert(Dependency {
+                            name: source.name,
+                            reference_id: source.reference_id,
+                            span: source.span,
+                            chain: base_chain,
+                            symbol_id: source.symbol_id,
+                        });
+                    }
                     self.found_dependencies.insert(source);
                 } else {
                     let new_chain = Vec::from([Str::from(it.property.name)]);
@@ -1418,23 +1530,35 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
     }
 
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        if self.skip_reporting_dependency {
-            return;
+        if !self.skip_reporting_dependency {
+            let reference_id = ident.reference_id();
+            let reference = self.semantic.scoping().get_reference(reference_id);
+            let symbol_id = reference.symbol_id();
+            if self.callback_node_id.is_some() && reference.flags().is_write() {
+                self.record_stale_write(ident, reference_id);
+            }
+            self.found_dependencies.insert(Dependency {
+                name: ident.name.into(),
+                reference_id,
+                span: ident.span,
+                chain: vec![],
+                symbol_id,
+            });
         }
-        let reference_id = ident.reference_id();
-        let symbol_id = self.semantic.scoping().get_reference(reference_id).symbol_id();
-        self.found_dependencies.insert(Dependency {
-            name: ident.name.into(),
-            reference_id,
-            span: ident.span,
-            chain: vec![],
-            symbol_id,
-        });
 
         if let Some(decl) = get_declaration_of_variable(ident, self.semantic) {
             let is_set_state_call = match decl.kind() {
                 AstKind::VariableDeclarator(var_decl) => {
-                    let Some(Expression::CallExpression(call_expr)) = &var_decl.init else {
+                    let Some(init) = &var_decl.init else {
+                        return;
+                    };
+
+                    let mut init = init.without_parentheses();
+                    while let Expression::TSAsExpression(as_expr) = init {
+                        init = as_expr.expression.without_parentheses();
+                    }
+
+                    let Expression::CallExpression(call_expr) = init else {
                         return;
                     };
 
@@ -1442,7 +1566,7 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
                         return;
                     };
 
-                    if name != "useState" && name != "useReducer" {
+                    if name != "useState" {
                         return;
                     }
 
@@ -1450,7 +1574,9 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
                         return;
                     };
 
-                    let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+                    let Some(second_arg) =
+                        array_pat.elements.get(1).and_then(ArrayPatternElement::as_binding_pattern)
+                    else {
                         return;
                     };
 
@@ -1490,15 +1616,15 @@ fn is_inside_effect_cleanup(stack: &[AstType]) -> bool {
 }
 
 mod fix {
-    use super::Name;
     use oxc_allocator::{Allocator, CloneIn};
     use oxc_ast::{
         ast::{ArrayExpression, Expression},
-        builder::AstBuilder,
+        builder::DummyAstBuilder,
     };
     use oxc_span::{GetSpan, SPAN, Span};
     use oxc_str::Str;
 
+    use super::Name;
     use crate::{
         context::LintContext,
         fixer::{RuleFix, RuleFixer},
@@ -1513,7 +1639,7 @@ mod fix {
 
         let alloc = Allocator::default();
         let alloc = &alloc;
-        let ast_builder = AstBuilder::new(alloc);
+        let ast_builder = DummyAstBuilder::new(alloc);
 
         let mut vec = deps.elements.clone_in(alloc);
 
@@ -1682,6 +1808,13 @@ fn test() {
     use crate::tester::Tester;
 
     let pass = vec![
+        // https://github.com/oxc-project/oxc/issues/27269
+        r"function MyComponent({ x }) {
+          const ref = useCustomRef();
+          useLayoutEffect(() => {
+            ref.current?.setValue(x);
+          }, [ref, x]);
+        }",
         r"function MyComponent() {
           const local = {};
           useEffect(() => {
@@ -2878,6 +3011,28 @@ const Component = ({ filter }) => {
           const isError = props.value instanceof Error;
           useMemo(() => isError, [isError]);
         }",
+        r"import { useLayoutEffect, useReducer } from 'react';
+        export function useRerenderWhen(swapped) {
+          const [, bump] = useReducer((n) => n + 1, 0);
+          useLayoutEffect(() => {
+            if (!swapped) return;
+            bump();
+          });
+        }",
+        r"let x = 0;
+        function MyComponent() {
+          useEffect(() => { x = 1; }, []);
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { x++; }, [x]);
+        }",
+        r"function MyComponent(props) {
+          useEffect(() => { props.obj.a = 1; }, [props.obj]);
+        }",
+        r"function MyComponent(props) {
+          useEffect(() => { let x = 0; x = props.a; }, [props.a]);
+        }",
     ];
 
     let fail = vec![
@@ -3409,6 +3564,19 @@ const Component = ({ filter }) => {
             console.log(ref.current);
           }, [ref.current, ref]);
         }",
+        // https://github.com/oxc-project/oxc/issues/27269
+        r"function MyComponent({ x }) {
+          const ref = useCustomRef();
+          useLayoutEffect(() => {
+            ref.current?.setValue(x);
+          }, [ref.current, x]);
+        }",
+        r"function MyComponent({ x }) {
+          const ref = useCustomRef();
+          useLayoutEffect(() => {
+            ref.current.setValue(x);
+          }, [ref.current, x]);
+        }",
         r"const MyComponent = forwardRef((props, ref) => {
           useImperativeHandle(ref, () => ({
             focus() {
@@ -3518,6 +3686,67 @@ const Component = ({ filter }) => {
               asyncValue = 100;
             });
           }, [value, value2, value3]);
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { x = props.a; }, [props.a]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          const [, setState] = useState(0);
+          let x = 0;
+          useEffect(() => { x = props.a; setState(1); });
+          return x;
+        }",
+        r"function MyComponent() {
+          let ref = useRef(null);
+          useEffect(() => { ref = {}; }, []);
+        }",
+        r"function MyComponent() {
+          let fn = () => {};
+          useEffect(() => { fn = () => {}; }, []);
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          function cb() { x = props.a; }
+          useEffect(cb, [props.a]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { ({ x } = props); }, [props]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { ({ x = 1 } = props); }, [props]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { [x = 1] = props.items; }, [props.items]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { for (x of props.items) {} }, [props.items]);
+          return x;
+        }",
+        r"function MyComponent({ a, b, c }) {
+          let x = 0;
+          useEffect(() => {
+            if (a) { if (b) { x = 1; } }
+            if (c) { x = 2; }
+          }, [a, b, c]);
+          return x;
+        }",
+        r"function MyComponent() {
+          let x = 0;
+          useEffect(() => {
+            for (let i = 0; i < 1; i++) x = 1;
+            x = 2;
+          }, []);
+          return x;
         }",
         r"function MyComponent() {
           const myRef = useRef();
@@ -4415,6 +4644,30 @@ const Component = ({ filter }) => {
           const [, setState] = useState(0);
           useCallback(() => setState(1), [setState.foo]);
         }",
+        r"function MyComponent() {
+          const [, setState] = (useState(0));
+          useEffect(() => {
+            setState(1);
+          });
+        }",
+        r"function MyComponent() {
+          const [, setState] = useState(0) as [number, (value: number) => void];
+          useEffect(() => {
+            setState(1);
+          });
+        }",
+        r"function MyComponent() {
+          const [, setState] = (useState(0)) as [number, (value: number) => void];
+          useEffect(() => {
+            setState(1);
+          });
+        }",
+        r"function MyComponent() {
+          const [, setState] = useState(0);
+          useEffect(() => {
+            setState.call(null, 1);
+          });
+        }",
     ];
 
     let pass_additional_hooks = vec![(
@@ -4447,17 +4700,10 @@ const Component = ({ filter }) => {
     )];
 
     let fix = vec![
-        (
-            "const useHook = x => useCallback(() => x)",
-            "const useHook = x => useCallback(() => x, [])",
-            // None,
-            // FixKind::SafeFix,
-        ),
+        ("const useHook = x => useCallback(() => x)", "const useHook = x => useCallback(() => x)"),
         (
             "const useHook = x => useCallback(() => { return x; })",
-            "const useHook = x => useCallback(() => { return x; }, [])",
-            // None,
-            // FixKind::SafeFix,
+            "const useHook = x => useCallback(() => { return x; })",
         ),
         (
             r"const useHook = () => {
@@ -4547,14 +4793,13 @@ const Component = ({ filter }) => {
             "function MyComponent(props) { const local = someFunc(); useEffect(() => { console.log(props.foo, local); }, [props.foo]); }",
             "function MyComponent(props) { const local = someFunc(); useEffect(() => { console.log(props.foo, local); }, [props.foo, local]); }",
         ),
-        // Test dependency array creation for hooks that require it
         (
             "function MyComponent() { const fn = useCallback(() => { alert('foo'); }); }",
-            "function MyComponent() { const fn = useCallback(() => { alert('foo'); }, []); }",
+            "function MyComponent() { const fn = useCallback(() => { alert('foo'); }); }",
         ),
         (
             "function MyComponent() { const value = useMemo(() => { return 2*2; }); }",
-            "function MyComponent() { const value = useMemo(() => { return 2*2; }, []); }",
+            "function MyComponent() { const value = useMemo(() => { return 2*2; }); }",
         ),
         // Test unnecessary dependency removal for non-effect hooks
         (
@@ -4590,4 +4835,37 @@ const Component = ({ filter }) => {
     )
     .expect_fix(fix)
     .test_and_snapshot();
+}
+
+#[test]
+fn test_missing_dependency_array() {
+    use crate::{fixer::FixKind, tester::Tester};
+
+    let fail = vec![
+        r#"import { useCallback, useMemo } from "react";
+        export const useThing = (compute: () => number, onDone: () => void) => {
+          const value = useMemo(() => compute());
+          const done = useCallback(() => onDone());
+          return { done, value };
+        };"#,
+        r"function MyComponent({ compute, onDone }) {
+          const value = React.useMemo(() => compute(),);
+          const done = React.useCallback(() => onDone(),);
+          return { done, value };
+        }",
+        r"function MyComponent({ compute, onDone }) {
+          const value = useMemo(compute);
+          const done = useCallback(onDone);
+          return { done, value };
+        }",
+    ];
+
+    let fix = fail
+        .iter()
+        .flat_map(|&source| {
+            [FixKind::SafeFix, FixKind::All].map(|kind| (source, source, None, kind))
+        })
+        .collect::<Vec<_>>();
+
+    Tester::new(ExhaustiveDeps::NAME, ExhaustiveDeps::PLUGIN, vec![], fail).expect_fix(fix).test();
 }

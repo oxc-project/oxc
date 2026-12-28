@@ -109,9 +109,15 @@ impl<'a> Format<'a, JsonFormatContext<'a>> for FmtJsonArray<'a, '_> {
             } else {
                 TrailingSeparator::when_breaking(f.context().options().allow_trailing_comma())
             };
-            write_separated(f, &spans, sep, self.array.span.end, |i, f| {
-                write_array_element(&self.array.elements[i], f);
-            });
+            let elements = &self.array.elements;
+            write_separated(
+                f,
+                &spans,
+                sep,
+                self.array.span.end,
+                |i| elements[i].is_elision(),
+                |i, f| write_array_element(&elements[i], f),
+            );
 
             if trailing_comma {
                 write!(f, ",");

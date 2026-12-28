@@ -6,6 +6,12 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <mark>
 <input />
 </mark></time>
+<b><!-- prettier-ignore --><br /></b>
+<b><!-- prettier-ignore --><br></b>
+<p><!-- prettier-ignore --><img   src="a-very-long-image-file-name-that-does-not-fit-the-line-width.png">x</p>
+<p>x<span><!-- prettier-ignore --><img   src="a-very-long-image-file-name-that-does-not-fit-the-line.png"></span></p>
+<span><!-- prettier-ignore -->12345678901234567890123456789012345678901234567</span>
+<p><!-- prettier-ignore --><svg   viewBox="0 0 24 24 0 0 24 24 0 0 24 24 0 0 24 24 0 0 24 24 0 0 24 24" />x</p>
 
 ==================== Output ====================
 ------------------
@@ -15,8 +21,22 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   ><!-- prettier-ignore -->
   <mark>
 <input />
-</mark
-></time>
+</mark></time>
+<b><!-- prettier-ignore --><br /></b>
+<b><!-- prettier-ignore --><br></b>
+<p>
+  <!-- prettier-ignore --><img   src="a-very-long-image-file-name-that-does-not-fit-the-line-width.png">x
+</p>
+<p>
+  x<span
+    ><!-- prettier-ignore --><img   src="a-very-long-image-file-name-that-does-not-fit-the-line.png"></span>
+</p>
+<span
+  ><!-- prettier-ignore -->12345678901234567890123456789012345678901234567</span
+>
+<p>
+  <!-- prettier-ignore --><svg   viewBox="0 0 24 24 0 0 24 24 0 0 24 24 0 0 24 24 0 0 24 24 0 0 24 24" />x
+</p>
 
 -------------------
 { printWidth: 100 }
@@ -25,7 +45,19 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   ><!-- prettier-ignore -->
   <mark>
 <input />
-</mark
-></time>
+</mark></time>
+<b><!-- prettier-ignore --><br /></b>
+<b><!-- prettier-ignore --><br></b>
+<p>
+  <!-- prettier-ignore --><img   src="a-very-long-image-file-name-that-does-not-fit-the-line-width.png">x
+</p>
+<p>
+  x<span
+    ><!-- prettier-ignore --><img   src="a-very-long-image-file-name-that-does-not-fit-the-line.png"></span>
+</p>
+<span><!-- prettier-ignore -->12345678901234567890123456789012345678901234567</span>
+<p>
+  <!-- prettier-ignore --><svg   viewBox="0 0 24 24 0 0 24 24 0 0 24 24 0 0 24 24 0 0 24 24 0 0 24 24" />x
+</p>
 
 ===================== End =====================

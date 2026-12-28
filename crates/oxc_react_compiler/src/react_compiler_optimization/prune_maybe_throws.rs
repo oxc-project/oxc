@@ -10,25 +10,23 @@
 //!
 //! Analogous to TS `Optimization/PruneMaybeThrows.ts`.
 
-use oxc_index::IndexVec;
-use rustc_hash::FxHashSet;
-
 use oxc_diagnostics::OxcDiagnostic;
+use oxc_index::IndexVec;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::{
-    ArrayElement, BlockId, HirFunction, InstructionValue, ObjectPropertyKey,
-    ObjectPropertyOrSpread, Terminal, assert_consistent_identifiers,
-    assert_terminal_successors_exist,
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        ArrayElement, BlockId, HirFunction, InstructionValue, ObjectPropertyKey,
+        ObjectPropertyOrSpread, Terminal, assert_consistent_identifiers,
+        assert_terminal_successors_exist, environment::Environment,
+    },
+    react_compiler_lowering::{
+        cleanup_unreachable_terminals, mark_instruction_ids, mark_predecessors,
+        reverse_postorder_blocks_in_place,
+    },
+    react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks,
+    react_compiler_ssa::eliminate_redundant_phi,
 };
-use crate::react_compiler_lowering::{
-    get_reverse_postordered_blocks, mark_instruction_ids, mark_predecessors,
-    remove_dead_do_while_statements, remove_unnecessary_try_catch, remove_unreachable_for_updates,
-};
-
-use crate::react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks;
-use crate::react_compiler_ssa::eliminate_redundant_phi;
 
 /// Prune `MaybeThrow` terminals for blocks that cannot throw, then clean up the CFG.
 pub fn prune_maybe_throws<'a>(
@@ -39,21 +37,13 @@ pub fn prune_maybe_throws<'a>(
     if let Some(terminal_mapping) = terminal_mapping {
         // If terminals have changed then blocks may have become newly unreachable.
         // Re-run minification of the graph (incl reordering instruction ids).
-        func.body.blocks = get_reverse_postordered_blocks(&func.body, env.allocator);
-        remove_unreachable_for_updates(&mut func.body);
-        remove_dead_do_while_statements(&mut func.body);
-        remove_unnecessary_try_catch(&mut func.body);
+        if reverse_postorder_blocks_in_place(&mut func.body, env.allocator) {
+            cleanup_unreachable_terminals(&mut func.body);
+        }
 
-        // Pruning a handler makes the catch block, and every block only it reaches,
-        // unreachable. Divergence from TS, which keeps references to those blocks:
-        // - Recompute predecessors, so the join after the `try` no longer counts
-        //   the removed blocks and can be merged into its only real predecessor.
-        //   A stale count leaves it unmerged as the target of a `break` that no
-        //   longer has a matching `try` fallthrough, and the code after the `try`
-        //   is silently dropped from the output.
-        // - Prune their phi operands and eliminate the phis this makes redundant,
-        //   as constant propagation does. Otherwise the join is left with a single
-        //   predecessor but a multi-operand phi, which MergeConsecutiveBlocks rejects.
+        // Unlike the TS implementation, remove phi operands for pruned edges even
+        // when their source blocks remain reachable through the successful path.
+        // Otherwise a catch phi retains a predecessor with no terminal mapping.
         mark_predecessors(&mut func.body);
         if prune_unreachable_phi_operands(func) {
             eliminate_redundant_phi(func, env);
@@ -96,22 +86,22 @@ pub fn prune_maybe_throws<'a>(
             }
         }
 
-        assert_consistent_identifiers(func, &env.identifiers)?;
-        assert_terminal_successors_exist(func)?;
+        if cfg!(debug_assertions) {
+            assert_consistent_identifiers(func, &env.identifiers)?;
+            assert_terminal_successors_exist(func)?;
+        }
     }
     Ok(())
 }
 
-/// Remove phi operands whose predecessor block is no longer in the CFG.
+/// Remove phi operands whose incoming edge is no longer in the CFG.
 /// Returns whether any operand was removed.
 fn prune_unreachable_phi_operands(func: &mut HirFunction) -> bool {
-    let blocks = &mut func.body.blocks;
-    let live_blocks: FxHashSet<BlockId> = blocks.keys().copied().collect();
     let mut pruned = false;
-    for block in blocks.values_mut() {
+    for block in func.body.blocks.values_mut() {
         for phi in &mut block.phis {
             let len = phi.operands.len();
-            phi.operands.retain(|pred, _operand| live_blocks.contains(pred));
+            phi.operands.retain(|pred, _operand| block.preds.contains(pred));
             pruned |= phi.operands.len() != len;
         }
     }

@@ -38,7 +38,8 @@ pub type FormatEmbeddedDocWithConfigCallback =
     Arc<dyn Fn(Value, &str) -> Result<String, String> + Send + Sync>;
 
 /// Internal callback type for Tailwind processing with config.
-/// Takes (options, classes) and returns sorted classes.
+/// Takes (options, classes) and returns sorted classes or an error.
 /// The `filepath` is included in `options`.
 #[cfg(feature = "napi")]
-pub type TailwindWithConfigCallback = Arc<dyn Fn(&Value, Vec<String>) -> Vec<String> + Send + Sync>;
+pub type TailwindWithConfigCallback =
+    Arc<dyn Fn(&Value, Vec<String>) -> Result<Vec<String>, String> + Send + Sync>;

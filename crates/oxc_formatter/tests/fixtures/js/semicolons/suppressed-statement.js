@@ -1,8 +1,7 @@
 // A suppressed statement keeps its source text up to the content end;
 // the terminator stays the formatter's and follows `semi` (added or removed),
-// and comments between the content and the source `;` lead the next statement.
-// Prettier re-adds a content-terminated statement's `;` only when the source had one
-// (DIVERGENCES.md#suppressed-terminator-per-semi).
+// same-line comments after the content go behind it,
+// and own-line comments between the content and the source `;` lead the next statement.
 
 // prettier-ignore
 do;   while(   1)
@@ -68,6 +67,39 @@ stmt(   );
 // prettier-ignore
 [breaking].sort();
 
+// A same-line comment after the content goes behind the terminator, as when not suppressed
+
+// prettier-ignore
+stmt(   ) /* comment */
+
+// A directive's terminator follows `semi` too
+function directives() {
+  // prettier-ignore
+  'use   strict'
+  // prettier-ignore
+  'use   asm';
+  [].sort()
+}
+
+// A trailing suppression comment, before a next-line `;` too,
+// and a comment between the content and the `;` goes behind it
+function trailingDirectives() {
+  'use   strict' // prettier-ignore
+  ;'use   asm'; /* prettier-ignore */
+  // prettier-ignore
+  'use   a' /* comment */;
+
+  foo()
+}
+
+// An own-line comment before the `;` is left out of the verbatim range
+function ownLineCommentBeforeSemicolon() {
+  // prettier-ignore
+  'use   strict'
+  // comment
+  ;
+}
+
 // A trailing suppression comment suppresses the same way, whether the source `;`
 // follows it on the line or sits on the next line (`semi: false` style);
 // under `semi: true` the terminator makes the next statement's `(` safe
@@ -86,3 +118,6 @@ else other()
 
 if (cond) stmt(   ) // prettier-ignore
 ; else other()
+function f() {
+  return a  +  b // prettier-ignore
+}

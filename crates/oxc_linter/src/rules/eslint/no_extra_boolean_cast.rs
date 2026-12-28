@@ -35,16 +35,26 @@ fn no_extra_boolean_cast_diagnostic(span: Span) -> OxcDiagnostic {
         .with_label(span)
 }
 
-#[derive(Debug, Default, Clone, JsonSchema, Deserialize)]
-#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
-pub struct NoExtraBooleanCast {
-    /// when set to `true`, in addition to checking default contexts, checks
-    /// whether extra boolean casts are present in expressions whose result is
-    /// used in a boolean context. See examples below. Default is `false`,
-    /// meaning that this rule by default does not warn about extra booleans
-    /// cast inside inner expressions.
-    #[serde(alias = "enforceForLogicalOperands")]
-    pub enforce_for_inner_expressions: bool,
+#[derive(Debug, Clone, JsonSchema, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum NoExtraBooleanCast {
+    InnerExpressions {
+        /// Check casts in logical operands, the right side of `??`, conditional branches,
+        /// and the last expression of a sequence used in a boolean context.
+        #[serde(default, rename = "enforceForInnerExpressions")]
+        enabled: bool,
+    },
+    LogicalOperands {
+        /// Deprecated. Only check additional casts in operands of `&&` and `||`.
+        #[serde(default, rename = "enforceForLogicalOperands")]
+        enabled: bool,
+    },
+}
+
+impl Default for NoExtraBooleanCast {
+    fn default() -> Self {
+        Self::InnerExpressions { enabled: false }
+    }
 }
 
 declare_oxc_lint!(
@@ -99,7 +109,7 @@ impl Rule for NoExtraBooleanCast {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::CallExpression(expr) if expr.callee.is_specific_id("Boolean") => {
+            AstKind::CallExpression(expr) if is_global_boolean(&expr.callee, ctx) => {
                 let node = if expr.optional {
                     let parent = ctx.nodes().parent_node(node.id());
                     if !matches!(parent.kind(), AstKind::ChainExpression(_)) {
@@ -109,7 +119,7 @@ impl Rule for NoExtraBooleanCast {
                 } else {
                     node
                 };
-                if is_flagged_ctx(node, ctx, self.enforce_for_inner_expressions) {
+                if is_flagged_ctx(node, ctx, self) {
                     report_boolean_call(expr, node, ctx);
                 }
             }
@@ -120,7 +130,7 @@ impl Rule for NoExtraBooleanCast {
                 match parent.kind() {
                     AstKind::UnaryExpression(p)
                         if p.operator == UnaryOperator::LogicalNot
-                            && is_flagged_ctx(parent, ctx, self.enforce_for_inner_expressions) =>
+                            && is_flagged_ctx(parent, ctx, self) =>
                     {
                         ctx.diagnostic_with_suggestion(
                             no_extra_double_negation_cast_diagnostic(parent.kind().span()),
@@ -181,34 +191,33 @@ fn report_boolean_call<'a>(
 
 // Checks whether the node is a context that should report an error
 // Acts recursively if it is in a logical context
-fn is_flagged_ctx(node: &AstNode, ctx: &LintContext, enforce_for_logical_operands: bool) -> bool {
+fn is_flagged_ctx(node: &AstNode, ctx: &LintContext, options: &NoExtraBooleanCast) -> bool {
     let parent = get_real_parent(node, ctx);
     if is_bool_context(node, parent, ctx) {
         return true;
     }
 
     parent.is_some_and(|parent| {
-        is_inner_bool_context(node, parent, enforce_for_logical_operands)
-            && is_flagged_ctx(parent, ctx, enforce_for_logical_operands)
+        is_inner_bool_context(node, parent, options) && is_flagged_ctx(parent, ctx, options)
     })
 }
 
 // Check if a node is in a context where its value would be coerced to a boolean at runtime
 fn is_bool_context(node: &AstNode, parent: Option<&AstNode>, ctx: &LintContext) -> bool {
     parent.is_some_and(|parent| {
-        (is_bool_fn_or_constructor_call(parent) && is_first_arg(node, parent))
+        (is_bool_fn_or_constructor_call(parent, ctx) && is_first_arg(node, parent))
             || is_inside_test_condition(node, ctx)
             || is_unary_negation(parent)
     })
 }
 
-fn is_inner_bool_context(
-    node: &AstNode,
-    parent: &AstNode,
-    enforce_for_inner_expressions: bool,
-) -> bool {
-    if !enforce_for_inner_expressions {
-        return false;
+fn is_inner_bool_context(node: &AstNode, parent: &AstNode, options: &NoExtraBooleanCast) -> bool {
+    match options {
+        NoExtraBooleanCast::InnerExpressions { enabled: true } => {}
+        NoExtraBooleanCast::LogicalOperands { enabled: true } => {
+            return matches!(parent.kind(), AstKind::LogicalExpression(expr) if expr.operator != LogicalOperator::Coalesce);
+        }
+        _ => return false,
     }
 
     match parent.kind() {
@@ -226,12 +235,21 @@ fn is_inner_bool_context(
     }
 }
 
-fn is_bool_fn_or_constructor_call(node: &AstNode) -> bool {
+fn is_bool_fn_or_constructor_call(node: &AstNode, ctx: &LintContext) -> bool {
     match node.kind() {
         AstKind::CallExpression(CallExpression { callee, .. })
-        | AstKind::NewExpression(NewExpression { callee, .. }) => callee.is_specific_id("Boolean"),
+        | AstKind::NewExpression(NewExpression { callee, .. }) => is_global_boolean(callee, ctx),
         _ => false,
     }
+}
+
+/// `Boolean` that refers to the built-in, not to a local binding of that name.
+fn is_global_boolean(callee: &Expression, ctx: &LintContext) -> bool {
+    matches!(
+        callee.get_inner_expression(),
+        Expression::Identifier(ident)
+            if ident.name == "Boolean" && ctx.is_reference_to_global_variable(ident)
+    )
 }
 
 fn is_first_arg(node: &AstNode, parent: &AstNode) -> bool {
@@ -284,12 +302,7 @@ fn replacement_text(
     replacement_text: &str,
 ) -> String {
     let mut text = if needs_parentheses(replacement, target, ctx) {
-        let trimmed = replacement_text.trim();
-        if trimmed.starts_with('(') && trimmed.ends_with(')') {
-            replacement_text.to_string()
-        } else {
-            format!("({replacement_text})")
-        }
+        format!("({replacement_text})")
     } else {
         replacement_text.to_string()
     };
@@ -358,6 +371,14 @@ fn without_not<'a, 'b>(expr: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
 #[test]
 fn test() {
     use crate::tester::Tester;
+
+    let logical_only = Some(serde_json::json!([{ "enforceForLogicalOperands": true }]));
+    assert!(
+        NoExtraBooleanCast::from_configuration(serde_json::json!([{
+            "enforceForInnerExpressions": true, "enforceForLogicalOperands": false
+        }]))
+        .is_err()
+    );
 
     let pass = vec![
         ("if (Boolean?.(foo).value) {}", None),
@@ -516,6 +537,14 @@ fn test() {
             "if ((1, Boolean(2), 3)) {}",
             Some(serde_json::json!([{ "enforceForInnerExpressions": true }])),
         ),
+        ("let Boolean = x => x; if (Boolean(bar)) {}", None),
+        ("function foo(Boolean) { return !!Boolean(bar); }", None),
+        ("function foo(Boolean) { if (Boolean(!!bar)) {} }", None),
+        ("function foo(Boolean) { if (new Boolean(!!bar)) {} }", None),
+        ("if (a ?? Boolean(b)) {}", logical_only.clone()),
+        ("if (a ? !!b : c) {}", logical_only.clone()),
+        ("if ((a, Boolean(b))) {}", logical_only.clone()),
+        ("if (a || (b ? !!c : d)) {}", logical_only.clone()),
     ];
 
     let fail = vec![
@@ -2250,6 +2279,10 @@ fn test() {
         ("!!!(f(a))", "!f(a)", None),
         ("!!!a", "!a", None),
         ("!Boolean(a)", "!a", None),
+        ("!Boolean((a) || (b))", "!((a) || (b))", None),
+        ("!Boolean((x > 0) && (y > 0))", "!((x > 0) && (y > 0))", None),
+        ("!Boolean((a) ? (b) : (c))", "!((a) ? (b) : (c))", None),
+        ("!!!((a) || (b))", "!((a) || (b))", None),
         (
             "if (!!(a, b) || !!(c, d)) {}",
             "if ((a, b) || (c, d)) {}",
@@ -2664,6 +2697,7 @@ fn test() {
 	",
             Some(serde_json::json!([{ "enforceForInnerExpressions": true }])),
         ),
+        ("if (a || (b && Boolean(c))) {}", "if (a || (b && c)) {}", logical_only),
     ];
 
     Tester::new(NoExtraBooleanCast::NAME, NoExtraBooleanCast::PLUGIN, pass, fail)

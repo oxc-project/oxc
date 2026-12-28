@@ -9,10 +9,10 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{Expression, Statement, SwitchCase, SwitchStatement},
+    ast::{Statement, SwitchCase, SwitchStatement},
 };
 use oxc_cfg::{
-    BlockNodeId, EdgeType, ErrorEdgeKind, EvalConstConditionResult, Instruction, InstructionKind,
+    BlockNodeId, EdgeType, ErrorEdgeKind, InstructionKind,
     graph::{
         Direction,
         visit::{Control, DfsEvent, EdgeRef, set_depth_first_search},
@@ -21,11 +21,13 @@ use oxc_cfg::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::line_terminator::is_line_terminator;
 
 use crate::{
     AstNode,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
+    utils::is_always_true_loop_condition,
 };
 
 fn no_fallthrough_case_diagnostic(span: Span) -> OxcDiagnostic {
@@ -337,31 +339,6 @@ impl Rule for NoFallthrough {
     }
 }
 
-fn is_always_true_loop_condition(node: BlockNodeId, ctx: &LintContext) -> bool {
-    let cfg = ctx.cfg();
-    let instructions = cfg.basic_block(node).instructions();
-    if instructions.is_empty() {
-        return cfg
-            .is_infinite_loop_start(node, |_| EvalConstConditionResult::NotFound)
-            .is_some_and(|(_, loop_end)| loop_end == node);
-    }
-
-    let [Instruction { kind: InstructionKind::Condition, node_id: Some(id) }] =
-        instructions.as_slice()
-    else {
-        return false;
-    };
-    let test = match ctx.nodes().parent_kind(*id) {
-        AstKind::WhileStatement(statement) => Some(&statement.test),
-        AstKind::DoWhileStatement(statement) => Some(&statement.test),
-        AstKind::ForStatement(statement) => statement.test.as_ref(),
-        _ => None,
-    };
-    test.is_some_and(
-        |test| matches!(test.without_parentheses(), Expression::BooleanLiteral(lit) if lit.value),
-    )
-}
-
 fn possible_fallthrough_comment_span(case: &SwitchCase) -> (u32, Option<u32>) {
     if let Ok(Statement::BlockStatement(block)) = case.consequent.iter().exactly_one() {
         let span = block.span;
@@ -381,7 +358,21 @@ impl NoFallthrough {
     fn has_blanks_between(ctx: &LintContext, range: Range<u32>) -> bool {
         let in_between = &ctx.source_text()[range.start as usize..range.end as usize];
         // check for at least 2 new lines, we allow the first new line for formatting.
-        in_between.bytes().filter(|it| *it == b'\n').nth(1).is_some()
+        let mut chars = in_between.chars().peekable();
+        let mut line_breaks = 0;
+        while let Some(ch) = chars.next() {
+            if !is_line_terminator(ch) {
+                continue;
+            }
+            if ch == '\r' && chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            line_breaks += 1;
+            if line_breaks == 2 {
+                return true;
+            }
+        }
+        false
     }
 
     fn maybe_allow_fallthrough_trivia(
@@ -749,4 +740,23 @@ fn test() {
     ];
 
     Tester::new(NoFallthrough::NAME, NoFallthrough::PLUGIN, pass, fail).test_and_snapshot();
+}
+
+#[test]
+fn empty_case_line_terminators() {
+    use crate::tester::Tester;
+
+    let mut pass = Vec::new();
+    let mut fail: Vec<(String, Option<serde_json::Value>)> = Vec::new();
+    for separator in ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}"] {
+        pass.push((format!("switch (x) {{ case 1:{separator}case 2: break; }}"), None));
+        fail.push((format!("switch (x) {{ case 1:{separator}{separator}case 2: break; }}"), None));
+        pass.push((
+            format!("switch (x) {{ case 1:{separator}{separator}case 2: break; }}"),
+            Some(serde_json::json!([{ "allowEmptyCase": true }])),
+        ));
+    }
+    let pass = pass.iter().map(|(code, config)| (code.as_str(), config.clone())).collect();
+    let fail = fail.iter().map(|(code, config)| (code.as_str(), config.clone())).collect();
+    Tester::new(NoFallthrough::NAME, NoFallthrough::PLUGIN, pass, fail).test();
 }

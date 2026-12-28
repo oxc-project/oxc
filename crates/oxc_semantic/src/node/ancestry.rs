@@ -5,10 +5,8 @@ use oxc_syntax::node::NodeId;
 
 /// Stack of ancestors of the node currently being visited.
 ///
-/// This is one of the three independent pieces of state the builder maintains
-/// while traversing (the other two being the standalone `NodeId` counter and
-/// the optional full [`AstNodes`] store). It does **not** depend on the full
-/// node store, so it is available even when that store is not retained.
+/// Used alongside a visited-node counter when the builder does not retain
+/// the full [`AstNodes`] store.
 ///
 /// It is the *only* ancestry information the syntax checker reads, and exposes
 /// an **upward-walk-only** API: you can look at the current node and walk up
@@ -50,9 +48,6 @@ impl<'a> AncestryStack<'a> {
 
     /// [`NodeId`] of the node currently being visited, or [`NodeId::ROOT`] when
     /// the stack is empty.
-    ///
-    /// Used by the builder to restore `current_node_id` on `leave_node` without
-    /// consulting the full node store.
     #[inline]
     pub(crate) fn current_node_id(&self) -> NodeId {
         self.stack.last().map_or(NodeId::ROOT, AstKind::node_id)

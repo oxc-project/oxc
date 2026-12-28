@@ -1,8 +1,8 @@
-use std::str;
+use std::{cell::Cell, str};
 
 use oxc_allocator::{Allocator, ArenaVec};
 use oxc_ast::ast::*;
-use oxc_ast_visit::Visit;
+use oxc_ast_visit::{Visit, walk};
 use oxc_semantic::{NodeId, Reference, Scoping};
 use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
@@ -114,7 +114,9 @@ impl<'a> TraverseScoping<'a> {
     ) -> ScopeId {
         let mut collector = ChildScopeCollector::new();
         collector.visit_statement(stmt);
-        self.insert_scope_below(scope_id, &collector.scope_ids, flags)
+        let new_scope_id = self.insert_scope_below(scope_id, &collector.scope_ids, flags);
+        self.propagate_direct_eval(new_scope_id, |finder| finder.visit_statement(stmt));
+        new_scope_id
     }
 
     /// Insert a scope into scope tree below an expression.
@@ -131,7 +133,147 @@ impl<'a> TraverseScoping<'a> {
     ) -> ScopeId {
         let mut collector = ChildScopeCollector::new();
         collector.visit_expression(expr);
-        self.insert_scope_below(self.current_scope_id, &collector.scope_ids, flags)
+        let new_scope_id =
+            self.insert_scope_below(self.current_scope_id, &collector.scope_ids, flags);
+        self.propagate_direct_eval(new_scope_id, |finder| finder.visit_expression(expr));
+        new_scope_id
+    }
+
+    /// Move a scope to be a child of `parent_id`.
+    ///
+    /// If the scope contains a direct `eval()` call, `parent_id` and its ancestors now contain it too,
+    /// so they get the `DirectEval` flag.
+    pub fn move_scope(&mut self, scope_id: ScopeId, parent_id: ScopeId) {
+        self.scoping.change_scope_parent_id(scope_id, Some(parent_id));
+        if self.scoping.scope_flags(scope_id).contains_direct_eval() {
+            self.insert_direct_eval_flag(parent_id);
+        }
+    }
+
+    /// Move the scopes of statements which have been moved to a new location in the AST.
+    ///
+    /// All child scopes of the statements are reassigned to be children of `parent_id`.
+    /// If that changes whether they are in strict mode, the `StrictMode` flag of every scope
+    /// within the statements is updated to match. Scopes which are strict mode in their own right
+    /// (classes, and functions with a `"use strict"` directive) remain strict mode.
+    pub fn move_scopes_of_statements(&mut self, stmts: &[Statement], parent_id: ScopeId) {
+        let mut collector = ChildScopeCollector::new();
+        for stmt in stmts {
+            collector.visit_statement(stmt);
+        }
+        if self.reparent_scopes(&collector.scope_ids, parent_id) {
+            let mut updater = StrictModeUpdater { scoping: &mut self.scoping };
+            for stmt in stmts {
+                updater.visit_statement(stmt);
+            }
+        }
+        self.propagate_direct_eval(parent_id, |finder| {
+            for stmt in stmts {
+                finder.visit_statement(stmt);
+            }
+        });
+    }
+
+    /// Move the scopes of expressions which have been moved to a new location in the AST.
+    ///
+    /// Same as [`TraverseScoping::move_scopes_of_statements`], but for expressions.
+    pub fn move_scopes_of_expressions(&mut self, exprs: &[Expression], parent_id: ScopeId) {
+        let mut collector = ChildScopeCollector::new();
+        for expr in exprs {
+            collector.visit_expression(expr);
+        }
+        if self.reparent_scopes(&collector.scope_ids, parent_id) {
+            let mut updater = StrictModeUpdater { scoping: &mut self.scoping };
+            for expr in exprs {
+                updater.visit_expression(expr);
+            }
+        }
+        self.propagate_direct_eval_of_expressions(exprs, parent_id);
+    }
+
+    /// Set the `DirectEval` flag on `scope_id` and its ancestors if `exprs`, which have been moved
+    /// into that scope, contain a direct `eval()` call.
+    ///
+    /// [`TraverseScoping::move_scopes_of_expressions`] does this too.
+    pub fn propagate_direct_eval_of_expressions(
+        &mut self,
+        exprs: &[Expression],
+        scope_id: ScopeId,
+    ) {
+        self.propagate_direct_eval(scope_id, |finder| {
+            for expr in exprs {
+                finder.visit_expression(expr);
+            }
+        });
+    }
+
+    /// Clear the `DirectEval` flag of a class's scope if the class no longer contains
+    /// a direct `eval()` call, after code has been moved out of it.
+    pub fn update_direct_eval_of_class(&mut self, class: &Class) {
+        let scope_id = class.scope_id();
+        if !self.scoping.scope_flags(scope_id).contains_direct_eval() {
+            return;
+        }
+        // Decorators are outside the class's scope
+        let mut finder = DirectEvalFinder::default();
+        if let Some(heritage) = &class.heritage {
+            finder.visit_class_heritage(heritage);
+        }
+        finder.visit_class_body(&class.body);
+        if !finder.found {
+            self.scoping.scope_flags_mut(scope_id).remove(ScopeFlags::DirectEval);
+        }
+    }
+
+    /// Set the `DirectEval` flag on `scope_id` and its ancestors if the code visited by `visit`,
+    /// which is now in that scope, contains a direct `eval()` call.
+    fn propagate_direct_eval(
+        &mut self,
+        scope_id: ScopeId,
+        visit: impl FnOnce(&mut DirectEvalFinder),
+    ) {
+        // The flag is set on all ancestors of a direct `eval()`, so if the root scope doesn't
+        // have it, there's no need to search
+        if !self.scoping.scope_flags(self.scoping.root_scope_id()).contains_direct_eval()
+            || self.scoping.scope_flags(scope_id).contains_direct_eval()
+        {
+            return;
+        }
+
+        let mut finder = DirectEvalFinder::default();
+        visit(&mut finder);
+        if finder.found {
+            self.insert_direct_eval_flag(scope_id);
+        }
+    }
+
+    /// Set the `DirectEval` flag on `scope_id` and all its ancestors.
+    fn insert_direct_eval_flag(&mut self, scope_id: ScopeId) {
+        let mut next_scope_id = Some(scope_id);
+        while let Some(scope_id) = next_scope_id {
+            let flags = self.scoping.scope_flags_mut(scope_id);
+            if flags.contains_direct_eval() {
+                break;
+            }
+            flags.insert(ScopeFlags::DirectEval);
+            next_scope_id = self.scoping.scope_parent_id(scope_id);
+        }
+    }
+
+    /// Reassign `scope_ids` to be children of `parent_id`.
+    ///
+    /// Returns `true` if that changes whether any of them are in strict mode.
+    fn reparent_scopes(&mut self, scope_ids: &[ScopeId], parent_id: ScopeId) -> bool {
+        let is_strict_mode = self.scoping.scope_flags(parent_id).is_strict_mode();
+        let mut strict_mode_changed = false;
+        for &scope_id in scope_ids {
+            if let Some(old_parent_id) = self.scoping.scope_parent_id(scope_id) {
+                strict_mode_changed |=
+                    self.scoping.scope_flags(old_parent_id).is_strict_mode() != is_strict_mode;
+            }
+            self.scoping.change_scope_parent_id(scope_id, Some(parent_id));
+        }
+        strict_mode_changed
     }
 
     /// Insert a scope into scope tree below a `Vec` of statements.
@@ -148,7 +290,10 @@ impl<'a> TraverseScoping<'a> {
     ) -> ScopeId {
         let mut collector = ChildScopeCollector::new();
         collector.visit_statements(stmts);
-        self.insert_scope_below(self.current_scope_id, &collector.scope_ids, flags)
+        let new_scope_id =
+            self.insert_scope_below(self.current_scope_id, &collector.scope_ids, flags);
+        self.propagate_direct_eval(new_scope_id, |finder| finder.visit_statements(stmts));
+        new_scope_id
     }
 
     fn insert_scope_below(
@@ -375,6 +520,25 @@ impl<'a> TraverseScoping<'a> {
     pub fn delete_reference_for_identifier(&mut self, ident: &IdentifierReference) {
         self.delete_reference(ident.reference_id(), ident.name);
     }
+
+    /// Rebind an existing reference to `symbol_id`.
+    ///
+    /// The reference keeps its `ReferenceId` and flags. It is removed from the resolved references
+    /// of the symbol it currently points to (or from root unresolved references if it is
+    /// unresolved), and added to the resolved references of `symbol_id`.
+    ///
+    /// Provided `name` must be the current name of `reference_id`.
+    /// This does not change the name of the `IdentifierReference` in the AST.
+    pub fn rebind_reference(
+        &mut self,
+        reference_id: ReferenceId,
+        name: Ident<'_>,
+        symbol_id: SymbolId,
+    ) {
+        self.delete_reference(reference_id, name);
+        self.scoping.get_reference_mut(reference_id).set_symbol_id(symbol_id);
+        self.scoping.add_resolved_reference(symbol_id, reference_id);
+    }
 }
 
 // Methods used internally within crate
@@ -416,5 +580,53 @@ impl TraverseScoping<'_> {
 
     pub fn delete_typescript_bindings(&mut self) {
         self.scoping.delete_typescript_bindings();
+    }
+}
+
+/// Visitor which sets the `StrictMode` flag of each scope it visits from its parent scope's,
+/// for [`TraverseScoping::move_scopes_of_statements`] and
+/// [`TraverseScoping::move_scopes_of_expressions`].
+///
+/// Parent scopes are visited before their children, so each parent's flag is already up to date.
+struct StrictModeUpdater<'s> {
+    scoping: &'s mut Scoping,
+}
+
+impl Visit<'_> for StrictModeUpdater<'_> {
+    fn enter_scope(&mut self, flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
+        let scope_id = scope_id.get().unwrap();
+        let parent_id = self.scoping.scope_parent_id(scope_id).unwrap();
+        // `flags` includes `StrictMode` for classes and functions with a `"use strict"` directive.
+        let is_strict_mode =
+            self.scoping.scope_flags(parent_id).is_strict_mode() || flags.is_strict_mode();
+        self.scoping.scope_flags_mut(scope_id).set(ScopeFlags::StrictMode, is_strict_mode);
+    }
+}
+
+/// Visitor which finds a direct `eval()` call, including within nested functions.
+#[derive(Default)]
+struct DirectEvalFinder {
+    found: bool,
+}
+
+impl<'a> Visit<'a> for DirectEvalFinder {
+    fn visit_statement(&mut self, stmt: &Statement<'a>) {
+        if !self.found {
+            walk::walk_statement(self, stmt);
+        }
+    }
+
+    fn visit_expression(&mut self, expr: &Expression<'a>) {
+        if !self.found {
+            walk::walk_expression(self, expr);
+        }
+    }
+
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if !call.optional && call.callee.is_specific_id("eval") {
+            self.found = true;
+        } else {
+            walk::walk_call_expression(self, call);
+        }
     }
 }

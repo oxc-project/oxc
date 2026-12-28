@@ -4,6 +4,84 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🚀 Features
+
+- 7a9af88 semantic: Distinguish runtime declarations in merged TypeScript symbols (#32044) (Cameron)
+- 040bf6c semantic: Track function overload signatures in SymbolFlags (#32038) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 5800fe0 semantic: Check `var` and function conflicts in the declaring scope (#32370) (Cameron)
+- 6b6c2d1 semantic: Preserve runtime bindings when erasing TypeScript declarations (#32047) (Cameron)
+
+### ⚡ Performance
+
+- 048e5b0 codegen: Reuse trimmed lines when aligning block comments (#32335) (Cameron)
+- 07aee70 syntax: Use memchr3 to find line terminators (#32334) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+- 2a29148 syntax: [**BREAKING**] Replace PHF sets with `matches!` for reserved keywords and global objects (#31514) (Cameron)
+- 2390e12 syntax,ast: [**BREAKING**] Add arena-backed `NodeIdCounter` to Program (#31021) (Cameron)
+
+### 🚀 Features
+
+- 597ba74 syntax: Expose `GLOBAL_OBJECTS` for iteration (#31634) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+No significant changes.
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+No significant changes.
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- 2947286 parser: [**BREAKING**] Record source-phase imports as source bindings in module records (#30295) (Cameron)
+
+### 🚀 Features
+
+- f6882ce syntax: Derive `PartialEq` and `Eq` for `DynamicImport` (#30178) (Cameron)
+- efea0d6 syntax: Derive `PartialEq` and `Eq` for `RequestedModule` (#30174) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- f573c93 syntax: [**BREAKING**] Remove `NumberBase` and `BigintBase` types (#29920) (overlookmotel)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 💥 BREAKING CHANGES
+
+- d742f8b ast: [**BREAKING**] Add `LabelId` to `LabelIdentifier` (#29611) (camc314)
+
 ## [0.158.0] - 2026-11-09
 
 ### 📚 Documentation

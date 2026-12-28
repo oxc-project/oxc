@@ -1,0 +1,33 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+export /* c */ * as a from "b"
+export /* c */ * from "b"
+export /* c */ { z } from "b"
+export // d
+* as b from "b"
+export * /* e */ as /* f */ d /* g */ from "b"
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+export /* c */ * as a from "b";
+export * from /* c */ "b";
+export { /* c */ z } from "b";
+export // d
+* as b from "b";
+export * as /* e */ /* f */ d /* g */ from "b";
+
+-------------------
+{ printWidth: 100 }
+-------------------
+export /* c */ * as a from "b";
+export * from /* c */ "b";
+export { /* c */ z } from "b";
+export // d
+* as b from "b";
+export * as /* e */ /* f */ d /* g */ from "b";
+
+===================== End =====================

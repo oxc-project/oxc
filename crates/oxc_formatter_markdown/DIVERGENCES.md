@@ -2,69 +2,43 @@
 
 Admission reasons and rules: see `crates/oxc_formatter_core/FORMATTER_POLICY.md` "Known divergences".
 
-## leading-thematic-break
+## blank-line-in-html-block-in-container
 
-- Why: semantics (prettier/prettier#19839)
-- Pin: `tests/fixtures/markdown/leading-thematic-break.md`
-- Conformance:
-  - `externals/prettier/markdown/thematicBreak/simple.md`
-  - `externals/prettier/markdown/commonmark-test-suite/snippet: example-11.md*`
-  - `externals/prettier/markdown/commonmark-test-suite/snippet: example-50.md*`
-  - `externals/prettier/markdown/commonmark-test-suite/snippet: example-51.md*`
-  - `externals/prettier/markdown/commonmark-test-suite/snippet: example-52.md*`
-  - `externals/prettier/markdown/commonmark-test-suite/snippet: example-53.md*`
-  - `externals/prettier/markdown/commonmark-test-suite/snippet: example-54.md*`
+- Why: uniform-rule (an empty line takes no indention; `oxc_formatter_core`'s FORMATTER_POLICY.md "Blank lines")
+- Pin: `tests/fixtures/markdown/html-block-blank-line-in-container.md`
 
-```markdown
+````markdown
 <!-- input -->
----
+- item
 
-text
+  <pre>
+  a
 
-***
+  b
+  </pre>
 
 <!-- ours -->
-***
+- item
 
-text
+  <pre>
+  a
 
----
+  b
+  </pre>
 
-<!-- prettier -->
----
+<!-- prettier: the blank line is `  ` (`> ` in a blockquote) -->
+- item
 
-text
+  <pre>
+  a
+  
+  b
+  </pre>
+````
 
----
-```
-
-A document whose first block is a thematic break gets `***`, never `---`:
-the next run (Prettier's and ours) would read `---` ... `---` as front matter and swallow `text` into it,
-which is what the input itself would be with a `---` at the end (`front-matter.md`).
-Prettier `main` prints `***` since #19839; the pin (3.9.10) still prints `---`.
-
-## url-escaping
-
-- Why: semantics (prettier/prettier#19482, prettier/prettier#19849, prettier/prettier#19891)
-- Pin: `tests/fixtures/markdown/url-escaping.md`
-- Conformance:
-  - `externals/prettier/markdown/link/encodedLink.md`
-
-```markdown
-<!-- input -->
-[a](https://x/()foo->bar)
-
-<!-- ours -->
-[a](<https://x/()foo-\>bar>)
-
-<!-- prettier -->
-[a](<https://x/()foo-%3Ebar>)
-```
-
-Destinations follow Prettier `main`: `<`, `>` inside the angle brackets are backslash-escaped (the pin percent-encodes them, which changes the URL),
-a `\` that would start an escape is doubled, and `&` that would start a character reference becomes `\&`
-(the pin drops the escape and the reference is decoded on the next parse).
-Titles get the same `\&` treatment.
+A blank line of an HTML block in a list item or a blockquote takes no indentation, and the blockquote's `>` no trailing space,
+as Prettier prints a blank line of an HTML comment block there.
+Prettier prints an HTML block's lines with literal lines, which write the container's indentation without trimming it.
 
 ## indented-code-tab
 
@@ -142,6 +116,50 @@ The marker of an ordered list stays unpadded when an item starts with indented c
 the content column is the marker plus one space, so any padding lands inside the code
 (the rule indented code in a list item follows, applied to the marker).
 Prettier pads it when the code starts at a tab stop in the source, which `>2.     foo` does only because of the `>`.
+
+## list-item-starting-with-list
+
+- Why: semantics
+- Pin: `tests/fixtures/markdown/tab-width-4/list-item-starting-with-list.md`
+
+```markdown
+<!-- input (tabWidth: 4) -->
+1. - a
+
+   <div>
+
+***
+
+- -    a
+
+      code
+
+<!-- ours -->
+1.  - a
+
+    <div>
+
+---
+
+-   -    a
+
+        code
+
+<!-- prettier (the html leaves the list, the code becomes a paragraph) -->
+1.  - a
+
+   <div>
+
+---
+
+-   -    a
+
+      code
+```
+
+The spaces that move an item's first list towards `tabWidth` belong to the marker on the next parse,
+so the item's other children are printed as far in as that list.
+Prettier moves the list alone, and prints an HTML or indented code block after it where it would be without those spaces.
 
 ## list-html-block-alignment
 
@@ -236,37 +254,6 @@ In a tight list item the line stays lazy, and the block's other lines keep the i
   b
 ```
 
-## list-after-html-block
-
-- Why: semantics (prettier/prettier#17690)
-- Pin: `tests/fixtures/markdown/list-after-html-block.md`
-
-```markdown
-<!-- input -->
-- a
-
-  <div>
-
-  - b
-
-<!-- ours -->
-- a
-
-  <div>
-
-  - b
-
-<!-- prettier (the list item becomes html, one per pass) -->
-- a
-
-  <div>
-  - b
-```
-
-A nested list after a type 6 / 7 HTML block keeps its blank line: only a blank line ends such a block.
-Prettier joins any list in a list item to the previous block, and the next parse reads the first list line as part of the html.
-Types 1 to 5 end at their end marker, so a list after them is printed adjacent as Prettier does.
-
 ## list-marker-after-ignored-list
 
 - Why: semantics
@@ -299,8 +286,6 @@ Prettier alternates from the marker it would have printed (`-`), prints `*` next
 
 - Why: semantics
 - Pin: `tests/fixtures/markdown/prose-wrap/container-directive.md`
-- Conformance:
-  - `externals/prettier/markdown/paragraph/cjk.md`
 
 ```markdown
 <!-- input -->
@@ -529,16 +514,20 @@ Prettier prints it as written (the leading blank line that kept it out of front 
 
 ## cj-line-break
 
-- Why: semantics (prettier/prettier#20143)
+- Why: uniform-rule (whitespace keeps its kind only between two CJ characters; prettier/prettier#16805, prettier/prettier#20143)
 - Pin: `tests/fixtures/markdown/prose-wrap/cj-line-break.md`
 - Conformance:
   - `externals/prettier/markdown/splitCjkText/symbolSpaceNewLine.md`
+  - `externals/prettier/markdown/splitCjkText/cjkMixed.md`
 
 ```markdown
 <!-- input, proseWrap always -->
 日本語の文章は
 改行しても
 そのままです。
+
+中文！
+한국어
 
 見て http://x.y2.
 。次
@@ -548,21 +537,51 @@ Prettier prints it as written (the leading blank line that kept it out of front 
 改行しても
 そのままです。
 
-見て http://x.y2.
-。次
+中文！ 한국어
+
+見て http://x.y2. 。次
 
 <!-- prettier -->
-日本語の文章は改行してもそのままです。
+日本語の文章は
+改行しても
+そのままです。
 
-見て http://x.y2.。次
+中文！
+한국어
+
+見て http://x.y2.
+。次
 ```
 
-A line break next to Chinese / Japanese text is kept under every `proseWrap`,
-except between a Korean and a CJ letter, where it is a space.
-Browsers disagree on such a break (Firefox drops it, Chrome and Safari render a space),
-so removing it or making it a space changes the rendered text in some of them.
-Joined, an autolink literal also takes the CJ punctuation after it (`http://x.y2.。次`).
-Prettier `main` keeps the break since #20143; the pin (3.9.10) removes it or makes it a space.
+A line break between two Chinese / Japanese characters (letters or CJK punctuation) is kept under every `proseWrap`, and a space there never becomes one:
+Firefox 159 drops such a break and Chrome 138 renders a space.
+Next to one only, every browser renders a space, so a break there is whitespace like any other and re-wraps under `always` / `never`, as in DIVERGENCES.md#cj-adjacent-space-wraps.
+
+- Prettier keeps every break next to a CJ character under every `proseWrap` (#20143)
+- Prettier 4 is to treat a break next to one only as a space, as here (#16805)
+
+## cj-adjacent-space-wraps
+
+- Why: uniform-rule (whitespace keeps its kind only between two CJ characters; prettier/prettier#16805)
+- Pin: `tests/fixtures/markdown/prose-wrap/cjk.md`
+- Conformance:
+  - `externals/prettier/markdown/splitCjkText/chinese-japanese.md`
+  - `externals/prettier/markdown/splitCjkText/space.md`
+
+```markdown
+<!-- input, proseWrap always, printWidth 80 -->
+漢字と English の間に空白を置く文書では、その空白で折り返せますが、漢字 と 漢字 の間の空白では折り返さずに一行のまま続きます。
+
+<!-- ours -->
+漢字と English
+の間に空白を置く文書では、その空白で折り返せますが、漢字 と 漢字 の間の空白では折り返さずに一行のまま続きます。
+
+<!-- prettier -->
+漢字と English の間に空白を置く文書では、その空白で折り返せますが、漢字 と 漢字 の間の空白では折り返さずに一行のまま続きます。
+```
+
+Under `proseWrap: always`, a space next to one Chinese / Japanese character only may wrap, as between Latin words (DIVERGENCES.md#cj-line-break).
+The rule applies in HTML too (crates/oxc_formatter_htmlish/DIVERGENCES.md#cj-whitespace), and Prettier itself wraps a space between a Korean and a CJ letter.
 
 ## wiki-link-risk-link-text
 
@@ -611,6 +630,33 @@ A setext heading's content wraps like a paragraph's, which Prettier breaks befor
 Prettier makes setext headings breakable but prints their children without the paragraph's `flattenFill`:
 each sentence is its own fill, so the whitespace before a link, emphasis or code span ends a fill and never breaks.
 
+## hard-break-next-line-width
+
+- Why: uniform-rule (same construct, same output: a setext heading; prettier/prettier#20723, prettier/prettier#20724)
+- Pin: `tests/fixtures/markdown/prose-wrap/hard-break-next-line.md`
+- Conformance:
+  - `externals/prettier/markdown/break/wrap.md`
+
+```markdown
+<!-- input, proseWrap always, printWidth 80 -->
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path?name=foo)\
+This is the new line.
+
+<!-- ours -->
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path?name=foo)\
+This is the new line.
+
+<!-- prettier -->
+[Lorem ipsum dolor sit amet consectetur](https://example.com/some/long/path?name=foo)\
+This
+is the new line.
+```
+
+The line after a hard break (two spaces or `\`) is measured from its own start, as Prettier does in a setext heading.
+In a paragraph, Prettier measures the break's line and the first word after it as one fill item,
+so it breaks after that word when the line before the break overflows, and keeps two words that do not fit when it does not.
+Prettier `main` fixed it (#20724).
+
 ## nul-character
 
 - Why: semantics
@@ -658,6 +704,67 @@ A fenced code block whose info string has a backtick keeps its `~~~` fence; any 
 A backtick fence cannot have a backtick in its info string (CommonMark),
 so Prettier's opener is a paragraph on the next parse and its closer opens a code block that runs to the end of the document.
 
+A character reference counts too (`&#x60;`): it is printed decoded.
+A part that the next parse would decode further prints as written (`fence-info-escape.md`: `a\\[b`, `&amp;lt;`).
+
+## math-fence
+
+- Why: semantics
+- Pin: `tests/fixtures/markdown/math-fence.md`
+
+```markdown
+<!-- input -->
+$$$
+a
+$$
+b
+$$$
+
+<!-- ours -->
+$$$
+a
+$$
+b
+$$$
+
+<!-- prettier -->
+$$
+a
+$$
+b
+$$
+```
+
+A math block whose content has a line that would close a `$$` fence gets a longer one; any other fence is `$$`.
+Prettier's `$$` is closed by the content's line on the next parse, and its closer opens a block that runs to the end of the document.
+
+## reference-label-as-written
+
+- Why: semantics (prettier/prettier#20608, prettier/prettier#20864)
+- Pin: `tests/fixtures/markdown/reference-label.md`
+
+```markdown
+<!-- input -->
+See [a&amp;b].
+
+[a&amp;b]: https://example.com/
+
+<!-- ours -->
+See [a&amp;b].
+
+[a&amp;b]: https://example.com/
+
+<!-- prettier -->
+See [a&amp;b].
+
+[a&b]: https://example.com/
+```
+
+A reference label prints as written, only its whitespace is collapsed.
+CommonMark matches labels by their source text, character references and escapes included.
+Prettier decodes the label of a definition and of a full reference, but keeps a collapsed or shortcut link's text as written,
+so that link no longer finds its definition and becomes text.
+
 ## footnote-kept-line-break
 
 - Why: semantics
@@ -688,3 +795,59 @@ A footnote's single paragraph follows the marker only when it prints as one line
 Prettier asks `preserve` whether the source is one line, and its block form above moves the lazy `=` into the footnote,
 where it underlines the paragraph.
 Its `never` keeps the marker line whatever the paragraph holds (admissible here); ours follows the same rule as the other modes.
+
+## definition-multiline-title-width
+
+- Why: cost
+- Pin: `tests/fixtures/markdown/prose-wrap/definition-multiline-title-width.md`
+- Drop when: the core printer can measure a multi-line `Text` as a whole, the way Prettier measures a string
+
+```markdown
+<!-- input (proseWrap: always) -->
+[label]: https://example.com/a/b "ttttttttttttttttttttttttttt
+second line of the title that is long enough"
+
+<!-- ours -->
+[label]: https://example.com/a/b "ttttttttttttttttttttttttttt
+second line of the title that is long enough"
+
+<!-- prettier -->
+[label]:
+  https://example.com/a/b
+  "ttttttttttttttttttttttttttt
+second line of the title that is long enough"
+```
+
+Under `proseWrap: always`, a definition that does not fit on one line puts its destination and title on lines of their own.
+With a multi-line title, ours measures only up to the title's first line break, as the core printer does for any multi-line `Text` (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width");
+Prettier measures the title as one string, the widths of all its lines summed, so the definition breaks even when every line fits.
+Layout-only, and only for a multi-line definition title under `always`.
+Matching it fully needs a core `TextWidth` mode for a whole-string measure, as markdown does not know the definition's start column when building the IR.
+Summing the widths from column 0 and expanding the group where they overflow would match a top-level definition, not yet done here:
+`oxc_formatter_htmlish` does so for Angular's block parameters (crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).
+
+## footnote-astral-label
+
+- Why: uniform-rule (same construct, same output: `[^é]: 1) x`)
+- Pin: `tests/fixtures/markdown/footnote-astral-label.md`
+
+```markdown
+<!-- input -->
+[^😀]: 1. x
+
+[^🎉]:1. x
+
+<!-- ours -->
+[^😀]: 1. x
+
+[^🎉]: 1.  x
+
+<!-- prettier -->
+[^😀]: 1.  x
+
+[^🎉]: 1. x
+```
+
+An ordered list whose content starts at a tab stop in the source is kept aligned, with more spaces after the marker.
+Ours counts that column in characters, as the parser counts them for a tab; Prettier in UTF-16 code units, where an emoji is 2 and `é` is 1.
+It is a position in the source, not the width of printed text (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width").

@@ -1,0 +1,41 @@
+# `key: value` pairs printing as written
+plain: value
+*alias : value
+alias: *anchor
+spaced:   value
+key with spaces: value with spaces
+"quoted key": value
+plain key: 'quoted value'
+'single': "double"
+"needs single": "it's"
+'needs double': 'say ''hi'''
+"escaped\tdouble": 'single \ backslash'
+&anchor anchored: value
+tagged: !tag value
+multiline: first
+  second
+flow: { a: b, c:  d, *e : f, "g": 'h' }
+seq: [a: b, c:   d]
+# Comments and suppressions around slice candidates
+c: d # trailing after a slice
+e: # after the colon
+  f
+# prettier-ignore
+g:    h
+i: j
+m: n   # trailing after extra spaces
+*b : value # trailing after an alias key
+o: *ref # trailing after an alias value
+nested:
+  # leading comment of a nested item
+  w: x
+  # prettier-ignore
+  y:   z
+  aa: bb
+flow2: { a: b, # trailing inside a flow mapping
+  c: d, # prettier-ignore
+  e:   f, g: h }
+seq2: [a: b, # trailing inside a flow sequence
+  c: d]
+last: item # end
+# end comment

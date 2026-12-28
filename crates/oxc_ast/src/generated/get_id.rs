@@ -3,7 +3,9 @@
 
 #![expect(clippy::inline_always)]
 #![expect(clippy::match_same_arms)]
-use oxc_syntax::{node::NodeId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{
+    label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId,
+};
 
 use crate::ast::*;
 
@@ -136,6 +138,21 @@ impl LabelIdentifier<'_> {
     pub fn set_node_id(&self, node_id: NodeId) {
         self.node_id.set(node_id);
     }
+
+    /// Get [`LabelId`] of [`LabelIdentifier`].
+    ///
+    /// Returns [`None`] before semantic analysis, and for a `break` or `continue` label
+    /// that does not resolve to an enclosing label.
+    #[inline]
+    pub fn label_id(&self) -> Option<LabelId> {
+        self.label_id.get()
+    }
+
+    /// Set [`LabelId`] of [`LabelIdentifier`].
+    #[inline]
+    pub fn set_label_id(&self, label_id: LabelId) {
+        self.label_id.set(Some(label_id));
+    }
 }
 
 impl ThisExpression {
@@ -212,6 +229,22 @@ impl ObjectProperty<'_> {
     }
 
     /// Set [`NodeId`] of [`ObjectProperty`].
+    #[inline]
+    pub fn set_node_id(&self, node_id: NodeId) {
+        self.node_id.set(node_id);
+    }
+}
+
+impl ObjectMethodProperty<'_> {
+    /// Get [`NodeId`] of [`ObjectMethodProperty`].
+    ///
+    /// Only use this method on a post-semantic AST where [`NodeId`]s are always defined.
+    #[inline]
+    pub fn node_id(&self) -> NodeId {
+        self.node_id.get()
+    }
+
+    /// Set [`NodeId`] of [`ObjectMethodProperty`].
     #[inline]
     pub fn set_node_id(&self, node_id: NodeId) {
         self.node_id.set(node_id);
@@ -3759,6 +3792,7 @@ impl ObjectPropertyKind<'_> {
     pub fn node_id(&self) -> NodeId {
         match self {
             Self::ObjectProperty(it) => it.node_id(),
+            Self::MethodProperty(it) => it.node_id(),
             Self::SpreadProperty(it) => it.node_id(),
         }
     }
@@ -3768,6 +3802,7 @@ impl ObjectPropertyKind<'_> {
     pub fn set_node_id(&self, node_id: NodeId) {
         match self {
             Self::ObjectProperty(it) => it.set_node_id(node_id),
+            Self::MethodProperty(it) => it.set_node_id(node_id),
             Self::SpreadProperty(it) => it.set_node_id(node_id),
         }
     }
@@ -3780,6 +3815,9 @@ impl PropertyKey<'_> {
     pub fn node_id(&self) -> NodeId {
         match self {
             Self::StaticIdentifier(it) => it.node_id(),
+            Self::StaticStringLiteral(it) => it.node_id(),
+            Self::StaticNumericLiteral(it) => it.node_id(),
+            Self::StaticBigIntLiteral(it) => it.node_id(),
             Self::PrivateIdentifier(it) => it.node_id(),
             Self::BooleanLiteral(it) => it.node_id(),
             Self::NullLiteral(it) => it.node_id(),
@@ -3833,6 +3871,9 @@ impl PropertyKey<'_> {
     pub fn set_node_id(&self, node_id: NodeId) {
         match self {
             Self::StaticIdentifier(it) => it.set_node_id(node_id),
+            Self::StaticStringLiteral(it) => it.set_node_id(node_id),
+            Self::StaticNumericLiteral(it) => it.set_node_id(node_id),
+            Self::StaticBigIntLiteral(it) => it.set_node_id(node_id),
             Self::PrivateIdentifier(it) => it.set_node_id(node_id),
             Self::BooleanLiteral(it) => it.set_node_id(node_id),
             Self::NullLiteral(it) => it.set_node_id(node_id),
@@ -4097,6 +4138,47 @@ impl AssignmentTargetPattern<'_> {
     #[inline(always)]
     pub fn set_node_id(&self, node_id: NodeId) {
         match self {
+            Self::ArrayAssignmentTarget(it) => it.set_node_id(node_id),
+            Self::ObjectAssignmentTarget(it) => it.set_node_id(node_id),
+        }
+    }
+}
+
+impl ArrayAssignmentTargetElement<'_> {
+    /// Get [`NodeId`] of [`ArrayAssignmentTargetElement`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn node_id(&self) -> NodeId {
+        match self {
+            Self::Elision(it) => it.node_id(),
+            Self::AssignmentTargetWithDefault(it) => it.node_id(),
+            Self::AssignmentTargetIdentifier(it) => it.node_id(),
+            Self::TSAsExpression(it) => it.node_id(),
+            Self::TSSatisfiesExpression(it) => it.node_id(),
+            Self::TSNonNullExpression(it) => it.node_id(),
+            Self::TSTypeAssertion(it) => it.node_id(),
+            Self::ComputedMemberExpression(it) => it.node_id(),
+            Self::StaticMemberExpression(it) => it.node_id(),
+            Self::PrivateFieldExpression(it) => it.node_id(),
+            Self::ArrayAssignmentTarget(it) => it.node_id(),
+            Self::ObjectAssignmentTarget(it) => it.node_id(),
+        }
+    }
+    /// Set [`NodeId`] of [`ArrayAssignmentTargetElement`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn set_node_id(&self, node_id: NodeId) {
+        match self {
+            Self::Elision(it) => it.set_node_id(node_id),
+            Self::AssignmentTargetWithDefault(it) => it.set_node_id(node_id),
+            Self::AssignmentTargetIdentifier(it) => it.set_node_id(node_id),
+            Self::TSAsExpression(it) => it.set_node_id(node_id),
+            Self::TSSatisfiesExpression(it) => it.set_node_id(node_id),
+            Self::TSNonNullExpression(it) => it.set_node_id(node_id),
+            Self::TSTypeAssertion(it) => it.set_node_id(node_id),
+            Self::ComputedMemberExpression(it) => it.set_node_id(node_id),
+            Self::StaticMemberExpression(it) => it.set_node_id(node_id),
+            Self::PrivateFieldExpression(it) => it.set_node_id(node_id),
             Self::ArrayAssignmentTarget(it) => it.set_node_id(node_id),
             Self::ObjectAssignmentTarget(it) => it.set_node_id(node_id),
         }
@@ -4479,6 +4561,33 @@ impl BindingPattern<'_> {
     #[inline(always)]
     pub fn set_node_id(&self, node_id: NodeId) {
         match self {
+            Self::BindingIdentifier(it) => it.set_node_id(node_id),
+            Self::ObjectPattern(it) => it.set_node_id(node_id),
+            Self::ArrayPattern(it) => it.set_node_id(node_id),
+            Self::AssignmentPattern(it) => it.set_node_id(node_id),
+        }
+    }
+}
+
+impl ArrayPatternElement<'_> {
+    /// Get [`NodeId`] of [`ArrayPatternElement`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn node_id(&self) -> NodeId {
+        match self {
+            Self::Elision(it) => it.node_id(),
+            Self::BindingIdentifier(it) => it.node_id(),
+            Self::ObjectPattern(it) => it.node_id(),
+            Self::ArrayPattern(it) => it.node_id(),
+            Self::AssignmentPattern(it) => it.node_id(),
+        }
+    }
+    /// Set [`NodeId`] of [`ArrayPatternElement`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn set_node_id(&self, node_id: NodeId) {
+        match self {
+            Self::Elision(it) => it.set_node_id(node_id),
             Self::BindingIdentifier(it) => it.set_node_id(node_id),
             Self::ObjectPattern(it) => it.set_node_id(node_id),
             Self::ArrayPattern(it) => it.set_node_id(node_id),

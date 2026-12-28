@@ -93,7 +93,7 @@ impl<'a> ControlFlowGraphBuilder<'a> {
         if matches!(weight, EdgeType::NewFunction) {
             self.basic_block_mut(b).mark_as_reachable();
         } else if matches!(weight, EdgeType::Unreachable) || self.basic_block(a).is_unreachable() {
-            if self.graph.edges_directed(b, Direction::Incoming).count() == 0 {
+            if self.graph.edges_directed(b, Direction::Incoming).next().is_none() {
                 self.basic_block_mut(b).mark_as_unreachable();
             }
         } else if !self

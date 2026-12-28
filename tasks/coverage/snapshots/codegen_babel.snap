@@ -1,5 +1,5 @@
-commit: d7a0cccb
+commit: 47844bcd
 
 codegen_babel Summary:
-AST Parsed     : 2329/2329 (100.00%)
-Positive Passed: 2329/2329 (100.00%)
+AST Parsed     : 2386/2386 (100.00%)
+Positive Passed: 2386/2386 (100.00%)

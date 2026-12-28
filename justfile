@@ -16,13 +16,13 @@ alias f := fix
 # Initialize the project by installing all necessary tools
 init:
   # Rust related init
-  cargo binstall watchexec-cli cargo-insta typos-cli cargo-shear@1.13.1 -y
+  cargo binstall watchexec-cli cargo-insta cargo-shear@1.13.1 -y
   # Node.js related init
   pnpm install
 
 # Clone or update submodules
 submodules:
-  node .github/scripts/clone-parallel.mjs
+  node .github/scripts/clone-parallel.mts
   just update-transformer-fixtures
 
 # Install git pre-commit hook to format files
@@ -36,7 +36,6 @@ install-hook:
 ready:
   git diff --exit-code --quiet
   pnpm install
-  typos
   cargo lintgen
   just fmt
   just check
@@ -81,7 +80,6 @@ doc *args:
 fix:
   cargo clippy --fix --allow-staged --no-deps
   just fmt
-  typos -w
   git status
 
 # ==================== DEVELOPMENT TOOLS ====================
@@ -103,6 +101,10 @@ example tool *args='':
 benchmark:
   cargo benchmark
 
+# Build parser, transform, or minify with profile-guided optimization (or use `all`)
+pgo *args:
+  pnpm node tasks/pgo/pgo.ts {{args}}
+
 # Run benchmarks for a single component
 benchmark-one *args:
   cargo benchmark --bench {{args}} --no-default-features --features {{ if args == "linter" { "linter" } else { "compiler" } }}
@@ -116,7 +118,7 @@ coverage:
 
 # Run Test262, Babel and TypeScript conformance suite
 conformance *args='':
-  cargo coverage -- {{args}}
+  cargo coverage {{args}}
 
 # Test ESTree
 test-estree *args='':
@@ -124,10 +126,6 @@ test-estree *args='':
 
 test-estree-tokens *args='':
   cargo run -p oxc_coverage --profile coverage -- estree_tokens {{args}}
-
-# Get code coverage
-codecov:
-  cargo codecov --html
 
 # ==================== AST & CODEGEN ====================
 
@@ -151,7 +149,7 @@ ast:
 
 # `oxc_lexer` has 3 implementations:
 #
-# - AVX2, on x86_64 with `avx2` + `bmi2` + `popcnt`
+# - AVX2, on x86_64 with `avx2` + `bmi1` + `bmi2` + `lzcnt` + `popcnt`
 # - Neon, on aarch64 (every aarch64 target with `std` enables `neon`)
 # - Generic, everywhere else
 #
@@ -376,7 +374,7 @@ website path:
 
 # Generate linter schema json for `npm/oxlint/configuration_schema.json`
 linter-schema-json:
-  cargo run -p website_linter schema-json > npm/oxlint/configuration_schema.json
+  cargo run -p website_linter schema-json
 
 # Generate linter config TypeScript types for `apps/oxlint/src-js/package/config.generated.ts`
 linter-config-ts:
@@ -384,7 +382,7 @@ linter-config-ts:
 
 # Generate formatter schema json for `npm/oxfmt/configuration_schema.json`
 formatter-schema-json:
-  cargo run -p website_formatter schema-json > npm/oxfmt/configuration_schema.json
+  cargo run -p website_formatter schema-json
 
 # Generate formatter config TypeScript types for `apps/oxfmt/src-js/config.generated.ts`
 formatter-config-ts:

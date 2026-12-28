@@ -4,11 +4,16 @@
 use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_span::SPAN;
+use oxc_syntax::scope::ScopeId;
 use oxc_traverse::ast_operations::get_var_name_from_node;
+use smallvec::SmallVec;
 
 use crate::{
     Helper,
-    common::{helper_loader::helper_call_expr, var_declarations::VarDeclarationsStore},
+    common::{
+        duplicate::duplicate_expression, helper_loader::helper_call_expr,
+        optional_chain::bind_call_receiver, var_declarations::VarDeclarationsStore,
+    },
     context::TraverseCtx,
     utils::ast_builder::{create_assignment, create_prototype_member},
 };
@@ -28,15 +33,33 @@ pub(super) enum ClassPropertiesSuperConverterMode {
 /// Convert `super` expressions.
 pub(super) struct ClassPropertiesSuperConverter<'a, 'v> {
     mode: ClassPropertiesSuperConverterMode,
+    /// The enclosing transform runs a separate VisitMut walk, so TraverseCtx
+    /// still points at the scope outside the class.
+    scope_id: ScopeId,
+    /// A parameter decorator is visited inside its method, but its scopes belong to the
+    /// class. Following semantic parents on exit would skip the method scope.
+    enclosing_scopes: SmallVec<ScopeId, 4>,
     pub(super) class_properties: &'v mut ClassProperties<'a>,
 }
 
 impl<'a, 'v> ClassPropertiesSuperConverter<'a, 'v> {
     pub(super) fn new(
         mode: ClassPropertiesSuperConverterMode,
+        scope_id: ScopeId,
         class_properties: &'v mut ClassProperties<'a>,
     ) -> Self {
-        Self { mode, class_properties }
+        Self { mode, scope_id, enclosing_scopes: SmallVec::new(), class_properties }
+    }
+
+    #[inline]
+    pub(super) fn enter_scope(&mut self, scope_id: ScopeId) {
+        self.enclosing_scopes.push(self.scope_id);
+        self.scope_id = scope_id;
+    }
+
+    #[inline]
+    pub(super) fn leave_scope(&mut self) {
+        self.scope_id = self.enclosing_scopes.pop().unwrap();
     }
 }
 
@@ -94,6 +117,32 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
     ) -> Expression<'a> {
         let property = member.expression.take_in(ctx);
         self.create_super_prop_get(member.span, property, is_callee, ctx)
+    }
+
+    /// A tagged template passes its arguments individually, so the array-taking
+    /// wrapper used for ordinary `super` calls cannot be used here.
+    pub(super) fn transform_super_tag(
+        &mut self,
+        tag: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let tag = tag.get_inner_expression_mut();
+        let callee = match tag {
+            Expression::StaticMemberExpression(member) if member.object.is_super() => {
+                self.transform_static_member_expression_impl(member, false, ctx)
+            }
+            Expression::ComputedMemberExpression(member) if member.object.is_super() => {
+                self.transform_computed_member_expression_impl(member, false, ctx)
+            }
+            _ => return,
+        };
+        // The static initializer visitor replaces `this` with its class binding.
+        *tag = bind_call_receiver(
+            callee,
+            Expression::new_this_expression(SPAN, ctx),
+            self.scope_id,
+            ctx,
+        );
     }
 
     /// Transform call expression where callee contains `super`.
@@ -267,8 +316,10 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
             // `super[prop] = value` -> `_superPropSet(_Class, prop, value, _Class, 1)`
             self.create_super_prop_set(span, property, value, ctx)
         } else {
-            // Make 2 copies of `object`
-            let (property1, property2) = self.class_properties.duplicate_object(property, ctx);
+            // Logical assignments evaluate the getter before preparing the setter.
+            // The getter can reassign the binding used as the computed key.
+            let (property1, property2) =
+                duplicate_expression(property, operator.to_logical_operator().is_some(), ctx);
 
             if let Some(operator) = operator.to_binary_operator() {
                 // `super[prop] += value`
@@ -566,7 +617,7 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
 
         let arguments = if is_callee {
             // `(_Class, prop, _Class, 2)`
-            let two = Expression::new_numeric_literal(SPAN, 2.0, None, NumberBase::Decimal, ctx);
+            let two = Expression::new_numeric_literal(SPAN, 2.0, None, ctx);
             ArenaVec::from_array_in([class, property, receiver, Argument::from(two)], ctx)
         } else {
             // `(_Class, prop, _Class)`
@@ -592,13 +643,20 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
                 Argument::from(property),
                 Argument::from(value),
                 receiver,
-                Argument::new_numeric_literal(SPAN, 1.0, None, NumberBase::Decimal, ctx),
+                Argument::new_numeric_literal(SPAN, 1.0, None, ctx),
             ],
             ctx,
         );
         helper_call_expr(Helper::SuperPropSet, arguments, ctx)
     }
 
+    /// Arguments identifying the home object for `super` lookup and the call receiver.
+    ///
+    /// If a class decorator replaces `_Class`, the first argument uses the saved original
+    /// constructor instead. Static initializers still use the replacement as their receiver.
+    ///
+    /// Without class replacement:
+    ///
     /// * [`ClassPropertiesSuperConverterMode::Static`]
     ///   (_Class, _Class)
     ///
@@ -611,9 +669,13 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
         &mut self,
         ctx: &mut TraverseCtx<'a>,
     ) -> (Argument<'a>, Argument<'a>) {
+        let original_class = self
+            .class_properties
+            .get_or_init_original_class_for_super(ctx)
+            .map(|binding| binding.create_read_expression(ctx));
         let temp_binding =
             self.class_properties.current_class_mut().bindings.get_or_init_static_binding(ctx);
-        let mut class = temp_binding.create_read_expression(ctx);
+        let mut class = original_class.unwrap_or_else(|| temp_binding.create_read_expression(ctx));
         let receiver = match self.mode {
             ClassPropertiesSuperConverterMode::Static => temp_binding.create_read_expression(ctx),
             ClassPropertiesSuperConverterMode::PrivateMethod => {

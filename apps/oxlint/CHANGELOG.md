@@ -4,6 +4,215 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.100.0] - 2026-12-28
+
+### 🚀 Features
+
+- c0b123a linter/eslint/preserve-caught-error: Support `errorClassNames` (#32278) (Cameron)
+- fdb1a4d linter/eslint/sort-keys: Support `ignoreComputedKeys` (#32275) (Cameron)
+- 2378d35 linter/eslint/max-nested-callbacks: Support `checkConstructorCallCallbacks` (#32267) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 6350c82 linter: Keep line disable comments out of multiline text (#32444) (Cameron)
+- 6a46711 linter/plugins: Match Oxlint disable directive boundaries and multiline comments (#32397) (Cameron)
+- fb3d8be linter/import/no-duplicates: Avoid merging imports that the configured style would split (#32426) (Cameron)
+- 2d8acf3 linter/eslint/no-extra-boolean-cast: Limit `enforceForLogicalOperands` to `&&` and `||` (#32281) (Cameron)
+- 95981c6 linter/plugins: Keep disable directives when a JS plugin throws (#32123) (Yagiz Nizipli)
+- 7324537 linter/no-duplicate-imports: Match ESLint for side-effect imports and allowSeparateTypeImports (#30718) (ithrforu)
+
+### ⚡ Performance
+
+- 89c1575 oxlint: Build plugin line indices without per-line match arrays (#32431) (Cameron)
+- ea12e9f oxlint: Skip token indexing for adjacent comment queries in comment-free files (#32427) (Cameron)
+- 4c48d6a oxlint: Reuse deserialized comments in JavaScript plugin range queries (#32428) (Cameron)
+- 157f8e7 oxlint: Render JSON diagnostics and summary into one buffer (#32382) (Cameron)
+- 5eb919e linter/plugins: Read sourceType without deserializing the AST (#32074) (YT)
+
+## [1.99.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 2390e12 syntax,ast: [**BREAKING**] Add arena-backed `NodeIdCounter` to Program (#31021) (Cameron)
+
+### 🚀 Features
+
+- 5a74bcf minifier: Merge consecutive exported declarations (#31708) (Dunqing)
+- e4bc240 allocator: Fixed-size allocators never allocate at very start of block (#31445) (overlookmotel)
+- 560afe3 parser: Align `Source`'s contents on 64 (#31369) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 910aa93 build: Target baseline x86-64 on Linux by upgrading cc to 1.15.0 (#31845) (Cameron)
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
+- d816572 linter/plugins: Prevent V8 shrinking in-object space of AST nodes (#31347) (overlookmotel)
+
+### ⚡ Performance
+
+- 2b23d90 react-compiler,linter: Exit early on files without React code (#31661) (lauren)
+- a5c4556 linter: Skip AST nodes and CFG for files only parsed as imports (#31692) (Sebastian)
+- 3e62f71 linter,diagnostics: Find report positions in one pass per file (#31691) (Sebastian)
+- 7231de5 napi/parser, linter/plugins: Remove error branches from enum raw transfer deserializers (#31636) (overlookmotel)
+- 6322873 str: `JSStr` store length and flags packed in a `u64` (#31451) (overlookmotel)
+- 6423c09 napi/parser, linter/plugins: Inline fast path for string deserialization (#31302) (overlookmotel)
+- 420193a napi/parser, linter/plugins: Check 16 bytes at a time for non-ASCII when deserializing strings (#31370) (overlookmotel)
+- c36aac2 napi/parser, linter/plugins: Faster deserialization of `Option`s (#31446) (overlookmotel)
+- 2af1f28 napi/parser, linter/plugins: Define raw transfer deserializers as `const` arrow functions (#31352) (overlookmotel)
+- 8741b77 linter/plugins: Create AST nodes via class instead of Object.create (#31306) (YT)
+
+## [1.98.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- cba4c31 oxlint: [**BREAKING**] Change bare `--no-ignore` to disable all ignore sources (#25357) (Yuji Sugiura)
+- 147b401 allocator: [**BREAKING**] Release fixed-size blocks in `Arena`'s drop (#31074) (overlookmotel)
+
+### 🚀 Features
+
+- bffc6f0 minifier: Inline single-use function declarations at direct calls in nested functions (#31214) (Cameron)
+- 6f11f75 napi/parser, linter/plugins: Make raw transfer supported on all NodeJS versions and Bun (#31166) (overlookmotel)
+- c2d4d16 oxlint: Support `--no-ignore=<KIND>` (#25356) (Yuji Sugiura)
+- b963584 allocator, napi/parser, oxlint/plugins: Fixed-size allocators use `mmap` on Linux (#31150) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- d2bc467 linter/plugins: Check runtime supports JS plugins before loading them (#31172) (overlookmotel)
+- d5d6a69 linter/plugins: Create buffers for JS plugins without NAPI-RS `Uint8Array` (#31168) (overlookmotel)
+- 1d732fc linter/plugins: `getNodeByRangeIndex` handle undefined properties (#31178) (overlookmotel)
+- 782bd2c napi/parser, linter/plugins: `rawTransferSupported` return false for Electron (#31077) (overlookmotel)
+- 4ba48f1 linter: Treat `*.test-d.*` and `*.spec-d.*` files as test files (#30837) (oxc-captain[bot])
+- 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
+
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+- 2670d58 linter/plugins: Simplify creating buffers for tokens and comments (#31188) (overlookmotel)
+- 26c7696 linter/plugins: Send `ArrayBuffer` to JS instead of `Uint8Array` (#31170) (overlookmotel)
+- 97d18d6 oxlint,oxfmt: Read only the requested Vite+ settings (#30759) (MK (fengmk2))
+- 6313f72 napi/parser, linter/plugins: Inline primitive and Box helpers in raw transfer deserializers (#31017) (Cameron)
+- 3722196 napi/parser, linter/plugins: Pre-size arrays in raw transfer deserializers (#31013) (Cameron)
+- 3979c0e napi/parser, linter/plugins: Use `ArrayBuffer` for passing buffer to Rust in raw transfer (#30893) (overlookmotel)
+- 0e9514b napi/parser, linter/plugins: Receive raw transfer buffer via `RawTransferBuffer` (#30891) (overlookmotel)
+
+### 📚 Documentation
+
+- 339e39a linter/plugins: Correct outdated comment (#31171) (overlookmotel)
+- c05eb93 linter/plugins: Add comment about avoiding `async` function (#30934) (overlookmotel)
+
+## [1.97.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+- f2bbaf0 linter/jsdoc/require-hyphen-before-param-description: Enforce hyphens before descriptions (#30284) (Jonghyeon Ko)
+- 97ca2c8 linter/jsdoc/no-bad-blocks: Report incorrect JSDoc comment openers (#30287) (Jonghyeon Ko)
+- 18a2ee2 linter/jsdoc/require-asterisk-prefix: Enforce JSDoc asterisk prefixes (#30288) (Jonghyeon Ko)
+- b872ffa napi: Expose structured diagnostic codes (#30564) (Boshen)
+
+### 🐛 Bug Fixes
+
+- a9b7122 linter/jsdoc/require-param: Check rest params, TS parameter properties, and continuation-line tag names (#30849) (oxc-captain[bot])
+- 9116f9d oxlint: Skip non-regular files when collecting lint paths (#30855) (oxc-captain[bot])
+- 6586d51 linter/eslint/use-isnan: Use suggestions for NaN comparisons (#30343) (Cameron)
+- 27bfdfb linter/react/forward-ref-uses-ref: Preserve syntax when adding ref or unwrapping forwardRef (#29804) (Jingbo Chai)
+- 10e51f1 react-compiler: Report upstream Todos for BigInt and tagged templates in lint mode (#30563) (Boshen)
+- 241dac4 linter/react: Lint files containing wrapped components (#30562) (Boshen)
+- 7a2090f react-compiler: Preserve useMemo callback scope and execution (#30561) (Boshen)
+
+### ⚡ Performance
+
+- f8bbce7 linter: LSP create `LineIndex` lazily (#30806) (overlookmotel)
+- 9675942 linter/plugins: Inline all constants (#30805) (overlookmotel)
+- 6c55fb8 napi/parser, linter/plugins: Raw transfer create `Source` from source text in buffer without copying (#30706) (overlookmotel)
+- 3f118f6 linter: `LspFileSystem` store only 1 document without copying (#30653) (overlookmotel)
+- 22e5d22 linter: Read files into `Source`, and parse sections in place (#30652) (overlookmotel)
+- 740adec linter: Precompute SCCs for import/no-cycle (#28806) (Dunqing)
+
+## [1.96.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🚀 Features
+
+- 1ca8aaa linter/jsdoc/require-template-description: Require descriptions for template tags (#30279) (Jonghyeon Ko)
+- f0094e6 linter: Add jest/vitest padding-around-all (#30035) (Cameron)
+- 0178451 linter: Add jest/vitest padding-around-expect-groups (#30034) (Cameron)
+- 3f85897 linter: Add jest/vitest padding-around-describe-blocks (#30033) (Cameron)
+- 56ad0d2 linter: Add jest/vitest padding-around-before-each-blocks (#30032) (Cameron)
+- 1f6bbcc linter: Add jest/vitest padding-around-before-all-blocks (#30031) (Cameron)
+- c6bf936 linter: Add jest/vitest padding-around-after-each-blocks (#30030) (Cameron)
+
+### 🐛 Bug Fixes
+
+- d3b83d8 ast/estree: Type `TSModuleDeclaration.body` as optional `TSModuleBlock` (#30511) (oxc-captain[bot])
+- ecc1e2f linter/typescript/no-unsafe-declaration-merging: Ignore class expressions and report each declaration (#30383) (Cameron)
+- 95c6d6b linter/typescript/no-non-null-asserted-optional-chain: Report direct chain assertions at the chain start (#30300) (Cameron)
+- 1aef2f4 napi/parser, linter/plugins: Deserialize statements directly onto directives in raw transfer (#30274) (Cameron)
+- bddf793 linter: Name the type-aware linter generically in its errors (#30198) (Filip Falcon)
+- abc28f1 linter/eslint/preserve-caught-error: Only report missing catch parameter when a new error is thrown (#30122) (oxc-captain[bot])
+
+### ⚡ Performance
+
+- 4dc97cc oxlint,oxfmt: Stat config candidates before reading a directory (#30324) (Yuji Sugiura)
+- 54de365 oxlint: Probe config names before listing ancestor directories (#29952) (Cameron)
+
+### 📚 Documentation
+
+- 84542da oxlint: Remove experimental label from JavaScript and TypeScript configs (#30238) (Cameron)
+
+## [1.95.0] - 2026-11-23
+
+### 🚀 Features
+
+- a96e2bd linter/typescript/no-unsafe-class-instance-assignment: Add rule (#29982) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 18d6e27 linter: Escape file and rule names in checkstyle and junit reporters (#28962) (Zain Qureshi)
+- 4263221 agent: Implement all_rules for --rules support (#27585) (Bartok)
+- 279185a react-compiler: Ignore ESLint suppressions when hooks and memo validations are enabled (#29655) (Boshen)
+- 5d2129c oxlint: Write --init errors to stderr (#29654) (oxc-captain[bot])
+
+### ⚡ Performance
+
+- 2c4240a oxlint: Convert diagnostic offsets to positions with a line index (#29987) (Nicholas Rayburn)
+- f43a92f linter/plugins: Match selectors without allocating ancestor arrays (#29652) (Shanon Jackson)
+
+## [1.94.0] - 2026-11-16
+
+### 🚀 Features
+
+- db5bc6b linter: Output recommended flag in `--rules` JSON output (#29338) (Cam McHenry)
+- acd8814 linter/typescript/no-misused-promises: Add `flagUnions` option (#29380) (camc314)
+- fa492d6 minifier: Merge adjacent switch cases with identical bodies (#29316) (camc314)
+
+### 🐛 Bug Fixes
+
+- b31fb57 linter/eslint/no-new-wrappers: Offer wrapper rewrites as suggestions (#29494) (oxc-captain[bot])
+- 523d59b linter/eslint/no-useless-escape: Demote useless escape fixes to suggestions (#29508) (oxc-captain[bot])
+- 6da36f8 linter: Print config: validate CLI options before printing config (#29538) (Cam McHenry)
+- dda4d11 linter: Print config: reflect CLI options like `--type-aware` in the printed config (#29537) (Cam McHenry)
+- 0b643b3 linter: Print config: use resolved config instead of config builder (#29533) (Cam McHenry)
+- 09ef22f linter: Print config: preserve original rule configuration when generating rule sets (#29530) (Cam McHenry)
+- 9f465fd react-compiler: Preserve ref mutation hints (#28553) (Nash Aschenbath)
+
+### ⚡ Performance
+
+- aed0190 parser: Skip unused identifier hashes (#29168) (Boshen)
+- 0dfb188 oxlint: Build diagnostic output while linting runs (#28747) (YT)
+
+### 📚 Documentation
+
+- cdb5ac4 oxlint: Remove experimental label from `typeCheck` (#29175) (Yuji Sugiura)
+
 ## [1.93.0] - 2026-11-09
 
 ### 🐛 Bug Fixes

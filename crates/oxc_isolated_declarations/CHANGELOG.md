@@ -4,6 +4,91 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- a63d508 isolated_declarations: Prevent return count overflow in large functions (#32396) (Cameron)
+- e1eb4e0 isolated_declarations: Leave unary operations on strings unevaluated (#32360) (Cameron)
+- 424e97b isolated_declarations: Resolve enum members before numeric globals (#32357) (Cameron)
+- c947a2e codegen: Align leading asterisks in multiline block comments (#32327) (Cameron)
+
+### ⚡ Performance
+
+- c82b0e6 isolated_declarations: Find the last required parameter once (#32400) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
+
+### ⚡ Performance
+
+- 137146c isolated_declarations: Limit expando checks to names with property assignments (#31633) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+No significant changes.
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- b90b3aa ast: [**BREAKING**] Remove `base` field from `NumericLiteral` and `BigIntLiteral` (#29919) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 1aadbe7 isolated-declarations: Preserve const literal initializers through parentheses (#29041) (camc314)
+
+### ⚡ Performance
+
+- 892f086 various: Avoid copying source text in `OxcDiagnostic::render_with_source_code` callers (#29850) (overlookmotel)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🐛 Bug Fixes
+
+- 19b1691 isolated-declarations: Retain types used by exported ambient variables (#28996) (camc314)
+
+### 📚 Documentation
+
+- 794cf47 isolated-declarations: Add agent guide (#29125) (camc314)
+
 ## [0.158.0] - 2026-11-09
 
 ### 🐛 Bug Fixes

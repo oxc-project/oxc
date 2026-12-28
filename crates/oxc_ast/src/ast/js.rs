@@ -29,6 +29,7 @@ use oxc_span::{ContentEq, GetSpan, GetSpanMut, SourceType, Span};
 use oxc_str::{Ident, JSStr, Str};
 use oxc_syntax::{
     GetNodeId,
+    label::LabelId,
     node::NodeId,
     operator::{
         AssignmentOperator, BinaryOperator, LogicalOperator, UnaryOperator, UpdateOperator,
@@ -67,6 +68,9 @@ pub struct Program<'a> {
     pub directives: Vec<'a, Directive<'a>>,
     pub body: Vec<'a, Statement<'a>>,
     pub scope_id: Cell<Option<ScopeId>>,
+    #[content_eq(skip)]
+    #[estree(skip)]
+    pub next_node_id: NodeIdCounter<'a>,
 }
 
 /// Represents a type for AST nodes corresponding to JavaScript's expressions.
@@ -269,6 +273,12 @@ pub struct LabelIdentifier<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub name: Ident<'a>,
+    /// Unique identifier for the label this identifier declares or targets.
+    ///
+    /// This gets initialized during semantic analysis. A `break` or `continue` label that does
+    /// not resolve to an enclosing label is [`None`]. If you choose to skip semantic analysis,
+    /// this will always be [`None`].
+    pub label_id: Cell<Option<LabelId>>,
 }
 
 /// `this` in `return this.prop;`
@@ -352,32 +362,83 @@ pub struct ObjectExpression<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
 pub enum ObjectPropertyKind<'a> {
-    /// `a: 1` in `const obj = { a: 1 };`
+    /// `a: 1` or shorthand `b` in `const obj = { a: 1, b };`
     ObjectProperty(Box<'a, ObjectProperty<'a>>) = 0,
+    /// `a() {}`, `get a() {}` or `set a(v) {}` in `const obj = { a() {} };`
+    MethodProperty(Box<'a, ObjectMethodProperty<'a>>) = 1,
     /// `...{ a: 1 }` in `const obj = { ...{ a: 1 } };`
-    SpreadProperty(Box<'a, SpreadElement<'a>>) = 1,
+    SpreadProperty(Box<'a, SpreadElement<'a>>) = 2,
 }
 
-/// `a: 1` in `const obj = { a: 1 };`
+/// `a: 1` or shorthand `b` in `const obj = { a: 1, b };`
 ///
-/// Represents a property in an object literal.
+/// Represents a key-value or shorthand property in an object literal.
 #[ast(visit)]
 #[derive(Debug)]
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
-#[estree(rename = "Property", add_fields(optional = TsFalse))]
+#[estree(
+    rename = "Property",
+    add_fields(kind = Init, method = False, computed = PropertyKeyComputed, optional = TsFalse),
+    field_order(kind, key, value, method, shorthand, computed, optional, span),
+)]
 pub struct ObjectProperty<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub kind: PropertyKind,
     pub key: PropertyKey<'a>,
     pub value: Expression<'a>,
-    pub method: bool,
     pub shorthand: bool,
-    pub computed: bool,
+}
+
+/// `a() {}`, `get a() {}` or `set a(v) {}` in `const obj = { a() {} };`
+///
+/// Represents a method, getter or setter in an object literal.
+#[ast(visit)]
+#[derive(Debug)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
+#[estree(
+    rename = "Property",
+    add_fields(
+        method = ObjectMethodPropertyMethod,
+        shorthand = False,
+        computed = PropertyKeyComputed,
+        optional = TsFalse,
+    ),
+    field_order(kind, key, value, method, shorthand, computed, optional, span),
+)]
+pub struct ObjectMethodProperty<'a> {
+    pub node_id: Cell<NodeId>,
+    pub span: Span,
+    pub kind: ObjectMethodKind,
+    pub key: PropertyKey<'a>,
+    #[visit(args(flags = ScopeFlags::Function))]
+    pub value: Box<'a, Function<'a>>, // FunctionExpression
+}
+
+/// The kind of an [`ObjectMethodProperty`].
+#[ast]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[generate_derive(CloneIn, Dummy, ContentEq, ESTree)]
+pub enum ObjectMethodKind {
+    /// `a() {}` in `const obj = { a() {} };`
+    #[estree(rename = "init")]
+    Method = 0,
+    /// `get a() { return 1; }` in `const obj = { get a() { return 1; } };`
+    Get = 1,
+    /// `set a(value) { this._a = value; }` in `const obj = { set a(value) { this._a = value; } };`
+    Set = 2,
 }
 
 /// Property Key
+///
+/// The own variants are non-computed keys. The inherited [`Expression`] variants are computed
+/// keys, so `"a"` in `{ "a": 1 }` is [`PropertyKey::StaticStringLiteral`], while `"a"` in
+/// `{ ["a"]: 1 }` is [`PropertyKey::StringLiteral`].
+///
+/// A [`PropertyKey::StaticNumericLiteral`] can hold positive infinity when the source
+/// contains an overflowing numeric literal, such as `2e308`. Transforms that create a numeric
+/// key with a negative sign (including `-0`), `NaN`, or either infinity must use a computed key.
 ///
 /// Inherits variants from [`Expression`]. See [`ast` module docs] for explanation of inheritance.
 ///
@@ -389,24 +450,17 @@ pub struct ObjectProperty<'a> {
 pub enum PropertyKey<'a> {
     /// `a` in `const obj = { a: 1 }; obj.a;`
     StaticIdentifier(Box<'a, IdentifierName<'a>>) = 64,
+    /// `"a"` in `const obj = { "a": 1 };`
+    StaticStringLiteral(Box<'a, StringLiteral<'a>>) = 65,
+    /// `1` in `const obj = { 1: 1 };`
+    StaticNumericLiteral(Box<'a, NumericLiteral<'a>>) = 66,
+    /// `1n` in `const obj = { 1n: 1 };`
+    StaticBigIntLiteral(Box<'a, BigIntLiteral<'a>>) = 67,
     /// `#a` in `class C { #a = 1; }; const c = new C(); c.#a;`
-    PrivateIdentifier(Box<'a, PrivateIdentifier<'a>>) = 65,
+    PrivateIdentifier(Box<'a, PrivateIdentifier<'a>>) = 68,
 
     // `Expression` variants added here by `#[ast]` macro
     INHERIT(Expression<'a>),
-}
-
-/// Represents the kind of property in an object literal or class.
-#[ast]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[generate_derive(CloneIn, Dummy, ContentEq, ESTree)]
-pub enum PropertyKind {
-    /// `a: 1` in `const obj = { a: 1 };`
-    Init = 0,
-    /// `get a() { return 1; }` in `const obj = { get a() { return 1; } };`
-    Get = 1,
-    /// `set a(value) { this._a = value; }` in `const obj = { set a(value) { this._a = value; } };`
-    Set = 2,
 }
 
 /// `` `Hello, ${name}` `` in `` const foo = `Hello, ${name}` ``
@@ -437,7 +491,6 @@ pub struct TaggedTemplateExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub tag: Expression<'a>,
-    #[ts]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
     pub quasi: TemplateLiteral<'a>,
 }
@@ -565,7 +618,6 @@ pub struct CallExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub callee: Expression<'a>,
-    #[ts]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
     pub arguments: Vec<'a, Argument<'a>>,
     pub optional: bool, // for optional chaining
@@ -595,7 +647,6 @@ pub struct NewExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub callee: Expression<'a>,
-    #[ts]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
     pub arguments: Vec<'a, Argument<'a>>,
     #[builder(default)]
@@ -841,7 +892,7 @@ pub enum AssignmentTargetPattern<'a> {
 pub struct ArrayAssignmentTarget<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub elements: Vec<'a, Option<AssignmentTargetMaybeDefault<'a>>>,
+    pub elements: Vec<'a, ArrayAssignmentTargetElement<'a>>,
     #[estree(append_to = elements)]
     pub rest: Option<Box<'a, AssignmentTargetRest<'a>>>,
 }
@@ -883,6 +934,23 @@ pub struct AssignmentTargetRest<'a> {
     pub span: Span,
     #[estree(rename = "argument")]
     pub target: AssignmentTarget<'a>,
+}
+
+/// Represents an element in an [`ArrayAssignmentTarget`].
+///
+/// Inherits variants from [`AssignmentTargetMaybeDefault`]. See [`ast` module docs] for explanation of inheritance.
+///
+/// [`ast` module docs]: `super`
+#[ast(visit)]
+#[derive(Debug)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
+pub enum ArrayAssignmentTargetElement<'a> {
+    /// `<empty>` in `[a, , b] = arr;`
+    Elision(Box<'a, Elision>) = 65,
+
+    // `AssignmentTargetMaybeDefault` variants added here by `#[ast]` macro
+    INHERIT(AssignmentTargetMaybeDefault<'a>),
 }
 
 /// Assignment Target Maybe Default
@@ -959,7 +1027,13 @@ pub struct AssignmentTargetPropertyIdentifier<'a> {
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
 #[estree(
     rename = "Property",
-    add_fields(kind = Init, method = False, shorthand = False, optional = TsFalse),
+    add_fields(
+        kind = Init,
+        method = False,
+        shorthand = False,
+        computed = AssignmentTargetPropertyPropertyComputed,
+        optional = TsFalse,
+    ),
     field_order(kind, name, binding, method, shorthand, computed, optional, span),
 )]
 pub struct AssignmentTargetPropertyProperty<'a> {
@@ -979,8 +1053,6 @@ pub struct AssignmentTargetPropertyProperty<'a> {
     /// ```
     #[estree(rename = "value")]
     pub binding: AssignmentTargetMaybeDefault<'a>,
-    /// Property was declared with a computed key
-    pub computed: bool,
 }
 
 /// `a++, b++` in `let a = 1, b = 2; let result = (a++, b++);`
@@ -1212,7 +1284,6 @@ pub struct VariableDeclarator<'a> {
     pub span: Span,
     #[estree(via = VariableDeclaratorId)]
     pub id: BindingPattern<'a>,
-    #[ts]
     #[estree(skip)]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     pub init: Option<Expression<'a>>,
@@ -1544,7 +1615,6 @@ pub struct CatchParameter<'a> {
     #[estree(flatten)]
     pub pattern: BindingPattern<'a>,
     #[estree(skip)]
-    #[ts]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
 }
 
@@ -1634,7 +1704,7 @@ pub struct AssignmentPattern<'a> {
     pub right: Expression<'a>,
 }
 
-/// `{x}` in `const {x} = 1;`.
+/// `{x}` in `const {x} = obj;`.
 ///
 /// See other examples in docs for [`BindingPattern`].
 #[ast(visit)]
@@ -1659,7 +1729,7 @@ pub struct ObjectPattern<'a> {
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
 #[estree(
     rename = "Property",
-    add_fields(kind = Init, method = False, optional = TsFalse),
+    add_fields(kind = Init, method = False, computed = PropertyKeyComputed, optional = TsFalse),
     field_order(kind, key, value, method, shorthand, computed, optional, span),
 )]
 pub struct BindingProperty<'a> {
@@ -1668,10 +1738,9 @@ pub struct BindingProperty<'a> {
     pub key: PropertyKey<'a>,
     pub value: BindingPattern<'a>,
     pub shorthand: bool,
-    pub computed: bool,
 }
 
-/// `[x]` in `const [x] = 1;`
+/// `[x]` in `const [x] = arr;`.
 ///
 /// See other examples in docs for [`BindingPattern`].
 #[ast(visit)]
@@ -1685,9 +1754,26 @@ pub struct BindingProperty<'a> {
 pub struct ArrayPattern<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub elements: Vec<'a, Option<BindingPattern<'a>>>,
+    pub elements: Vec<'a, ArrayPatternElement<'a>>,
     #[estree(append_to = elements)]
     pub rest: Option<Box<'a, BindingRestElement<'a>>>,
+}
+
+/// Represents an element in an [`ArrayPattern`].
+///
+/// Inherits variants from [`BindingPattern`]. See [`ast` module docs] for explanation of inheritance.
+///
+/// [`ast` module docs]: `super`
+#[ast(visit)]
+#[derive(Debug)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
+pub enum ArrayPatternElement<'a> {
+    /// `<empty>` in `const [a, , b] = arr;`
+    Elision(Box<'a, Elision>) = 65,
+
+    // `BindingPattern` variants added here by `#[ast]` macro
+    INHERIT(BindingPattern<'a>),
 }
 
 /// A `...rest` binding in an [array](ArrayPattern) or [object](ObjectPattern) destructure.
@@ -1781,7 +1867,6 @@ pub struct Function<'a> {
     pub r#async: bool,
     #[ts]
     pub declare: bool,
-    #[ts]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     /// Declaring `this` in a Function <https://www.typescriptlang.org/docs/handbook/2/functions.html#declaring-this-in-a-function>
     ///
@@ -1799,7 +1884,6 @@ pub struct Function<'a> {
     ///     return this.admin;
     /// });
     /// ```
-    #[ts]
     #[estree(skip)]
     pub this_param: Option<Box<'a, TSThisParameter<'a>>>,
     /// Function parameters.
@@ -1808,7 +1892,6 @@ pub struct Function<'a> {
     #[estree(via = FunctionParams)]
     pub params: Box<'a, FormalParameters<'a>>,
     /// The TypeScript return type annotation.
-    #[ts]
     pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
     /// The function body.
     ///
@@ -1916,12 +1999,10 @@ pub struct FormalParameter<'a> {
     pub decorators: Vec<'a, Decorator<'a>>,
     #[estree(flatten)]
     pub pattern: BindingPattern<'a>,
-    #[ts]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     pub initializer: Option<Box<'a, Expression<'a>>>,
     #[ts]
     pub optional: bool,
-    #[ts]
     #[estree(skip)]
     pub accessibility: Option<TSAccessibility>,
     #[ts]
@@ -2010,10 +2091,8 @@ pub struct ArrowFunctionExpression<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub r#async: bool,
-    #[ts]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     pub params: Box<'a, FormalParameters<'a>>,
-    #[ts]
     pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
     // ESTree: https://github.com/estree/estree/blob/master/es2015.md#arrowfunctionexpression
     #[estree(ts_type = "FunctionBody | Expression")]
@@ -2085,7 +2164,6 @@ pub struct Class<'a> {
     /// Class identifier, AKA the name
     pub id: Option<BindingIdentifier<'a>>,
     #[scope(enter_before)]
-    #[ts]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     /// The class heritage.
     ///
@@ -2104,7 +2182,6 @@ pub struct Class<'a> {
     /// class Foo implements Bar {}
     /// //                   ^^^
     /// ```
-    #[ts]
     pub implements: Vec<'a, TSClassImplements<'a>>,
     pub body: Box<'a, ClassBody<'a>>,
     /// Whether the class is abstract
@@ -2146,7 +2223,6 @@ pub struct ClassHeritage<'a> {
     /// Superclass expression. This will usually be an [`IdentifierReference`].
     pub expression: Expression<'a>,
     /// Type arguments passed to the superclass.
-    #[ts]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
@@ -2223,6 +2299,13 @@ pub enum ClassElement<'a> {
 #[derive(Debug)]
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
+#[estree(
+    add_fields(computed = PropertyKeyComputed),
+    field_order(
+        r#type, decorators, key, value, kind, computed, r#static, r#override, optional,
+        accessibility, span,
+    ),
+)]
 pub struct MethodDefinition<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
@@ -2235,13 +2318,11 @@ pub struct MethodDefinition<'a> {
     #[visit(args(flags = self.kind.scope_flags()))]
     pub value: Box<'a, Function<'a>>, // FunctionExpression
     pub kind: MethodDefinitionKind,
-    pub computed: bool,
     pub r#static: bool,
     #[ts]
     pub r#override: bool,
     #[ts]
     pub optional: bool,
-    #[ts]
     pub accessibility: Option<TSAccessibility>,
 }
 
@@ -2258,6 +2339,13 @@ pub enum MethodDefinitionType {
 #[derive(Debug)]
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
+#[estree(
+    add_fields(computed = PropertyKeyComputed),
+    field_order(
+        r#type, decorators, key, type_annotation, value, computed, r#static, declare, r#override,
+        optional, definite, readonly, accessibility, span,
+    ),
+)]
 pub struct PropertyDefinition<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
@@ -2273,7 +2361,6 @@ pub struct PropertyDefinition<'a> {
     /// e.g. `class Foo { x: number; }`
     ///
     /// Will only ever be [`Some`] for TypeScript files.
-    #[ts]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     /// Initialized value in the declaration.
     ///
@@ -2290,16 +2377,6 @@ pub struct PropertyDefinition<'a> {
     /// }
     /// ```
     pub value: Option<Expression<'a>>,
-    /// Property was declared with a computed key
-    ///
-    /// ## Example
-    /// ```js
-    /// class Foo {
-    ///   ["a"]: 1; // true
-    ///   b: 2;     // false
-    /// }
-    /// ```
-    pub computed: bool,
     /// Property was declared with a `static` modifier
     pub r#static: bool,
     /// Property is declared with a `declare` modifier.
@@ -2341,7 +2418,6 @@ pub struct PropertyDefinition<'a> {
     ///   readonly z;           // None
     /// }
     /// ```
-    #[ts]
     pub accessibility: Option<TSAccessibility>,
 }
 
@@ -2474,7 +2550,18 @@ pub enum AccessorPropertyType {
 #[derive(Debug)]
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
-#[estree(add_fields(declare = TsFalse, optional = TsFalse, readonly = TsFalse))]
+#[estree(
+    add_fields(
+        computed = PropertyKeyComputed,
+        declare = TsFalse,
+        optional = TsFalse,
+        readonly = TsFalse,
+    ),
+    field_order(
+        r#type, decorators, key, type_annotation, value, computed, r#static, r#override, definite,
+        accessibility, declare, optional, readonly, span,
+    ),
+)]
 pub struct AccessorProperty<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
@@ -2488,12 +2575,9 @@ pub struct AccessorProperty<'a> {
     /// Type annotation on the property.
     ///
     /// Will only ever be [`Some`] for TypeScript files.
-    #[ts]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     /// Initialized value in the declaration, if present.
     pub value: Option<Expression<'a>>,
-    /// Property was declared with a computed key
-    pub computed: bool,
     /// Property was declared with a `static` modifier
     pub r#static: bool,
     /// Property was declared with a `override` modifier
@@ -2516,7 +2600,6 @@ pub struct AccessorProperty<'a> {
     ///   accessor z           // None
     /// }
     /// ```
-    #[ts]
     pub accessibility: Option<TSAccessibility>,
 }
 

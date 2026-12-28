@@ -1,177 +1,254 @@
-use oxc_simd::{BASELINE, Cpu, cpu_multiversion, cpu_version};
+use oxc_simd::{
+    Avx2, BASELINE, Cpu, DynCpu, Neon, Simd128, Vec128, Vec256, cpu_multiversion, cpu_version,
+};
 use oxc_span::Span;
 
-use crate::{error::DiagCode, token::tk};
+use crate::{
+    error::DiagCode,
+    token::{TokenKind, tk},
+};
 
 use crate::pipeline::{
-    bitmap::{bm_any, bm_clear_range, bm_get, bm_next0, bm_set},
-    bytes::{is_id_start, unicode_ws_len_at_unchecked},
+    bitmap::{Bitmap, Bitmaps},
+    bytes::{UNICODE_WS_SECOND_BYTES, is_id_start},
+    chunk::{mm64, movemask64},
+    find::{ByteSet, hits64},
+    kinds::Kinds,
     lanes::Lanes,
+    lex::{Lex, LexState},
     scan::scan_ident_esc,
+    source::Source,
 };
 
 #[cpu_multiversion]
 #[inline(never)]
-pub unsafe fn misc_pre(
-    src: *const u8,
-    n: usize,
-    nb: usize,
-    st: *mut u64,
-    word: *mut u64,
-    misc: *const u64,
-    kind: *mut u8,
-    vutf8: bool,
-    lanes: &mut Lanes,
-    cpu: impl Cpu,
-) -> usize {
-    if !bm_any(misc, nb, cpu) {
-        return 0;
-    }
-
-    if vutf8 {
-        misc_pre_impl::<true>(src, n, st, word, misc, kind, lanes, cpu)
+pub fn misc_pre(lex: Lex, state: &mut LexState, lanes: &mut Lanes, cpu: impl Cpu) {
+    if lex.options.validate_utf8 {
+        misc_pre_impl::<true>(lex, state, lanes, cpu)
     } else {
-        misc_pre_impl::<false>(src, n, st, word, misc, kind, lanes, cpu)
+        misc_pre_impl::<false>(lex, state, lanes, cpu)
     }
 }
 
-/// `VUTF8` (`LexOptions::validate_utf8`) adds UTF-8 well-formedness
+/// VALIDATE_UTF8 (LexOptions::validate_utf8) adds UTF-8 well-formedness
 /// validation to the non-ASCII walk. Monomorphized so the default `false`
 /// copy pays nothing for it.
 ///
 /// `#[inline(always)]` so it gets compiled as part of each of [`misc_pre`]'s entry points.
 #[cpu_multiversion]
 #[inline(always)]
-unsafe fn misc_pre_impl<const VUTF8: bool>(
-    src: *const u8,
-    n: usize,
-    st: *mut u64,
-    word: *mut u64,
-    misc: *const u64,
-    kind: *mut u8,
+fn misc_pre_impl<const VALIDATE_UTF8: bool>(
+    lex: Lex,
+    state: &mut LexState,
     lanes: &mut Lanes,
     cpu: impl Cpu,
-) -> usize {
-    let mut nesc = 0usize;
-    let nw = (n + 63) >> 6;
-    // VUTF8 only: continuation bits spilling into the next word, and the
+) {
+    let Lex { src, bitmaps, kinds, .. } = lex;
+    let Bitmaps { token_start, word, misc, .. } = *bitmaps;
+    let LexState { unicode_leads, joined_escapes, .. } = state;
+    let block_count = src.block_count();
+    // VALIDATE_UTF8 only: continuation bits spilling into the next word, and the
     // once-per-file latch for the UTF-8 diagnostic (parser parity; also
     // bounds the diag Vec on binary input).
     let mut skip_lo: u64 = 0;
     let mut utf8_bad = false;
-    for w in 0..nw {
-        let mut m = if VUTF8 { *misc.add(w) & !skip_lo } else { *misc.add(w) };
-        if VUTF8 {
-            skip_lo = 0;
-        }
-        while m != 0 {
-            let bit = m.trailing_zeros() as usize;
-            m &= m - 1;
-            let p = (w << 6) + bit;
-            let c = *src.add(p);
-            // Multi-byte Unicode whitespace was bulk-classified as an
-            // identifier char; re-mark it as a whitespace token boundary.
-            // Continuation bytes and non-ws leads fall through cheaply.
-            if c >= 0x80 {
-                if VUTF8 {
-                    let (ok, cont) = utf8_seq_check(src, p, n, cpu);
-                    if ok {
-                        // Consume the verified continuation bits so they are
-                        // not re-visited; a continuation still visible to the
-                        // walk had no valid lead - that is the stray-
-                        // continuation check.
-                        let cm: u128 = (((1u128 << cont) - 1) << 1) << (p & 63);
-                        m &= !(cm as u64);
-                        skip_lo |= (cm >> 64) as u64;
-                    } else if !utf8_bad {
-                        utf8_bad = true;
-                        // Span = the maximal invalid subpart; one diag per
-                        // file, context-free (fires inside strings too).
-                        lanes.push_diag(p as u32, (1 + cont) as u32, DiagCode::InvalidUtf8);
-                        continue;
-                    } else {
-                        continue;
-                    }
-                }
-                let len = unicode_ws_len_at_unchecked(src, p, cpu);
-                if len != 0 {
-                    *kind.add(p) = tk!(Whitespace);
-                    bm_clear_range(word, p, p + len - 1, cpu);
-                    bm_set(st, p, cpu);
-                    bm_clear_range(st, p + 1, p + len - 1, cpu);
-                    if p + len < n {
-                        bm_set(st, p + len, cpu);
-                    }
-                    lanes.irregular_whitespaces.push(Span::new(p as u32, (p + len) as u32));
-                } else if (0xC2..=0xF4).contains(&c) {
-                    // Non-whitespace lead: record the position only. The
-                    // identifier-char check is deferred to drain, where leads
-                    // inside literal tokens drop before ever paying for it.
-                    lanes.unicode_leads.push(p as u32);
-                }
-                continue;
+    let mut next = 0;
+    for first in (0..block_count).step_by(64) {
+        let mut some = misc.nonzero_blocks(first, cpu);
+        while some != 0 {
+            let blk = first + some.trailing_zeros() as usize;
+            some &= some - 1;
+            if VALIDATE_UTF8 && blk != next {
+                // A skipped block consumed the carried continuation bits
+                skip_lo = 0;
             }
-            // Vertical tab or form feed, the only misc bytes below 0x20.
-            if c < 0x20 {
-                lanes.irregular_whitespaces.push(Span::new(p as u32, p as u32 + 1));
-                continue;
-            }
-            if !bm_get(st, p, cpu) {
-                continue;
-            }
-            if c == b'#' {
-                if p == 0 && n > 1 && *src.add(1) == b'!' {
-                    continue;
-                }
-                // Accept an id-start or a leading unicode escape, so a
-                // private name whose first char is itself an escape forms
-                // one token instead of `#` + escape.
-                let c1 = *src.add(p + 1);
-                if !(is_id_start(c1, cpu) || (c1 == b'\\' && *src.add(p + 2) == b'u')) {
-                    continue;
-                }
-                let e0 = bm_next0(word, p + 1, n, cpu);
-                let e = if *src.add(e0) == b'\\'
-                    && *src.add(e0 + 1) == b'u'
-                    && !holds_unicode_ws(src, p + 1, e0)
-                {
-                    *kind.add(p) = tk!(PrivateIdentEscaped);
-                    nesc += 1;
-                    scan_ident_esc(src, n, e0, cpu)
-                } else {
-                    *kind.add(p) = tk!(PrivateIdent);
-                    e0
-                };
-                bm_clear_range(st, p + 1, e - 1, cpu);
+            next = blk + 1;
+            let mut m =
+                if VALIDATE_UTF8 { misc.block(blk, cpu) & !skip_lo } else { misc.block(blk, cpu) };
+            let mut leads = 0u64;
+            if VALIDATE_UTF8 {
+                skip_lo = 0;
             } else {
-                if *src.add(p + 1) != b'u' {
+                // Branches on a byte's kind predict badly in non-ASCII text, so only look at leads that
+                // may start whitespace.
+                let continuation = continuation_bytes(src.window::<64>(blk << 6), cpu);
+                // The other misc bytes aren't word bytes.
+                leads = m & word.block(blk, cpu) & !continuation;
+                let after = src.window::<64>((blk << 6) + 1);
+                let maybe_ws =
+                    hits64(after, &const { ByteSet::new([]) }, UNICODE_WS_SECOND_BYTES, cpu);
+                m &= !(continuation | (leads & !maybe_ws));
+            }
+            while m != 0 {
+                let bit = m.trailing_zeros() as usize;
+                m &= m - 1;
+                let p = (blk << 6) + bit;
+                // Never taken: classify clears every bit past the end, but the compiler cannot know.
+                if p >= src.len() {
+                    break;
+                }
+                let c = src[p];
+                // Multi-byte Unicode whitespace was bulk-classified as an
+                // identifier char; re-mark it as a whitespace token boundary.
+                // Continuation bytes and non-ws leads fall through cheaply.
+                if c >= 0x80 {
+                    if VALIDATE_UTF8 {
+                        let (ok, cont) = utf8_seq_check(src, p, cpu);
+                        if ok {
+                            // Consume the verified continuation bits so they are
+                            // not re-visited; a continuation still visible to the
+                            // walk had no valid lead - that is the stray-
+                            // continuation check.
+                            let cm: u128 = (((1u128 << cont) - 1) << 1) << (p & 63);
+                            m &= !(cm as u64);
+                            skip_lo |= (cm >> 64) as u64;
+                        } else if !utf8_bad {
+                            utf8_bad = true;
+                            // Span = the maximal invalid subpart; one diag per
+                            // file, context-free (fires inside strings too).
+                            lanes.push_diag(p as u32, (1 + cont) as u32, DiagCode::InvalidUtf8);
+                            continue;
+                        } else {
+                            continue;
+                        }
+                    }
+                    let len = src.unicode_ws_len_at(p, cpu);
+                    if len != 0 {
+                        kinds.set(p, TokenKind::Whitespace);
+                        word.clear_range(p, p + len - 1, cpu);
+                        token_start.set(p, cpu);
+                        token_start.clear_range(p + 1, p + len - 1, cpu);
+                        if p + len < src.len() {
+                            token_start.set(p + len, cpu);
+                        }
+                        lanes.irregular_whitespaces.push(Span::new(p as u32, (p + len) as u32));
+                        leads &= !(1 << bit);
+                    } else if VALIDATE_UTF8 {
+                        leads |= 1 << bit;
+                    }
                     continue;
                 }
-                *kind.add(p) = tk!(IdentEscaped);
-                nesc += 1;
-                let e = scan_ident_esc(src, n, p, cpu);
-                bm_clear_range(st, p + 1, e - 1, cpu);
+                // Vertical tab or form feed, the only misc bytes below 0x20.
+                if c < 0x20 {
+                    lanes.irregular_whitespaces.push(Span::new(p as u32, p as u32 + 1));
+                    continue;
+                }
+                if c == b'\\' && src[p + 1] == b'u' && p > 0 && word.get(p - 1, cpu) {
+                    joined_escapes.push(p as u32);
+                }
+                if !token_start.get(p, cpu) {
+                    continue;
+                }
+                lex_hash_or_backslash(lex, p, cpu);
+            }
+            if leads != 0 {
+                // Which of them are identifier chars is checked at the end, when most turn out to be
+                // in a comment or a literal.
+                unicode_leads.push((blk as u32, leads));
             }
         }
     }
-    nesc
+}
+
+/// Bits of the UTF-8 continuation bytes in block. Generic finds none, which is also right.
+#[cpu_multiversion]
+#[inline(always)]
+fn continuation_bytes(block: &[u8; 64], cpu: impl Cpu) -> u64 {
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(cpu) => continuation_bytes_avx2(block, cpu),
+        DynCpu::Neon(cpu) => continuation_bytes_neon(block, cpu),
+        DynCpu::Simd128(cpu) => continuation_bytes_simd128(block, cpu),
+        DynCpu::Generic(_) => 0,
+    }
+}
+
+/// 0x80 to 0xBF are the lowest 64 values as signed bytes.
+const FIRST_LEAD: i8 = 0xC0_u8 as i8;
+
+#[cpu_version(Avx2)]
+#[inline(always)]
+fn continuation_bytes_avx2(block: &[u8; 64], cpu: Avx2) -> u64 {
+    let (halves, _) = block.as_chunks::<32>();
+    let lo = Vec256::read_unaligned(&halves[0], cpu).lt_i8(FIRST_LEAD).movemask();
+    let hi = Vec256::read_unaligned(&halves[1], cpu).lt_i8(FIRST_LEAD).movemask();
+    u64::from(lo) | (u64::from(hi) << 32)
+}
+
+#[cpu_version(Neon)]
+#[inline(always)]
+fn continuation_bytes_neon(block: &[u8; 64], cpu: Neon) -> u64 {
+    let (quarters, _) = block.as_chunks::<16>();
+    mm64(
+        Vec128::read_unaligned(&quarters[0], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[1], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[2], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[3], cpu).lt_i8(FIRST_LEAD),
+    )
+}
+
+#[cpu_version(Simd128)]
+#[inline(always)]
+fn continuation_bytes_simd128(block: &[u8; 64], cpu: Simd128) -> u64 {
+    let (quarters, _) = block.as_chunks::<16>();
+    movemask64(
+        Vec128::read_unaligned(&quarters[0], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[1], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[2], cpu).lt_i8(FIRST_LEAD),
+        Vec128::read_unaligned(&quarters[3], cpu).lt_i8(FIRST_LEAD),
+    )
+}
+
+/// Lex the private name or the identifier with an escape that starts with the # or \ at p.
+///
+/// Any other is an [`Invalid`](TokenKind::Invalid) token.
+#[cpu_multiversion]
+#[inline(always)]
+fn lex_hash_or_backslash(lex: Lex, p: usize, cpu: impl Cpu) {
+    let Lex { src, bitmaps, kinds, .. } = lex;
+    let Bitmaps { token_start, word, .. } = *bitmaps;
+    let c = src[p];
+    // Classify leaves both as they are, which is not a kind.
+    kinds.set(p, TokenKind::Invalid);
+    if c == b'#' {
+        if p == 0 && src.len() > 1 && src[1] == b'!' {
+            return;
+        }
+        // Accept an id-start or a leading unicode escape, so a
+        // private name whose first char is itself an escape forms
+        // one token instead of `#` + escape.
+        let c1 = src[p + 1];
+        if !(is_id_start(c1, cpu) || (c1 == b'\\' && src[p + 2] == b'u')) {
+            return;
+        }
+        let e0 = word.next0(p + 1, src.len(), cpu);
+        let e = if src[e0] == b'\\' && src[e0 + 1] == b'u' && !holds_unicode_ws(src, p + 1, e0) {
+            kinds.set(p, TokenKind::PrivateIdentEscaped);
+            scan_ident_esc(src, e0, cpu)
+        } else {
+            kinds.set(p, TokenKind::PrivateIdent);
+            e0
+        };
+        token_start.clear_range(p + 1, e - 1, cpu);
+    } else {
+        if src[p + 1] != b'u' {
+            return;
+        }
+        kinds.set(p, TokenKind::IdentEscaped);
+        let e = scan_ident_esc(src, p, cpu);
+        token_start.clear_range(p + 1, e - 1, cpu);
+    }
 }
 
 /// Drop the irregular whitespace candidates that carve put inside a literal, comment or JSX text.
 #[cpu_version(Generic)]
 #[cold]
 #[inline(never)]
-pub fn retain_code_whitespace(st: &[u64], kind: &[u8], spans: &mut Vec<Span>) {
+pub fn retain_code_whitespace(token_start: Bitmap, kinds: Kinds, spans: &mut Vec<Span>) {
+    let cpu = BASELINE;
+
     spans.retain(|span| {
-        let p = span.start as usize;
-        let mut w = p >> 6;
-        let mut bits = st[w] & (u64::MAX >> (63 - (p & 63)));
-        while bits == 0 {
-            let Some(prev) = w.checked_sub(1) else { return false };
-            w = prev;
-            bits = st[w];
-        }
-        kind[(w << 6) + 63 - bits.leading_zeros() as usize] == tk!(Whitespace)
+        let token = token_start.prev1(span.start as usize + 1, cpu);
+        token.is_some_and(|q| kinds.get(q) == tk!(Whitespace))
     });
 }
 
@@ -179,9 +256,9 @@ pub fn retain_code_whitespace(st: &[u64], kind: &[u8], spans: &mut Vec<Span>) {
 #[cpu_version(Generic)]
 #[cold]
 #[inline(never)]
-unsafe fn holds_unicode_ws(src: *const u8, a: usize, b: usize) -> bool {
+fn holds_unicode_ws(src: Source, a: usize, b: usize) -> bool {
     let cpu = BASELINE;
-    (a..b).any(|i| *src.add(i) >= 0x80 && unicode_ws_len_at_unchecked(src, i, cpu) != 0)
+    (a..b).any(|i| src[i] >= 0x80 && src.unicode_ws_len_at(i, cpu) != 0)
 }
 
 /// Validate the UTF-8 sequence led by the byte at `p` (>= 0x80). Returns
@@ -191,8 +268,8 @@ unsafe fn holds_unicode_ws(src: *const u8, a: usize, b: usize) -> bool {
 /// as `std::str::from_utf8`'s `error_len`.
 #[cpu_multiversion]
 #[inline]
-unsafe fn utf8_seq_check(src: *const u8, p: usize, n: usize, _cpu: impl Cpu) -> (bool, usize) {
-    let (need, lo, hi): (usize, u8, u8) = match *src.add(p) {
+fn utf8_seq_check(src: Source, p: usize, _cpu: impl Cpu) -> (bool, usize) {
+    let (need, lo, hi): (usize, u8, u8) = match src[p] {
         0xC2..=0xDF => (1, 0x80, 0xBF),
         0xE0 => (2, 0xA0, 0xBF),
         0xE1..=0xEC | 0xEE..=0xEF => (2, 0x80, 0xBF),
@@ -204,10 +281,10 @@ unsafe fn utf8_seq_check(src: *const u8, p: usize, n: usize, _cpu: impl Cpu) -> 
         _ => return (false, 0),
     };
     let mut cont = 0usize;
-    if p + 1 < n && *src.add(p + 1) >= lo && *src.add(p + 1) <= hi {
+    if p + 1 < src.len() && src[p + 1] >= lo && src[p + 1] <= hi {
         cont = 1;
-        while cont < need && p + 1 + cont < n {
-            let b = *src.add(p + 1 + cont);
+        while cont < need && p + 1 + cont < src.len() {
+            let b = src[p + 1 + cont];
             if !(0x80..=0xBF).contains(&b) {
                 break;
             }

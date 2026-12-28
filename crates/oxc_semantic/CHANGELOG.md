@@ -4,6 +4,141 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🚀 Features
+
+- 7a9af88 semantic: Distinguish runtime declarations in merged TypeScript symbols (#32044) (Cameron)
+- 040bf6c semantic: Track function overload signatures in SymbolFlags (#32038) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 1d02bbc jsdoc: Attach documentation to class auto-accessors (#32425) (Cameron)
+- e5c175f jsdoc: Attach comments to TypeScript method and property signatures (#32388) (Cameron)
+- f9bbf69 semantic: Reject legacy numeric literals and escapes in TypeScript scripts (#32373) (Cameron)
+- 5800fe0 semantic: Check `var` and function conflicts in the declaring scope (#32370) (Cameron)
+- bfde858 semantic: Check await in TypeScript signatures and computed keys (#32358) (Cameron)
+- a04b1cd transformer/typescript: Hoist block functions in sloppy scripts (#32341) (Cameron)
+- 525da0b semantic: Prevent member write flags from leaking into sequence prefixes and unary operands (#32289) (Cameron)
+- 6b6c2d1 semantic: Preserve runtime bindings when erasing TypeScript declarations (#32047) (Cameron)
+
+### ⚡ Performance
+
+- 523a75c semantic: Read CFG node IDs directly from visited expressions (#32308) (Cameron)
+- f92946f semantic: Construct the selected node store once per builder (#32301) (Cameron)
+- 7d2275e semantic: Shrink AstNode from 24 to 16 bytes on 64-bit targets (#32210) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- d2991ec transformer/decorators: [**BREAKING**] Lower decorators by default when a target is set (4/4) (#28882) (Dunqing)
+- 9bb753c allocator: [**BREAKING**] Size AST clones up front, sharing the source text (#30686) (Jerry Zhao)
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+
+### 🚀 Features
+
+- 5a32541 semantic: Remap `Program::comments` and compact `next_node_id` in Full mode (#31026) (Cameron)
+- a3ab9a7 semantic: Preserve `NodeIds` and fill `DUMMY` nodes in Ancestry mode (#31025) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 3a94375 parser,semantic: Respect await and strict mode in interface signatures (#31497) (Cameron)
+- 04728ce parser: Reject unparenthesized TypeScript assertions as assignment targets (#31486) (Cameron)
+
+### ⚡ Performance
+
+- 4af604d semantic: Avoid quadratic CFG edges for literal switches without fallthrough (#31775) (Cameron)
+- a0c3aeb semantic: Skip scope and ancestry checks for unescaped strings (#31610) (Cameron)
+- 0d0b1e3 semantic: Move missing node ID allocation out of line (#31609) (Cameron)
+- 2a4e4b9 semantic: Isolate full node storage from ancestry traversal (#31607) (Cameron)
+- a47718b semantic: Read ancestry node IDs only when needed (#31606) (Cameron)
+- 7d6d0d4 semantic: Let final reference lookups stop at the end of the scope chain (#31586) (Cameron)
+- 2c42a27 semantic: Reuse the binding lookup when declaring fresh symbols (#31584) (Cameron)
+- 676ed03 semantic: Clone root unresolved names only on first use (#31582) (Cameron)
+- 29e24d5 semantic: Speed up `NodeId` rebuilds in Full mode (#31577) (Cameron)
+
+### 📚 Documentation
+
+- 0a14399 agents: Scope semantic testing guidance to semantic analysis (#31778) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 🐛 Bug Fixes
+
+- 66da0bf semantic: Gate the `Redeclaration` import on debug assertions (#31213) (Cameron)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+
+### 🐛 Bug Fixes
+
+- a9b7122 linter/jsdoc/require-param: Check rest params, TS parameter properties, and continuation-line tag names (#30849) (oxc-captain[bot])
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🐛 Bug Fixes
+
+- ad66bdb parser: Reject decorator calls after parenthesized and non-member expressions (#30213) (Dunqing)
+- dae2f74 semantic: Skip auto-increment for ambient non-const enums (#30172) (Cameron)
+- 597169d semantic: Allow omitted initializers in ambient non-const enums (#30171) (Cameron)
+- 59b196f semantic: Allow type queries on `arguments` in class fields and static blocks (#30169) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- 2bc8e89 diagnostics: [**BREAKING**] `NamedSource` support `&str` as name (#29851) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 41dbc08 mangler: Keep names set by redeclarations with keepNames (#30055) (Dunqing)
+- 0167451 parser: Treat `import x = require()` as module syntax (#29908) (camc314)
+- e27f727 semantic: Align JSDoc nullable type suggestions with TypeScript (#29947) (camc314)
+- e4e2ac4 parser,semantic: Reject invalid types in type arguments (#29945) (camc314)
+- 2f6a11f semantic: Keep catch parameters in the catch clause scope (#29635) (Dunqing)
+- f860f1b semantic: Resolve a private name to the enclosing class that declares it (#29714) (Nadir Ali)
+
+### ⚡ Performance
+
+- 27777a9 diagnostics: Loosen lifetime bound on `OxcDiagnostic::with_source_code` (#29849) (overlookmotel)
+- ec4090d semantic: Size the `Scoping` arena from symbol, reference and scope counts (#29809) (Boshen)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🚀 Features
+
+- 750033a semantic: Resolve labels to label IDs (#29612) (camc314)
+
+### 🐛 Bug Fixes
+
+- 1dc0ee9 semantic: Preserve catch and var binding identities (#28739) (Dunqing)
+
 ## [0.158.0] - 2026-11-09
 
 ### 🐛 Bug Fixes

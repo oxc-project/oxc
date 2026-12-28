@@ -1,36 +1,73 @@
-use std::mem::{self, MaybeUninit};
-
 use oxc_simd::{Avx2, Vec256, cpu_version};
 
-/// Ordered for speed, pairing `(` with `)`, `[` with `{` and `]` with `}` (see [`any_of`]).
-const BRACKET_BYTES: [u8; 6] = [b'(', b')', b'[', b'{', b']', b'}'];
+use crate::pipeline::source::Source;
 
-/// First byte at or after i that is one of needles, or n.
-///
-/// Needle order matters for speed. See comment on [`any_of`] below.
+use super::{BRACKET_BYTES, ByteSet};
+
+/// First byte at or after i that is in set or one of more, or src.len().
 #[cpu_version(Avx2)]
 #[inline]
-pub unsafe fn find_avx2<const K: usize>(
-    src: *const u8,
-    n: usize,
+pub fn find_avx2<const N: usize, const K: usize>(
+    src: Source,
     mut i: usize,
-    needles: [u8; K],
+    set: &ByteSet<N>,
+    more: [u8; K],
     cpu: Avx2,
 ) -> usize {
-    while i + 32 <= n {
-        let m = any_of(Vec256::load_unaligned(src.add(i), cpu), needles).movemask();
+    let n = src.len();
+    if let Some(last) = n.checked_sub(32) {
+        while i <= last {
+            let m = hits(Vec256::read_unaligned(src.window(i), cpu), set, more).movemask();
+            if m != 0 {
+                return i + m.trailing_zeros() as usize;
+            }
+            i += 32;
+        }
+    }
+    if i < n {
+        // The last window reaches into the padding, so its bits past n are dropped.
+        let m = hits(Vec256::read_unaligned(src.window(i), cpu), set, more).movemask();
+        let m = m & (u32::MAX >> (32 - (n - i)));
         if m != 0 {
             return i + m.trailing_zeros() as usize;
         }
-        i += 32;
-    }
-    while i < n {
-        if needles.contains(&*src.add(i)) {
-            return i;
-        }
-        i += 1;
     }
     n
+}
+
+/// Bits of the bytes of `window` that are in `set` or one of `more`: bit `i` for `window[i]`.
+#[cpu_version(Avx2)]
+#[inline(always)]
+pub fn hits32_avx2<const N: usize, const K: usize>(
+    window: &[u8; 32],
+    set: &ByteSet<N>,
+    more: [u8; K],
+    cpu: Avx2,
+) -> u32 {
+    hits(Vec256::read_unaligned(window, cpu), set, more).movemask()
+}
+
+/// Lanes of `v` which are in `set`.
+#[cpu_version(Avx2)]
+#[inline(always)]
+pub fn in_set_avx2<const N: usize>(v: Vec256<Avx2>, set: &ByteSet<N>) -> Vec256<Avx2> {
+    // The lookup gives 0 for non-ASCII bytes, which doesn't equal them.
+    Vec256::splat_v128(set.lut.read(v.cpu())).shuffle_u8s(v).eq_u8(v)
+}
+
+/// Lanes of `v` which are in `set` or one of `more`.
+#[cpu_version(Avx2)]
+#[inline(always)]
+fn hits<const N: usize, const K: usize>(
+    v: Vec256<Avx2>,
+    set: &ByteSet<N>,
+    more: [u8; K],
+) -> Vec256<Avx2> {
+    let mut m = if N == 0 { Vec256::zero(v.cpu()) } else { in_set_avx2(v, set) };
+    for c in more {
+        m |= v.eq_u8(c);
+    }
+    m
 }
 
 /// Bits of the 64 bytes at `base` that are brackets (`(){}[]`): bit `i` for byte `base + i`.
@@ -48,7 +85,7 @@ pub fn bracket_bits_avx2(src: &[u8], base: usize, cpu: Avx2) -> u64 {
     out
 }
 
-// The compares are OR-folded pairwise, level by level, so the tree stays shallow for 7 needles.
+// The compares are OR-folded pairwise, level by level, so the tree stays shallow for 6 needles.
 //
 // Needle order matters for speed. When 2 bytes differ in only 1 bit, LLVM folds their 2 compares
 // and the OR into 1 AND and 1 compare, saving an op.
@@ -61,11 +98,16 @@ pub fn bracket_bits_avx2(src: &[u8], base: usize, cpu: Avx2) -> u64 {
 //
 // LLVM only does this when the 2 compares are OR-ed together directly,
 // i.e. when the bytes are at indexes `2 * j` and `2 * j + 1` in `needles`.
-// The byte sets passed to `find` are ordered to make such pairs.
+// `BRACKET_BYTES` is ordered to make such pairs. It can't be a `ByteSet`, as `[` and `{` share a
+// low nibble, and so do `]` and `}`.
 #[cpu_version(Avx2)]
 #[inline(always)]
 fn any_of<const N: usize>(v: Vec256<Avx2>, needles: [u8; N]) -> Vec256<Avx2> {
-    let mut m = array_map(needles, |c| v.eq_u8(c), v.cpu());
+    // Not needles.map, which is std code built without AVX2 and may call the compares out of line.
+    let mut m = [Vec256::zero(v.cpu()); N];
+    for (slot, &c) in m.iter_mut().zip(&needles) {
+        *slot = v.eq_u8(c);
+    }
     let mut len = N;
     while len > 1 {
         let half = len / 2;
@@ -78,25 +120,4 @@ fn any_of<const N: usize>(v: Vec256<Avx2>, needles: [u8; N]) -> Vec256<Avx2> {
         len = half + len % 2;
     }
     m[0]
-}
-
-/// Equivalent of `<[T; N]>::map`, which is guaranteed to be inlined.
-///
-/// `map` is `std` code, which is compiled without AVX2.
-/// If LLVM doesn't inline it into the caller, it calls the intrinsics out of line.
-#[cpu_version(Avx2)]
-#[inline(always)]
-fn array_map<T, U, const N: usize>(array: [T; N], f: impl Fn(T) -> U, _cpu: Avx2) -> [U; N] {
-    // If `f` panics, the values already in `out` aren't dropped. Ensure that can't leak memory.
-    const { assert!(!mem::needs_drop::<U>()) };
-
-    let mut out = [const { MaybeUninit::<U>::uninit() }; N];
-
-    for (slot, value) in out.iter_mut().zip(array) {
-        slot.write(f(value));
-    }
-
-    // SAFETY: `out` and `array` are both `N` long, so the loop initialized every element of `out`.
-    // `MaybeUninit<U>` has the same layout as `U`.
-    unsafe { mem::transmute_copy::<[MaybeUninit<U>; N], [U; N]>(&out) }
 }

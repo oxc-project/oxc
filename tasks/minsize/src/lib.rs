@@ -7,18 +7,18 @@ use std::{
     path::Path,
 };
 
+use brotli::CompressorWriter;
 use cow_utils::CowUtils;
 use flate2::{Compression, write::GzEncoder};
 use humansize::{DECIMAL, format_size};
 use pico_args::Arguments;
-use rustc_hash::FxHashMap;
 
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_minifier::{
     CompressOptions, MangleOptions, ManglePropertiesOptions, Minifier, MinifierOptions,
 };
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use oxc_tasks_common::{TestFile, TestFiles, project_root};
@@ -48,59 +48,16 @@ pub fn run() -> Result<(), io::Error> {
 
     let path = project_root().join("tasks/minsize/minsize.snap");
 
-    // Data copied from https://github.com/privatenumber/minification-benchmarks
-    let targets = FxHashMap::<&str, &str>::from_iter([
-        ("react.development.js", "23.70 kB"),
-        ("moment.js", "59.82 kB"),
-        ("jquery.js", "90.07 kB"),
-        ("vue.js", "118.14 kB"),
-        ("lodash.js", "72.48 kB"),
-        ("d3.js", "270.13 kB"),
-        ("bundle.min.js", "458.89 kB"),
-        ("three.js", "646.76 kB"),
-        ("victory.js", "724.14 kB"),
-        ("echarts.js", "1.01 MB"),
-        ("antd.js", "2.31 MB"),
-        ("typescript.js", "3.49 MB"),
-    ]);
-
-    let gzip_targets = FxHashMap::<&str, &str>::from_iter([
-        ("react.development.js", "8.54 kB"),
-        ("moment.js", "19.33 kB"),
-        ("jquery.js", "31.95 kB"),
-        ("vue.js", "44.37 kB"),
-        ("lodash.js", "26.20 kB"),
-        ("d3.js", "90.80 kB"),
-        ("bundle.min.js", "126.71 kB"),
-        ("three.js", "163.73 kB"),
-        ("victory.js", "181.07 kB"),
-        ("echarts.js", "331.56 kB"),
-        ("antd.js", "488.28 kB"),
-        ("typescript.js", "915.50 kB"),
-    ]);
-
     let mut out = String::new();
 
     let width = 11;
     writeln!(
         out,
-        "{:width$} | {:width$} | {:width$} | {:width$} | {:width$} |",
-        "",
-        "Oxc props",
-        "ESBuild",
-        "Oxc props",
-        "ESBuild",
-        width = width,
-    )
-    .unwrap();
-    writeln!(
-        out,
-        "{:width$} | {:width$} | {:width$} | {:width$} | {:width$} | {:width$} | File",
+        "{:width$} | {:width$} | {:width$} | {:width$} | {:width$} | File",
         "Original",
-        "minified",
-        "minified",
-        "gzip",
-        "gzip",
+        "Minified",
+        "Gzip",
+        "Brotli",
         "Iterations",
         width = width,
     )
@@ -113,7 +70,7 @@ pub fn run() -> Result<(), io::Error> {
         .unwrap()
         .file_name
         .len();
-    out.push_str(&str::repeat("-", width * 5 + fixture_width + 15));
+    out.push_str(&str::repeat("-", (width + 3) * 5 + fixture_width));
     out.push('\n');
 
     let save_path = Path::new("./target/minifier").join(marker);
@@ -125,12 +82,11 @@ pub fn run() -> Result<(), io::Error> {
         fs::write(save_path.join(&file.file_name), &minified).unwrap();
 
         let s = format!(
-            "{:width$} | {:width$} | {:width$} | {:width$} | {:width$} | {:width$} | {}\n\n",
+            "{:width$} | {:width$} | {:width$} | {:width$} | {:width$} | {}\n\n",
             format_size(file.source_text.len(), DECIMAL),
             format_bytes(minified.len()),
-            targets[file.file_name.as_str()],
             format_bytes(gzip_size(&minified)),
-            gzip_targets[file.file_name.as_str()],
+            format_bytes(brotli_size(&minified)),
             iterations,
             file.file_name,
             width = width
@@ -164,7 +120,7 @@ fn minify(
     mangle_properties: bool,
 ) -> (String, u8) {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, source_type).parse();
+    let ret = Source::from_str(source_text, source_type, &allocator).parse();
     assert!(ret.diagnostics.is_empty());
     let mut program = ret.program;
     let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
@@ -213,6 +169,13 @@ fn gzip_size(s: &str) -> usize {
     e.write_all(s.as_bytes()).unwrap();
     let s = e.finish().unwrap();
     s.len()
+}
+
+fn brotli_size(s: &str) -> usize {
+    // Use the highest quality with Brotli's default window size.
+    let mut encoder = CompressorWriter::new(Vec::new(), 4096, 11, 22);
+    encoder.write_all(s.as_bytes()).unwrap();
+    encoder.finish().unwrap().len()
 }
 
 fn assert_eq_minified_code(s1: &str, s2: &str, filename: &str) {

@@ -11,10 +11,13 @@ use crate::{EnvOptions, context::TraverseCtx, state::TransformState};
 use module_imports::ModuleImportsStore;
 
 pub mod arrow_function_converter;
+pub mod class_lowering;
+pub mod class_transform;
 pub mod computed_key;
 pub mod duplicate;
 pub mod helper_loader;
 pub mod module_imports;
+pub mod optional_chain;
 pub mod statement_injector;
 pub mod top_level_statements;
 pub mod var_declarations;

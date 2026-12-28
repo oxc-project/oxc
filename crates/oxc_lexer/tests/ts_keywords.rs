@@ -1,10 +1,8 @@
 //! TS-mode keyword recognition: the TS set is active only under
-//! `LexOptions::ts`, JS mode must be unaffected, and the wider TS hash key
-//! must separate the pairs the JS key cannot.
+//! `LexOptions::ts`, JS mode must be unaffected, and the hash
+//! must separate the pairs that their first and last letters and length do not.
 
-#![cfg(target_endian = "little")]
-
-use oxc_lexer::{LexOptions, PAD, TokenKind, testing::lex_utf8_with_cpu};
+use oxc_lexer::{LexOptions, TokenKind, testing::lex_with_cpu};
 use oxc_simd::{DynCpu, test_cpus};
 
 /// All 35 TS-mode additions, mirroring `KEYWORDS_TS_EXTRA` (kept literal so
@@ -49,13 +47,10 @@ const TS_WORDS: [(&str, TokenKind); 35] = [
 
 /// Lex and return the non-trivia kinds (EOF dropped).
 fn kinds(code: &str, ts: bool, jsx: bool, cpu: DynCpu) -> Vec<TokenKind> {
-    let mut buf = code.as_bytes().to_vec();
-    let n = buf.len();
-    buf.resize(n + PAD, 0);
     let opts = LexOptions { jsx, ts, ..Default::default() };
-    let (res, arena) = lex_utf8_with_cpu(&buf, u32::try_from(n).unwrap(), opts, cpu);
-    let count = res.token_count as usize;
-    res.tok_kinds(&arena)[..count].iter().copied().filter(|kk| !kk.is_trivia()).collect()
+    let res = lex_with_cpu(code, opts, cpu);
+    let count = res.token_count();
+    res.kinds()[..count].iter().copied().filter(|kk| !kk.is_trivia()).collect()
 }
 
 fn first_kind(code: &str, ts: bool, cpu: DynCpu) -> TokenKind {
@@ -94,8 +89,7 @@ fn js_keywords_identical_in_both_modes(cpu: DynCpu) {
 
 #[test_cpus]
 fn ts_key_separates_narrow_key_collisions(cpu: DynCpu) {
-    // These pairs share (c0, c1, len) - the JS key cannot tell them apart,
-    // the TS (c0, c1, last, len) key must.
+    // These pairs share (c0, c1, len), which the hash must tell apart.
     assert_eq!(first_kind("static", true, cpu), TokenKind::KwStatic);
     assert_eq!(first_kind("string", true, cpu), TokenKind::KwString);
     assert_eq!(first_kind("declare", true, cpu), TokenKind::KwDeclare);
@@ -112,7 +106,6 @@ fn ts_key_separates_narrow_key_collisions(cpu: DynCpu) {
 #[test_cpus]
 fn near_misses_stay_ident(cpu: DynCpu) {
     for w in [
-        // spellchecker:off
         "types",
         "strin",
         "stringg",
@@ -129,7 +122,6 @@ fn near_misses_stay_ident(cpu: DynCpu) {
         "prototype",
         "Number",
         "String",
-        // spellchecker:on
     ] {
         assert_eq!(first_kind(w, true, cpu), TokenKind::Ident, "ts near-miss: {w}");
         assert_eq!(first_kind(w, false, cpu), TokenKind::Ident, "js near-miss: {w}");
@@ -230,6 +222,14 @@ fn number_adjacency_long_words(cpu: DynCpu) {
     let long = kinds("3instanceofabcdefghijklmnopqrstuvwxyz x", false, false, cpu);
     assert_eq!(long[0], TokenKind::Number);
     assert_eq!(long[1], TokenKind::Ident);
+}
+
+#[test_cpus]
+fn keyword_right_before_number_or_private_name(cpu: DynCpu) {
+    let case = kinds("case.5:", false, false, cpu);
+    assert_eq!(case[..3], [TokenKind::KwCase, TokenKind::Number, TokenKind::Colon]);
+    let name = kinds("return#x in y", false, false, cpu);
+    assert_eq!(name[..3], [TokenKind::KwReturn, TokenKind::PrivateIdent, TokenKind::KwIn]);
 }
 
 #[test_cpus]

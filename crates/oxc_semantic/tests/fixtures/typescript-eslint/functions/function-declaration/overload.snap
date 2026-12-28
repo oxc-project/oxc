@@ -63,7 +63,7 @@ input_file: crates/oxc_semantic/tests/fixtures/typescript-eslint/functions/funct
     "node": "Program",
     "symbols": [
       {
-        "flags": "SymbolFlags(Function)",
+        "flags": "SymbolFlags(Function | FunctionOverloadSignature)",
         "id": 0,
         "name": "foo",
         "node": "Function(foo)",

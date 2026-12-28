@@ -27,11 +27,8 @@ const CACHE_DIR_PATH = pathJoin(import.meta.dirname, "../../../target");
 // `ParenthesizedExpression` / `TSParenthesizedType` nodes, and the fixture and conformance suites
 // check both modes against Rust.
 //
-// `experimentalRawTransfer` is how the printer is meant to be used, so the ASTs here are the shape it really sees.
-const PARSE_OPTIONS = {
-  preserveParens: false,
-  experimentalRawTransfer: true,
-};
+// `rawTransfer` is how the printer is meant to be used, so the ASTs here are the shape it really sees.
+const PARSE_OPTIONS = { preserveParens: false, rawTransfer: true };
 
 const INLINE_JS = `
 class Foo extends Bar {

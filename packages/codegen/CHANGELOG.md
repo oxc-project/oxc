@@ -4,6 +4,103 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- a91f78b codegen: Keep object properties valid around commented shorthand values (#32459) (Cameron)
+- cf12116 codegen: Separate JSX from less-than operators when minifying (#32456) (Cameron)
+- 4cc4fef codegen: Parenthesize TypeScript casts before less-than comparisons (#32292) (Cameron)
+- 438ff17 codegen: Avoid double parentheses around commented `yield` sequences (#32057) (Cameron)
+
+### ⚡ Performance
+
+- 2c0ddc2 codegen: Print identifier and literal arguments directly in JavaScript (#32220) (Cameron)
+- ff6909f codegen: Specialize common operands in JavaScript call and member chains (#32219) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
+## [0.164.0] - 2026-12-21
+
+### 🚀 Features
+
+- 7858c4c codegen: Preserve `@__NOINLINE__` annotations on call expressions (#31679) (Cameron)
+
+### 🐛 Bug Fixes
+
+- eaa004a codegen: Parenthesize destructuring arguments in minified output (#31480) (Cameron)
+- 0f85391 codegen: Parenthesize destructuring assignments in argument lists (#31477) (Cameron)
+- a0c3962 codegen: Parenthesize `as` expressions before bitwise OR and AND (#31475) (Cameron)
+- 4eb3753 codegen: Cover generated lines which no mapping reaches (#31388) (Dunqing)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 🚀 Features
+
+- c5451a7 napi/parser: Stabilize raw transfer (#31189) (overlookmotel)
+- 6f11f75 napi/parser, linter/plugins: Make raw transfer supported on all NodeJS versions and Bun (#31166) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 18acad6 codegen: Avoid double-parenthesizing pife function and arrow decorators (#31100) (Cameron)
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 4bd5ea1 codegen: Wrap arrows in a `for` init for JavaScriptCore (#30656) (Dunqing)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 9162a8e codegen,packages/codegen: Parenthesize conditional `infer` constraints (#30101) (Cameron)
+- e8923b9 codegen,packages/codegen: Parenthesize `asserts` type references before keywords (#30091) (Cameron)
+- ad63be4 codegen,packages/codegen: Parenthesize decorators not of the form `@a.b` or `@a.b()` (#30083) (Cameron)
+
+### ⚡ Performance
+
+- d498745 packages/codegen: Avoid a redundant `type` lookup in `endsWithAssertsReference` (#30104) (Cameron)
+- cc67720 packages/codegen: Reduce polymorphic `type` lookups in `forOfHeadNeedsWrapping` (#30096) (overlookmotel)
+- d18f52e packages/codegen: Reduce polymorphic `type` lookups in `decoratorNeedsWrap` (#30095) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- 6838760 packages/codegen: Parenthesize for-of targets that start with `let` (#30071) (Cameron)
+- 13dd5ac packages/codegen: Parenthesize comma expressions in enum initializers (#30070) (Cameron)
+- c4e4fcc packages/codegen: Parenthesize private `in` checks in for initializers (#30073) (Cameron)
+- 32882ef packages/codegen: Parenthesize comma expressions in export assignments (#30072) (Cameron)
+- 7d8998d packages/codegen: Parenthesize comma expressions in JSX containers (#30074) (Cameron)
+- c98b8b1 packages/codegen: Parenthesize TypeScript instantiation operands (#30068) (Cameron)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🐛 Bug Fixes
+
+- 11dbaf4 ecmascript: Prefer hex integers when lengths tie (#29436) (camc314)
+
 ## [0.158.0] - 2026-11-09
 
 ### 🐛 Bug Fixes

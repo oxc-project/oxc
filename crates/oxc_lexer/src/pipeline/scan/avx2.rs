@@ -1,124 +1,81 @@
 use oxc_simd::{Avx2, Vec256, cpu_version};
 
-use super::common::lic_verify_at;
+use crate::pipeline::{
+    bytes::is_ls_ps_tail,
+    find::{NEWLINES, in_set_avx2},
+    source::Source,
+};
+
+use super::common::LICENSE_MARKS;
 
 #[cpu_version(Avx2)]
-pub unsafe fn scan_block_comment_avx2(
-    src: *const u8,
-    n: usize,
-    mut i: usize,
-    cpu: Avx2,
-) -> (usize, bool, i64) {
-    let mut saw_nl = false;
-    let mut lic_q: i64 = -1;
-    while i + 32 <= n {
-        let v = Vec256::load_unaligned(src.add(i), cpu);
-        let vn = Vec256::load_unaligned(src.add(i + 1), cpu);
-        let term = (v.eq_u8(b'*') & vn.eq_u8(b'/')).movemask();
-        let nl = if saw_nl { 0 } else { (v.eq_u8(b'\n') | v.eq_u8(b'\r')).movemask() };
-        let at = if lic_q < 0 { v.eq_u8(b'@').movemask() } else { 0 };
-        if term != 0 {
-            let j = term.trailing_zeros() as usize;
-            let bodymask: u32 = if j > 0 { (1u32 << j) - 1 } else { 0 };
-            saw_nl |= (nl & bodymask) != 0;
-            if lic_q < 0 {
-                let am = at & bodymask;
-                if am != 0 {
-                    lic_q = lic_first(src, i, am, cpu);
-                }
+#[inline(never)]
+pub fn scan_block_comment_avx2(src: Source, mut i: usize, cpu: Avx2) -> (usize, bool) {
+    let mut marks = Vec256::zero(cpu);
+    // One window for all reads, as each would have a bounds check of its own.
+    while let Some(window) = src.get_window::<67>(i) {
+        let read = |at: usize| Vec256::read_unaligned(window[at..].first_chunk().unwrap(), cpu);
+        let (v0, v1) = (read(0), read(32));
+        marks |= v0.eq_u8(b'@') & in_set_avx2(read(3), &LICENSE_MARKS);
+        marks |= v1.eq_u8(b'@') & in_set_avx2(read(35), &LICENSE_MARKS);
+        let ends0 = v0.eq_u8(b'*') & read(1).eq_u8(b'/');
+        let ends1 = v1.eq_u8(b'*') & read(33).eq_u8(b'/');
+        if !(ends0 | ends1).is_zero() {
+            let star = i + mask64(ends0, ends1).trailing_zeros() as usize;
+            // A star past the end of the source is in the padding, so no comment ends here.
+            if star < src.len() {
+                return (star + 1, !marks.is_zero());
             }
-            return (i + j + 1, saw_nl, lic_q);
         }
-        saw_nl |= nl != 0;
-        if lic_q < 0 && at != 0 {
-            lic_q = lic_first(src, i, at, cpu);
-        }
-        i += 32;
+        i += 64;
     }
-    while i + 1 < n {
-        let c = *src.add(i);
-        if c == b'*' && *src.add(i + 1) == b'/' {
-            return (i + 1, saw_nl, lic_q);
-        }
-        if c == b'\n' || c == b'\r' {
-            saw_nl = true;
-        }
-        if c == b'@' && lic_q < 0 && lic_verify_at(src, i, cpu) {
-            lic_q = i as i64;
+    // There is no window for the last two bytes of the source.
+    while i < src.len() {
+        if src[i] == b'*' && src[i + 1] == b'/' {
+            return (i + 1, !marks.is_zero());
         }
         i += 1;
     }
-    (n, saw_nl, lic_q)
+    (src.len(), !marks.is_zero())
 }
 
-/// Scan a `//` line comment to its LineTerminator (LF, CR, or LS/PS),
-/// tracking the first `@license` / `@preserve` position for comment
-/// metadata. A 0xE2 that isn't LS/PS (typographic punctuation in prose) is
-/// cleared from the mask and the scan continues; the LS/PS confirm can read
-/// the pad, which never matches 0x80.
+/// A 0xE2 that isn't LS/PS (typographic punctuation in prose) is cleared from the mask and the
+/// scan continues; the LS/PS confirm can read the pad, which never matches 0x80.
 #[cpu_version(Avx2)]
-pub unsafe fn scan_line_comment_avx2(
-    src: *const u8,
-    n: usize,
-    mut i: usize,
-    cpu: Avx2,
-) -> (usize, i64) {
-    let mut lic_q: i64 = -1;
-    while i + 32 <= n {
-        let v = Vec256::load_unaligned(src.add(i), cpu);
-        let mut term = (v.eq_u8(b'\n') | v.eq_u8(b'\r') | v.eq_u8(0xE2)).movemask();
-        let at = v.eq_u8(b'@').movemask();
+pub fn scan_line_comment_avx2(src: Source, mut i: usize, cpu: Avx2) -> (usize, bool) {
+    let n = src.len();
+    let mut has_at = false;
+    while i < n {
+        let (halves, _) = src.window::<64>(i).as_chunks();
+        let v0 = Vec256::read_unaligned(&halves[0], cpu);
+        let v1 = Vec256::read_unaligned(&halves[1], cpu);
+        let mut term = mask64(
+            in_set_avx2(v0, &NEWLINES) | v0.eq_u8(0xE2),
+            in_set_avx2(v1, &NEWLINES) | v1.eq_u8(0xE2),
+        );
+        let at = mask64(v0.eq_u8(b'@'), v1.eq_u8(b'@'));
         while term != 0 {
             let t = term.trailing_zeros() as usize;
-            let c = *src.add(i + t);
-            if c == 0xE2
-                && !(*src.add(i + t + 1) == 0x80
-                    && (*src.add(i + t + 2) == 0xA8 || *src.add(i + t + 2) == 0xA9))
-            {
+            // A terminator at or past n is in the padding, so the comment runs to n.
+            if i + t >= n {
+                break;
+            }
+            let c = src[i + t];
+            if c == 0xE2 && !is_ls_ps_tail(src[i + t + 1], src[i + t + 2], cpu) {
                 term &= term - 1; // not LS/PS: clear and keep scanning
                 continue;
             }
-            if lic_q < 0 {
-                let am = at & if t > 0 { (1u32 << t) - 1 } else { 0 };
-                if am != 0 {
-                    lic_q = lic_first(src, i, am, cpu);
-                }
-            }
-            return (i + t, lic_q);
+            return (i + t, has_at || at & ((1 << t) - 1) != 0);
         }
-        if lic_q < 0 && at != 0 {
-            lic_q = lic_first(src, i, at, cpu);
-        }
-        i += 32;
+        has_at |= at != 0;
+        i += 64;
     }
-    while i < n {
-        let c = *src.add(i);
-        if c == b'\n' || c == b'\r' {
-            return (i, lic_q);
-        }
-        if c == 0xE2
-            && *src.add(i + 1) == 0x80
-            && (*src.add(i + 2) == 0xA8 || *src.add(i + 2) == 0xA9)
-        {
-            return (i, lic_q);
-        }
-        if c == b'@' && lic_q < 0 && lic_verify_at(src, i, cpu) {
-            lic_q = i as i64;
-        }
-        i += 1;
-    }
-    (n, lic_q)
+    (n, has_at)
 }
 
+/// One bit per lane of `lo` then `hi`.
 #[cpu_version(Avx2)]
 #[inline(always)]
-unsafe fn lic_first(src: *const u8, base: usize, mut am: u32, cpu: Avx2) -> i64 {
-    while am != 0 {
-        let q = base + am.trailing_zeros() as usize;
-        am &= am - 1;
-        if lic_verify_at(src, q, cpu) {
-            return q as i64;
-        }
-    }
-    -1
+fn mask64(lo: Vec256<Avx2>, hi: Vec256<Avx2>) -> u64 {
+    u64::from(lo.movemask()) | (u64::from(hi.movemask()) << 32)
 }

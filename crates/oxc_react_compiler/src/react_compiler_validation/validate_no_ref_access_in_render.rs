@@ -1,24 +1,26 @@
-use std::sync::atomic::{AtomicU32, Ordering};
-
 use rustc_hash::{FxHashMap, FxHashSet};
-
-use oxc_diagnostics::{OxcDiagnostic, Severity};
-use oxc_index::IndexSlice;
 use smallvec::SmallVec;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::environment::Environment;
-use crate::react_compiler_hir::object_shape::HookKind;
-use crate::react_compiler_hir::visitors::{
-    each_instruction_value_operand as canonical_each_instruction_value_operand,
-    each_pattern_operand, each_terminal_operand,
-};
-use crate::react_compiler_hir::{
-    AliasingEffect, BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue,
-    ParamPattern, Place, PrimitiveValue, Terminal, Type, TypeId, UnaryOperator, is_use_ref_type,
-};
 use oxc_ast::ast::LogicalOperator;
+use oxc_diagnostics::{OxcDiagnostic, Severity};
+use oxc_index::IndexSlice;
 use oxc_span::Span;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{
+        AliasingEffect, BlockId, FunctionId, HirFunction, Identifier, IdentifierId,
+        InstructionValue, ParamPattern, Place, PrimitiveValue, Terminal, Type, TypeId,
+        UnaryOperator,
+        environment::Environment,
+        is_use_ref_type,
+        object_shape::HookKind,
+        visitors::{
+            each_instruction_value_operand as canonical_each_instruction_value_operand,
+            each_pattern_operand, each_terminal_operand,
+        },
+    },
+};
 
 // --- RefId ---
 
@@ -26,10 +28,20 @@ oxc_index::define_nonmax_u32_index_type! {
     struct RefId;
 }
 
-static REF_ID_COUNTER: AtomicU32 = AtomicU32::new(0);
+struct RefIdGen {
+    next: u32,
+}
 
-fn next_ref_id() -> RefId {
-    RefId::from_usize(REF_ID_COUNTER.fetch_add(1, Ordering::Relaxed) as usize)
+impl RefIdGen {
+    fn new() -> Self {
+        Self { next: 0 }
+    }
+
+    fn next(&mut self) -> RefId {
+        let id = self.next;
+        self.next += 1;
+        RefId::from_usize(id as usize)
+    }
 }
 
 // --- RefAccessType / RefAccessRefType / RefFnType ---
@@ -115,6 +127,37 @@ impl PartialEq for RefFnType {
 }
 
 impl RefAccessType {
+    // Unlike the TS implementation, ignore growth of ref-free structures for
+    // convergence while retaining their nullable return types for ref guards.
+    fn is_ref_free_structure(&self) -> bool {
+        let Self::Structure { value, fn_type } = self else {
+            return false;
+        };
+        let mut pending: SmallVec<_, 4> = SmallVec::from([(value, fn_type)]);
+        while let Some((value, fn_type)) = pending.pop() {
+            if let Some(fn_type) = fn_type {
+                if fn_type.read_ref_effect {
+                    return false;
+                }
+                match &*fn_type.return_type {
+                    Self::None | Self::Nullable => {}
+                    Self::Structure { value, fn_type } => pending.push((value, fn_type)),
+                    Self::Guard { .. } | Self::Ref { .. } | Self::RefValue { .. } => return false,
+                }
+            }
+            match value.as_deref() {
+                None => {}
+                Some(RefAccessRefType::Structure { value, fn_type }) => {
+                    pending.push((value, fn_type));
+                }
+                Some(RefAccessRefType::Ref { .. } | RefAccessRefType::RefValue { .. }) => {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// Try to convert a `RefAccessType` to a `RefAccessRefType` (the Ref/RefValue/Structure subset).
     fn to_ref_type(&self) -> Option<RefAccessRefType> {
         match self {
@@ -149,7 +192,11 @@ impl RefAccessType {
 
 // --- Join operations ---
 
-fn join_ref_access_ref_types(a: &RefAccessRefType, b: &RefAccessRefType) -> RefAccessRefType {
+fn join_ref_access_ref_types(
+    a: &RefAccessRefType,
+    b: &RefAccessRefType,
+    id_gen: &mut RefIdGen,
+) -> RefAccessRefType {
     match (a, b) {
         (
             RefAccessRefType::RefValue { ref_id: a_id, .. },
@@ -164,10 +211,10 @@ fn join_ref_access_ref_types(a: &RefAccessRefType, b: &RefAccessRefType) -> RefA
         (RefAccessRefType::RefValue { .. }, _) => a.clone(),
         (_, RefAccessRefType::RefValue { .. }) => b.clone(),
         (RefAccessRefType::Ref { ref_id: a_id }, RefAccessRefType::Ref { ref_id: b_id }) => {
-            if a_id == b_id { a.clone() } else { RefAccessRefType::Ref { ref_id: next_ref_id() } }
+            if a_id == b_id { a.clone() } else { RefAccessRefType::Ref { ref_id: id_gen.next() } }
         }
         (RefAccessRefType::Ref { .. }, _) | (_, RefAccessRefType::Ref { .. }) => {
-            RefAccessRefType::Ref { ref_id: next_ref_id() }
+            RefAccessRefType::Ref { ref_id: id_gen.next() }
         }
         (
             RefAccessRefType::Structure { value: a_value, fn_type: a_fn },
@@ -181,13 +228,14 @@ fn join_ref_access_ref_types(a: &RefAccessRefType, b: &RefAccessRefType) -> RefA
                     return_type: Box::new(join_ref_access_types(
                         &a_fn.return_type,
                         &b_fn.return_type,
+                        id_gen,
                     )),
                 }),
             };
             let value = match (a_value, b_value) {
                 (None, other) | (other, None) => other.clone(),
                 (Some(a_val), Some(b_val)) => {
-                    Some(Box::new(join_ref_access_ref_types(a_val, b_val)))
+                    Some(Box::new(join_ref_access_ref_types(a_val, b_val, id_gen)))
                 }
             };
             RefAccessRefType::Structure { value, fn_type }
@@ -195,7 +243,11 @@ fn join_ref_access_ref_types(a: &RefAccessRefType, b: &RefAccessRefType) -> RefA
     }
 }
 
-fn join_ref_access_types(a: &RefAccessType, b: &RefAccessType) -> RefAccessType {
+fn join_ref_access_types(
+    a: &RefAccessType,
+    b: &RefAccessType,
+    id_gen: &mut RefIdGen,
+) -> RefAccessType {
     match (a, b) {
         (RefAccessType::None, other) | (other, RefAccessType::None) => other.clone(),
         (RefAccessType::Guard { ref_id: a_id }, RefAccessType::Guard { ref_id: b_id }) => {
@@ -209,7 +261,7 @@ fn join_ref_access_types(a: &RefAccessType, b: &RefAccessType) -> RefAccessType 
         (RefAccessType::Nullable, other) | (other, RefAccessType::Nullable) => other.clone(),
         _ => match (a.to_ref_type(), b.to_ref_type()) {
             (Some(a_ref), Some(b_ref)) => {
-                RefAccessType::from_ref_type(&join_ref_access_ref_types(&a_ref, &b_ref))
+                RefAccessType::from_ref_type(&join_ref_access_ref_types(&a_ref, &b_ref, id_gen))
             }
             (Some(r), None) | (None, Some(r)) => RefAccessType::from_ref_type(&r),
             _ => RefAccessType::None,
@@ -217,8 +269,8 @@ fn join_ref_access_types(a: &RefAccessType, b: &RefAccessType) -> RefAccessType 
     }
 }
 
-fn join_ref_access_types_many(types: &[RefAccessType]) -> RefAccessType {
-    types.iter().fold(RefAccessType::None, |acc, t| join_ref_access_types(&acc, t))
+fn join_ref_access_types_many(types: &[RefAccessType], id_gen: &mut RefIdGen) -> RefAccessType {
+    types.iter().fold(RefAccessType::None, |acc, t| join_ref_access_types(&acc, t, id_gen))
 }
 
 // --- Env ---
@@ -227,11 +279,17 @@ struct Env {
     changed: bool,
     data: FxHashMap<IdentifierId, RefAccessType>,
     temporaries: FxHashMap<IdentifierId, Place>,
+    id_gen: RefIdGen,
 }
 
 impl Env {
     fn new() -> Self {
-        Self { changed: false, data: FxHashMap::default(), temporaries: FxHashMap::default() }
+        Self {
+            changed: false,
+            data: FxHashMap::default(),
+            temporaries: FxHashMap::default(),
+            id_gen: RefIdGen::new(),
+        }
     }
 
     fn define(&mut self, key: IdentifierId, value: Place) {
@@ -257,10 +315,17 @@ impl Env {
     fn set(&mut self, key: IdentifierId, value: RefAccessType) {
         let operand_id = self.operand_id(key);
         let current = self.data.get(&operand_id);
-        let widened_value = join_ref_access_types(&value, current.unwrap_or(&RefAccessType::None));
+        let widened_value = join_ref_access_types(
+            &value,
+            current.unwrap_or(&RefAccessType::None),
+            &mut self.id_gen,
+        );
         if current.is_none() && widened_value == RefAccessType::None {
             // No change needed
-        } else if current != Some(&widened_value) {
+        } else if current != Some(&widened_value)
+            && !(current.is_some_and(RefAccessType::is_ref_free_structure)
+                && widened_value.is_ref_free_structure())
+        {
             self.changed = true;
         }
         self.data.insert(operand_id, widened_value);
@@ -273,13 +338,14 @@ fn ref_type_of_type(
     id: IdentifierId,
     identifiers: &IndexSlice<IdentifierId, [Identifier]>,
     types: &IndexSlice<TypeId, [Type]>,
+    id_gen: &mut RefIdGen,
 ) -> RefAccessType {
     let identifier = &identifiers[id];
     let ty = &types[identifier.type_];
     if crate::react_compiler_hir::is_ref_value_type(ty) {
         RefAccessType::RefValue { span: None, ref_span: None, ref_id: None }
     } else if is_use_ref_type(ty) {
-        RefAccessType::Ref { ref_id: next_ref_id() }
+        RefAccessType::Ref { ref_id: id_gen.next() }
     } else {
         RefAccessType::None
     }
@@ -440,7 +506,7 @@ struct DiagnosticLabelKey<'a> {
 #[derive(Debug, PartialEq, Eq, Hash)]
 struct DiagnosticKey<'a> {
     message: &'a str,
-    labels: SmallVec<[DiagnosticLabelKey<'a>; 2]>,
+    labels: SmallVec<DiagnosticLabelKey<'a>, 2>,
     help: Option<&'a str>,
     note: Option<&'a str>,
     severity: u8,
@@ -479,6 +545,13 @@ impl<'a> From<&'a OxcDiagnostic> for DiagnosticKey<'a> {
 // --- Main entry point ---
 
 pub fn validate_no_ref_access_in_render(func: &HirFunction, env: &mut Environment) {
+    if !env
+        .types
+        .iter()
+        .any(|ty| is_use_ref_type(ty) || crate::react_compiler_hir::is_ref_value_type(ty))
+    {
+        return;
+    }
     let mut ref_env = Env::new();
     collect_temporaries_sidemap(func, &mut ref_env, &env.identifiers, &env.types);
     let mut errors: Vec<OxcDiagnostic> = Vec::new();
@@ -529,6 +602,15 @@ fn collect_temporaries_sidemap(
                     {
                         continue;
                     }
+                    // Unlike the TS implementation, do not alias a ref-typed property result to
+                    // its receiver. The result of `props.inputRef` or `refs.setReference` is
+                    // inferred as a ref when it flows into a JSX `ref` attribute, and aliasing
+                    // would mark the whole receiver as that ref, so every other property read
+                    // from it (`props.value`, `refs.setFloating`) would be reported as a ref
+                    // value access. The result keeps its own ref type instead.
+                    if is_ref_type(instr.lvalue.identifier, identifiers, types) {
+                        continue;
+                    }
                     let temp = env.temporaries.get(&object.identifier).cloned().unwrap_or(*object);
                     env.define(instr.lvalue.identifier, temp);
                 }
@@ -555,7 +637,8 @@ fn validate_no_ref_access_in_render_impl(
             ParamPattern::Place(p) => p,
             ParamPattern::Spread(s) => &s.place,
         };
-        ref_env.set(place.identifier, ref_type_of_type(place.identifier, identifiers, types));
+        let ty = ref_type_of_type(place.identifier, identifiers, types, &mut ref_env.id_gen);
+        ref_env.set(place.identifier, ty);
     }
 
     // Collect identifiers that are interpolated as JSX children
@@ -612,7 +695,8 @@ fn validate_no_ref_access_in_render_impl(
                         ref_env.get(operand.identifier).cloned().unwrap_or(RefAccessType::None)
                     })
                     .collect();
-                ref_env.set(phi.place.identifier, join_ref_access_types_many(&phi_types));
+                let joined = join_ref_access_types_many(&phi_types, &mut ref_env.id_gen);
+                ref_env.set(phi.place.identifier, joined);
             }
 
             // Process instructions
@@ -640,12 +724,15 @@ fn validate_no_ref_access_in_render_impl(
                             }),
                             _ => None,
                         };
-                        ref_env.set(
-                            instr.lvalue.identifier,
-                            lookup_type.unwrap_or_else(|| {
-                                ref_type_of_type(instr.lvalue.identifier, identifiers, types)
-                            }),
-                        );
+                        let val = lookup_type.unwrap_or_else(|| {
+                            ref_type_of_type(
+                                instr.lvalue.identifier,
+                                identifiers,
+                                types,
+                                &mut ref_env.id_gen,
+                            )
+                        });
+                        ref_env.set(instr.lvalue.identifier, val);
                     }
                     InstructionValue::PropertyLoad { object, .. } => {
                         let obj_type = ref_env.get(object.identifier).cloned();
@@ -660,44 +747,60 @@ fn validate_no_ref_access_in_render_impl(
                             }),
                             _ => None,
                         };
-                        ref_env.set(
-                            instr.lvalue.identifier,
-                            lookup_type.unwrap_or_else(|| {
-                                ref_type_of_type(instr.lvalue.identifier, identifiers, types)
-                            }),
-                        );
+                        let val = lookup_type.unwrap_or_else(|| {
+                            ref_type_of_type(
+                                instr.lvalue.identifier,
+                                identifiers,
+                                types,
+                                &mut ref_env.id_gen,
+                            )
+                        });
+                        ref_env.set(instr.lvalue.identifier, val);
                     }
                     InstructionValue::TypeCastExpression { value, .. } => {
-                        ref_env.set(
-                            instr.lvalue.identifier,
-                            ref_env.get(value.identifier).cloned().unwrap_or_else(|| {
-                                ref_type_of_type(instr.lvalue.identifier, identifiers, types)
-                            }),
-                        );
+                        let val = ref_env.get(value.identifier).cloned().unwrap_or_else(|| {
+                            ref_type_of_type(
+                                instr.lvalue.identifier,
+                                identifiers,
+                                types,
+                                &mut ref_env.id_gen,
+                            )
+                        });
+                        ref_env.set(instr.lvalue.identifier, val);
                     }
                     InstructionValue::LoadContext { place, .. }
                     | InstructionValue::LoadLocal { place, .. } => {
-                        ref_env.set(
-                            instr.lvalue.identifier,
-                            ref_env.get(place.identifier).cloned().unwrap_or_else(|| {
-                                ref_type_of_type(instr.lvalue.identifier, identifiers, types)
-                            }),
-                        );
+                        let val = ref_env.get(place.identifier).cloned().unwrap_or_else(|| {
+                            ref_type_of_type(
+                                instr.lvalue.identifier,
+                                identifiers,
+                                types,
+                                &mut ref_env.id_gen,
+                            )
+                        });
+                        ref_env.set(instr.lvalue.identifier, val);
                     }
                     InstructionValue::StoreContext { lvalue, value, .. }
                     | InstructionValue::StoreLocal { lvalue, value, .. } => {
-                        ref_env.set(
-                            lvalue.place.identifier,
+                        let lv_val = ref_env.get(value.identifier).cloned().unwrap_or_else(|| {
+                            ref_type_of_type(
+                                lvalue.place.identifier,
+                                identifiers,
+                                types,
+                                &mut ref_env.id_gen,
+                            )
+                        });
+                        ref_env.set(lvalue.place.identifier, lv_val);
+                        let instr_val =
                             ref_env.get(value.identifier).cloned().unwrap_or_else(|| {
-                                ref_type_of_type(lvalue.place.identifier, identifiers, types)
-                            }),
-                        );
-                        ref_env.set(
-                            instr.lvalue.identifier,
-                            ref_env.get(value.identifier).cloned().unwrap_or_else(|| {
-                                ref_type_of_type(instr.lvalue.identifier, identifiers, types)
-                            }),
-                        );
+                                ref_type_of_type(
+                                    instr.lvalue.identifier,
+                                    identifiers,
+                                    types,
+                                    &mut ref_env.id_gen,
+                                )
+                            });
+                        ref_env.set(instr.lvalue.identifier, instr_val);
                     }
                     InstructionValue::Destructure { value, lvalue, .. } => {
                         let obj_type = ref_env.get(value.identifier).cloned();
@@ -707,19 +810,25 @@ fn validate_no_ref_access_in_render_impl(
                             }
                             _ => None,
                         };
-                        ref_env.set(
-                            instr.lvalue.identifier,
-                            lookup_type.clone().unwrap_or_else(|| {
-                                ref_type_of_type(instr.lvalue.identifier, identifiers, types)
-                            }),
-                        );
+                        let val = lookup_type.clone().unwrap_or_else(|| {
+                            ref_type_of_type(
+                                instr.lvalue.identifier,
+                                identifiers,
+                                types,
+                                &mut ref_env.id_gen,
+                            )
+                        });
+                        ref_env.set(instr.lvalue.identifier, val);
                         for pattern_place in each_pattern_operand(&lvalue.pattern) {
-                            ref_env.set(
-                                pattern_place.identifier,
-                                lookup_type.clone().unwrap_or_else(|| {
-                                    ref_type_of_type(pattern_place.identifier, identifiers, types)
-                                }),
-                            );
+                            let pat_val = lookup_type.clone().unwrap_or_else(|| {
+                                ref_type_of_type(
+                                    pattern_place.identifier,
+                                    identifiers,
+                                    types,
+                                    &mut ref_env.id_gen,
+                                )
+                            });
+                            ref_env.set(pattern_place.identifier, pat_val);
                         }
                     }
                     InstructionValue::ObjectMethod { lowered_func, .. }
@@ -835,12 +944,12 @@ fn validate_no_ref_access_in_render_impl(
                                             .iter()
                                             .map(|place| ref_env.operand_id(place.identifier))
                                             .collect();
-                                    let mut visited_effects: FxHashSet<String> =
+                                    let mut visited_effects: FxHashSet<(IdentifierId, u8)> =
                                         FxHashSet::default();
                                     for effect in effects {
                                         let (place, validation) = match effect {
                                             AliasingEffect::Freeze { value, .. } => {
-                                                (Some(value), "direct-ref")
+                                                (Some(value), 1u8)
                                             }
                                             AliasingEffect::Mutate { value, .. }
                                             | AliasingEffect::MutateTransitive { value, .. }
@@ -850,16 +959,16 @@ fn validate_no_ref_access_in_render_impl(
                                             | AliasingEffect::MutateTransitiveConditionally {
                                                 value,
                                                 ..
-                                            } => (Some(value), "ref-passed"),
+                                            } => (Some(value), 2u8),
                                             AliasingEffect::Render { place, .. } => {
-                                                (Some(place), "ref-passed")
+                                                (Some(place), 2u8)
                                             }
                                             AliasingEffect::Capture { from, .. }
                                             | AliasingEffect::Alias { from, .. }
                                             | AliasingEffect::MaybeAlias { from, .. }
                                             | AliasingEffect::Assign { from, .. }
                                             | AliasingEffect::CreateFrom { from, .. } => {
-                                                (Some(from), "ref-passed")
+                                                (Some(from), 2u8)
                                             }
                                             AliasingEffect::ImmutableCapture { from, .. } => {
                                                 /*
@@ -875,37 +984,25 @@ fn validate_no_ref_access_in_render_impl(
                                                             if value.identifier == from.identifier
                                                     )
                                                 });
-                                                (
-                                                    Some(from),
-                                                    if is_frozen {
-                                                        "direct-ref"
-                                                    } else {
-                                                        "ref-passed"
-                                                    },
-                                                )
+                                                (Some(from), if is_frozen { 1u8 } else { 2u8 })
                                             }
-                                            _ => (None, "none"),
+                                            _ => (None, 0u8),
                                         };
                                         if let Some(place) = place
-                                            && validation != "none"
+                                            && validation != 0
                                             && operand_ids
                                                 .contains(&ref_env.operand_id(place.identifier))
+                                            && visited_effects
+                                                .insert((place.identifier, validation))
                                         {
-                                            let key = format!(
-                                                "{}:{}",
-                                                place.identifier.index(),
-                                                validation
-                                            );
-                                            if visited_effects.insert(key) {
-                                                if validation == "direct-ref" {
-                                                    validate_no_direct_ref_value_access(
-                                                        errors, place, ref_env,
-                                                    );
-                                                } else {
-                                                    validate_no_ref_passed_to_function(
-                                                        errors, ref_env, place, place.span,
-                                                    );
-                                                }
+                                            if validation == 1 {
+                                                validate_no_direct_ref_value_access(
+                                                    errors, place, ref_env,
+                                                );
+                                            } else {
+                                                validate_no_ref_passed_to_function(
+                                                    errors, ref_env, place, place.span,
+                                                );
                                             }
                                         }
                                     }
@@ -949,7 +1046,7 @@ fn validate_no_ref_access_in_render_impl(
                                     .unwrap_or(RefAccessType::None),
                             );
                         }
-                        let value = join_ref_access_types_many(&types_vec);
+                        let value = join_ref_access_types_many(&types_vec, &mut ref_env.id_gen);
                         match &value {
                             RefAccessType::None
                             | RefAccessType::Guard { .. }
@@ -998,7 +1095,11 @@ fn validate_no_ref_access_in_render_impl(
                                 if let Some(RefAccessType::Structure { .. }) = &value_type {
                                     let mut object_type = value_type.unwrap();
                                     if let Some(t) = &target {
-                                        object_type = join_ref_access_types(&object_type, t);
+                                        object_type = join_ref_access_types(
+                                            &object_type,
+                                            t,
+                                            &mut ref_env.id_gen,
+                                        );
                                     }
                                     ref_env.set(object.identifier, object_type);
                                 }
@@ -1097,13 +1198,9 @@ fn validate_no_ref_access_in_render_impl(
                         .get(instr.lvalue.identifier)
                         .cloned()
                         .unwrap_or(RefAccessType::None);
-                    ref_env.set(
-                        instr.lvalue.identifier,
-                        join_ref_access_types(
-                            &existing,
-                            &RefAccessType::Ref { ref_id: next_ref_id() },
-                        ),
-                    );
+                    let new_ref = RefAccessType::Ref { ref_id: ref_env.id_gen.next() };
+                    let joined = join_ref_access_types(&existing, &new_ref, &mut ref_env.id_gen);
+                    ref_env.set(instr.lvalue.identifier, joined);
                 }
                 if is_ref_value_type(instr.lvalue.identifier, identifiers, types)
                     && !matches!(
@@ -1115,17 +1212,12 @@ fn validate_no_ref_access_in_render_impl(
                         .get(instr.lvalue.identifier)
                         .cloned()
                         .unwrap_or(RefAccessType::None);
-                    ref_env.set(
-                        instr.lvalue.identifier,
-                        join_ref_access_types(
-                            &existing,
-                            &RefAccessType::RefValue {
-                                span: instr.span,
-                                ref_span: None,
-                                ref_id: None,
-                            },
-                        ),
+                    let joined = join_ref_access_types(
+                        &existing,
+                        &RefAccessType::RefValue { span: instr.span, ref_span: None, ref_id: None },
+                        &mut ref_env.id_gen,
                     );
+                    ref_env.set(instr.lvalue.identifier, joined);
                 }
             }
 
@@ -1190,5 +1282,5 @@ fn validate_no_ref_access_in_render_impl(
         return RefAccessType::None;
     }
 
-    join_ref_access_types_many(&return_values)
+    join_ref_access_types_many(&return_values, &mut ref_env.id_gen)
 }

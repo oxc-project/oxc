@@ -7,6 +7,7 @@ use oxc_ast::{
     match_expression,
 };
 use oxc_span::SPAN;
+use oxc_syntax::operator::UnaryOperator;
 
 use crate::{
     IsolatedDeclarations,
@@ -47,14 +48,14 @@ impl<'a> IsolatedDeclarations<'a> {
                 if expr.type_annotation.is_const_type_reference() {
                     self.transform_const_expression_to_ts_type(&expr.expression)
                 } else {
-                    Some(expr.type_annotation.clone_in(self.allocator()))
+                    Some(expr.type_annotation.clone_in_with_semantic_ids(self.allocator()))
                 }
             }
             Expression::TSTypeAssertion(expr) => {
                 if expr.type_annotation.is_const_type_reference() {
                     self.transform_const_expression_to_ts_type(&expr.expression)
                 } else {
-                    Some(expr.type_annotation.clone_in(self.allocator()))
+                    Some(expr.type_annotation.clone_in_with_semantic_ids(self.allocator()))
                 }
             }
             Expression::ClassExpression(expr) => {
@@ -94,7 +95,7 @@ impl<'a> IsolatedDeclarations<'a> {
         function: &Function<'a>,
     ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
         if function.return_type.is_some() {
-            return function.return_type.clone_in(self.allocator());
+            return function.return_type.clone_in_with_semantic_ids(self.allocator());
         }
 
         if function.r#async || function.generator {
@@ -112,7 +113,7 @@ impl<'a> IsolatedDeclarations<'a> {
         function: &ArrowFunctionExpression<'a>,
     ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
         if function.return_type.is_some() {
-            return function.return_type.clone_in(self.allocator());
+            return function.return_type.clone_in_with_semantic_ids(self.allocator());
         }
 
         if function.r#async {
@@ -130,14 +131,33 @@ impl<'a> IsolatedDeclarations<'a> {
         }
     }
 
-    pub(crate) fn is_need_to_infer_type_from_expression(expr: &Expression<'a>) -> bool {
+    pub(crate) fn get_literal_initializer_without_const_assertion(
+        &self,
+        expr: &Expression<'a>,
+    ) -> Option<Expression<'a>> {
         match expr {
-            Expression::NumericLiteral(_)
+            Expression::BooleanLiteral(_)
+            | Expression::NumericLiteral(_)
             | Expression::BigIntLiteral(_)
-            | Expression::StringLiteral(_) => false,
-            Expression::TemplateLiteral(lit) => !lit.expressions.is_empty(),
-            Expression::UnaryExpression(expr) => !Self::can_infer_unary_expression(expr),
-            _ => true,
+            | Expression::StringLiteral(_) => {
+                Some(expr.clone_in_with_semantic_ids(self.allocator()))
+            }
+            Expression::TemplateLiteral(lit) if lit.expressions.is_empty() => {
+                self.transform_template_to_string(lit).map(Expression::StringLiteral)
+            }
+            Expression::UnaryExpression(expr) if Self::can_infer_unary_expression(expr) => {
+                if expr.operator == UnaryOperator::UnaryPlus {
+                    Some(expr.argument.clone_in_with_semantic_ids(self.allocator()))
+                } else {
+                    Some(Expression::UnaryExpression(
+                        expr.clone_in_with_semantic_ids(self.allocator()),
+                    ))
+                }
+            }
+            Expression::ParenthesizedExpression(expr) => {
+                self.get_literal_initializer_without_const_assertion(&expr.expression)
+            }
+            _ => None,
         }
     }
 }

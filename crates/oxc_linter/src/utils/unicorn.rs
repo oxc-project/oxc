@@ -5,17 +5,20 @@ use oxc_ast::{
     ast::{
         BindingPattern, CallExpression, Expression, FormalParameters, FunctionBody,
         IdentifierReference, ImportDeclarationSpecifier, LogicalExpression, MemberExpression,
-        Statement, match_member_expression,
+        Statement, VariableDeclarationKind, match_member_expression,
     },
 };
-use oxc_semantic::AstNode;
+use oxc_semantic::{AstNode, IsGlobalReference};
 use oxc_span::{ContentEq, Span};
 use oxc_syntax::{
     operator::LogicalOperator,
     precedence::{GetPrecedence, Precedence},
 };
 
-use crate::LintContext;
+use crate::{
+    LintContext,
+    ast_util::{get_declaration_of_variable, variable_declaration_kind},
+};
 
 mod boolean;
 pub use boolean::*;
@@ -121,11 +124,7 @@ pub fn is_node_value_not_dom_node(expr: &Expression) -> bool {
 pub fn is_empty_stmt(stmt: &Statement) -> bool {
     match stmt {
         Statement::BlockStatement(block_stmt) => {
-            if block_stmt.body.is_empty() || block_stmt.body.iter().all(|node| is_empty_stmt(node))
-            {
-                return true;
-            }
-            false
+            block_stmt.body.is_empty() || block_stmt.body.iter().all(|node| is_empty_stmt(node))
         }
         Statement::EmptyStatement(_) => true,
         _ => false,
@@ -168,6 +167,43 @@ pub fn is_prototype_property(
             }
         }
         _ => false,
+    }
+}
+
+// Only follow constant bindings; a reassigned receiver may be an array.
+pub fn is_known_non_indexed_receiver<'a>(
+    expression: &Expression<'a>,
+    ctx: &LintContext<'a>,
+) -> bool {
+    let mut expression = expression.get_inner_expression();
+    if let Expression::Identifier(identifier) = expression
+        && let Some(declaration) = get_declaration_of_variable(identifier, ctx)
+        && let AstKind::VariableDeclarator(declaration) = declaration.kind()
+        && variable_declaration_kind(declaration, ctx.nodes())
+            .is_some_and(VariableDeclarationKind::is_const)
+        && declaration.id.is_binding_identifier()
+        && let Some(initializer) = &declaration.init
+    {
+        expression = initializer.get_inner_expression();
+    }
+
+    match expression {
+        Expression::ObjectExpression(_)
+        | Expression::FunctionExpression(_)
+        | Expression::ArrowFunctionExpression(_)
+        | Expression::ClassExpression(_)
+        | Expression::TemplateLiteral(_) => true,
+        Expression::NewExpression(constructor) => {
+            // Arrays and typed arrays are indexed collections; other constructors are not.
+            !matches!(constructor.callee.get_inner_expression(), Expression::Identifier(identifier)
+                if matches!(identifier.name.as_str(),
+                    "Array" | "Int8Array" | "Uint8Array" | "Uint8ClampedArray"
+                    | "Int16Array" | "Uint16Array" | "Int32Array" | "Uint32Array"
+                    | "Float16Array" | "Float32Array" | "Float64Array"
+                    | "BigInt64Array" | "BigUint64Array")
+                && identifier.is_global_reference(ctx.scoping()))
+        }
+        _ => expression.is_literal(),
     }
 }
 
@@ -448,7 +484,7 @@ where
     S: IntoIterator<Item = &'a str>,
 {
     // Member chains are short in practice; keep the segments on the stack.
-    let mut path: SmallVec<[&str; 4]> = SmallVec::new();
+    let mut path: SmallVec<&str, 4> = SmallVec::new();
 
     while let Some(member_expr) = expr.as_member_expression() {
         let MemberExpression::StaticMemberExpression(static_mem_expr) = member_expr else {

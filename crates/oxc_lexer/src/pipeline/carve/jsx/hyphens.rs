@@ -1,105 +1,39 @@
-use oxc_simd::{Avx2, BASELINE, Cpu, DynCpu, Vec256, cpu_multiversion, cpu_version};
+use oxc_simd::{Cpu, cpu_multiversion};
 
-use crate::pipeline::bitmap::{bm_clear, bm_get};
+use crate::pipeline::{bitmap::Bitmaps, source::Source};
 
 /// JSXIdentifier admits `-`, so `data-x` and `aria-label` are one name token
-/// where JS would read three. Fuse every hyphen in `[a, b)` into the run
-/// before it: drop its token start and its `opch` bit (so `coalesce` cannot
-/// read it as an operator), plus the token start of the run that follows.
+/// where JS would read three. Fuse every hyphen among the operator characters in the mask,
+/// which starts at i, into the run before it: drop its token start and its op_char bit (so
+/// coalesce cannot read it as an operator), plus the token start of the run that follows.
 ///
-/// The caller only ever passes name/attribute regions: strings and `{}`
-/// containers are consumed whole before the next region begins, so a hyphen
+/// The mask only ever has bytes of names: no strings and no `{}` containers, so a hyphen
 /// reached here is never a minus.
 #[cpu_multiversion]
-#[inline(always)]
-pub(super) unsafe fn jsx_glue_hyphens(
-    src: *const u8,
-    n: usize,
-    st: *mut u64,
-    opch: *mut u64,
-    word: *const u64,
-    a: usize,
-    b: usize,
+#[inline(never)]
+pub(super) fn jsx_glue_hyphens(
+    src: Source,
+    bitmaps: &Bitmaps,
+    i: usize,
+    mut mask: u64,
     cpu: impl Cpu,
 ) {
-    match DynCpu::from(cpu) {
-        DynCpu::Avx2(cpu) => jsx_glue_hyphens_avx2(src, n, st, opch, word, a, b, cpu),
-        _ => jsx_glue_hyphens_generic(src, n, st, opch, word, a, b),
-    }
-}
-
-/// [`jsx_glue_hyphens`] for AVX2.
-#[cpu_version(Avx2)]
-#[inline(always)]
-unsafe fn jsx_glue_hyphens_avx2(
-    src: *const u8,
-    n: usize,
-    st: *mut u64,
-    opch: *mut u64,
-    word: *const u64,
-    a: usize,
-    b: usize,
-    cpu: Avx2,
-) {
-    let mut i = a;
-    let mut last = usize::MAX;
-    while i < b {
-        let mut m = Vec256::load_unaligned(src.add(i), cpu).eq_u8(b'-').movemask();
-        let rem = b - i;
-        if rem < 32 {
-            m &= (1u32 << rem) - 1;
+    let Bitmaps { token_start, word, op_char, .. } = *bitmaps;
+    while mask != 0 {
+        let h = i + mask.trailing_zeros() as usize;
+        mask &= mask - 1;
+        if src[h] != b'-' {
+            continue;
         }
-        while m != 0 {
-            let h = i + m.trailing_zeros() as usize;
-            m &= m - 1;
-            glue_hyphen_at(n, st, opch, word, h, &mut last, cpu);
+        // A glued hyphen is no operator character any more.
+        let is_glued = src[h - 1] == b'-' && !op_char.get(h - 1, cpu);
+        if !word.get(h - 1, cpu) && !is_glued {
+            continue;
         }
-        i += 32;
-    }
-}
-
-/// [`jsx_glue_hyphens`] for all other CPUs.
-#[cpu_version(Generic)]
-#[inline(always)]
-unsafe fn jsx_glue_hyphens_generic(
-    src: *const u8,
-    n: usize,
-    st: *mut u64,
-    opch: *mut u64,
-    word: *const u64,
-    a: usize,
-    b: usize,
-) {
-    let cpu = BASELINE;
-
-    let mut last = usize::MAX;
-    let mut h = a;
-    while h < b {
-        if *src.add(h) == b'-' {
-            glue_hyphen_at(n, st, opch, word, h, &mut last, cpu);
+        token_start.clear(h, cpu);
+        op_char.clear(h, cpu);
+        if word.get(h + 1, cpu) {
+            token_start.clear(h + 1, cpu);
         }
-        h += 1;
     }
-}
-
-#[cpu_multiversion]
-#[inline(always)]
-unsafe fn glue_hyphen_at(
-    n: usize,
-    st: *mut u64,
-    opch: *mut u64,
-    word: *const u64,
-    h: usize,
-    last: &mut usize,
-    cpu: impl Cpu,
-) {
-    if h == 0 || !(bm_get(word, h - 1, cpu) || *last == h - 1) {
-        return;
-    }
-    bm_clear(st, h, cpu);
-    bm_clear(opch, h, cpu);
-    if h + 1 < n && bm_get(word, h + 1, cpu) {
-        bm_clear(st, h + 1, cpu);
-    }
-    *last = h;
 }

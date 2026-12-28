@@ -1,126 +1,70 @@
 use oxc_simd::{BASELINE, cpu_version};
 
-use crate::pipeline::chunk::{eqm, load64};
-
-use super::common::lic_verify_at;
+use crate::pipeline::{bytes::is_ls_ps_tail, chunk::eqm, source::Source};
 
 #[cpu_version(Generic)]
-pub unsafe fn scan_block_comment_generic(
-    src: *const u8,
-    n: usize,
-    mut i: usize,
-) -> (usize, bool, i64) {
-    let cpu = BASELINE;
-
-    let mut saw_nl = false;
-    let mut lic_q: i64 = -1;
+pub fn scan_block_comment_generic(src: Source, mut i: usize) -> (usize, bool) {
+    let n = src.len();
+    let mut marks = 0;
     while i + 8 <= n {
-        let x = load64(src, i);
-        let y = load64(src, i + 1);
-        let term = eqm(x, b'*') & eqm(y, b'/');
-        let nl = eqm(x, b'\n') | eqm(x, b'\r');
+        let x = src.u64_at(i);
         let at = eqm(x, b'@');
-        if term != 0 {
-            let j = (term.trailing_zeros() >> 3) as usize;
-            let bodymask: u64 = if j > 0 { (1u64 << (j * 8)) - 1 } else { 0 };
-            saw_nl |= (nl & bodymask) != 0;
-            if lic_q < 0 {
-                let am = at & bodymask;
-                if am != 0 {
-                    lic_q = lic_first8(src, i, am);
-                }
-            }
-            return (i + j + 1, saw_nl, lic_q);
+        if at != 0 {
+            let mark = src.u64_at(i + 3);
+            // The bytes of LICENSE_MARKS
+            marks |= at & (eqm(mark, b'c') | eqm(mark, b'e'));
         }
-        saw_nl |= nl != 0;
-        if lic_q < 0 && at != 0 {
-            lic_q = lic_first8(src, i, at);
+        let ends = eqm(x, b'*') & eqm(src.u64_at(i + 1), b'/');
+        if ends != 0 {
+            return (i + (ends.trailing_zeros() >> 3) as usize + 1, marks != 0);
         }
         i += 8;
     }
-    while i + 1 < n {
-        let c = *src.add(i);
-        if c == b'*' && *src.add(i + 1) == b'/' {
-            return (i + 1, saw_nl, lic_q);
-        }
-        if c == b'\n' || c == b'\r' {
-            saw_nl = true;
-        }
-        if c == b'@' && lic_q < 0 && lic_verify_at(src, i, cpu) {
-            lic_q = i as i64;
+    // Neither tag fits into what is left.
+    while i < n {
+        // The byte after the last one is in the padding.
+        if src[i] == b'*' && src[i + 1] == b'/' {
+            return (i + 1, marks != 0);
         }
         i += 1;
     }
-    (n, saw_nl, lic_q)
+    (n, marks != 0)
 }
 
-/// Scan a `//` line comment to its LineTerminator (LF, CR, or LS/PS),
-/// tracking the first `@license` / `@preserve` position for comment
-/// metadata. A 0xE2 that isn't LS/PS (typographic punctuation in prose) is
-/// cleared from the mask and the scan continues; the LS/PS confirm can read
-/// the pad, which never matches 0x80.
+/// A 0xE2 that isn't LS/PS (typographic punctuation in prose) is cleared from the mask and the
+/// scan continues; the LS/PS confirm can read the pad, which never matches 0x80.
 #[cpu_version(Generic)]
-pub unsafe fn scan_line_comment_generic(src: *const u8, n: usize, mut i: usize) -> (usize, i64) {
+pub fn scan_line_comment_generic(src: Source, mut i: usize) -> (usize, bool) {
     let cpu = BASELINE;
 
-    let mut lic_q: i64 = -1;
+    let n = src.len();
+    let mut has_at = false;
     while i + 8 <= n {
-        let x = load64(src, i);
+        let x = src.u64_at(i);
         let mut term = eqm(x, b'\n') | eqm(x, b'\r') | eqm(x, 0xE2);
         let at = eqm(x, b'@');
         while term != 0 {
             let t = (term.trailing_zeros() >> 3) as usize;
-            let c = *src.add(i + t);
-            if c == 0xE2
-                && !(*src.add(i + t + 1) == 0x80
-                    && (*src.add(i + t + 2) == 0xA8 || *src.add(i + t + 2) == 0xA9))
-            {
+            let c = src[i + t];
+            if c == 0xE2 && !is_ls_ps_tail(src[i + t + 1], src[i + t + 2], cpu) {
                 term &= term - 1;
                 continue;
             }
-            if lic_q < 0 {
-                let am = at & if t > 0 { (1u64 << (t * 8)) - 1 } else { 0 };
-                if am != 0 {
-                    lic_q = lic_first8(src, i, am);
-                }
-            }
-            return (i + t, lic_q);
+            return (i + t, has_at || at & ((1 << (t * 8)) - 1) != 0);
         }
-        if lic_q < 0 && at != 0 {
-            lic_q = lic_first8(src, i, at);
-        }
+        has_at |= at != 0;
         i += 8;
     }
     while i < n {
-        let c = *src.add(i);
+        let c = src[i];
         if c == b'\n' || c == b'\r' {
-            return (i, lic_q);
+            return (i, has_at);
         }
-        if c == 0xE2
-            && *src.add(i + 1) == 0x80
-            && (*src.add(i + 2) == 0xA8 || *src.add(i + 2) == 0xA9)
-        {
-            return (i, lic_q);
+        if c == 0xE2 && is_ls_ps_tail(src[i + 1], src[i + 2], cpu) {
+            return (i, has_at);
         }
-        if c == b'@' && lic_q < 0 && lic_verify_at(src, i, cpu) {
-            lic_q = i as i64;
-        }
+        has_at |= c == b'@';
         i += 1;
     }
-    (n, lic_q)
-}
-
-#[cpu_version(Generic)]
-#[inline(always)]
-unsafe fn lic_first8(src: *const u8, base: usize, mut am: u64) -> i64 {
-    let cpu = BASELINE;
-
-    while am != 0 {
-        let q = base + (am.trailing_zeros() >> 3) as usize;
-        am &= am - 1;
-        if lic_verify_at(src, q, cpu) {
-            return q as i64;
-        }
-    }
-    -1
+    (n, has_at)
 }

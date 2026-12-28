@@ -75,6 +75,7 @@ pub fn build_global_ignore_matchers(
 
 /// Check if a path should be ignored by any of the matchers.
 /// A path is ignored if any matcher says it's ignored (and not whitelisted in that same matcher).
+/// A matcher never ignores its own root directory.
 ///
 /// When `check_ancestors: true`, a path below a parent directory ignored by a matcher is ignored too,
 /// even if the same matcher whitelists the path itself, see [`matches_with_ancestors`].
@@ -90,7 +91,7 @@ pub fn is_ignored(
         if check_ancestors {
             matches_with_ancestors(matcher, path, is_dir)
         } else {
-            matcher.matched(path, is_dir).is_ignore()
+            path != matcher.path() && matcher.matched(path, is_dir).is_ignore()
         }
     })
 }
@@ -99,10 +100,11 @@ pub fn is_ignored(
 ///
 /// Like Git, a negated pattern cannot re-include a path if one of its parent directories is excluded.
 /// This gives the same result as a top-down walk, which does not descend into an ignored directory.
-/// A path outside the matcher's root is never ignored.
+/// The matcher's root and paths outside it are never ignored.
 pub fn matches_with_ancestors(matcher: &Gitignore, path: &Path, is_dir: bool) -> bool {
     let root = matcher.path();
-    path.starts_with(root)
+    path != root
+        && path.starts_with(root)
         && (matcher.matched(path, is_dir).is_ignore()
             || path
                 .ancestors()

@@ -4,7 +4,7 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 ==================== Input ====================
 // `:extend()` prints the SAME layout in both positions: inline when it fits,
 // parens on their own lines + one selector per line on overflow.
-// The statement form DIVERGES from Prettier 3.9.5, which always breaks
+// The statement form DIVERGES from Prettier, which always breaks
 // multiple selectors there (DIVERGENCES.md#less-extend-statement-break);
 // lines that fit match Prettier as-is.
 .a {
@@ -43,6 +43,36 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 .long:extend(.first-long-selector-name-goes-here, .second-long-selector-name-here) {
   color: green;
 }
+// A comment inside the parens prints in place, never dropped (Prettier crashes on these)
+.with-comments {
+  &:extend(.b /* before all */ all);
+  &:extend(.b /* before the paren */);
+}
+// A comment before the `;` stays before it, and one inside a selector stays in it
+.comments-around {
+  &:extend(.a) /* c */;
+  &:extend(.a) /* c */ ;
+  &:extend(.a) // c
+  ;
+  &:extend(.a); /* c */
+  &:extend(.a /* c */ .b);
+  &:extend(.a /* c */, .b);
+}
+.comments-around-comma {
+  &:extend(.a, /* c */ .b /* d */ .c all);
+  &:extend(.a, // c
+    .b);
+  &:extend(.a // c
+    , .b);
+}
+// So does one after a call printed as written
+@r: {
+  color: red;
+}
+.comments-around-call {
+  @r() /* c */;
+  f(1) /* c */;
+}
 
 ==================== Output ====================
 ------------------
@@ -50,7 +80,7 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 ------------------
 // `:extend()` prints the SAME layout in both positions: inline when it fits,
 // parens on their own lines + one selector per line on overflow.
-// The statement form DIVERGES from Prettier 3.9.5, which always breaks
+// The statement form DIVERGES from Prettier, which always breaks
 // multiple selectors there (DIVERGENCES.md#less-extend-statement-break);
 // lines that fit match Prettier as-is.
 .a {
@@ -98,13 +128,46 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 ) {
   color: green;
 }
+// A comment inside the parens prints in place, never dropped (Prettier crashes on these)
+.with-comments {
+  &:extend(.b /* before all */ all);
+  &:extend(.b /* before the paren */);
+}
+// A comment before the `;` stays before it, and one inside a selector stays in it
+.comments-around {
+  &:extend(.a) /* c */;
+  &:extend(.a) /* c */;
+  &:extend(.a); // c
+  &:extend(.a); /* c */
+  &:extend(.a /* c */ .b);
+  &:extend(.a /* c */, .b);
+}
+.comments-around-comma {
+  &:extend(.a, /* c */ .b /* d */ .c all);
+  &:extend(
+    .a, // c
+    .b
+  );
+  &:extend(
+    .a, // c
+    .b
+  );
+}
+// So does one after a call printed as written
+@r: {
+  color: red;
+};
+.comments-around-call {
+  @r() /* c */;
+  f(1) /* c */;
+}
 
 -------------------
 { printWidth: 100 }
 -------------------
 // `:extend()` prints the SAME layout in both positions: inline when it fits,
 // parens on their own lines + one selector per line on overflow.
-// The statement form DIVERGES from Prettier 3.9.5, which always breaks
+// The statement form DIVERGES from Prettier, which always breaks
 // multiple selectors there (DIVERGENCES.md#less-extend-statement-break);
 // lines that fit match Prettier as-is.
 .a {
@@ -142,6 +205,39 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 }
 .long:extend(.first-long-selector-name-goes-here, .second-long-selector-name-here) {
   color: green;
+}
+// A comment inside the parens prints in place, never dropped (Prettier crashes on these)
+.with-comments {
+  &:extend(.b /* before all */ all);
+  &:extend(.b /* before the paren */);
+}
+// A comment before the `;` stays before it, and one inside a selector stays in it
+.comments-around {
+  &:extend(.a) /* c */;
+  &:extend(.a) /* c */;
+  &:extend(.a); // c
+  &:extend(.a); /* c */
+  &:extend(.a /* c */ .b);
+  &:extend(.a /* c */, .b);
+}
+.comments-around-comma {
+  &:extend(.a, /* c */ .b /* d */ .c all);
+  &:extend(
+    .a, // c
+    .b
+  );
+  &:extend(
+    .a, // c
+    .b
+  );
+}
+// So does one after a call printed as written
+@r: {
+  color: red;
+};
+.comments-around-call {
+  @r() /* c */;
+  f(1) /* c */;
 }
 
 ===================== End =====================

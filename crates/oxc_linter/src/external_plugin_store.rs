@@ -46,7 +46,7 @@ pub struct ExternalPluginStore {
     rules: IndexVec<ExternalRuleId, ExternalRule>,
     /// Options for a rule, indexed by `ExternalOptionsId`.
     /// The rule ID is also stored, so that can merge options with the rule's default options on JS side.
-    options: IndexVec<ExternalOptionsId, (ExternalRuleId, SmallVec<[serde_json::Value; 1]>)>,
+    options: IndexVec<ExternalOptionsId, (ExternalRuleId, SmallVec<serde_json::Value, 1>)>,
 
     is_enabled: bool,
 }
@@ -147,12 +147,19 @@ impl ExternalPluginStore {
         (&plugin.name, &external_rule.name)
     }
 
+    pub(crate) fn resolve_rule_options(
+        &self,
+        options_id: ExternalOptionsId,
+    ) -> &[serde_json::Value] {
+        &self.options[options_id].1
+    }
+
     /// Add options to the store and return its [`ExternalOptionsId`].
     /// If `options` is empty, returns [`ExternalOptionsId::NONE`] without adding to the store.
     pub fn add_options(
         &mut self,
         rule_id: ExternalRuleId,
-        options: &SmallVec<[serde_json::Value; 1]>,
+        options: &SmallVec<serde_json::Value, 1>,
     ) -> ExternalOptionsId {
         if options.is_empty() {
             ExternalOptionsId::NONE

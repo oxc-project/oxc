@@ -1,5 +1,5 @@
 function *a() {
   yield task
-    // No extra parens
+    // DIVERGENCES.md#return-member-comment-no-parens
     .run();
 }

@@ -1,125 +1,173 @@
-use oxc_simd::{Cpu, DynCpu, cpu_multiversion, cpu_version};
+use std::{mem::MaybeUninit, slice};
+
+use oxc_simd::{BASELINE, Cpu, DynCpu, cpu_multiversion, cpu_version};
 use oxc_span::Span;
 
-use crate::token::{SPAN_SENTINELS, tk};
+#[cfg_attr(target_arch = "wasm32", expect(unused_imports, reason = "not used on wasm32"))]
+use crate::PAD;
+use crate::token::{SPAN_SENTINELS, TokenKind, tk};
 
-use crate::pipeline::lanes::Lanes;
+use crate::pipeline::{
+    bitmap::Bitmap,
+    kinds::{Kinds, NOT_OUTPUT},
+    lex::Lex,
+};
 
 mod avx2;
-mod common;
 mod generic;
+mod pair_luts;
+mod simd;
+mod values;
 
-use avx2::{build_spans_avx2, compress_blocks_avx2, init_pair_luts_avx2, lanes_post_avx2};
-use generic::{build_spans_generic, compress_blocks_generic, lanes_post_generic};
+#[cfg(test)]
+mod tests;
 
-const STAGE_BLOCKS: usize = 32;
-pub const STAGE_CAP: usize = STAGE_BLOCKS * 64 + 128;
+use generic::write_tokens_generic;
+use simd::write_tokens_simd;
 
+pub use simd::Stage;
+pub use values::lanes_post;
+
+/// How many `Eof`s follow the kinds, for [`lanes_post`] to read whole groups of 64.
+const KIND_PADDING: usize = 64;
+
+/// Fill kinds and spans with the significant tokens, then [`KIND_PADDING`] sentinels; returns the
+/// token count.
 #[cpu_multiversion]
 #[inline(never)]
-pub unsafe fn compress(
-    src: &[u8],
-    n: usize,
-    nb: usize,
-    st: *const u64,
-    kind: *const u8,
-    stage_pos: *mut u32,
-    stage_kind: *mut u8,
-    out_kinds: *mut u8,
-    out_spans: *mut Span,
-    lanes: &mut Lanes,
+pub fn compress(
+    lex: Lex,
+    stage: &mut Stage,
+    out_kinds: &mut Vec<TokenKind>,
+    out_spans: &mut Vec<Span>,
     cpu: impl Cpu,
 ) -> usize {
-    let mut c = 0usize;
-    let mut w = 0usize;
-    let mut b = 0usize;
-    while b < nb {
-        let b1 = (b + STAGE_BLOCKS).min(nb);
-        c += compress_blocks(st, kind, b, b1, stage_pos.add(c), stage_kind.add(c), cpu);
-        b = b1;
-        if c > 1 {
-            w += build_spans(stage_kind, stage_pos, c - 1, out_spans.add(w), out_kinds.add(w), cpu);
-            *stage_pos = *stage_pos.add(c - 1);
-            *stage_kind = *stage_kind.add(c - 1);
-            c = 1;
+    let Lex { src, bitmaps, kinds, .. } = lex;
+    // The kernels write up to 7 slots past the last token, which on wasm32 are the sentinels.
+    const { assert!(KIND_PADDING >= 7) };
+
+    // On wasm32, linear memory never shrinks once grown. Count the exact staged
+    // token upper bound from `token_start` instead of reserving `9 * src.len()`
+    // bytes with geometric doubling.
+    let capacity = cfg_select! {
+        target_arch = "wasm32" => {
+            (0..src.block_count())
+                .map(|block_idx| bitmaps.token_start.block(block_idx, cpu).count_ones() as usize)
+                .sum::<usize>()
+                + KIND_PADDING
         }
+        // Can't wrap: n + PAD fits in the source slice, and KIND_PADDING is small
+        _ => src.len() + PAD + KIND_PADDING,
+    };
+
+    debug_assert_kinds_are_set(lex);
+
+    // `grow_outputs` always gives both the same capacity
+    debug_assert_eq!(out_kinds.capacity(), out_spans.capacity());
+    if out_kinds.capacity() < capacity {
+        grow_outputs(out_kinds, out_spans, capacity);
+    } else {
+        out_kinds.clear();
+        out_spans.clear();
     }
-    if c == 1 {
-        *stage_pos.add(1) = n as u32;
-        w += build_spans(stage_kind, stage_pos, 1, out_spans.add(w), out_kinds.add(w), cpu);
+
+    let spans = out_spans.spare_capacity_mut();
+    let sig_kinds = kind_slots(out_kinds.spare_capacity_mut());
+    let w = write_tokens(src.len(), bitmaps.token_start, kinds, stage, spans, sig_kinds, cpu);
+    let end = Span::new(src.len() as u32, src.len() as u32);
+    spans[w..][..SPAN_SENTINELS].copy_from_slice(&[MaybeUninit::new(end); SPAN_SENTINELS]);
+    sig_kinds[w..][..KIND_PADDING].copy_from_slice(&[MaybeUninit::new(tk!(Eof)); KIND_PADDING]);
+    // SAFETY: write_tokens filled each slot below w with a Kinds byte that isn't in NOT_OUTPUT, and the
+    // sentinels follow.
+    unsafe {
+        out_kinds.set_len(w + KIND_PADDING);
+        out_spans.set_len(w + SPAN_SENTINELS);
     }
-    write_sentinels(n as u32, out_spans.add(w), out_kinds.add(w), cpu);
-    lanes_post(src, out_kinds, out_spans, w, n as u32, lanes, cpu);
     w
 }
 
-#[cpu_multiversion]
-pub unsafe fn write_sentinels(n: u32, spans: *mut Span, sig_kinds: *mut u8, _cpu: impl Cpu) {
-    let eof = u64::from(n) | (u64::from(n) << 32);
-    for s in 0..SPAN_SENTINELS {
-        *spans.cast::<u64>().add(s) = eof;
-        *sig_kinds.add(s) = tk!(Eof);
-    }
-}
-
-/// Initialize the global `PairLuts` instance.
-///
-/// This function must be called before calling [`compress`].
-///
-/// `PairLuts` is only used by AVX2 implementation, so this function is a no-op on other CPUs.
+/// Check that a token with a kind in [`NOT_OUTPUT`] really is trivia, as it would be lost otherwise.
 #[cpu_version(Generic)]
-pub(super) fn init_pair_luts(cpu: DynCpu) {
-    if let DynCpu::Avx2(cpu) = cpu {
-        init_pair_luts_avx2(cpu);
+fn debug_assert_kinds_are_set(lex: Lex) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let cpu = BASELINE;
+    for block in 0..lex.src.block_count() {
+        let mut starts = lex.bitmaps.token_start.block(block, cpu);
+        while starts != 0 {
+            let p = block * 64 + starts.trailing_zeros() as usize;
+            starts &= starts - 1;
+            let kind = TokenKind::from_u8(lex.kinds.get(p), cpu);
+            debug_assert!(kind.is_some(), "no stage gave the token at {p} a kind");
+        }
     }
 }
 
-#[cpu_multiversion]
-#[inline(always)]
-unsafe fn compress_blocks(
-    st: *const u64,
-    kind: *const u8,
-    b0: usize,
-    b1: usize,
-    starts: *mut u32,
-    kinds: *mut u8,
-    cpu: impl Cpu,
-) -> usize {
-    match DynCpu::from(cpu) {
-        DynCpu::Avx2(cpu) => compress_blocks_avx2(st, kind, b0, b1, starts, kinds, cpu),
-        _ => compress_blocks_generic(st, kind, b0, b1, starts, kinds),
-    }
-}
-
-#[cpu_multiversion]
-#[inline(always)]
-unsafe fn build_spans(
-    stage_kind: *const u8,
-    stage_pos: *const u32,
-    m: usize,
-    spans: *mut Span,
-    sig_kinds: *mut u8,
-    cpu: impl Cpu,
-) -> usize {
-    match DynCpu::from(cpu) {
-        DynCpu::Avx2(cpu) => build_spans_avx2(stage_kind, stage_pos, m, spans, sig_kinds, cpu),
-        _ => build_spans_generic(stage_kind, stage_pos, m, spans, sig_kinds),
-    }
-}
-
-#[cpu_multiversion]
-#[inline(always)]
-unsafe fn lanes_post(
-    src: &[u8],
-    out_kinds: *const u8,
-    out_spans: *const Span,
-    m: usize,
-    nn: u32,
-    lanes: &mut Lanes,
-    cpu: impl Cpu,
-) {
-    match DynCpu::from(cpu) {
-        DynCpu::Avx2(cpu) => lanes_post_avx2(src, out_kinds, out_spans, m, nn, lanes, cpu),
-        _ => lanes_post_generic(src, out_kinds, out_spans, m, nn, lanes),
+/// Replace `out_kinds` and `out_spans` with empty `Vec`s with room for at least `capacity` items.
+#[cpu_version(Generic)]
+#[cold]
+#[inline(never)]
+fn grow_outputs(out_kinds: &mut Vec<TokenKind>, out_spans: &mut Vec<Span>, capacity: usize) {
+    // On wasm32, allocate exactly `capacity`. On other platforms, at least double the size,
+    // so reused `Tokens` don't reallocate every time they get a source a bit longer.
+    let new_capacity = cfg_select! {
+        target_arch = "wasm32" => capacity,
+        _ => capacity.max(out_kinds.capacity() * 2),
     };
+
+    // Free the old buffers before allocating new ones, rather than reallocating.
+    // Their contents are stale, so copying them would be wasted work, and the allocator
+    // can reuse their space (in wasm linear memory, dlmalloc can coalesce them).
+    *out_kinds = Vec::new();
+    *out_spans = Vec::new();
+
+    *out_kinds = Vec::with_capacity(new_capacity);
+    *out_spans = Vec::with_capacity(new_capacity);
+}
+
+/// The kind slots as bytes, for the kernels to fill from the staged kinds.
+fn kind_slots(slots: &mut [MaybeUninit<TokenKind>]) -> &mut [MaybeUninit<u8>] {
+    // SAFETY: TokenKind is repr(u8), and a MaybeUninit byte may hold any value.
+    unsafe { slice::from_raw_parts_mut(slots.as_mut_ptr().cast(), slots.len()) }
+}
+
+/// Write the tokens that aren't trivia to every slot below the returned count.
+#[cpu_multiversion]
+#[inline(always)]
+fn write_tokens(
+    src_len: usize,
+    token_start: Bitmap,
+    kinds: Kinds,
+    stage: &mut Stage,
+    spans: &mut [MaybeUninit<Span>],
+    sig_kinds: &mut [MaybeUninit<u8>],
+    cpu: impl Cpu,
+) -> usize {
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(cpu) => {
+            write_tokens_simd(src_len, token_start, kinds, stage, spans, sig_kinds, cpu)
+        }
+        DynCpu::Neon(cpu) => {
+            write_tokens_simd(src_len, token_start, kinds, stage, spans, sig_kinds, cpu)
+        }
+        DynCpu::Simd128(cpu) => {
+            write_tokens_simd(src_len, token_start, kinds, stage, spans, sig_kinds, cpu)
+        }
+        DynCpu::Generic(_) => write_tokens_generic(src_len, token_start, kinds, spans, sig_kinds),
+    }
+}
+
+/// Write a token to a slot. Returns 1, or 0 for trivia, which the next token overwrites.
+#[inline(always)]
+fn write_token(
+    span: Span,
+    kind: u8,
+    slot: usize,
+    spans: &mut [MaybeUninit<Span>],
+    sig_kinds: &mut [MaybeUninit<u8>],
+) -> usize {
+    spans[slot].write(span);
+    sig_kinds[slot].write(kind);
+    usize::from(!NOT_OUTPUT.contains(kind))
 }

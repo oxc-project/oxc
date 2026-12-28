@@ -5,13 +5,14 @@ use std::{
 };
 
 use cow_utils::CowUtils;
+use rustc_hash::FxHashSet;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_str::CompactStr;
-use rustc_hash::FxHashSet;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     ModuleRecord,
@@ -25,10 +26,9 @@ fn no_cycle_diagnostic(
     stack: &[(CompactStr, Arc<ModuleRecord>)],
     cwd: &Path,
 ) -> OxcDiagnostic {
-    let cycle_description = format_cycle(stack, cwd);
     OxcDiagnostic::warn("Dependency cycle detected")
         .with_help("Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.")
-        .with_note(format!("These paths form a cycle:\n{cycle_description}"))
+        .with_note(format_cycle(stack, cwd))
         .with_label(span)
 }
 
@@ -43,29 +43,24 @@ fn self_referencing_cycle_diagnostic(span: Span, is_import: bool) -> OxcDiagnost
 }
 
 fn format_cycle(stack: &[(CompactStr, Arc<ModuleRecord>)], cwd: &Path) -> String {
-    let mut lines = Vec::with_capacity(stack.len() * 2 + 1);
-
+    const HEADER: &str = "These paths form a cycle:\n";
+    const FOOTER: &str = "╰─────────╯ imports the current file";
+    // Estimate 80 bytes per import for the diagram, specifier and relative path.
+    let mut note = String::with_capacity(HEADER.len() + stack.len() * 80 + FOOTER.len());
+    note.push_str(HEADER);
     for (i, (specifier, module_record)) in stack.iter().enumerate() {
         let path = &module_record.resolved_absolute_path;
-        let relative_path = path
-            .strip_prefix(cwd)
-            .unwrap_or(path)
-            .to_string_lossy()
-            .cow_replace('\\', "/")
-            .into_owned();
-
-        if i == 0 {
-            lines.push(format!("╭──▶ {specifier} ({relative_path})"));
-        } else {
-            lines.push("│         ⬇ imports".to_string());
-            lines.push(format!("│    {specifier} ({relative_path})"));
-        }
+        let relative_path = path.strip_prefix(cwd).unwrap_or(path).to_string_lossy();
+        note.push_str(if i == 0 { "╭──▶ " } else { "│         ⬇ imports\n│    " });
+        note.push_str(specifier);
+        note.push_str(" (");
+        note.push_str(&relative_path.cow_replace('\\', "/"));
+        note.push_str(")\n");
     }
-
-    // Close the cycle - it imports back to the original file
-    lines.push("╰─────────╯ imports the current file".to_string());
-
-    lines.join("\n")
+    note.push_str(FOOTER);
+    // Diagnostics may retain many complete cycles until the reporter consumes them.
+    note.shrink_to_fit();
+    note
 }
 
 // <https://github.com/import-js/eslint-plugin-import/blob/v2.29.1/docs/rules/no-cycle.md>
@@ -141,7 +136,8 @@ declare_oxc_lint!(
     restriction,
     config = NoCycle,
     version = "0.0.13",
-    short_description = "Disallow cyclic dependencies that import the current module in its own dependency graph.",
+    short_description =
+        "Disallow cyclic dependencies that import the current module in its own dependency graph.",
 );
 
 impl Rule for NoCycle {
@@ -151,12 +147,17 @@ impl Rule for NoCycle {
 
     fn run_once(&self, ctx: &LintContext<'_>) {
         let module_record = ctx.module_record();
+        let unbounded = self.max_depth == u32::MAX;
+        // The import graph's SCCs include every import, so the edges these walks follow (a subset)
+        // cannot form a cycle outside them.
+        let component = module_record.import_graph_component();
 
-        // Gated on unbounded `max_depth` (the default), where the walks below explore the whole
-        // reachable subgraph anyway so the prefilter replaces their work. Under a shallow depth cap
-        // they are cheap and an unbounded prefilter could cost more than it saves.
-        if self.max_depth == u32::MAX && !self.can_be_in_cycle(module_record) {
-            return;
+        // Without labels, check reachability once. Under a shallow `maxDepth` the walks below are
+        // cheap, and an unbounded check could cost more than it saves.
+        match component {
+            Some(component) if !component.is_cyclic() => return,
+            None if unbounded && !self.can_be_in_cycle(module_record) => return,
+            _ => {}
         }
 
         let needle = &module_record.resolved_absolute_path;
@@ -164,8 +165,14 @@ impl Rule for NoCycle {
 
         let mut stack = Vec::new();
         let mut traversed = FxHashSet::default();
+        // Skip imports outside this file's SCC: they cannot lead back to it. Not under `maxDepth`,
+        // where the visitor ends the whole walk at the depth limit, so pruning could change results.
+        let component = component.filter(|_| unbounded);
         for (key, weak_module_record) in direct_imports.iter() {
             let loaded_module_record = weak_module_record.upgrade().unwrap();
+            if component.is_some_and(|component| component.excludes_module(&loaded_module_record)) {
+                continue;
+            }
             if !self.should_traverse_module(key, &loaded_module_record, module_record) {
                 continue;
             }
@@ -183,7 +190,10 @@ impl Rule for NoCycle {
             let visitor_result = ModuleGraphVisitorBuilder::default()
                 .max_depth(self.max_depth.saturating_sub(1))
                 .reuse_traversed(traversed)
-                .filter(|(key, val), parent| self.should_traverse_module(key, val, parent))
+                .filter(|(key, val), parent| {
+                    !component.is_some_and(|component| component.excludes_module(val))
+                        && self.should_traverse_module(key, val, parent)
+                })
                 .event(|event, (key, val), _| match event {
                     ModuleGraphVisitorEvent::Enter => {
                         stack.push((key.clone(), Arc::clone(val)));

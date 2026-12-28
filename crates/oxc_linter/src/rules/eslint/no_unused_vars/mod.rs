@@ -11,22 +11,27 @@ mod usage;
 
 use std::ops::Deref;
 
-use allowed::FunctionParameterKind;
-use ignored::IgnoreReason;
-use options::{IgnorePattern, NoUnusedVarsFixMode, NoUnusedVarsOptions};
-use oxc_ast::{AstKind, AstType, ast::CatchParameter};
+use schemars::JsonSchema;
+
+use oxc_ast::{
+    AstKind, AstType,
+    ast::{BindingPattern, CatchParameter},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{AstNode, ScopeFlags, SymbolFlags};
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use symbol::Symbol;
 
 use crate::{
     context::{ContextHost, LintContext},
     rule::Rule,
     rules::eslint::no_unused_vars::options::VarsOption,
+    utils::declarator_initializes,
 };
+use allowed::{FunctionParameterKind, LastUsedParameter};
+use ignored::IgnoreReason;
+use options::{IgnorePattern, NoUnusedVarsFixMode, NoUnusedVarsOptions};
+use symbol::Symbol;
 
 #[derive(JsonSchema, Debug)]
 #[serde(untagged)]
@@ -206,7 +211,8 @@ declare_oxc_lint!(
     fix = conditional_dangerous_fix_or_suggestion,
     config = NoUnusedVarsConfig,
     version = "0.7.0",
-    short_description = "Disallows variable declarations, imports, or type declarations that are not used in code.",
+    short_description =
+        "Disallows variable declarations, imports, or type declarations that are not used in code.",
 );
 
 impl Deref for NoUnusedVars {
@@ -227,13 +233,14 @@ impl Rule for NoUnusedVars {
     fn run_once(&self, ctx: &LintContext) {
         let precomputed_exported_names = Symbol::collect_exported_local_names(ctx.module_record());
 
+        let mut last_used = None;
         for symbol in ctx.scoping().symbol_ids() {
             let symbol = Symbol::new(ctx, ctx.module_record(), symbol);
             if Self::should_skip_symbol(&symbol) {
                 continue;
             }
 
-            self.run_on_symbol_internal(&symbol, ctx, &precomputed_exported_names);
+            self.run_on_symbol_internal(&symbol, ctx, &precomputed_exported_names, &mut last_used);
         }
     }
 
@@ -255,28 +262,34 @@ impl NoUnusedVars {
         symbol: &Symbol<'_, 'a>,
         ctx: &LintContext<'a>,
         exported_names: &rustc_hash::FxHashSet<&str>,
+        last_used: &mut Option<LastUsedParameter>,
     ) {
+        if self.vars.is_local() && symbol.is_in_global_scope() {
+            return;
+        }
+
         let is_ignored = self.is_ignored(symbol);
 
         if is_ignored.is_some() && !self.report_used_ignore_pattern {
             return;
         }
 
-        let is_used = symbol.is_exported(exported_names) || symbol.has_usages(self);
-
-        match (is_used, *is_ignored) {
-            // used, ignored because variable name matches one of several
-            // ignore patterns. Report if used.
-            (true, Some(IgnoreReason::NamePattern)) => {
-                if self.report_used_ignore_pattern {
+        match *is_ignored {
+            // ignored because variable name matches one of several ignore
+            // patterns. Report if used. Exporting a declaration is not a use.
+            Some(IgnoreReason::NamePattern) => {
+                if self.report_used_ignore_pattern && symbol.has_usages(self) {
                     ctx.diagnostic(diagnostic::used_ignored(symbol, &self.vars_ignore_pattern));
                 }
                 return;
             }
-            // used, ignored because of other ignore reason (e.g. rest siblings)
-            (_, Some(_)) | (true, None) => return,
-            // needs acceptance check and/or reporting
-            (false, None) => {}
+            // ignored because of other ignore reason (e.g. rest siblings)
+            Some(_) => return,
+            None => {}
+        }
+
+        if symbol.is_exported(exported_names) || symbol.has_usages(self) {
+            return;
         }
 
         let declaration = symbol.declaration();
@@ -319,6 +332,11 @@ impl NoUnusedVars {
                 };
 
                 Self::report_with_fix_mode(self.fix.variables, ctx, report, |fixer| {
+                    // In `catch (e) { var e = 1 }`, the declarator initializes the catch
+                    // parameter. Removing or renaming it would change that binding's value.
+                    if !declarator_initializes(decl, symbol.id()) {
+                        return fixer.noop();
+                    }
                     // NOTE: suggestions produced by this fixer are all flagged
                     // as dangerous
                     self.rename_or_remove_var_declaration(fixer, symbol, decl, declaration.id())
@@ -330,6 +348,7 @@ impl NoUnusedVars {
                     ctx.module_record(),
                     symbol,
                     &FunctionParameterKind::Normal(param),
+                    last_used,
                 ) {
                     return;
                 }
@@ -351,6 +370,7 @@ impl NoUnusedVars {
                     ctx.module_record(),
                     symbol,
                     &FunctionParameterKind::Rest(param),
+                    last_used,
                 ) {
                     return;
                 }
@@ -454,14 +474,9 @@ impl NoUnusedVars {
         // get used in generated code. We don't have a way to detect
         // "jsxPragmas" or whether TSX files are using "jsx": "react-jsx", so we
         // just allow all cases.
-        if symbol.flags().contains(SymbolFlags::Import)
+        symbol.flags().contains(SymbolFlags::Import)
             && symbol.is_in_jsx()
             && symbol.is_possibly_jsx_factory()
-        {
-            return true;
-        }
-
-        false
     }
 }
 
@@ -470,6 +485,20 @@ fn remove_unused_catch_parameter<'a>(
     ctx: &LintContext<'a>,
     catch: &CatchParameter<'a>,
 ) -> crate::fixer::RuleFix {
+    // Removing a destructuring pattern would also remove its other bindings.
+    let BindingPattern::BindingIdentifier(id) = &catch.pattern else {
+        return fixer.noop();
+    };
+    // A redeclaring `var` initializer assigns to this binding even without references.
+    // Removing the parameter would redirect the assignment to the enclosing var binding.
+    if ctx.scoping().catch_var_binding(id.symbol_id()).is_some() {
+        return fixer.noop();
+    }
+    // Removing the parameter would redirect its references (for example, `e += 1`)
+    // to an enclosing binding or a global.
+    if !ctx.scoping().symbol_is_unused(id.symbol_id()) {
+        return fixer.noop();
+    }
     let Span { start, end, .. } = catch.span();
     let AstKind::CatchClause(catch_clause) = ctx.nodes().parent_node(catch.node_id()).kind() else {
         return fixer.noop();

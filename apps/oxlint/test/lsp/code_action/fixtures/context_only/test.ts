@@ -1,2 +1,2 @@
-if (foo == NaN) {}
-if (bar == NaN) {}
+if (foo > -0) {}
+if (bar > -0) {}

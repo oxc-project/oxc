@@ -26,7 +26,7 @@ impl<'a> ClassProperties<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let make_sloppy_mode = !ctx.current_scope_flags().is_strict_mode();
-        let mut replacer = StaticVisitor::new(make_sloppy_mode, true, self, ctx);
+        let mut replacer = StaticVisitor::new(make_sloppy_mode, None, self, ctx);
         replacer.visit_expression(value);
     }
 
@@ -77,14 +77,15 @@ impl<'a> ClassProperties<'a> {
 
         // Wrap statements in an IIFE.
         // Note: Do not reparent scopes.
-        let mut replacer = StaticVisitor::new(make_sloppy_mode, false, self, ctx);
+        let mut replacer = StaticVisitor::new(make_sloppy_mode, Some(scope_id), self, ctx);
         replacer.visit_statements(stmts);
 
         let scope_flags = outer_scope_strict_flag | ScopeFlags::Function | ScopeFlags::Arrow;
-        *ctx.scoping_mut().scope_flags_mut(scope_id) = scope_flags;
+        let flags = ctx.scoping_mut().scope_flags_mut(scope_id);
+        *flags = scope_flags | (*flags & ScopeFlags::DirectEval);
 
         let outer_scope_id = ctx.current_scope_id();
-        ctx.scoping_mut().change_scope_parent_id(scope_id, Some(outer_scope_id));
+        ctx.scoping.move_scope(scope_id, outer_scope_id);
 
         wrap_statements_in_arrow_function_iife(stmts.take_in(ctx), scope_id, block.span, ctx)
     }
@@ -96,7 +97,7 @@ impl<'a> ClassProperties<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         // Note: Reparent scopes
-        let mut replacer = StaticVisitor::new(make_sloppy_mode, true, self, ctx);
+        let mut replacer = StaticVisitor::new(make_sloppy_mode, None, self, ctx);
         replacer.visit_expression(expr);
 
         expr.take_in(ctx)
@@ -123,12 +124,7 @@ impl<'a> ClassProperties<'a> {
 
         // Identifier is reference to class name. Rename it.
         let temp_binding = class_details.bindings.get_or_init_static_binding(ctx);
-        ident.name = temp_binding.name;
-
-        let symbols = ctx.scoping_mut();
-        symbols.get_reference_mut(reference_id).set_symbol_id(temp_binding.symbol_id);
-        symbols.delete_resolved_reference(symbol_id, reference_id);
-        symbols.add_resolved_reference(temp_binding.symbol_id, reference_id);
+        ctx.rebind_identifier_reference(ident, temp_binding);
     }
 }
 
@@ -217,7 +213,7 @@ struct StaticVisitor<'a, 'v> {
 impl<'a, 'v> StaticVisitor<'a, 'v> {
     fn new(
         make_sloppy_mode: bool,
-        reparent_scopes: bool,
+        block_scope_id: Option<ScopeId>,
         class_properties: &'v mut ClassProperties<'a>,
         ctx: &'v mut TraverseCtx<'a>,
     ) -> Self {
@@ -226,8 +222,7 @@ impl<'a, 'v> StaticVisitor<'a, 'v> {
 
         // Set `scope_depth` to 1 initially if don't need to reparent scopes
         // (static block where converting to IIFE)
-        #[expect(clippy::bool_to_int_with_if)]
-        let scope_depth = if reparent_scopes { 0 } else { 1 };
+        let scope_depth = u32::from(block_scope_id.is_some());
 
         Self {
             walk_deep,
@@ -236,6 +231,7 @@ impl<'a, 'v> StaticVisitor<'a, 'v> {
             scope_depth,
             super_converter: ClassPropertiesSuperConverter::new(
                 ClassPropertiesSuperConverterMode::Static,
+                block_scope_id.unwrap_or_else(|| ctx.current_scope_id()),
                 class_properties,
             ),
             ctx,
@@ -281,6 +277,9 @@ impl<'a> VisitMut<'a> for StaticVisitor<'a, '_> {
                 self.super_converter
                     .transform_call_expression_for_super_member_expr(call_expr, self.ctx);
             }
+            Expression::TaggedTemplateExpression(template) if self.this_depth == 0 => {
+                self.super_converter.transform_super_tag(&mut template.tag, self.ctx);
+            }
             // `super.prop = value`, `super.prop += value`, `super.prop ??= value`
             Expression::AssignmentExpression(_) if self.this_depth == 0 => {
                 self.super_converter
@@ -306,10 +305,16 @@ impl<'a> VisitMut<'a> for StaticVisitor<'a, '_> {
     // `#[inline]` because called from many `walk` functions and is small.
     #[inline]
     fn enter_scope(&mut self, _flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
+        let scope_id = scope_id.get().unwrap();
+        self.super_converter.enter_scope(scope_id);
         if self.make_sloppy_mode {
-            let scope_id = scope_id.get().unwrap();
             *self.ctx.scoping_mut().scope_flags_mut(scope_id) -= ScopeFlags::StrictMode;
         }
+    }
+
+    #[inline]
+    fn leave_scope(&mut self) {
+        self.super_converter.leave_scope();
     }
 
     // Increment `this_depth` when entering code where `this` refers to a different `this`
@@ -428,7 +433,7 @@ impl<'a> VisitMut<'a> for StaticVisitor<'a, '_> {
 
         // TODO: Are decorators in scope?
         self.visit_decorators(&mut prop.decorators);
-        if prop.computed {
+        if prop.key.is_computed() {
             self.visit_property_key(&mut prop.key);
         }
 
@@ -450,7 +455,7 @@ impl<'a> VisitMut<'a> for StaticVisitor<'a, '_> {
         // Treat `key` and `value` in same way as `visit_property_definition` above.
         // TODO: Are decorators in scope?
         self.visit_decorators(&mut prop.decorators);
-        if prop.computed {
+        if prop.key.is_computed() {
             self.visit_property_key(&mut prop.key);
         }
 
@@ -485,6 +490,8 @@ impl<'a> VisitMut<'a> for StaticVisitor<'a, '_> {
         self.visit_ts_type(&mut conditional.extends_type);
         self.visit_ts_type(&mut conditional.true_type);
         self.scope_depth -= 1;
+
+        self.leave_scope();
 
         // `false_type` field is outside `TSConditionalType`'s scope
         self.visit_ts_type(&mut conditional.false_type);

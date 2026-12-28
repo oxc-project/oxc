@@ -6,21 +6,21 @@ import { c as _c } from "react/compiler-runtime";
 import { useState } from "react";
 import { useIdentity } from "shared-runtime";
 /**
-* Assume that conditionally called functions can be invoked and that their
-* property loads are hoistable to the function declaration site.
-*/
+ * Assume that conditionally called functions can be invoked and that their
+ * property loads are hoistable to the function declaration site.
+ */
 function useMakeCallback(t0) {
 	const $ = _c(4);
 	const { obj } = t0;
 	const [state, setState] = useState(0);
 	let t1;
-	if ($[0] !== obj.value) {
+	if ($[0] !== obj) {
 		t1 = () => {
 			if (obj.value !== 0) {
 				setState(obj.value);
 			}
 		};
-		$[0] = obj.value;
+		$[0] = obj;
 		$[1] = t1;
 	} else {
 		t1 = $[1];

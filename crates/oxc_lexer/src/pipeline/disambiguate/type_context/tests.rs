@@ -97,6 +97,14 @@ fn gt_run_in_type_context_always_splits(cpu: DynCpu) {
         "class X extends React.Component<Props<T>> {}",
         "let x = <Foo<Bar<T>>>y;",
         "let x = <A<B<C<D>>>>y;",
+        // Annotations of for-head and `await using` bindings, and arrow return types in objects.
+        "for (let x: A<B<C>>= y; ;) {}",
+        "await using x: A<B<C>>= y;",
+        "({ k: (): A<B<C>>=> a });",
+        "({ k: x => (): A<B<C>>=> a });",
+        "for (let f = (): A<B<C>>=> a; ;) {}",
+        "for (using of: A<B<C>>= y; ;) {}",
+        "for (let x = c ? 'a' in o : b, f: A<B<C>>= g; ;) {}",
         "let x = <Map<K, Set<V>>>y;",
         "let s = <Foo<Bar<T>>>\"str\";",
         "let n = <Foo<Bar<T>>>-1;",
@@ -107,6 +115,11 @@ fn gt_run_in_type_context_always_splits(cpu: DynCpu) {
         "declare function f<T>(p: T): Foo<Bar<T>>[]\n<Foo>hello world</Foo>;",
     ] {
         gt_run_split(code, cpu);
+    }
+    // The batch of 4096 bytes ends inside the number, after the keywords which make this a type.
+    for run_start in 4096..4096 + "1.5".len() {
+        let head = "class X extends a<b<1.5";
+        gt_run_split(&format!("{}{head}>> {{}}", " ".repeat(run_start - head.len())), cpu);
     }
 }
 
@@ -196,6 +209,35 @@ fn lt_lt_openers_close_with_a_split_gt_run(cpu: DynCpu) {
 }
 
 #[test_cpus]
+fn lt_lt_is_a_shift_where_tsc_opens_no_list(cpu: DynCpu) {
+    for code in [
+        // An operand starts here.
+        "var r = <<T>(x: T) => T>f;",
+        "if (c) <<T>(x: T) => T>f;",
+        "function g() { return <<T>(x: T) => T>f; }",
+        "x = y => <<T>(x: T) => T>f;",
+        // The token after the list can start an expression, so tsc reads no type arguments.
+        "f<<T>(x: T) => T>g;",
+        "class C extends B<<T>(x: T) => T> {}",
+        // A keyword type takes no type arguments.
+        "x = y as number<<T>(x: T) => T>(0);",
+    ] {
+        for file_type in [ScriptTS, ScriptTSX] {
+            let ks = kinds_of(code, file_type, cpu);
+            assert!(ks.contains(&TokenKind::LShift), "{code:?}: {ks:?}");
+        }
+    }
+    for code in [
+        "f<<T>(x: T) => T>;",
+        "class C implements I<<T>(x: T) => T>, J {}",
+        "let x: A<B<<T>(x: T) => T>>;",
+    ] {
+        let ks = kinds_of(code, ScriptTS, cpu);
+        assert!(!ks.contains(&TokenKind::LShift), "{code:?}: {ks:?}");
+    }
+}
+
+#[test_cpus]
 fn optional_call_type_arguments_are_never_jsx(cpu: DynCpu) {
     for code in [
         "a?.<T>(b);",
@@ -279,6 +321,10 @@ fn gt_run_head_context_covers_heritage_members_and_spreads(cpu: DynCpu) {
         "type T = { a(): [...T1, ...T2]\n  <const T1 extends A<B>, const T2 extends A<B>>(x: T1): T2 }",
         "export const f: {\n  <T2 extends ReadonlyArray<unknown>>(that: T2): <T1 extends ReadonlyArray<unknown>>(self: T1) => [...T1, ...T2]\n  <const T1 extends ReadonlyArray<unknown>, const T2 extends ReadonlyArray<unknown>>(self: T1, that: T2): [...T1, ...T2]\n} = dual(2, x);",
         "let a: T[]\n<A<B<C>>>(y);",
+        // In a list that starts `<T extends`, whatever follows the run.
+        "interface I { <T extends A = A, U extends string = B<C, D<S>>\n>(p: U): T }",
+        "interface I { get<T extends A, U = B<C, D<S>>\n>(p: U): T }",
+        "type F = <T extends A<B>, U = B<C<D>>\n>(x: T) => U;",
     ] {
         gt_run_split(code, cpu);
     }
@@ -558,8 +604,12 @@ fn tsx_generic_function_type_in_type_position(cpu: DynCpu) {
     type_params("const r = f<{ m: <T>(x: T) => T }>(0);");
     type_params("const r = g<<T>(x: T) => T>(0);");
     type_params("let w = h<{ a: { b: <T>(x: T) => T } }>(1);");
-    type_params("var a = <T>(x: T) => x;");
 
+    // As in TypeScript, a bare `<T>(` at an operand opens JSX, even before `=>`.
+    jsx("var a = <T>(x: T) => x;");
+    // JSX text is not code: an apostrophe or `/*` in it opens no string or comment.
+    jsx("let u = <T>(it's {'a) => b'}</T>;");
+    jsx("let u = <T>(a /* {'*/) => b'}</T>;");
     jsx("function Badge(): JSX.Element { return <em>(new)</em>; }");
     jsx("const Note = () => <Callout>(see docs)</Callout>;");
     jsx("const p = <code>/usr/bin</code>;");
@@ -680,14 +730,15 @@ fn tsx_generic_function_type_is_decided_by_its_arrow(cpu: DynCpu) {
 
 #[test_cpus]
 fn tsx_generic_arrow_in_expression_position_is_diagnosed(cpu: DynCpu) {
+    // A JSX element, as in TypeScript, whose text holds the `>` of the `=>`.
     let diagnosed = |code: &str| {
         let codes = diag_codes_of(code, ScriptTSX, cpu);
         assert!(
-            codes.contains(&DiagCode::UnterminatedJsxElement),
+            codes.contains(&DiagCode::JsxTextInvalidCharacter),
             "{code:?} must be diagnosed: {codes:?}"
         );
         let ks = kinds_of(code, ScriptTSX, cpu);
-        assert!(!ks.contains(&TokenKind::JsxLt), "{code:?} lexes as type parameters: {ks:?}");
+        assert!(ks.contains(&TokenKind::JsxLt), "{code:?} must open JSX: {ks:?}");
     };
     let silent = |code: &str| {
         let codes = diag_codes_of(code, ScriptTSX, cpu);
@@ -1002,6 +1053,17 @@ fn member_and_parameter_annotations_are_type_regions_for_the_jsx_diagnostic(cpu:
         "f(a, (s: <el>() => U) => 1);",
         "using a = f, o: <obj>() => U = g;",
         "let a = f, o: <obj>() => U;",
+        "({ k: (): <T>(x: T) => T => a });",
+        "({ k: x => (): <T>(x: T) => T => a });",
+        "for (let f: <T>(x: T) => T; ;) {}",
+        "for (using f: <T>(x: T) => T of a) {}",
+        "try {} catch (e: <T>(x: T) => T) {}",
+        "try {} catch ({ a }: <T>(x: T) => T) {}",
+        "await using f: <T>(x: T) => T = null!;",
+        "for (let f = (): <T>(x: T) => T => a; ;) {}",
+        "if ((a): <T>(x: T) => T => a) {}",
+        "for (using of: <T>(x: T) => T = f; ;) {}",
+        "for (await using of: <T>(x: T) => T of a) {}",
     ] {
         silent(code);
     }

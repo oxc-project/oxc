@@ -8,6 +8,6 @@ class S {
 
 class C extends S {}
 _C = C;
-babelHelpers.defineProperty(C, "prop", babelHelpers.superPropGet(_C, "method", _C).bind(_C)`xyz`);
+babelHelpers.defineProperty(C, "prop", (() => {}).call.bind(babelHelpers.superPropGet(_C, "method", _C), _C)`xyz`);
 
 expect(C.prop).toBe(C);

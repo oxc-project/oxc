@@ -98,6 +98,11 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
+    fn visit_object_method_property(&mut self, it: &mut ObjectMethodProperty<'a>) {
+        walk_object_method_property(self, it);
+    }
+
+    #[inline]
     fn visit_property_key(&mut self, it: &mut PropertyKey<'a>) {
         walk_property_key(self, it);
     }
@@ -230,6 +235,11 @@ pub trait VisitMut<'a>: Sized {
     #[inline]
     fn visit_assignment_target_rest(&mut self, it: &mut AssignmentTargetRest<'a>) {
         walk_assignment_target_rest(self, it);
+    }
+
+    #[inline]
+    fn visit_array_assignment_target_element(&mut self, it: &mut ArrayAssignmentTargetElement<'a>) {
+        walk_array_assignment_target_element(self, it);
     }
 
     #[inline]
@@ -461,6 +471,11 @@ pub trait VisitMut<'a>: Sized {
     #[inline]
     fn visit_array_pattern(&mut self, it: &mut ArrayPattern<'a>) {
         walk_array_pattern(self, it);
+    }
+
+    #[inline]
+    fn visit_array_pattern_element(&mut self, it: &mut ArrayPatternElement<'a>) {
+        walk_array_pattern_element(self, it);
     }
 
     #[inline]
@@ -1260,6 +1275,14 @@ pub trait VisitMut<'a>: Sized {
     }
 
     #[inline]
+    fn visit_array_assignment_target_elements(
+        &mut self,
+        it: &mut ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        walk_array_assignment_target_elements(self, it);
+    }
+
+    #[inline]
     fn visit_assignment_target_properties(
         &mut self,
         it: &mut ArenaVec<'a, AssignmentTargetProperty<'a>>,
@@ -1280,6 +1303,11 @@ pub trait VisitMut<'a>: Sized {
     #[inline]
     fn visit_binding_properties(&mut self, it: &mut ArenaVec<'a, BindingProperty<'a>>) {
         walk_binding_properties(self, it);
+    }
+
+    #[inline]
+    fn visit_array_pattern_elements(&mut self, it: &mut ArenaVec<'a, ArrayPatternElement<'a>>) {
+        walk_array_pattern_elements(self, it);
     }
 
     #[inline]
@@ -1554,6 +1582,7 @@ pub mod walk_mut {
         // No `AstType` for this type
         match it {
             ObjectPropertyKind::ObjectProperty(it) => visitor.visit_object_property(it),
+            ObjectPropertyKind::MethodProperty(it) => visitor.visit_object_method_property(it),
             ObjectPropertyKind::SpreadProperty(it) => visitor.visit_spread_element(it),
         }
     }
@@ -1569,10 +1598,28 @@ pub mod walk_mut {
     }
 
     #[inline]
+    pub fn walk_object_method_property<'a, V: VisitMut<'a>>(
+        visitor: &mut V,
+        it: &mut ObjectMethodProperty<'a>,
+    ) {
+        let kind = AstType::ObjectMethodProperty;
+        visitor.enter_node(kind);
+        visitor.visit_span(&mut it.span);
+        visitor.visit_property_key(&mut it.key);
+        {
+            let flags = ScopeFlags::Function;
+            visitor.visit_function(&mut it.value, flags);
+        }
+        visitor.leave_node(kind);
+    }
+
     pub fn walk_property_key<'a, V: VisitMut<'a>>(visitor: &mut V, it: &mut PropertyKey<'a>) {
         // No `AstType` for this type
         match it {
             PropertyKey::StaticIdentifier(it) => visitor.visit_identifier_name(it),
+            PropertyKey::StaticStringLiteral(it) => visitor.visit_string_literal(it),
+            PropertyKey::StaticNumericLiteral(it) => visitor.visit_numeric_literal(it),
+            PropertyKey::StaticBigIntLiteral(it) => visitor.visit_big_int_literal(it),
             PropertyKey::PrivateIdentifier(it) => visitor.visit_private_identifier(it),
             match_expression!(PropertyKey) => visitor.visit_expression(it.to_expression_mut()),
         }
@@ -1889,9 +1936,7 @@ pub mod walk_mut {
         let kind = AstType::ArrayAssignmentTarget;
         visitor.enter_node(kind);
         visitor.visit_span(&mut it.span);
-        for el in it.elements.iter_mut().flatten() {
-            visitor.visit_assignment_target_maybe_default(el);
-        }
+        visitor.visit_array_assignment_target_elements(&mut it.elements);
         if let Some(rest) = &mut it.rest {
             visitor.visit_assignment_target_rest(rest);
         }
@@ -1923,6 +1968,19 @@ pub mod walk_mut {
         visitor.visit_span(&mut it.span);
         visitor.visit_assignment_target(&mut it.target);
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_array_assignment_target_element<'a, V: VisitMut<'a>>(
+        visitor: &mut V,
+        it: &mut ArrayAssignmentTargetElement<'a>,
+    ) {
+        // No `AstType` for this type
+        match it {
+            ArrayAssignmentTargetElement::Elision(it) => visitor.visit_elision(it),
+            match_assignment_target_maybe_default!(ArrayAssignmentTargetElement) => visitor
+                .visit_assignment_target_maybe_default(it.to_assignment_target_maybe_default_mut()),
+        }
     }
 
     #[inline]
@@ -2515,13 +2573,25 @@ pub mod walk_mut {
         let kind = AstType::ArrayPattern;
         visitor.enter_node(kind);
         visitor.visit_span(&mut it.span);
-        for el in it.elements.iter_mut().flatten() {
-            visitor.visit_binding_pattern(el);
-        }
+        visitor.visit_array_pattern_elements(&mut it.elements);
         if let Some(rest) = &mut it.rest {
             visitor.visit_binding_rest_element(rest);
         }
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_array_pattern_element<'a, V: VisitMut<'a>>(
+        visitor: &mut V,
+        it: &mut ArrayPatternElement<'a>,
+    ) {
+        // No `AstType` for this type
+        match it {
+            ArrayPatternElement::Elision(it) => visitor.visit_elision(it),
+            match_binding_pattern!(ArrayPatternElement) => {
+                visitor.visit_binding_pattern(it.to_binding_pattern_mut())
+            }
+        }
     }
 
     #[inline]
@@ -4134,6 +4204,9 @@ pub mod walk_mut {
         visitor.enter_node(kind);
         visitor.visit_span(&mut it.span);
         visitor.visit_string_literal(&mut it.id);
+        if let Some(attributes) = &mut it.attributes {
+            visitor.visit_with_clause(attributes);
+        }
         visitor.enter_scope(
             {
                 let mut flags = ScopeFlags::TsModuleBlock;
@@ -4628,6 +4701,16 @@ pub mod walk_mut {
     }
 
     #[inline]
+    pub fn walk_array_assignment_target_elements<'a, V: VisitMut<'a>>(
+        visitor: &mut V,
+        it: &mut ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        for el in it {
+            visitor.visit_array_assignment_target_element(el);
+        }
+    }
+
+    #[inline]
     pub fn walk_assignment_target_properties<'a, V: VisitMut<'a>>(
         visitor: &mut V,
         it: &mut ArenaVec<'a, AssignmentTargetProperty<'a>>,
@@ -4664,6 +4747,16 @@ pub mod walk_mut {
     ) {
         for el in it {
             visitor.visit_binding_property(el);
+        }
+    }
+
+    #[inline]
+    pub fn walk_array_pattern_elements<'a, V: VisitMut<'a>>(
+        visitor: &mut V,
+        it: &mut ArenaVec<'a, ArrayPatternElement<'a>>,
+    ) {
+        for el in it {
+            visitor.visit_array_pattern_element(el);
         }
     }
 

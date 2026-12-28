@@ -39,6 +39,7 @@ fn main() {
     let task = command.as_deref().unwrap_or("default");
     match task {
         "parser" => app_args.run_parser(&load()),
+        "unambiguous" => app_args.run_unambiguous(&load()),
         "lexer" => app_args.run_lexer(&load()),
         "semantic" => app_args.run_semantic(&load()),
         "codegen" => app_args.run_codegen(&load()),
@@ -49,7 +50,6 @@ fn main() {
         "runtime" => app_args.run_runtime(),
         "estree" => app_args.run_estree(&load()),
         "estree_tokens" => app_args.run_estree_tokens(&load()),
-        "types" => app_args.run_types(&load()),
         "all" => app_args.run_all_with(&load()),
         "default" => app_args.run_all(),
         task => panic!("Unknown coverage task: {task:?}"),

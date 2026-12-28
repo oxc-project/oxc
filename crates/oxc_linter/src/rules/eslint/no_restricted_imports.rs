@@ -2,8 +2,7 @@ use std::borrow::Cow;
 
 use cow_utils::CowUtils as _;
 use lazy_regex::Regex;
-use oxc_syntax::module_record::RequestedModule;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 use schemars::{
     JsonSchema, SchemaGenerator,
     schema::{ArrayValidation, Schema, SchemaObject},
@@ -21,9 +20,9 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_str::CompactStr;
+use oxc_syntax::module_record::RequestedModule;
 
 use crate::{
-    ModuleRecord,
     context::{ContextHost, LintContext},
     module_record::{ExportEntry, ExportImportName, ImportEntry, ImportImportName, NameSpan},
     rule::Rule,
@@ -765,6 +764,9 @@ impl RestrictedPath {
                 }
             }
             ImportImportName::NamespaceObject => Some(ImportNameViolation::Default),
+            ImportImportName::Source(_) => {
+                self.import_names.is_none().then_some(ImportNameViolation::General)
+            }
         }
     }
 
@@ -789,6 +791,9 @@ impl RestrictedPath {
                 Some(ImportNameViolation::Default)
             }
             ExportImportName::Null => None,
+            ExportImportName::Source(_) => {
+                self.import_names.is_none().then_some(ImportNameViolation::General)
+            }
         }
     }
 
@@ -880,6 +885,9 @@ impl RestrictedPattern {
                 }
             }
             ImportImportName::NamespaceObject => Some(ImportNameViolation::Default),
+            ImportImportName::Source(_) => {
+                self.restricts_unnamed_bindings().then_some(ImportNameViolation::General)
+            }
         }
     }
 
@@ -904,6 +912,9 @@ impl RestrictedPattern {
                 Some(ImportNameViolation::Default)
             }
             ExportImportName::Null => None,
+            ExportImportName::Source(_) => {
+                self.restricts_unnamed_bindings().then_some(ImportNameViolation::General)
+            }
         }
     }
 
@@ -931,9 +942,15 @@ impl RestrictedPattern {
         }
     }
 
-    fn is_side_effect_import_allowed(&self) -> bool {
-        let unused_name = CompactStr::from("__<>import_name_that_cant_be_used<>__");
-        self.is_name_span_allowed(&unused_name) == NameSpanAllowedResult::Allowed
+    fn restricts_unnamed_bindings(&self) -> bool {
+        self.import_names.is_none() && self.import_name_pattern.is_none()
+    }
+
+    fn has_name_restrictions(&self) -> bool {
+        self.import_names.is_some()
+            || self.import_name_pattern.is_some()
+            || self.allow_import_names.is_some()
+            || self.allow_import_name_pattern.is_some()
     }
 
     fn get_group_glob_result(&self, name: &str) -> GlobResult {
@@ -1059,7 +1076,13 @@ impl Rule for NoRestrictedImports {
         let import_statement_spans: FxHashSet<Span> =
             module_record.import_entries.iter().map(|entry| entry.statement_span).collect();
 
-        self.report_side_effects(ctx, module_record, &import_statement_spans);
+        for (source, requests) in &module_record.requested_modules {
+            for request in requests {
+                if request.is_import && !import_statement_spans.contains(&request.statement_span) {
+                    self.report_side_effect(ctx, source, request);
+                }
+            }
+        }
 
         let mut reported_general_import_paths = FxHashSet::default();
         let mut reported_general_import_patterns = FxHashSet::default();
@@ -1112,81 +1135,51 @@ impl Rule for NoRestrictedImports {
 }
 
 impl NoRestrictedImports {
-    fn report_side_effects(
-        &self,
-        ctx: &LintContext<'_>,
-        module_record: &ModuleRecord,
-        import_statement_spans: &FxHashSet<Span>,
-    ) {
-        if module_record.requested_modules.is_empty() {
-            return;
-        }
-
-        let mut side_effect_import_map: FxHashMap<&CompactStr, Vec<RequestedModule>> =
-            FxHashMap::default();
-
-        for (source, requests) in &module_record.requested_modules {
-            for request in requests {
-                if request.is_import && !import_statement_spans.contains(&request.statement_span) {
-                    side_effect_import_map.entry(source).or_default().push(*request);
-                }
-            }
-        }
-
+    fn report_side_effect(&self, ctx: &LintContext<'_>, source: &str, request: &RequestedModule) {
         for path in &self.paths {
-            for (source, modules) in &side_effect_import_map {
-                if source.as_str() == path.name.as_str() && path.import_names.is_none() {
-                    debug_assert!(
-                        !modules.is_empty(),
-                        "all import entries must have at least one import entry"
-                    );
-                    if let Some(module) = modules.first() {
-                        ctx.diagnostic(diagnostic_path(
-                            module.statement_span,
-                            path.message.clone(),
-                            source,
-                        ));
-                    }
-                }
+            if source == path.name.as_str()
+                && path.import_names.is_none()
+                && path.allow_import_names.is_none()
+                && !(request.is_type && path.allow_type_imports == Some(true))
+            {
+                ctx.diagnostic(diagnostic_path(
+                    request.statement_span,
+                    path.message.clone(),
+                    source,
+                ));
             }
         }
 
-        for (source, modules) in &side_effect_import_map {
-            let mut whitelist_found = false;
-            let mut err = None;
-            for pattern in &self.patterns {
-                // Allow type imports when they are specifically allowed in the pattern
-                if pattern.allow_type_imports.is_some_and(|x| x) && modules[0].is_type {
-                    continue;
-                }
-                match pattern.get_group_glob_result(source) {
-                    GlobResult::Whitelist => {
-                        whitelist_found = true;
-                        break;
-                    }
-                    GlobResult::Found => {
-                        err = Some(get_diagnostic_from_import_name_result_pattern(
-                            modules[0].statement_span,
-                            source,
-                            &ImportNameViolation::General,
-                            pattern,
-                        ));
-                    }
-                    GlobResult::None => {}
-                }
-
-                if pattern.get_regex_result(source) && !pattern.is_side_effect_import_allowed() {
-                    ctx.diagnostic(get_diagnostic_from_import_name_result_pattern(
-                        modules[0].statement_span,
+        let mut err = None;
+        for pattern in &self.patterns {
+            if pattern.has_name_restrictions()
+                || (request.is_type && pattern.allow_type_imports == Some(true))
+            {
+                continue;
+            }
+            match pattern.get_group_glob_result(source) {
+                GlobResult::Whitelist => return,
+                GlobResult::Found => {
+                    err = Some(get_diagnostic_from_import_name_result_pattern(
+                        request.statement_span,
                         source,
                         &ImportNameViolation::General,
                         pattern,
                     ));
                 }
+                GlobResult::None => {}
             }
-            if !whitelist_found && let Some(err) = err {
-                ctx.diagnostic(err);
+            if pattern.get_regex_result(source) {
+                ctx.diagnostic(get_diagnostic_from_import_name_result_pattern(
+                    request.statement_span,
+                    source,
+                    &ImportNameViolation::General,
+                    pattern,
+                ));
             }
+        }
+        if let Some(err) = err {
+            ctx.diagnostic(err);
         }
     }
 
@@ -1358,12 +1351,7 @@ impl NoRestrictedImports {
         let mut found_errors = vec![];
 
         for pattern in &self.patterns {
-            if is_dynamic_import
-                && (pattern.import_names.is_some()
-                    || pattern.import_name_pattern.is_some()
-                    || pattern.allow_import_names.is_some()
-                    || pattern.allow_import_name_pattern.is_some())
-            {
+            if is_dynamic_import && pattern.has_name_restrictions() {
                 continue;
             }
 
@@ -3664,7 +3652,7 @@ fn test() {
         ),
     ]);
 
-    fail.extend([
+    pass.extend([
         (
             r"import { allowed } from 'foo'; import 'foo'; import {} from 'foo';",
             Some(
@@ -3704,6 +3692,69 @@ fn test() {
         ("import { z } from 'zod'; export { z } from 'zod';", Some(restricted_z_name)),
     ]);
 
+    pass.extend([
+        (
+            "import source wasm from 'foo'; export { wasm };",
+            Some(serde_json::json!([{ "paths": [{ "name": "foo", "importNames": ["default"] }] }])),
+        ),
+        (
+            "import source wasm from 'foo';",
+            Some(
+                serde_json::json!([{ "patterns": [{ "group": ["foo"], "importNames": ["default"] }] }]),
+            ),
+        ),
+        (
+            "import source wasm from 'foo';",
+            Some(
+                serde_json::json!([{ "patterns": [{ "group": ["foo"], "importNamePattern": "^__" }] }]),
+            ),
+        ),
+    ]);
+    fail.extend([
+        ("import source wasm from 'foo'; export { wasm };", Some(serde_json::json!(["foo"]))),
+        (
+            "import source wasm from 'foo';",
+            Some(
+                serde_json::json!([{ "paths": [{ "name": "foo", "allowImportNames": ["bar"] }] }]),
+            ),
+        ),
+        (
+            "import source wasm from 'foo';",
+            Some(serde_json::json!([{ "patterns": [{ "group": ["foo"] }] }])),
+        ),
+        (
+            "import source wasm from 'foo';",
+            Some(
+                serde_json::json!([{ "patterns": [{ "group": ["foo"], "allowImportNamePattern": "^__" }] }]),
+            ),
+        ),
+    ]);
+
+    pass.extend([
+        (
+            "import type {} from 'foo';",
+            Some(serde_json::json!([{ "paths": [{ "name": "foo", "allowTypeImports": true }] }])),
+        ),
+        (
+            "import 'foo'; import {} from 'bar';",
+            Some(serde_json::json!([{ "patterns": [
+                { "group": ["foo"], "importNames": ["legacy"] },
+                { "group": ["bar"], "importNamePattern": "^legacy" }
+            ] }])),
+        ),
+    ]);
+    fail.extend([
+        ("import 'foo'; import {} from 'foo';", Some(serde_json::json!(["foo"]))),
+        (
+            "import type {} from 'foo'; import 'foo';",
+            Some(serde_json::json!([{ "patterns": [{ "group": ["foo"], "allowTypeImports": true }] }])),
+        ),
+        (
+            "import 'foo'; import type {} from 'foo';",
+            Some(serde_json::json!([{ "paths": [{ "name": "foo", "allowTypeImports": true }] }])),
+        ),
+    ]);
+
     Tester::new(NoRestrictedImports::NAME, NoRestrictedImports::PLUGIN, pass, fail)
         .test_and_snapshot();
 }
@@ -3714,8 +3765,8 @@ fn test_invalid_regex_configuration() {
         for regex in ["^(?!snappyjs/)[^./][^/]*/.+$", "["] {
             let pattern = serde_json::json!({field: regex});
             for config in [
-                serde_json::json!([{"patterns": [pattern.clone()]}]),
-                serde_json::json!({"patterns": [pattern.clone()]}),
+                serde_json::json!([{"patterns": [pattern]}]),
+                serde_json::json!({"patterns": [pattern]}),
             ] {
                 let error = NoRestrictedImports::from_configuration(config).unwrap_err();
                 assert!(error.to_string().contains("regex parse error"), "{error}");

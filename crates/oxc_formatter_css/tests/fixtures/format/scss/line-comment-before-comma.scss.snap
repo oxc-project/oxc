@@ -33,6 +33,15 @@ $l: (a // c
   , $b: 2);
 @forward "b" show a // c
   , b;
+// Both sides of the comma: each `//` keeps its line, in order
+@layer a // first
+  , // second
+  b;
+$map: (
+  a: 1 // first
+  , // second
+  b: 2
+);
 
 ==================== Output ====================
 ------------------
@@ -85,6 +94,15 @@ $l: (
 );
 @forward "b" show a, // c
   b;
+// Both sides of the comma: each `//` keeps its line, in order
+@layer a, // first
+  // second
+  b;
+$map: (
+  a: 1, // first
+  // second
+  b: 2,
+);
 
 -------------------
 { printWidth: 100 }
@@ -136,5 +154,14 @@ $l: (
 );
 @forward "b" show a, // c
   b;
+// Both sides of the comma: each `//` keeps its line, in order
+@layer a, // first
+  // second
+  b;
+$map: (
+  a: 1, // first
+  // second
+  b: 2,
+);
 
 ===================== End =====================

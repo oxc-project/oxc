@@ -147,21 +147,50 @@ pub fn private_field_undeclared(x0: &str, suggestion: Option<&str>, span1: Span)
 }
 
 #[cold]
-pub fn legacy_octal(span: Span) -> OxcDiagnostic {
+pub fn octal_literal(span: Span, is_ts: bool) -> OxcDiagnostic {
+    if is_ts {
+        return ts_error("1121", "Octal literals are not allowed")
+            .with_help("Use the '0o' prefix instead")
+            .with_label(span);
+    }
+    legacy_octal(span)
+}
+
+#[cold]
+pub fn octal_escape(span: Span, is_ts: bool) -> OxcDiagnostic {
+    if is_ts {
+        return ts_error("1487", "Octal escape sequences are not allowed")
+            .with_help("Use a hexadecimal escape instead")
+            .with_label(span);
+    }
+    legacy_octal(span)
+}
+
+#[cold]
+fn legacy_octal(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::error("'0'-prefixed octal literals and octal escape sequences are deprecated")
         .with_help("for octal literals use the '0o' prefix instead")
         .with_label(span)
 }
 
 #[cold]
-pub fn leading_zero_decimal(span: Span) -> OxcDiagnostic {
+pub fn leading_zero_decimal(span: Span, is_ts: bool) -> OxcDiagnostic {
+    if is_ts {
+        return ts_error("1489", "Decimals with leading zeros are not allowed")
+            .with_help("Remove the leading zero")
+            .with_label(span);
+    }
     OxcDiagnostic::error("Decimals with leading zeros are not allowed in strict mode")
         .with_help("remove the leading zero")
         .with_label(span)
 }
 
 #[cold]
-pub fn non_octal_decimal_escape_sequence(span: Span) -> OxcDiagnostic {
+pub fn non_octal_decimal_escape_sequence(span: Span, is_ts: bool) -> OxcDiagnostic {
+    if is_ts {
+        return ts_error("1488", r"Escape sequences '\8' and '\9' are not allowed")
+            .with_label(span);
+    }
     OxcDiagnostic::error("Invalid escape sequence")
         .with_help("\\8 and \\9 are not allowed in strict mode")
         .with_label(span)
@@ -317,9 +346,9 @@ pub fn await_or_yield_in_parameter(x0: &str, span1: Span) -> OxcDiagnostic {
 
 // TypeScript diagnostics
 
-/// '?' at the end of a type is not valid TypeScript syntax. Did you mean to write 'number | null | undefined'?(17019)
+/// '?' at the end of a type is not valid TypeScript syntax. Did you mean to write 'number | undefined'?(17019)
 #[cold]
-pub fn jsdoc_type_in_annotation(
+pub fn jsdoc_type_modifier(
     modifier: char,
     is_start: bool,
     span: Span,
@@ -333,6 +362,12 @@ pub fn jsdoc_type_in_annotation(
     )
     .with_label(span)
     .with_help(format!("Did you mean to write '{suggested_type}'?"))
+}
+
+/// JSDoc types can only be used inside documentation comments.(8020)
+#[cold]
+pub fn jsdoc_type(span: Span) -> OxcDiagnostic {
+    ts_error("8020", "JSDoc types can only be used inside documentation comments.").with_label(span)
 }
 
 #[cold]

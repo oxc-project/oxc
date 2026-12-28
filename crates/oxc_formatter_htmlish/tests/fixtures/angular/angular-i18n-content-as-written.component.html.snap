@@ -1,0 +1,138 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p i18n>  Hello   <b>world</b>
+  {count, plural, =0 {none} other {many}}  </p>
+<div><p i18n="@@id" class="aaaaaaaaaaaaaaaaaaaaaaaaaaa" title="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb">  Hello  </p></div>
+<span i18n>x</span>   <b>y</b>
+<p i18n></p>
+<p i18n-title title="a">  not   a   message </p>
+<span>{count, plural, =0 {none} other {many}}</span>
+<p i18n-title title="  a   {{ b }}  " i18n="A description longer than the line, which Prettier fills over lines of its own">x</p>
+<span class="note" i18n [hidden]="false">The quick brown fox jumps over the lazy dog, then runs back into the forest before sunset.</span>
+<span i18n (click)="go()">x</span>
+<span i18n class="aaaaaaaaaaaaaaaaaaaa">The quick brown fox jumps over the lazy dog, then <b>runs back</b></span>
+<div><span i18n>a
+b</span></div>
+<div>
+  <span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    >Viewed on
+    <a
+    >
+      <app-icon
+      /> </a
+    ></span>
+</div>
+<span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Viewed on <app-icon
+/></span>
+<span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Viewed on <app-icon /></span>
+<span i18n>Viewed on <app-icon
+/></span>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<p i18n>  Hello   <b>world</b>
+  {count, plural, =0 {none} other {many}}  </p>
+<div>
+  <p
+    i18n="@@id"
+    class="aaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    title="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  >  Hello  </p>
+</div>
+<span i18n>x</span> <b>y</b>
+<p i18n></p>
+<p i18n-title title="a">not a message</p>
+<span>{count, plural, =0 {none} other {many}}</span>
+<p
+  i18n-title
+  title="  a   {{ b }}  "
+  i18n="A description longer than the line, which Prettier fills over lines of its own"
+>x</p>
+<span class="note" i18n [hidden]="false"
+  >The quick brown fox jumps over the lazy dog, then runs back into the forest before sunset.</span
+>
+<span i18n (click)="go()">x</span>
+<span i18n class="aaaaaaaaaaaaaaaaaaaa"
+  >The quick brown fox jumps over the lazy dog, then <b>runs back</b></span
+>
+<div>
+  <span i18n>a
+b</span>
+</div>
+<div>
+  <span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    >Viewed on
+    <a
+    >
+      <app-icon
+      /> </a
+  ></span>
+</div>
+<span
+  class="c"
+  i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  >Viewed on <app-icon
+/></span>
+<span
+  class="c"
+  i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  >Viewed on <app-icon
+/></span>
+<span i18n>Viewed on <app-icon /></span>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<p i18n>  Hello   <b>world</b>
+  {count, plural, =0 {none} other {many}}  </p>
+<div>
+  <p
+    i18n="@@id"
+    class="aaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    title="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  >  Hello  </p>
+</div>
+<span i18n>x</span> <b>y</b>
+<p i18n></p>
+<p i18n-title title="a">not a message</p>
+<span>{count, plural, =0 {none} other {many}}</span>
+<p
+  i18n-title
+  title="  a   {{ b }}  "
+  i18n="A description longer than the line, which Prettier fills over lines of its own"
+>x</p>
+<span class="note" i18n [hidden]="false"
+  >The quick brown fox jumps over the lazy dog, then runs back into the forest before sunset.</span
+>
+<span i18n (click)="go()">x</span>
+<span i18n class="aaaaaaaaaaaaaaaaaaaa"
+  >The quick brown fox jumps over the lazy dog, then <b>runs back</b></span
+>
+<div>
+  <span i18n>a
+b</span>
+</div>
+<div>
+  <span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Viewed on
+    <a
+    >
+      <app-icon
+      /> </a></span>
+</div>
+<span
+  class="c"
+  i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  >Viewed on <app-icon
+/></span>
+<span
+  class="c"
+  i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  >Viewed on <app-icon
+/></span>
+<span i18n>Viewed on <app-icon /></span>
+
+===================== End =====================

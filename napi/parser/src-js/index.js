@@ -17,6 +17,9 @@ export { rawTransferSupported } from "./raw-transfer/supported.js";
 
 const require = createRequire(import.meta.url);
 
+// `true` if deprecation warning for `experimentalRawTransfer` option has been emitted
+let experimentalRawTransferOptionWarningEmitted = false;
+
 // Lazily loaded as needed
 let parseSyncRaw = null,
   parseRaw,
@@ -51,11 +54,11 @@ function loadRawTransferLazy() {
  * @param {string} sourceText - Source text of file
  * @param {Object|undefined} options - Parsing options
  * @returns {Object} - Object with property getters for `program`, `module`, `comments`, and `errors`
- * @throws {Error} - If `experimentalRawTransfer` or `experimentalLazy` option is enabled,
+ * @throws {Error} - If `rawTransfer` or `experimentalLazy` option is enabled,
  *   and raw transfer is not supported on this platform
  */
 export function parseSync(filename, sourceText, options) {
-  if (options?.experimentalRawTransfer) {
+  if (isRawTransferEnabled(options)) {
     loadRawTransfer();
     return parseSyncRaw(filename, sourceText, options);
   }
@@ -76,18 +79,19 @@ export function parseSync(filename, sourceText, options) {
  *
  * i.e. the majority of the workload cannot be parallelized by using this method.
  *
- * Generally `parseSync` is preferable to use as it does not have the overhead of spawning a thread.
+ * Generally `parseSync` is preferable to use,
+ * as it does not have the overhead of running on another thread.
  * If you need to parallelize parsing multiple files, it is recommended to use worker threads.
  *
  * @param {string} filename - Filename
  * @param {string} sourceText - Source text of file
  * @param {Object|undefined} options - Parsing options
  * @returns {Object} - Object with property getters for `program`, `module`, `comments`, and `errors`
- * @throws {Error} - If `experimentalRawTransfer` or `experimentalLazy` option is enabled,
+ * @throws {Error} - If `rawTransfer` or `experimentalLazy` option is enabled,
  *   and raw transfer is not supported on this platform
  */
 export async function parse(filename, sourceText, options) {
-  if (options?.experimentalRawTransfer) {
+  if (isRawTransferEnabled(options)) {
     loadRawTransfer();
     return await parseRaw(filename, sourceText, options);
   }
@@ -105,4 +109,32 @@ export async function parse(filename, sourceText, options) {
 export function experimentalGetLazyVisitor() {
   loadRawTransferLazy();
   return LazyVisitor;
+}
+
+/**
+ * Check if raw transfer is enabled by `options`.
+ *
+ * If `rawTransfer` option is not set, the deprecated `experimentalRawTransfer` option is used instead.
+ * A deprecation warning is emitted (once per process) if `experimentalRawTransfer` option is present.
+ *
+ * TODO: Remove support for `experimentalRawTransfer` option in a future release.
+ *
+ * @param {Object|undefined|null} options - Parsing options
+ * @returns {boolean} - `true` if raw transfer is enabled
+ */
+function isRawTransferEnabled(options) {
+  if (options == null) return false;
+
+  const { rawTransfer, experimentalRawTransfer } = options;
+
+  if (experimentalRawTransfer != null && experimentalRawTransferOptionWarningEmitted === false) {
+    experimentalRawTransferOptionWarningEmitted = true;
+    process.emitWarning(
+      "`experimentalRawTransfer` option is deprecated. Use `rawTransfer` option instead.",
+      { type: "DeprecationWarning", code: "OXC_PARSER_EXPERIMENTAL_RAW_TRANSFER" },
+    );
+  }
+
+  if (rawTransfer != null) return rawTransfer === true;
+  return experimentalRawTransfer === true;
 }

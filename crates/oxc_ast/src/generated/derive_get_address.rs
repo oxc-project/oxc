@@ -68,6 +68,7 @@ impl GetAddress for ObjectPropertyKind<'_> {
     fn address(&self) -> Address {
         match self {
             Self::ObjectProperty(it) => GetAddress::address(it),
+            Self::MethodProperty(it) => GetAddress::address(it),
             Self::SpreadProperty(it) => GetAddress::address(it),
         }
     }
@@ -79,6 +80,9 @@ impl GetAddress for PropertyKey<'_> {
     fn address(&self) -> Address {
         match self {
             Self::StaticIdentifier(it) => GetAddress::address(it),
+            Self::StaticStringLiteral(it) => GetAddress::address(it),
+            Self::StaticNumericLiteral(it) => GetAddress::address(it),
+            Self::StaticBigIntLiteral(it) => GetAddress::address(it),
             Self::PrivateIdentifier(it) => GetAddress::address(it),
             Self::BooleanLiteral(it) => GetAddress::address(it),
             Self::NullLiteral(it) => GetAddress::address(it),
@@ -235,6 +239,27 @@ impl GetAddress for AssignmentTargetPattern<'_> {
     #[inline]
     fn address(&self) -> Address {
         match self {
+            Self::ArrayAssignmentTarget(it) => GetAddress::address(it),
+            Self::ObjectAssignmentTarget(it) => GetAddress::address(it),
+        }
+    }
+}
+
+impl GetAddress for ArrayAssignmentTargetElement<'_> {
+    // `#[inline]` because compiler should boil this down to a single assembly instruction
+    #[inline]
+    fn address(&self) -> Address {
+        match self {
+            Self::Elision(it) => GetAddress::address(it),
+            Self::AssignmentTargetWithDefault(it) => GetAddress::address(it),
+            Self::AssignmentTargetIdentifier(it) => GetAddress::address(it),
+            Self::TSAsExpression(it) => GetAddress::address(it),
+            Self::TSSatisfiesExpression(it) => GetAddress::address(it),
+            Self::TSNonNullExpression(it) => GetAddress::address(it),
+            Self::TSTypeAssertion(it) => GetAddress::address(it),
+            Self::ComputedMemberExpression(it) => GetAddress::address(it),
+            Self::StaticMemberExpression(it) => GetAddress::address(it),
+            Self::PrivateFieldExpression(it) => GetAddress::address(it),
             Self::ArrayAssignmentTarget(it) => GetAddress::address(it),
             Self::ObjectAssignmentTarget(it) => GetAddress::address(it),
         }
@@ -429,6 +454,20 @@ impl GetAddress for BindingPattern<'_> {
     #[inline]
     fn address(&self) -> Address {
         match self {
+            Self::BindingIdentifier(it) => GetAddress::address(it),
+            Self::ObjectPattern(it) => GetAddress::address(it),
+            Self::ArrayPattern(it) => GetAddress::address(it),
+            Self::AssignmentPattern(it) => GetAddress::address(it),
+        }
+    }
+}
+
+impl GetAddress for ArrayPatternElement<'_> {
+    // `#[inline]` because compiler should boil this down to a single assembly instruction
+    #[inline]
+    fn address(&self) -> Address {
+        match self {
+            Self::Elision(it) => GetAddress::address(it),
             Self::BindingIdentifier(it) => GetAddress::address(it),
             Self::ObjectPattern(it) => GetAddress::address(it),
             Self::ArrayPattern(it) => GetAddress::address(it),

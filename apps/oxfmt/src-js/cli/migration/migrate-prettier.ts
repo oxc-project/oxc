@@ -57,11 +57,18 @@ export async function runMigratePrettier() {
 
   // `printWidth` has different default between Prettier and Oxfmt.
   // Oxfmt default is 100, Prettier default is 80.
+  // But Prettier uses `.editorconfig`'s `max_line_length` if any, and so does Oxfmt only when unset.
   if (typeof oxfmtrc.printWidth !== "number") {
-    warnings.push(
-      `"printWidth" is not set in Prettier config, defaulting to 80 (Oxfmt default: 100)`,
-    );
-    oxfmtrc.printWidth = 80;
+    if (await editorconfigSetsPrintWidth(cwd)) {
+      warnings.push(
+        `"printWidth" is not set in Prettier config, leaving it unset since Prettier uses \`.editorconfig\`'s \`max_line_length\` instead`,
+      );
+    } else {
+      warnings.push(
+        `"printWidth" is not set in Prettier config, defaulting to 80 (Oxfmt default: 100)`,
+      );
+      oxfmtrc.printWidth = 80;
+    }
   }
   // `sortPackageJson` is enabled by default in Oxfmt, but Prettier does not have this.
   // Only enable if `prettier-plugin-packagejson` is used.
@@ -71,6 +78,17 @@ export async function runMigratePrettier() {
   } else {
     oxfmtrc.sortPackageJson = false;
   }
+
+  // Prettier formats these only with a plugin, but Oxfmt always does.
+  const newlyFormatted = ["svelte", "astro", "toml"].filter(
+    (lang) => !enabledPlugins.has(`prettier-plugin-${lang}`),
+  );
+  if (newlyFormatted.length > 0) {
+    warnings.push(
+      `Oxfmt also formats ${newlyFormatted.map((lang) => `"**/*.${lang}"`).join(", ")} by default, add them to "ignorePatterns" to skip`,
+    );
+  }
+
   Object.assign(oxfmtrc, migratePluginOptions(options, enabledPlugins, true));
 
   if (Array.isArray(overrides)) {
@@ -222,6 +240,28 @@ async function importJson(path: string) {
   return (await import(pathToFileURL(path).href, { with: { type: "json" } })).default;
 }
 
+// Ask Prettier, to follow its `.editorconfig` handling as-is.
+// - An extension-less path does not match `[*.ext]` sections, close to Oxfmt's root `[*]` section
+// - Compare with `editorconfig: false`, not to mistake `overrides` matching the path for it
+// NOTE: This relies on the bundled Prettier.
+// If it is not bundled anymore, resolve the user's one via `createRequire(cwd)` instead.
+async function editorconfigSetsPrintWidth(cwd: string): Promise<boolean> {
+  try {
+    const { resolveConfig } = await import("prettier");
+    const path = join(cwd, "__oxfmt_migrate__");
+    const [withEditorconfig, withoutEditorconfig] = await Promise.all([
+      resolveConfig(path, { editorconfig: true }),
+      resolveConfig(path, { editorconfig: false }),
+    ]);
+    return withEditorconfig?.printWidth !== withoutEditorconfig?.printWidth;
+  } catch (err) {
+    warnings.push(
+      `Failed to check \`.editorconfig\` for "printWidth": ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+}
+
 async function resolvePrettierIgnore(cwd: string) {
   const ignores = [];
 
@@ -323,10 +363,11 @@ const PARSER_TO_LANGUAGE = new Map<unknown, Language>([
   ["glimmer", "handlebars"],
   ["svelte", "svelte"],
   ["astro", "astro"],
+  ["toml", "toml"],
 ]);
 
 // Plugin options: only enable when the corresponding Prettier plugin is used.
-// Empty object means "enabled with defaults"; Tailwind, Svelte and Astro are disabled by default.
+// Empty object means "enabled with defaults"; for Svelte and Astro, that only enables MDX code blocks, files are always formatted.
 // In overrides, namespaces are deep-merged with top-level, so only set ones are needed.
 function migratePluginOptions(
   options: Record<string, unknown>,
@@ -379,6 +420,7 @@ const NAMESPACED_PLUGINS = [
 
 const KNOWN_PLUGINS = new Set<unknown>([
   "prettier-plugin-packagejson",
+  "prettier-plugin-toml",
   ...NAMESPACED_PLUGINS.map(([plugin]) => plugin),
 ]);
 

@@ -18,7 +18,7 @@ repo_field() {
 
 # Shallow clone a repo at a specific commit, and `cd` into the cloned directory.
 # Reads the repo URL and commit SHA from repos.json using the given key.
-# Git commands copied from `.github/scripts/clone-parallel.mjs`.
+# Git commands copied from `.github/scripts/clone-parallel.mts`.
 clone_repo() {
   local dir="$1"
   local url="$(repo_field "$dir" repoUrl).git"

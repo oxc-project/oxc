@@ -20,7 +20,7 @@ pub struct YamlFormatOptions {
     /// How multi-line scalars are re-flowed. Mirrors Prettier's `proseWrap`.
     pub prose_wrap: ProseWrap,
     /// Preferred quote for re-quotable scalars. Mirrors Prettier's `singleQuote`.
-    pub single_quote: SingleQuote,
+    pub quote_style: QuoteStyle,
     /// Spaces inside `{ ... }` of flow mappings. Mirrors Prettier's `bracketSpacing`.
     pub bracket_spacing: BracketSpacing,
     /// Trailing comma in broken flow collections. Mirrors Prettier's `trailingComma`
@@ -40,20 +40,21 @@ pub enum ProseWrap {
     Never,
 }
 
-/// Whether `'` is the preferred quote when a scalar can be re-quoted freely.
+/// The preferred quote for scalars that can be re-quoted freely.
+/// Mirrors Prettier's `singleQuote` (default: double).
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct SingleQuote(bool);
-
-impl SingleQuote {
-    /// The preferred quote as a printable token (`"'"` / `"\""`).
-    pub fn as_str(self) -> &'static str {
-        if self.0 { "'" } else { "\"" }
-    }
+pub enum QuoteStyle {
+    #[default]
+    Double,
+    Single,
 }
 
-impl From<bool> for SingleQuote {
-    fn from(value: bool) -> Self {
-        Self(value)
+impl QuoteStyle {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Double => "\"",
+            Self::Single => "'",
+        }
     }
 }
 

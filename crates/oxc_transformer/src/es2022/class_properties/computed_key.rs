@@ -6,6 +6,7 @@ use oxc_ast::ast::*;
 
 use crate::common::computed_key::{create_computed_key_temp_var, key_needs_temp_var};
 use crate::context::TraverseCtx;
+use crate::utils::class_binding::rebind_references_moved_out_of_class;
 
 use super::ClassProperties;
 
@@ -18,14 +19,10 @@ impl<'a> ClassProperties<'a> {
         method: &mut MethodDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        // Exit if key is not an `Expression`
-        // (`PropertyKey::StaticIdentifier` or `PropertyKey::PrivateIdentifier`)
         let Some(key) = method.key.as_expression_mut() else {
             return;
         };
 
-        // Exit if evaluating key cannot have side effects.
-        // This check also results in exit for non-computed keys e.g. `class C { 'x'() {} 123() {} }`.
         if !key_needs_temp_var(key, ctx) {
             return;
         }
@@ -74,6 +71,9 @@ impl<'a> ClassProperties<'a> {
             }
             ident
         } else {
+            if is_static && let Some(class_name) = &self.current_class().bindings.name {
+                rebind_references_moved_out_of_class(&original_key, class_name, ctx);
+            }
             original_key
         }
     }

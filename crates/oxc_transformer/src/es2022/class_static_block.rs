@@ -50,23 +50,32 @@ use oxc_str::{JSStr, Str};
 use oxc_syntax::{
     operator::{BinaryOperator, LogicalOperator},
     scope::{ScopeFlags, ScopeId},
-    symbol::{SymbolFlags, SymbolId},
+    symbol::SymbolFlags,
 };
 use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 use rustc_hash::FxHashMap;
 
 use crate::{
+    common::class_lowering::ClassLowering,
     common::helper_loader::{Helper, helper_call_expr},
+    common::var_declarations::VarDeclarationsStore,
     context::TraverseCtx,
     state::TransformState,
-    utils::ast_builder::{
-        create_assignment, wrap_expression_in_arrow_function_iife,
-        wrap_statements_in_arrow_function_iife,
+    utils::{
+        ast_builder::{
+            create_assignment, take_literal_property_key, wrap_expression_in_arrow_function_iife,
+            wrap_statements_in_arrow_function_iife,
+        },
+        class_binding::rebind_class_references,
+        class_name::contextual_class_name,
     },
 };
 
 pub struct ClassStaticBlock<'a> {
     classes: Vec<ClassState<'a>>,
+    /// Keyed by class body address. Parent hooks record entries before the class's owner is
+    /// known. Body entry takes them, or [`Self::discard_pending_class`] for a class this
+    /// transform does not own.
     pending_classes: FxHashMap<Address, PendingClass<'a>>,
 }
 
@@ -107,22 +116,44 @@ impl<'a> InferredName<'a> {
     }
 }
 
-impl ClassStaticBlock<'_> {
+impl<'a> ClassStaticBlock<'a> {
     pub fn new() -> Self {
         Self { classes: Vec::new(), pending_classes: FxHashMap::default() }
+    }
+
+    /// Whether this transform lowers the static blocks of a class.
+    ///
+    /// A class whose fields class-properties lowers (for standard decorators, when both
+    /// transforms are present) has its static blocks lowered with them. `ES2022` only calls the
+    /// class hooks of this transform for the classes it owns. The statement hook, which runs
+    /// before the class is entered, checks with [`Self::is_skipped`].
+    pub fn owns_class(lowering: ClassLowering) -> bool {
+        !lowering.lowers_fields()
+    }
+
+    fn is_skipped(class: &Class<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        !Self::owns_class(ctx.state.class_lowering_before_entry(class))
+    }
+
+    /// Drop the state that parent hooks recorded for a class owned by class-properties.
+    pub fn discard_pending_class(&mut self, body: &ClassBody<'a>) {
+        self.pending_classes.remove(&body.unstable_address());
     }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for ClassStaticBlock<'a> {
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         match stmt {
-            Statement::ClassDeclaration(class) if Self::needs_declaration_initializer(class) => {
+            Statement::ClassDeclaration(class)
+                if Self::needs_declaration_initializer(class) && !Self::is_skipped(class, ctx) =>
+            {
                 let declaration = Self::class_declaration_initializer(class.take_in(ctx), ctx);
                 *stmt = Statement::VariableDeclaration(declaration);
             }
             Statement::ExportDeclaration(export) => {
                 if let Declaration::ClassDeclaration(class) = &mut export.declaration
                     && Self::needs_declaration_initializer(class)
+                    && !Self::is_skipped(class, ctx)
                 {
                     let declaration = Self::class_declaration_initializer(class.take_in(ctx), ctx);
                     export.declaration = Declaration::VariableDeclaration(declaration);
@@ -133,7 +164,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassStaticBlock<'a> {
                 else {
                     return;
                 };
-                if !Self::needs_declaration_initializer(class) {
+                if !Self::needs_declaration_initializer(class) || Self::is_skipped(class, ctx) {
                     return;
                 }
                 let mut class = class.take_in(ctx);
@@ -165,6 +196,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassStaticBlock<'a> {
         }
     }
 
+    /// `ES2022` does not call this for class expressions owned by class-properties.
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         // Parameter evaluation has no statement list for per-call temporaries. Wrap before
         // capturing object keys so their declarations are inserted inside the fresh scope.
@@ -186,12 +218,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassStaticBlock<'a> {
                     let ObjectPropertyKind::ObjectProperty(prop) = prop else { continue };
                     let prop = &mut **prop;
                     // A prototype setter does not perform NamedEvaluation.
-                    if !prop.computed && prop.key.is_specific_static_name("__proto__") {
+                    if prop.key.is_specific_literal_name("__proto__") {
                         continue;
                     }
                     if let Some(class) = Self::anonymous_deferred_class(&prop.value) {
                         let address = class.body.address();
-                        let name = Self::property_name(&mut prop.key, &mut prop.computed, ctx);
+                        let name = Self::property_name(&mut prop.key, ctx);
                         self.pending_classes.entry(address).or_default().inferred_name = Some(name);
                     }
                 }
@@ -244,7 +276,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassStaticBlock<'a> {
             // A folded initializer has already supplied the original name.
             let pending = self.pending_classes.entry(address).or_default();
             if pending.inferred_name.is_none() {
-                let name = Self::property_name(&mut prop.key, &mut prop.computed, ctx);
+                let name = Self::property_name(&mut prop.key, ctx);
                 pending.inferred_name = Some(name);
             }
         }
@@ -264,6 +296,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassStaticBlock<'a> {
             .pending_classes
             .remove(&body.unstable_address())
             .and_then(|pending| pending.inferred_name);
+
         self.classes.push(ClassState { inferred_name, deferred: None });
 
         // Loop through class body elements and:
@@ -370,7 +403,6 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassStaticBlock<'a> {
             key,
             None,
             Some(assignment),
-            false,
             true,
             false,
             false,
@@ -395,25 +427,22 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassStaticBlock<'a> {
         }
     }
 
+    /// Only called for class expressions this transform owns (see [`Self::owns_class`]).
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::ClassExpression(_) = expr else { return };
+        debug_assert!(matches!(expr, Expression::ClassExpression(_)));
         let state = self.classes.pop().expect("class body must be entered first");
         if let Some(name) = state.inferred_name {
             // Let the engine perform NamedEvaluation before static initialization. Setting
             // `.name` afterwards is too late, and would overwrite a user-defined static name.
             // A computed key also handles symbols and the special `__proto__` spelling.
-            let key = PropertyKey::from(name.expression(ctx));
-            let computed = !matches!(&name, InferredName::Static(name) if *name != "__proto__");
-            let property = ObjectPropertyKind::new_object_property(
-                SPAN,
-                PropertyKind::Init,
-                key,
-                expr.take_in(ctx),
-                false,
-                false,
-                computed,
-                ctx,
-            );
+            let key = match &name {
+                InferredName::Static(name) if *name != "__proto__" => {
+                    PropertyKey::new_static_string_literal(SPAN, *name, None, ctx)
+                }
+                _ => PropertyKey::from(name.expression(ctx)),
+            };
+            let property =
+                ObjectPropertyKind::new_object_property(SPAN, key, expr.take_in(ctx), false, ctx);
             let object = Expression::new_object_expression(SPAN, [property], ctx);
             let key = name.expression(ctx);
             *expr = if matches!(name, InferredName::Computed(_)) {
@@ -441,34 +470,8 @@ impl<'a> ClassStaticBlock<'a> {
         }
         let name = ctx
             .ancestors()
-            .find_map(|ancestor| match ancestor {
-                Ancestor::ParenthesizedExpressionExpression(_) => None,
-                Ancestor::VariableDeclaratorInit(decl) => {
-                    Some(decl.id().get_identifier_name().map(Str::from))
-                }
-                Ancestor::AssignmentPatternRight(pattern) => {
-                    Some(pattern.left().get_identifier_name().map(Str::from))
-                }
-                Ancestor::FormalParameterInitializer(param) => {
-                    Some(param.pattern().get_identifier_name().map(Str::from))
-                }
-                Ancestor::AssignmentExpressionRight(assign)
-                    if assign.operator().is_assign() || assign.operator().is_logical() =>
-                {
-                    Some(Self::assignment_name(assign.left()))
-                }
-                Ancestor::AssignmentTargetWithDefaultInit(target) => {
-                    Some(Self::assignment_name(target.binding()))
-                }
-                Ancestor::AssignmentTargetPropertyIdentifierInit(target) => {
-                    Some(Some(Str::from(target.binding().name)))
-                }
-                Ancestor::ExportDefaultDeclarationDeclaration(_) => {
-                    Some(Some(Str::from("default")))
-                }
-                _ => Some(None),
-            })
-            .flatten();
+            .find(|ancestor| !matches!(ancestor, Ancestor::ParenthesizedExpressionExpression(_)))
+            .and_then(|ancestor| contextual_class_name(&ancestor));
         if let Some(name) = name {
             self.pending_classes.entry(class.body.address()).or_default().inferred_name =
                 Some(InferredName::Static(JSStr::from(name)));
@@ -507,8 +510,7 @@ impl<'a> ClassStaticBlock<'a> {
         let outer_symbol = id.symbol_id();
         let inner =
             ctx.generate_spanned_binding(id.name, id.span, class.scope_id(), SymbolFlags::Class);
-        ClassBindingRebinder { outer_symbol, inner_symbol: inner.symbol_id, ctx }
-            .visit_class(&class);
+        rebind_class_references(&class, outer_symbol, inner.symbol_id, ctx);
         *ctx.scoping_mut().symbol_flags_mut(outer_symbol) = SymbolFlags::BlockScopedVariable;
         class.id = Some(inner.create_spanned_binding_identifier(id.span, ctx));
         class.r#type = ClassType::ClassExpression;
@@ -540,7 +542,7 @@ impl<'a> ClassStaticBlock<'a> {
             .enumerate()
             .filter_map(|(index, element)| {
                 let ClassElement::PropertyDefinition(prop) = element else { return None };
-                if prop.r#static || !prop.computed {
+                if prop.r#static || !prop.key.is_computed() {
                     return None;
                 }
                 let Expression::ClassExpression(value) =
@@ -577,7 +579,7 @@ impl<'a> ClassStaticBlock<'a> {
                 unreachable!();
             };
             let prop = &mut **prop;
-            let name = Self::property_name(&mut prop.key, &mut prop.computed, ctx);
+            let name = Self::property_name(&mut prop.key, ctx);
             let Expression::ClassExpression(value) =
                 prop.value.as_ref().unwrap().get_inner_expression()
             else {
@@ -593,7 +595,6 @@ impl<'a> ClassStaticBlock<'a> {
                 PropertyKey::new_private_identifier(SPAN, key, ctx),
                 None,
                 Some(name.expression(ctx)),
-                false,
                 true,
                 false,
                 false,
@@ -625,8 +626,8 @@ impl<'a> ClassStaticBlock<'a> {
                     has_name_method = true;
                     break;
                 }
-                if method.computed {
-                    let key = Self::property_name(&mut method.key, &mut method.computed, ctx);
+                if method.key.is_computed() {
+                    let key = Self::property_name(&mut method.key, ctx);
                     let check = Expression::new_binary_expression(
                         SPAN,
                         key.expression(ctx),
@@ -682,13 +683,6 @@ impl<'a> ClassStaticBlock<'a> {
         }
         captures.append(&mut class.body.body);
         class.body.body = captures;
-    }
-
-    fn assignment_name(target: &AssignmentTarget<'a>) -> Option<Str<'a>> {
-        match target {
-            AssignmentTarget::AssignmentTargetIdentifier(ident) => Some(ident.name.into()),
-            _ => None,
-        }
     }
 
     fn has_trailing_blocks(class: &Class<'_>) -> bool {
@@ -751,6 +745,7 @@ impl<'a> ClassStaticBlock<'a> {
             prop.key,
             PropertyKey::StaticIdentifier(_)
                 | PropertyKey::PrivateIdentifier(_)
+                | PropertyKey::StaticStringLiteral(_)
                 | PropertyKey::StringLiteral(_)
         ) && prop
             .value
@@ -758,39 +753,15 @@ impl<'a> ClassStaticBlock<'a> {
             .is_some_and(|value| value.get_inner_expression().is_anonymous_function_definition())
     }
 
-    /// Scope of the statement list into which the declarations store inserts temporaries.
-    fn declaration_scope_id(ctx: &TraverseCtx<'a>) -> ScopeId {
-        let mut in_switch_consequent = false;
-        ctx.ancestors()
-            .find_map(|ancestor| match ancestor {
-                Ancestor::ProgramBody(program) => program.scope_id().get(),
-                Ancestor::BlockStatementBody(block) => block.scope_id().get(),
-                Ancestor::StaticBlockBody(block) => block.scope_id().get(),
-                Ancestor::SwitchCaseConsequent(_) => {
-                    in_switch_consequent = true;
-                    None
-                }
-                Ancestor::SwitchStatementCases(switch) if in_switch_consequent => {
-                    switch.scope_id().get()
-                }
-                Ancestor::FunctionBody(function) => function.scope_id().get(),
-                Ancestor::ArrowFunctionExpressionBody(arrow) => arrow.scope_id().get(),
-                _ => None,
-            })
-            .expect("an enclosing statement list")
-    }
-
-    fn property_name(
-        key: &mut PropertyKey<'a>,
-        computed: &mut bool,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> InferredName<'a> {
+    fn property_name(key: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a>) -> InferredName<'a> {
         let name = match key {
             PropertyKey::PrivateIdentifier(ident) => {
                 Some(JSStr::from(Str::from_strs_array_in(["#", ident.name.as_str()], ctx)))
             }
             PropertyKey::StaticIdentifier(ident) => Some(JSStr::from(ident.name)),
-            PropertyKey::StringLiteral(lit) => Some(lit.value),
+            PropertyKey::StaticStringLiteral(lit) | PropertyKey::StringLiteral(lit) => {
+                Some(lit.value)
+            }
             _ => None,
         };
         if let Some(name) = name {
@@ -798,17 +769,20 @@ impl<'a> ClassStaticBlock<'a> {
         }
         // Capture even an identifier: later keys/initializers can mutate its value. Coercion
         // belongs here too, since ToPropertyKey can have side effects or produce a symbol.
-        *computed = true;
-        let value = key.take_in(ctx).into_expression();
+        let value = match take_literal_property_key(key, ctx) {
+            Some(value) => value,
+            None => key.take_in(ctx).into_expression(),
+        };
         let value = helper_call_expr(
             Helper::ToPropertyKey,
             ArenaVec::from_value_in(Argument::from(value), ctx),
             ctx,
         );
-        // Parameter patterns have no statement list. Their declarations are emitted into
-        // the surrounding body, so the symbol must belong to that same scope.
-        let scope_id = Self::declaration_scope_id(ctx);
-        let binding = ctx.generate_uid("key", scope_id, SymbolFlags::BlockScopedVariable);
+        let binding = ctx.generate_uid(
+            "key",
+            VarDeclarationsStore::block_scope_id(ctx),
+            SymbolFlags::BlockScopedVariable,
+        );
         ctx.state.var_declarations.insert_let(&binding, None, &ctx.ast);
         *key = PropertyKey::from(create_assignment(&binding, value, SPAN, ctx));
         InferredName::Computed(binding)
@@ -836,7 +810,7 @@ impl<'a> ClassStaticBlock<'a> {
     ) -> Expression<'a> {
         if let Some(mut value) = prop.value.take() {
             if value.get_inner_expression().is_anonymous_function_definition() {
-                let name = Self::property_name(&mut prop.key, &mut prop.computed, ctx);
+                let name = Self::property_name(&mut prop.key, ctx);
                 if let Expression::ClassExpression(class) = value.get_inner_expression() {
                     self.pending_classes.entry(class.body.address()).or_default().inferred_name =
                         Some(name);
@@ -921,15 +895,7 @@ impl<'a> ClassStaticBlock<'a> {
         returns_class: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> (BoundIdentifier<'a>, Expression<'a>) {
-        let declaration_scope = Self::declaration_scope_id(ctx);
-        let hoist_scope = ctx
-            .scoping()
-            .scope_ancestors(declaration_scope)
-            .find(|scope_id| ctx.scoping().scope_flags(*scope_id).is_var())
-            .expect("an enclosing hoist scope");
-        let binding =
-            ctx.generate_uid("staticBlock", hoist_scope, SymbolFlags::FunctionScopedVariable);
-        ctx.state.var_declarations.insert_var(&binding, &ctx.ast);
+        let binding = VarDeclarationsStore::create_uid_var("staticBlock", ctx);
         if returns_class {
             expressions.push(Expression::new_this_expression(SPAN, ctx));
         }
@@ -1006,8 +972,11 @@ impl<'a> ClassStaticBlock<'a> {
 
         // Re-use the static block's scope for the arrow function.
         // Always strict mode since we're in a class.
-        *ctx.scoping_mut().scope_flags_mut(scope_id) =
-            ScopeFlags::Function | ScopeFlags::Arrow | ScopeFlags::StrictMode;
+        let flags = ctx.scoping_mut().scope_flags_mut(scope_id);
+        *flags = ScopeFlags::Function
+            | ScopeFlags::Arrow
+            | ScopeFlags::StrictMode
+            | (*flags & ScopeFlags::DirectEval);
         wrap_statements_in_arrow_function_iife(stmts.take_in(ctx), scope_id, block.span, ctx)
     }
 
@@ -1026,12 +995,6 @@ impl<'a> ClassStaticBlock<'a> {
 
         expr
     }
-}
-
-struct ClassBindingRebinder<'a, 'ctx> {
-    outer_symbol: SymbolId,
-    inner_symbol: SymbolId,
-    ctx: &'ctx mut TraverseCtx<'a>,
 }
 
 #[derive(Default)]
@@ -1081,18 +1044,6 @@ impl<'a> Visit<'a> for ContainsSuspension {
     }
     fn visit_function(&mut self, _function: &Function<'a>, _flags: ScopeFlags) {}
     fn visit_arrow_function_expression(&mut self, _arrow: &ArrowFunctionExpression<'a>) {}
-}
-
-impl<'a> Visit<'a> for ClassBindingRebinder<'a, '_> {
-    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        let reference_id = ident.reference_id();
-        let scoping = self.ctx.scoping_mut();
-        if scoping.get_reference(reference_id).symbol_id() == Some(self.outer_symbol) {
-            scoping.get_reference_mut(reference_id).set_symbol_id(self.inner_symbol);
-            scoping.delete_resolved_reference(self.outer_symbol, reference_id);
-            scoping.add_resolved_reference(self.inner_symbol, reference_id);
-        }
-    }
 }
 
 /// Store of private identifier keys matching `#_` or `#_[1-9]...`.

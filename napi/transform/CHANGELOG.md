@@ -4,6 +4,232 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- 246083a transformer/class-properties: Avoid a panic on parameter decorators in static initializers (#32506) (Cameron)
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🚀 Features
+
+- 185530c transformer: Warn when legacy ignores decorator.lower (#31940) (Dunqing)
+
+### 🐛 Bug Fixes
+
+- e6c639c transformer/object-rest-spread: Lower object rest nested in array rest bindings (#32406) (Cameron)
+- 0686d76 transformer/nullish-coalescing-operator: Preserve direct eval bindings in parameter defaults (#32420) (Cameron)
+- f948648 transformer/jsx: Keep expression comments on lowered JSX calls (#32418) (Cameron)
+- 533958c transformer/class-properties: Emit private method helpers inside unbraced statements (#32414) (Cameron)
+- 78c61d4 transformer/class-properties: Isolate private storage across loop iterations (#32410) (Cameron)
+- 69e9a02 transformer/object-rest-spread: Preserve loop head scope when lowering object rest (#32405) (Cameron)
+- 134b598 transformer/object-rest-spread: Allow var redeclarations of object rest parameters (#32404) (Cameron)
+- a63d508 isolated_declarations: Prevent return count overflow in large functions (#32396) (Cameron)
+- 5db7674 transformer/nullish-coalescing-operator: Preserve anonymous function and class names (#32390) (Cameron)
+- c96e84d transformer/class-properties: Evaluate substitutions before throwing for non-callable `super` tags (#32374) (Cameron)
+- e1eb4e0 isolated_declarations: Leave unary operations on strings unevaluated (#32360) (Cameron)
+- 424e97b isolated_declarations: Resolve enum members before numeric globals (#32357) (Cameron)
+- a04b1cd transformer/typescript: Hoist block functions in sloppy scripts (#32341) (Cameron)
+- 1645481 transformer/typescript: Preserve runtime bindings in merged namespaces (#32340) (Cameron)
+- ab4b299 transformer/typescript: Drop stale references from folded enum initializers (#32338) (Cameron)
+- 3b5e4c4 transformer/typescript: Declare enums after erased namespaces (#32337) (Cameron)
+- 2ab76a1 transformer/typescript: Erase type-only export assignments (#32336) (Cameron)
+- 55df7fc transformer/typescript: Erase aliases to type-only namespaces (#32332) (Cameron)
+- c947a2e codegen: Align leading asterisks in multiline block comments (#32327) (Cameron)
+- 49a46ec transformer/typescript: Bind enum self-references to the generated parameter (#32325) (Cameron)
+- 6297c10 transformer/typescript: Drop references from erased declaration files (#32321) (Cameron)
+- b2c6879 transformer: Initialize enum bindings before evaluating members (#32319) (Cameron)
+- 6583a13 transformer: Preserve the receiver of super tagged templates (#32303) (Cameron)
+- cc17f55 transformer: Defer read-only private destructuring errors until assignment (#32309) (Cameron)
+- d349f48 transformer: Initialize namespace exports before subsequent declarators (#32314) (Cameron)
+- 9d0b1a3 transformer: Preserve optional chain receivers in tagged templates (#32312) (Cameron)
+- e0a3d9b transformer: Capture mutable receivers before calling private getters (#32306) (Cameron)
+- cbaede9 transformer: Isolate private logical assignment receivers in parameter patterns (#32302) (Cameron)
+- e98a274 transformer: Preserve computed super keys across logical assignments (#32300) (Cameron)
+- 7f8f9da transformer/decorators: Preserve runtime references in legacy decorator metadata (#32064) (Cameron)
+- b162082 transformer: Fix references to cloned, removed and renamed code (#31994) (Dunqing)
+- cfc8014 transformer: Keep the direct `eval` scope flag in sync when moving code (#31993) (Dunqing)
+- 28f6ed4 transformer: Bind generated declarations in the scope they are printed in (#31992) (Dunqing)
+- 34eff11 transformer/typescript: Drop references from erased declarations and class members (#32050) (Cameron)
+- 6b6c2d1 semantic: Preserve runtime bindings when erasing TypeScript declarations (#32047) (Cameron)
+- 278b7b5 transformer/typescript: Remove stale bindings for erased embedded enums (#32037) (Cameron)
+- 81beffe transformer/class-properties: Correct scopes for class temporaries and private method helpers (#32035) (Cameron)
+- 81774ef transformer/object-rest-spread: Preserve parameter default references (#32033) (Cameron)
+- 6e413c7 transformer/explicit-resource-management: Skip ambient declarations when lowering top-level `using` (#32029) (Cameron)
+- b101e64 transformer/nullish-coalescing-operator: Correct temporary scopes in parameter patterns (#32027) (Cameron)
+- 0148c7e transformer/class-properties: Preserve destructuring keys when renaming constructor bindings (#32013) (Cameron)
+- b159d3d transformer/class-properties: Preserve member references in parenthesized private field chains (#32008) (Cameron)
+- 0ea39a5 transformer/class-properties: Preserve receivers for parenthesized private tags (#32006) (Cameron)
+
+### ⚡ Performance
+
+- c82b0e6 isolated_declarations: Find the last required parameter once (#32400) (Cameron)
+- 4a44727 transformer/typescript: Keep enum inlining out of the expression walker (#32328) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
+## [0.164.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- d2991ec transformer/decorators: [**BREAKING**] Lower decorators by default when a target is set (4/4) (#28882) (Dunqing)
+- 1ef5475 transformer/decorators: [**BREAKING**] Handle class decorators that replace the class (3/4) (#29751) (Dunqing)
+- 1316daf ast,traverse,transformer,minifier: [**BREAKING**] Allocate `NodeIds` in `AstBuilder` (#31024) (Cameron)
+
+### 🚀 Features
+
+- ebec927 transformer/decorators: Lower `@dec` on class members and classes (2/4) (#29750) (Dunqing)
+- 6378a9e transformer/decorators: Lower `accessor` fields without decorators (#29749) (Dunqing)
+- cd10206 ast: Add `DummyAstBuilder` and migrate detached call sites (#31023) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
+- 14a70e6 transformer/object-rest-spread: Preserve `__proto__` after a spread (#31733) (Cameron)
+- 1cd09d8 transformer/optional-chaining: Isolate temporaries in parameter defaults (#23641) (Jerry Zhao)
+- 5e0ed6d transformer/module_runner: Preserve unbound calls through wrappers (#28143) (Max Schwenk)
+- 2f1d600 transformer/typescript: Keep decorated field key IDs on emitted assignments (#31646) (Cameron)
+- 4eb3753 codegen: Cover generated lines which no mapping reaches (#31388) (Dunqing)
+
+### ⚡ Performance
+
+- 9db4b16 transformer/class-properties: Skip initializer scans when names cannot clash (#31669) (Cameron)
+- 40509cf transformer/jsx: Reuse attribute literals and avoid single-child arrays (#31667) (Cameron)
+- a671901 transformer/react-refresh: Skip function bodies without candidate references (#31666) (Cameron)
+- 60ccea3 transformer/react-refresh: Skip call exits without a pending signature (#31665) (Cameron)
+- 8c94f44 transformer/jsx: Trim JSX text at line boundaries (#31664) (Cameron)
+- f1a7f1d transformer: Skip expression entry hooks for unaffected nodes (#31641) (Cameron)
+- 2f36fd2 transformer/react-refresh: Skip JSX binding collection without candidates (#31640) (Cameron)
+- 2b19236 transformer: Skip statement hooks for unaffected statement kinds (#31630) (Cameron)
+- 041ec22 transformer/react-jsx-source: Count JSX line breaks with sparse checkpoints (#31628) (Cameron)
+- 137146c isolated_declarations: Limit expando checks to names with property assignments (#31633) (Cameron)
+- 28e3f09 transformer/react-jsx-source: Index JSX source positions on demand (#31627) (Cameron)
+- ebcc072 transformer/styled-components: Skip hooks when no bindings are imported (#31626) (Cameron)
+
+### 📚 Documentation
+
+- 31bc807 agents: Scope compiler testing guidance to the owning crates (#31781) (Cameron)
+
+Full release notes: [0.164.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01640---2026-12-21)
+
+## [0.163.0] - 2026-12-14
+
+### 🐛 Bug Fixes
+
+- 4d45707 transformer/optional-chaining: Preserve the receiver across reassignment (#31338) (Cameron)
+- 38ace54 transformer/react-jsx-source: Use ECMAScript line breaks for JSX locations (#31228) (Cameron)
+- 15eae4b transformer/object-rest-spread: Keep `var` in for loop heads (#29313) (Ashok Ram)
+- 100302f transformer/legacy-decorator: Pass key of decorated fields lowered by target (#30958) (oxc-captain[bot])
+
+Full release notes: [0.163.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01630---2026-12-14)
+
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 614fe8f compat: [**BREAKING**] Precompute feature bitmasks on `EngineTargets` (#30683) (Cameron)
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+- b872ffa napi: Expose structured diagnostic codes (#30564) (Boshen)
+
+### 🐛 Bug Fixes
+
+- e6a7eab transformer/legacy-decorator: Emit `BigInt` metadata for negative bigint literal types (#30329) (oxc-captain[bot])
+- c3463a7 codegen: Don't split call arguments for a comment inside the last argument (#30557) (Dunqing)
+- eb4b880 transformer_plugins: Do not add references when a define cannot replace an assignment target (#30765) (Jerry Zhao)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🚀 Features
+
+- 746ad93 transformer: Expose `Helper::ALL` and check `@oxc-project/runtime` ships every helper (#30250) (Dunqing)
+- 697a09b transformer: Expose whether env options lower any JavaScript syntax (#30251) (Dunqing)
+
+### 🐛 Bug Fixes
+
+- 0f7b19f transformer/class-properties: Map private name storage declarations to their source (#30552) (Dunqing)
+- 4b63792 napi: Type source map `sources` as `Array<string | null>` (#30344) (Cameron)
+- ab59476 transformer: Map lowered auto-accessors and class field initializers to their source (#30326) (Dunqing)
+- 56b8f4f transformer/legacy-decorator: Evaluate computed keys of decorated `declare` fields (#30264) (Dunqing)
+- f10f033 napi/transform: Correct error messages for compile options (#30280) (overlookmotel)
+- 5a0133f transformer/typescript: Don't evaluate keys of `declare` fields with `removeClassFieldsWithoutInitializer` (#30272) (Dunqing)
+- 983509d transformer/object-rest-spread: Reparent scopes of destructuring moved into the loop body (#30220) (Dunqing)
+- f7ec42a transformer/class-properties: Reparent scopes of computed keys moved out of the class (#30218) (Dunqing)
+- a876984 transformer/async-generator-functions: Reparent scopes of the for-await iterable (#30216) (Dunqing)
+- 30f2001 transformer/legacy-decorator: Keep class decorators when a member decorator uses private-in (#30215) (Dunqing)
+- 6fe9062 transformer/legacy-decorator: Reparent scopes of decorator expressions moved out of the class (#30214) (Dunqing)
+- 1abb96d transformer/typescript: Hide computed key methods from decorators (#30184) (Dunqing)
+- 9353d2c transformer/typescript: Preserve computed key context (#30148) (Dunqing)
+- f2f83f8 transformer/legacy-decorator: Keep decorated static fields with `setPublicClassFields` (#29979) (Dunqing)
+
+### ⚡ Performance
+
+- d3e39c5 napi: Drop all data on worker thread (#30434) (overlookmotel)
+
+### 📚 Documentation
+
+- e18e0b3 napi: Improve JSDoc comments for all NAPI entry point functions (#30437) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- b90b3aa ast: [**BREAKING**] Remove `base` field from `NumericLiteral` and `BigIntLiteral` (#29919) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 38cd470 transformer: Share auto-accessor lowering and fix its private storage names (#29449) (Dunqing)
+- 4b1efd3 transformer/legacy-decorator: Move class self-references to alias symbol (#30056) (Dunqing)
+- bbe2fba transformer/legacy-decorator: Avoid class name shadowing in static setters (#30058) (Dunqing)
+- 8921865 transformer/legacy-decorator: Keep static private brand checks on the original class (#30054) (Dunqing)
+- abb3593 transformer/legacy-decorator: Share anonymous default class bindings (#29753) (Dunqing)
+- 52b5506 transformer/class-properties: Preserve names of anonymous classes (#29931) (Dunqing)
+- 08023ad transformer: Keep TypeScript assign semantics for preserved classes (#29930) (Dunqing)
+- 831fbca transformer: Don't fold computed key assignments into non-computed method keys (#29912) (Dunqing)
+- 6db561f transformer: Keep correct keys on leftover fields with setPublicClassFields (#29911) (Dunqing)
+- bdbed9e transformer/async-to-generator: Avoid invalid and shadowing inferred function names (#29815) (YT)
+- 1aadbe7 isolated-declarations: Preserve const literal initializers through parentheses (#29041) (camc314)
+- a7ea78b transformer: Keep classes whose decorators are preserved (#29748) (Dunqing)
+- 5ece804 transformer/async-to-generator: Remove leading digits from inferred function names (#29816) (YT)
+- 2f6a11f semantic: Keep catch parameters in the catch clause scope (#29635) (Dunqing)
+- d59aa8e transformer/legacy-decorator: Apply static member decorators last (#27744) (Yunus Ozen)
+- 97307e3 transformer/legacy-decorator: Emit `String`/`Number` metadata for enums declared after the class (#29724) (Max Schwenk)
+- 3586c66 transformer: Preserve object rest assignment evaluation (#29645) (Boshen)
+- f22757c transformer/class-properties: Preserve receivers in TS-wrapped private calls (#29684) (camc314)
+- 0e1ef65 transformer/exponentiation-operator: Scope default parameter temporaries (#29685) (camc314)
+
+### ⚡ Performance
+
+- 892f086 various: Avoid copying source text in `OxcDiagnostic::render_with_source_code` callers (#29850) (overlookmotel)
+
+### 📚 Documentation
+
+- 3ff249b skills: Share PR title guidance with triagebot (#29980) (Cameron)
+- 1da6ea8 skills: Merge PR guidance into pr-guide skill (#29866) (Dunqing)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🐛 Bug Fixes
+
+- 19b1691 isolated-declarations: Retain types used by exported ambient variables (#28996) (camc314)
+
 ## [0.158.0] - 2026-11-09
 
 ### 🐛 Bug Fixes

@@ -198,6 +198,8 @@ mod test {
             (r"\p{Emoji_Presentation}\P{Script_Extensions=Latin}\p{Sc}|\p{P}", "u"),
             (r"^\p{General_Category=cntrl}+$", "u"),
             (r"\p{Basic_Emoji}", "v"),
+            (r"\p{sc=Seal}\p{Script=Jurchen}\p{scx=Jurc}", "u"),
+            (r"\p{sc=Pcun}\P{Script_Extensions=Proto_Cuneiform}", "v"),
             (r"\n\cM\0\x41\u1f60\.\/", ""),
             (r"\c0", ""),
             (r"\0", ""),
