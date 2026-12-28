@@ -262,3 +262,27 @@ Prettier's attachment makes it the name's leading comment, glued to the `[`, wit
 `oxc_formatter` (JS) and `oxc_formatter_css` keep every escape as written but the quote escapes their re-quoting touches (`'it\'s'` → `"it's"`), as Prettier's rationale states ("Prettier maintains the way your string is escaped").
 GraphQL has one quote kind, so a regular string prints as its source text.
 Prettier at the pin re-encodes the cooked value instead, printing invisible characters raw (shown as `<U+...>` above); Prettier `main` follows the rule since prettier/prettier#20801.
+
+## comments-only-document
+
+- Why: uniform-rule (same construct, same output: a comments-only `gql` template in JS; prettier/prettier#6145)
+- Pin: `tests/fixtures/graphql/comments-only.graphql`
+
+```graphql
+# input
+# import A from "a.graphql"
+
+
+
+# import B from "b.graphql"
+
+# ours
+# import A from "a.graphql"
+
+# import B from "b.graphql"
+
+# prettier: SyntaxError: Syntax Error: Unexpected <EOF>, the input is left as-is
+```
+
+The spec and graphql-js require a definition, but `# import` lines are a tooling convention and a file may hold nothing else.
+`oxc-graphql-parser` accepts it (its AGENTS.md "Syntax").
