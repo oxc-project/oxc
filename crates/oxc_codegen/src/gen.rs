@@ -1069,20 +1069,13 @@ impl GenStatement for ImportDeclaration<'_> {
             p.print_hard_space();
             p.print_str(phase.as_str());
         }
+        let has_empty_specifiers =
+            self.specifiers.as_ref().is_some_and(|specifiers| specifiers.is_empty());
         if let Some(specifiers) = &self.specifiers {
-            if specifiers.is_empty() {
+            if has_empty_specifiers {
                 p.print_soft_space();
                 p.print_empty_braces_with_comments(self.node_id());
                 p.print_soft_space();
-                p.print_str("from");
-                p.print_soft_space();
-                p.print_module_string(&self.source);
-                if let Some(with_clause) = &self.with_clause {
-                    p.print_hard_space();
-                    with_clause.print(p, ctx);
-                }
-                p.print_semicolon_after_statement();
-                return;
             }
 
             let mut in_block = false;
@@ -1177,7 +1170,11 @@ impl GenStatement for ImportDeclaration<'_> {
         p.print_soft_space();
         p.print_module_string(&self.source);
         if let Some(with_clause) = &self.with_clause {
-            p.print_soft_space_after_comments();
+            if has_empty_specifiers {
+                p.print_hard_space();
+            } else {
+                p.print_soft_space_after_comments();
+            }
             with_clause.print(p, ctx);
         }
         p.print_semicolon_after_statement();
