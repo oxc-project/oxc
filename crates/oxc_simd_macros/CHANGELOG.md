@@ -4,6 +4,14 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.0] - 2026-12-28
+
+### ⚡ Performance
+
+- b005c09 simd: Enable BMI1 and LZCNT with AVX2 (#32094) (Shanon Jackson)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 No significant changes.
