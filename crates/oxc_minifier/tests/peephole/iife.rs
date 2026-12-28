@@ -1200,3 +1200,20 @@ fn no_inline_annotation() {
     test("use(/* @__noinline__ */ (() => 1)())", "use(1)");
     test("use(/* #__NOINLINE__ extra */ (() => 1)())", "use(1)");
 }
+
+#[test]
+fn single_use_locals_in_expressions() {
+    test_smallest(
+        "export function run(a,b){function h(x){let t=effect(x);return t*t}return b&&h(a)}",
+        "export function run(a,b){var _0;return b&&(_0=effect(a))*_0}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){let t=effect(x);return t*t}return use(before(),h(a),after())}",
+        "export function run(a,b){var _0;return use(before(),(_0=effect(a))*_0,after())}",
+    );
+    test_smallest(
+        "export function run(a,b){const h=x=>{const t=effect(x);return t*t};return h(a)+b}",
+        "export function run(a,b){var _0;return (_0=effect(a))*_0+b}",
+    );
+    test_same("export function run(a){return [(function(x){let t=effect(x);return ()=>t*t})(a)]}");
+}
