@@ -6,6 +6,8 @@
 //! `oxc_markdown_parser::attention::pairs`; the result must be the tree being printed.
 //! When it is not, the paragraph is printed again with its markers as written.
 
+use std::iter;
+
 use oxc_markdown_parser::{
     Constructs,
     attention::{Pair, Run, pairs},
@@ -23,29 +25,27 @@ pub enum Mark {
     Group { start: u32, end: u32 },
 }
 
-/// A delimiter run of the printed text: where it is, and which group it resolves in.
+/// A delimiter run of the printed text, and where it is.
 struct PrintedRun {
     at: u32,
     run: Run,
-    group: usize,
 }
 
 /// Whether the runs of `flat` (the printed text) form exactly the nodes in `marks`.
 pub fn consistent(constructs: &Constructs, flat: &str, marks: &[Mark]) -> bool {
     let to_u32 = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-    // The whole text is the outermost group; a run or a node belongs to the innermost one
-    let mut groups: Vec<(u32, u32)> = vec![(0, to_u32(flat.len()))];
-    groups.extend(marks.iter().filter_map(|m| match m {
-        Mark::Group { start, end } => Some((*start, *end)),
-        _ => None,
-    }));
+    // Group 0 is the whole text, the others the link texts: links never nest, so these are disjoint and in print order
+    let links: Vec<(u32, u32)> = marks
+        .iter()
+        .filter_map(|m| match m {
+            Mark::Group { start, end } => Some((*start, *end)),
+            _ => None,
+        })
+        .collect();
+    debug_assert!(links.is_sorted_by(|a, b| a.1 <= b.0));
     let group_of = |offset: u32| -> usize {
-        groups
-            .iter()
-            .enumerate()
-            .filter(|(_, (start, end))| *start <= offset && offset < *end)
-            .min_by_key(|(_, (start, end))| end - start)
-            .map_or(0, |(i, _)| i)
+        let i = links.partition_point(|&(_, end)| end <= offset);
+        links.get(i).filter(|&&(start, _)| start <= offset).map_or(0, |_| i + 1)
     };
 
     // Every run outside opaque text (recorded in print order, so a cursor suffices), escapes skipped
@@ -55,7 +55,9 @@ pub fn consistent(constructs: &Constructs, flat: &str, marks: &[Mark]) -> bool {
     });
     let mut next_opaque = opaque.next();
     let bytes = flat.as_bytes();
-    let mut runs: Vec<PrintedRun> = Vec::new();
+    // The runs of each group, and the nodes they must form
+    let mut groups: Vec<(Vec<PrintedRun>, Vec<Pair>)> =
+        iter::repeat_with(Default::default).take(links.len() + 1).collect();
     let mut i = 0;
     while i < bytes.len() {
         let at = to_u32(i);
@@ -73,32 +75,28 @@ pub fn consistent(constructs: &Constructs, flat: &str, marks: &[Mark]) -> bool {
                 let prev = flat[..i].chars().next_back();
                 let next = flat[i + len..].chars().next();
                 let run = Run::new(marker, len, prev, next, constructs);
-                runs.push(PrintedRun { at, run, group: group_of(at) });
+                groups[group_of(at)].0.push(PrintedRun { at, run });
                 i += len;
             }
             _ => i += 1,
         }
     }
 
-    for group in 0..groups.len() {
-        let members: Vec<&PrintedRun> = runs.iter().filter(|r| r.group == group).collect();
+    for mark in marks {
+        let Mark::Delimiter { open, close, strong } = *mark else { continue };
+        let (runs, expected) = &mut groups[group_of(open)];
         let index_of = |offset: u32| -> Option<usize> {
-            members.iter().position(|r| r.at <= offset && offset < r.at + to_u32(r.run.len))
+            let i = runs.partition_point(|r| r.at + to_u32(r.run.len) <= offset);
+            runs.get(i).is_some_and(|r| r.at <= offset).then_some(i)
         };
-        let mut expected: Vec<Pair> = marks
-            .iter()
-            .filter_map(|m| match *m {
-                Mark::Delimiter { open, close, strong } if group_of(open) == group => {
-                    Some(Pair { opener: index_of(open)?, closer: index_of(close)?, strong })
-                }
-                _ => None,
-            })
-            .collect();
-        expected.sort_unstable();
-        let group_runs: Vec<Run> = members.iter().map(|r| r.run).collect();
-        if pairs(&group_runs, group != 0) != expected {
-            return false;
+        if let (Some(opener), Some(closer)) = (index_of(open), index_of(close)) {
+            expected.push(Pair { opener, closer, strong });
         }
     }
-    true
+
+    groups.into_iter().enumerate().all(|(group, (runs, mut expected))| {
+        expected.sort_unstable();
+        let runs: Vec<Run> = runs.iter().map(|r| r.run).collect();
+        pairs(&runs, group != 0) == expected
+    })
 }
