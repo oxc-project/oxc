@@ -18,7 +18,7 @@ use crate::{
     format_element::{
         TextWidth,
         flat::{Analyzer, Flat, FlatTag, ends_group_at},
-        tag::{Group, Prefix},
+        tag::{Group, GroupMode, Prefix},
         text_width,
     },
 };
@@ -243,7 +243,14 @@ impl<'a> Printer<'a> {
                                 fits
                             };
 
-                            if fits { PrintMode::Flat } else { PrintMode::Expanded }
+                            if fits {
+                                PrintMode::Flat
+                            } else {
+                                if self.state.in_trial && group.stays_broken() {
+                                    return Err(PrintError::TrialGivenUp);
+                                }
+                                PrintMode::Expanded
+                            }
                         }
                     }
                 } else {
@@ -630,6 +637,15 @@ impl<'a> Printer<'a> {
                     return invalid_start_tag(TagKind::Entry, variant.first());
                 }
 
+                if let Some(FormatElement::Tag(Tag::StartGroup(group))) = variant.get(1)
+                    && group.mode() == GroupMode::Trial
+                {
+                    if self.print_trial(variant, queue, stack, indent_stack)? {
+                        return Ok(());
+                    }
+                    continue;
+                }
+
                 let entry_args = args.with_print_mode(PrintMode::Flat);
 
                 // Skip the first element because we want to override the args for the entry and the
@@ -654,6 +670,36 @@ impl<'a> Printer<'a> {
             // No variant fits, take the last (most expanded) as fallback
             queue.extend_back(most_expanded);
             self.print_entry(queue, stack, indent_stack, args.with_print_mode(PrintMode::Expanded))
+        }
+    }
+
+    /// Prints a trial `variant` (see [`crate::builders::Group::trial`]) as the most expanded one is.
+    /// Returns `false`, with everything rolled back, if it is given up.
+    fn print_trial(
+        &mut self,
+        variant: &'a [FormatElement<'a>],
+        queue: &mut PrintQueue<'a>,
+        stack: &mut PrintCallStack,
+        indent_stack: &mut PrintIndentStack,
+    ) -> PrintResult<bool> {
+        let snapshot = self.state.snapshot();
+        let stacks = (queue.clone(), stack.clone(), indent_stack.clone());
+        let is_nested = std::mem::replace(&mut self.state.in_trial, true);
+
+        queue.extend_back(variant);
+        let args = stack.top().with_print_mode(PrintMode::Expanded);
+        let result = self.print_entry(queue, stack, indent_stack, args);
+
+        self.state.in_trial = is_nested;
+        match result {
+            Ok(()) => Ok(true),
+            // The outer trial is given up too otherwise, and rolls back
+            Err(PrintError::TrialGivenUp) if !is_nested => {
+                self.state.restore(snapshot);
+                (*queue, *stack, *indent_stack) = stacks;
+                Ok(false)
+            }
+            Err(error) => Err(error),
         }
     }
 
@@ -1210,6 +1256,24 @@ struct PrinterState<'a> {
     host_frames: Vec<HostFrame>,
     /// Per open `host_part`: the buffer's length at its start
     host_part_starts: Vec<usize>,
+    /// Whether a trial is being printed (see [`crate::builders::Group::trial`])
+    in_trial: bool,
+}
+
+/// What printing changes in [PrinterState], to roll it back.
+struct PrinterSnapshot<'a> {
+    buffer_len: usize,
+    pending_indent: Indention,
+    pending_space: bool,
+    measured_group_fits: bool,
+    fill_separator_mode: Option<PrintMode>,
+    line_width: usize,
+    has_empty_line: bool,
+    line_suffixes: LineSuffixes<'a>,
+    prefix_nodes_len: usize,
+    text_roots_len: usize,
+    host_frames_len: usize,
+    host_part_starts_len: usize,
 }
 
 /// The roots where a host writes a child's IR, which the host's parts in it resolve against.
@@ -1224,6 +1288,63 @@ struct HostFrame {
 }
 
 impl<'a> PrinterState<'a> {
+    /// Destructures every field, so that a new one has to be classified here.
+    fn snapshot(&self) -> PrinterSnapshot<'a> {
+        let Self {
+            buffer,
+            pending_indent,
+            pending_space,
+            measured_group_fits,
+            fill_separator_mode,
+            line_width,
+            has_empty_line,
+            line_suffixes,
+            prefix_nodes,
+            text_roots,
+            host_frames,
+            host_part_starts,
+            // Set again when the group with the id prints next, as after a measurement
+            group_modes: _,
+            // About the document, not the output
+            analyzer: _,
+            sorted_tailwind_classes: _,
+            // Empty between measurements
+            fits_stack: _,
+            fits_queue: _,
+            // `Printer::print_trial`'s
+            in_trial: _,
+        } = self;
+        PrinterSnapshot {
+            buffer_len: buffer.len(),
+            pending_indent: *pending_indent,
+            pending_space: *pending_space,
+            measured_group_fits: *measured_group_fits,
+            fill_separator_mode: *fill_separator_mode,
+            line_width: *line_width,
+            has_empty_line: *has_empty_line,
+            line_suffixes: line_suffixes.clone(),
+            prefix_nodes_len: prefix_nodes.len(),
+            text_roots_len: text_roots.len(),
+            host_frames_len: host_frames.len(),
+            host_part_starts_len: host_part_starts.len(),
+        }
+    }
+
+    fn restore(&mut self, snapshot: PrinterSnapshot<'a>) {
+        self.buffer.truncate(snapshot.buffer_len);
+        self.pending_indent = snapshot.pending_indent;
+        self.pending_space = snapshot.pending_space;
+        self.measured_group_fits = snapshot.measured_group_fits;
+        self.fill_separator_mode = snapshot.fill_separator_mode;
+        self.line_width = snapshot.line_width;
+        self.has_empty_line = snapshot.has_empty_line;
+        self.line_suffixes = snapshot.line_suffixes;
+        self.prefix_nodes.truncate(snapshot.prefix_nodes_len);
+        self.text_roots.truncate(snapshot.text_roots_len);
+        self.host_frames.truncate(snapshot.host_frames_len);
+        self.host_part_starts.truncate(snapshot.host_part_starts_len);
+    }
+
     /// The innermost `embedded_root`'s indention, where a newline inside a `Text` resumes
     fn text_root(&self) -> Option<Indention> {
         self.text_roots.last().copied().flatten()

@@ -2748,3 +2748,55 @@ x = a(  1 )
 
 A suppression before a member's `.` does not cover the object before it.
 The rule is FORMATTER_POLICY.md "Comment placement", which #union-suppression-whole follows too.
+
+## preserved-object-break-next-pass
+
+- Why: invariant (prettier/prettier#19968, prettier/prettier#20307)
+- Pin: `tests/fixtures/js/member-chains/last-call-object/last-call-object.js`, `tests/fixtures/ts/parameters/return-type-object/return-type-object.ts`
+- Conformance:
+  - `externals/prettier/typescript/method-chain/object/issue-17239.ts`
+
+```ts
+// input
+const { error } = await client.from("sent_messages").insert({ id: sid, account_id: accountId, subject: "x", body: "x", message_id: id });
+async function load(row: Row): Promise<{ row: Row; bundle: CredentialBundle; accessToken: string; version: number }> {}
+
+// ours
+const { error } = await client.from("sent_messages").insert({
+  id: sid,
+  account_id: accountId,
+  subject: "x",
+  body: "x",
+  message_id: id,
+});
+async function load(row: Row): Promise<{
+  row: Row;
+  bundle: CredentialBundle;
+  accessToken: string;
+  version: number;
+}> {}
+
+// prettier (its second pass prints ours)
+const { error } = await client
+  .from("sent_messages")
+  .insert({
+    id: sid,
+    account_id: accountId,
+    subject: "x",
+    body: "x",
+    message_id: id,
+  });
+async function load(
+  row: Row,
+): Promise<{
+  row: Row;
+  bundle: CredentialBundle;
+  accessToken: string;
+  version: number;
+}> {}
+```
+
+Under `objectWrap: preserve`, Prettier's first pass breaks an object that does not fit, and its next pass reads that break as the author's:
+a member chain whose last call holds the object joins then, and a single parameter before a return type holding it hugs.
+We print that at once. Where no object breaks in Prettier's first layout, ours is the same as it.
+An object that breaks only in Prettier's first layout stays on one line in ours, where Prettier's next pass keeps the break.

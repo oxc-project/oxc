@@ -225,6 +225,10 @@ impl FormatElements for FormatElement<'_> {
         std::slice::from_ref(self).will_break()
     }
 
+    fn may_stay_broken(&self) -> bool {
+        std::slice::from_ref(self).may_stay_broken()
+    }
+
     fn may_directly_break(&self) -> bool {
         matches!(self, FormatElement::Line(_))
     }
@@ -330,6 +334,9 @@ pub trait FormatElements {
     /// Use this with caution, this is only a heuristic and the printer may print the element over multiple
     /// lines if this element is part of a group and the group doesn't fit on a single line.
     fn will_break(&self) -> bool;
+
+    /// Returns true if a group in this content [stays broken](crate::builders::Group::stays_broken) once it breaks.
+    fn may_stay_broken(&self) -> bool;
 
     /// Returns true if this [FormatElement] has the potential to break across multiple lines when printed.
     /// This is the case _only_ if this format element recursively contains a [FormatElement::Line].

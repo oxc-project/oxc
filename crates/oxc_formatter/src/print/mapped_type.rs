@@ -34,7 +34,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
         //     [A in B]: T}
         // Because the break is not immediately after `{`.
         // `+ 1` skips the opening `{`.
-        let should_expand = f.options().object_wrap == ObjectWrap::Preserve
+        let is_preserve = f.options().object_wrap == ObjectWrap::Preserve;
+        let should_expand = is_preserve
             && f.source_text().has_line_terminator_after_skipping_comments(self.span.start + 1);
 
         let format_inner = format_with(|f| {
@@ -128,7 +129,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
                     &format_inner,
                     should_insert_space_around_brackets
                 ))
-                .should_expand(should_expand),
+                .should_expand(should_expand)
+                .stays_broken(is_preserve),
                 "}",
             ]
         );
