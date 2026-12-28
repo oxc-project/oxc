@@ -15,12 +15,13 @@ use crate::pipeline::{
 };
 
 use super::{
+    avx2::{RowOffsets, stage_tokens_avx2},
     pair_luts::{PairLuts, get_pair_luts},
     write_token,
 };
 
 /// How many blocks are staged at a time.
-const STAGE_BLOCKS: usize = 32;
+pub(super) const STAGE_BLOCKS: usize = 32;
 
 /// A slot for a token at each byte of these blocks, and 64 more, as vectors go past the last token.
 const STAGE_SLOTS: usize = STAGE_BLOCKS * 64 + 64;
@@ -29,13 +30,19 @@ const STAGE_SLOTS: usize = STAGE_BLOCKS * 64 + 64;
 #[repr(C)]
 pub struct Stage {
     /// Where the tokens start, relative to the first of the blocks.
-    starts: [u16; STAGE_SLOTS],
-    kinds: [u8; STAGE_SLOTS],
+    pub(super) starts: [u16; STAGE_SLOTS],
+    pub(super) kinds: [u8; STAGE_SLOTS],
+    /// Scratch space of the AVX2 kernel.
+    pub(super) row_offsets: RowOffsets,
 }
 
 impl Stage {
     pub const fn new() -> Self {
-        Self { starts: [0; STAGE_SLOTS], kinds: [0; STAGE_SLOTS] }
+        Self {
+            starts: [0; STAGE_SLOTS],
+            kinds: [0; STAGE_SLOTS],
+            row_offsets: [[[0; 8]; STAGE_BLOCKS]; 2],
+        }
     }
 }
 
@@ -97,7 +104,10 @@ pub(super) fn write_tokens_simd(
     let (mut start, mut kind) = (0, tk!(Whitespace));
     for first in (0..block_count).step_by(STAGE_BLOCKS) {
         let end = (first + STAGE_BLOCKS).min(block_count);
-        let staged = stage_tokens(token_start, kinds, first, end, stage, cpu);
+        let staged = match DynCpu::from(cpu) {
+            DynCpu::Avx2(cpu) => stage_tokens_avx2(token_start, kinds, first, end, stage, cpu),
+            _ => stage_tokens(token_start, kinds, first, end, stage, cpu),
+        };
         let Some(last) = staged.checked_sub(1) else { continue };
         let base = (first * 64) as u32;
         let next = base + u32::from(stage.starts[0]);
@@ -140,17 +150,14 @@ fn stage_tokens(
             base = base.add_u16(64);
             continue;
         }
-        let (before, byte_counts) = count_tokens(mask, cpu);
+        let (before, byte_counts) = count_tokens(mask);
         let slots = [staged, staged + before[1], staged + before[2], staged + before[3]];
         // Where in each quarter its tokens start
         let mut offsets = [Vec128::zero(cpu); 4];
         for quarter in 0..4 {
             let bits = mask >> (16 * quarter);
             let low = (bits & 0xff) as usize;
-            let low_count = match DynCpu::from(cpu) {
-                DynCpu::Avx2(_) => low.count_ones() as usize,
-                _ => (byte_counts >> (16 * quarter)) as usize & 0xff,
-            };
+            let low_count = (byte_counts >> (16 * quarter)) as usize & 0xff;
             // The high byte's row of 32 bytes in lutpad, from 8 - low_count on.
             let row = (32 * ((bits >> 8) & 0xff) as usize).wrapping_sub(low_count);
             // SAFETY: low_count is at most 8, so these 16 bytes lie in the row.
@@ -181,32 +188,16 @@ fn stage_tokens(
     staged
 }
 
-/// Set bits of `mask` before each 16 bits and in total, then in each byte, except with AVX2.
-#[cpu_multiversion]
+/// Set bits of `mask` before each 16 bits and in total, then in each byte.
 #[inline(always)]
-fn count_tokens(mask: u64, cpu: impl Cpu) -> ([usize; 5], u64) {
-    match DynCpu::from(cpu) {
-        DynCpu::Avx2(_) => {
-            let count = |mask: u64| mask.count_ones() as usize;
-            let before = [
-                0,
-                count(mask & 0xffff),
-                count(mask & 0xffff_ffff),
-                count(mask << 16),
-                count(mask),
-            ];
-            (before, 0)
-        }
-        _ => {
-            // Neon has no instruction to count bits in general registers.
-            let x = mask - ((mask >> 1) & 0x5555_5555_5555_5555);
-            let x = (x & 0x3333_3333_3333_3333) + ((x >> 2) & 0x3333_3333_3333_3333);
-            let byte_counts = (x + (x >> 4)) & 0x0f0f_0f0f_0f0f_0f0f;
-            let sums = byte_counts.wrapping_mul(0x0101_0101_0101_0101);
-            let sum = |byte: usize| (sums >> (8 * byte)) as usize & 0xff;
-            ([0, sum(1), sum(3), sum(5), sum(7)], byte_counts)
-        }
-    }
+fn count_tokens(mask: u64) -> ([usize; 5], u64) {
+    // Neon has no instruction to count bits in general registers.
+    let x = mask - ((mask >> 1) & 0x5555_5555_5555_5555);
+    let x = (x & 0x3333_3333_3333_3333) + ((x >> 2) & 0x3333_3333_3333_3333);
+    let byte_counts = (x + (x >> 4)) & 0x0f0f_0f0f_0f0f_0f0f;
+    let sums = byte_counts.wrapping_mul(0x0101_0101_0101_0101);
+    let sum = |byte: usize| (sums >> (8 * byte)) as usize & 0xff;
+    ([0, sum(1), sum(3), sum(5), sum(7)], byte_counts)
 }
 
 /// Write the first `count` staged tokens that aren't trivia. One more must be staged after them.

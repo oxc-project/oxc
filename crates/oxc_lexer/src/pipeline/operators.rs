@@ -131,16 +131,16 @@ impl OpTable {
         table
     }
 
-    /// Get the operator whose bytes are those of `bytes` before `len`, which is 1 to 4.
+    /// Get the operator whose bytes are those of `bytes` before `len`, which is 1 to 5.
     ///
     /// `?.` followed by a digit is rejected, as the dot starts a number.
     #[cpu_multiversion]
     #[inline(always)]
-    pub(super) fn get(&self, bytes: u32, len: u32, cpu: impl Cpu) -> Option<TokenKind> {
-        let key = bytes & (u32::MAX >> (32 - 8 * len));
-        let slot = op_slot(key, OP_MUL, cpu);
+    pub(super) fn get(&self, bytes: u64, len: u32, cpu: impl Cpu) -> Option<TokenKind> {
+        let key = bytes & !(u64::MAX << (8 * len));
+        let slot = op_slot(key as u32, OP_MUL, cpu);
         let kind = self.kinds[slot];
-        let is_operator = self.keys[slot] == key
+        let is_operator = u64::from(self.keys[slot]) == key
             && !(kind == TokenKind::OptionalChain && is_digit((bytes >> 16) as u8, cpu));
         if is_operator { Some(kind) } else { None }
     }
@@ -166,7 +166,7 @@ pub(super) fn opmap_longest(
     let bytes = u32::from_le_bytes(bytes);
     for len in [4, 3, 2] {
         if len <= max_len
-            && let Some(kind) = OPERATORS.get(bytes, len, cpu)
+            && let Some(kind) = OPERATORS.get(bytes.into(), len, cpu)
         {
             // In the padding after the source, 3 or 4 bytes with zeros at the end have a shorter key.
             let zeros = (bytes << (32 - 8 * len)).leading_zeros() / 8;

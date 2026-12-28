@@ -737,8 +737,7 @@ fn sort_tags_by_groups<'a>(
     for tag in tags {
         let kind = normalize_tag_kind(tag.kind.parsed());
         if is_tags_group_head(kind) && can_group_next_tags && !current_group.is_empty() {
-            groups.push(current_group);
-            current_group = Vec::new();
+            groups.push(std::mem::take(&mut current_group));
             can_group_next_tags = false;
         }
         if is_tags_group_condition(kind) {

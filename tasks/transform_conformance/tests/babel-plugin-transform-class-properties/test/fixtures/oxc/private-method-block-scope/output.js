@@ -1,6 +1,6 @@
 function make(_method) {
   for (let i = 0; i < 2; i++) {
-    var _Class_brand;
+    let _Class_brand;
     use((_Class_brand = /* @__PURE__ */ new WeakSet(), class {
       constructor() {
         babelHelpers.classPrivateMethodInitSpec(this, _Class_brand);

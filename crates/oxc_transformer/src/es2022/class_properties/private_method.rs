@@ -106,15 +106,27 @@ impl<'a> ClassProperties<'a> {
 
     /// Whether private method helpers need to be part of the class expression itself.
     ///
-    /// A concise arrow body has no statement list where a function declaration can be injected.
-    /// Stop at the first statement boundary so ordinary class expressions keep block-local
-    /// function declarations, which provide a fresh closure when a block runs repeatedly.
+    /// A concise arrow or an unbraced statement has no list where a function
+    /// declaration can be injected. Keep the helpers in the class sequence there.
     pub(super) fn should_emit_private_method_helpers_in_class_sequence(
         ctx: &TraverseCtx<'a>,
     ) -> bool {
         ctx.ancestors()
-            .take_while(|ancestor| !ancestor.is_parent_of_statement())
-            .any(|ancestor| matches!(ancestor, Ancestor::ArrowFunctionExpressionBody(_)))
+            .find(|ancestor| {
+                ancestor.is_parent_of_statement()
+                    || matches!(ancestor, Ancestor::ArrowFunctionExpressionBody(_))
+            })
+            .is_some_and(|ancestor| {
+                !matches!(
+                    ancestor,
+                    Ancestor::ProgramBody(_)
+                        | Ancestor::BlockStatementBody(_)
+                        | Ancestor::SwitchCaseConsequent(_)
+                        | Ancestor::FunctionBodyStatements(_)
+                        | Ancestor::StaticBlockBody(_)
+                        | Ancestor::TSModuleBlockBody(_)
+                )
+            })
     }
 
     // `_classPrivateMethodInitSpec(this, brand)`
@@ -162,7 +174,11 @@ impl<'a, 'v> PrivateMethodVisitor<'a, 'v> {
             ClassPropertiesSuperConverterMode::PrivateMethod
         };
         Self {
-            super_converter: ClassPropertiesSuperConverter::new(mode, class_properties),
+            super_converter: ClassPropertiesSuperConverter::new(
+                mode,
+                ctx.current_scope_id(),
+                class_properties,
+            ),
             make_sloppy_mode,
             strict_scope_depth: 0,
             ctx,
@@ -186,6 +202,9 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
             Expression::CallExpression(call_expr) => {
                 self.super_converter
                     .transform_call_expression_for_super_member_expr(call_expr, self.ctx);
+            }
+            Expression::TaggedTemplateExpression(template) => {
+                self.super_converter.transform_super_tag(&mut template.tag, self.ctx);
             }
             // `super.prop = value`, `super.prop += value`, `super.prop ??= value`
             Expression::AssignmentExpression(_) => {
@@ -222,6 +241,7 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
 
     #[inline]
     fn enter_scope(&mut self, flags: ScopeFlags, scope_id: &Cell<Option<ScopeId>>) {
+        self.super_converter.scope_id = scope_id.get().unwrap();
         if !self.make_sloppy_mode {
             return;
         }
@@ -236,6 +256,8 @@ impl<'a> VisitMut<'a> for PrivateMethodVisitor<'a, '_> {
 
     #[inline]
     fn leave_scope(&mut self) {
+        self.super_converter.scope_id =
+            self.ctx.scoping().scope_parent_id(self.super_converter.scope_id).unwrap();
         self.strict_scope_depth = self.strict_scope_depth.saturating_sub(1);
     }
 }

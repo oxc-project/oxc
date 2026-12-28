@@ -81,7 +81,7 @@ pub fn propagate_scope_dependencies_hir<'a>(func: &mut HirFunction<'a>, env: &mu
 
     // Derive the minimal set of hoistable dependencies for each scope.
     let mut filtered_hoistables: Vec<&ReactiveScopeDependency<'a>> = Vec::new();
-    let mut dep_roots_small: SmallVec<[IdentifierId; 8]> = SmallVec::new();
+    let mut dep_roots_small: SmallVec<IdentifierId, 8> = SmallVec::new();
     for (scope_id, deps) in &scope_deps {
         if deps.is_empty() {
             continue;
@@ -147,7 +147,7 @@ pub fn propagate_scope_dependencies_hir<'a>(func: &mut HirFunction<'a>, env: &mu
                 }
             }
         } else {
-            type DepPathKey<'p> = SmallVec<[(PropertyLiteral<'p>, bool); 4]>;
+            type DepPathKey<'p> = SmallVec<(PropertyLiteral<'p>, bool), 4>;
             let mut seen_deps: FxHashSet<(DeclarationId, DepPathKey<'a>)> =
                 FxHashSet::with_capacity_and_hasher(
                     scope.dependencies.len() + candidates.len(),
@@ -794,7 +794,7 @@ fn traverse_optional_block<'a>(
 
 #[derive(Debug)]
 enum SmallPropMap<'a> {
-    Small(SmallVec<[(PropertyLiteral<'a>, usize); 2]>),
+    Small(SmallVec<(PropertyLiteral<'a>, usize), 2>),
     Large(Box<FxHashMap<PropertyLiteral<'a>, usize>>),
 }
 
@@ -848,7 +848,7 @@ struct PropertyPathNode<'a> {
 struct PropertyPathRegistry<'a> {
     nodes: Vec<PropertyPathNode<'a>>,
     roots: FxHashMap<IdentifierId, usize>,
-    nodes_by_root: FxHashMap<IdentifierId, SmallVec<[usize; 4]>>,
+    nodes_by_root: FxHashMap<IdentifierId, SmallVec<usize, 4>>,
     optional_nodes: DenseBitSet,
     has_any_optional: bool,
     alloc: &'a Allocator,
@@ -971,8 +971,8 @@ fn reduce_maybe_optional_chains(
     optional_chain_nodes.intersect_with(&registry.optional_nodes);
 
     let mut any_changed = false;
-    let mut to_process: SmallVec<[usize; 8]> = SmallVec::new();
-    let mut path_buf: SmallVec<[DependencyPathEntry<'_>; 8]> = SmallVec::new();
+    let mut to_process: SmallVec<usize, 8> = SmallVec::new();
+    let mut path_buf: SmallVec<DependencyPathEntry<'_>, 8> = SmallVec::new();
 
     loop {
         let mut changed = false;
@@ -983,7 +983,7 @@ fn reduce_maybe_optional_chains(
             let (identifier, reactive, span) = {
                 let fp = &registry.nodes[original_idx].full_path;
                 path_buf.clear();
-                path_buf.extend_from_slice(&fp.path);
+                path_buf.extend(&fp.path);
                 (fp.identifier, fp.reactive, fp.span)
             };
 
@@ -1356,8 +1356,8 @@ fn propagate_non_null(
 
     // Build compact 0..num_blocks predecessor and successor adjacency lists.
     // Sort successors by BlockId to preserve exact BTreeSet iteration order.
-    let mut preds: Vec<SmallVec<[usize; 2]>> = vec![SmallVec::new(); num_blocks];
-    let mut succs_with_id: Vec<SmallVec<[(BlockId, usize); 2]>> = vec![SmallVec::new(); num_blocks];
+    let mut preds: Vec<SmallVec<usize, 2>> = vec![SmallVec::new(); num_blocks];
+    let mut succs_with_id: Vec<SmallVec<(BlockId, usize), 2>> = vec![SmallVec::new(); num_blocks];
     for (b_idx, (&block_id, block)) in func.body.blocks.iter().enumerate() {
         for pred_id in &block.preds {
             if let Some(p_idx) = func.body.blocks.get_index_of(pred_id) {
@@ -1366,7 +1366,7 @@ fn propagate_non_null(
             }
         }
     }
-    let mut succs: Vec<SmallVec<[usize; 2]>> = Vec::with_capacity(num_blocks);
+    let mut succs: Vec<SmallVec<usize, 2>> = Vec::with_capacity(num_blocks);
     for mut list in succs_with_id {
         if list.len() > 1 {
             list.sort_unstable_by_key(|&(bid, _)| bid);
@@ -1384,7 +1384,7 @@ fn propagate_non_null(
     let mut neighbor_intersection = DenseBitSet::new();
 
     let run_pass = |order_forward: bool,
-                    adj: &[SmallVec<[usize; 2]>],
+                    adj: &[SmallVec<usize, 2>],
                     traversal_state: &mut [u8],
                     dfs_stack: &mut Vec<(usize, usize)>,
                     neighbor_intersection: &mut DenseBitSet,

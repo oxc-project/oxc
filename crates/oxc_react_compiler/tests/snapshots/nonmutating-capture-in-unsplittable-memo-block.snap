@@ -5,23 +5,23 @@ input_file: crates/oxc_react_compiler/fixtures/nonmutating-capture-in-unsplittab
 import { c as _c } from "react/compiler-runtime";
 import { identity, mutate } from "shared-runtime";
 /**
-* Currently, InferReactiveScopeVariables do not ensure that maybe-aliased
-* values get assigned the same reactive scope. This is safe only when an
-* already-constructed value is captured, e.g.
-* ```js
-* const x = makeObj();  ⌝ mutable range of x
-* mutate(x);            ⌟
-*                       <-- after this point, we can produce a canonical version
-*                           of x for all following aliases
-* const y = [];
-* y.push(x);            <-- y captures x
-* ```
-*
-* However, if a value is captured/aliased during its mutable range and the
-* capturing container is separately memoized, it becomes difficult to guarantee
-* that all aliases refer to the same value.
-*
-*/
+ * Currently, InferReactiveScopeVariables do not ensure that maybe-aliased
+ * values get assigned the same reactive scope. This is safe only when an
+ * already-constructed value is captured, e.g.
+ * ```js
+ * const x = makeObj();  ⌝ mutable range of x
+ * mutate(x);            ⌟
+ *                       <-- after this point, we can produce a canonical version
+ *                           of x for all following aliases
+ * const y = [];
+ * y.push(x);            <-- y captures x
+ * ```
+ *
+ * However, if a value is captured/aliased during its mutable range and the
+ * capturing container is separately memoized, it becomes difficult to guarantee
+ * that all aliases refer to the same value.
+ *
+ */
 function useFoo(t0) {
 	const $ = _c(4);
 	const { a, b } = t0;

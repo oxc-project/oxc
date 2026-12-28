@@ -15,7 +15,7 @@ use oxc_span::Span;
 use crate::rule::RuleFixMeta;
 use crate::{
     FrameworkFlags, ModuleRecord, OxlintEnv, OxlintGlobals, OxlintSettings, WEBSITE_BASE_RULES_URL,
-    config::GlobalValue,
+    config::{GlobalValue, plugins::plugin_display_name},
     disable_directives::DisableDirectives,
     fixer::{Fix, FixKind, Message, PossibleFixes, RuleFix, RuleFixer},
     frameworks::FrameworkOptions,
@@ -36,11 +36,6 @@ pub struct LintContext<'a> {
     parent: Rc<ContextHost<'a>>,
     /// Name of the plugin this rule belongs to. Example: `eslint`, `unicorn`, `react`
     current_plugin_name: &'static str,
-    /// Display name of the plugin shown in diagnostic output. Examples:
-    /// - `react`, for `react` plugin,
-    /// - `typescript`, for `typescript` plugin,
-    /// - `jsx-a11y`, for `jsx_a11y` plugin.
-    current_plugin_display_name: &'static str,
     /// Kebab-cased name of the current rule being linted. Example: `no-unused-vars`, `no-undef`.
     current_rule_name: &'static str,
     /// Capabilities of the current rule to fix issues. Indicates whether:
@@ -107,6 +102,23 @@ impl<'a> LintContext<'a> {
         // SAFETY: `LintContext::new` is the only way to construct a `LintContext` and we always
         // assert the existence of control flow so it should always be `Some`.
         unsafe { self.parent.semantic().cfg().unwrap_unchecked() }
+    }
+
+    /// Check for another fix in the same automatic pass. Individual editor actions
+    /// remain available, and probing a directive must not mark it as used.
+    pub(crate) fn has_competing_fix(
+        &self,
+        span: Span,
+        kinds: FixKind,
+        matches: impl Fn(&crate::RuleEnum) -> bool,
+    ) -> bool {
+        self.parent.fix.can_apply(kinds)
+            && self.parent.automatic_fix_rules.as_deref().is_some_and(|rules| {
+                rules.iter().any(|(rule, _)| {
+                    matches(rule)
+                        && !self.disable_directives().matches_rule(rule.name(), span, false)
+                })
+            })
     }
 
     /// List of all disable directives in the file being linted.
@@ -269,7 +281,7 @@ impl<'a> LintContext<'a> {
         }
         message.error = message
             .error
-            .with_error_code(self.current_plugin_display_name, self.current_rule_name)
+            .with_error_code(plugin_display_name(self.current_plugin_name), self.current_rule_name)
             .with_url(format!(
                 "{}/{}/{}.html",
                 WEBSITE_BASE_RULES_URL, self.current_plugin_name, self.current_rule_name
@@ -389,14 +401,14 @@ impl<'a> LintContext<'a> {
     /// [closure]: <https://doc.rust-lang.org/book/ch13-01-closures.html>
     pub fn diagnostic_with_fix_of_kind<C, F>(
         &self,
-        diagnostic: OxcDiagnostic,
+        mut diagnostic: OxcDiagnostic,
         fix_kind: FixKind,
         fix: F,
     ) where
         C: Into<RuleFix>,
         F: FnOnce(RuleFixer<'_, 'a>) -> C,
     {
-        let (diagnostic, fix) = self.create_fix(fix_kind, fix, diagnostic);
+        let fix = self.create_fix(fix_kind, fix, Some(&mut diagnostic));
         self.emit_single_fix(diagnostic, fix);
     }
 
@@ -423,19 +435,15 @@ impl<'a> LintContext<'a> {
         F1: FnOnce(RuleFixer<'_, 'a>) -> C,
         F2: FnOnce(RuleFixer<'_, 'a>) -> C,
     {
-        let fixes_result: Vec<Fix> = vec![
-            self.create_fix(fix_one.0, fix_one.1, diagnostic.clone()).1,
-            self.create_fix(fix_two.0, fix_two.1, diagnostic.clone()).1,
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-
-        if fixes_result.is_empty() {
-            self.diagnostic(diagnostic);
-        } else {
-            self.add_diagnostic(Message::new(diagnostic, PossibleFixes::Multiple(fixes_result)));
-        }
+        // Alternative fixes keep their own messages. Neither supplies the diagnostic's help.
+        let first = self.create_fix(fix_one.0, fix_one.1, None);
+        let second = self.create_fix(fix_two.0, fix_two.1, None);
+        let fixes = match (first, second) {
+            (None, None) => return self.diagnostic(diagnostic),
+            (Some(fix), None) | (None, Some(fix)) => vec![fix],
+            (Some(first), Some(second)) => vec![first, second],
+        };
+        self.add_diagnostic(Message::new(diagnostic, PossibleFixes::Multiple(fixes)));
     }
 
     /// Report a lint rule violation and provide multiple suggestions for fixing it.
@@ -480,8 +488,8 @@ impl<'a> LintContext<'a> {
         &self,
         fix_kind: FixKind,
         fix: F,
-        diagnostic: OxcDiagnostic,
-    ) -> (OxcDiagnostic, Option<Fix>)
+        diagnostic: Option<&mut OxcDiagnostic>,
+    ) -> Option<Fix>
     where
         C: Into<RuleFix>,
         F: FnOnce(RuleFixer<'_, 'a>) -> C,
@@ -501,9 +509,9 @@ impl<'a> LintContext<'a> {
     fn finish_create_fix(
         &self,
         #[cfg_attr(not(debug_assertions), expect(unused_variables))] fix_kind: FixKind,
-        rule_fix: RuleFix,
-        diagnostic: OxcDiagnostic,
-    ) -> (OxcDiagnostic, Option<Fix>) {
+        mut rule_fix: RuleFix,
+        diagnostic: Option<&mut OxcDiagnostic>,
+    ) -> Option<Fix> {
         // Kept here rather than in the generic `create_fix` so the formatting machinery for
         // this message is compiled once, not once per rule call site.
         #[cfg(debug_assertions)]
@@ -514,12 +522,14 @@ impl<'a> LintContext<'a> {
             FixKind::from(self.current_rule_fix_capabilities),
             rule_fix.kind()
         );
-        let diagnostic = match (rule_fix.message(), &diagnostic.help) {
-            (Some(message), None) => diagnostic.with_help(message.to_owned()),
-            _ => diagnostic,
-        };
+        let apply = self.parent.fix.can_apply(rule_fix.kind()) && !rule_fix.is_empty();
+        if let Some(diagnostic) = diagnostic
+            && diagnostic.help.is_none()
+        {
+            diagnostic.help = rule_fix.diagnostic_help(apply);
+        }
 
-        if self.parent.fix.can_apply(rule_fix.kind()) && !rule_fix.is_empty() {
+        if apply {
             let fix = rule_fix.into_fix(self.source_text());
             #[cfg(debug_assertions)]
             {
@@ -535,9 +545,9 @@ impl<'a> LintContext<'a> {
                 }
             }
 
-            (diagnostic, Some(fix))
+            Some(fix)
         } else {
-            (diagnostic, None)
+            None
         }
     }
 

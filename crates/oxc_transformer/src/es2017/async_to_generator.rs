@@ -900,7 +900,7 @@ impl<'a> AsyncGeneratorExecutor<'a> {
         caller_name: Option<Ident<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> BoundIdentifier<'a> {
-        let name = id.as_ref().map_or_else(|| "ref", |id| id.name.as_str());
+        let name = id.as_ref().map_or("ref", |id| id.name.as_str());
         Self::generate_uid_except(name, scope_id, flags, caller_name, ctx)
     }
 

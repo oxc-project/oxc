@@ -268,9 +268,11 @@ impl<'a> BinaryExpressionVisitor<'a> {
                 };
                 self.right_precedence = lower_precedence;
             }
-            BinaryishOperator::Binary(BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd) => {
-                // Without parentheses, `|` or `&` becomes part of the type in
-                // `(value as Type) | other` or `(value satisfies Type) & other`.
+            BinaryishOperator::Binary(
+                BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd | BinaryOperator::LessThan,
+            ) => {
+                // Without parentheses, `|`, `&` and `<` can start a union, intersection
+                // or type argument list in the preceding type.
                 if matches!(
                     e.left(),
                     Expression::TSAsExpression(_) | Expression::TSSatisfiesExpression(_)
@@ -309,11 +311,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             Binaryish::Logical(expr) => &expr.right,
             Binaryish::Binary(expr) => &expr.right,
         };
-        if p.has_any_comments_in_slot(Slot::Dangling)
-            && let Some(comments) = p.take_comments(self.e.node_id(), Slot::Dangling)
-        {
-            p.print_expression_comment_groups(right, false, comments);
-        } else if p.has_any_comments_in_slot(Slot::Leading) {
+        if p.has_any_comments_in_slot(Slot::Leading) {
             p.print_leading_comments_before_expression(right);
         }
         let wrap_right = p.has_trailing_comments(right.node_id());

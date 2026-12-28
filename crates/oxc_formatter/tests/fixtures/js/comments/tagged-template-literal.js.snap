@@ -38,9 +38,9 @@ bar(foo /* comment 11 */
 // quasi as leading comments, regardless of the surrounding whitespace (prettier#19345).
 foo``; // comment 1
 foo // comment 2
-``;
+  ``;
 foo // comment 3
-`x`;
+  `x`;
 foo /* comment 4 */ `
 `;
 foo /* comment 5 */
@@ -49,16 +49,16 @@ foo /* comment 5 */
 foo /* comment 6 */
 `x`;
 foo // comment 7
-`x`;
+  `x`;
 foo
-/* comment 8 */
-`x`;
+  /* comment 8 */
+  `x`;
 foo
-// comment 9
-`x`;
+  // comment 9
+  `x`;
 bar(
   foo // comment 10
-  `x`,
+    `x`,
 );
 bar(foo /* comment 11 */ `x`);
 
@@ -69,9 +69,9 @@ bar(foo /* comment 11 */ `x`);
 // quasi as leading comments, regardless of the surrounding whitespace (prettier#19345).
 foo``; // comment 1
 foo // comment 2
-``;
+  ``;
 foo // comment 3
-`x`;
+  `x`;
 foo /* comment 4 */ `
 `;
 foo /* comment 5 */
@@ -80,16 +80,16 @@ foo /* comment 5 */
 foo /* comment 6 */
 `x`;
 foo // comment 7
-`x`;
+  `x`;
 foo
-/* comment 8 */
-`x`;
+  /* comment 8 */
+  `x`;
 foo
-// comment 9
-`x`;
+  // comment 9
+  `x`;
 bar(
   foo // comment 10
-  `x`,
+    `x`,
 );
 bar(foo /* comment 11 */ `x`);
 

@@ -147,6 +147,21 @@ console; // side-effect-free to access (calling methods may still have side effe
 Map.prototype.size; // kept (brand-checked getter throws TypeError)
 ```
 
+### No side effects from `typeof` on a global identifier
+
+The minifier assumes that `typeof name` has no side effects even when `name` is an unknown global. If the global is a getter, removing an unused `typeof` expression can skip the getter call.
+
+```javascript
+Object.defineProperty(globalThis, "customThing", {
+  get() {
+    console.log("read");
+  },
+});
+
+typeof customThing; // removed
+typeof globalThis.customThing; // keeps the property read
+```
+
 ### No side effects from accessing to a global variable named `arguments`
 
 Accessing a global variable named `arguments` does not have a side effect. We intend to change this assumption to optional in the future.

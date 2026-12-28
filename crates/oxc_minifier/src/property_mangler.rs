@@ -8,7 +8,7 @@
 //!
 //! Keeping these steps separate lets bundlers share one mapping across programs.
 
-use oxc_allocator::{Allocator, TakeIn};
+use oxc_allocator::{Allocator, ReplaceWith};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_ast_visit::{Visit, VisitMut, walk, walk_mut};
 use oxc_ecmascript::StringToNumber;
@@ -605,6 +605,39 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
             identifier.name = Ident::from_str_in(target.as_str(), &self.ast);
         }
     }
+
+    // Inlining can hoist loads of the rewriter's fields into every expression visit.
+    #[inline(never)]
+    fn visit_computed_member(&mut self, expression: &mut Expression<'a>) {
+        let Expression::ComputedMemberExpression(member) = expression else { unreachable!() };
+        if let Expression::StringLiteral(literal) = &member.expression
+            && self.should_rewrite_literal(literal.span)
+            && let Some(original) = literal.value.as_str()
+            && let Some(target) = self.target(Ident::from(original))
+        {
+            let property = IdentifierName::new(
+                literal.span,
+                Ident::from_str_in(target.as_str(), &self.ast),
+                &self.ast,
+            );
+            expression.replace_with(|old| {
+                let Expression::ComputedMemberExpression(member) = old else { unreachable!() };
+                let member = member.unbox();
+                Expression::StaticMemberExpression(StaticMemberExpression::boxed(
+                    member.span,
+                    member.object,
+                    property,
+                    member.optional,
+                    &self.ast,
+                ))
+            });
+            if let Expression::StaticMemberExpression(member) = expression {
+                self.visit_expression(&mut member.object);
+            }
+        } else {
+            self.visit_computed_member_expression(member);
+        }
+    }
 }
 
 impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
@@ -626,35 +659,11 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
     }
 
     fn visit_expression(&mut self, expression: &mut Expression<'a>) {
-        if let Expression::ComputedMemberExpression(member) = expression
-            && let Expression::StringLiteral(literal) = &member.expression
-        {
-            let original = literal.value;
-            let property_span = literal.span;
-            if self.should_rewrite_literal(property_span)
-                && let Some(original) = original.as_str()
-                && let Some(target) = self.target(Ident::from(original))
-            {
-                let property = IdentifierName::new(
-                    property_span,
-                    Ident::from_str_in(target.as_str(), &self.ast),
-                    &self.ast,
-                );
-                let replacement = StaticMemberExpression::boxed(
-                    member.span,
-                    member.object.take_in(&self.ast),
-                    property,
-                    member.optional,
-                    &self.ast,
-                );
-                *expression = Expression::StaticMemberExpression(replacement);
-                if let Expression::StaticMemberExpression(member) = expression {
-                    self.visit_expression(&mut member.object);
-                }
-                return;
-            }
+        if matches!(expression, Expression::ComputedMemberExpression(_)) {
+            self.visit_computed_member(expression);
+        } else {
+            walk_mut::walk_expression(self, expression);
         }
-        walk_mut::walk_expression(self, expression);
     }
 
     fn visit_computed_member_expression(&mut self, expression: &mut ComputedMemberExpression<'a>) {

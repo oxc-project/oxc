@@ -620,7 +620,7 @@ fn has_conditional_path_accept_throw(
     let from_graph_id = nodes.cfg_id(from.id());
     let to_graph_id = nodes.cfg_id(to.id());
     let graph = cfg.graph();
-    let mut stack = SmallVec::<[_; 8]>::new();
+    let mut stack = SmallVec::<_, 8>::new();
     stack.push((from_graph_id, false));
     let mut visited = FxHashSet::default();
 

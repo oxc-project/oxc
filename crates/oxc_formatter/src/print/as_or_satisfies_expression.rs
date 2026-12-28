@@ -5,17 +5,22 @@ use crate::{
     ast_nodes::{AstNode, AstNodes},
     format_args,
     formatter::{prelude::*, trivia::FormatTrailingComments},
-    print::{FormatNodeWithoutTrailingComments, FormatWrite, union_prints_itself},
+    print::{
+        FormatWrite,
+        semicolon::{kept_parens_content_end, write_comments_inside_source_parens},
+        union_prints_itself,
+    },
+    utils::format_node_without_trailing_comments::FormatExpressionWithoutTrailingComments,
     write,
 };
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSAsExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_callee_or_object = is_callee_or_object_context(self.span(), self.parent());
         format_as_or_satisfies_expression(
             &self.expression(),
             &self.type_annotation(),
-            is_callee_or_object,
+            self.span(),
+            self.parent(),
             "as",
             f,
         );
@@ -24,11 +29,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSAsExpression<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSSatisfiesExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        let is_callee_or_object = is_callee_or_object_context(self.span(), self.parent());
         format_as_or_satisfies_expression(
             &self.expression(),
             &self.type_annotation(),
-            is_callee_or_object,
+            self.span(),
+            self.parent(),
             "satisfies",
             f,
         );
@@ -36,14 +41,15 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSSatisfiesExpression<'a>> {
 }
 
 fn format_as_or_satisfies_expression<'a>(
-    expression: &AstNode<'_, 'a, Expression>,
+    expression: &AstNode<'_, 'a, Expression<'a>>,
     type_annotation: &AstNode<'_, 'a, TSType>,
-    is_callee_or_object: bool,
+    span: Span,
+    parent: &AstNodes<'_, 'a>,
     operation: &'static str,
     f: &mut JsFormatter<'_, 'a>,
 ) {
     let format_inner = format_with(|f| {
-        let expression_end = expression.span().end;
+        let expression_end = kept_parens_content_end(expression, f);
         let type_start = type_annotation.span().start;
 
         // The operator gap's comment slots are grammar-defined:
@@ -84,7 +90,7 @@ fn format_as_or_satisfies_expression<'a>(
 
         let after_operator_comments = &comments[before_operator_count..];
         // The run still on the operator's line;
-        // a line-ending multiline block is promoted out of it (printed own-line above the type).
+        // a multiline block that keeps the break behind it (`Comments::new`) is promoted out of it (printed own-line above the type).
         // With unprinted pre-operator comments pending, nothing glues: everything leads the type in source order.
         let glued_count = if is_union || !pre_moved.is_empty() {
             0
@@ -108,7 +114,7 @@ fn format_as_or_satisfies_expression<'a>(
 
         // The non-glued rest stays unprinted and leads the type;
         // the expression must not claim the after-operator comments (it would pull them backward across the operator)
-        write!(f, [FormatNodeWithoutTrailingComments(expression)]);
+        write!(f, FormatExpressionWithoutTrailingComments(expression));
         if !has_suppression_comment {
             write!(f, [FormatTrailingComments::Comments(&comments[..pre_glued_count])]);
         }
@@ -124,18 +130,18 @@ fn format_as_or_satisfies_expression<'a>(
         }
     });
 
-    if is_callee_or_object {
-        write!(f, [group(&soft_block_indent(&format_inner))]);
+    let is_callee_or_object =
+        parent.is_member_object_span(span) || parent.is_call_like_callee_span(span);
+    // The block of its parens indents it already (`write_in_kept_parens`)
+    if is_callee_or_object && !f.comments().is_in_paren_block(span) {
+        write!(
+            f,
+            [group(&soft_block_indent(&format_with(|f| {
+                write!(f, format_inner);
+                write_comments_inside_source_parens(span, parent, f);
+            })))]
+        );
     } else {
         write!(f, [format_inner]);
     }
-}
-
-fn is_callee_or_object_context(span: Span, parent: &AstNodes<'_, '_>) -> bool {
-    parent.is_member_object_span(span)
-        // Or CallExpression callee (Not NewExpression, to align with Prettier)
-        // https://github.com/prettier/prettier/blob/fdfa6701767f5140a85902ecc9fb6444f5b4e3f8/src/language-js/print/cast-expression.js#L28-L33
-        // NOTE: We may revert this if resolved: https://github.com/prettier/prettier/issues/18406
-        // || parent.is_call_like_callee_span(span)
-        || matches!(parent, AstNodes::CallExpression(call) if call.callee.span() == span)
 }

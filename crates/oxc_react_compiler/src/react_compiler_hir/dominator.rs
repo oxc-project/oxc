@@ -51,7 +51,7 @@ pub struct ForwardDominatorScratch {
     dfs_stack: Vec<(u32, TerminalBlockList, usize)>,
     rpo: Vec<u32>,
     local_to_rpo: Vec<u32>,
-    rpo_preds: Vec<SmallVec<[u32; 2]>>,
+    rpo_preds: Vec<SmallVec<u32, 2>>,
     idom: Vec<u32>,
     first_child: Vec<u32>,
     next_sibling: Vec<u32>,
@@ -87,7 +87,7 @@ pub fn compute_forward_dominator_euler_into(
         return true;
     }
 
-    let blocks: SmallVec<[&BasicBlock<'_>; 16]> = func.body.blocks.values().collect();
+    let blocks: SmallVec<&BasicBlock<'_>, 16> = func.body.blocks.values().collect();
 
     // Iterative DFS postorder from `entry_local` -> reverse for true RPO.
     scratch.visited.clear();
@@ -241,8 +241,8 @@ pub struct PostDominator {
 
 enum FrontierStorage {
     Empty,
-    Dense { base: usize, slots: Vec<SmallVec<[BlockId; 2]>> },
-    Sparse(FxHashMap<BlockId, SmallVec<[BlockId; 2]>>),
+    Dense { base: usize, slots: Vec<SmallVec<BlockId, 2>> },
+    Sparse(FxHashMap<BlockId, SmallVec<BlockId, 2>>),
 }
 
 /// Stores the post-dominator frontier for each block.
@@ -400,12 +400,12 @@ fn post_dominator_tree(
         });
     }
 
-    let blocks: SmallVec<[&BasicBlock<'_>; 16]> = func.body.blocks.values().collect();
+    let blocks: SmallVec<&BasicBlock<'_>, 16> = func.body.blocks.values().collect();
     let local_exit = num_blocks;
     let total_nodes = num_blocks + 1;
 
-    let mut rev_preds: Vec<SmallVec<[u32; 2]>> = vec![SmallVec::new(); total_nodes];
-    let mut rev_succs: Vec<SmallVec<[u32; 2]>> = vec![SmallVec::new(); total_nodes];
+    let mut rev_preds: Vec<SmallVec<u32, 2>> = vec![SmallVec::new(); total_nodes];
+    let mut rev_succs: Vec<SmallVec<u32, 2>> = vec![SmallVec::new(); total_nodes];
 
     for (local_u, block) in blocks.iter().enumerate() {
         let successors = terminal_successors(&block.terminal, include_exception_edges);
@@ -559,7 +559,7 @@ fn block_id_bounds(blocks: &[&BasicBlock<'_>]) -> (usize, usize) {
 fn terminal_successors(terminal: &Terminal, include_exception_edges: bool) -> TerminalBlockList {
     match terminal {
         Terminal::MaybeThrow { continuation, .. } if !include_exception_edges => {
-            TerminalBlockList::from_slice(&[*continuation])
+            TerminalBlockList::from([*continuation])
         }
         _ => each_terminal_successor(terminal),
     }

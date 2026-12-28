@@ -217,7 +217,7 @@ function binCheckAndPrepare(
     }
   } else if (
     TS
-    && (eOperator === "|" || eOperator === "&")
+    && (eOperator === "|" || eOperator === "&" || eOperator === "<")
     && (leftType === "TSAsExpression" || leftType === "TSSatisfiesExpression")
   ) {
     v.leftPrecedence = PREC_COMPARE;

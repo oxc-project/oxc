@@ -5,11 +5,11 @@ input_file: crates/oxc_react_compiler/fixtures/fbt/fbt-preserve-whitespace-subtr
 import { c as _c } from "react/compiler-runtime";
 import fbt from "fbt";
 /**
-* Note that fbt whitespace rules apply to the entire fbt subtree,
-* not just direct children of fbt elements.
-* (e.g. here, the JSXText children of the span element also use
-* fbt whitespace rules)
-*/
+ * Note that fbt whitespace rules apply to the entire fbt subtree,
+ * not just direct children of fbt elements.
+ * (e.g. here, the JSXText children of the span element also use
+ * fbt whitespace rules)
+ */
 function Foo(props) {
 	const $ = _c(2);
 	let t0;

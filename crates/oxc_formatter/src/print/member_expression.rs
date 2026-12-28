@@ -6,7 +6,11 @@ use crate::{
     JsLabels,
     ast_nodes::{AstNode, AstNodes},
     format_args,
-    formatter::{JsFormatter, prelude::*, trivia::FormatLeadingComments},
+    formatter::{
+        JsFormatter,
+        prelude::*,
+        trivia::{FormatLeadingComments, end_line_of_waiting_comment},
+    },
     utils::{
         expression::as_call_expression_without_chain_wrappers,
         member_chain::chain_member::FormatComputedMemberExpressionWithoutObject,
@@ -15,12 +19,12 @@ use crate::{
     write,
 };
 
-use super::FormatWrite;
+use super::{FormatWrite, call_like_expression::write_callee_and_tail};
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ComputedMemberExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, self.object());
-        FormatComputedMemberExpressionWithoutObject(self).fmt(f);
+        let tail = FormatComputedMemberExpressionWithoutObject(self);
+        write_callee_and_tail(&self.object(), b'[', &tail, f);
     }
 }
 
@@ -54,12 +58,20 @@ fn write_non_computed_member<'b, 'a, P: GetSpan>(
         f.elements()[start..].has_label(LabelId::of(JsLabels::MemberChain))
     };
     let property_start = property.span().start;
+    // One waiting before the `.` ends its line: what follows starts one, as in the source
+    let ends_line = f.comments().line_comment_of_may_wait(object.span().start);
+    let line_end = ends_line.then_some(format_with(end_line_of_waiting_comment));
     // The member expression itself
     let member = property.parent();
 
     match layout(&object, property_start, member, is_member_chain, object_is_cast_target, f) {
         StaticMemberLayout::NoBreak => {
-            let format_no_break = format_with(|f| write!(f, [operator_token(optional), property]));
+            let format_no_break = format_with(|f| {
+                if let Some(line_end) = &line_end {
+                    write!(f, indent(line_end));
+                }
+                write!(f, [operator_token(optional), property]);
+            });
 
             if is_member_chain {
                 write!(f, [labelled(LabelId::of(JsLabels::MemberChain), &format_no_break)]);
@@ -71,6 +83,7 @@ fn write_non_computed_member<'b, 'a, P: GetSpan>(
             write!(
                 f,
                 [group(&indent(&format_args!(
+                    line_end,
                     soft_line_break(),
                     &format_with(|f| {
                         if f.comments().has_leading_own_line_comment(property_start) {

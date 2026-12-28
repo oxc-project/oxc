@@ -74,17 +74,10 @@ impl ES2022<'_> {
         };
         Self { top_level_await, class_static_block, class_properties }
     }
-
-    /// Standard decorators must inspect every statement to scope unbraced loop bodies.
-    pub(crate) fn needs_all_statement_entry(&self) -> bool {
-        self.class_properties.as_ref().is_some_and(ClassProperties::lowers_standard_decorators)
-    }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for ES2022<'a> {
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
-        // Class-properties also scopes loop bodies for standard decorators, so it sees every
-        // statement. The static block transform only needs class and export statements.
         if let Some(class_properties) = &mut self.class_properties {
             class_properties.enter_statement(stmt, ctx);
         }

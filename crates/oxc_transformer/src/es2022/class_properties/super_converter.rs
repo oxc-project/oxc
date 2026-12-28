@@ -4,11 +4,15 @@
 use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_span::SPAN;
+use oxc_syntax::scope::ScopeId;
 use oxc_traverse::ast_operations::get_var_name_from_node;
 
 use crate::{
     Helper,
-    common::{helper_loader::helper_call_expr, var_declarations::VarDeclarationsStore},
+    common::{
+        duplicate::duplicate_expression, helper_loader::helper_call_expr,
+        optional_chain::bind_call_receiver, var_declarations::VarDeclarationsStore,
+    },
     context::TraverseCtx,
     utils::ast_builder::{create_assignment, create_prototype_member},
 };
@@ -28,15 +32,19 @@ pub(super) enum ClassPropertiesSuperConverterMode {
 /// Convert `super` expressions.
 pub(super) struct ClassPropertiesSuperConverter<'a, 'v> {
     mode: ClassPropertiesSuperConverterMode,
+    /// The enclosing transform runs a separate VisitMut walk, so TraverseCtx
+    /// still points at the scope outside the class.
+    pub(super) scope_id: ScopeId,
     pub(super) class_properties: &'v mut ClassProperties<'a>,
 }
 
 impl<'a, 'v> ClassPropertiesSuperConverter<'a, 'v> {
     pub(super) fn new(
         mode: ClassPropertiesSuperConverterMode,
+        scope_id: ScopeId,
         class_properties: &'v mut ClassProperties<'a>,
     ) -> Self {
-        Self { mode, class_properties }
+        Self { mode, scope_id, class_properties }
     }
 }
 
@@ -94,6 +102,32 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
     ) -> Expression<'a> {
         let property = member.expression.take_in(ctx);
         self.create_super_prop_get(member.span, property, is_callee, ctx)
+    }
+
+    /// A tagged template passes its arguments individually, so the array-taking
+    /// wrapper used for ordinary `super` calls cannot be used here.
+    pub(super) fn transform_super_tag(
+        &mut self,
+        tag: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let tag = tag.get_inner_expression_mut();
+        let callee = match tag {
+            Expression::StaticMemberExpression(member) if member.object.is_super() => {
+                self.transform_static_member_expression_impl(member, false, ctx)
+            }
+            Expression::ComputedMemberExpression(member) if member.object.is_super() => {
+                self.transform_computed_member_expression_impl(member, false, ctx)
+            }
+            _ => return,
+        };
+        // The static initializer visitor replaces `this` with its class binding.
+        *tag = bind_call_receiver(
+            callee,
+            Expression::new_this_expression(SPAN, ctx),
+            self.scope_id,
+            ctx,
+        );
     }
 
     /// Transform call expression where callee contains `super`.
@@ -267,8 +301,10 @@ impl<'a> ClassPropertiesSuperConverter<'a, '_> {
             // `super[prop] = value` -> `_superPropSet(_Class, prop, value, _Class, 1)`
             self.create_super_prop_set(span, property, value, ctx)
         } else {
-            // Make 2 copies of `object`
-            let (property1, property2) = self.class_properties.duplicate_object(property, ctx);
+            // Logical assignments evaluate the getter before preparing the setter.
+            // The getter can reassign the binding used as the computed key.
+            let (property1, property2) =
+                duplicate_expression(property, operator.to_logical_operator().is_some(), ctx);
 
             if let Some(operator) = operator.to_binary_operator() {
                 // `super[prop] += value`

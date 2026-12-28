@@ -51,7 +51,7 @@ Avoid editing `generated` subdirectories.
 
 ## Development Commands
 
-Prerequisites: Rust (MSRV: 1.98), Node.js, pnpm, just
+Prerequisites: Rust (MSRV: 1.99), Node.js, pnpm, just
 
 **Setup Notes:**
 

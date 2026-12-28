@@ -21,12 +21,16 @@ use crate::{
     },
     utils::{
         call_expression::is_test_each_pattern,
-        expression::is_member_expression_without_chain_wrappers,
-        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+        expression::{expression_comments_start, is_member_expression_without_chain_wrappers},
+        format_node_without_trailing_comments::{
+            FormatExpressionWithoutTrailingComments, FormatNodeWithoutTrailingComments,
+        },
+        statement_body::write_indented_if,
         tailwindcss::{
             tailwind_context_for_callee, tailwind_context_for_class_list,
             write_tailwind_template_element,
         },
+        typecast::breaks_line,
     },
     write,
 };
@@ -59,55 +63,60 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TaggedTemplateExpression<'a>> {
         if let Some(type_arguments) = self.type_arguments() {
             write!(f, [self.tag(), FormatNodeWithoutTrailingComments(&type_arguments)]);
         } else {
-            write!(f, [FormatNodeWithoutTrailingComments(&self.tag())]);
+            write!(f, FormatExpressionWithoutTrailingComments(&self.tag()));
         }
 
         let quasi = self.quasi();
 
         let comments = f.context().comments().comments_before(quasi.span.start);
-        if !comments.is_empty() {
-            // The separator before the first comment is a plain space when the comment starts on the same line,
-            // and a soft line break otherwise.
-            // ```js
-            // foo /* a */ `x`; // same line -> space
-            //
-            // foo
-            // /* b */
-            // `x`;             // own line  -> soft line break
-            // ```
-            // No `group` here:
-            // the line elements inside the comments must inherit the enclosing mode,
-            // so a comment followed by a newline in the source keeps its line break.
-            if comments[0].preceded_by_newline() {
-                write!(f, [soft_line_break()]);
-            } else {
-                write!(f, [space()]);
+        let breaks = comments.iter().any(breaks_line);
+        let content = format_with(|f| {
+            if !comments.is_empty() {
+                // The separator before the first comment is a plain space when the comment starts on the same line,
+                // and a soft line break otherwise.
+                // ```js
+                // foo /* a */ `x`; // same line -> space
+                //
+                // foo
+                // /* b */
+                // `x`;             // own line  -> soft line break
+                // ```
+                // No `group` here:
+                // the line elements inside the comments must inherit the enclosing mode,
+                // so a comment followed by a newline in the source keeps its line break.
+                if comments[0].preceded_by_newline() {
+                    write!(f, [soft_line_break()]);
+                } else {
+                    write!(f, [space()]);
+                }
+                write!(f, [FormatLeadingComments::Comments(comments)]);
             }
-            write!(f, [FormatLeadingComments::Comments(comments)]);
-        }
 
-        write!(f, [line_suffix_boundary()]);
+            write!(f, [line_suffix_boundary()]);
 
-        // Check if this is a Tailwind function call (e.g., tw`flex p-4`)
-        let tailwind_ctx_to_push = tailwind_context_for_callee(&self.tag, f);
+            // Check if this is a Tailwind function call (e.g., tw`flex p-4`)
+            let tailwind_ctx_to_push = tailwind_context_for_callee(&self.tag, f);
 
-        if let Some(ctx) = tailwind_ctx_to_push {
-            f.context_mut().push_tailwind_context(ctx);
-        }
+            if let Some(ctx) = tailwind_ctx_to_push {
+                f.context_mut().push_tailwind_context(ctx);
+            }
 
-        if embed::try_format_embedded_template(self, f) {
-        } else if is_test_each_pattern(&self.tag) && EachTemplateTable::is_table_like(&quasi) {
-            let template = &EachTemplateTable::from_template(&quasi, f);
-            // Use table formatting
-            write!(f, template);
-        } else {
-            let template = TemplateLike::TemplateLiteral(&quasi);
-            write!(f, template);
-        }
+            if embed::try_format_embedded_template(self, f) {
+            } else if is_test_each_pattern(&self.tag) && EachTemplateTable::is_table_like(&quasi) {
+                let template = &EachTemplateTable::from_template(&quasi, f);
+                // Use table formatting
+                write!(f, template);
+            } else {
+                let template = TemplateLike::TemplateLiteral(&quasi);
+                write!(f, template);
+            }
 
-        if tailwind_ctx_to_push.is_some() {
-            f.context_mut().pop_tailwind_context();
-        }
+            if tailwind_ctx_to_push.is_some() {
+                f.context_mut().pop_tailwind_context();
+            }
+        });
+        // As a call's arguments (`write_tail_behind_opener_comments`)
+        write_indented_if(breaks, &content, f);
     }
 }
 
@@ -365,8 +374,11 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTemplateExpression<'a, '_> {
         // Special handling for array expressions - force flat mode
         let format_expression = format_once(|f| match self.expression {
             TemplateExpression::Expression(e) => {
-                let has_leading_comments =
-                    !f.context().comments().comments_before(e.span().start).is_empty();
+                let has_leading_comments = !f
+                    .context()
+                    .comments()
+                    .comments_before(expression_comments_start(e, f))
+                    .is_empty();
                 // Detect trailing-comment existence BEFORE formatting.
                 // JSX may consume its trailing comments during `e.fmt(f)` (inside its `WrapOnBreak` parens),
                 // so checking afterward would miss them and skip the indent at the template level.
@@ -389,7 +401,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTemplateExpression<'a, '_> {
                     // The template owns the trailing comments;
                     // the generic trailing comments printing is not `}`-aware and could claim a later `${...}`'s comments,
                     // or defer own-line ones to a leading pass that never runs inside a template, leaking them outside.
-                    FormatNodeWithoutTrailingComments(e).fmt(f);
+                    FormatExpressionWithoutTrailingComments(e).fmt(f);
                 }
                 // Print the skipped (non-JSX) or unclaimed (JSX) comments before the closing `}`.
                 // Scan from the expression's END, its own source may contain `}`.

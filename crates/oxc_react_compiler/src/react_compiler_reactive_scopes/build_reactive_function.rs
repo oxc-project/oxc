@@ -328,7 +328,7 @@ impl<'a, 'b, 'h> Driver<'a, 'b, 'h> {
             }
 
             // Process terminal
-            let mut schedule_ids: SmallVec<[u32; 2]> = SmallVec::new();
+            let mut schedule_ids: SmallVec<u32, 2> = SmallVec::new();
             let mut next_block: Option<BlockId> = None;
 
             match terminal {

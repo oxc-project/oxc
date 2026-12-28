@@ -44,10 +44,8 @@ impl<'a> IsolatedDeclarations<'a> {
 
             prev_initializer_value.clone_from(&value);
 
-            if let Some(value) = &value {
-                let member_name = member.id.static_name();
-                prev_members.insert(member_name, value.clone());
-            }
+            // Even a non-constant member can shadow a global like Infinity or NaN.
+            prev_members.insert(member.id.static_name(), value.clone());
 
             let new_member = TSEnumMember::new(
                 member.span,
@@ -104,7 +102,7 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         expr: &Expression<'a>,
         enum_name: &str,
-        prev_members: &FxHashMap<JSStr<'a>, ConstantValue<'a>>,
+        prev_members: &FxHashMap<JSStr<'a>, Option<ConstantValue<'a>>>,
     ) -> Option<ConstantValue<'a>> {
         self.evaluate(expr, enum_name, prev_members)
     }
@@ -112,7 +110,7 @@ impl<'a> IsolatedDeclarations<'a> {
     fn evaluate_ref(
         expr: &Expression<'a>,
         enum_name: &str,
-        prev_members: &FxHashMap<JSStr<'a>, ConstantValue<'a>>,
+        prev_members: &FxHashMap<JSStr<'a>, Option<ConstantValue<'a>>>,
     ) -> Option<ConstantValue<'a>> {
         match expr {
             match_member_expression!(Expression) => {
@@ -120,23 +118,20 @@ impl<'a> IsolatedDeclarations<'a> {
                 let Expression::Identifier(ident) = expr.object() else { return None };
                 if ident.name == enum_name {
                     let property = expr.static_property_name()?;
-                    prev_members.get(&property).cloned()
+                    prev_members.get(&property).cloned().flatten()
                 } else {
                     None
                 }
             }
             Expression::Identifier(ident) => {
-                if ident.name == "Infinity" {
-                    return Some(ConstantValue::Number(f64::INFINITY));
-                } else if ident.name == "NaN" {
-                    return Some(ConstantValue::Number(f64::NAN));
-                }
-
                 if let Some(value) = prev_members.get(&JSStr::from(ident.name)) {
-                    return Some(value.clone());
+                    return value.clone();
                 }
-
-                None
+                match ident.name.as_str() {
+                    "Infinity" => Some(ConstantValue::Number(f64::INFINITY)),
+                    "NaN" => Some(ConstantValue::Number(f64::NAN)),
+                    _ => None,
+                }
             }
             _ => None,
         }
@@ -146,7 +141,7 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         expr: &Expression<'a>,
         enum_name: &str,
-        prev_members: &FxHashMap<JSStr<'a>, ConstantValue<'a>>,
+        prev_members: &FxHashMap<JSStr<'a>, Option<ConstantValue<'a>>>,
     ) -> Option<ConstantValue<'a>> {
         match expr {
             Expression::Identifier(_)
@@ -187,7 +182,7 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         expr: &BinaryExpression<'a>,
         enum_name: &str,
-        prev_members: &FxHashMap<JSStr<'a>, ConstantValue<'a>>,
+        prev_members: &FxHashMap<JSStr<'a>, Option<ConstantValue<'a>>>,
     ) -> Option<ConstantValue<'a>> {
         let left = self.evaluate(&expr.left, enum_name, prev_members)?;
         let right = self.evaluate(&expr.right, enum_name, prev_members)?;
@@ -249,22 +244,12 @@ impl<'a> IsolatedDeclarations<'a> {
         &self,
         expr: &UnaryExpression<'a>,
         enum_name: &str,
-        prev_members: &FxHashMap<JSStr<'a>, ConstantValue<'a>>,
+        prev_members: &FxHashMap<JSStr<'a>, Option<ConstantValue<'a>>>,
     ) -> Option<ConstantValue<'a>> {
-        let value = self.evaluate(&expr.argument, enum_name, prev_members)?;
-
-        let value = match value {
-            ConstantValue::Number(value) => value,
-            ConstantValue::String(_) => {
-                let value = if expr.operator == UnaryOperator::UnaryNegation {
-                    ConstantValue::Number(f64::NAN)
-                } else if expr.operator == UnaryOperator::BitwiseNot {
-                    ConstantValue::Number(-1.0)
-                } else {
-                    value
-                };
-                return Some(value);
-            }
+        let ConstantValue::Number(value) =
+            self.evaluate(&expr.argument, enum_name, prev_members)?
+        else {
+            return None;
         };
 
         match expr.operator {

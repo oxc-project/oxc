@@ -14,6 +14,9 @@ use crate::{
     options::{FormatTrailingCommas, TrailingSeparator},
     utils::{
         call_expression::is_test_call_expression,
+        statement_body::{
+            has_line_ending_comment_before_type, write_behind_operator, write_fluid_right,
+        },
         typescript::{is_object_like_type, is_simple_type},
     },
     write,
@@ -35,34 +38,31 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeParameter<'a>> {
         write!(f, self.name());
 
         if let Some(constraint) = &self.constraint() {
-            let group_id = f.group_id("constraint");
-
-            write!(
-                f,
-                [
-                    space(),
-                    "extends",
-                    group(&indent(&format_args!(
-                        line_suffix_boundary(),
-                        soft_line_break_or_space()
-                    )))
-                    .with_group_id(Some(group_id)),
-                    indent_if_group_breaks(&constraint, group_id)
-                ]
-            );
+            write!(f, [space(), "extends"]);
+            if has_line_ending_comment_before_type(constraint, f) {
+                write_behind_operator(constraint, true, f);
+            } else {
+                let group_id = f.group_id("constraint");
+                write!(
+                    f,
+                    [
+                        group(&indent(&format_args!(
+                            line_suffix_boundary(),
+                            soft_line_break_or_space()
+                        )))
+                        .with_group_id(Some(group_id)),
+                        indent_if_group_breaks(&constraint, group_id)
+                    ]
+                );
+            }
         }
         if let Some(default) = &self.default() {
-            let group_id = f.group_id("default");
-            write!(
-                f,
-                [
-                    space(),
-                    "=",
-                    group(&indent(&soft_line_break_or_space())).with_group_id(Some(group_id)),
-                    line_suffix_boundary(),
-                    indent_if_group_breaks(&default, group_id)
-                ]
-            );
+            write!(f, [space(), "="]);
+            if has_line_ending_comment_before_type(default, f) {
+                write_behind_operator(default, true, f);
+            } else {
+                write_fluid_right(default, "default", f);
+            }
         }
     }
 }
@@ -182,12 +182,13 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeParameterInstantiation<'a>> {
         let is_arrow_function_vars = is_arrow_function_variable_type_argument(self);
 
         // Check if the first (and only) argument can be hugged.
-        // `f<T // c` + `>()`: a comment before the `>` needs the broken layout to stay in place.
+        // `f<T // c` + `>()`: a comment before the `>` needs the broken layout to stay in place, one ending a line before `T` too.
         let first_arg_can_be_hugged = params.len() == 1
             && params.first().is_some_and(|first_type| {
                 (matches!(first_type.as_ref(), TSType::TSNullKeyword(_))
                     || should_hug_single_type(&first_type, f))
                     && !f.comments().has_comment_in_range(first_type.span().end, self.span.end)
+                    && !f.comments().has_leading_own_line_comment(first_type.span().start)
             });
 
         let format_params = format_with(|f| {

@@ -2,7 +2,6 @@ pub mod ast_builder;
 pub mod class_binding;
 pub mod class_name;
 pub mod decorated_class;
-pub mod reference_deleter;
 pub mod symbol_renamer;
 
 use oxc_ast::ast::Function;

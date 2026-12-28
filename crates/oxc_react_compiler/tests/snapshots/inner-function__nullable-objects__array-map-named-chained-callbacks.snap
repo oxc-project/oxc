@@ -4,12 +4,12 @@ input_file: crates/oxc_react_compiler/fixtures/inner-function/nullable-objects/a
 ---
 import { c as _c } from "react/compiler-runtime";
 /**
-* Forked from array-map-simple.js
-*
-* Here, getVal1 has a known callsite in `cb1`, but `cb1` isn't known to be
-* called (it's only passed to array.map). In this case, we should be
-* conservative and assume that all named lambdas are conditionally called.
-*/
+ * Forked from array-map-simple.js
+ *
+ * Here, getVal1 has a known callsite in `cb1`, but `cb1` isn't known to be
+ * called (it's only passed to array.map). In this case, we should be
+ * conservative and assume that all named lambdas are conditionally called.
+ */
 function useFoo(t0) {
 	const $ = _c(13);
 	const { arr1, arr2 } = t0;
