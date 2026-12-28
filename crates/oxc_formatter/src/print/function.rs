@@ -136,15 +136,10 @@ pub fn write_parameters_and_return_type<'a>(
     type_parameters: Option<&TSTypeParameterDeclaration<'a>>,
     parameter_count: usize,
     return_type: Option<&TSTypeAnnotation<'a>>,
-    parameters: &impl Format<'a, JsFormatContext<'a>>,
-    formatted_return_type: &impl Format<'a, JsFormatContext<'a>>,
+    parameters: &dyn Format<'a, JsFormatContext<'a>>,
+    formatted_return_type: &dyn Format<'a, JsFormatContext<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
-    // Both are written more than once, in this order: each claims its comments
-    let parameters = &parameters.memoized();
-    let formatted_return_type = &formatted_return_type.memoized();
-    parameters.inspect(f);
-
     let may_group = parameter_count == 1
         && type_parameters.is_none_or(|type_parameters| match &type_parameters.params[..] {
             [] => true,
@@ -152,35 +147,48 @@ pub fn write_parameters_and_return_type<'a>(
             _ => false,
         });
     let Some(return_type) = return_type.filter(|_| may_group) else {
-        return write!(f, [parameters, formatted_return_type]);
+        write!(f, [parameters, formatted_return_type]);
+        return;
     };
 
-    let grouped = format_with(|f| write!(f, [group(parameters), formatted_return_type]));
+    if matches!(return_type.type_annotation, TSType::TSTypeLiteral(_) | TSType::TSMappedType(_)) {
+        write!(f, [group(&parameters), formatted_return_type]);
+        return;
+    }
 
-    if matches!(return_type.type_annotation, TSType::TSTypeLiteral(_) | TSType::TSMappedType(_))
-        || formatted_return_type.inspect(f).will_break()
-    {
-        write!(f, [grouped]);
+    // The parameters first: each claims its comments
+    let parameters = parameters.memoized();
+    let formatted_return_type = formatted_return_type.memoized();
+    parameters.inspect(f);
+
+    if formatted_return_type.inspect(f).will_break() {
+        write!(f, [group(&parameters), formatted_return_type]);
     } else if formatted_return_type.inspect(f).may_stay_broken()
         // Broken in either layout
         && !parameters.inspect(f).will_break()
     {
-        // An object that breaks is broken in the source for the next pass, which takes the branch above.
-        // Print what it settles on (oxc#26240): the parameters broken only if no object breaks then
-        let broken_parameters = format_with(|f| {
-            write!(f, [group(parameters).should_expand(true), formatted_return_type]);
-        });
-        write!(
-            f,
-            [best_fitting!(
-                format_args!(parameters, formatted_return_type),
-                group(&broken_parameters).trial(),
-                grouped
-            )]
-        );
+        write_parameters_broken_unless_object_breaks(&parameters, &formatted_return_type, f);
     } else {
         write!(f, [parameters, formatted_return_type]);
     }
+}
+
+/// An object that breaks in the return type is broken in the source for the next pass, which groups the parameters then.
+/// Prints what it settles on (oxc#26240): the parameters broken only if no object breaks then.
+#[cold]
+fn write_parameters_broken_unless_object_breaks<'a>(
+    parameters: &dyn Format<'a, JsFormatContext<'a>>,
+    return_type: &dyn Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    write!(
+        f,
+        [best_fitting!(
+            format_args!(parameters, return_type),
+            group(&format_args!(group(&parameters).should_expand(true), return_type)).trial(),
+            format_args!(group(&parameters), return_type)
+        )]
+    );
 }
 
 /// A wrapper that formats content and caches the result based on the given cache mode.
