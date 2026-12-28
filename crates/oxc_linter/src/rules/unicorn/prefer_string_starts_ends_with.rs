@@ -208,11 +208,13 @@ fn check_index_of_comparison<'a>(
         build_binary_replacement_fix(
             fixer,
             node,
-            binary_expr.span,
-            target,
-            search_arg,
-            "startsWith",
-            is_negated,
+            BinaryReplacement {
+                replace_span: binary_expr.span,
+                target,
+                search_arg,
+                method: "startsWith",
+                is_negated,
+            },
             ctx,
         )
     });
@@ -268,37 +270,32 @@ fn check_slice_comparison<'a>(
     }
 
     // Replacing `search === target.slice(...)` with `target.startsWith(search)` evaluates the
-    // receiver before the search value, which only matters when the receiver has a side effect.
-    let target_has_side_effect = slice_on_right
-        && target.may_have_side_effects(&PreferStringStartsEndsWithSideEffectsContext { ctx });
-
-    if target_has_side_effect {
-        ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
-            build_binary_replacement_fix(
-                fixer,
-                node,
-                binary_expr.span,
-                target,
-                search_arg,
-                method.name(),
-                is_negated,
-                ctx,
-            )
-        });
+    // receiver before the search value, and drops the second evaluation of `search` when the
+    // slice bound came from `search.length`.
+    let se_ctx = PreferStringStartsEndsWithSideEffectsContext { ctx };
+    let target_has_side_effect = slice_on_right && target.may_have_side_effects(&se_ctx);
+    let search_has_side_effect = used_search_length_arg(slice_call, search_arg, ctx)
+        && search_arg.may_have_side_effects(&se_ctx);
+    let fix_kind = if target_has_side_effect || search_has_side_effect {
+        FixKind::Suggestion
     } else {
-        ctx.diagnostic_with_fix(diagnostic, |fixer| {
-            build_binary_replacement_fix(
-                fixer,
-                node,
-                binary_expr.span,
+        FixKind::Fix
+    };
+
+    ctx.diagnostic_with_fix_of_kind(diagnostic, fix_kind, |fixer| {
+        build_binary_replacement_fix(
+            fixer,
+            node,
+            BinaryReplacement {
+                replace_span: binary_expr.span,
                 target,
                 search_arg,
-                method.name(),
+                method: method.name(),
                 is_negated,
-                ctx,
-            )
-        });
-    }
+            },
+            ctx,
+        )
+    });
 }
 
 fn extract_single_arg_method_call<'a>(
@@ -450,11 +447,34 @@ fn has_comments_outside_operands(
         || ctx.has_comments_between(Span::new(second.end, outer_span.end))
 }
 
+fn used_search_length_arg<'a>(
+    slice_call: &CallExpression<'a>,
+    search_arg: &Expression<'a>,
+    ctx: &LintContext<'a>,
+) -> bool {
+    if let (2, Some(second_arg)) =
+        (slice_call.arguments.len(), slice_call.arguments.get(1).and_then(|a| a.as_expression()))
+    {
+        return is_matching_length_property(second_arg, search_arg, ctx);
+    }
+    if let (1, Some(first_arg)) =
+        (slice_call.arguments.len(), slice_call.arguments.first().and_then(|a| a.as_expression()))
+    {
+        return is_matching_negative_length_property(first_arg, search_arg, ctx);
+    }
+    false
+}
+
 fn is_at_expression_statement_start(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
     let node_start = node.span().start;
     for ancestor in ctx.nodes().ancestors(node.id()) {
         match ancestor.kind() {
             AstKind::ExpressionStatement(stmt) => return stmt.span.start == node_start,
+            AstKind::ArrowFunctionExpression(arrow)
+                if !matches!(arrow.body, oxc_ast::ast::ArrowFunctionBody::FunctionBody(_)) =>
+            {
+                return arrow.body.span().start == node_start;
+            }
             AstKind::BinaryExpression(_)
             | AstKind::LogicalExpression(_)
             | AstKind::ConditionalExpression(_)
@@ -507,26 +527,29 @@ fn starts_with_ambiguous_statement_token(expr: &Expression<'_>) -> bool {
     }
 }
 
-#[expect(clippy::too_many_arguments)]
+struct BinaryReplacement<'a> {
+    replace_span: Span,
+    target: &'a Expression<'a>,
+    search_arg: &'a Expression<'a>,
+    method: &'static str,
+    is_negated: bool,
+}
+
 fn build_binary_replacement_fix<'a>(
     fixer: RuleFixer<'_, 'a>,
     node: &AstNode<'a>,
-    replace_span: Span,
-    target: &Expression<'a>,
-    search_arg: &Expression<'a>,
-    method: &str,
-    is_negated: bool,
+    rep: BinaryReplacement<'a>,
     ctx: &LintContext<'a>,
 ) -> RuleFix {
-    let raw_target = ctx.source_range(target.span());
-    let needs_target_parens = !is_negated
-        && !matches!(target, Expression::ParenthesizedExpression(_))
-        && starts_with_ambiguous_statement_token(target)
+    let raw_target = ctx.source_range(rep.target.span());
+    let needs_target_parens = !rep.is_negated
+        && !matches!(rep.target, Expression::ParenthesizedExpression(_))
+        && starts_with_ambiguous_statement_token(rep.target)
         && is_at_expression_statement_start(node, ctx);
 
-    let search_text = ctx.source_range(search_arg.span());
+    let search_text = ctx.source_range(rep.search_arg.span());
     let mut replacement = String::with_capacity(raw_target.len() + search_text.len() + 20);
-    if is_negated {
+    if rep.is_negated {
         replacement.push('!');
     }
     if needs_target_parens {
@@ -537,7 +560,7 @@ fn build_binary_replacement_fix<'a>(
         replacement.push_str(raw_target);
     }
     replacement.push('.');
-    replacement.push_str(method);
+    replacement.push_str(rep.method);
     replacement.push('(');
     replacement.push_str(search_text);
     replacement.push(')');
@@ -546,8 +569,8 @@ fn build_binary_replacement_fix<'a>(
         replacement.insert(0, ';');
     }
 
-    pad_fix_with_token_boundary(ctx.source_text(), replace_span, &mut replacement);
-    fixer.replace(replace_span, replacement)
+    pad_fix_with_token_boundary(ctx.source_text(), rep.replace_span, &mut replacement);
+    fixer.replace(rep.replace_span, replacement)
 }
 
 const STRING_RETURNING_METHODS: &[&str] = &[
@@ -778,6 +801,28 @@ fn is_date_expression(expr: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
     )
 }
 
+fn is_const_or_unmodified_var(
+    symbol_id: SymbolId,
+    decl_id: oxc_semantic::NodeId,
+    ctx: &LintContext<'_>,
+) -> bool {
+    if !ctx.scoping().symbol_redeclarations(symbol_id).is_empty() {
+        return false;
+    }
+    matches!(
+        ctx.nodes().parent_kind(decl_id),
+        AstKind::VariableDeclaration(var_decl)
+            if var_decl.kind == VariableDeclarationKind::Const
+                || (matches!(
+                    var_decl.kind,
+                    VariableDeclarationKind::Let | VariableDeclarationKind::Var
+                ) && ctx
+                    .scoping()
+                    .get_resolved_references(symbol_id)
+                    .all(|r| !r.is_write()))
+    )
+}
+
 fn is_string_symbol(
     symbol_id: SymbolId,
     ctx: &LintContext<'_>,
@@ -795,19 +840,8 @@ fn is_string_symbol(
             let Some(init) = &decl.init else {
                 return false;
             };
-            let is_const_or_unmodified = matches!(
-                ctx.nodes().parent_kind(decl_id),
-                AstKind::VariableDeclaration(var_decl)
-                    if var_decl.kind == VariableDeclarationKind::Const
-                        || (matches!(
-                            var_decl.kind,
-                            VariableDeclarationKind::Let | VariableDeclarationKind::Var
-                        ) && ctx
-                            .scoping()
-                            .get_resolved_references(symbol_id)
-                            .all(|r| !r.is_write()))
-            );
-            is_const_or_unmodified && is_string_expression_inner(init, ctx, visited)
+            is_const_or_unmodified_var(symbol_id, decl_id, ctx)
+                && is_string_expression_inner(init, ctx, visited)
         }
         AstKind::FormalParameter(param) => {
             if param.optional || !matches!(param.pattern, BindingPattern::BindingIdentifier(_)) {
@@ -927,19 +961,7 @@ fn get_static_string_utf16_len_inner<'a>(
                 return None;
             }
             let init = decl.init.as_ref()?;
-            let is_const_or_unmodified = matches!(
-                ctx.nodes().parent_kind(decl_id),
-                AstKind::VariableDeclaration(var_decl)
-                    if var_decl.kind == VariableDeclarationKind::Const
-                        || (matches!(
-                            var_decl.kind,
-                            VariableDeclarationKind::Let | VariableDeclarationKind::Var
-                        ) && ctx
-                            .scoping()
-                            .get_resolved_references(symbol_id)
-                            .all(|r| !r.is_write()))
-            );
-            if !is_const_or_unmodified {
+            if !is_const_or_unmodified_var(symbol_id, decl_id, ctx) {
                 return None;
             }
             visited.push(symbol_id);
@@ -975,7 +997,7 @@ impl<'a> MayHaveSideEffectsContext<'a> for PreferStringStartsEndsWithSideEffects
     }
 
     fn unknown_global_side_effects(&self) -> bool {
-        false
+        true
     }
 }
 
@@ -1155,6 +1177,8 @@ fn test() {
         r#""shark".slice(0, 5) === prefix"#,
         r"const modes = new Set(['foo']); modes.clear(); 'foo'.slice(0, 1) === (modes.size ? 'f' : 'foo');",
         r"const modes = new Set(['foo']); modes.clear(); 'foo'.slice(0, 1) === ((modes.size && 'f') || prefix);",
+        r#"var foo = "hello"; var foo = ["h"]; foo.indexOf("h") === 0;"#,
+        r#"var s = "hello"; var s = ["h"]; s.slice(0, 1) === "h";"#,
     ];
 
     let fail = vec![
@@ -1424,5 +1448,48 @@ fn test() {
     )
     .change_rule_path_extension("ts")
     .expect_fix(ts_fix)
+    .test();
+
+    // Verify concise arrow body wraps ambiguous leading `{...}` in parens and side-effecting
+    // slice comparisons are emitted only as Suggestion (not Fix).
+    let extra_fail = vec![
+        r#"const f = () => ({value: "abc"}.value.indexOf("a")) === 0;"#,
+        r#"const f = () => ({value: "abc"}.value.slice(0, 1)) === "a";"#,
+        r#""x" === String(getVal()).slice(0, 1)"#,
+    ];
+    let extra_fix = vec![
+        (
+            r#"const f = () => ({value: "abc"}.value.indexOf("a")) === 0;"#,
+            r#"const f = () => ({value: "abc"}.value).startsWith("a");"#,
+            None,
+            FixKind::Fix,
+        ),
+        (
+            r#"const f = () => ({value: "abc"}.value.slice(0, 1)) === "a";"#,
+            r#"const f = () => ({value: "abc"}.value).startsWith("a");"#,
+            None,
+            FixKind::Fix,
+        ),
+        (
+            r#""x" === String(getVal()).slice(0, 1)"#,
+            r#""x" === String(getVal()).slice(0, 1)"#,
+            None,
+            FixKind::Fix,
+        ),
+        (
+            r#""x" === String(getVal()).slice(0, 1)"#,
+            r#"String(getVal()).startsWith("x")"#,
+            None,
+            FixKind::Suggestion,
+        ),
+    ];
+    Tester::new(
+        PreferStringStartsEndsWith::NAME,
+        PreferStringStartsEndsWith::PLUGIN,
+        vec![],
+        extra_fail,
+    )
+    .change_rule_path_extension("ts")
+    .expect_fix(extra_fix)
     .test();
 }
