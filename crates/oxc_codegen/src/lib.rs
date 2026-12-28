@@ -862,6 +862,14 @@ impl<'a> Codegen<'a> {
         self.restricted_argument = previous;
     }
 
+    // An annotation is still trivia. A later comment can introduce a line break
+    // before the first token of the restricted argument.
+    fn advance_restricted_argument_start(&mut self, previous: usize) {
+        if self.restricted_argument.at_start(previous) {
+            self.restricted_argument = RestrictedArgument::Unwrapped(self.code_len());
+        }
+    }
+
     fn wrap_restricted_argument(&mut self) {
         self.print_ascii_byte(b'(');
         self.restricted_argument = RestrictedArgument::Wrapped;

@@ -366,6 +366,7 @@ impl Codegen<'_> {
     #[cold]
     pub(crate) fn print_no_inline_annotation(&mut self, start: u32) {
         let Some(comment) = self.no_inline_comments.remove(&start) else { return };
+        let previous = self.code_len();
         self.separate_comment_from_division();
         // A line break after `return` or `throw` would change the program.
         if comment.kind == CommentKind::SingleLineBlock && self.source_text.is_some() {
@@ -374,6 +375,7 @@ impl Codegen<'_> {
             self.print_str("/* @__NOINLINE__ */");
         }
         self.print_soft_space();
+        self.advance_restricted_argument_start(previous);
     }
 
     pub(crate) fn print_annotation_comment(
@@ -382,9 +384,11 @@ impl Codegen<'_> {
         kind: AnnotationKind,
         newline_after: bool,
     ) {
+        let previous = self.code_len();
         self.separate_comment_from_division();
         let Some(comments) = self.take_comments(id, Slot::Annotation) else {
             self.print_str(kind.canonical(newline_after));
+            self.advance_restricted_argument_start(previous);
             return;
         };
         if self.restricted_argument.is_unwrapped() && matches!(kind, AnnotationKind::Pure) {
@@ -403,6 +407,7 @@ impl Codegen<'_> {
                 self.print_hard_space();
             }
         }
+        self.advance_restricted_argument_start(previous);
     }
 
     #[inline]
