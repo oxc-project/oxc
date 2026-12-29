@@ -55,10 +55,19 @@ declare_oxc_lint!(
     ///   // ...
     /// })
     /// ```
+    ///
+    /// ### Notes
+    ///
+    /// The replacement is only provided as a suggestion and is not applied by
+    /// `--fix`. Import entries do not carry the imported binding's value, so
+    /// the rule cannot verify the name refers to a function; vitest only
+    /// accepts a `string | Function` suite title, and passing any other value
+    /// (e.g. an object) renders the suite as `[object Object]` and fails
+    /// type checking.
     PreferDescribeFunctionTitle,
     vitest,
     style,
-    fix,
+    suggestion,
     version = "1.39.0",
     short_description = "When testing a specific function, this rule aims to enforce passing a named function to `describe()` instead of an equivalent hardcoded string.",
 );
@@ -134,7 +143,7 @@ impl PreferDescribeFunctionTitle {
                     return;
                 }
 
-                ctx.diagnostic_with_fix(
+                ctx.diagnostic_with_suggestion(
                     prefer_describe_function_title_diagnostic(title_expression.span),
                     |fixer| {
                         let variable = identifier.name.to_string();
@@ -161,7 +170,7 @@ impl PreferDescribeFunctionTitle {
                     return;
                 }
 
-                ctx.diagnostic_with_fix(
+                ctx.diagnostic_with_suggestion(
                     prefer_describe_function_title_diagnostic(string_title.span),
                     |fixer| {
                         let span_without_quotes =
@@ -182,7 +191,7 @@ impl PreferDescribeFunctionTitle {
 fn test() {
     use std::path::PathBuf;
 
-    use crate::tester::Tester;
+    use crate::{fixer::FixKind, tester::Tester};
 
     let pass = vec![
         (
@@ -392,7 +401,6 @@ fn test() {
 			        import { myFunction } from "./myFunction"
 			        describe(myFunction, () => {})
 			      "#,
-            None,
         ),
         (
             r#"
@@ -403,7 +411,6 @@ fn test() {
 			        import { myFunction } from "./myFunction"
 			        describe(myFunction, () => {})
 			      "#,
-            None,
         ),
         (
             r#"
@@ -418,7 +425,6 @@ fn test() {
 			          describe(myFunction, () => {})
 			        }
 			      "#,
-            None,
         ),
         (
             r#"
@@ -429,7 +435,6 @@ fn test() {
 			        import { myFunction } from "./myFunction"
 			        describe(myFunction, () => {})
 			      "#,
-            None,
         ),
         (
             r#"
@@ -440,9 +445,44 @@ fn test() {
 			        import type { Button } from "./button"
 			        describe("Button", () => {})
 			      "#,
-            None,
         ),
     ];
+
+    let mut fix = fix
+        .into_iter()
+        .map(|(source, expected)| (source, expected, None, FixKind::Suggestion))
+        .collect::<Vec<_>>();
+    fix.extend([
+        // `--fix` must not rewrite the title because the rule cannot know
+        // whether the imported binding is a function.
+        (
+            r#"
+			        import { myFunction } from "./myFunction"
+			        describe("myFunction", () => {})
+			      "#,
+            r#"
+			        import { myFunction } from "./myFunction"
+			        describe("myFunction", () => {})
+			      "#,
+            None,
+            FixKind::Fix,
+        ),
+        // Regression for https://github.com/oxc-project/oxc/issues/32584:
+        // `biome` may be an object, and vitest only accepts a `string | Function`
+        // suite title.
+        (
+            r#"
+			        import { biome } from "./tools"
+			        describe("biome", () => {})
+			      "#,
+            r#"
+			        import { biome } from "./tools"
+			        describe("biome", () => {})
+			      "#,
+            None,
+            FixKind::Fix,
+        ),
+    ]);
     Tester::new(PreferDescribeFunctionTitle::NAME, PreferDescribeFunctionTitle::PLUGIN, pass, fail)
         .expect_fix(fix)
         .with_vitest_plugin(true)
