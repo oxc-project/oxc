@@ -292,17 +292,12 @@ impl Rule for ExplicitLengthCheck {
                 let (ancestor, is_negative) = get_boolean_ancestor(node, ctx);
                 if is_boolean_node(ancestor, ctx) {
                     self.report(ctx, ancestor, is_negative, static_member_expr, true);
-                    return;
-                }
-                match ctx.nodes().parent_kind(node.id()) {
-                    AstKind::LogicalExpression(LogicalExpression { operator, right, .. })
-                        if *operator == LogicalOperator::And
-                            || (*operator == LogicalOperator::Or
-                                && !matches!(right, Expression::NumericLiteral(_))) =>
-                    {
-                        self.report(ctx, ancestor, is_negative, static_member_expr, false);
-                    }
-                    _ => {}
+                } else if let AstKind::LogicalExpression(LogicalExpression {
+                    operator: LogicalOperator::And,
+                    ..
+                }) = ctx.nodes().parent_kind(node.id())
+                {
+                    self.report(ctx, ancestor, is_negative, static_member_expr, false);
                 }
             }
         }
@@ -354,8 +349,6 @@ fn test() {
         // ("const foo = { length: Infinity }; if (foo.length) {}", None), // Array lengths cannot be Infinity
         // Logical OR
         ("const x = foo.length || 2", None),
-        // need getStaticValue
-        // ("const A_NUMBER = 2; const x = foo.length || A_NUMBER", None),
         ("class A { a(){ if(this.length); while(!this.size || foo);}}", None),
         // Use of .size but not in conditional "test" position
         (
@@ -376,16 +369,17 @@ fn test() {
         ("if (foo?.length <= 0) {}", None),
         ("if (0 >= foo?.length) {}", None),
         ("class A { a() { if (this.length <= 0) {} } }", None),
+        ("const byteLength = parseInt(contentLength, 10) || bytes.length", None),
+        ("const count = total || items.size", None),
+        ("const A_NUMBER = 2; const x = foo.length || A_NUMBER", None),
+        ("const x = foo.length || bar()", None),
+        ("const x = foo.length || unknown", None),
+        ("const x = foo.length || bar()", Some(serde_json::json!([{"non-zero": "not-equal"}]))),
+        ("const x = foo.length || bar()", Some(serde_json::json!([{"non-zero": "greater-than"}]))),
     ];
 
     let fail = vec![
-        ("const x = foo.length || bar()", None),
-        ("const x = foo.length || unknown", None),
         ("bar(!foo.length || foo.length)", None),
-        // need getStaticValue
-        // (r#"const NON_NUMBER = "2"; const x = foo.length || NON_NUMBER"#, None),
-        ("const x = foo.length || bar()", Some(serde_json::json!([{"non-zero": "not-equal"}]))),
-        ("const x = foo.length || bar()", Some(serde_json::json!([{"non-zero": "greater-than"}]))),
         ("() => foo.length && bar()", None),
         ("alert(foo.length && bar())", None),
         // Use of .size in conditional "test" position
@@ -456,6 +450,7 @@ fn test() {
             Some(serde_json::json!([{"non-zero": "not-equal"}])),
         ),
         ("const isEmpty = Boolean(foo.length <= 0);", "const isEmpty = foo.length === 0;", None),
+        ("if (foo || bar.length) {}", "if (foo || bar.length > 0) {}", None),
     ];
     Tester::new(ExplicitLengthCheck::NAME, ExplicitLengthCheck::PLUGIN, pass, fail)
         .expect_fix(fixes)
