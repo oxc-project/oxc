@@ -1,0 +1,4 @@
+{
+  // empty alternatives are not supported
+  "ignorePatterns": ["foo{,bar}.js"]
+}

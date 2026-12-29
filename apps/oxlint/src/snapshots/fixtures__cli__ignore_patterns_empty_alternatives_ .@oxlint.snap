@@ -1,0 +1,40 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: 
+working directory: fixtures/cli/ignore_patterns_empty_alternatives
+----------
+
+  ! eslint(no-debugger): `debugger` statement is not allowed
+   ,-[foo.js:2:1]
+ 1 | // empty alternatives are not supported, this should still be linted
+ 2 | debugger;
+   : ^^^^^^^^^
+   `----
+  help: Remove the debugger statement
+
+Found 1 warning and 0 errors.
+Finished in <variable>ms on 1 file with 96 rules using 1 threads.
+----------
+CLI result: LintSucceeded
+----------
+
+########## 
+arguments: .
+working directory: fixtures/cli/ignore_patterns_empty_alternatives
+----------
+
+  ! eslint(no-debugger): `debugger` statement is not allowed
+   ,-[foo.js:2:1]
+ 1 | // empty alternatives are not supported, this should still be linted
+ 2 | debugger;
+   : ^^^^^^^^^
+   `----
+  help: Remove the debugger statement
+
+Found 1 warning and 0 errors.
+Finished in <variable>ms on 1 file with 96 rules using 1 threads.
+----------
+CLI result: LintSucceeded
+----------
