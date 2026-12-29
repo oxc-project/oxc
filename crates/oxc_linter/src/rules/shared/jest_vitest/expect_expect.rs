@@ -500,8 +500,11 @@ impl<'a> VisitJs<'a> for AssertionVisitor<'a, '_> {
     }
 
     fn visit_function(&mut self, func: &Function<'a>, _flags: ScopeFlags) {
-        if func.is_declaration()
-            && let Some(body) = &func.body
+        // Function expressions (object methods, class methods) can contain
+        // assertions; declarations may have already been visited via
+        // `check_identifier`, hence the span check.
+        if let Some(body) = &func.body
+            && self.visited.insert(func.span)
         {
             self.visit_function_body(body);
         }

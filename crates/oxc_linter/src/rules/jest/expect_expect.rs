@@ -235,6 +235,49 @@ fn test() {
         ),
         ("it('test', async () => { const array = [1]; for (const element of array) { expect(element).toBe(1); } });", None),
         (r"it('msg', async () => { const r = foo(); return expect(r).rejects.toThrow(); });", None),
+        (
+            r#"
+            test("waits for the message", () =>
+                new Promise((resolve) => {
+                    listen({
+                        onMessage(message) {
+                            expect(message).toBe("hi");
+                            resolve();
+                        },
+                    });
+                }));
+            "#,
+            None,
+        ),
+        (
+            r#"
+            test("passes with assertion in object method shorthand", () => {
+                listen({ onMessage(message) { expect(message).toBe("hi"); } });
+            });
+            "#,
+            None,
+        ),
+        (
+            r#"
+            test("passes with assertion in function expression property", () => {
+                listen({ onMessage: function (message) { expect(message).toBe("hi"); } });
+            });
+            "#,
+            None,
+        ),
+        (
+            r#"
+            test("passes with assertion in class method", () => {
+                class C {
+                    handle(message) {
+                        expect(message).toBe("hi");
+                    }
+                }
+                new C().handle("hi");
+            });
+            "#,
+            None,
+        ),
     ];
 
     let fail = vec![
