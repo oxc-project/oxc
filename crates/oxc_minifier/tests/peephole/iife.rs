@@ -1217,3 +1217,21 @@ fn single_use_locals_in_expressions() {
     );
     test_same("export function run(a){return [(function(x){let t=effect(x);return ()=>t*t})(a)]}");
 }
+
+#[test]
+fn share_declaration_for_repeated_arrow_arguments() {
+    test_smallest(
+        "export function run(enabled){var base=before();return [base,enabled&&(x=>x*x)(read()),base]}",
+        "export function run(enabled){var _0,base=before();return [base,enabled&&(_0=read())*_0,base]}",
+    );
+    test_smallest(
+        "export function run(o){var a=before();return [a,(x=>x+x)(o.value),a]}",
+        "export function run(o){var _0,a=before();return [a,(_0=o.value)+_0,a]}",
+    );
+    test_same("export const run=()=>(a=>a+a)(get())");
+    test_smallest(
+        "export function run(){var start=before();return start+(x=>x*x)(read())}",
+        "export function run(){return before()+(x=>x*x)(read())}",
+    );
+    test_same("export function run(){var a=before();return [a,(x=>[x,()=>x])(read()),a]}");
+}

@@ -411,6 +411,17 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
         let mut frame = BodyFrame::new(ctx.current_scope_id());
+        // A single-use initializer can disappear before declarations are joined.
+        if let Some(Statement::VariableDeclaration(decl)) = body.statements.first()
+            && decl.kind.is_var()
+        {
+            frame.can_share_var = decl.declarations.iter().any(|d| {
+                d.id.get_binding_identifier().is_some_and(|id| {
+                    ctx.state.symbols.usage(id.symbol_id()).has_multiple_reads()
+                        && d.init.as_ref().is_some_and(|init| !init.is_literal())
+                })
+            });
+        }
         if !ctx.current_scope_flags().is_strict_mode() {
             frame.annex_b_functions =
                 inline_function::collect_nested_annex_b_functions(&body.statements);
