@@ -261,7 +261,7 @@ impl<'a> Analysis<'_, 'a> {
         }
         // A coercion or exception here must not precede a later argument.
         // For example, a & ~b consumes both arguments before ~, but ~a & b does not.
-        if !expr.is_literal() {
+        if !expr.is_literal() && !expr.is_void_0() {
             self.eager = self.eager.min(self.reads);
         }
         self.syntax += parens(precedence(expr), parent) + adjacent.space(expr);

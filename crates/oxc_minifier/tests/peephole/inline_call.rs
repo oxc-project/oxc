@@ -8,6 +8,10 @@ use crate::{
 #[test]
 fn direct_calls() {
     test_smallest(
+        "function n(e){return void 0===e} use(n(a()),n(b()));",
+        "use(a()===void 0,b()===void 0);",
+    );
+    test_smallest(
         "function remove(x,y){return x & ~y} use(remove(a(),b()),remove(c(),d()))",
         "use(a() & ~b(),c() & ~d())",
     );
