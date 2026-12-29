@@ -362,9 +362,11 @@ impl Codegen<'_> {
         kind: AnnotationKind,
         newline_after: bool,
     ) {
+        let previous = self.code_len();
         self.separate_comment_from_division();
         let Some(comments) = self.take_comments(id, Slot::Annotation) else {
             self.print_str(kind.canonical(newline_after));
+            self.advance_restricted_argument_start(previous);
             return;
         };
         if self.restricted_argument.is_unwrapped() && matches!(kind, AnnotationKind::Pure) {
@@ -383,6 +385,7 @@ impl Codegen<'_> {
                 self.print_hard_space();
             }
         }
+        self.advance_restricted_argument_start(previous);
     }
 
     #[inline]
