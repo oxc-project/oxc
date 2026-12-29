@@ -1,14 +1,16 @@
 use oxc_ast::ast::{TSMappedType, TSMappedTypeModifierOperator};
+use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::AstNode,
     format_args,
     formatter::{
         prelude::*,
-        trivia::{DanglingIndentMode, FormatDanglingComments},
+        trivia::{DanglingIndentMode, FormatDanglingComments, FormatTrailingComments},
     },
+    options::ObjectWrap,
     print::semicolon::OptionalSemicolon,
-    utils::suppressed::FormatSuppressedNode,
+    utils::{statement_body::write_type_behind_operator, suppressed::FormatSuppressedNode},
     write,
 };
 
@@ -23,7 +25,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
         let key = self.key();
         let constraint = self.constraint();
         let name_type = self.name_type();
-        // Check if the user introduced a new line immediately after the opening brace.
+        // Under `objectWrap: preserve`, check if the user introduced a new line immediately after the opening brace.
         // For example, this would break:
         //   {
         //     readonly [A in B]: T}
@@ -32,8 +34,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
         //     [A in B]: T}
         // Because the break is not immediately after `{`.
         // `+ 1` skips the opening `{`.
-        let should_expand =
-            f.source_text().has_line_terminator_after_skipping_comments(self.span.start + 1);
+        let should_expand = f.options().object_wrap == ObjectWrap::Preserve
+            && f.source_text().has_line_terminator_after_skipping_comments(self.span.start + 1);
 
         let format_inner = format_with(|f| {
             // Comments between `{` and `[` are the mapped type's dangling comments, joined by hard line breaks.
@@ -84,11 +86,19 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
             }
 
             let format_key_in_constraint = format_with(|f| {
-                write!(f, [key, space(), "in", space(), constraint]);
+                write!(f, [key, space(), "in"]);
+                write_type_behind_operator(&constraint, f);
                 if let Some(name_type) = &name_type {
-                    write!(f, [space(), "as", space(), name_type]);
+                    write!(f, [space(), "as"]);
+                    write_type_behind_operator(name_type, f);
                 }
                 key.format_trailing_comments(f);
+                // The own-line ones before the `]` stay inside
+                let end = name_type.as_ref().map_or(constraint.span().end, |name| name.span().end);
+                let comments = f.context().comments().comments_before_character(end, b']');
+                if !comments.is_empty() {
+                    write!(f, [FormatTrailingComments::Comments(comments), expand_parent()]);
+                }
             });
 
             write!(f, ["[", group(&soft_block_indent(&format_key_in_constraint)), "]"]);
@@ -103,7 +113,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSMappedType<'a>> {
                 );
             }
             if let Some(type_annotation) = &self.type_annotation() {
-                write!(f, [":", space(), type_annotation]);
+                write!(f, ":");
+                write_type_behind_operator(type_annotation, f);
             }
             write!(f, if_group_breaks(&OptionalSemicolon));
         });

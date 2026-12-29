@@ -146,7 +146,7 @@ fn visit_scope<'h>(scope_block: &ReactiveScopeBlock<'h>, state: &mut VisitorStat
 
     // After traversing, validate scope dependencies against manual memo deps without
     // cloning `temporaries`, `decls`, `deps_from_source`, or `scope.dependencies`.
-    let mut pending_diagnostics: SmallVec<[OxcDiagnostic; 2]> = SmallVec::new();
+    let mut pending_diagnostics: SmallVec<OxcDiagnostic, 2> = SmallVec::new();
     if let Some(ref memo_state) = state.manual_memo_state
         && let Some(ref deps_from_source) = memo_state.deps_from_source
     {

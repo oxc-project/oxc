@@ -22,10 +22,12 @@ type LineComment = T extends number
     { size: number } | { other: bigint }
   : { size: bigint };
 
-// An own-line comment before the `?` in source also hugs behind it (prettier#18647)
+// An own-line comment before the `?` moves behind it (DIVERGENCES.md#conditional-operator-own-line-comment)
 type HugFromOwnLine = any extends B
   /**
    * Comment
    */
   ? B | C
   : D;
+type X = A extends B ? C : // prettier-ignore
+{a:  1};

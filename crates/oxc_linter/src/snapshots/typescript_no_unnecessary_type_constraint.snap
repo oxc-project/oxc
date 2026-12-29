@@ -148,3 +148,24 @@ source: crates/oxc_linter/src/tester.rs
    ·           ─         ───────
    ╰────
   help: Remove the unnecessary "unknown" constraint
+
+  ⚠ typescript(no-unnecessary-type-constraint): constraining the generic type "T" to "unknown" does nothing and is unnecessary
+   ╭─[no_unnecessary_type_constraint.tsx:1:10]
+ 1 │ type Box<T extends ((unknown))> = T;
+   ·          ─           ───────
+   ╰────
+  help: Remove the unnecessary "unknown" constraint
+
+  ⚠ typescript(no-unnecessary-type-constraint): constraining the generic type "T" to "any" does nothing and is unnecessary
+   ╭─[no_unnecessary_type_constraint.tsx:1:19]
+ 1 │ const identity = <T extends (any)>(value: T) => value;
+   ·                   ─          ───
+   ╰────
+  help: Remove the unnecessary "any" constraint
+
+  ⚠ typescript(no-unnecessary-type-constraint): constraining the generic type "T" to "unknown" does nothing and is unnecessary
+   ╭─[no_unnecessary_type_constraint.tsx:1:10]
+ 1 │ type Box<T extends /* keep */ unknown> = T;
+   ·          ─                    ───────
+   ╰────
+  help: Remove the unnecessary "unknown" constraint

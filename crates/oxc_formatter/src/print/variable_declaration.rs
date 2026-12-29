@@ -4,9 +4,7 @@ use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
 
 use crate::formatter::TopLevelSemicolons;
-use crate::print::semicolon::{
-    FormatContentWithSemicolon, semicolon_terminated_expression_content_end,
-};
+use crate::print::semicolon::{FormatContentWithSemicolon, right_edge_leaf_end};
 use crate::utils::assignment_like::AssignmentLike;
 use crate::{
     ast_nodes::{AstNode, AstNodes},
@@ -46,19 +44,14 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, VariableDeclaration<'a>> {
         let declarations = self.declarations();
         let format_declarations = format_with(|f| {
             if semicolon {
-                let last_declarator = declarations.as_ref().last();
+                let last_declarator = declarations.last();
                 let declarations_end = last_declarator.map_or(self.span().end, |d| d.span().end);
                 let content_end = last_declarator
-                    .and_then(|declarator| declarator.init.as_ref())
-                    .map_or(declarations_end, |init| {
-                        semicolon_terminated_expression_content_end(
-                            f,
-                            init,
-                            declarations_end,
-                            self.span().end,
-                            true,
-                        )
-                    });
+                    .as_ref()
+                    .and_then(|declarator| {
+                        declarator.init().map(|init| right_edge_leaf_end(&init, f))
+                    })
+                    .unwrap_or(declarations_end);
                 write!(
                     f,
                     FormatContentWithSemicolon::new(&declarations, content_end, self.span().end)

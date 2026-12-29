@@ -106,6 +106,9 @@ export type TrailingCommaConfig = "all" | "es5" | "none";
  *
  * Most options are the same as Prettier's options, but not all of them.
  * In addition, some options are our own extensions.
+ *
+ * `Languages` is about the code, wherever it is written:
+ * e.g. JS includes `<script>` in Vue and code blocks in Markdown.
  */
 export interface Oxfmtrc {
   /**
@@ -125,10 +128,9 @@ export interface Oxfmtrc {
   associations?: OxfmtAssociationConfig[];
   /**
    * Options for Astro files, which are always formatted.
-   * Setting `true` resets to defaults, dropping options inherited from a parent scope.
+   * `false` does not skip them, use `ignorePatterns` instead.
    *
-   * `true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;
-   * `false` disables them.
+   * An object, even an empty one, also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`.
    *
    * NOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
    * Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
@@ -167,7 +169,7 @@ export interface Oxfmtrc {
    * For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
    * (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
    *
-   * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
+   * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, MJML, Handlebars, Svelte, Astro, Markdown, MDX
    * - Default: `"auto"`
    */
   embeddedLanguageFormatting?: EmbeddedLanguageFormattingConfig;
@@ -196,7 +198,7 @@ export interface Oxfmtrc {
    * Under `"jsx"`, where whitespace with a line break renders nothing, `"ignore"` can drop a rendered space:
    * `<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.
    *
-   * - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
+   * - Languages: HTML, Angular, Vue, MJML, Handlebars, Svelte, Astro
    * - Default: `"css"`
    */
   htmlWhitespaceSensitivity?: HtmlWhitespaceSensitivityConfig;
@@ -251,6 +253,9 @@ export interface Oxfmtrc {
    * File-specific overrides.
    * When a file matches multiple overrides, the later override takes precedence (array order matters).
    *
+   * Embedded code uses the options of the file that contains it:
+   * e.g. an override for `*.css` does not apply to `<style>` in Vue.
+   *
    * - Default: `[]`
    */
   overrides?: OxfmtOverrideConfig[];
@@ -280,7 +285,7 @@ export interface Oxfmtrc {
   /**
    * Change when properties in objects are quoted.
    *
-   * - Languages: JS, JSX, TS, TSX
+   * - Languages: JS, JSX, TS, TSX, JSON5
    * - Default: `"as-needed"`
    */
   quoteProps?: QuotePropsConfig;
@@ -303,7 +308,7 @@ export interface Oxfmtrc {
    *
    * For JSX, you can set the `jsxSingleQuote` option.
    *
-   * - Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON5, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars
    * - Default: `false`
    * - Overrides `.editorconfig.quote_type`
    */
@@ -343,10 +348,9 @@ export interface Oxfmtrc {
   sortTailwindcss?: SortTailwindcssUserConfig;
   /**
    * Options for Svelte files, which are always formatted.
-   * Setting `true` resets to defaults, dropping options inherited from a parent scope.
+   * `false` does not skip them, use `ignorePatterns` instead.
    *
-   * `true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;
-   * `false` disables them.
+   * An object, even an empty one, also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`.
    *
    * NOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
    * Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
@@ -368,7 +372,7 @@ export interface Oxfmtrc {
    *
    * A single-line array, for example, never gets trailing commas.
    *
-   * - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, CSS, Less, SCSS, YAML
+   * - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, SCSS, YAML
    * - Default: `"all"`
    */
   trailingComma?: TrailingCommaConfig;
@@ -534,10 +538,9 @@ export interface FormatConfig {
   arrowParens?: ArrowParensConfig;
   /**
    * Options for Astro files, which are always formatted.
-   * Setting `true` resets to defaults, dropping options inherited from a parent scope.
+   * `false` does not skip them, use `ignorePatterns` instead.
    *
-   * `true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;
-   * `false` disables them.
+   * An object, even an empty one, also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`.
    *
    * NOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
    * Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
@@ -576,7 +579,7 @@ export interface FormatConfig {
    * For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
    * (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
    *
-   * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
+   * - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, MJML, Handlebars, Svelte, Astro, Markdown, MDX
    * - Default: `"auto"`
    */
   embeddedLanguageFormatting?: EmbeddedLanguageFormattingConfig;
@@ -605,7 +608,7 @@ export interface FormatConfig {
    * Under `"jsx"`, where whitespace with a line break renders nothing, `"ignore"` can drop a rendered space:
    * `<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.
    *
-   * - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
+   * - Languages: HTML, Angular, Vue, MJML, Handlebars, Svelte, Astro
    * - Default: `"css"`
    */
   htmlWhitespaceSensitivity?: HtmlWhitespaceSensitivityConfig;
@@ -674,7 +677,7 @@ export interface FormatConfig {
   /**
    * Change when properties in objects are quoted.
    *
-   * - Languages: JS, JSX, TS, TSX
+   * - Languages: JS, JSX, TS, TSX, JSON5
    * - Default: `"as-needed"`
    */
   quoteProps?: QuotePropsConfig;
@@ -697,7 +700,7 @@ export interface FormatConfig {
    *
    * For JSX, you can set the `jsxSingleQuote` option.
    *
-   * - Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro
+   * - Languages: JS, JSX, TS, TSX, JSON5, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars
    * - Default: `false`
    * - Overrides `.editorconfig.quote_type`
    */
@@ -737,10 +740,9 @@ export interface FormatConfig {
   sortTailwindcss?: SortTailwindcssUserConfig;
   /**
    * Options for Svelte files, which are always formatted.
-   * Setting `true` resets to defaults, dropping options inherited from a parent scope.
+   * `false` does not skip them, use `ignorePatterns` instead.
    *
-   * `true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;
-   * `false` disables them.
+   * An object, even an empty one, also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`.
    *
    * NOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
    * Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
@@ -762,7 +764,7 @@ export interface FormatConfig {
    *
    * A single-line array, for example, never gets trailing commas.
    *
-   * - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, CSS, Less, SCSS, YAML
+   * - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, SCSS, YAML
    * - Default: `"all"`
    */
   trailingComma?: TrailingCommaConfig;

@@ -13,7 +13,11 @@ use oxc_markdown_parser::{Constructs, ast::Inline, lexical};
 
 use crate::{context::Raw, options::ProseWrap};
 
-use super::{HTML_WHITESPACE, MarkdownFormatter, inline::print_code_span, is_split_whitespace};
+use super::{
+    HTML_WHITESPACE, MarkdownFormatter,
+    inline::{in_opaque_span, print_code_span},
+    is_split_whitespace,
+};
 
 /// HTML whitespace: `\t\n\f\r` and space.
 /// Dialect line shapes (see AGENTS.md "Dialects"):
@@ -171,7 +175,7 @@ pub fn line_prefix_opens_block(
     let opaque = f.context().opaque_spans().borrow();
     text.match_indices(is_split_whitespace).any(|(at, _)| {
         let offset = line.offset(at);
-        !opaque.iter().any(|(span, _)| span.contains(offset))
+        !in_opaque_span(&opaque, offset)
             && !glued_tag(&text[..at])
             && line_opens_block(constructs, &text[..at], in_paragraph)
     })
@@ -228,13 +232,13 @@ pub fn printed_line_opens_block<'a>(
     // A verbatim node keeps its line breaks: the line ends at its first one
     let end = children[i..]
         .iter()
+        .take_while(|c| c.span().start < end)
         .filter(|c| {
             matches!(
                 c,
                 Inline::HtmlInline(_) | Inline::Liquid(_) | Inline::MathSpan(_) | Inline::Image(_)
             )
         })
-        .take_while(|c| c.span().start < end)
         .find_map(|c| {
             let newline = f.context().slice(c.span()).find('\n')?;
             Some(c.span().start + u32::try_from(newline).unwrap_or(0))

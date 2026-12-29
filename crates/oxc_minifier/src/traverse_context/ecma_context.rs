@@ -300,6 +300,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.symbols.init_value(symbol_id, symbol_value);
     }
 
+    /// Like `Scoping::symbol_is_mutated`, including writes dropped during this pass.
+    #[inline]
+    pub fn symbol_is_mutated(&self, symbol_id: SymbolId) -> bool {
+        let scoping = self.scoping();
+        if scoping.symbol_flags(symbol_id).is_const_variable() {
+            return false;
+        }
+        // Scoping retains dropped references until the pass flush. A live write
+        // is conclusive, and matching counts rule out any dropped writes.
+        let usage = self.state.symbols.usage(symbol_id);
+        let mutated = usage.has_writes()
+            || (usage.live_count() != scoping.get_resolved_reference_ids(symbol_id).len()
+                && scoping.symbol_is_mutated(symbol_id));
+        debug_assert_eq!(mutated, scoping.symbol_is_mutated(symbol_id));
+        mutated
+    }
+
     /// Count the resolved references to `symbol_id` that are still live, by
     /// walking `Scoping`. Only the debug check below uses this; everything else
     /// reads the usage table.
@@ -596,7 +613,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     }
 
     #[cfg_attr(debug_assertions, track_caller)]
-    fn create_reference(
+    pub(crate) fn create_reference(
         &mut self,
         name: Ident<'_>,
         symbol_id: Option<SymbolId>,
@@ -736,6 +753,20 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.record_ast_change();
     }
 
+    /// Rewrite a known conditional, moving its branches without building dummy expressions.
+    /// As with [`Self::replace_expression_with`], report only the discarded subtrees.
+    #[inline]
+    pub fn replace_conditional_with(
+        &mut self,
+        slot: &mut Expression<'a>,
+        replacer: impl FnOnce(ConditionalExpression<'a>, &mut Self) -> Expression<'a>,
+    ) {
+        self.replace_expression_with(slot, |old, ctx| {
+            let Expression::ConditionalExpression(cond) = old else { unreachable!() };
+            replacer(cond.unbox(), ctx)
+        });
+    }
+
     /// Replace a statement slot. Marks the pass as having mutated the AST.
     ///
     /// Prefer this over a direct `*slot = new;` and [`Self::notice_change`] pair —
@@ -821,6 +852,14 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// replacement.
     #[inline]
     pub fn notice_change(&mut self) {
+        self.state.record_ast_change();
+    }
+
+    /// Discard the write side of an assignment whose value is retained.
+    #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn drop_assignment_target(&mut self, target: &AssignmentTarget<'a>) {
+        self.dropped_subtree_collector().visit_assignment_target(target);
         self.state.record_ast_change();
     }
 

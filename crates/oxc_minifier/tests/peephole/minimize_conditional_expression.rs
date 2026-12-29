@@ -1,6 +1,9 @@
+use oxc_span::SourceType;
+
 use crate::{
     CompressOptions, CompressOptionsKeepNames, default_options, test, test_options, test_same,
-    test_same_options, test_same_smallest, test_smallest, test_target,
+    test_same_options, test_same_options_source_type, test_same_smallest, test_smallest,
+    test_target,
 };
 
 #[test]
@@ -95,6 +98,20 @@ fn minimize_conditional_exprs() {
         "function f(x) { return (0, x?.m)() }",
     );
     test("var a; v = (a = _a) != null ? a.b.c[d](e) : undefined", "var a; v = (a = _a)?.b.c[d](e)");
+    for source in [
+        "function f(eval, local) { return eval == null ? void 0 : eval('local') }",
+        "function f(eval, local) { eval != null && eval('local') }",
+        "function f(eval, local) { return eval == null ? void 0 : eval('local').x }",
+    ] {
+        test_same_options_source_type(source, SourceType::script(), &default_options());
+    }
+    test_same("function f(x) { return x == null ? void 0 : (x.y?.z).w }");
+    test_same("function f(x) { return x == null ? void 0 : (x.y?.z)(arg()) }");
+    test_same("function f(x) { return x == null ? void 0 : (x.y?.z)[key()] }");
+    test(
+        "function f(x) { return x == null ? void 0 : (x.y?.z)?.w }",
+        "function f(x) { return x?.y?.z?.w }",
+    );
     test("v = a != null ? a.b.c[d](e) : undefined", "v = a == null ? void 0 : a.b.c[d](e)"); // accessing global `a` may have a getter with side effects
     test(
         "v = function(a) { var undefined = 1; return a != null ? a.b.c[d](e) : undefined }",

@@ -1,45 +1,95 @@
-use oxc_allocator::{CloneIn, GetAllocator};
+use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuild};
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_span::{GetSpanMut, Span};
 
-use super::InlineFunction;
+use super::{CallPlan, Operand, Source};
 use crate::TraverseCtx;
 
-impl<'a> InlineFunction<'a> {
+impl<'a> CallPlan<'a> {
     pub(super) fn expand(
+        self,
         call: &mut CallExpression<'a>,
-        body: &'a Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let span = call.span;
-        let mut result = body.clone_in(ctx.allocator());
+        let mut result = self.body.clone_in(ctx.allocator());
         {
-            let mut substitute = Substitute { args: call.arguments.drain(..), span, ctx };
+            let mut substitute =
+                Substitute { args: &mut call.arguments, operands: self.operands.iter(), span, ctx };
             substitute.visit_expression(&mut result);
-            debug_assert!(substitute.args.next().is_none());
+            debug_assert!(substitute.operands.next().is_none());
         }
-        result
+        if self.effects == 0 {
+            return result;
+        }
+        let mut sequence = ArenaVec::with_capacity_in(self.effects.count_ones() as usize + 1, ctx);
+        for (index, arg) in call.arguments.iter_mut().enumerate() {
+            if self.effects & (1 << index) != 0 {
+                sequence.push(arg.to_expression_mut().take_in(ctx));
+            }
+        }
+        sequence.push(result);
+        Expression::new_sequence_expression(span, sequence, ctx)
     }
 }
 
-// The analysis accepts only parameter reads, once each in evaluation order.
-// Stop at each argument so its existing node and reference IDs stay intact.
-struct Substitute<'b, 'a, I> {
-    args: I,
+struct Substitute<'b, 'a> {
+    args: &'b mut [Argument<'a>],
+    operands: std::slice::Iter<'b, Operand<'a>>,
     span: Span,
-    ctx: &'b TraverseCtx<'a>,
+    ctx: &'b mut TraverseCtx<'a>,
 }
 
-impl<'a, I: Iterator<Item = Argument<'a>>> VisitJsMut<'a> for Substitute<'_, 'a, I> {
+impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
-        if matches!(expr, Expression::Identifier(_)) {
-            *expr = self.args.next().unwrap().into_expression();
+        if let Expression::Identifier(id) = expr {
+            let Source::Argument(index) = self.operands.as_slice()[0].source else {
+                self.visit_identifier_reference(id);
+                return;
+            };
+            let operand = self.operands.next().unwrap();
+            let arg = self.args[usize::from(index)].to_expression_mut();
+            *expr = if !operand.copy {
+                arg.take_in(self.ctx)
+            } else if let Expression::Identifier(id) = arg {
+                let symbol = self.ctx.scoping().get_reference(id.reference_id()).symbol_id();
+                self.ctx.new_read_identifier(id.span, id.name, symbol)
+            } else {
+                let literal = arg.clone_in(self.ctx.allocator());
+                literal.set_node_id(self.ctx.ast.node_id());
+                literal
+            };
+            return;
+        }
+        if let Expression::StaticMemberExpression(member) = expr {
+            self.visit_static_member_expression(member);
             return;
         }
         expr.set_node_id(self.ctx.ast.node_id());
         *expr.span_mut() = self.span;
         walk_js_mut::walk_expression(self, expr);
+    }
+
+    fn visit_identifier_reference(&mut self, id: &mut IdentifierReference<'a>) {
+        let reference = match self.operands.next().unwrap().source {
+            Source::Capture(symbol, flags) => {
+                self.ctx.state.symbols.seen_references.set_bit(symbol.index());
+                id.name = self.ctx.scoping().symbol_ident(symbol).clone_in(self.ctx.allocator());
+                self.ctx.create_reference(id.name, Some(symbol), flags)
+            }
+            Source::Global(name) => self.ctx.create_read_reference(name, None),
+            Source::Argument(_) => unreachable!(),
+        };
+        id.span = self.span;
+        id.set_node_id(self.ctx.ast.node_id());
+        id.reference_id.set(Some(reference));
+    }
+
+    fn visit_static_member_expression(&mut self, member: &mut StaticMemberExpression<'a>) {
+        member.set_node_id(self.ctx.ast.node_id());
+        member.span = self.span;
+        walk_js_mut::walk_static_member_expression(self, member);
     }
 
     fn visit_identifier_name(&mut self, id: &mut IdentifierName<'a>) {

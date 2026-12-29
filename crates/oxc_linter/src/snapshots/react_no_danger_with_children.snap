@@ -139,3 +139,47 @@ source: crates/oxc_linter/src/tester.rs
  6 │         
    ╰────
   help: `dangerouslySetInnerHTML` is not compatible with also passing children and React will throw a warning at runtime.
+
+  ⚠ react(no-danger-with-children): Only set one of `children` or `props.dangerouslySetInnerHTML`
+   ╭─[no_danger_with_children.tsx:1:1]
+ 1 │ ╭─▶ <div dangerouslySetInnerHTML={html}>
+ 2 │ │     {/* comment */}
+ 3 │ │     <span />
+ 4 │ ╰─▶ </div>
+   ╰────
+  help: `dangerouslySetInnerHTML` is not compatible with also passing children and React will throw a warning at runtime.
+
+  ⚠ react(no-danger-with-children): Only set one of `children` or `props.dangerouslySetInnerHTML`
+   ╭─[no_danger_with_children.tsx:1:1]
+ 1 │ <div {...{ dangerouslySetInnerHTML: html }} children={text} />
+   · ──────────────────────────────────────────────────────────────
+   ╰────
+  help: `dangerouslySetInnerHTML` is not compatible with also passing children and React will throw a warning at runtime.
+
+  ⚠ react(no-danger-with-children): Only set one of `children` or `props.dangerouslySetInnerHTML`
+   ╭─[no_danger_with_children.tsx:1:78]
+ 1 │ const base = { dangerouslySetInnerHTML: html } as const; const props = base; <div {...props}>child</div>
+   ·                                                                              ───────────────────────────
+   ╰────
+  help: `dangerouslySetInnerHTML` is not compatible with also passing children and React will throw a warning at runtime.
+
+  ⚠ react(no-danger-with-children): Only set one of `children` or `props.dangerouslySetInnerHTML`
+   ╭─[no_danger_with_children.tsx:1:35]
+ 1 │ const props = { children: text }; React.createElement('div', { ...props, dangerouslySetInnerHTML: html });
+   ·                                   ───────────────────────────────────────────────────────────────────────
+   ╰────
+  help: `dangerouslySetInnerHTML` is not compatible with also passing children and React will throw a warning at runtime.
+
+  ⚠ react(no-danger-with-children): Only set one of `children` or `props.dangerouslySetInnerHTML`
+   ╭─[no_danger_with_children.tsx:1:45]
+ 1 │ import { createElement as h } from 'react'; h('div', { dangerouslySetInnerHTML: html } satisfies Props, text);
+   ·                                             ─────────────────────────────────────────────────────────────────
+   ╰────
+  help: `dangerouslySetInnerHTML` is not compatible with also passing children and React will throw a warning at runtime.
+
+  ⚠ react(no-danger-with-children): Only set one of `children` or `props.dangerouslySetInnerHTML`
+   ╭─[no_danger_with_children.tsx:1:88]
+ 1 │ const a = { ...b, children: text }; const b = { ...a, dangerouslySetInnerHTML: html }; <div {...a} />
+   ·                                                                                        ──────────────
+   ╰────
+  help: `dangerouslySetInnerHTML` is not compatible with also passing children and React will throw a warning at runtime.

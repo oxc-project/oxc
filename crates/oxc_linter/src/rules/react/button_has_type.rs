@@ -16,7 +16,10 @@ use crate::{
     AstNode,
     context::{ContextHost, LintContext},
     rule::{DefaultRuleConfig, Rule},
-    utils::{get_prop_value, has_jsx_prop_ignore_case, is_create_element_call},
+    utils::{
+        get_prop_value, has_jsx_prop_ignore_case, is_create_element_call,
+        is_react_function_call_resolved,
+    },
 };
 
 fn missing_type_prop(span: Span) -> OxcDiagnostic {
@@ -114,8 +117,13 @@ impl Rule for ButtonHasType {
                     },
                 );
             }
-            AstKind::CallExpression(call_expr) if is_create_element_call(call_expr) => {
-                let Some(Argument::StringLiteral(str)) = call_expr.arguments.first() else {
+            AstKind::CallExpression(call_expr) => {
+                let Some(Expression::StringLiteral(str)) = call_expr
+                    .arguments
+                    .first()
+                    .and_then(Argument::as_expression)
+                    .map(Expression::get_inner_expression)
+                else {
                     return;
                 };
 
@@ -123,7 +131,25 @@ impl Rule for ButtonHasType {
                     return;
                 }
 
-                if let Some(Argument::ObjectExpression(obj_expr)) = call_expr.arguments.get(1) {
+                // Keep supporting unbound JSX factory namespaces such as Foo.createElement.
+                let is_unbound_factory = is_create_element_call(call_expr)
+                    && call_expr
+                        .callee
+                        .as_member_expression()
+                        .and_then(|member| member.object().get_identifier_reference())
+                        .is_some_and(|id| !ctx.scoping().has_binding(id.reference_id()));
+                if !is_unbound_factory
+                    && !is_react_function_call_resolved(call_expr, "createElement", ctx)
+                {
+                    return;
+                }
+
+                if let Some(Expression::ObjectExpression(obj_expr)) = call_expr
+                    .arguments
+                    .get(1)
+                    .and_then(Argument::as_expression)
+                    .map(Expression::get_inner_expression)
+                {
                     obj_expr.find_property("type").map_or_else(
                         || {
                             ctx.diagnostic(missing_type_prop(obj_expr.span));
@@ -196,7 +222,7 @@ impl ButtonHasType {
     }
 
     fn is_valid_button_type_prop_expression(&self, expr: &Expression) -> bool {
-        match expr.without_parentheses() {
+        match expr.get_inner_expression() {
             Expression::StringLiteral(str) => str
                 .value
                 .as_str()
@@ -294,6 +320,12 @@ fn test() {
         // Issue #20938: document.createElement('button') / document["createElement"]("button") should not raise an error because it object callee is from document
         (r#"document.createElement("button");"#, None),
         (r#"document["createElement"]("button");"#, None),
+        ("<button type={'submit' as const} />", None),
+        ("<button type={ready ? 'button' : ('reset' satisfies string)} />", None),
+        ("React.createElement('button', { type: 'submit' } as const)", None),
+        ("function f(createElement) { createElement('button'); }", None),
+        ("import { createElement } from './dom'; createElement('button');", None),
+        ("import * as ui from './dom'; ui.createElement('button');", None),
     ];
 
     let fail = vec![
@@ -347,6 +379,9 @@ fn test() {
             r"function Button({ type, ...extraProps }) { const button = type; return <button type={button} {...extraProps} />; }",
             None,
         ),
+        ("import { createElement as h } from 'react'; h('button');", None),
+        ("React.createElement('button' as const, { type: 'bad' } satisfies Props)", None),
+        ("<button type={'reset' as const} />", Some(serde_json::json!([{ "reset": false }]))),
     ];
 
     Tester::new(ButtonHasType::NAME, ButtonHasType::PLUGIN, pass, fail).test_and_snapshot();

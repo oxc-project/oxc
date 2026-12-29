@@ -695,6 +695,31 @@ impl Scoping {
         });
     }
 
+    /// Make an earlier declaration the primary declaration of an existing symbol.
+    pub fn prepend_symbol_declaration(&mut self, symbol_id: SymbolId, first: SymbolId) {
+        let declaration = |id| Redeclaration {
+            span: self.symbol_span(id),
+            declaration: self.symbol_declaration(id),
+            flags: self.symbol_flags(id),
+        };
+        let earlier = declaration(first);
+        let current = declaration(symbol_id);
+        self.set_symbol_span(symbol_id, earlier.span);
+        *self.symbol_table.symbol_declarations_mut(symbol_id) = earlier.declaration;
+        self.union_symbol_flag(symbol_id, earlier.flags);
+        if self.no_side_effects.remove(&first) {
+            self.no_side_effects.insert(symbol_id);
+        }
+        self.cell.with_dependent_mut(|allocator, cell| {
+            match cell.symbol_redeclarations.entry(symbol_id) {
+                Entry::Occupied(mut entry) => entry.get_mut().insert(0, earlier),
+                Entry::Vacant(entry) => {
+                    entry.insert(ArenaVec::from_array_in([earlier, current], &allocator));
+                }
+            }
+        });
+    }
+
     /// Remove all redeclaration metadata for a symbol.
     pub fn clear_symbol_redeclarations(&mut self, symbol_id: SymbolId) {
         self.cell.with_dependent_mut(|_allocator, cell| {
@@ -802,6 +827,49 @@ impl Scoping {
     pub fn add_resolved_reference(&mut self, symbol_id: SymbolId, reference_id: ReferenceId) {
         self.cell.with_dependent_mut(|_allocator, cell| {
             cell.resolved_references[symbol_id.index()].push(reference_id);
+        });
+    }
+
+    /// Move matching references to `to`, scanning the source list once for removals.
+    /// If `from` is `None`, select unresolved references with the target's name.
+    pub fn rebind_references(
+        &mut self,
+        from: Option<SymbolId>,
+        to: SymbolId,
+        mut matches: impl FnMut(&Self, ReferenceId) -> bool,
+    ) {
+        if from == Some(to) {
+            return;
+        }
+        let ids = if let Some(id) = from {
+            self.get_resolved_reference_ids(id)
+        } else {
+            let Some(ids) = self.root_unresolved_references().get(self.symbol_name(to)) else {
+                return;
+            };
+            ids.as_slice()
+        };
+        let moved = ids.iter().copied().filter(|&id| matches(self, id)).collect::<SmallVec<_, 4>>();
+        if moved.is_empty() {
+            return;
+        }
+        for &id in &moved {
+            self.references[id].set_symbol_id(to);
+        }
+        self.cell.with_dependent_mut(|_, cell| {
+            let keep = |id: &ReferenceId| self.references[*id].symbol_id() == from;
+            if let Some(id) = from {
+                cell.resolved_references[id.index()].retain(keep);
+            } else {
+                let name = cell.symbol_names[to.index()].as_str();
+                if let Some(ids) = cell.root_unresolved_references.get_mut(name) {
+                    ids.retain(keep);
+                    if ids.is_empty() {
+                        cell.root_unresolved_references.remove(name);
+                    }
+                }
+            }
+            cell.resolved_references[to.index()].extend_from_slice(&moved);
         });
     }
 
@@ -1313,7 +1381,7 @@ impl Scoping {
                 declarations.len() > 1
             });
 
-            let mut erased = SmallVec::<[SymbolId; 4]>::new();
+            let mut erased = SmallVec::<SymbolId, 4>::new();
             for bindings in &mut cell.bindings {
                 bindings.retain(|_name, &mut id| {
                     let flags = *self.symbol_table.symbol_flags(id);

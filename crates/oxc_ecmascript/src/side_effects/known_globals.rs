@@ -228,6 +228,36 @@ fn coercion_type<'a>(arg: &Argument<'a>, ctx: &impl GlobalContext<'a>) -> ToPrim
     arg.as_expression().map_or(ToPrimitiveResult::Undetermined, |expr| expr.to_primitive(ctx))
 }
 
+pub(super) fn is_pure_typed_array_of<'a>(
+    name: &str,
+    args: &[Argument<'a>],
+    ctx: &impl GlobalContext<'a>,
+) -> bool {
+    let bigint = matches!(name, "BigInt64Array" | "BigUint64Array");
+    args.iter().all(|arg| match coercion_type(arg, ctx) {
+        // Unknown arguments are assumed safe, but coercing a known object can throw.
+        ToPrimitiveResult::Undetermined => {
+            let Some(expr) = arg.as_expression() else { return false };
+            if let Expression::CallExpression(call) = expr
+                && let Some(id) = call.callee.get_identifier_reference()
+                && id.name == "Symbol"
+                && ctx.is_global_reference(id)
+            {
+                return false;
+            }
+            expr.value_type(ctx).is_undetermined()
+        }
+        ToPrimitiveResult::Symbol => false,
+        ToPrimitiveResult::BigInt => bigint,
+        ToPrimitiveResult::Boolean => true,
+        ToPrimitiveResult::String if bigint => {
+            arg.as_expression().is_some_and(|expr| expr.to_big_int(ctx).is_some())
+        }
+        // ToBigInt rejects even integral Numbers.
+        _ => !bigint,
+    })
+}
+
 fn first_arg_may_be_symbol<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
     args.first().is_some_and(|arg| coercion_type(arg, ctx).is_symbol() != Some(false))
 }

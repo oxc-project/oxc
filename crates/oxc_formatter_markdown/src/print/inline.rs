@@ -70,6 +70,7 @@ pub fn collect_phrasing<'a>(
         let mut opaque = f.context().opaque_spans().borrow_mut();
         opaque.clear();
         collect_opaque_spans(children, &mut opaque);
+        debug_assert!(opaque.is_sorted_by(|(a, _), (b, _)| a.end <= b.start));
         code_span_literal_runs(
             children,
             &opaque,
@@ -181,6 +182,12 @@ fn collect_opaque_spans<'a>(children: &'a [Inline<'a>], out: &mut Vec<(Span, boo
     }
 }
 
+/// Whether `offset` is inside one of the spans of `collect_opaque_spans` (in source order, disjoint).
+pub fn in_opaque_span(opaque: &[(Span, bool)], offset: u32) -> bool {
+    let i = opaque.partition_point(|(span, _)| span.end <= offset);
+    opaque.get(i).is_some_and(|(span, _)| span.start <= offset)
+}
+
 fn collect_link_kind_spans(kind: &LinkKind<'_>, out: &mut Vec<(Span, bool)>) {
     match kind {
         LinkKind::Reference { kind: ReferenceKind::Full, label } => {
@@ -245,7 +252,7 @@ fn wiki_link_risk<'a>(
     let Some(last_close) = raw.rfind("]]") else { return false };
     raw[..last_close].match_indices("[[").any(|(at, _)| {
         let abs = start + u32::try_from(at).unwrap_or(u32::MAX);
-        !opaque.iter().any(|(span, _)| span.contains(abs))
+        !in_opaque_span(opaque, abs)
     })
 }
 
@@ -377,7 +384,12 @@ pub fn collect_inlines<'a>(
                         children.get(i + 1),
                         None | Some(Inline::SoftBreak(_) | Inline::HardBreak(_))
                     ),
-                    next_word: if always { next_word_of(children, i, parent, f) } else { None },
+                    // Only for whitespace that ends the text
+                    next_word: if always && raw.ends_with(is_split_whitespace) {
+                        next_word_of(children, i, parent, f)
+                    } else {
+                        None
+                    },
                     glued_last_word: if always {
                         glued_last_word(children, i, raw, f)
                     } else {
@@ -599,11 +611,6 @@ fn run_mask(bytes: &[u8], ch: u8, escapes: bool) -> u64 {
     }
 }
 
-/// The smallest run length of `ch` absent from `text`.
-fn min_absent_run(text: &str, ch: u8) -> usize {
-    run_mask(text.as_bytes(), ch, false).trailing_ones() as usize + 1
-}
-
 /// Runs of tabs / newlines become one space (wiki link contents under wrapping).
 fn collapse_tabs_and_newlines<'a>(s: &str, f: &MarkdownFormatter<'_, 'a>) -> &'a str {
     let mut out = oxc_allocator::StringBuilder::with_capacity_in(s.len(), f.allocator());
@@ -636,7 +643,13 @@ fn next_word_of<'a>(
     }
     // The word runs across nodes (`[^1]:` is a footnote reference and a text);
     // a code span's fence is recomputed, so the line is taken as it prints
-    let line: &'a str = arena_cow_str(&printed_line_at(children, i + 1, f).text, f);
+    let line: &'a str = match printed_line_at(children, i + 1, f).text {
+        // Only `preserve` reads past the word: do not keep a copy of the whole line per code span
+        Cow::Owned(line) if f.options().prose_wrap != ProseWrap::Preserve => {
+            f.allocator().alloc_str(first_word(&line)?)
+        }
+        line => arena_cow_str(&line, f),
+    };
     let word = first_word(line)?;
     // A text's leading run after a soft break is escaped inside emphasis
     // (as `push_text` decides: a space before it, and after it the text's next character or the node edge)
@@ -708,7 +721,8 @@ fn glued_last_word<'a>(
         _ if raw.ends_with(is_split_whitespace) => return None,
         _ => {}
     }
-    let last = raw.rsplit(is_split_whitespace).next()?;
+    // Only for the whitespace before the word
+    let (_, last) = raw.rsplit_once(is_split_whitespace)?;
     let start = children[i].span().end - u32::try_from(last.len()).unwrap_or(0);
     first_word(source_line_at(children, start, f).1).filter(|word| word.len() != last.len())
 }
@@ -792,11 +806,8 @@ pub fn print_code_span<'a>(code: &'a CodeSpan<'a>, f: &MarkdownFormatter<'_, 'a>
     let runs = f.context().code_span_literal_runs().borrow();
     let literal_runs =
         runs.binary_search_by_key(&code.span.start, |&(start, _)| start).map_or(0, |i| runs[i].1);
-    let mut len = min_absent_run(&value, b'`');
-    while len <= 64 && literal_runs & (1u64 << (len - 1)) != 0 {
-        len += 1;
-    }
-    let fence = fence_run(b'`', len);
+    let taken = run_mask(value.as_bytes(), b'`', false) | literal_runs;
+    let fence = fence_run(b'`', taken.trailing_ones() as usize + 1);
     let is_space_or_newline = |c: char| c == ' ' || c == '\n';
     let padding = value.starts_with('`')
         || value.ends_with('`')

@@ -110,7 +110,9 @@ impl<'a> PeepholeOptimizations {
         };
         let scoping = ctx.scoping();
         let flags = scoping.scope_flags(scope_id);
+        let block = matches!(body, IifeBody::Block(_));
         if flags.is_arrow()
+            && !block
             && (!matches!(body, IifeBody::Return(_))
                 || !matches!(
                     argument,
@@ -143,18 +145,19 @@ impl<'a> PeepholeOptimizations {
         let mut has_member_write = false;
         let can_promote =
             dest == ctx.current_scope_id() && dest_flags.is_function() && flags.is_strict_mode();
-        if (!can_promote && !flags.is_arrow())
+        if (!can_promote && (!flags.is_arrow() || block))
             || dest_flags.contains_direct_eval()
             || flags.contains_direct_eval()
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
-            || reads < 2
+            || reads == 0
+            || (reads == 1 && !block)
             || scoping.get_resolved_references(symbol_id).any(|reference| {
                 has_member_write |= reference.flags().is_member_write_target();
                 !reference.is_read()
                     || reference.is_write()
                     || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
             })
-            || argument.to_expression().evaluate_value(ctx).is_some()
+            || (!block && argument.to_expression().evaluate_value(ctx).is_some())
         {
             return;
         }
@@ -174,7 +177,7 @@ impl<'a> PeepholeOptimizations {
             ctx.replace_expression(expr, result);
             return;
         }
-        if flags.is_arrow() {
+        if flags.is_arrow() && !block {
             let Some((name, binding)) = reusable else { return };
             if !Self::should_reuse_iife_argument(id, name, binding, reads, ctx) {
                 return;
@@ -283,16 +286,7 @@ impl<'a> PeepholeOptimizations {
             }
             _ => return None,
         };
-        let returned = match &*result {
-            Expression::SequenceExpression(seq) => Self::last_expression_in_sequence(seq)?,
-            expr => expr,
-        };
-        if !matches!(
-            returned,
-            Expression::ObjectExpression(_)
-                | Expression::ArrayExpression(_)
-                | Expression::Identifier(_)
-        ) || !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
+        if !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
             || decl.declarations.len() > MAX_LOCALS
         {
             return None;
@@ -510,8 +504,13 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let flags = ctx.scoping().scope_flags(scope_id);
+        // Sloppy eval can declare `var` in the arrow's own scope. Moving it to
+        // the caller could conflict with a lexical binding there.
         if flags.contains_direct_eval()
-            && (!flags.is_arrow() || params.has_parameter() || !call.arguments.is_empty())
+            && (!flags.is_arrow()
+                || !flags.is_strict_mode()
+                || params.has_parameter()
+                || !call.arguments.is_empty())
         {
             return None;
         }
@@ -704,7 +703,8 @@ impl<'a> PeepholeOptimizations {
             {
                 return false;
             }
-            let Some(slot) = Self::first_iife_read_mut(body, reference_id, ctx) else {
+            let Some(slot) = Self::first_iife_read_mut(body, reference_id, &arguments[index], ctx)
+            else {
                 return false;
             };
             ctx.replace_expression(slot, arguments[index].to_expression_mut().take_in(ctx));
@@ -744,6 +744,7 @@ impl<'a> PeepholeOptimizations {
     fn first_iife_read_mut<'b>(
         mut expr: &'b mut Expression<'a>,
         reference_id: ReferenceId,
+        argument: &Argument<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<&'b mut Expression<'a>> {
         loop {
@@ -752,9 +753,18 @@ impl<'a> PeepholeOptimizations {
                 Expression::LogicalExpression(logical) => &mut logical.left,
                 Expression::ConditionalExpression(conditional) => &mut conditional.test,
                 Expression::SequenceExpression(sequence) => sequence.expressions.first_mut()?,
-                Expression::UnaryExpression(unary)
-                    if !unary.operator.is_delete() && !unary.operator.is_typeof() =>
-                {
+                Expression::UnaryExpression(unary) if !unary.operator.is_delete() => {
+                    if unary.operator.is_typeof() {
+                        // Moving an unresolved name under typeof would suppress a ReferenceError.
+                        if !unary.argument.is_identifier_reference()
+                            || ctx
+                                .ancestor_scopes()
+                                .any(|scope| ctx.scoping().scope_flags(scope).is_with())
+                        {
+                            return None;
+                        }
+                        Self::stable_argument_binding(argument, ctx)?;
+                    }
                     &mut unary.argument
                 }
                 Expression::StaticMemberExpression(member) => &mut member.object,

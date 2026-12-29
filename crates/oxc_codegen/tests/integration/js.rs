@@ -52,6 +52,7 @@ fn module_decl() {
         "import x from './foo.custom' with { 'type': 'json' }",
         "import x from\"./foo.custom\"with{\"type\":\"json\"};",
     );
+    test_minify("import {} from './foo.js' with {}", "import{}from\"./foo.js\" with{};");
     test_minify("import {} from './a\"b.mjs';", "import{}from'./a\"b.mjs';");
     test_minify(
         "export { default } from './foo.js' with { type: 'json' }",
@@ -635,6 +636,7 @@ fn arrow() {
 #[test]
 fn conditional() {
     test_minify("a ? b : c", "a?b:c;");
+    test_minify("a ? (b ? async(x) : y => z) : w;", "a?b?async(x):y=>z:w;");
     test_minify("a ? (b, c) : (d, e)", "a?(b,c):(d,e);");
     test_minify("a ? b : c ? b : c", "a?b:c?b:c;");
     test_minify("(a ? b : c) ? b : c", "(a?b:c)?b:c;");
@@ -1357,7 +1359,7 @@ fn html_comments() {
     );
     test_unambiguous(
         "const test = 'a'; <!-- comment\nconsole.log('test');\n",
-        "const test = \"a\";\n<!-- comment\nconsole.log(\"test\");\n",
+        "const test = \"a\"; <!-- comment\nconsole.log(\"test\");\n",
     );
     test_unambiguous("const x = 1;\n--> comment\n", "const x = 1;\n--> comment\n");
     test_unambiguous(
@@ -1367,12 +1369,12 @@ fn html_comments() {
     // `<!--` comments out rest of line - everything after is a comment
     test_unambiguous(
         "const test = 'a'; <!-- Test --> console.log('not executed'); //\n",
-        "const test = \"a\";\n<!-- Test --> console.log('not executed'); //\n",
+        "const test = \"a\"; <!-- Test --> console.log('not executed'); //\n",
     );
     // Injection: `<!--` comments out rest of line, but code on NEXT line executes
     test_unambiguous(
         "const test = 'a'; <!--\nconsole.log('injection');\n",
-        "const test = \"a\";\n<!--\nconsole.log(\"injection\");\n",
+        "const test = \"a\"; <!--\nconsole.log(\"injection\");\n",
     );
     // `-->` at start of line is also a comment
     test_unambiguous(

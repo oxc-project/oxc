@@ -31,7 +31,7 @@ mod es2019;
 mod es2020;
 mod es2021;
 mod es2022;
-mod es2026;
+mod es2027;
 mod jsx;
 mod proposals;
 mod regexp;
@@ -51,7 +51,7 @@ use es2019::ES2019;
 use es2020::ES2020;
 use es2021::ES2021;
 use es2022::ES2022;
-use es2026::ES2026;
+use es2027::ES2027;
 use jsx::Jsx;
 use regexp::RegExp;
 use rustc_hash::FxHashMap;
@@ -72,7 +72,7 @@ pub use crate::{
     es2020::ES2020Options,
     es2021::ES2021Options,
     es2022::{ClassPropertiesOptions, ES2022Options},
-    es2026::ES2026Options,
+    es2027::ES2027Options,
     jsx::{JsxOptions, JsxRuntime, ReactRefreshOptions},
     options::{
         ESFeature, ESTarget, Engine, EngineTargets, EnvOptions, Module, TransformOptions,
@@ -91,7 +91,7 @@ pub struct TransformerReturn {
     /// Updated semantic scoping after all transforms have run.
     pub scoping: Scoping,
     /// Helpers used by this transform.
-    #[deprecated = "Internal usage only"]
+    #[deprecated(since = "0.40.0", note = "Internal usage only")]
     pub helpers_used: FxHashMap<Helper, String>,
 }
 
@@ -186,7 +186,7 @@ impl<'a> Transformer<'a> {
                 &ast_builder,
                 program.source_type,
             ),
-            x2_es2026: ES2026::new(self.env.es2026),
+            x2_es2027: ES2027::new(self.env.es2027),
             x2_es2022: ES2022::new(
                 self.env.es2022.top_level_await,
                 self.state.class_transform,
@@ -221,7 +221,7 @@ struct TransformerImpl<'a> {
     decorator: Decorator<'a>,
     plugins: Plugins<'a>,
     x1_jsx: Jsx<'a>,
-    x2_es2026: ES2026<'a>,
+    x2_es2027: ES2027<'a>,
     x2_es2022: ES2022<'a>,
     x2_es2021: ES2021,
     x2_es2020: ES2020<'a>,
@@ -242,7 +242,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         }
         self.plugins.enter_program(program, ctx);
         self.x1_jsx.enter_program(program, ctx);
-        self.x2_es2026.enter_program(program, ctx);
+        self.x2_es2027.enter_program(program, ctx);
     }
 
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -395,7 +395,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
 
     fn exit_static_block(&mut self, block: &mut StaticBlock<'a>, ctx: &mut TraverseCtx<'a>) {
         self.common.exit_static_block(block, ctx);
-        self.x2_es2026.exit_static_block(block, ctx);
+        self.x2_es2027.exit_static_block(block, ctx);
         self.x2_es2022.exit_static_block(block, ctx);
     }
 
@@ -513,7 +513,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
         self.common.enter_function_body(body, ctx);
-        self.x2_es2026.enter_function_body(body, ctx);
+        self.x2_es2027.enter_function_body(body, ctx);
     }
 
     fn exit_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -702,16 +702,17 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
                 | Statement::ClassDeclaration(_)
                 | Statement::ExportDeclaration(_)
                 | Statement::ExportDefaultDeclaration(_)
+                | Statement::DoWhileStatement(_)
+                | Statement::ForInStatement(_)
                 | Statement::ForOfStatement(_)
                 | Statement::ForStatement(_)
+                | Statement::WhileStatement(_)
                 | Statement::LabeledStatement(_)
                 | Statement::SwitchStatement(_)
                 | Statement::TSEnumDeclaration(_)
                 | Statement::TSExportAssignment(_)
         ) {
             self.enter_statement_impl(stmt, ctx);
-        } else if self.x2_es2022.needs_all_statement_entry() {
-            self.x2_es2022.enter_statement(stmt, ctx);
         }
     }
 
@@ -753,7 +754,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_for_of_statement(stmt, ctx);
         }
-        self.x2_es2026.enter_for_of_statement(stmt, ctx);
+        self.x2_es2027.enter_for_of_statement(stmt, ctx);
         self.x2_es2018.enter_for_of_statement(stmt, ctx);
     }
 
@@ -765,7 +766,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
     }
 
     fn enter_try_statement(&mut self, stmt: &mut TryStatement<'a>, ctx: &mut TraverseCtx<'a>) {
-        self.x2_es2026.enter_try_statement(stmt, ctx);
+        self.x2_es2027.enter_try_statement(stmt, ctx);
     }
 
     fn enter_catch_clause(&mut self, clause: &mut CatchClause<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -867,7 +868,7 @@ impl<'a> TransformerImpl<'a> {
             typescript.enter_statement(stmt, ctx);
         }
         self.x2_es2018.enter_statement(stmt, ctx);
-        self.x2_es2026.enter_statement(stmt, ctx);
+        self.x2_es2027.enter_statement(stmt, ctx);
         self.x2_es2022.enter_statement(stmt, ctx);
     }
 

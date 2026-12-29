@@ -1,0 +1,22 @@
+---
+source: crates/oxc_isolated_declarations/tests/mod.rs
+input_file: crates/oxc_isolated_declarations/tests/fixtures/enum-shadowed-globals.ts
+---
+```
+==================== .D.TS ====================
+
+export declare const enum Values {
+	Infinity = 3,
+	NaN = 6,
+	Sum = 9
+}
+export declare enum Labels {
+	NaN = "missing",
+	Alias = "missing"
+}
+export declare enum Runtime {
+	Infinity,
+	A,
+	NaN,
+	B
+}

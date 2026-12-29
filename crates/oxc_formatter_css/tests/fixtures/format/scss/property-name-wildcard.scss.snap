@@ -1,0 +1,48 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// Tailwind's `*` at the end of a theme variable name (`.css` reads it as part of the name)
+@theme {
+  --color-*: initial;
+  --font-* : initial;
+  --Text-*:initial;
+  --*: initial;
+  --spacing-* /* c */: initial;
+  --radius-*: /* c */ initial;
+  --shadow-* // c
+  : initial;
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// Tailwind's `*` at the end of a theme variable name (`.css` reads it as part of the name)
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --Text-*: initial;
+  --*: initial;
+  --spacing-* /* c */: initial;
+  --radius-*: /* c */ initial;
+  --shadow-* // c
+  : initial;
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// Tailwind's `*` at the end of a theme variable name (`.css` reads it as part of the name)
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --Text-*: initial;
+  --*: initial;
+  --spacing-* /* c */: initial;
+  --radius-*: /* c */ initial;
+  --shadow-* // c
+  : initial;
+}
+
+===================== End =====================

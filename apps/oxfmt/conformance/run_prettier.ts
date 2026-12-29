@@ -155,6 +155,12 @@ const IGNORE = [
   "js/babel-plugins/namespace-import-filter.js",
   // Syntax recovery
   "typescript/error-recovery/",
+  // Trailing comma in type arguments (TS1009)
+  "typescript/assignment/issue-5370.ts",
+  "typescript/interface2/break/break.ts",
+  "typescript/trailing-comma/type-parameters-vs-arguments.ts",
+  // Default value without a body (TS2371)
+  "typescript/conformance/classes/constructorDeclarations/constructorParameters/constructorOverloadsWithDefaultValues.ts",
   // Trailing comma after rest element
   "typescript/trailing-comma/invalid.ts",
   // `<<` right after a heritage clause's or JSX element's type argument `<`

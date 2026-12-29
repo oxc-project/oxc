@@ -117,7 +117,7 @@ a {
 [data-x="#{/* c */$x}"] {
   top: 0;
 }
-@supports selector([attr=/* c */ "#{$x}"]) {
+@supports selector([attr= /* c */ "#{$x}"]) {
   a {
     top: 0;
   }
@@ -198,7 +198,7 @@ a {
 [data-x="#{/* c */$x}"] {
   top: 0;
 }
-@supports selector([attr=/* c */ "#{$x}"]) {
+@supports selector([attr= /* c */ "#{$x}"]) {
   a {
     top: 0;
   }

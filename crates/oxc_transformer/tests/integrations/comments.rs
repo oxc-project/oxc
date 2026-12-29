@@ -1,7 +1,28 @@
+use std::path::Path;
+
+use oxc_allocator::Allocator;
+use oxc_parser::Source;
+use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
-use oxc_transformer::TransformOptions;
+use oxc_transformer::{TransformOptions, Transformer};
 
 use crate::{test, test_with_source_type};
+
+#[test]
+fn hoisted_block_function_keeps_no_side_effects_annotation() {
+    let allocator = Allocator::default();
+    let source = "if (ok) { /* @__NO_SIDE_EFFECTS__ */ function f() {} } var f; f();";
+    let mut program =
+        Source::from_str(source, SourceType::ts().with_script(true), &allocator).parse().program;
+    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+    let result = Transformer::new(&allocator, Path::new("case.ts"), &TransformOptions::default())
+        .build_with_scoping(scoping, &mut program);
+    assert!(result.diagnostics.is_empty());
+    let scoping = result.scoping;
+    let f = scoping.get_binding(scoping.root_scope_id(), "f".into()).unwrap();
+    assert_eq!(scoping.no_side_effects().len(), 1);
+    assert!(scoping.no_side_effects().contains(&f));
+}
 
 #[test]
 fn preserve_file_coverage_comment_when_typescript_import_is_removed() {
@@ -59,4 +80,19 @@ fn lowered_class_field_keeps_trailing_function_comment_inside_call() {
     assert_eq!(output, expected);
     let output2 = test(&output, &options).expect("transform should succeed");
     assert_eq!(output2, expected);
+}
+
+#[test]
+fn lowered_jsx_keeps_comments_on_elements_and_fragments() {
+    let source =
+        "<Panel icon={/* istanbul ignore next */ <Icon />}>{/* v8 ignore next */ <></>}</Panel>;";
+    let output =
+        test_with_source_type(source, SourceType::jsx(), &TransformOptions::default()).unwrap();
+    let expected = "import { jsx as _jsx, Fragment as _Fragment } from 'react/jsx-runtime';
+/* @__PURE__ */ _jsx(Panel, {
+\ticon: /* istanbul ignore next */ /* @__PURE__ */ _jsx(Icon, {}),
+\tchildren: /* v8 ignore next */ /* @__PURE__ */ _jsx(_Fragment, {})
+});
+";
+    assert_eq!(output, expected);
 }

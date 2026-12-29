@@ -27,7 +27,7 @@ use oxc_css_parser::{
     token::Token,
 };
 use oxc_formatter_core::{
-    SourceText, arena_cow_str,
+    Placeholder, SourceText, arena_cow_str,
     builders::{
         empty_line, group, hard_line_break, if_group_breaks, indent, soft_block_indent,
         soft_line_break, soft_line_break_or_space, space, text, token,
@@ -80,8 +80,40 @@ fn canonical_unit(lowercased: &str) -> Option<&'static str> {
 }
 
 pub(super) fn write_number(number: &Number, f: &mut CssFormatter<'_, '_>) {
-    let printed = print_css_number(f.context().source_text().text_for(&to_span(number.span)));
+    let source = f.context().source_text();
+    let span = to_span(number.span);
+    let raw = source.text_for(&span);
+    let glued = f.context().template_placeholder().is_some_and(|placeholder| {
+        is_glued_to_placeholder(
+            source.as_str(),
+            span.start as usize,
+            span.end as usize,
+            placeholder,
+        )
+    });
+    let printed = if glued { Cow::Borrowed(raw) } else { print_css_number(raw) };
     write!(f, text(arena_cow_str(&printed, f)));
+}
+
+/// `${a}.5s` / `${a}1.50s` / `1.0${b}s`: the digits are a part of a number only the host knows,
+/// so normalizing them changes it (`${a}0.5s`).
+///
+/// Reads the source, not the sibling nodes: an operation nests the number away from the placeholder (`calc(${a}.5s * 2)`).
+fn is_glued_to_placeholder(
+    source: &str,
+    start: usize,
+    end: usize,
+    placeholder: Placeholder<'_>,
+) -> bool {
+    // The name characters glued to a placeholder are its suffix (`1` of `${a}1.50s`)
+    source[end..].starts_with(placeholder.prefix)
+        || source[..start]
+            .trim_end_matches(|c: char| !c.is_ascii() || is_word_char(c as u8))
+            .ends_with(placeholder.suffix)
+}
+
+fn is_word_char(b: u8) -> bool {
+    b == b'_' || b == b'-' || b.is_ascii_alphanumeric() || b >= 0x80
 }
 
 fn write_dimension<'a>(dimension: &Dimension<'a>, f: &mut CssFormatter<'_, 'a>) {
@@ -167,7 +199,12 @@ pub(super) fn write_attribute_str<'a>(str: &Str<'a>, f: &mut CssFormatter<'_, 'a
 /// (Prettier's raw selector-text print path:
 /// spacing and newlines stay verbatim and nothing ever breaks on line width).
 pub(super) fn write_adjusted_verbatim<'a>(raw: &'a str, f: &mut CssFormatter<'_, 'a>) {
-    let adjusted = adjust_numbers_and_strings(raw, f.options(), f.allocator());
+    let adjusted = adjust_numbers_and_strings(
+        raw,
+        f.options(),
+        f.context().template_placeholder(),
+        f.allocator(),
+    );
     write!(f, text(arena_cow_str(&adjusted, f)));
 }
 
@@ -191,6 +228,7 @@ pub(super) fn write_adjusted_verbatim<'a>(raw: &'a str, f: &mut CssFormatter<'_,
 pub(super) fn adjust_numbers_and_strings<'a>(
     raw: &'a str,
     options: &CssFormatOptions,
+    placeholder: Option<Placeholder<'_>>,
     allocator: &'a Allocator,
 ) -> Cow<'a, str> {
     let bytes = raw.as_bytes();
@@ -203,7 +241,6 @@ pub(super) fn adjust_numbers_and_strings<'a>(
     let mut i = 0usize;
 
     let is_word_start = |b: u8| b == b'_' || b.is_ascii_alphabetic() || b >= 0x80;
-    let is_word_char = |b: u8| b == b'_' || b == b'-' || b.is_ascii_alphanumeric() || b >= 0x80;
     // `(?:\d*\.\d+|\d+\.?)(?:e[+-]?\d+)?`:
     // returns the end index, or `start` if no number begins here.
     let scan_number = |start: usize| -> usize {
@@ -334,7 +371,9 @@ pub(super) fn adjust_numbers_and_strings<'a>(
             if number_end > i {
                 let unit_end = scan_unit(number_end);
                 let glued_end = scan_glued_numbers(unit_end);
-                if glued_end > unit_end {
+                if glued_end > unit_end
+                    || placeholder.is_some_and(|p| is_glued_to_placeholder(raw, i, unit_end, p))
+                {
                     out.push_str(&raw[i..glued_end]);
                     i = glued_end;
                     continue;
@@ -523,6 +562,28 @@ fn is_word_like(value: &ComponentValue<'_>) -> bool {
     )
 }
 
+/// A placeholder at the left edge, an operation's first operand included:
+/// `${a}${b} + 2` parses as `${a}` and `${b} + 2`, though the two may be one word.
+fn starts_with_placeholder(value: &ComponentValue<'_>) -> bool {
+    match value {
+        ComponentValue::Placeholder(_) => true,
+        ComponentValue::SassBinaryExpression(binary) => starts_with_placeholder(&binary.left),
+        ComponentValue::Calc(calc) => starts_with_placeholder(&calc.left),
+        _ => false,
+    }
+}
+
+/// The right edge counterpart of [`starts_with_placeholder`] (`1 + ${a}${b}`, `-${a}${b}`)
+fn ends_with_placeholder(value: &ComponentValue<'_>) -> bool {
+    match value {
+        ComponentValue::Placeholder(_) => true,
+        ComponentValue::SassBinaryExpression(binary) => ends_with_placeholder(&binary.right),
+        ComponentValue::SassUnaryExpression(unary) => ends_with_placeholder(&unary.expr),
+        ComponentValue::Calc(calc) => ends_with_placeholder(&calc.right),
+        _ => false,
+    }
+}
+
 fn is_func_like(value: &ComponentValue<'_>) -> bool {
     matches!(value, ComponentValue::Function(_) | ComponentValue::Url(_))
 }
@@ -621,7 +682,7 @@ impl ValueContext<'_> {
 /// Inline up to 4 groups: most values have one.
 pub(super) fn split_comma_groups<'b, 'a>(
     values: &'b [ComponentValue<'a>],
-) -> SmallVec<[(&'b [ComponentValue<'a>], Option<u32>); 4]> {
+) -> SmallVec<(&'b [ComponentValue<'a>], Option<u32>), 4> {
     let mut groups = SmallVec::new();
     let mut start = 0;
     let mut depth = 0i32;
@@ -697,7 +758,7 @@ pub(super) fn comma_group_is_multi(group: &[ComponentValue<'_>]) -> bool {
 /// A group's separator comma:
 /// a block comment between the group and its comma stays before the comma (`a /* c */, b`),
 /// a same-line `//` there rides past it (`a // c\n,` -> `a, // c`: the comma cannot follow a `//`),
-/// a same-line `//` right after it stays on its line (`a, // c`);
+/// a same-line `//` right after it stays on its line (`a, // c`), unless one from before the comma took that line;
 /// own-line comments and anything past those lead the next group (FORMATTER_POLICY's best-effort "comment position kept").
 pub(super) fn write_group_comma(comma_start: Option<u32>, f: &mut CssFormatter<'_, '_>) {
     let Some(comma) = comma_start else {
@@ -706,13 +767,14 @@ pub(super) fn write_group_comma(comma_start: Option<u32>, f: &mut CssFormatter<'
     };
     let line_comment_deferred = flush_comments_before_separator(comma, f);
     write!(f, ",");
-    flush_line_comment_after_comma(comma, f);
     if line_comment_deferred {
         // Flushes the deferred `//` right behind the comma and ends the line.
         // A hardline, not `expand_parent`:
         // inside a `fill` the latter would also break the separator BEFORE this entry (`@each $k\n in a, // c`),
         // the former keeps it (`@each $k in a, // c`).
         write!(f, hard_line_break());
+    } else {
+        flush_line_comment_after_comma(comma, f);
     }
 }
 
@@ -1166,6 +1228,53 @@ pub(super) fn flush_trailing_value_comments(upper_bound: u32, f: &mut CssFormatt
 pub(super) fn write_colon(colon_start: u32, f: &mut CssFormatter<'_, '_>) {
     flush_trailing_value_comments(colon_start, f);
     write!(f, ":");
+}
+
+/// Any still-unclaimed comment before `end` that keeps the break after it
+pub(super) fn has_breaking_comment_before(end: u32, f: &CssFormatter<'_, '_>) -> bool {
+    let source = f.context().source_text();
+    f.context().comments().iter_before(end).any(|&c| comments::breaks_after(c, source))
+}
+
+/// Whether the comments between a `:` and the value at `value_start` start their own line and end one:
+/// they keep both breaks.
+pub(super) fn has_own_line_lead(value_start: u32, f: &CssFormatter<'_, '_>) -> bool {
+    has_breaking_comment_before(value_start, f)
+        && f.context()
+            .comments()
+            .peek()
+            .is_some_and(|c| comment_is_own_line(c, f.context().source_text()))
+}
+
+/// [`write_colon`] of a key whose value starts at `value_start` (a map key, a keyword argument, ...),
+/// with the break before an own-line comment behind it.
+pub(super) fn write_key_colon(colon_start: u32, value_start: u32, f: &mut CssFormatter<'_, '_>) {
+    write_colon(colon_start, f);
+    if has_own_line_lead(value_start, f) {
+        write!(f, hard_line_break());
+    }
+}
+
+/// `: value` of a key whose pair is not indented (a parameter, a module's config, a media feature):
+/// after a comment ending its line, the value continues one level in.
+pub(super) fn write_key_colon_and_value<'a>(
+    colon_start: u32,
+    value_start: u32,
+    write_value: impl Fn(&mut CssFormatter<'_, 'a>),
+    f: &mut CssFormatter<'_, 'a>,
+) {
+    let breaks = has_breaking_comment_before(value_start, f);
+    let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
+        write_key_colon(colon_start, value_start, f);
+        write!(f, space());
+        flush_value_comments(value_start, f);
+        write_value(f);
+    });
+    if breaks {
+        write!(f, indent(&body));
+    } else {
+        write!(f, body);
+    }
 }
 
 /// `!important`, normalized (`!  IMPORTANT` too).
@@ -1658,11 +1767,11 @@ fn base_separator(
     // Prettier: an at-word placeholder glued to a paren group gets a `softline`
     // (`${fn}(30px)` may break BEFORE the parens, keeping the paren group intact on the next line).
     if gap_empty
-        && matches!(prev, ComponentValue::Placeholder(_))
         && matches!(
             curr,
             ComponentValue::SassParenthesizedExpression(_) | ComponentValue::SassMap(_)
         )
+        && ends_with_placeholder(prev)
     {
         return Separator::SoftBreak;
     }
@@ -1672,8 +1781,10 @@ fn base_separator(
     // So does the Less keyword `-` (`1 -"t"`, `1-`): a space after it would make it an operator,
     // and a comment glued after it is no space to less.js (`1 -/* c */ 2`)
     if (gap_empty
-        && (matches!(prev, ComponentValue::TokenWithSpan(_) | ComponentValue::Placeholder(_))
-            || matches!(curr, ComponentValue::TokenWithSpan(_) | ComponentValue::Placeholder(_))
+        && (matches!(prev, ComponentValue::TokenWithSpan(_))
+            || matches!(curr, ComponentValue::TokenWithSpan(_))
+            || ends_with_placeholder(prev)
+            || starts_with_placeholder(curr)
             || matches!(prev, ComponentValue::Delimiter(_))
             || matches!(curr, ComponentValue::Delimiter(_))
             || is_less_keyword_minus(prev, source)
@@ -1930,8 +2041,8 @@ pub(super) fn write_component_value<'a>(
             ) {
                 let name_span = to_span(kw.name.span());
                 write!(f, text(source.text_for(&name_span)));
-                write_colon(kw.colon_span.start, f);
-                write!(f, " ");
+                write_key_colon(kw.colon_span.start, kw.value.span().start, f);
+                write!(f, space());
                 // A comment after the `:` leads the value
                 flush_value_comments(kw.value.span().start, f);
                 write_component_value(&kw.value, ctx, f);
@@ -1946,7 +2057,7 @@ pub(super) fn write_component_value<'a>(
                 let name_span = to_span(kw.name.span());
                 let key = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                     write!(f, text(f.context().source_text().text_for(&name_span)));
-                    write_colon(kw.colon_span.start, f);
+                    write_key_colon(kw.colon_span.start, kw.value.span().start, f);
                 });
                 let val = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                     flush_value_comments(kw.value.span().start, f);

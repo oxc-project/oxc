@@ -15,9 +15,16 @@ use crate::{
     rule::{DefaultRuleConfig, Rule},
 };
 
-fn no_cond_assign_diagnostic(span: Span) -> OxcDiagnostic {
+fn no_cond_assign_diagnostic(span: Span, mode: NoCondAssignConfig) -> OxcDiagnostic {
     OxcDiagnostic::warn("Expected a conditional expression and instead saw an assignment")
-        .with_help("Consider wrapping the assignment in additional parentheses")
+        .with_help(match mode {
+            NoCondAssignConfig::ExceptParens => {
+                "Consider wrapping the assignment in additional parentheses"
+            }
+            NoCondAssignConfig::Always => {
+                "Move the assignment out of the condition or use a comparison"
+            }
+        })
         .with_label(span)
 }
 
@@ -52,12 +59,14 @@ declare_oxc_lint!(
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
+    /// <!-- oxfmt-ignore-start -->
     /// ```js
     /// // Check the user's job title
     /// if (user.jobTitle = "manager") {
     ///     // user.jobTitle is now incorrect
     /// }
     /// ```
+    /// <!-- oxfmt-ignore-end -->
     ///
     /// Examples of **correct** code for this rule:
     /// ```js
@@ -91,6 +100,12 @@ impl Rule for NoCondAssign {
                 }
             }
             AstKind::ConditionalExpression(expr) => {
+                // A ternary test needs two pairs of parentheses to mark an intentional assignment.
+                if let Expression::ParenthesizedExpression(paren) = &expr.test
+                    && matches!(paren.expression, Expression::ParenthesizedExpression(_))
+                {
+                    return;
+                }
                 self.check_expression(ctx, expr.test.get_inner_expression());
             }
             AstKind::AssignmentExpression(expr) if self.0 == NoCondAssignConfig::Always => {
@@ -106,8 +121,7 @@ impl Rule for NoCondAssign {
                         AstKind::ConditionalExpression(cond_expr) => Some(cond_expr.test.span()),
                         AstKind::Function(_)
                         | AstKind::ArrowFunctionExpression(_)
-                        | AstKind::Program(_)
-                        | AstKind::BlockStatement(_) => break,
+                        | AstKind::Program(_) => break,
                         _ => None,
                     }) else {
                         continue;
@@ -116,7 +130,7 @@ impl Rule for NoCondAssign {
                     // Only report the diagnostic if the assignment is in a span where it should
                     // not be. For example, report `if (a = b) { ... }`, not `if (...) { a = b }`.
                     if conditional_span.contains_inclusive(assignment_span) {
-                        Self::emit_diagnostic(ctx, expr);
+                        self.emit_diagnostic(ctx, expr);
                         return;
                     }
                 }
@@ -128,7 +142,7 @@ impl Rule for NoCondAssign {
 
 impl NoCondAssign {
     #[expect(clippy::cast_possible_truncation)]
-    fn emit_diagnostic(ctx: &LintContext<'_>, expr: &AssignmentExpression<'_>) {
+    fn emit_diagnostic(&self, ctx: &LintContext<'_>, expr: &AssignmentExpression<'_>) {
         let operator = expr.operator.as_str();
         let mut operator_span = Span::new(expr.left.span().end, expr.right.span().start);
         let start = ctx
@@ -137,16 +151,14 @@ impl NoCondAssign {
         operator_span.start += start;
         operator_span.end = operator_span.start + operator.len() as u32;
 
-        ctx.diagnostic(no_cond_assign_diagnostic(operator_span));
+        ctx.diagnostic(no_cond_assign_diagnostic(operator_span, self.0));
     }
 
     fn check_expression(&self, ctx: &LintContext<'_>, expr: &Expression<'_>) {
-        let mut expr = expr;
-        if self.0 == NoCondAssignConfig::Always {
-            expr = expr.get_inner_expression();
-        }
-        if let Expression::AssignmentExpression(expr) = expr {
-            Self::emit_diagnostic(ctx, expr);
+        if self.0 == NoCondAssignConfig::ExceptParens
+            && let Expression::AssignmentExpression(expr) = expr
+        {
+            self.emit_diagnostic(ctx, expr);
         }
     }
 }
@@ -228,6 +240,8 @@ fn test() {
             Some(serde_json::json!(["always"])),
         ),
         ("let a = 1; a = a ? (a += 5) : 1;", Some(serde_json::json!(["always"]))),
+        ("const result = ((x = y)) ? a : b;", None),
+        ("((x = y)) ? a : b;", Some(serde_json::json!(["except-parens"]))),
     ];
 
     let fail = vec![
@@ -259,6 +273,9 @@ fn test() {
         ("(((3496.29)).bkufyydt = 2e308) ? foo : bar;", None),
         // the `=` inside the comment is not the operator
         ("while (a /* = */ = b) {}", Some(serde_json::json!(["always"]))),
+        ("((x = y)) ? a : b;", Some(serde_json::json!(["always"]))),
+        ("if ((x = (y = z))) {}", Some(serde_json::json!(["always"]))),
+        ("if (class { static { { x = 1; } } }) {}", Some(serde_json::json!(["always"]))),
     ];
 
     Tester::new(NoCondAssign::NAME, NoCondAssign::PLUGIN, pass, fail).test_and_snapshot();

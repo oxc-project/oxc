@@ -296,22 +296,21 @@ impl<'a> PeepholeOptimizations {
             let Some(first) = seq.expressions.first_mut() else { return false };
             next = first;
         }
-        let can_forward = matches!(&*prev, Expression::AssignmentExpression(assign)
-            if Self::can_elide_local_read(assign, symbol_id, ctx));
         let slot = if let (
             Expression::AssignmentExpression(assign),
             Expression::AssignmentExpression(copy),
         ) = (&*prev, &mut *next)
             && !matches!(copy.left, AssignmentTarget::ComputedMemberExpression(_))
         {
-            if !can_forward
-                || !copy.operator.is_assign()
+            if !copy.operator.is_assign()
                 || !Self::can_extend_assignment_chain(assign, symbol_id, copy, ctx)
             {
                 return false;
             }
             &mut copy.right
         } else {
+            let can_forward = matches!(&*prev, Expression::AssignmentExpression(assign)
+                if Self::can_elide_local_read(assign, symbol_id, ctx));
             let Some(slot) =
                 Self::first_evaluated_symbol_read_mut(next, symbol_id, can_forward, ctx)
             else {
@@ -360,6 +359,13 @@ impl<'a> PeepholeOptimizations {
                 Some(value)
             }
         };
+        // Sharing a local RHS eliminates only the duplicate read of that local.
+        // Keep the forwarding limits for copies and literals.
+        if !matches!(value, Some(AssignmentValue::Local(_)))
+            && !Self::can_elide_local_read(assign, source, ctx)
+        {
+            return false;
+        }
         let Some(receiver) = copy
             .left
             .as_simple_assignment_target()

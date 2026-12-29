@@ -64,7 +64,8 @@ define_token_kind! {
     Eof = 0 => "EOF",
 
     Ident = 1 => "IDENT",
-    PrivateIdent = 2 => "PRIVATE_IDENT",
+    // Keyword matching takes kinds up to `Number` for word chars, so no other emitted kind is there.
+    Decimal = 2 => "DECIMAL",
     Number = 3 => "NUMBER",
     BigInt = 4 => "BIGINT",
     String = 5 => "STRING",
@@ -88,7 +89,7 @@ define_token_kind! {
     TemplateHeadCooked = 20 => "TEMPLATE_HEAD_COOKED",
     TemplateMiddleCooked = 21 => "TEMPLATE_MIDDLE_COOKED",
     TemplateTailCooked = 22 => "TEMPLATE_TAIL_COOKED",
-    Decimal = 23 => "DECIMAL",
+    PrivateIdent = 23 => "PRIVATE_IDENT",
     Float = 24 => "FLOAT",
     Binary = 25 => "BINARY",
     Octal = 26 => "OCTAL",
@@ -528,6 +529,9 @@ mod tests {
             }
             if kind.is_trivia() {
                 assert!((TRIVIA_MIN..=TRIVIA_MAX).contains(&byte), "{}", kind.name());
+            }
+            if !matches!(kind, TokenKind::Eof | TokenKind::Ident | TokenKind::Decimal) {
+                assert!(byte >= tk!(Number), "{} looks like a word char", kind.name());
             }
         }
         #[expect(clippy::assertions_on_constants)]

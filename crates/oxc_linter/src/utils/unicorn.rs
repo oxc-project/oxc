@@ -484,7 +484,7 @@ where
     S: IntoIterator<Item = &'a str>,
 {
     // Member chains are short in practice; keep the segments on the stack.
-    let mut path: SmallVec<[&str; 4]> = SmallVec::new();
+    let mut path: SmallVec<&str, 4> = SmallVec::new();
 
     while let Some(member_expr) = expr.as_member_expression() {
         let MemberExpression::StaticMemberExpression(static_mem_expr) = member_expr else {

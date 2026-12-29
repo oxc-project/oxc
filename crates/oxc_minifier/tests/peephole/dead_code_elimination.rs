@@ -691,6 +691,10 @@ fn preserve_switch_case_comments() {
     );
     test(
         "switch (x) { case 1: { a(); b(); // fall through\n} default: c(); }",
+        "switch (x) { case 1: a(); b(); // fall through\ndefault: c(); }",
+    );
+    test(
+        "switch (x) { case 1: { a(); b();\n// fall through\n} default: c(); }",
         "switch (x) { case 1: a(); b();\n// fall through\ndefault: c(); }",
     );
 }

@@ -1,16 +1,39 @@
-use oxc_ast::{Comment, ast::Statement};
+use oxc_ast::{
+    Comment,
+    ast::{Statement, TSType},
+};
 use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
 
 use crate::{
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
+    format_args,
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
-        prelude::{empty_line, format_once, hard_line_break, soft_line_indent_or_space, space},
-        trivia::{FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments},
+        prelude::{
+            empty_line, format_once, format_with, group, hard_line_break, indent,
+            indent_if_group_breaks, line_suffix_boundary, soft_line_break_or_space,
+            soft_line_indent_or_space, space,
+        },
+        trivia::{
+            FormatCommentBeforeContent, FormatLeadingComments, FormatTrailingComments,
+            end_line_of_waiting_comment, format_comment_text, write_line_comment_suffix,
+        },
     },
-    print::semicolon::write_suppressed_statement,
-    utils::format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+    print::{
+        semicolon::{
+            right_edge_leaf_end, suppressed_statement_content_end,
+            trailing_comments_to_move_behind_semicolon, write_suppressed_statement,
+        },
+        union_prints_itself,
+    },
+    utils::{
+        format_node_without_trailing_comments::{
+            FormatNodeWithoutTrailingComments, format_content_without_comments_after,
+        },
+        typecast::breaks_line,
+        typescript::left_edge_type_start,
+    },
     write,
 };
 
@@ -38,13 +61,44 @@ use crate::{
 /// A pending `space()` a caller has already emitted is safe:
 /// the printer coalesces consecutive spaces and drops them at a line start.
 pub fn write_head_body_separator(body_start: u32, f: &mut JsFormatter<'_, '_>) {
+    // One of the head (`class A implements B. // c` + break + `C {}`) ends its line
+    end_line_of_waiting_comment(f);
     let comments = f.context().comments().comments_before(body_start);
     if comments.first().is_some_and(Comment::preceded_by_newline) {
         write!(f, hard_line_break());
     } else {
         write!(f, space());
     }
-    FormatLeadingComments::Comments(comments).fmt(f);
+    f.context_mut().comments_mut().carry_suppression(comments, body_start);
+    // A block one on the head's line joins the `{`, as with no break in the source
+    if let Some((last, rest)) = comments.split_last()
+        && last.is_block()
+        && last.followed_by_newline()
+        && !comments.iter().any(Comment::preceded_by_newline)
+    {
+        FormatLeadingComments::Comments(rest).fmt(f);
+        write!(f, [FormatCommentBeforeContent::new(last), space()]);
+    } else {
+        FormatLeadingComments::Comments(comments).fmt(f);
+    }
+}
+
+/// Writes `right` behind an operator already written, on a line of its own where it does not fit
+/// or a line comment waits for the end of the operator's line.
+pub fn write_fluid_right<'a>(
+    right: &impl Format<'a, JsFormatContext<'a>>,
+    group_name: &'static str,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let group_id = f.group_id(group_name);
+    write!(
+        f,
+        [
+            group(&indent(&soft_line_break_or_space())).with_group_id(Some(group_id)),
+            line_suffix_boundary(),
+            indent_if_group_breaks(right, group_id)
+        ]
+    );
 }
 
 /// Prints `node` with its generic trailing pass suppressed, then its trailing
@@ -88,8 +142,63 @@ pub fn write_node_with_terminator<'a, T>(
     }
 }
 
-/// Formats a node, then [`write_comments_before_opener`] for the `opener` after it
-/// (a call's `?.`, `<` or `(`, a module's `with` or `assert`).
+/// Writes a space and `right` behind an operator or a keyword already written (`is`, an import's `=`),
+/// or, when a comment ending its line `leads` it, `right` indented, as behind an assignment's `=`:
+/// ```ts
+/// import a =
+///   // c
+///   b.c;
+/// let d: // c
+///   E;
+/// ```
+pub fn write_behind_operator<'a>(
+    right: &impl Format<'a, JsFormatContext<'a>>,
+    leads: bool,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if leads {
+        // One on the operator's line stays on it
+        let is_own_line =
+            f.comments().unprinted_comments().first().is_none_or(Comment::preceded_by_newline);
+        let separator = format_with(|f| {
+            if is_own_line {
+                write!(f, hard_line_break());
+            } else {
+                write!(f, space());
+            }
+        });
+        write!(f, indent(&format_args!(separator, right)));
+    } else {
+        write!(f, [space(), right]);
+    }
+}
+
+/// [`write_behind_operator`] for a type.
+pub fn write_type_behind_operator<'a>(
+    ty: &AstNode<'_, 'a, TSType<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let leads = has_line_ending_comment_before_type(ty, f);
+    write_behind_operator(ty, leads, f);
+}
+
+/// Whether a comment ending its line leads `ty` ([`write_behind_operator`]).
+/// Not for a union: it breaks and indents itself.
+pub fn has_line_ending_comment_before_type(ty: &TSType<'_>, f: &JsFormatter<'_, '_>) -> bool {
+    let comments = f.comments();
+    // The common case
+    if !comments.has_comment_before(ty.span().end) {
+        return false;
+    }
+    let start = left_edge_type_start(ty);
+    // The break behind a block one on the operator's line is the layout's
+    comments.has_line_or_own_line_comment(start)
+        && !(union_prints_itself(ty, comments)
+            // One of a single member (`| A`) prints as that
+            && matches!(ty, TSType::TSUnionType(union) if union.types.len() > 1))
+}
+
+/// Formats a node, then [`write_comments_before_opener`] for the `opener` after it.
 pub struct FormatBeforeOpener<'b, T>(pub &'b T, pub u8);
 
 impl<'a, T> Format<'a, JsFormatContext<'a>> for FormatBeforeOpener<'_, T>
@@ -102,12 +211,55 @@ where
     }
 }
 
-/// Prints the pending comments before `opener` (a call's `?.`, `<` or `(`, a module's `with` or `assert`)
-/// on the preceding node's side,
+/// Prints the pending comments before `opener` on the preceding node's side:
+/// the first byte of a call's `?.`, a `<`, `(`, `[` or `]`, a module's `from`, `with` or `assert`,
 /// the same as before a `}`-to-keyword gap's keyword ([`write_comments_between_blocks`]).
 pub fn write_comments_before_opener(start: u32, opener: u8, f: &mut JsFormatter<'_, '_>) {
     let comments = f.context().comments().comments_before_character(start, opener);
     write_comments_between_blocks(comments, f);
+
+    // It targets the list behind the opener (`f /* prettier-ignore */ <A,B>()`, `function f /* prettier-ignore */ ( a ) {}`)
+    if !comments.is_empty() {
+        let opener_start = f.context().comments().position_after_character(start, opener) - 1;
+        f.context_mut().comments_mut().carry_suppression(comments, opener_start);
+        // The `(` of a list makes no cast
+        f.context_mut().comments_mut().mark_type_cast_comment_as_handled();
+    }
+}
+
+/// [`write_comments_before_opener`], then `tail` starting with that opener, which continues an expression:
+/// behind a comment that ends its line, the rest is indented as a member on a line of its own is.
+/// ```js
+/// a // c
+///   [b];
+/// a // c
+///   (b);
+/// ```
+pub fn write_tail_behind_opener_comments<'a>(
+    start: u32,
+    opener: u8,
+    tail: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let breaks = f.comments().comments_before_character(start, opener).iter().any(breaks_line);
+    let content = format_with(|f| {
+        write_comments_before_opener(start, opener, f);
+        write!(f, tail);
+    });
+    write_indented_if(breaks, &content, f);
+}
+
+/// Writes `content`, indented if `condition` holds.
+pub fn write_indented_if<'a>(
+    condition: bool,
+    content: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    if condition {
+        write!(f, indent(content));
+    } else {
+        write!(f, content);
+    }
 }
 
 /// The node-less half of [`write_node_with_trailing_comments_before`]:
@@ -127,7 +279,8 @@ pub fn write_trailing_comments_before(
 /// [`write_trailing_comments_before`] for an already bounded run of pending `comments`
 /// (e.g. an array hole's before its `,`).
 ///
-/// Right after an opener (`(`, `[`) nothing precedes to trail, so every comment prints in place:
+/// Right after an opener (`(`, `[`), or before it in the source (`for /* c */ (;;)`), nothing precedes to trail,
+/// so every comment prints in place:
 /// same-line block comments glue to it (`for (/* c */;;)`, `[/* c */, a]`),
 /// and a same-line run ending in a line comment moves to its own line as a whole (the opener rule).
 #[must_use = "a riding line comment needs a line break right after the caller's token"]
@@ -135,8 +288,10 @@ pub fn write_trailing_comments<'a>(comments: &'a [Comment], f: &mut JsFormatter<
     let Some(first) = comments.first() else { return false };
     let same_line_count =
         comments.iter().take_while(|comment| !comment.preceded_by_newline()).count();
-    let after_opener =
-        matches!(f.source_text().previous_non_whitespace_byte(first.span.start), Some(b'(' | b'['));
+    let after_opener = match f.source_text().previous_non_whitespace_byte(first.span.start) {
+        Some(b'(' | b'[') => true,
+        _ => f.comments().word_before(first.span.start) == b"for",
+    };
     let (same_line, in_place) = if after_opener {
         if comments[..same_line_count].last().is_some_and(Comment::is_line) {
             write!(f, hard_line_break());
@@ -199,9 +354,8 @@ pub fn write_comments_between_blocks<'a>(
         }
         FormatLeadingComments::Comments(own_line).fmt(f);
         false
-    } else if same_line.last().is_some_and(Comment::is_line) {
-        // Only the last same-line comment can be a line comment
-        // (anything after one starts a new line, landing in `own_line`)
+    } else if same_line.iter().any(Comment::is_line) {
+        // One behind it is behind a dropped `)` in the source (`(a // c` + break + `) /* d */ (b)`)
         write!(f, hard_line_break());
         false
     } else {
@@ -227,6 +381,58 @@ impl<'a, 'b> FormatStatementBody<'a, 'b> {
     }
 }
 
+impl<'a> FormatStatementBody<'a, '_> {
+    /// The body's same-line comments ending with a line one, when its `;` or a dropped `)` is on a later line:
+    /// ```js
+    /// if (a) b() // c
+    /// ;[d].e()
+    /// ```
+    /// It rides behind the `;` without breaking the head's group:
+    /// on the next pass it is behind the whole statement, which prints it.
+    /// Not before a do-while's `while`: the comment ends the body's line there.
+    ///
+    /// Returns the body's content end, the comments before the line one, and the line one.
+    fn riding_line_comment(
+        &self,
+        f: &JsFormatter<'_, 'a>,
+    ) -> Option<(u32, &'a [Comment], &'a Comment)> {
+        let body_span = self.body.span();
+        if matches!(self.body.parent(), AstNodes::DoWhileStatement(_))
+            || !f.comments().has_comment_before(body_span.end)
+            || f.comments().is_span_suppressed(body_span)
+        {
+            return None;
+        }
+        let content_end = match self.body.as_kind() {
+            AstNodeKind::ExpressionStatement(statement) => {
+                right_edge_leaf_end(&statement.expression(), f)
+            }
+            AstNodeKind::VariableDeclaration(declaration) => {
+                let declarator = declaration.declarations().last()?;
+                declarator.init().map_or(declarator.span.end, |init| right_edge_leaf_end(&init, f))
+            }
+            AstNodeKind::BreakStatement(_)
+            | AstNodeKind::ContinueStatement(_)
+            | AstNodeKind::DebuggerStatement(_) => {
+                suppressed_statement_content_end(self.body.as_ref(), f)?
+            }
+            _ => return None,
+        };
+        let mut comments =
+            trailing_comments_to_move_behind_semicolon(f, content_end, body_span.end)?;
+        if comments.is_empty() {
+            // Behind the dropped parens (`(b) // c`)
+            let parens_end = f.comments().end_including_source_parens(content_end, body_span.end);
+            comments = f.context().comments().end_of_line_comments_after(parens_end);
+        }
+        if comments.iter().any(|comment| f.comments().is_suppression_comment(comment)) {
+            return None;
+        }
+        let (line_comment, comments) = comments.split_last()?;
+        line_comment.is_line().then_some((content_end, comments, line_comment))
+    }
+}
+
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatStatementBody<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let kind = self.body.as_kind();
@@ -242,6 +448,15 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatStatementBody<'a, '_> {
             write!(f, [block]);
         } else if self.force_space {
             write!(f, [space(), self.body]);
+        } else if let Some((content_end, comments, line_comment)) = self.riding_line_comment(f) {
+            let content = soft_line_indent_or_space(self.body);
+            format_content_without_comments_after(&content, content_end, f);
+            write!(f, FormatTrailingComments::Comments(comments));
+            f.context_mut().comments_mut().increment_printed_count(line_comment);
+            let line_comment = format_with(|f| {
+                write!(f, [space(), format_comment_text(line_comment)]);
+            });
+            write_line_comment_suffix(&line_comment, comments.is_empty(), f);
         } else {
             write!(
                 f,

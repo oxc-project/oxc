@@ -344,8 +344,27 @@ source: crates/oxc_linter/src/tester.rs
    ·                                ─────────────
    ╰────
 
-  ⚠ eslint(no-restricted-properties): 'legacyApi' is restricted from being used.
+  ⚠ eslint(no-restricted-properties): 'config.secret' is restricted from being used.
    ╭─[no_restricted_properties.tsx:1:1]
- 1 │ legacyApi[method]
-   · ─────────
+ 1 │ config[('secret')]
+   · ──────────────────
+   ╰────
+
+  ⚠ eslint(no-restricted-properties): 'secret' is restricted from being used.
+   ╭─[no_restricted_properties.tsx:1:10]
+ 1 │ const { ['secret' as const]: value } = config;
+   ·          ─────────────────
+   ╰────
+
+  ⚠ eslint(no-restricted-properties): 'config.secret' is restricted from being used.
+   ╭─[no_restricted_properties.tsx:1:1]
+ 1 │ config.secret
+   · ─────────────
+   ╰────
+  help: Use the vault.
+
+  ⚠ eslint(no-restricted-properties): 'secret' is restricted from being used.
+   ╭─[no_restricted_properties.tsx:1:9]
+ 1 │ const { secret } = config;
+   ·         ──────
    ╰────

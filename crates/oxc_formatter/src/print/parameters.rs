@@ -8,14 +8,19 @@ use crate::{
     formatter::{
         JsFormatter,
         prelude::*,
-        trivia::{FormatLeadingComments, FormatTrailingComments, format_trailing_comments},
+        trivia::{FormatTrailingComments, format_trailing_comments},
     },
     options::{FormatTrailingCommas, TrailingSeparator},
-    utils::call_expression::{is_angular_test_wrapper, is_test_call_expression},
+    utils::{
+        call_expression::{is_angular_test_wrapper, is_test_call_expression},
+        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
+        statement_body::write_comments_between_blocks,
+        typecast::breaks_line,
+    },
     write,
 };
 
-use super::FormatWrite;
+use super::{FormatWrite, write_with_default_value};
 
 /// NOTE: In the AST, `this_param` is a sibling field of `FormalParameters`,
 /// but the `FormalParameters` span covers the whole parens INCLUDING `this`.
@@ -36,14 +41,33 @@ pub fn get_this_param<'b, 'a>(
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameters<'a>> {
+    fn is_suppressed(&self, f: &JsFormatter<'_, 'a>) -> bool {
+        // A comment behind the `)` is for the return type or the body
+        f.comments().is_suppressed(self.span.start)
+    }
+
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        // `function foo /**/ () {}`
-        //               ^^^ keep comments printed before parameters
+        // They stay before the `(`, as a call's (DIVERGENCES.md#callee-arguments-gap-comment)
         let comments = f.context().comments().comments_before(self.span.start);
+        if comments.iter().any(breaks_line)
+            // Without type parameters they lead the arrow
+            && !matches!(self.parent(), AstNodes::ArrowFunctionExpression(arrow) if arrow.type_parameters.is_none())
+        {
+            write_comments_between_blocks(comments, f);
+            // A group of its own: the breaks around the comments do not break the parameters
+            write!(f, group(&format_with(|f| self.write_list(f))));
+            return;
+        }
+        // `function foo /**/ () {}`
         if !comments.is_empty() {
             write!(f, [space(), FormatTrailingComments::Comments(comments)]);
         }
+        self.write_list(f);
+    }
+}
 
+impl<'a> AstNode<'_, 'a, FormalParameters<'a>> {
+    fn write_list(&self, f: &mut JsFormatter<'_, 'a>) {
         let parentheses_not_needed = if let AstNodes::ArrowFunctionExpression(arrow) = self.parent()
         {
             can_avoid_parentheses(arrow, f)
@@ -119,29 +143,23 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FormalParameter<'a>> {
                 if self.readonly {
                     write!(f, ["readonly", space()]);
                 }
-                write!(f, self.pattern());
+                if self.initializer.is_some() && self.type_annotation.is_none() {
+                    // Printed behind it (`write_with_default_value`)
+                    write!(f, FormatNodeWithoutTrailingComments(&self.pattern()));
+                } else {
+                    write!(f, self.pattern());
+                }
                 if self.optional {
                     write!(f, "?");
                 }
 
                 if let Some(type_ann) = self.type_annotation() {
-                    if f.comments().has_comment_before(type_ann.span().start) {
-                        write!(f, space());
-                    }
                     write!(f, type_ann);
                 }
-            })
-            .memoized();
+            });
 
             if let Some(initializer) = self.initializer() {
-                // Format `left` early before writing leading comments, so that comments
-                // inside `left` are not treated as leading comments of `= right`
-                left.inspect(f);
-
-                let leading_comments =
-                    f.context().comments().own_line_comments_before(initializer.span().start);
-                write!(f, [FormatLeadingComments::Comments(leading_comments)]);
-                write!(f, [group(&left), space(), "=", space(), initializer]);
+                write_with_default_value(&left, initializer, f);
             } else {
                 write!(f, [left]);
             }

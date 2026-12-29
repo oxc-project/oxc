@@ -159,6 +159,22 @@ impl Vec256<Avx2> {
         })
     }
 
+    /// Shift each of the 4 `u64`s of this [`Vec256`] left by `BITS` bits.
+    ///
+    /// `BITS` must be between 1 and 63 (inclusive).
+    #[inline(always)]
+    pub fn shl_u64<const BITS: i32>(self) -> Self {
+        const { assert!(BITS >= 1 && BITS <= 63, "`BITS` must be 1 to 63") };
+
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                // SAFETY: `Vec256<Avx2>` type guarantees platform supports AVX2
+                Self::new(unsafe { _mm256_slli_epi64::<BITS>(self.inner()) }, self.cpu())
+            }
+            _ => unused!(self)
+        })
+    }
+
     /// Multiply each `u8` by the `i8` at the same position in `factors`,
     /// and add up the 2 products of each `u16`, as an `i16`. The sums saturate.
     #[inline(always)]

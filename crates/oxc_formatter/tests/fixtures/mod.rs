@@ -2,8 +2,8 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter::{
-    BracketSpacing, JsFormatOptions, JsdocOptions, OperatorPosition, QuoteProperties, QuoteStyle,
-    Semicolons, TrailingCommas,
+    BracketSpacing, JsFormatOptions, JsdocOptions, ObjectWrap, OperatorPosition, QuoteProperties,
+    QuoteStyle, Semicolons, TrailingCommas, detect_code_removal,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 use oxc_parser::Source;
@@ -14,7 +14,8 @@ struct JsHarness;
 /// What formatting must leave unchanged, see `FixtureFormatter::Fingerprint`.
 #[derive(Debug, PartialEq)]
 struct Fingerprint {
-    comments: usize,
+    /// In order, which `detect_code_removal` leaves out
+    comments: Vec<String>,
 }
 
 impl FixtureFormatter for JsHarness {
@@ -58,6 +59,15 @@ impl FixtureFormatter for JsHarness {
                     };
                 }
             }
+            "objectWrap" => {
+                if let Some(s) = value.as_str() {
+                    options.object_wrap = match s {
+                        "preserve" => ObjectWrap::Preserve,
+                        "collapse" => ObjectWrap::Collapse,
+                        _ => options.object_wrap,
+                    };
+                }
+            }
             "experimentalOperatorPosition" => {
                 if let Some(s) = value.as_str() {
                     options.operator_position = match s {
@@ -87,9 +97,16 @@ impl FixtureFormatter for JsHarness {
     ) -> Result<String, Box<dyn std::error::Error>> {
         let source_type = SourceType::from_path(path).unwrap();
         let allocator = Allocator::default();
-        let source = Source::from_str(source, source_type, &allocator);
-        let formatted = oxc_formatter::format(source, options.clone()).result?;
-        Ok(formatted.print()?.into_code())
+        let formatted = oxc_formatter::format(
+            Source::from_str(source, source_type, &allocator),
+            options.clone(),
+        )
+        .result?;
+        let code = formatted.print()?.into_code();
+        if let Some(diff) = detect_code_removal(source, &code, source_type) {
+            panic!("{} loses or changes something:\n{diff}\n  output:\n{code}", path.display());
+        }
+        Ok(code)
     }
 
     fn fingerprint(source: &str, path: &Path, options: &Self::Options) -> Fingerprint {
@@ -106,7 +123,11 @@ impl FixtureFormatter for JsHarness {
                 .comments
                 .iter()
                 .filter(|c| !(jsdoc_rewritten && c.is_jsdoc()))
-                .count(),
+                .map(|c| {
+                    let text = c.span.source_text(ret.program.source_text);
+                    text.split_whitespace().collect::<Vec<_>>().join(" ")
+                })
+                .collect(),
         }
     }
 }

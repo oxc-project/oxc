@@ -346,25 +346,23 @@ function normalizeOutput(output: string, cwd: string, fixturesPath: string): str
   const repoRoot = join(import.meta.dirname, "..", "..", "..", "..");
   const rootPath = repoRoot.replace(/\\/g, "/");
 
-  return (
-    output
-      // Collapse Vite+ diagnostics first, they contain ANSI codes of their own.
-      // e.g. `vite.config.ts (1:2) [UNRESOLVED_IMPORT] ...`, followed by a code frame box.
-      // When the checkout path makes the source line long, ` - ...` detail lines replace the box.
-      .replace(
-        // oxlint-disable-next-line no-control-regex
-        /vite\.config\.ts \(\d+:\d+\) [^\n]*(?:(?:\n - [^\n]*)+|\n[ \t]*(?:\x1b\[[0-9;]*m)*╭[\s\S]*?─╯(?:\x1b\[[0-9;]*m)*)?\n?/g,
-        "<Vite+ diagnostic>\n",
-      )
-      // Make ANSI style codes visible so snapshots can pin color behavior
+  return output
+    // Collapse Vite+ diagnostics first, they contain ANSI codes of their own.
+    // e.g. `vite.config.ts (1:2) [UNRESOLVED_IMPORT] ...`, followed by a code frame box.
+    // When the checkout path makes the source line long, ` - ...` detail lines replace the box.
+    .replace(
       // oxlint-disable-next-line no-control-regex
-      .replace(/\x1b/g, "<esc>")
-      .replace(/\d+(?:\.\d+)?s|\d+ms/g, "<time>")
-      .replace(/\.timestamp-[0-9a-f-]+/g, ".timestamp-<timestamp-hash>")
-      .replace(/\\/g, "/")
-      .replace(new RegExp(RegExp.escape(cwdPath), "g"), "<cwd>")
-      .replace(new RegExp(RegExp.escape(fixturesPathPosix), "g"), "<fixtures>")
-      .replace(new RegExp(RegExp.escape(rootPath), "g"), "<root>")
-      .replace(/[^\S\n]+$/gm, "")
-  );
+      /vite\.config\.ts \(\d+:\d+\) [^\n]*(?:(?:\n - [^\n]*)+|\n[ \t]*(?:\x1b\[[0-9;]*m)*╭[\s\S]*?─╯(?:\x1b\[[0-9;]*m)*)?\n?/g,
+      "<Vite+ diagnostic>\n",
+    )
+    // Make ANSI style codes visible so snapshots can pin color behavior
+    // oxlint-disable-next-line no-control-regex
+    .replace(/\x1b/g, "<esc>")
+    .replace(/\d+(?:\.\d+)?s|\d+ms/g, "<time>")
+    .replace(/\.timestamp-[0-9a-f-]+/g, ".timestamp-<timestamp-hash>")
+    .replace(/\\/g, "/")
+    .replace(new RegExp(RegExp.escape(cwdPath), "g"), "<cwd>")
+    .replace(new RegExp(RegExp.escape(fixturesPathPosix), "g"), "<fixtures>")
+    .replace(new RegExp(RegExp.escape(rootPath), "g"), "<root>")
+    .replace(/[^\S\n]+$/gm, "");
 }

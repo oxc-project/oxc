@@ -108,6 +108,11 @@ impl ReferenceCounts {
         self
     }
 
+    #[inline]
+    pub fn live_count(self) -> usize {
+        self.live as usize
+    }
+
     /// No resolved reference to the binding is left in the AST.
     #[inline]
     pub fn is_unused(self) -> bool {

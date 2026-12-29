@@ -39,7 +39,7 @@ import { codeFrameColumns } from "@babel/code-frame";
 
 const CLI_PATH = join(import.meta.dirname, "..", "..", "dist", "cli.js");
 
-const PULL_DIAGNOSTICS_CAPABILITY = {
+export const PULL_DIAGNOSTICS_CAPABILITY = {
   textDocument: {
     diagnostic: {},
   },

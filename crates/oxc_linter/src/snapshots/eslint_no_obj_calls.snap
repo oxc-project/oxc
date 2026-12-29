@@ -323,3 +323,52 @@ source: crates/oxc_linter/src/tester.rs
    ·                                            ─────────
    ╰────
   help: This call will throw a TypeError at runtime.
+
+  ⚠ eslint(no-obj-calls): `Math` is not a function and cannot be called
+   ╭─[no_obj_calls.tsx:1:1]
+ 1 │ (Math)();
+   · ────────
+   ╰────
+  help: This call will throw a TypeError at runtime.
+
+  ⚠ eslint(no-obj-calls): `JSON` is not a function and cannot be called
+   ╭─[no_obj_calls.tsx:1:1]
+ 1 │ new ((JSON))();
+   · ──────────────
+   ╰────
+  help: This call will throw a TypeError at runtime.
+
+  ⚠ eslint(no-obj-calls): `Reflect` is not a function and cannot be called
+   ╭─[no_obj_calls.tsx:1:1]
+ 1 │ (globalThis?.Reflect)();
+   · ───────────────────────
+   ╰────
+  help: This call will throw a TypeError at runtime.
+
+  ⚠ eslint(no-obj-calls): `alias` is not a function and cannot be called
+   ╭─[no_obj_calls.tsx:1:35]
+ 1 │ const alias = (globalThis?.Intl); (alias)();
+   ·                                   ─────────
+   ╰────
+  help: This call will throw a TypeError at runtime.
+
+  ⚠ eslint(no-obj-calls): `b` is not a function and cannot be called
+   ╭─[no_obj_calls.tsx:1:37]
+ 1 │ const a = (Atomics); const b = (a); b?.();
+   ·                                     ─────
+   ╰────
+  help: This call will throw a TypeError at runtime.
+
+  ⚠ eslint(no-obj-calls): `Temporal` is not a function and cannot be called
+   ╭─[no_obj_calls.tsx:1:1]
+ 1 │ Temporal();
+   · ──────────
+   ╰────
+  help: This call will throw a TypeError at runtime.
+
+  ⚠ eslint(no-obj-calls): `Temporal` is not a function and cannot be called
+   ╭─[no_obj_calls.tsx:1:1]
+ 1 │ new globalThis.Temporal();
+   · ─────────────────────────
+   ╰────
+  help: This call will throw a TypeError at runtime.

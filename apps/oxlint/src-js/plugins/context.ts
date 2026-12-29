@@ -26,7 +26,7 @@
  * and global variables (`filePath`, `settings`, `cwd`).
  */
 
-import { ast, initAst, fileIsJsx, SOURCE_CODE } from "./source_code.ts";
+import { fileIsJsx, getSourceType, SOURCE_CODE } from "./source_code.ts";
 import { report } from "./report.ts";
 import { settings, initSettings } from "./settings.ts";
 import visitorKeys from "../generated/keys.ts";
@@ -163,36 +163,26 @@ const ECMA_FEATURES = Object.freeze({
    * `true` if file was parsed with top-level `return` statements allowed.
    */
   get globalReturn(): boolean {
-    // TODO: Would be better to get `sourceType` without deserializing whole AST,
-    // in case it's used in `create` to return an empty visitor if wrong type.
-    if (ast === null) initAst();
-    debugAssertIsNonNull(ast);
-
     // In conformance build, allow overriding from `languageOptions.parserOptions.ecmaFeatures.globalReturn` config
     if (CONFORMANCE) {
       const { globalReturn } = ecmaFeaturesOverride;
       if (globalReturn !== null) return globalReturn;
     }
 
-    return ast.sourceType === "commonjs";
+    return getSourceType() === "commonjs";
   },
 
   /**
    * `true` if file was parsed as strict mode code.
    */
   get impliedStrict(): boolean {
-    // TODO: Would be better to get `sourceType` without deserializing whole AST,
-    // in case it's used in `create` to return an empty visitor if wrong type.
-    if (ast === null) initAst();
-    debugAssertIsNonNull(ast);
-
     // In conformance build, allow overriding from `languageOptions.parserOptions.ecmaFeatures.impliedStrict` config
     if (CONFORMANCE) {
       const { impliedStrict } = ecmaFeaturesOverride;
       if (impliedStrict !== null) return impliedStrict;
     }
 
-    return ast.sourceType === "module";
+    return getSourceType() === "module";
   },
 });
 
@@ -204,12 +194,7 @@ const PARSER_OPTIONS = Object.freeze({
    * Source type of the file being linted.
    */
   get sourceType(): ModuleKind {
-    // TODO: Would be better to get `sourceType` without deserializing whole AST,
-    // in case it's used in `create` to return an empty visitor if wrong type.
-    if (ast === null) initAst();
-    debugAssertIsNonNull(ast);
-
-    return ast.sourceType;
+    return getSourceType();
   },
 
   /**
@@ -224,12 +209,7 @@ const LANGUAGE_OPTIONS = {
    * Source type of the file being linted.
    */
   get sourceType(): ModuleKind {
-    // TODO: Would be better to get `sourceType` without deserializing whole AST,
-    // in case it's used in `create` to return an empty visitor if wrong type.
-    if (ast === null) initAst();
-    debugAssertIsNonNull(ast);
-
-    return ast.sourceType;
+    return getSourceType();
   },
 
   /**

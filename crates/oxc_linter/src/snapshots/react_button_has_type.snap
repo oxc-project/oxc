@@ -204,3 +204,24 @@ source: crates/oxc_linter/src/tester.rs
    ·                                                                                ─────────────
    ╰────
   help: Change the `type` attribute to one of the allowed values: `button`, `submit`, or `reset`.
+
+  ⚠ react(button-has-type): `button` elements must have an explicit `type` attribute.
+   ╭─[button_has_type.tsx:1:45]
+ 1 │ import { createElement as h } from 'react'; h('button');
+   ·                                             ───────────
+   ╰────
+  help: Add a `type` attribute to the `button` element.
+
+  ⚠ react(button-has-type): `button` elements must have a valid `type` attribute.
+   ╭─[button_has_type.tsx:1:42]
+ 1 │ React.createElement('button' as const, { type: 'bad' } satisfies Props)
+   ·                                          ───────────
+   ╰────
+  help: Change the `type` attribute to one of the allowed values: `button`, `submit`, or `reset`.
+
+  ⚠ react(button-has-type): `button` elements must have a valid `type` attribute.
+   ╭─[button_has_type.tsx:1:9]
+ 1 │ <button type={'reset' as const} />
+   ·         ───────────────────────
+   ╰────
+  help: Change the `type` attribute to one of the allowed values: `button` or `submit`.

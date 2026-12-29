@@ -11,7 +11,8 @@ use oxc_allocator::{ArenaHashMap, ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{IsSimpleParameterList, side_effects::MayHaveSideEffectsContext};
 use oxc_span::Span;
-use oxc_syntax::{precedence::Precedence, symbol::SymbolId};
+use oxc_str::Ident;
+use oxc_syntax::{precedence::Precedence, reference::ReferenceFlags, symbol::SymbolId};
 
 use self::{
     analysis::Analysis,
@@ -28,12 +29,42 @@ fn preserve_annotated_call(span: Span, pure: bool, ctx: &TraverseCtx<'_>) -> boo
 
 // Bound both the analysis of a rejected body and the depth of the recursive expansion.
 const MAX_NODES: usize = 16;
+const _: () = assert!(MAX_NODES <= u16::BITS as usize);
 
-/// A private snapshot of a closed expression. Each identifier stands for the
-/// next argument. Only the caller's own identifiers enter the live tree.
+#[derive(Clone, Copy)]
+enum ArgumentOrder {
+    Direct,
+    Check { used: u16, eager: u8 },
+}
+
+struct CallPlan<'a> {
+    body: &'a Expression<'a>,
+    operands: &'a [Operand<'a>],
+    effects: u16,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source<'a> {
+    Argument(u8),
+    Capture(SymbolId, ReferenceFlags),
+    Global(Ident<'a>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Operand<'a> {
+    source: Source<'a>,
+    copy: bool,
+    parent: Precedence,
+    adjacent: Adjacent,
+}
+
+/// A detached expression with one operand per identifier in evaluation order.
 pub struct InlineFunction<'a> {
     body: &'a Expression<'a>,
-    operands: &'a [(Precedence, Adjacent)],
+    operands: &'a [Operand<'a>],
+    arity: u8,
+    order: ArgumentOrder,
+    captures: bool,
     syntax: usize,
     declaration_cost: usize,
     cost: InlineCost,
@@ -177,20 +208,25 @@ impl<'a> InlineFunction<'a> {
             return;
         }
         let mut analysis = Analysis {
-            operands: [(Precedence::Lowest, Adjacent::None); MAX_NODES],
+            operands: [Operand {
+                source: Source::Argument(0),
+                copy: false,
+                parent: Precedence::Lowest,
+                adjacent: Adjacent::None,
+            }; MAX_NODES],
+            reads: 0,
+            arguments: 0,
+            function: symbol,
             nodes: 0,
             syntax: 0,
-            next: 0,
+            eager: MAX_NODES,
             params,
             strict: ctx.current_scope_flags().is_strict_mode(),
         };
-        if analysis.record(value, Precedence::Lowest, ctx).is_none()
-            || analysis.next != params.items.len()
-        {
+        if analysis.record(value, Precedence::Lowest, ctx).is_none() {
             return;
         }
-        // Folding may make a previously unprofitable body smaller on a later pass.
-        // The old expression is closed, so its meaning cannot change with the caller.
+        let operands = &analysis.operands[..analysis.reads];
         let availability = if !VALIDATE {
             Availability::Preview
         } else if initializer {
@@ -201,17 +237,33 @@ impl<'a> InlineFunction<'a> {
         let mut inline_all = false;
         if let Some(plan) = ctx.state.symbols.inline_functions.get_mut(&symbol) {
             plan.availability = availability;
-            if plan.syntax <= analysis.syntax {
-                return;
+            // Closed bodies survive folding. Captured bindings may have been
+            // propagated or dropped since the previous pass.
+            if plan.captures {
+                if plan.operands == operands && plan.syntax == analysis.syntax {
+                    return;
+                }
+            } else {
+                if plan.syntax <= analysis.syntax {
+                    return;
+                }
+                inline_all = plan.cost.inline_all;
             }
-            inline_all = plan.cost.inline_all;
         }
         let plan = Self {
             // TODO: Share strings between same-arena clones to avoid copying names and raw literals.
             body: ctx.allocator().alloc(value.clone_in(ctx.allocator())),
-            operands: ctx.allocator().alloc_slice_copy(&analysis.operands[..analysis.next]),
+            operands: ctx.allocator().alloc_slice_copy(operands),
+            captures: analysis.arguments != analysis.reads,
+            arity: u8::try_from(params.items.len()).unwrap(),
+            order: analysis.argument_order(),
             syntax: analysis.syntax,
-            declaration_cost: declaration_cost(analysis.next, analysis.syntax, initializer),
+            declaration_cost: declaration_cost(
+                params.items.len(),
+                analysis.arguments,
+                analysis.syntax,
+                initializer,
+            ),
             availability,
             identity: Identity::Unchecked,
             cost: InlineCost { inline_all, ..InlineCost::default() },
@@ -248,29 +300,40 @@ impl<'a> InlineFunction<'a> {
         let mut queue = ArenaVec::new_in(&allocator);
         for root in roots {
             let plan = &plans[&root];
-            if plan.availability != Availability::Ready || plan.identity == Identity::Preserve {
+            if plan.availability != Availability::Ready
+                || plan.identity == Identity::Preserve
+                || plan.captures
+            {
                 continue;
             }
             let (body, syntax, operands) = (plan.body, plan.syntax, plan.operands);
-            let arity = operands.len();
+            let (arity, order) = (plan.arity, plan.order);
             queue.push(root);
             while let Some(id) = queue.pop() {
                 let Some(edges) = callers.remove(&id) else { continue };
                 for (id, params) in edges {
-                    if params != arity {
+                    if params != usize::from(arity) {
                         continue;
                     }
                     queue.push(id);
                     plans
                         .entry(id)
-                        .and_modify(|plan| plan.availability = Availability::Ready)
+                        .and_modify(|plan| {
+                            if !plan.captures {
+                                plan.availability = Availability::Ready;
+                            }
+                        })
                         .or_insert(Self {
                             body,
                             syntax,
                             operands,
+                            arity,
+                            order,
+                            captures: false,
                             declaration_cost: declaration_cost(
-                                arity,
-                                syntax.min(call_syntax(arity)),
+                                params,
+                                params,
+                                syntax.min(call_syntax(params)),
                                 false,
                             ),
                             availability: Availability::Ready,
@@ -315,10 +378,67 @@ impl<'a> InlineFunction<'a> {
         Self::plan_call(call, ctx);
     }
 
-    fn plan_call(
+    fn plan_arguments(
+        &self,
         call: &CallExpression<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Option<&'a Expression<'a>> {
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<(u16, usize)> {
+        let ArgumentOrder::Check { used, eager } = self.order else { return Some((0, 0)) };
+        let mut effects = 0u16;
+        let mut next_effect = 0;
+        // Unused arguments run before the body. A later unused effect cannot
+        // overtake an earlier argument that still needs evaluation.
+        for (index, arg) in call.arguments.iter().enumerate() {
+            if used & (1 << index) == 0 && cost::stable_argument_cost(arg, ctx).is_none() {
+                effects |= 1 << index;
+                next_effect = index + 1;
+            }
+        }
+        // Prefixing unused arguments can keep a captured object alive through
+        // calls in its own methods. Leave those calls to property folding.
+        if self.captures && effects != 0 {
+            return None;
+        }
+        let mut copies = 0;
+        for (read, operand) in self.operands.iter().enumerate() {
+            let Source::Argument(index) = operand.source else { continue };
+            let index = usize::from(index);
+            if let Some(size) = cost::stable_argument_cost(&call.arguments[index], ctx) {
+                if operand.copy {
+                    copies += size;
+                }
+            } else {
+                if operand.copy || read >= usize::from(eager) || index < next_effect {
+                    return None;
+                }
+                next_effect = index + 1;
+            }
+        }
+        Some((effects, copies))
+    }
+
+    fn captures_resolve(&self, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        let scope = ctx.current_scope_id();
+        self.operands.iter().all(|op| match op.source {
+            Source::Argument(_) => true,
+            Source::Global(name) => scoping.find_binding(scope, name).is_none(),
+            Source::Capture(symbol, flags) => {
+                // Keep writes in the declaring scope. Mangling can otherwise
+                // remove a shadowing name and enable writes on a second run.
+                if (flags.is_write() || flags.is_member_write_target())
+                    && scope != scoping.symbol_scope_id(symbol)
+                {
+                    return false;
+                }
+                !ctx.state.symbols.usage(symbol).is_unused()
+                    && !ctx.state.symbols.inline_functions.contains_key(&symbol)
+                    && scoping.find_binding(scope, scoping.symbol_ident(symbol)) == Some(symbol)
+            }
+        })
+    }
+
+    fn plan_call(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) -> Option<CallPlan<'a>> {
         if ctx.state.symbols.inline_functions.is_empty() {
             return None;
         }
@@ -328,7 +448,7 @@ impl<'a> InlineFunction<'a> {
         if plan.identity == Identity::Preserve
             || plan.availability == Availability::AfterInitializer
             || call.optional
-            || call.arguments.len() != plan.operands.len()
+            || call.arguments.len() != usize::from(plan.arity)
             || call.arguments.iter().any(Argument::is_spread)
             || preserve_annotated_call(call.span, call.pure, ctx)
             || (!ctx.source_type().is_module()
@@ -336,9 +456,14 @@ impl<'a> InlineFunction<'a> {
         {
             return None;
         }
-        if matches!(plan.body, Expression::Identifier(_))
+        if plan.captures && !plan.captures_resolve(ctx) {
+            return None;
+        }
+        let identity = !plan.captures && matches!(plan.body, Expression::Identifier(_));
+        if identity
+            && let Source::Argument(index) = plan.operands[0].source
             && PeepholeOptimizations::would_infer_argument_name(
-                call.arguments[0].to_expression(),
+                call.arguments[usize::from(index)].to_expression(),
                 ctx,
             )
         {
@@ -349,16 +474,15 @@ impl<'a> InlineFunction<'a> {
                 Identity::Preserve;
             return None;
         }
-        // Each argument is emitted exactly once on both sides, so its length
-        // cancels. Compare only the surrounding syntax, assuming a mangled name.
+        let (effects, copies) = plan.plan_arguments(call, ctx)?;
         let validated = plan.availability == Availability::Ready
             && (plan.identity == Identity::Safe
-                || !matches!(plan.body, Expression::Identifier(_))
+                || !identity
                 || ctx.options().unused == CompressOptionsUnused::Keep);
-        let body = plan.body;
+        let result = CallPlan { body: plan.body, operands: plan.operands, effects };
         if !plan.cost.inline_all {
-            let call_cost = call_syntax(plan.operands.len());
-            let replacement = plan.replacement_cost(call, ctx);
+            let call_cost = call_syntax(call.arguments.len());
+            let replacement = plan.replacement_cost(call, effects, ctx) + copies;
             if ctx.options().unused != CompressOptionsUnused::Keep {
                 let cost = &mut ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap().cost;
                 cost.calls += 1;
@@ -368,14 +492,14 @@ impl<'a> InlineFunction<'a> {
                 return None;
             }
         }
-        validated.then_some(body)
+        validated.then_some(result)
     }
 
     pub(super) fn inline(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
-        let Some(body) = Self::plan_call(call, ctx) else { return };
+        let Some(plan) = Self::plan_call(call, ctx) else { return };
         let span = call.span;
-        let result = Self::expand(call, body, ctx);
+        let result = plan.expand(call, ctx);
         let result = PeepholeOptimizations::preserve_indirect_access_if_needed(span, result, ctx);
         ctx.replace_expression(expr, result);
     }

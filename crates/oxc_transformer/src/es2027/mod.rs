@@ -7,14 +7,14 @@ mod explicit_resource_management;
 mod options;
 
 use explicit_resource_management::ExplicitResourceManagement;
-pub use options::ES2026Options;
+pub use options::ES2027Options;
 
-pub struct ES2026<'a> {
+pub struct ES2027<'a> {
     explicit_resource_management: Option<ExplicitResourceManagement<'a>>,
 }
 
-impl ES2026<'_> {
-    pub fn new(options: ES2026Options) -> Self {
+impl ES2027<'_> {
+    pub fn new(options: ES2027Options) -> Self {
         let explicit_resource_management = if options.explicit_resource_management {
             Some(ExplicitResourceManagement::new())
         } else {
@@ -24,7 +24,7 @@ impl ES2026<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ES2026<'a> {
+impl<'a> Traverse<'a, TransformState<'a>> for ES2027<'a> {
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if let Some(explicit_resource_management) = &mut self.explicit_resource_management {
             explicit_resource_management.enter_program(program, ctx);

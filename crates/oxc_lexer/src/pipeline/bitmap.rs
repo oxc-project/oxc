@@ -1,10 +1,10 @@
 use std::cell::Cell;
 
-use oxc_simd::{Cpu, cpu_multiversion};
+use oxc_simd::{Cpu, DynCpu, Vec256, cpu_multiversion};
 
 use crate::pipeline::coalesce::VECTOR_BLOCKS;
 
-/// Spare blocks of each bitmap, the first one cleared, for `coalesce` to look past the source.
+/// Cleared blocks of each bitmap past the source, for loops that go by 4 blocks and look 1 ahead.
 pub(super) const SPARE_BLOCKS: usize = VECTOR_BLOCKS;
 
 /// One bit per source byte, a u64 per 64-byte block, shared by the stages that refine it.
@@ -14,11 +14,6 @@ pub(super) struct Bitmap<'a>(&'a [Cell<u64>]);
 impl<'a> Bitmap<'a> {
     pub(super) fn new(blocks: &'a mut [u64]) -> Self {
         Self(Cell::from_mut(blocks).as_slice_of_cells())
-    }
-
-    /// For the kernels that read and write the blocks through it unchecked.
-    pub(super) fn as_ptr(self) -> *mut u64 {
-        self.0.as_ptr().cast::<u64>().cast_mut()
     }
 
     /// The first count blocks, checked once, for code that reads or writes below count.
@@ -31,6 +26,11 @@ impl<'a> Bitmap<'a> {
     #[inline(always)]
     pub(super) fn len(self) -> usize {
         self.0.len()
+    }
+
+    #[inline(always)]
+    pub(super) fn set_block(self, block_idx: usize, bits: u64) {
+        self.0[block_idx].set(bits);
     }
 
     #[cpu_multiversion]
@@ -152,6 +152,26 @@ impl<'a> Bitmap<'a> {
         }
     }
 
+    /// Clear the bits between a and b, and set bit b if asked. Without a branch on up to 3 blocks.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn clear_between(self, a: usize, b: usize, set_b: bool, _cpu: impl Cpu) {
+        debug_assert!(a < b);
+        let (first, last) = ((a + 1) >> 6, b >> 6);
+        let blocks = &self.0[..=last];
+        let head = blocks[first].get() & !(!0u64 << ((a + 1) & 63));
+        let tail = (blocks[last].get() & (!0u64 << (b & 63))) | (u64::from(set_b) << (b & 63));
+        // Some of these may be the same block. The last write to it is the right one.
+        blocks[first].set(head);
+        blocks[last.min(first + 1)].set(0);
+        blocks[last].set(if first == last { head | tail } else { tail });
+        if last > first + 2 {
+            for block in &blocks[first + 2..last] {
+                block.set(0);
+            }
+        }
+    }
+
     /// Clear bits a..=b, which are at most 65, without a branch.
     #[cpu_multiversion]
     #[inline(always)]
@@ -163,22 +183,29 @@ impl<'a> Bitmap<'a> {
     /// Clear the len < 64 bits from i on without a branch. Bit i's block needs one after it.
     #[cpu_multiversion]
     #[inline(always)]
-    pub(super) fn clear_len(self, i: usize, len: usize, _cpu: impl Cpu) {
+    pub(super) fn clear_len(self, i: usize, len: usize, cpu: impl Cpu) {
         debug_assert!(len < 64);
+        self.clear_mask(i, (1u64 << (len & 63)) - 1, cpu);
+    }
+
+    /// Clear the bits of mask, whose bit 0 is bit i. Bit i's block needs one after it.
+    #[cpu_multiversion]
+    #[inline(always)]
+    pub(super) fn clear_mask(self, i: usize, mask: u64, _cpu: impl Cpu) {
         let blocks = &self.0[i >> 6..][..2];
-        let bits = (1u64 << (len & 63)) - 1;
-        blocks[0].set(blocks[0].get() & !(bits << (i & 63)));
-        blocks[1].set(blocks[1].get() & !((bits >> 1) >> (63 - (i & 63))));
+        blocks[0].set(blocks[0].get() & !(mask << (i & 63)));
+        blocks[1].set(blocks[1].get() & !((mask >> 1) >> (63 - (i & 63))));
     }
 
     /// Which of the 64 blocks from first on have a set bit: bit i for block first + i.
     #[cpu_multiversion]
     #[inline(always)]
-    pub(super) fn nonzero_blocks(self, first: usize, _cpu: impl Cpu) -> u64 {
-        let blocks = &self.0[first..self.0.len().min(first + 64)];
-        let mut out = 0u64;
-        for (i, block) in blocks.iter().enumerate() {
-            out |= u64::from(block.get() != 0) << i;
+    pub(super) fn nonzero_blocks(self, first: usize, cpu: impl Cpu) -> u64 {
+        // At most 3 blocks are left out, which are spare ones.
+        let (quads, _) = self.0[first..self.0.len().min(first + 64)].as_chunks::<4>();
+        let mut out = 0;
+        for (i, quad) in quads.iter().enumerate() {
+            out |= nonzero_words(&quad.each_ref().map(Cell::get), cpu) << (4 * i);
         }
         out
     }
@@ -198,6 +225,16 @@ fn clear_ends(first: &Cell<u64>, last: &Cell<u64>, a: usize, b: usize) {
     let to_b = !0u64 >> (63 - (b & 63));
     first.set(first.get() & !(from_a & if one_block { to_b } else { !0 }));
     last.set(last.get() & !(to_b & if one_block { from_a } else { !0 }));
+}
+
+/// Which of 4 words have a set bit, as a bit per word.
+#[cpu_multiversion]
+#[inline(always)]
+pub(super) fn nonzero_words(words: &[u64; 4], cpu: impl Cpu) -> u64 {
+    match DynCpu::from(cpu) {
+        DynCpu::Avx2(cpu) => u64::from(!Vec256::read_unaligned(words, cpu).zero_u64s() & 0xf),
+        _ => (0..4).map(|i| u64::from(words[i] != 0) << i).sum(),
+    }
 }
 
 /// The per-byte bitmaps classify fills in and the later stages refine.
@@ -229,6 +266,38 @@ impl Bitmaps<'_> {
             digit_dot: self.digit_dot.first(count),
             misc: self.misc.first(count),
             opener: self.opener.first(count),
+        }
+    }
+
+    #[inline(always)]
+    pub(super) fn all(&self) -> [Bitmap<'_>; 7] {
+        let Self { token_start, word, keyword_initial, op_char, digit_dot, misc, opener } = *self;
+        [token_start, word, keyword_initial, op_char, digit_dot, misc, opener]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use oxc_simd::{Cpu, test_cpus};
+
+    use super::*;
+
+    #[test_cpus]
+    fn clear_between_leaves_other_bits(cpu: impl Cpu) {
+        for a in 0..64 {
+            for b in a + 1..320 {
+                for set_b in [false, true] {
+                    let mut blocks = [!0u64; 6];
+                    if set_b {
+                        blocks[b >> 6] &= !(1 << (b & 63));
+                    }
+                    Bitmap::new(&mut blocks).clear_between(a, b, set_b, cpu);
+                    for i in 0..384 {
+                        let is_set = blocks[i >> 6] & (1 << (i & 63)) != 0;
+                        assert_eq!(is_set, i <= a || i >= b, "bit {i} of {a}..{b}");
+                    }
+                }
+            }
         }
     }
 }

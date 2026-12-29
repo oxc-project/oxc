@@ -320,6 +320,12 @@ fn iife_scope_is_dissolved_in_the_same_pass() {
 
 #[test]
 fn function_iife_scope() {
+    test_same_options_source_type(
+        "function f() { let x; return (() => eval('var x'))() }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test("use((() => eval(code))())", "use(eval(code))");
     test_same("use((function f() { return f })())");
     test_same("use((function f() { return () => f })())");
     test_same("use((function() { return eval(code) })())");
@@ -450,6 +456,13 @@ fn unwrap_iife_with_literal_arguments() {
 
 #[test]
 fn unwrap_iife_with_first_argument_read() {
+    test("function f(v) { return (x => typeof x)(v) }", "function f(v) { return typeof v }");
+    test_same("use((x => typeof x)((missing)))");
+    test_same("function f() { use((x => typeof x)(later)); let later }");
+    test_smallest(
+        "const isString = x => typeof x === 'string'; export const isInteger = s => isString(s) && parseInt(s, 10) == s;",
+        "export const isInteger = s => typeof s == 'string' && parseInt(s, 10) == s;",
+    );
     test("use((x => x.value)(read()))", "use(read().value)");
     test("use((x => x[key()])(read()))", "use(read()[key()])");
     test("(x => x.method(next()))(read())", "read().method(next())");
@@ -1186,4 +1199,21 @@ fn no_inline_annotation() {
     test("/* @__NOINLINE__ */ /* @__PURE__ */ (() => work())()", "");
     test("use(/* @__noinline__ */ (() => 1)())", "use(1)");
     test("use(/* #__NOINLINE__ extra */ (() => 1)())", "use(1)");
+}
+
+#[test]
+fn single_use_locals_in_expressions() {
+    test_smallest(
+        "export function run(a,b){function h(x){let t=effect(x);return t*t}return b&&h(a)}",
+        "export function run(a,b){var _0;return b&&(_0=effect(a))*_0}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){let t=effect(x);return t*t}return use(before(),h(a),after())}",
+        "export function run(a,b){var _0;return use(before(),(_0=effect(a))*_0,after())}",
+    );
+    test_smallest(
+        "export function run(a,b){const h=x=>{const t=effect(x);return t*t};return h(a)+b}",
+        "export function run(a,b){var _0;return (_0=effect(a))*_0+b}",
+    );
+    test_same("export function run(a){return [(function(x){let t=effect(x);return ()=>t*t})(a)]}");
 }
