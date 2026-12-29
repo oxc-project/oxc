@@ -7,11 +7,13 @@
     "start:runtime": "node --conditions=browser run-runtime.mjs"
   },
   "dependencies": {
+    "@astrojs/compiler-rs": "0.6.0",
     "@astrojs/ts-content-mapper": "0.2.1",
     "@css-modules-kit/content-mapper": "0.3.0",
     "@jridgewell/sourcemap-codec": "1.5.5",
     "@sveltejs/ts-content-mapper": "0.2.2",
     "@vue/content-mapper": "4.0.0-alpha.20",
+    "astro": "7.5.4",
     "happy-dom": "20.0.11",
     "svelte": "5.63.0",
     "typescript": "7.1.2",

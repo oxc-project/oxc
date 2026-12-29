@@ -1,0 +1,19 @@
+---
+interface Props {
+  step?: number;
+}
+
+const { step = 1 } = Astro.props as Props;
+
+function total(count: number): number {
+  return count * step;
+}
+---
+
+<button>😀 {total(2) as number}</button>
+
+<style>
+  button {
+    color: teal;
+  }
+</style>

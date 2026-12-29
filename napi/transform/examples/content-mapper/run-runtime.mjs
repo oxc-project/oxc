@@ -1,4 +1,4 @@
-// Compile components to JavaScript, then run them and click their button.
+// Compile components to JavaScript, then run them and click their button if they have state.
 /* oxlint-disable no-console */
 
 import assert from "node:assert/strict";
@@ -36,13 +36,24 @@ const examples = [
       return tick;
     },
   },
+  {
+    file: "Clicker.astro",
+    mapper: "./runtime/astro.mjs",
+    // The source map of `@astrojs/compiler-rs` has column 0 for all code in the script.
+    mapsLinesOnly: true,
+    async mount(component, target, props) {
+      const { experimental_AstroContainer } = await import("astro/container");
+      const container = await experimental_AstroContainer.create();
+      target.innerHTML = await container.renderToString(component, { props });
+    },
+  },
 ];
 
 const root = import.meta.dirname;
 const outDirectory = join(root, "dist");
 mkdirSync(outDirectory, { recursive: true });
 
-async function run({ file, mapper, mount }) {
+async function run({ file, mapper, mapsLinesOnly, mount }) {
   const source = readFileSync(join(root, "src", file), "utf8");
   const { transformRuntime } = await import(mapper);
   const mapped = transformRuntime(file, source);
@@ -52,14 +63,15 @@ async function run({ file, mapper, mount }) {
   });
   assert.deepEqual(errors, []);
 
-  // `count` in `increment` must map to the line and column it has in the original file.
+  // `count` in the script must map to the line and column it has in the original file.
   const statement = /count\b.*step/;
   const position = (text) => {
     const line = text.split("\n").findIndex((content) => statement.test(content));
     return [line, text.split("\n")[line].search(statement)];
   };
   const entry = new SourceMap(map).findEntry(...position(code));
-  assert.deepEqual([entry.originalLine, entry.originalColumn], position(source));
+  const [line, column] = position(source);
+  assert.deepEqual([entry.originalLine, entry.originalColumn], [line, mapsLinesOnly ? 0 : column]);
 
   const outFile = join(outDirectory, `${file}.js`);
   writeFileSync(outFile, code);
@@ -68,16 +80,19 @@ async function run({ file, mapper, mount }) {
   document.body.append(target);
   const update = await mount(component, target, { step: 3 });
   const button = target.querySelector("button");
-  assert.equal(button.textContent, "😀 0");
-  button.dispatchEvent(new Event("click", { bubbles: true }));
-  await update();
+  // Astro components only render on the server, so they have nothing to update.
+  if (update) {
+    assert.equal(button.textContent, "😀 0");
+    button.dispatchEvent(new Event("click", { bubbles: true }));
+    await update();
+  }
   assert.equal(button.textContent, "😀 6");
 
   // The style must select the rendered button.
-  const [style] = mapped.supplemental;
-  assert.ok(button.matches(style.text.slice(0, style.text.indexOf("{")).trim()));
+  const css = mapped.supplemental?.[0].text ?? target.querySelector("style").textContent;
+  assert.ok(button.matches(css.slice(0, css.indexOf("{")).trim()));
 
-  console.log(`\n===== ${file} =====\n\n${code}\n${style.text.trim()}\n\n${target.innerHTML}`);
+  console.log(`\n===== ${file} =====\n\n${code}\n${css.trim()}\n\n${target.innerHTML}`);
 }
 
 for (const example of examples) {
