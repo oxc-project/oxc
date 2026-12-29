@@ -500,6 +500,17 @@ impl<'a> Symbol<'_, 'a> {
                 {
                     return false;
                 }
+                // e.g. `import(\`./mod.js?v=${++n}\`)`, the specifier is
+                // always evaluated regardless of what happens to the import
+                AstKind::ImportExpression(import_expr)
+                    if import_expr.source.span().contains_inclusive(ref_span)
+                        || import_expr
+                            .options
+                            .as_ref()
+                            .is_some_and(|options| options.span().contains_inclusive(ref_span)) =>
+                {
+                    return false;
+                }
                 AstKind::ComputedMemberExpression(_)
                 | AstKind::StaticMemberExpression(_)
                 | AstKind::PrivateFieldExpression(_) => {

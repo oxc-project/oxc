@@ -219,6 +219,10 @@ fn test_vars_self_use() {
         "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a += a; } }",
         "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a ||= 1; } }",
         "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a = a++; } }",
+        // https://github.com/oxc-project/oxc/issues/32565
+        "let n = 0; export async function load() { await import(`./mod.js?v=${++n}`); }",
+        "let n = 0; export async function load() { await import(`./mod.js?v=${n}`); }",
+        "let n = 0; export async function load() { await import(`./mod.js?v=${n}`, { with: { type: 'json' } }); }",
     ];
     let fail = vec![
         "
