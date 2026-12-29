@@ -339,3 +339,108 @@ source: crates/oxc_linter/src/tester.rs
    · ─────────
    ╰────
   help: Use `Object.fromEntries(pairs)` instead of manually building objects with `reduce` or `forEach`.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:20]
+ 1 │ const object = {}; for (const [key, value] of pairs) { object[key] = value; }
+   ·                    ──────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:18]
+ 1 │ let object = {}; for (let [key, value] of pairs) { object[key] = value; } console.log(object);
+   ·                  ────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:18]
+ 1 │ var object = {}; for (const [key, value] of pairs) { object[key] = value; }
+   ·                  ──────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:22]
+ 1 │ const object = ({}); for (const [key, value] of pairs) { object[key] = value; }
+   ·                      ──────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:20]
+ 1 │ const object = {}; for (const [key, value] of ((pairs))) { object[key] = value; }
+   ·                    ──────────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:20]
+ 1 │ const object = {}; for (const [key, value] of pairs) { object[(key)] = (value); }
+   ·                    ──────────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:20]
+ 1 │ const object = {}; for (const [key, value] of pairs) object[key] = value;
+   ·                    ──────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:44]
+ 1 │ const object: Record<string, number> = {}; for (const [key, value] of pairs) { object[key] = value; }
+   ·                                            ──────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:40]
+ 1 │ function f(pairs) { const object = {}; for (const [key, value] of pairs) { object[key] = value; } return object; }
+   ·                                        ──────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:41]
+ 1 │ switch (x) { case 1: const object = {}; for (const [key, value] of pairs) { object[key] = value; } break; }
+   ·                                         ──────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:20]
+ 1 │ const object = {}; for (const [key, value] of (() => { const object = pairs; return object; })()) { object[key] = value; }
+   ·                    ───────────────────────────────────────────────────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:22]
+ 1 │ { const object = {}; for (const [key, value] of pairs) { object[key] = value; } }
+   ·                      ──────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:39]
+ 1 │ class C { static { const object = {}; for (const [key, value] of pairs) { object[key] = value; } } }
+   ·                                       ──────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:34]
+ 1 │ namespace N { const object = {}; for (const [key, value] of pairs) { object[key] = value; } }
+   ·                                  ──────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.
+
+  ⚠ unicorn(prefer-object-from-entries): Prefer `Object.fromEntries()` over a `for-of` loop.
+   ╭─[prefer_object_from_entries.tsx:1:20]
+ 1 │ const object = {}; for (const [key, value] of pairs) { ((object)[key] = value); }
+   ·                    ──────────────────────────────────────────────────────────────
+   ╰────
+  help: Use `Object.fromEntries()` instead of manually populating an object in a `for-of` loop.

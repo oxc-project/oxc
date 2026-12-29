@@ -623,7 +623,7 @@ unicorn/prefer-negative-index                           |  62606
 unicorn/prefer-node-protocol                            |  62735
 unicorn/prefer-number-coercion                          |  62606
 unicorn/prefer-number-properties                        | 157910
-unicorn/prefer-object-from-entries                      |  62606
+unicorn/prefer-object-from-entries                      |  63326
 unicorn/prefer-optional-catch-binding                   |    111
 unicorn/prefer-prototype-methods                        |  62606
 unicorn/prefer-query-selector                           |  62606
