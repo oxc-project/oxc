@@ -1,5 +1,37 @@
 use oxc_syntax::line_terminator::is_line_terminator;
 
+/// Tracks whether the scan is inside a `'...'`, `"..."`, or `` `...` `` literal,
+/// so delimiters inside a string literal type (e.g. `{"}"}`) are not counted.
+///
+/// A backslash escapes the next character inside a literal.
+/// Single- and double-quoted literals end at a line terminator,
+/// matching how `parse_jsdoc` treats quotes in prose.
+#[derive(Default)]
+struct QuoteTracker {
+    quote: Option<char>,
+    escaped: bool,
+}
+
+impl QuoteTracker {
+    /// Returns `true` when `ch` is inside a quoted literal,
+    /// then updates the state for the next character.
+    fn advance(&mut self, ch: char) -> bool {
+        let in_quote = self.quote.is_some();
+        if self.escaped {
+            self.escaped = false;
+        } else if let Some(quote) = self.quote {
+            if ch == '\\' {
+                self.escaped = true;
+            } else if ch == quote || (quote != '`' && is_line_terminator(ch)) {
+                self.quote = None;
+            }
+        } else if matches!(ch, '\'' | '"' | '`') {
+            self.quote = Some(ch);
+        }
+        in_quote
+    }
+}
+
 // Find the type annotation range `{...}` at the start of the string (after whitespace).
 // According to JSDoc spec, type annotations must appear at the beginning of the tag body.
 // Curly braces appearing later (e.g. `{@link Foo}` in descriptions) are not type annotations.
@@ -11,8 +43,12 @@ pub fn find_type_range(s: &str) -> Option<(usize, usize)> {
 
     let offset = s.len() - trimmed.len();
     let mut brace_count = 0;
+    let mut quotes = QuoteTracker::default();
 
     for (idx, ch) in trimmed.char_indices() {
+        if quotes.advance(ch) {
+            continue;
+        }
         match ch {
             '{' => {
                 brace_count += 1;
@@ -39,8 +75,10 @@ pub fn find_type_name_range(s: &str) -> Option<(usize, usize)> {
 
     let mut bracket = 0;
     let mut start = None;
+    let mut quotes = QuoteTracker::default();
     for (idx, ch) in s.char_indices() {
-        if ch.is_whitespace() {
+        let in_quote = quotes.advance(ch);
+        if ch.is_whitespace() && !in_quote {
             if bracket != 0 {
                 continue;
             }
@@ -49,11 +87,13 @@ pub fn find_type_name_range(s: &str) -> Option<(usize, usize)> {
                 return Some((start, idx));
             }
         } else {
-            if ch == '[' {
-                bracket += 1;
-            }
-            if ch == ']' {
-                bracket -= 1;
+            if !in_quote {
+                if ch == '[' {
+                    bracket += 1;
+                }
+                if ch == ']' {
+                    bracket -= 1;
+                }
             }
 
             if start.is_none() {
@@ -180,6 +220,13 @@ mod test {
             ("name See {@link Foo} and {@link Bar}", None),
             ("bar - With braces {}", None),
             ("{[ true, false ]}", Some("{[ true, false ]}")),
+            // Braces inside string literal types do not close the type.
+            (r#"{"}"} name"#, Some(r#"{"}"}"#)),
+            ("{'{'} name", Some("{'{'}")),
+            (r#"{Record<"}", number>} name"#, Some(r#"{Record<"}", number>}"#)),
+            (r#"{"\"}"} name"#, Some(r#"{"\"}"}"#)),
+            ("{`}`} name", Some("{`}`}")),
+            ("{import('foo').Bar} name", Some("{import('foo').Bar}")),
             (
                 "{{
 t9a: string;
@@ -206,6 +253,9 @@ t9b: number;
             ("n.n8", Some("n.n8")),
             ("n[].n9", Some("n[].n9")),
             (r#"[ n10 = ["{}", "[]"] ]"#, Some(r#"[ n10 = ["{}", "[]"] ]"#)),
+            // Brackets inside a quoted default value do not close the name.
+            (r#"[foo="]"] desc"#, Some(r#"[foo="]"]"#)),
+            ("[foo='['] desc", Some("[foo='[']")),
             ("[n11... c11]", Some("[n11... c11]")),
             ("[n12[]\nc12]", Some("[n12[]\nc12]")),
             ("n12.n12", Some("n12.n12")),
