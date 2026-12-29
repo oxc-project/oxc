@@ -1708,6 +1708,10 @@ fn template_joins_preserve_raw_boundaries() {
     fold(r#"x = `${z}\$` + "{a}\uD800""#, r"x = `${z}$\{a}\ud800`");
     // Multi-expression runs across empty quasis still repair surrogate pairs.
     fold(r#"x = `${"\uD83D"}${""}${"\uDE00"}${z}`"#, "x = `😀${z}`");
+    // Boundary cases covering non-escaped '0' + digit, even backslashes before '${', and K=7 stack cap.
+    fold(r#"x = `${z}${"0"}${"1"}${w}`"#, "x = `${z}01${w}`");
+    fold(r#"x = `${z}${"\\"}${"$"}${"{"}${w}`"#, r"x = `${z}\\$\{${w}`");
+    fold("x = `${z}${1}${2}${3}${4}${5}${6}${7}${w}`", "x = `${z}1234567${w}`");
 }
 
 #[test]
