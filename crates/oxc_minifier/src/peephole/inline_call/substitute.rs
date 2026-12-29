@@ -8,7 +8,7 @@ use crate::TraverseCtx;
 
 impl<'a> CallPlan<'a> {
     pub(super) fn expand(
-        self,
+        &self,
         call: &mut CallExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {

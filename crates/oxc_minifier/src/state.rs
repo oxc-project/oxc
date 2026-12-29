@@ -114,6 +114,7 @@ pub struct BodyFrame<'a> {
 
     pub annex_b_functions: IdentHashSet<'a>,
     pub can_share_var: bool,
+    pub needs_inline_temps: bool,
     pub iife_vars: Option<ArenaBox<'a, VariableDeclaration<'a>>>,
 }
 
@@ -125,6 +126,7 @@ impl BodyFrame<'_> {
             this_initialized_at: None,
             annex_b_functions: IdentHashSet::default(),
             can_share_var: false,
+            needs_inline_temps: false,
             iife_vars: None,
         }
     }

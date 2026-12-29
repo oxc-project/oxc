@@ -274,6 +274,10 @@ export function distances(a, b, origin) {
   function distance(x) { return Math.abs(x - origin) }
   return [distance(a), distance(b)]
 }
+export function squaresOfCalls(a, b) {
+    function square(x) { return x * x; }
+    return [square(a()), square(b())];
+}
 export function squares(a, b) {
     function square(x) { return x * x; }
     return [square(a), square(b)];
