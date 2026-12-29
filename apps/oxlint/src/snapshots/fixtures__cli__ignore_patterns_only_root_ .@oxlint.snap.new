@@ -1,0 +1,41 @@
+---
+source: apps/oxlint/src/tester.rs
+assertion_line: 186
+---
+########## 
+arguments: 
+working directory: fixtures/cli/ignore_patterns_only_root
+----------
+
+  ! eslint(no-debugger): `debugger` statement is not allowed
+   ,-[bar/foo.js:2:1]
+ 1 | // This file should not be ignored because the ignore pattern is root-only.
+ 2 | debugger;
+   : ^^^^^^^^^
+   `----
+  help: Remove the debugger statement
+
+Found 1 warning and 0 errors.
+Finished in <variable>ms on 1 file with 96 rules using 1 threads.
+----------
+CLI result: LintSucceeded
+----------
+
+########## 
+arguments: .
+working directory: fixtures/cli/ignore_patterns_only_root
+----------
+
+  ! eslint(no-debugger): `debugger` statement is not allowed
+   ,-[bar/foo.js:2:1]
+ 1 | // This file should not be ignored because the ignore pattern is root-only.
+ 2 | debugger;
+   : ^^^^^^^^^
+   `----
+  help: Remove the debugger statement
+
+Found 1 warning and 0 errors.
+Finished in <variable>ms on 1 file with 96 rules using 1 threads.
+----------
+CLI result: LintSucceeded
+----------
