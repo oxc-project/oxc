@@ -156,3 +156,10 @@ source: crates/oxc_linter/src/tester.rs
  3 │                 t.test("emitter with newListener that removes handler", function(t) {
    ╰────
   help: Add assertion(s) in this Test
+
+  ⚠ jest(expect-expect): Test has no assertions
+   ╭─[expect_expect.tsx:1:1]
+ 1 │ it("should fail", () => { const x = 1; if (x) console.log(x); });
+   · ──
+   ╰────
+  help: Add assertion(s) in this Test

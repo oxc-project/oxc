@@ -8,7 +8,7 @@ use oxc_ast::{
     ast::{
         ArrowFunctionExpression, BindingPattern, BlockStatement, CallExpression, Expression,
         ExpressionStatement, FormalParameter, FormalParameters, Function, IdentifierReference,
-        IfStatement, Statement,
+        IfStatement,
     },
 };
 use oxc_ast_visit::{VisitJs, walk_js};
@@ -488,9 +488,7 @@ impl<'a> VisitJs<'a> for AssertionVisitor<'a, '_> {
     }
 
     fn visit_if_statement(&mut self, if_stmt: &IfStatement<'a>) {
-        if let Statement::BlockStatement(block_stmt) = &if_stmt.consequent {
-            self.visit_block_statement(block_stmt);
-        }
+        self.visit_statement(&if_stmt.consequent);
         if self.found_assertion {
             return;
         }
