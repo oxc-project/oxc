@@ -195,6 +195,8 @@ fn test_comments_preserved_once_and_idempotent() {
         "const n /* count */: number /* units */ = 1;",
         "function f(x: T): x is /* a */ (U) { return true; }",
         "interface I { f(): this is /* a */ (U); }",
+        "const f = (x: T): ((U // a\n)) => true;",
+        "const f = (x: T): x is ((U // a\n)) => true;",
         "type Guard = (x /* input */: unknown) /* check */ => x is /* narrowed */ string;",
         "type Ctor = abstract /* a */ // b\nnew () => object;",
         "export declare /* fn */ function f(/* params */): void;",
@@ -690,6 +692,19 @@ fn typescript_inline_type_comments() {
         (
             "function f(x:T):asserts x is (/* a */ (U) /* b */){}",
             "function f(x: T): asserts x is /* a */ U /* b */ {}\n",
+        ),
+        ("const f=(x:T):((U // a\n))=>true;", "const f = (x: T): ((U // a\n)) => true;\n"),
+        (
+            "const f=(x:T):x is (T | ((U // a\n)) // b\n)=>true;",
+            "const f = (x: T): x is ((T | U // a\n// b\n)) => true;\n",
+        ),
+        (
+            "const f=(x:T):asserts x is ((U /* a\n */))=>{};",
+            "const f = (x: T): asserts x is ((U /* a\n */)) => {};\n",
+        ),
+        (
+            "const f=(x:T):/* c */((// a\nU/* b */))=>true;",
+            "const f = (x: T): ((\n/* c */ // a\nU /* b */)) => true;\n",
         ),
         ("type Z=[((U) // a\n)?];", "type Z = [(U // a\n)?];\n"),
         ("type Z=((T) // a\n)[U];", "type Z = (T // a\n)[U];\n"),
@@ -2318,6 +2333,8 @@ fn test_block_comment_line_terminators() {
 fn test_no_inline_annotations() {
     use oxc_codegen::{CodegenOptions, CommentOptions};
 
+    test_same("/* #__NOINLINE__ */ /* @__NOINLINE__ */ f();\n");
+    test_idempotency("use(/* #__NOINLINE__ */ /* @__NOINLINE__ */ ((f())));");
     let arrow = "const fn = () => /* @__NOINLINE__ */ ({ method() {} }).method();";
     test_idempotency(arrow);
     let options = CodegenOptions {
@@ -2325,6 +2342,11 @@ fn test_no_inline_annotations() {
         comments: CommentOptions { normal: false, ..CommentOptions::default() },
         ..CodegenOptions::default()
     };
+    test_options(
+        "use(/* #__NOINLINE__ */ /* @__NOINLINE__ */ ((f())));",
+        "use(\n/* #__NOINLINE__ */\n/* @__NOINLINE__ */\nf());",
+        options.clone(),
+    );
     crate::tester::test_options(
         arrow,
         "const fn=()=>/* @__NOINLINE__ */({method(){}}).method();",
@@ -2332,22 +2354,22 @@ fn test_no_inline_annotations() {
     );
     crate::tester::test_options(
         "function f() { return (// #__NOINLINE__\ng()) }",
-        "function f(){return/* @__NOINLINE__ */g()}",
+        "function f(){return(\n// #__NOINLINE__\ng())}",
         options.clone(),
     );
     crate::tester::test_options(
         "use(/* #__NOINLINE__ */ ((f())));",
-        "use(/* #__NOINLINE__ */f());",
+        "use(\n/* #__NOINLINE__ */\nf());",
         options.clone(),
     );
     crate::tester::test_options(
         "use(/* @__NOINLINE__ */ (f?.()), /* #__NOINLINE__ */ ((obj?.f())));",
-        "use(/* @__NOINLINE__ */f?.(),/* #__NOINLINE__ */obj?.f());",
+        "use(\n/* @__NOINLINE__ */\nf?.(),\n/* #__NOINLINE__ */\nobj?.f());",
         options.clone(),
     );
     crate::tester::test_options(
         "use(/* @__NOINLINE__ */ (f?.()).x, /* @__NOINLINE__ */ (f?.().x));",
-        "use((/* @__NOINLINE__ */f?.()).x,f?.().x);",
+        "use(\n/* @__NOINLINE__ */\n(f?.()).x,\n/* @__NOINLINE__ */\nf?.().x);",
         options.clone(),
     );
     crate::tester::test_options(

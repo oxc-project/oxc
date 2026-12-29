@@ -110,7 +110,9 @@ impl<'a> PeepholeOptimizations {
         };
         let scoping = ctx.scoping();
         let flags = scoping.scope_flags(scope_id);
+        let block = matches!(body, IifeBody::Block(_));
         if flags.is_arrow()
+            && !block
             && (!matches!(body, IifeBody::Return(_))
                 || !matches!(
                     argument,
@@ -143,18 +145,19 @@ impl<'a> PeepholeOptimizations {
         let mut has_member_write = false;
         let can_promote =
             dest == ctx.current_scope_id() && dest_flags.is_function() && flags.is_strict_mode();
-        if (!can_promote && !flags.is_arrow())
+        if (!can_promote && (!flags.is_arrow() || block))
             || dest_flags.contains_direct_eval()
             || flags.contains_direct_eval()
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
-            || reads < 2
+            || reads == 0
+            || (reads == 1 && !block)
             || scoping.get_resolved_references(symbol_id).any(|reference| {
                 has_member_write |= reference.flags().is_member_write_target();
                 !reference.is_read()
                     || reference.is_write()
                     || Self::read_crosses_function_boundary(reference.scope_id(), scope_id, ctx)
             })
-            || argument.to_expression().evaluate_value(ctx).is_some()
+            || (!block && argument.to_expression().evaluate_value(ctx).is_some())
         {
             return;
         }
@@ -174,7 +177,7 @@ impl<'a> PeepholeOptimizations {
             ctx.replace_expression(expr, result);
             return;
         }
-        if flags.is_arrow() {
+        if flags.is_arrow() && !block {
             let Some((name, binding)) = reusable else { return };
             if !Self::should_reuse_iife_argument(id, name, binding, reads, ctx) {
                 return;
@@ -283,16 +286,7 @@ impl<'a> PeepholeOptimizations {
             }
             _ => return None,
         };
-        let returned = match &*result {
-            Expression::SequenceExpression(seq) => Self::last_expression_in_sequence(seq)?,
-            expr => expr,
-        };
-        if !matches!(
-            returned,
-            Expression::ObjectExpression(_)
-                | Expression::ArrayExpression(_)
-                | Expression::Identifier(_)
-        ) || !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
+        if !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
             || decl.declarations.len() > MAX_LOCALS
         {
             return None;

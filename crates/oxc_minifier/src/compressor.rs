@@ -112,6 +112,7 @@ impl<'a> Compressor<'a> {
         // visible to pass 1. Ignore the result because pass 1 runs
         // unconditionally and consumes any newly dead functions.
         compression_pass::finish_normalize_pass(program, ctx.get_mut());
+        ctx.get_mut().state.apply_comment_moves(&program.comments, /* normalize */ true);
         loop {
             let outcome = compression_pass::run_peephole_pass(program, ctx);
             if !outcome.needs_another_pass {
@@ -127,7 +128,7 @@ impl<'a> Compressor<'a> {
             }
             iteration += 1;
         }
-        ctx.get_mut().state.apply_comment_moves(&program.comments);
+        ctx.get_mut().state.apply_comment_moves(&program.comments, /* normalize */ false);
         ctx.get_mut().state.preserved_comments.apply(program);
         iteration
     }

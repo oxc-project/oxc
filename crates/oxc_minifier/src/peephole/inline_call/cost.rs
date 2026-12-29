@@ -7,7 +7,7 @@ use oxc_syntax::{
     precedence::{GetPrecedence, Precedence},
 };
 
-use super::{InlineFunction, Operand, PeepholeOptimizations};
+use super::{InlineFunction, Operand, PeepholeOptimizations, Source};
 use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
 
 pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
@@ -64,24 +64,33 @@ impl<'a> InlineFunction<'a> {
         ctx: &TraverseCtx<'a>,
     ) -> usize {
         let mut cost = self.syntax;
-        for &Operand { index, parent, adjacent, .. } in self.operands {
+        for &Operand { source, parent, adjacent, .. } in self.operands {
+            let Source::Argument(index) = source else { continue };
             if parent != Precedence::Lowest {
                 let arg = call.arguments[usize::from(index)].to_expression();
                 cost += parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg);
             }
         }
-        if effects != 0 {
+        if effects != 0 || matches!(self.body, Expression::SequenceExpression(_)) {
             return cost + effects.count_ones() as usize + 2;
         }
         let result = match self.body {
             Expression::Identifier(_) => {
-                let arg = call.arguments[usize::from(self.operands[0].index)].to_expression();
+                let Source::Argument(index) = self.operands[0].source else {
+                    let indirect = matches!(ctx.parent(), Ancestor::UnaryExpressionArgument(p)
+                        if p.operator().is_delete() || (p.operator().is_typeof()
+                            && matches!(self.operands[0].source, Source::Global(_))));
+                    return cost + usize::from(indirect) * "(0,)".len();
+                };
+                let arg = call.arguments[usize::from(index)].to_expression();
                 if PeepholeOptimizations::should_keep_indirect_access(arg, ctx) {
                     return "(0,)".len();
                 }
                 argument_precedence(arg, ctx)
             }
-            Expression::StaticMemberExpression(_) | Expression::ComputedMemberExpression(_) => {
+            Expression::StaticMemberExpression(_)
+            | Expression::ComputedMemberExpression(_)
+            | Expression::ChainExpression(_) => {
                 if matches!(
                     ctx.parent(),
                     Ancestor::CallExpressionCallee(_)
@@ -91,7 +100,7 @@ impl<'a> InlineFunction<'a> {
                 {
                     cost += "(0,)".len();
                 }
-                Precedence::Member
+                precedence(self.body)
             }
             Expression::NumericLiteral(n) if matches!(ctx.parent(), Ancestor::StaticMemberExpressionObject(p) if !p.optional()) =>
             {

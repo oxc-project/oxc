@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 225/225 (100.00%)
-Positive Passed: 225/225 (100.00%)
-Negative Passed: 384/384 (100.00%)
+AST Parsed     : 226/226 (100.00%)
+Positive Passed: 226/226 (100.00%)
+Negative Passed: 385/385 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1817,6 +1817,14 @@ Negative Passed: 384/384 (100.00%)
  3 │ const bar = 1;
    · ──┬──
    ·   ╰── `,` or `]` expected
+   ╰────
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[misc/fail/implements-contextual-names.cts:2:28]
+ 1 │ async function f() {
+ 2 │   class C implements Base, await.Item {}
+   ·                            ─────
+ 3 │ }
    ╰────
 
   × TS(2500): A class can only implement an identifier/qualified-name with optional type arguments.

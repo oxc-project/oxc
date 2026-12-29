@@ -666,7 +666,7 @@ impl<'a> Symbol<'_, 'a> {
                 //    let a = 1;
                 //    a = yield a // <- still considered used b/c it's propagated to the caller
                 // }
-                AstKind::YieldExpression(_) => return false,
+                AstKind::YieldExpression(_) | AstKind::ImportExpression(_) => return false,
                 _ => { /* continue up tree */ }
             }
         }
@@ -834,7 +834,12 @@ impl<'a> Symbol<'_, 'a> {
                     }
                     break;
                 }
-                (_, AstKind::CallExpression(_) | AstKind::NewExpression(_))
+                (
+                    _,
+                    AstKind::CallExpression(_)
+                    | AstKind::NewExpression(_)
+                    | AstKind::ImportExpression(_),
+                )
                 | (
                     // in `(acc[item.action]++, acc)`, reference to `item` should still be considered
                     // used, even though it's not in the last position of the sequence.

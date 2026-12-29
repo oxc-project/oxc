@@ -912,6 +912,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 return self.unexpected();
             }
         }
+        if kind == Kind::Await && self.ctx.has_await() && !self.ctx.has_top_level() {
+            self.error(diagnostics::identifier_async("await", self.cur_token().span()));
+        }
         let type_name = self.parse_ts_type_name();
         let type_parameters = self.try_parse_type_arguments();
         TSClassImplements::new(self.end_span(start), type_name, type_parameters, self)

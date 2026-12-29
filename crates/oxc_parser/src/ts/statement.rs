@@ -623,8 +623,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Statement::TSExportAssignment(decl) => {
                 self.error(diagnostics::export_assignment_in_namespace(decl.span));
             }
-            // `export { ... } from "..."` (re-export from a module). A bare `export { ... }`
-            // with no module source re-exports locals and is allowed in a namespace.
+            // Ambient namespaces can export local names, but cannot re-export from a module.
+            Statement::ExportNamedDeclaration(decl) if !self.ctx.has_ambient() => {
+                self.error(diagnostics::export_in_namespace(decl.span));
+            }
             Statement::ExportFromDeclaration(decl) => {
                 self.error(diagnostics::export_in_namespace(decl.span));
             }

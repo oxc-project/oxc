@@ -1069,20 +1069,13 @@ impl GenStatement for ImportDeclaration<'_> {
             p.print_hard_space();
             p.print_str(phase.as_str());
         }
+        let has_empty_specifiers =
+            self.specifiers.as_ref().is_some_and(|specifiers| specifiers.is_empty());
         if let Some(specifiers) = &self.specifiers {
-            if specifiers.is_empty() {
+            if has_empty_specifiers {
                 p.print_soft_space();
                 p.print_empty_braces_with_comments(self.node_id());
                 p.print_soft_space();
-                p.print_str("from");
-                p.print_soft_space();
-                p.print_module_string(&self.source);
-                if let Some(with_clause) = &self.with_clause {
-                    p.print_hard_space();
-                    with_clause.print(p, ctx);
-                }
-                p.print_semicolon_after_statement();
-                return;
             }
 
             let mut in_block = false;
@@ -1177,7 +1170,11 @@ impl GenStatement for ImportDeclaration<'_> {
         p.print_soft_space();
         p.print_module_string(&self.source);
         if let Some(with_clause) = &self.with_clause {
-            p.print_soft_space_after_comments();
+            if has_empty_specifiers {
+                p.print_hard_space();
+            } else {
+                p.print_soft_space_after_comments();
+            }
             with_clause.print(p, ctx);
         }
         p.print_semicolon_after_statement();
@@ -1815,9 +1812,7 @@ impl Codegen<'_> {
             self.print_ascii_byte(b'?');
         }
         self.print_ascii_byte(b'.');
-        if let Some(comments) = self.take_comments(property, Slot::Leading) {
-            self.print_inline_comment_group(&comments);
-        }
+        self.print_inline_leading_comments(property);
     }
 }
 
@@ -1872,9 +1867,6 @@ impl GenExpr for CallExpression<'_> {
 
         p.wrap(wrap, |p| {
             let is_arrow_body = p.start_of_arrow_expr == p.code_len();
-            if !p.no_inline_comments.is_empty() {
-                p.print_no_inline_annotation(self.span.start);
-            }
             if pure {
                 p.add_source_mapping(self.span);
                 p.print_annotation_comment(self.node_id(), AnnotationKind::Pure, false);
@@ -2258,7 +2250,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             });
             p.print_inline_trailing_comments(self.params.node_id());
             if let Some(return_type) = &self.return_type {
-                p.print_type_annotation(return_type, ctx);
+                p.print_type_annotation(return_type, ctx | Context::ARROW_RETURN);
             }
             p.print_soft_space();
             p.print_str("=>");
@@ -3558,7 +3550,7 @@ impl Gen for PrivateIdentifier<'_> {
         });
         // Name the mapping after what is printed, not after what the AST holds, so a mangled name
         // is recorded as a rename and an unmangled one as no rename at all
-        let name = mangled.as_ref().map_or(self.name.as_str(), |mangled| mangled.as_str());
+        let name = mangled.as_deref().unwrap_or(self.name.as_str());
 
         p.add_source_mapping_for_private_name(self.span, name);
         p.print_ascii_byte(b'#');
@@ -3939,7 +3931,24 @@ impl Codegen<'_> {
 
 impl Gen for TSTypeAnnotation<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        self.type_annotation.print(p, ctx);
+        let ty = &self.type_annotation;
+        if ctx.contains(Context::ARROW_RETURN) && !matches!(ty, TSType::TSTypePredicate(_)) {
+            let ctx = ctx - Context::ARROW_RETURN;
+            if p.trailing_comment_breaks_line(ty.node_id())
+                || p.trailing_comment_breaks_line(self.node_id())
+                || p.comments_break_line(ty.node_id(), Slot::Leading)
+            {
+                // A single `(T) =>` can be parsed as the start of a function type.
+                p.print_str("((");
+                ty.print(p, ctx);
+                p.print_inline_trailing_comments(self.node_id());
+                p.print_str("))");
+                return;
+            }
+            ty.print(p, ctx);
+        } else {
+            ty.print(p, ctx);
+        }
         p.print_inline_trailing_comments(self.node_id());
     }
 }

@@ -199,11 +199,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             v = Self::new(left_binary, v.left_precedence, left_ctx, v.operator);
         }
 
-        loop {
-            let len = p.binary_expr_stack.len();
-            if len == 0 || len - 1 < stack_bottom {
-                break;
-            }
+        while p.binary_expr_stack.len() > stack_bottom {
             let v = p.binary_expr_stack.pop().unwrap();
             v.visit_right_and_finish(p);
         }

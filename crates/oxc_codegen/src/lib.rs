@@ -169,8 +169,6 @@ pub struct Codegen<'a> {
     comment_slots: Vec<u8>,
     available_slots: u8,
     has_property_key_annotations: bool,
-    /// Kept separately because a call can also carry a pure annotation.
-    no_inline_comments: FxHashMap<u32, Comment>,
 
     #[cfg(feature = "sourcemap")]
     sourcemap_builder: Option<SourcemapBuilder<'a>>,
@@ -269,7 +267,6 @@ impl<'a> Codegen<'a> {
             comment_slots: Vec::new(),
             available_slots: 0,
             has_property_key_annotations: false,
-            no_inline_comments: FxHashMap::default(),
             #[cfg(feature = "sourcemap")]
             sourcemap_builder: None,
         }
@@ -1320,8 +1317,7 @@ impl<'a> Codegen<'a> {
         for (index, item) in arguments.iter().enumerate() {
             if multiline {
                 if matches!(item, Argument::SequenceExpression(_))
-                    || matches!(item, Argument::ArrowFunctionExpression(arrow) if arrow.pife)
-                    || matches!(item, Argument::FunctionExpression(func) if func.pife)
+                    || item.as_expression().is_some_and(comment::is_pife_function)
                 {
                     self.print_argument_indent();
                 } else {

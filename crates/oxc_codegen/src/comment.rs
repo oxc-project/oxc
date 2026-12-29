@@ -95,13 +95,6 @@ impl Codegen<'_> {
             return;
         }
         for comment in comments {
-            if comment.is_no_inline_annotation() {
-                if self.options.print_annotation_comment() {
-                    self.no_inline_comments.insert(comment.attached_to, comment.clone());
-                }
-                continue;
-            }
-
             let keep = if comment.is_legal() {
                 self.options.print_legal_comment()
             } else if comment.is_jsdoc() {
@@ -361,21 +354,6 @@ impl Codegen<'_> {
         if let Some(comments) = self.take_comments(id, Slot::Dangling) {
             self.print_after_token(&comments);
         }
-    }
-
-    #[cold]
-    pub(crate) fn print_no_inline_annotation(&mut self, start: u32) {
-        let Some(comment) = self.no_inline_comments.remove(&start) else { return };
-        let previous = self.code_len();
-        self.separate_comment_from_division();
-        // A line break after `return` or `throw` would change the program.
-        if comment.kind == CommentKind::SingleLineBlock && self.source_text.is_some() {
-            self.print_comment(&comment);
-        } else {
-            self.print_str("/* @__NOINLINE__ */");
-        }
-        self.print_soft_space();
-        self.advance_restricted_argument_start(previous);
     }
 
     pub(crate) fn print_annotation_comment(
