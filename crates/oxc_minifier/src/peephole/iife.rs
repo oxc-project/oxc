@@ -111,17 +111,7 @@ impl<'a> PeepholeOptimizations {
         let scoping = ctx.scoping();
         let flags = scoping.scope_flags(scope_id);
         let block = matches!(body, IifeBody::Block(_));
-        if flags.is_arrow()
-            && !block
-            && (!matches!(body, IifeBody::Return(_))
-                || !matches!(
-                    argument,
-                    Argument::Identifier(_)
-                        | Argument::ThisExpression(_)
-                        | Argument::AssignmentExpression(_)
-                        | Argument::SequenceExpression(_)
-                ))
-        {
+        if flags.is_arrow() && !matches!(body, IifeBody::Return(_) | IifeBody::Block(_)) {
             return;
         }
         if async_or_generator
@@ -177,9 +167,23 @@ impl<'a> PeepholeOptimizations {
             ctx.replace_expression(expr, result);
             return;
         }
+        // A standalone var declaration costs more than removing a short arrow.
+        // Only introduce a temporary when it can share a declaration.
         if flags.is_arrow() && !block {
-            let Some((name, binding)) = reusable else { return };
-            if !Self::should_reuse_iife_argument(id, name, binding, reads, ctx) {
+            if let Some((name, binding)) = reusable {
+                if !Self::should_reuse_iife_argument(id, name, binding, reads, ctx) {
+                    return;
+                }
+            } else if !can_promote
+                || (!ctx.state.body_frames.last().can_share_var
+                    && ctx.state.body_frames.last().iife_vars.is_none())
+                || !matches!(
+                    argument,
+                    Argument::CallExpression(_)
+                        | Argument::StaticMemberExpression(_)
+                        | Argument::ComputedMemberExpression(_)
+                )
+            {
                 return;
             }
         }
