@@ -294,5 +294,5 @@ e(0);
               ^
 
 Error
-    at longName (/project/input.js:6:15)
+    at e (/project/input.js:6:15)
     at e (/project/input.js:7:7)
