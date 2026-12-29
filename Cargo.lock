@@ -1916,6 +1916,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxc_content_mapper"
+version = "0.0.0"
+dependencies = [
+ "bitflags",
+ "oxc_allocator",
+ "oxc_codegen",
+ "oxc_diagnostics",
+ "oxc_isolated_declarations",
+ "oxc_parser",
+ "oxc_semantic",
+ "oxc_span",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "oxc_coverage"
 version = "0.0.0"
 dependencies = [
