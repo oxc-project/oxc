@@ -12,7 +12,7 @@ use crate::bit_vec::{BitVec, WORD_BITS, select_in_word};
 
 /// Distance between pointers or stride. Described in Vigna 2012 as quantum `q`. Lower values make
 /// `select` and `rank` faster, but use more memory.
-pub const SKIP_QUANTUM: usize = 256;
+const SKIP_QUANTUM: usize = 256;
 
 /// Max number of lower bits stored per value, `ℓ`. Ensures `1 << lower_bit_count` is valid.
 const MAX_LOWER_BIT_COUNT: u32 = u32::BITS - 1;
@@ -219,6 +219,67 @@ impl EliasFano {
 
         self.upper_bits
             .select_one_from(index % SKIP_QUANTUM, self.forward_pointers[index / SKIP_QUANTUM])
+    }
+
+    /// Get the number of leading values such that `pred(value, index)` is `true`. Uses binary
+    /// search in skip pointers, then skips words until it finds one such that `pred` returns
+    /// `false` on its last element. Then, finds the partition point in that word.
+    #[inline]
+    pub(crate) fn partition_point_by_index(&self, pred: impl Fn(u32, usize) -> bool) -> usize {
+        let (mut low, mut high) = (0, self.len.div_ceil(SKIP_QUANTUM));
+        while low < high {
+            let mid = low + (high - low) / 2;
+            let index = mid * SKIP_QUANTUM;
+            if pred(self.select(index), index) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        if low == 0 {
+            return 0;
+        }
+
+        #[expect(clippy::cast_possible_truncation)]
+        let value_at = |position: usize, index: usize| {
+            // Reconstruct value via upper bits position and lower bits instead of `select`
+            (((position - index) as u32) << self.lower_bit_count) | self.lower(index) as u32
+        };
+        let mut index = (low - 1) * SKIP_QUANTUM;
+        let start = self.forward_pointers[low - 1];
+        let mut word_index = start / WORD_BITS;
+        // Mask out everything before the forward pointer
+        let mut word = self.upper_bits.word(word_index) & (u64::MAX << (start % WORD_BITS));
+        // Skip whole words whose last value still matches
+        loop {
+            let count = word.count_ones() as usize;
+            if count != 0 {
+                // Position of last set bit
+                let position =
+                    word_index * WORD_BITS + (WORD_BITS - 1) - word.leading_zeros() as usize;
+                let last_index = index + count - 1;
+                if !pred(value_at(position, last_index), last_index) {
+                    // The last element in this word is `false`
+                    break;
+                }
+                index += count;
+                if index >= self.len {
+                    return self.len;
+                }
+            }
+            word_index += 1;
+            word = self.upper_bits.word(word_index);
+        }
+        // The boundary is in this word
+        while word != 0 {
+            let position = word_index * WORD_BITS + word.trailing_zeros() as usize;
+            if !pred(value_at(position, index), index) {
+                break;
+            }
+            word &= word - 1;
+            index += 1;
+        }
+        index
     }
 
     /// Iterate over all values, in ascending order.
@@ -432,6 +493,57 @@ mod tests {
                 assert_eq!(elias_fano.rank(val), case.partition_point(|&v| v <= val));
             }
         }
+    }
+
+    #[test]
+    fn partition_point_by_index_matches_linear_scan() {
+        fn assert_matches(
+            values: &[u32],
+            elias_fano: &EliasFano,
+            pred: impl Fn(u32, usize) -> bool,
+        ) {
+            let expected =
+                (0..values.len()).take_while(|&index| pred(values[index], index)).count();
+
+            assert_eq!(elias_fano.partition_point_by_index(pred), expected);
+        }
+
+        let values: Vec<u32> = (0..1200u32).flat_map(|i| [i * i; 2]).collect();
+        let elias_fano = EliasFano::from_sorted(&values);
+
+        for boundary in [
+            0, 1, 63, 64, 255, 256, 257, 511, 512, 767, 1024, 1279, 1280, 1536, 1792, 2048, 2303,
+            2399, 2400,
+        ] {
+            assert_matches(&values, &elias_fano, |_, index| index < boundary);
+        }
+
+        for target in [
+            0,
+            1,
+            127 * 127 - 1,
+            127 * 127,
+            255 * 255,
+            256 * 256 - 1,
+            256 * 256,
+            777 * 777,
+            1199 * 1199,
+            u32::MAX,
+        ] {
+            assert_matches(&values, &elias_fano, |value, _| value <= target);
+        }
+
+        for (value_limit, index_limit) in
+            [(127 * 127, 256), (255 * 255, 777), (777 * 777, 1537), (u32::MAX, 2399)]
+        {
+            assert_matches(&values, &elias_fano, |value, index| {
+                value <= value_limit && index < index_limit
+            });
+        }
+
+        let empty = EliasFano::default();
+        assert_eq!(empty.partition_point_by_index(|_, _| true), 0);
+        assert_eq!(empty.partition_point_by_index(|_, _| false), 0);
     }
 
     #[test]
