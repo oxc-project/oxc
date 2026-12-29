@@ -4,6 +4,21 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- fe22095 oxfmt: Report an error when Tailwind CSS class sorting fails (#32500) (Yuji Sugiura)
+- 806de83 formatter: Make comment formatting consistent and idempotent, part 6 (#32167) (Yuji Sugiura)
+- 5936a15 formatter: Make comment formatting consistent and idempotent, part 5 (#32116) (Yuji Sugiura)
+- da2f7e6 formatter: Make comment formatting consistent and idempotent, part 2 (#31956) (Yuji Sugiura)
+- bacb478 formatter: Make comment formatting consistent and idempotent, part 1 (#31828) (Yuji Sugiura)
+- a484fa4 formatter_markdown: Update oxc-markdown-parser to 0.0.7, and count a list's column in characters (#32079) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 74f92c9 formatter_core: Match each element once in `will_break` (#32478) (Yuji Sugiura)
+
 ## [0.84.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES

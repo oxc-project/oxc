@@ -189,6 +189,19 @@ fn tsx() {
     test_tsx("<T,>() => {}", "<T,>() => {};\n");
     test_tsx("<T, B>() => {}", "<\n\tT,\n\tB\n>() => {};\n");
     test_tsx("<Foo<T> />", "<Foo<T> />;\n");
+    for (source, minified) in [
+        ("value < <X />", "value< <X/>;"),
+        ("value < <></>", "value< <></>;"),
+        ("(value as T) < <X /> + n", "(value as T)< <X/>+n;"),
+    ] {
+        test_options_with_source_type(
+            source,
+            minified,
+            SourceType::tsx(),
+            CodegenOptions::minify(),
+        );
+        test_tsx(minified, &format!("{source};\n"));
+    }
 }
 
 #[test]

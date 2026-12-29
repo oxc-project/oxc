@@ -199,9 +199,6 @@ fn same_scope_basic() {
 
 #[test]
 fn same_scope_skips() {
-    // Multiple uses stay as declaration.
-    test_same_smallest("function f() { return g(); } console.log(f(), f());");
-
     // Reassigned function binding cannot be inlined.
     test_same_smallest("function f() { return g(); } f = h, console.log(f());");
 
@@ -532,12 +529,15 @@ fn nested_calls_to_function_initializers() {
         "var helper = function() { return value }; run = () => helper()",
         "run = () => value",
     );
+    test_smallest(
+        "var helper = function() { return value }; run = () => helper() + helper()",
+        "run = () => value + value",
+    );
     for source in [
         "var helper = function() { return value }; export function run() { return helper() }",
         "run = () => helper(); var helper = function() { return value }",
         "var helper = function() { return value }; run = value => helper()",
         "var helper = function() { return value }; run = () => helper",
-        "var helper = function() { return value }; run = () => helper() + helper()",
     ] {
         test_same_smallest(source);
     }
@@ -574,13 +574,16 @@ fn single_use_arrow_initializers() {
 
 #[test]
 fn single_use_arrow_boundaries() {
+    test_smallest(
+        "const read = () => value; export function run() { return read() + read(); }",
+        "export function run() { return value + value; }",
+    );
     for source in [
         "var read = () => value; export function run() { return read(); }",
         "run(); var read = () => value; export function run() { return read(); }",
         "run = () => read(); var read = () => value",
         "let read = () => value; export function run() { return read = other, read(); }",
         "const read = () => value; export function run(value) { return read(); }",
-        "const read = () => value; export function run() { return read() + read(); }",
         "const read = () => value; export function run() { return read; }",
         "export const read = () => value; export function run() { return read(); }",
         "export function outer() { let read = () => this.x; return function() { return read(); }; }",

@@ -22,14 +22,14 @@ use crate::react_compiler_hir::{
 
 /// Operand/lvalue lists are almost always 1-4 entries; keep them inline instead
 /// of heap-allocating a `Vec` for every instruction visited.
-pub type PlaceList = SmallVec<[Place; 4]>;
+pub type PlaceList = SmallVec<Place, 4>;
 
 /// Identifier ID lists are almost always 1-4 entries; keep them inline instead
 /// of heap-allocating a `Vec` for every instruction or terminal visited.
-pub type IdentifierIdList = SmallVec<[IdentifierId; 4]>;
+pub type IdentifierIdList = SmallVec<IdentifierId, 4>;
 
 /// Non-switch terminals reference at most five blocks; keep those block IDs inline.
-pub type TerminalBlockList = SmallVec<[BlockId; 5]>;
+pub type TerminalBlockList = SmallVec<BlockId, 5>;
 
 /// Yields `instr.lvalue` plus the value's lvalues.
 /// Equivalent to TS `eachInstructionLValue`.
@@ -378,7 +378,7 @@ pub fn has_matching_instruction<'a, E>(
     env: &Environment<'a>,
     mut predicate: impl FnMut(&Instruction<'a>) -> Result<bool, E>,
 ) -> Result<bool, E> {
-    let mut worklist: SmallVec<[_; 1]> = smallvec::smallvec![func];
+    let mut worklist: SmallVec<_, 1> = SmallVec::from([func]);
     while let Some(func) = worklist.pop() {
         for block in func.body.blocks.values() {
             for &id in &block.instructions {

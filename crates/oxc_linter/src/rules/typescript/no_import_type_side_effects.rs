@@ -104,6 +104,13 @@ impl Rule for NoImportTypeSideEffects {
         if type_specifiers.is_empty() {
             return;
         }
+        // TypeScript disallows attributes and assertions on top-level type imports.
+        if import_decl.with_clause.is_some() {
+            ctx.diagnostic(no_import_type_side_effects_diagnostic(import_decl.span).with_help(
+                "Review the import attributes before converting to a top-level type import.",
+            ));
+            return;
+        }
         // Can report and fix only if all specifiers are inline `type` qualifier:
         // `import { type A, type B } from 'foo.js'`
         ctx.diagnostic_with_suggestion(
@@ -197,6 +204,18 @@ fn test() {
         (
             "import { type /* keep */ A, type // keep\n B as C } from 'mod';",
             "import type { /* keep */ A, // keep\n B as C } from 'mod';",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "import { type A } from 'mod' with { type: 'json' };",
+            "import { type A } from 'mod' with { type: 'json' };",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "import { type A as B } from 'mod' assert { type: 'json' };",
+            "import { type A as B } from 'mod' assert { type: 'json' };",
             None,
             FixKind::Suggestion,
         ),

@@ -7,6 +7,7 @@ use super::{
     embedded::{
         format_jsdoc_js_snippet, format_type_via_formatter, is_js_ts_lang, update_template_depth,
     },
+    markers::starts_with_code_fence,
     mdast_serialize::{format_description_mdast, normalize_emphasis_markers},
     normalize::{
         capitalize_first, normalize_type, normalize_type_preserve_quotes, normalize_type_return,
@@ -485,7 +486,7 @@ impl JsdocFormatter<'_, '_> {
 
         // If the description starts with a code fence, output the tag line alone
         // and treat the entire description as structural content with a blank line separator
-        if first_text_line.starts_with("```") {
+        if starts_with_code_fence(first_text_line) {
             self.content_lines.push(tag_line);
             self.content_lines.push_empty();
             let indent = self.continuation_indent();

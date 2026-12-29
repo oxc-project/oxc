@@ -199,11 +199,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             v = Self::new(left_binary, v.left_precedence, left_ctx, v.operator);
         }
 
-        loop {
-            let len = p.binary_expr_stack.len();
-            if len == 0 || len - 1 < stack_bottom {
-                break;
-            }
+        while p.binary_expr_stack.len() > stack_bottom {
             let v = p.binary_expr_stack.pop().unwrap();
             v.visit_right_and_finish(p);
         }
@@ -311,11 +307,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
             Binaryish::Logical(expr) => &expr.right,
             Binaryish::Binary(expr) => &expr.right,
         };
-        if p.has_any_comments_in_slot(Slot::Dangling)
-            && let Some(comments) = p.take_comments(self.e.node_id(), Slot::Dangling)
-        {
-            p.print_expression_comment_groups(right, false, comments);
-        } else if p.has_any_comments_in_slot(Slot::Leading) {
+        if p.has_any_comments_in_slot(Slot::Leading) {
             p.print_leading_comments_before_expression(right);
         }
         let wrap_right = p.has_trailing_comments(right.node_id());

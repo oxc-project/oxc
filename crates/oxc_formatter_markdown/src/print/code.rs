@@ -46,10 +46,10 @@ pub fn write_code_block<'a>(code: &'a CodeBlock<'a>, f: &mut MarkdownFormatter<'
                 if info_has_backtick || f.context().in_js_template() { b'~' } else { b'`' };
 
             let embedded = lang.and_then(|lang| format_embedded(lang, meta, value, fence_char, f));
-            // Whitespace-only content of a formattable language prints an empty block:
-            // the child prints nothing, and `hard_line_break` would drop the block's one empty line
+            // Content with nothing to print (whitespace, a lone `;`) prints an empty block:
+            // `hard_line_break` would drop the block's one empty line
             let (embedded, value) = match embedded {
-                Some(_) if value.trim().is_empty() => (None, ""),
+                Some((ir, _)) if ir.is_empty() => (None, ""),
                 embedded => (embedded, value),
             };
             let content_run = embedded.as_ref().map_or_else(|| max_run(value, fence_char), |e| e.1);

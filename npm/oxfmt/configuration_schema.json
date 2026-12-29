@@ -22,13 +22,13 @@
       "markdownDescription": "Format matched files as the given language, instead of detecting it from the file name.\ne.g. Angular templates named `*.html`, or `*.wxml` files formatted as HTML.\nWhen a file matches multiple associations, the later one takes precedence (array order matters).\n\n- Default: `[]`"
     },
     "astro": {
-      "description": "Options for Astro files, which are always formatted.\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\n`true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;\n`false` disables them.\n\nNOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro, MDX\n- Default: Astro files formatted with the defaults below, MDX code blocks disabled",
+      "description": "Options for Astro files, which are always formatted.\n`false` does not skip them, use `ignorePatterns` instead.\n\nAn object, even an empty one, also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`.\n\nNOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro, MDX\n- Default: Astro files formatted with the defaults below, MDX code blocks disabled",
       "allOf": [
         {
           "$ref": "#/definitions/AstroUserConfig"
         }
       ],
-      "markdownDescription": "Options for Astro files, which are always formatted.\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\n`true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;\n`false` disables them.\n\nNOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro, MDX\n- Default: Astro files formatted with the defaults below, MDX code blocks disabled"
+      "markdownDescription": "Options for Astro files, which are always formatted.\n`false` does not skip them, use `ignorePatterns` instead.\n\nAn object, even an empty one, also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`.\n\nNOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro, MDX\n- Default: Astro files formatted with the defaults below, MDX code blocks disabled"
     },
     "bracketSameLine": {
       "description": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`",
@@ -188,13 +188,13 @@
       "markdownDescription": "Sort Tailwind CSS classes.\n\nUses the same algorithm as [prettier-plugin-tailwindcss](https://github.com/tailwindlabs/prettier-plugin-tailwindcss).\nOption names omit the `tailwind` prefix used in the original plugin (e.g. `config` instead of `tailwindConfig`).\n\nPass `true` or an object to enable, `false` to disable.\n\n- Languages: JS, JSX, TS, TSX, HTML, Vue, Angular, Handlebars, CSS, SCSS, Less, Svelte, Astro\n- Default: Disabled"
     },
     "svelte": {
-      "description": "Options for Svelte files, which are always formatted.\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\n`true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;\n`false` disables them.\n\nNOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Svelte, MDX\n- Default: Svelte files formatted with the defaults below, MDX code blocks disabled",
+      "description": "Options for Svelte files, which are always formatted.\n`false` does not skip them, use `ignorePatterns` instead.\n\nAn object, even an empty one, also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`.\n\nNOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Svelte, MDX\n- Default: Svelte files formatted with the defaults below, MDX code blocks disabled",
       "allOf": [
         {
           "$ref": "#/definitions/SvelteUserConfig"
         }
       ],
-      "markdownDescription": "Options for Svelte files, which are always formatted.\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\n`true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;\n`false` disables them.\n\nNOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Svelte, MDX\n- Default: Svelte files formatted with the defaults below, MDX code blocks disabled"
+      "markdownDescription": "Options for Svelte files, which are always formatted.\n`false` does not skip them, use `ignorePatterns` instead.\n\nAn object, even an empty one, also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`.\n\nNOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Svelte, MDX\n- Default: Svelte files formatted with the defaults below, MDX code blocks disabled"
     },
     "tabWidth": {
       "description": "Specify the number of spaces per indentation-level.\n\n- Languages: All\n- Default: `2`\n- Overrides `.editorconfig.indent_size` (falls back to `.editorconfig.tab_width`)",
@@ -368,13 +368,13 @@
           "markdownDescription": "Include parentheses around a sole arrow function parameter.\n\n- Languages: JS, JSX, TS, TSX\n- Default: `\"always\"`"
         },
         "astro": {
-          "description": "Options for Astro files, which are always formatted.\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\n`true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;\n`false` disables them.\n\nNOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro, MDX\n- Default: Astro files formatted with the defaults below, MDX code blocks disabled",
+          "description": "Options for Astro files, which are always formatted.\n`false` does not skip them, use `ignorePatterns` instead.\n\nAn object, even an empty one, also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`.\n\nNOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro, MDX\n- Default: Astro files formatted with the defaults below, MDX code blocks disabled",
           "allOf": [
             {
               "$ref": "#/definitions/AstroUserConfig"
             }
           ],
-          "markdownDescription": "Options for Astro files, which are always formatted.\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\n`true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;\n`false` disables them.\n\nNOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro, MDX\n- Default: Astro files formatted with the defaults below, MDX code blocks disabled"
+          "markdownDescription": "Options for Astro files, which are always formatted.\n`false` does not skip them, use `ignorePatterns` instead.\n\nAn object, even an empty one, also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`.\n\nNOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro, MDX\n- Default: Astro files formatted with the defaults below, MDX code blocks disabled"
         },
         "bracketSameLine": {
           "description": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`",
@@ -518,13 +518,13 @@
           "markdownDescription": "Sort Tailwind CSS classes.\n\nUses the same algorithm as [prettier-plugin-tailwindcss](https://github.com/tailwindlabs/prettier-plugin-tailwindcss).\nOption names omit the `tailwind` prefix used in the original plugin (e.g. `config` instead of `tailwindConfig`).\n\nPass `true` or an object to enable, `false` to disable.\n\n- Languages: JS, JSX, TS, TSX, HTML, Vue, Angular, Handlebars, CSS, SCSS, Less, Svelte, Astro\n- Default: Disabled"
         },
         "svelte": {
-          "description": "Options for Svelte files, which are always formatted.\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\n`true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;\n`false` disables them.\n\nNOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Svelte, MDX\n- Default: Svelte files formatted with the defaults below, MDX code blocks disabled",
+          "description": "Options for Svelte files, which are always formatted.\n`false` does not skip them, use `ignorePatterns` instead.\n\nAn object, even an empty one, also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`.\n\nNOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Svelte, MDX\n- Default: Svelte files formatted with the defaults below, MDX code blocks disabled",
           "allOf": [
             {
               "$ref": "#/definitions/SvelteUserConfig"
             }
           ],
-          "markdownDescription": "Options for Svelte files, which are always formatted.\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\n`true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;\n`false` disables them.\n\nNOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Svelte, MDX\n- Default: Svelte files formatted with the defaults below, MDX code blocks disabled"
+          "markdownDescription": "Options for Svelte files, which are always formatted.\n`false` does not skip them, use `ignorePatterns` instead.\n\nAn object, even an empty one, also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`.\n\nNOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Svelte, MDX\n- Default: Svelte files formatted with the defaults below, MDX code blocks disabled"
         },
         "tabWidth": {
           "description": "Specify the number of spaces per indentation-level.\n\n- Languages: All\n- Default: `2`\n- Overrides `.editorconfig.indent_size` (falls back to `.editorconfig.tab_width`)",

@@ -314,7 +314,12 @@ impl ToolBuilder for ServerLinterBuilder {
         // tell the client we support pull diagnostics
         capabilities.diagnostic_provider =
             if backend_capabilities.diagnostic_mode == DiagnosticMode::Pull {
-                Some(DiagnosticProvider::DiagnosticOptions(DiagnosticOptions::default()))
+                Some(DiagnosticProvider::DiagnosticOptions(DiagnosticOptions {
+                    // Clients use this to name the diagnostic collection. Without it, VS Code
+                    // generates a name that is not stable across sessions.
+                    identifier: Some("oxlint".to_string()),
+                    ..Default::default()
+                }))
             } else {
                 None
             };
@@ -922,7 +927,9 @@ impl ServerLinter {
 
 #[cfg(test)]
 mod tests_builder {
-    use tower_lsp_server::gen_lsp_types::{CodeActionKind, CodeActionProvider, ServerCapabilities};
+    use tower_lsp_server::gen_lsp_types::{
+        CodeActionKind, CodeActionProvider, DiagnosticProvider, ServerCapabilities,
+    };
 
     use oxc_language_server::{Capabilities, DiagnosticMode, ToolBuilder};
 
@@ -971,6 +978,12 @@ mod tests_builder {
         let mut server_capabilities = ServerCapabilities::default();
         builder.server_capabilities(&mut server_capabilities, &mut capabilities);
         assert_eq!(capabilities.diagnostic_mode, DiagnosticMode::Pull);
+        match &server_capabilities.diagnostic_provider {
+            Some(DiagnosticProvider::DiagnosticOptions(options)) => {
+                assert_eq!(options.identifier.as_deref(), Some("oxlint"));
+            }
+            _ => panic!("Expected diagnostic provider options"),
+        }
 
         let mut capabilities = Capabilities {
             pull_diagnostics: false,

@@ -344,10 +344,10 @@ struct ExplicitTypesChecker<'a, 'c> {
     // struct is large, but reserving space for it is just a offset op from the
     // stack pointer.
     /// function stack
-    fns: SmallVec<[Fn<'a>; 8]>,
+    fns: SmallVec<Fn<'a>, 8>,
     /// Return statements we've seen inside visited functions. Keys are the
     /// [`Address`]es of those functions.
-    fn_returns: FxHashMap<Address, SmallVec<[&'a ReturnStatement<'a>; 2]>>,
+    fn_returns: FxHashMap<Address, SmallVec<&'a ReturnStatement<'a>, 2>>,
     scope_flags: ScopeFlags,
     /// Spans of methods that have overload signatures in the current class.
     /// Pre-computed in `visit_class` to avoid storing a reference to `ClassBody`.
@@ -360,7 +360,7 @@ impl<'a, 'c> ExplicitTypesChecker<'a, 'c> {
             rule,
             ctx,
             target_symbol: None,
-            fns: smallvec::smallvec![],
+            fns: SmallVec::new(),
             fn_returns: FxHashMap::default(),
             scope_flags: ScopeFlags::empty(),
             overloaded_methods: FxHashSet::default(),

@@ -4,8 +4,8 @@
  * should result in points that are in the same coordinate system as an
  * event's `globalX/globalY` data values.
  *
- * - Consider caching this for the lifetime of the component, or possibly being
- *   able to share this cache between any `ScrollMap` view.
+ * - Consider caching this for the lifetime of the component, or possibly
+ *   being able to share this cache between any `ScrollMap` view.
  *
  * @private
  * @sideeffects

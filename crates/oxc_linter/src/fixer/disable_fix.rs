@@ -1,6 +1,6 @@
 use oxc_span::Span;
 
-use crate::{Fix, FixKind, Message, oxc_code_short_canonical_name};
+use crate::{Fix, FixKind, Message, context::ContextHost, oxc_code_short_canonical_name};
 use std::borrow::Cow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,7 +11,12 @@ enum DisableDirective {
 }
 
 impl Message {
-    pub(crate) fn add_ignore_fix(&mut self, section_offset: u32, section_source_text: &str) {
+    pub(crate) fn add_ignore_fix(
+        &mut self,
+        section_offset: u32,
+        section_source_text: &str,
+        host: Option<&ContextHost<'_>>,
+    ) {
         // If the error is exactly at the section offset and has 0 span length, it means that the file is the problem
         // and attaching a ignore comment would not ignore the error.
         // This is because the ignore comment would need to be placed before the error offset, which is not possible.
@@ -32,11 +37,75 @@ impl Message {
 
         let Some(rule_name) = oxc_code_short_canonical_name(&self.error.code) else { return };
 
-        self.fixes.extend_fix(vec![
-            disable_for_this_line(&rule_name, self.span.start, section_offset, section_source_text),
-            disable_for_this_section(&rule_name, section_offset, section_source_text),
-        ]);
+        let mut line_fix =
+            disable_for_this_line(&rule_name, self.span.start, section_offset, section_source_text);
+        let mut fixes = Vec::with_capacity(2);
+        if host.is_none_or(|host| {
+            protect_multiline_text(host, &rule_name, self.span.start, &mut line_fix)
+        }) {
+            fixes.push(line_fix);
+        }
+        fixes.push(disable_for_this_section(&rule_name, section_offset, section_source_text));
+        self.fixes.extend_fix(fixes);
     }
+}
+
+// A line-start directive inside a template, continued string or block comment
+// becomes part of its contents. Move it to a JavaScript boundary on the same line.
+fn protect_multiline_text(
+    host: &ContextHost<'_>,
+    rule_name: &str,
+    error: u32,
+    fix: &mut Fix,
+) -> bool {
+    let start = fix.span.start;
+    let source = host.source_text();
+    if start == 0 || !matches!(source.as_bytes()[start as usize - 1], b'\n' | b'\r') {
+        return true;
+    }
+
+    let script = host.current_sub_host();
+    if let Some(literal) = script.multiline_literal_at(start) {
+        if literal.end <= error && literal.source_text(source).ends_with("${") {
+            // A line break immediately after ${ is always legal, even in a tagged template.
+            let newline = if source[..start as usize].ends_with("\r\n") { "\r\n" } else { "\n" };
+            fix.span = Span::empty(literal.end);
+            fix.content = Cow::Owned(format!("// oxlint-disable-next-line {rule_name}{newline}"));
+            return true;
+        }
+    } else if script.comment_span_at(start - 1).is_none() {
+        return true;
+    }
+
+    let end =
+        source[error as usize..].find(['\n', '\r']).map_or(source.len(), |n| error as usize + n);
+    #[expect(clippy::cast_possible_truncation)]
+    let mut end = end as u32;
+    if (end as usize) < source.len()
+        && let Some(text) = script.jsx_text_at_line_start(end + 1)
+    {
+        if text.start <= error {
+            return false;
+        }
+        fix.span = Span::empty(text.start);
+        fix.content = Cow::Owned(format!("{{/* oxlint-disable-line {rule_name} */}}"));
+        return true;
+    }
+    if let Some(literal) = script.multiline_literal_at(end) {
+        end = literal.start;
+    } else if let Some(comment) = script.comment_span_at(end.saturating_sub(1)) {
+        end = comment.start;
+    }
+    // If both ends of the line are inside the same token there is no safe line edit.
+    if end <= error
+        || script.jsx_text_at_line_start(end).is_some()
+        || script.inside_jsx_opening_tag(end)
+    {
+        return false;
+    }
+    fix.span = Span::empty(end);
+    fix.content = Cow::Owned(format!(" /* oxlint-disable-line {rule_name} */"));
+    true
 }
 
 fn disable_for_this_line(
@@ -388,7 +457,7 @@ mod tests {
     fn ignore_fix_is_not_created_for_out_of_bounds_span() {
         let mut message = message_with_span(Span::new(1, 2));
 
-        message.add_ignore_fix(0, "");
+        message.add_ignore_fix(0, "", None);
 
         assert!(message.fixes.is_empty());
     }
@@ -397,7 +466,7 @@ mod tests {
     fn ignore_fix_is_not_created_for_non_utf8_boundary_span() {
         let mut message = message_with_span(Span::new(1, 2));
 
-        message.add_ignore_fix(0, "\u{e9}");
+        message.add_ignore_fix(0, "\u{e9}", None);
 
         assert!(message.fixes.is_empty());
     }

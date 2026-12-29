@@ -125,6 +125,12 @@ declare_oxc_lint!(
     short_description = "Enforces or bans the use of inline type-only markers for named imports.",
 );
 
+impl ConsistentTypeSpecifierStyle {
+    pub(super) fn splits_mixed_imports(&self, decl: &ImportDeclaration) -> bool {
+        self.0 == Mode::TopLevel || is_declaration_file_import(decl)
+    }
+}
+
 impl Rule for ConsistentTypeSpecifierStyle {
     fn from_configuration(value: Value) -> Result<Self, serde_json::error::Error> {
         DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
@@ -214,7 +220,7 @@ impl Rule for ConsistentTypeSpecifierStyle {
                 consistent_type_specifier_style_diagnostic(import_decl.span, &self.0),
                 |fixer| {
                     let fixer = fixer.for_multifix();
-                    let mut rule_fixes = fixer.new_fix_with_capacity(len);
+                    let mut rule_fixes = fixer.new_fix_with_capacity(len + 1);
                     for item in specifiers {
                         rule_fixes.push(fixer.insert_text_before(item, "type "));
                     }
@@ -224,9 +230,14 @@ impl Rule for ConsistentTypeSpecifierStyle {
                         import_decl.span.end,
                         "type",
                     ) {
-                        let type_token_span = Span::sized(import_decl.span.start + pos, 4);
-                        let remove_fix = fixer.delete_range(type_token_span);
-                        rule_fixes.push(remove_fix);
+                        let start = import_decl.span.start + pos;
+                        let end = start + 4;
+                        let bytes = fixer.source_text().as_bytes();
+                        // Remove one separator only when another remains after the keyword.
+                        let trim = matches!(bytes[start as usize - 1], b' ' | b'\t')
+                            && bytes[end as usize].is_ascii_whitespace();
+                        rule_fixes
+                            .push(fixer.delete_range(Span::new(start - u32::from(trim), end)));
                     }
                     rule_fixes.with_message("Convert to an `inline` type import")
                 },
@@ -528,7 +539,7 @@ fn test() {
     let fix: Vec<ExpectFixTestCase> = vec![
         (
             "import type { foo, bar } from 'foo'",
-            "import  { type foo, type bar } from 'foo'",
+            "import { type foo, type bar } from 'foo'",
             Some(json!(["prefer-inline"])),
         )
             .into(),
@@ -540,19 +551,19 @@ fn test() {
             .into(),
         (
             "import type /** comment */{ foo } from 'foo'",
-            "import  /** comment */{ type foo } from 'foo'",
+            "import /** comment */{ type foo } from 'foo'",
             Some(json!(["prefer-inline"])),
         )
             .into(),
         (
             "import type { foo, /** comments */ bar } from 'foo'",
-            "import  { type foo, /** comments */ type bar } from 'foo'",
+            "import { type foo, /** comments */ type bar } from 'foo'",
             Some(json!(["prefer-inline"])),
         )
             .into(),
         (
             "import /* type */ type { foo } from 'foo'",
-            "import /* type */  { type foo } from 'foo'",
+            "import /* type */ { type foo } from 'foo'",
             Some(json!(["prefer-inline"])),
         )
             .into(),
@@ -563,7 +574,7 @@ fn test() {
                 } from 'foo'
             ",
             r"
-                import  {
+                import {
                     type bar,
                 } from 'foo'
             ",
@@ -687,6 +698,18 @@ fn test() {
             "import { Foo } from 'Foo' assert { type: 'json' };\nimport type { Bar } from 'Foo';",
             Some(json!(["prefer-top-level"])),
             FixKind::Suggestion,
+        )
+            .into(),
+        (
+            "import type\r\n{ Foo as Bar } from 'foo';",
+            "import\r\n{ type Foo as Bar } from 'foo';",
+            Some(json!(["prefer-inline"])),
+        )
+            .into(),
+        (
+            "import/* before */type /* after */{ Foo } from 'foo';",
+            "import/* before */ /* after */{ type Foo } from 'foo';",
+            Some(json!(["prefer-inline"])),
         )
             .into(),
     ];

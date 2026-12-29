@@ -94,7 +94,7 @@ mod test {
     use oxc_str::CompactStr;
 
     use super::Oxlintrc;
-    use crate::{ExternalPluginStore, rules::RULES};
+    use crate::{ExternalPluginStore, LintPlugins};
 
     #[test]
     fn test_from_file() {
@@ -188,7 +188,7 @@ mod test {
             .override_rules(
                 &mut set,
                 &mut external_rules_for_override,
-                &RULES,
+                LintPlugins::all(),
                 &mut external_linter_store,
             )
             .unwrap();

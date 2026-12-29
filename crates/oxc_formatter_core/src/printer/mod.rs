@@ -1963,11 +1963,12 @@ mod tests {
         LineSuffixMode, PrintMode, Printed, Printer, PrinterOptions, SimpleFormatContext, Tag,
         TagKind, best_fitting,
         builders::{
-            align, block_indent, dedent, dedent_to_root, embedded_root, empty_line,
-            exact_line_breaks, group, hard_line_break, host_frame, host_part, if_group_breaks,
-            if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix, literal_line_break,
-            mark_as_root, prefix_align, soft_block_indent, soft_line_break,
-            soft_line_break_or_space, space, space_align, text, token,
+            LineSuffixBoundary, align, block_indent, dedent, dedent_to_root, embedded_root,
+            empty_line, exact_line_breaks, group, hard_line_break, host_frame, host_part,
+            if_group_breaks, if_group_fits_on_line, indent, indent_if_group_breaks, line_suffix,
+            line_suffix_boundary, literal_line_break, mark_as_root, prefix_align,
+            soft_block_indent, soft_line_break, soft_line_break_or_space, space, space_align, text,
+            token,
         },
         format_args,
         format_element::{
@@ -2825,6 +2826,52 @@ a",
             bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         assert_eq!(format!("a // 1\n{long} /* 2 */;\nb"), print("// 1", long, (true, true)));
         assert_eq!(format!("a // 1\n{long}; /* 2 */\nb"), print("// 1", long, (true, false)));
+    }
+
+    #[test]
+    fn line_suffix_boundary_breaks_enclosing_group() {
+        fn print(has_comment: bool) -> String {
+            let allocator = Allocator::default();
+            let comment = token(" // c");
+            let result = format_simple(
+                &allocator,
+                &group(&format_args!(
+                    token("["),
+                    soft_block_indent(&format_args!(
+                        token("1,"),
+                        has_comment.then(|| line_suffix(&comment)),
+                        soft_line_break_or_space(),
+                        line_suffix_boundary(),
+                        token("2")
+                    )),
+                    token("]")
+                )),
+            );
+            result.as_code().to_string()
+        }
+
+        assert_eq!("[1, 2]", print(false));
+        assert_eq!("[\n  1, // c\n  2\n]", print(true));
+    }
+
+    #[test]
+    fn line_suffix_boundary_after_group() {
+        fn print(boundary: LineSuffixBoundary) -> String {
+            let allocator = Allocator::default();
+            let result = format_simple(
+                &allocator,
+                &format_args!(
+                    group(&format_args!(token("a"), soft_line_break_or_space(), token("b"))),
+                    line_suffix(&token(" // c")),
+                    boundary,
+                    token("d")
+                ),
+            );
+            result.as_code().to_string()
+        }
+
+        assert_eq!("a\nb // c\nd", print(line_suffix_boundary()));
+        assert_eq!("a b // c\nd", print(line_suffix_boundary().ends_line()));
     }
 
     #[test]

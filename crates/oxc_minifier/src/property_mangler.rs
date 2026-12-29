@@ -500,14 +500,14 @@ fn assign<'a>(
 
 // Property keys can share syntax with local bindings. Expand shorthand when needed so only the
 // property key changes.
-struct PropertyRewriter<'a, 'm, 'p> {
-    mapping: &'m PropertyMapping<'p>,
+struct PropertyRewriter<'a, 'm> {
+    mapping: &'m PropertyMapping<'a>,
     mangle_quoted: bool,
     key_annotated: &'m FxHashSet<u32>,
     ast: AstBuilder<'a>,
 }
 
-impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
+impl<'a> PropertyRewriter<'a, '_> {
     fn special_literal(&self, span: Span) -> bool {
         self.key_annotated.contains(&span.start)
     }
@@ -516,7 +516,7 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
         self.key_annotated.contains(&span.start) || self.mangle_quoted
     }
 
-    fn target(&self, original: Ident<'_>) -> Option<Ident<'p>> {
+    fn target(&self, original: Ident<'_>) -> Option<Ident<'a>> {
         self.mapping.get(&original).copied()
     }
 
@@ -527,7 +527,7 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
         if let Some(name) = literal.value.as_str()
             && let Some(target) = self.target(Ident::from(name))
         {
-            literal.value = Str::from_str_in(target.as_str(), &self.ast).into();
+            literal.value = Str::from(target).into();
             literal.raw = None;
         }
     }
@@ -540,7 +540,7 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
             && let Some(cooked) = quasi.value.cooked.and_then(JSStr::as_str)
             && let Some(target) = self.target(Ident::from(cooked))
         {
-            let target = Str::from_str_in(target.as_str(), &self.ast);
+            let target = Str::from(target);
             quasi.value.cooked = Some(target.into());
             quasi.value.raw = target;
         }
@@ -586,11 +586,7 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
             && self.should_rewrite_literal(span)
             && let Some(target) = self.target(Ident::from(original))
         {
-            *key = PropertyKey::StaticIdentifier(IdentifierName::boxed(
-                span,
-                Ident::from_str_in(target.as_str(), &self.ast),
-                &self.ast,
-            ));
+            *key = PropertyKey::StaticIdentifier(IdentifierName::boxed(span, target, &self.ast));
             return;
         }
         if let Some(expression) = key.as_expression_mut() {
@@ -602,7 +598,7 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
         if let PropertyKey::StaticIdentifier(identifier) = key
             && let Some(target) = self.target(identifier.name)
         {
-            identifier.name = Ident::from_str_in(target.as_str(), &self.ast);
+            identifier.name = target;
         }
     }
 
@@ -615,11 +611,7 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
             && let Some(original) = literal.value.as_str()
             && let Some(target) = self.target(Ident::from(original))
         {
-            let property = IdentifierName::new(
-                literal.span,
-                Ident::from_str_in(target.as_str(), &self.ast),
-                &self.ast,
-            );
+            let property = IdentifierName::new(literal.span, target, &self.ast);
             expression.replace_with(|old| {
                 let Expression::ComputedMemberExpression(member) = old else { unreachable!() };
                 let member = member.unbox();
@@ -640,7 +632,7 @@ impl<'a, 'p> PropertyRewriter<'a, '_, 'p> {
     }
 }
 
-impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
+impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_> {
     // Codegen emits the directive's separate raw value, so leave directives unchanged.
     fn visit_directive(&mut self, _directive: &mut Directive<'a>) {}
 
@@ -654,7 +646,7 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
         let original = expression.property.name;
         walk_mut::walk_static_member_expression(self, expression);
         if let Some(target) = self.target(original) {
-            expression.property.name = Ident::from_str_in(target.as_str(), &self.ast);
+            expression.property.name = target;
         }
     }
 
@@ -752,7 +744,7 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
                 };
                 let name = PropertyKey::StaticIdentifier(IdentifierName::boxed(
                     binding_span,
-                    Ident::from_str_in(target.as_str(), &self.ast),
+                    target,
                     &self.ast,
                 ));
                 *property = AssignmentTargetProperty::new_assignment_target_property_property(
@@ -805,7 +797,7 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
             if let JSXAttributeName::Identifier(identifier) = name
                 && let Some(target) = self.target(Ident::from(original))
             {
-                identifier.name = Str::from_str_in(target.as_str(), &self.ast);
+                identifier.name = Str::from(target);
             }
         } else {
             walk_mut::walk_jsx_attribute_name(self, name);
@@ -816,7 +808,7 @@ impl<'a> VisitMut<'a> for PropertyRewriter<'a, '_, '_> {
         let original = expression.property.name;
         walk_mut::walk_jsx_member_expression(self, expression);
         if let Some(target) = self.target(Ident::from(original)) {
-            expression.property.name = Str::from_str_in(target.as_str(), &self.ast);
+            expression.property.name = Str::from(target);
         }
     }
 
@@ -962,6 +954,28 @@ mod tests {
         assert_eq!(mapping["_b"].as_str(), "A");
         assert_ne!(mapping["_auto"].as_str(), "A");
         assert_eq!(cache.get("_keep"), Some(&None));
+
+        let parsed = oxc_parser::Source::from_str(
+            "obj._a; obj._b; obj._a; obj._auto; obj._keep;",
+            oxc_span::SourceType::mjs(),
+            &allocator,
+        )
+        .parse();
+        assert!(parsed.diagnostics.is_empty());
+        let mut program = parsed.program;
+        options.cache = cache;
+        let mut mangler = PropertyMangler::new_in(options, &allocator);
+        mangler.collect(&program);
+        mangler.assign();
+        let before = allocator.used_bytes();
+        mangler.rewrite(&mut program);
+        assert_eq!(allocator.used_bytes(), before);
+        drop(mangler);
+        let code = oxc_codegen::Codegen::new()
+            .with_options(oxc_codegen::CodegenOptions::minify())
+            .build(&program)
+            .code;
+        assert_eq!(code, "obj.A;obj.A;obj.A;obj.e;obj._keep;");
     }
 
     #[test]

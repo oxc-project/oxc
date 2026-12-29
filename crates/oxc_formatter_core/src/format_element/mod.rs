@@ -222,26 +222,7 @@ impl<'a> FormatElement<'a> {
 
 impl FormatElements for FormatElement<'_> {
     fn will_break(&self) -> bool {
-        match self {
-            FormatElement::ExpandParent => true,
-            FormatElement::Tag(Tag::StartGroup(group)) => !group.mode().is_flat(),
-            FormatElement::Line(line_mode) => line_mode.will_break(),
-            // NOTE: intentionally `propagates_expand`, not a will-break analogue:
-            // a `without_expand_parent` text's embedded newlines don't count as breaking here,
-            // while a `HardWithoutExpand` LINE does (the line above)
-            FormatElement::Text { text: _, width } => width.propagates_expand(),
-            FormatElement::Interned(interned) => interned.will_break(),
-            // Traverse into the most flat version because the content is guaranteed to expand when even
-            // the most flat version contains some content that forces a break.
-            FormatElement::BestFitting(best_fitting) => best_fitting.most_flat().will_break(),
-            // `FormatElement::Token` cannot contain line breaks
-            FormatElement::Token { .. }
-            | FormatElement::LineSuffixBoundary { .. }
-            | FormatElement::Space
-            | FormatElement::Tag(_)
-            | FormatElement::TailwindClass(_)
-            | FormatElement::EmbedPlaceholder(_) => false,
-        }
+        std::slice::from_ref(self).will_break()
     }
 
     fn may_directly_break(&self) -> bool {

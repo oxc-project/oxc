@@ -281,9 +281,10 @@ impl Tool for ServerFormatter {
                     replacement.to_string(),
                 )])
             }
-            FormatResult::Error { .. } => {
+            FormatResult::Error { diagnostics, .. } => {
                 // Errors should not be returned to the user.
                 // The user probably wanted to format while typing incomplete code.
+                debug!("Failed to format: {diagnostics:?}");
                 Ok(Vec::new())
             }
         }

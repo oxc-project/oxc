@@ -912,6 +912,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 return self.unexpected();
             }
         }
+        if kind == Kind::Await && self.ctx.has_await() && !self.ctx.has_top_level() {
+            self.error(diagnostics::identifier_async("await", self.cur_token().span()));
+        }
         let type_name = self.parse_ts_type_name();
         let type_parameters = self.try_parse_type_arguments();
         TSClassImplements::new(self.end_span(start), type_name, type_parameters, self)
@@ -1466,13 +1469,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn parse_parenthesized_type(&mut self) -> TSType<'a> {
-        let start = self.cur_start();
+        let opening = self.cur_token();
         self.bump_any(); // bump `(`
         let ty = self.parse_ts_type();
         self.expect(Kind::RParen);
         if self.options.preserve_parens {
-            TSType::new_ts_parenthesized_type(self.end_span(start), ty, self)
+            TSType::new_ts_parenthesized_type(self.end_span(opening.start()), ty, self)
         } else {
+            self.record_stripped_parens(opening, &ty);
             ty
         }
     }
@@ -1844,6 +1848,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.error(diagnostics::ts_property_or_signature_expected(first.span()));
         }
         let key = self.parse_property_name();
+        let type_parameters = self.parse_ts_type_parameters();
+        if let Some(parameters) = &type_parameters {
+            self.error(diagnostics::accessor_cannot_have_type_parameters(parameters.span));
+        }
         let (this_param, params) = self.parse_signature_parameters();
         let return_type = self.parse_ts_return_type_annotation();
         self.parse_type_member_semicolon();
@@ -1864,14 +1872,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         return_type.span,
                     ));
                 }
-                if let Some(rest) = &params.rest {
+                let count = params.parameters_count();
+                if count != 1 {
+                    self.error(diagnostics::setter_with_parameters(params.span, count));
+                } else if let Some(rest) = &params.rest {
                     self.error(diagnostics::setter_with_rest_parameter(rest.span));
-                }
-                if params.items.len() != 1 {
-                    self.error(diagnostics::setter_with_parameters(
-                        params.span,
-                        params.items.len(),
-                    ));
                 } else if let Some(param) = params.items.first()
                     && param.optional
                 {
@@ -1886,7 +1891,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             key,
             /* optional */ false,
             kind,
-            None,
+            type_parameters,
             this_param,
             params,
             return_type,

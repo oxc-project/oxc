@@ -92,7 +92,7 @@
 //! - **Sequential processing**: Comments are always processed in source order
 //! - **No double-processing**: Once printed, comments are never considered again
 //! - **Efficient queries**: We only search the remaining unprocessed comments
-//! - **Simple state management**: Single counter tracks entire system state
+//! - **Simple state management**: A single counter tracks what is printed
 //!
 //! ### When the Cursor Is the Wrong Oracle
 //! The cursor answers "what is left to print", so its answer changes as printing proceeds.
@@ -179,6 +179,8 @@ pub struct Comments<'a> {
     /// When set, [`Self::unprinted_comments()`] will only return comments up to this index,
     /// effectively hiding comments beyond this point from the formatter.
     view_limit: Option<usize>,
+    /// The end of the first unprinted comment in view, `u32::MAX` without one.
+    next_comment_end: u32,
 }
 
 /// Whether [`Comments::new`] dropped the line break behind `comment`, for who counts the lines in the source.
@@ -267,10 +269,12 @@ impl<'a> Comments<'a> {
             carried_suppression_start: None,
             comment_may_wait: false,
             view_limit: None,
+            next_comment_end: u32::MAX,
         };
         this.has_type_cast =
             comments.iter().any(|comment| this.is_type_cast_comment_followed_by_paren(comment));
         this.inner = this.drop_layout_breaks(code_start, allocator);
+        this.set_view(0, None);
         this
     }
 
@@ -353,6 +357,24 @@ impl<'a> Comments<'a> {
         self.paren_block_span == span
     }
 
+    /// The only place that moves the cursor or the limit: `next_comment_end` follows both.
+    #[inline]
+    fn set_view(&mut self, printed_count: usize, view_limit: Option<usize>) {
+        self.printed_count = printed_count;
+        self.view_limit = view_limit;
+        self.next_comment_end = self.first_unprinted_span().map_or(u32::MAX, |span| span.end);
+    }
+
+    #[inline]
+    fn next_comment_end(&self) -> u32 {
+        debug_assert_eq!(
+            self.next_comment_end,
+            self.first_unprinted_span().map_or(u32::MAX, |span| span.end),
+            "the cursor moved without `set_view`"
+        );
+        self.next_comment_end
+    }
+
     /// Returns comments that have not been printed yet.
     #[inline]
     pub fn unprinted_comments(&self) -> &'a [Comment] {
@@ -392,14 +414,15 @@ impl<'a> Comments<'a> {
             Some(comment.span),
             "the claimed comment must be the first unprinted one"
         );
-        self.printed_count += 1;
+        self.set_view(self.printed_count + 1, self.view_limit);
     }
 
     /// Advances the cursor past all comments ending before `pos`:
     /// comments a verbatim (suppressed) range already contains, or, before speculative formatting,
     /// comments outside the span of interest that would otherwise lead the speculatively formatted node.
     pub fn skip_comments_before(&mut self, pos: u32) {
-        self.printed_count += self.comments_before_iter(pos).count();
+        let count = self.comments_before_iter(pos).count();
+        self.set_view(self.printed_count + count, self.view_limit);
     }
 
     /// Temporarily limits the unprinted comments view to only those before the given position.
@@ -420,7 +443,7 @@ impl<'a> Comments<'a> {
         // Only update if we're actually limiting the view, never widening an enclosing limit
         // (a nested node's end can be past where its ancestor hides from)
         if limit_index < self.view_limit.unwrap_or(self.inner.len()) {
-            self.view_limit = Some(limit_index);
+            self.set_view(self.printed_count, Some(limit_index));
         }
         original_limit
     }
@@ -429,7 +452,7 @@ impl<'a> Comments<'a> {
     /// This is typically used after temporarily limiting the view with `limit_comments_up_to`.
     #[inline]
     pub fn restore_view_limit(&mut self, limit: Option<usize>) {
-        self.view_limit = limit;
+        self.set_view(self.printed_count, limit);
     }
 
     /// Saves the current comment processing state for later restoration.
@@ -474,12 +497,11 @@ impl<'a> Comments<'a> {
     /// This rolls back the comment cursor so that any comments consumed
     /// during speculative formatting are available again for real formatting.
     pub fn restore(&mut self, snapshot: CommentSnapshot) {
-        self.printed_count = snapshot.printed_count;
+        self.set_view(snapshot.printed_count, snapshot.view_limit);
         self.last_handled_type_cast_comment = snapshot.last_handled_type_cast_comment;
         self.type_cast_node_span = snapshot.type_cast_node_span;
         self.carried_suppression_start = snapshot.carried_suppression_start;
         self.comment_may_wait = snapshot.comment_may_wait;
-        self.view_limit = snapshot.view_limit;
     }
 }
 
@@ -487,8 +509,10 @@ impl<'a> Comments<'a> {
 // "Unprinted and before `pos`" means "this node's own leading comments" because printing follows source order.
 impl<'a> Comments<'a> {
     /// Returns an iterator over comments that end before or at the given position.
+    #[inline]
     pub fn comments_before_iter(&self, pos: u32) -> impl Iterator<Item = &Comment> {
-        self.unprinted_comments().iter().take_while(move |c| c.span.end <= pos)
+        let comments = if self.has_comment_before(pos) { self.unprinted_comments() } else { &[] };
+        comments.iter().take_while(move |c| c.span.end <= pos)
     }
 
     /// Returns comments that end before or at the given position.
@@ -507,7 +531,7 @@ impl<'a> Comments<'a> {
     pub fn comments_after(&self, pos: u32) -> &'a [Comment] {
         let comments = self.unprinted_comments();
         // Mostly asked with nothing pending before `pos`
-        if comments.first().is_none_or(|c| c.span.end >= pos) {
+        if self.next_comment_end() >= pos {
             return comments;
         }
         &comments[comments.partition_point(|c| c.span.end < pos)..]
@@ -825,7 +849,7 @@ impl<'a> Comments<'a> {
     /// Checks if there are any comments before the given position.
     #[inline]
     pub fn has_comment_before(&self, start: u32) -> bool {
-        self.comments_before_iter(start).next().is_some()
+        self.next_comment_end() <= start
     }
 
     /// Checks if there are any leading own-line comments before the given position.
@@ -961,12 +985,15 @@ impl<'a> Comments<'a> {
         following_span_start: u32,
         can_be_cast_target: bool,
     ) -> bool {
-        let quiet = self.unprinted_comments().first().is_none_or(|next| {
-            next.span.end > span.end
-                && next.span.end > enclosing_span().end
-                && !self.has_trailing_suppression_comment(span.end)
-        }) && self.carried_suppression_start != Some(span.start)
-            && !(can_be_cast_target && self.printed_type_cast_comment_before(span.start).is_some());
+        let next_end = self.next_comment_end();
+        let quiet = (next_end == u32::MAX
+            || (next_end > span.end
+                && next_end > enclosing_span().end
+                && !self.has_trailing_suppression_comment(span.end)))
+            && self.carried_suppression_start != Some(span.start)
+            && !(can_be_cast_target
+                && self.has_type_cast
+                && self.printed_type_cast_comment_before(span.start).is_some());
         debug_assert!(
             !quiet
                 || (self.comments_before(span.start).is_empty()

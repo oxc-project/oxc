@@ -1,7 +1,7 @@
 function makeClasses() {
   const Classes = [];
   for (let captured = 0; captured < 2; captured++) {
-    var _Class_brand;
+    let _Class_brand;
     Classes.push((_Class_brand = /* @__PURE__ */ new WeakSet(), class {
       constructor() {
         babelHelpers.classPrivateMethodInitSpec(this, _Class_brand);

@@ -4,6 +4,77 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 💥 BREAKING CHANGES
+
+- 312c920 lexer: [**BREAKING**] Match JS and TS keywords with one table (#32231) (Shanon Jackson)
+- cbb8e3f lexer: [**BREAKING**] Use one-character punctuators as their own kinds (#32125) (Shanon Jackson)
+
+### 🚀 Features
+
+- 488c5a4 lexer: Support big endian (#32237) (Shanon Jackson)
+
+### 🐛 Bug Fixes
+
+- 6b53903 lexer: Split operator runs that start with >>>= (#32225) (Shanon Jackson)
+- 1fba357 lexer: Split >> after a number that ends in the next batch (#32093) (Shanon Jackson)
+
+### ⚡ Performance
+
+- 8d777f0 lexer: Find token starts 32 at a time on AVX2 (#32256) (Shanon Jackson)
+- d5e0327 lexer: Lex JSX attributes in one window (#32234) (Shanon Jackson)
+- 48a2d26 lexer: Parse short numbers without a branch for each (#32233) (Shanon Jackson)
+- 95b9d84 lexer: Work out the AVX2 bitmaps 4 blocks at a time (#32232) (Shanon Jackson)
+- bec5f73 lexer: Record comments with fewer branches (#32230) (Shanon Jackson)
+- b5cd42e lexer: Keep the opener cursor in registers (#32228) (Shanon Jackson)
+- c376554 lexer: Reset the walks and the JSX stops only when needed (#32227) (Shanon Jackson)
+- 3e68a81 lexer: Set up the bitmaps once per file (#32226) (Shanon Jackson)
+- ca1515b lexer: Check non-ASCII characters in one pass (#32177) (Shanon Jackson)
+- 66435cf lexer: Look up whole operator runs in one table (#32176) (Shanon Jackson)
+- 59cc42c lexer: Lex short template segments and substitutions at once (#32175) (Shanon Jackson)
+- b8cddea lexer: Keep the bracket bitmap between sources (#32140) (Shanon Jackson)
+- 5ac55bf lexer: Write 16 staged tokens at a time on AVX2 (#32139) (Shanon Jackson)
+- cae36ed lexer: Stage tokens with fewer instructions (#32138) (Shanon Jackson)
+- 257c28b lexer: Parse numbers four at a time (#32137) (Shanon Jackson)
+- 74c8b04 lexer: Settle >> in type parameters without a walk (#32136) (Shanon Jackson)
+- 2c3b43b lexer: Do not prefetch in coalesce (#32135) (Shanon Jackson)
+- b49f627 lexer: Fill the mask lists four masks at a time (#32134) (Shanon Jackson)
+- 57ffe15 lexer: Cook strings a window at a time (#32133) (Shanon Jackson)
+- 563a3dd lexer: Inline recording a comment (#32132) (Shanon Jackson)
+- d3daaab lexer: Guess that the next opener closes a string (#32131) (Shanon Jackson)
+- e169d70 lexer: Record non-ASCII characters a block at a time (#32130) (Shanon Jackson)
+- 837cb5d lexer: Only trim comments that start with Unicode whitespace (#32129) (Shanon Jackson)
+- ea14ed7 lexer: Only visit blocks with misc bytes in misc_pre (#32128) (Shanon Jackson)
+- 4fa9545 lexer: Keep digits and dots in one bitmap (#32127) (Shanon Jackson)
+- c830d5b lexer: Classify with flipped lookup tables on AVX2 (#32126) (Shanon Jackson)
+- 9ced872 lexer: Keep the bitmaps apart in the L1 cache (#32114) (Shanon Jackson)
+- 3e835b5 lexer: Cut the fixed cost of a lex (#32109) (Shanon Jackson)
+- 822bc45 lexer: Go between JSX carve modes with plain branches (#32108) (Shanon Jackson)
+- 2458313 lexer: Look up hex digits in a table (#32107) (Shanon Jackson)
+- 3d9a174 lexer: Lex and parse numbers with fewer branches (#32106) (Shanon Jackson)
+- 9335458 lexer: Look for newlines and licenses after scanning a comment (#32105) (Shanon Jackson)
+- f52ce8a lexer: Write token spans with byte shuffles (#32104) (Shanon Jackson)
+- f8cdfc4 lexer: Parse short decimal numbers as one word (#32103) (Shanon Jackson)
+- d7d5adc lexer: Work out what to coalesce for 64 blocks at a time (#32102) (Shanon Jackson)
+- 2ebcf9c lexer: Find the stops of the JSX carve in bitmaps (#32101) (Shanon Jackson)
+- 1ea04d5 lexer: Find literal and comment openers in a bitmap (#32100) (Shanon Jackson)
+- 04722d5 lexer: Classify a byte with one lookup without SIMD (#32099) (Shanon Jackson)
+- 80ef13f lexer: Lex comments with fewer branches (#32098) (Shanon Jackson)
+- dfc1bb9 lexer: Find the bytes of a set with one table lookup (#32097) (Shanon Jackson)
+- d1f7c17 lexer: Skip UTF-8 continuation bytes in misc_pre (#32096) (Shanon Jackson)
+- 1124dae lexer: Build the bracket bitmap with SIMD in context walks (#32095) (Shanon Jackson)
+- dc562c9 lexer: Use `Vec256::is_zero` to check for any match (#28838) (overlookmotel)
+- e9b22f1 lexer: Allocate all scratch space in a single aligned allocation (#31687) (overlookmotel)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 ### 🚀 Features

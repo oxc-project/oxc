@@ -97,6 +97,7 @@ use oxc_syntax::{
     identifier::{is_identifier_name, is_white_space_single_line},
     keyword::is_reserved_keyword,
     line_terminator::LineTerminatorSplitter,
+    node::NodeId,
     reference::ReferenceFlags,
     symbol::SymbolFlags,
     xml_entities::decode_entities,
@@ -552,7 +553,9 @@ impl<'a> JsxImpl<'a> {
     fn transform_jsx_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         expr.replace_with(|expr| match expr {
             Expression::JSXElement(e) => self.transform_jsx_element(e, ctx),
-            Expression::JSXFragment(e) => self.transform_jsx(e.span, None, e.unbox().children, ctx),
+            Expression::JSXFragment(e) => {
+                self.transform_jsx(e.node_id(), e.span, None, e.unbox().children, ctx)
+            }
             _ => unreachable!(),
         });
     }
@@ -584,13 +587,15 @@ impl<'a> JsxImpl<'a> {
         element: ArenaBox<'a, JSXElement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
-        let JSXElement { span, opening_element, closing_element, children, .. } = element.unbox();
+        let JSXElement { node_id, span, opening_element, closing_element, children, .. } =
+            element.unbox();
         Self::delete_reference_for_closing_element(closing_element.as_deref(), ctx);
-        self.transform_jsx(span, Some(opening_element), children, ctx)
+        self.transform_jsx(node_id.get(), span, Some(opening_element), children, ctx)
     }
 
     fn transform_jsx(
         &mut self,
+        node_id: NodeId,
         span: Span,
         opening_element: Option<ArenaBox<'a, JSXOpeningElement<'a>>>,
         children: ArenaVec<'a, JSXChild<'a>>,
@@ -793,9 +798,14 @@ impl<'a> JsxImpl<'a> {
         debug_assert!(arguments.len() <= capacity);
 
         let callee = self.get_create_element(has_key_after_props_spread, need_jsxs, ctx);
-        Expression::new_call_expression_with_pure(
-            span, callee, None, arguments, false, self.pure, ctx,
-        )
+        let call =
+            CallExpression::boxed_with_pure(span, callee, None, arguments, false, self.pure, ctx);
+        // The call replaces the JSX node one-to-one. Keep its identity so comments attached
+        // to the expression stay on the call, including inside props and spread arguments.
+        if node_id != NodeId::DUMMY {
+            call.node_id.set(node_id);
+        }
+        Expression::CallExpression(call)
     }
 
     fn transform_element_name(
@@ -917,7 +927,7 @@ impl<'a> JsxImpl<'a> {
             }
             Some(JSXAttributeValue::Element(e)) => self.transform_jsx_element(e, ctx),
             Some(JSXAttributeValue::Fragment(e)) => {
-                self.transform_jsx(e.span, None, e.unbox().children, ctx)
+                self.transform_jsx(e.node_id(), e.span, None, e.unbox().children, ctx)
             }
             Some(JSXAttributeValue::ExpressionContainer(c)) => match c.unbox().expression {
                 jsx_expr @ match_expression!(JSXExpression) => jsx_expr.into_expression(),
@@ -974,7 +984,7 @@ impl<'a> JsxImpl<'a> {
             },
             JSXChild::Element(e) => Some(self.transform_jsx_element(e, ctx)),
             JSXChild::Fragment(e) => {
-                Some(self.transform_jsx(e.span, None, e.unbox().children, ctx))
+                Some(self.transform_jsx(e.node_id(), e.span, None, e.unbox().children, ctx))
             }
             JSXChild::Spread(_) => unreachable!(),
         }

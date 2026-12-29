@@ -8,6 +8,7 @@ use oxc_ast::{
         ObjectAssignmentTarget,
     },
 };
+use oxc_span::GetSpan;
 
 use super::{NoUnusedVars, Symbol, options::IgnorePattern};
 
@@ -245,12 +246,25 @@ impl NoUnusedVars {
         target: &Symbol<'_, 'a>,
         binding: &BindingPattern<'a>,
     ) -> FoundStatus {
+        // Binding elements are in source order. On wide patterns, skip the
+        // siblings before this binding instead of rescanning them for every
+        // symbol. A redeclared symbol can occur in more than one element.
+        fn candidates<'b, T: GetSpan>(target: &Symbol<'_, '_>, items: &'b [T]) -> &'b [T] {
+            if items.len() <= 16 || !target.scoping().symbol_redeclarations(target.id()).is_empty()
+            {
+                return items;
+            }
+            let start = target.span().start;
+            let index = items.partition_point(|item| item.span().end <= start);
+            &items[index..]
+        }
+
         match &binding {
             // if found, not ignored. Ignoring only happens in destructuring patterns.
             BindingPattern::BindingIdentifier(id) => FoundStatus::found(target == id.as_ref()),
             BindingPattern::AssignmentPattern(id) => self.search_binding_pattern(target, &id.left),
             BindingPattern::ObjectPattern(obj) => {
-                for prop in &obj.properties {
+                for prop in candidates(target, &obj.properties) {
                     // check if the prop is a binding identifier (with or
                     // without an assignment) since ignore_rest_siblings does
                     // not apply to spreads that have spreads
@@ -285,7 +299,10 @@ impl NoUnusedVars {
                 })
             }
             BindingPattern::ArrayPattern(arr) => {
-                for el in arr.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern) {
+                for el in candidates(target, &arr.elements)
+                    .iter()
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
+                {
                     let status = self.search_binding_pattern(target, el);
                     match el {
                         // el is a simple pattern for the symbol we're looking

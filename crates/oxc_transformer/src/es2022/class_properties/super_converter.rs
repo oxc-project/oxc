@@ -6,6 +6,7 @@ use oxc_ast::ast::*;
 use oxc_span::SPAN;
 use oxc_syntax::scope::ScopeId;
 use oxc_traverse::ast_operations::get_var_name_from_node;
+use smallvec::SmallVec;
 
 use crate::{
     Helper,
@@ -34,7 +35,10 @@ pub(super) struct ClassPropertiesSuperConverter<'a, 'v> {
     mode: ClassPropertiesSuperConverterMode,
     /// The enclosing transform runs a separate VisitMut walk, so TraverseCtx
     /// still points at the scope outside the class.
-    pub(super) scope_id: ScopeId,
+    scope_id: ScopeId,
+    /// A parameter decorator is visited inside its method, but its scopes belong to the
+    /// class. Following semantic parents on exit would skip the method scope.
+    enclosing_scopes: SmallVec<ScopeId, 4>,
     pub(super) class_properties: &'v mut ClassProperties<'a>,
 }
 
@@ -44,7 +48,18 @@ impl<'a, 'v> ClassPropertiesSuperConverter<'a, 'v> {
         scope_id: ScopeId,
         class_properties: &'v mut ClassProperties<'a>,
     ) -> Self {
-        Self { mode, scope_id, class_properties }
+        Self { mode, scope_id, enclosing_scopes: SmallVec::new(), class_properties }
+    }
+
+    #[inline]
+    pub(super) fn enter_scope(&mut self, scope_id: ScopeId) {
+        self.enclosing_scopes.push(self.scope_id);
+        self.scope_id = scope_id;
+    }
+
+    #[inline]
+    pub(super) fn leave_scope(&mut self) {
+        self.scope_id = self.enclosing_scopes.pop().unwrap();
     }
 }
 

@@ -363,10 +363,12 @@ impl Linter {
             self.config.resolve(path);
         let mut timing_recorder = TIMINGS.then(|| RuleTimingRecorder::with_capacity(rules.len()));
 
-        let mut ctx_host = Rc::new(
-            ContextHost::new(path, context_sub_hosts, allocator, self.options, config)
-                .with_react_compiler_env_options(react_compiler_env_options),
-        );
+        let mut host = ContextHost::new(path, context_sub_hosts, allocator, self.options, config)
+            .with_react_compiler_env_options(react_compiler_env_options);
+        if self.options.fix.is_some() && !self.options.with_ignore_fixes {
+            host.automatic_fix_rules = Some(std::sync::Arc::clone(&rules));
+        }
+        let mut ctx_host = Rc::new(host);
 
         #[cfg(debug_assertions)]
         let mut current_diagnostic_index = 0;
@@ -548,6 +550,11 @@ impl Linter {
         }
 
         let ctx_host = Rc::get_mut(ctx_host).unwrap();
+
+        if self.options.with_ignore_fixes {
+            // JS diagnostics arrive after the AST and comment references have been cleared.
+            ctx_host.current_sub_host().prepare_disable_fixes();
+        }
 
         // We need a `&mut Program` here, but `Semantic` only contains a `&Program`, along with `&` references
         // to all other nodes in the AST.

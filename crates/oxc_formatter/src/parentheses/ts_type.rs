@@ -34,6 +34,7 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, TSType<'_>> {
             AstNodeKind::TSConditionalType(it) => it.needs_parentheses(f),
             AstNodeKind::TSTypeOperator(it) => it.needs_parentheses(f),
             AstNodeKind::TSTypeQuery(it) => it.needs_parentheses(f),
+            AstNodeKind::JSDocNullableType(it) => it.needs_parentheses(f),
             _ => {
                 // TODO: incomplete
                 false
@@ -175,7 +176,9 @@ fn operator_type_or_higher_needs_parens(span: Span, parent: &AstNodes) -> bool {
         AstNodes::TSArrayType(_)
         | AstNodes::TSTypeOperator(_)
         | AstNodes::TSRestType(_)
-        | AstNodes::TSOptionalType(_) => true,
+        | AstNodes::TSOptionalType(_)
+        | AstNodes::JSDocNullableType(_)
+        | AstNodes::JSDocNonNullableType(_) => true,
         // Indexed access requires parens if this is the object type
         AstNodes::TSIndexedAccessType(indexed) => indexed.object_type.span() == span,
         _ => false,
@@ -241,6 +244,34 @@ impl NeedsParentheses<'_> for AstNode<'_, '_, TSTypeQuery<'_>> {
                 indexed.object_type().span() == self.span()
             }
             _ => false,
+        }
+    }
+}
+
+/// A prefix `?` takes the whole type behind it (`?A[]` is `?(A[])`),
+/// and a postfix one before what can start a type (`[`, `|`, `?`, ...) is read as a conditional type's.
+/// So both need parens but at the right end of their parent.
+/// Not there: TypeScript reads `(A?` as the start of a function type (`?(A?)` does not parse).
+/// A `!` needs none, it binds tighter (`!A[]` is `(!A)[]`).
+/// (DIVERGENCES.md#jsdoc-nullable-type-parens)
+impl NeedsParentheses<'_> for AstNode<'_, '_, JSDocNullableType<'_>> {
+    fn needs_parentheses(&self, _f: &JsFormatter<'_, '_>) -> bool {
+        // Containment, since the parent is looked up through a single-member union
+        let is_in = |ty: &TSType<'_>| ty.span().contains_inclusive(self.span());
+        match effective_parent(self.parent()) {
+            AstNodes::TSUnionType(union) => !union.types.last().is_some_and(is_in),
+            AstNodes::TSIntersectionType(intersection) => {
+                !intersection.types.last().is_some_and(is_in)
+            }
+            AstNodes::TSConditionalType(conditional) => is_in(if self.postfix() {
+                &conditional.extends_type
+            } else {
+                &conditional.check_type
+            }),
+            AstNodes::TSTypeOperator(_) | AstNodes::TSRestType(_) => false,
+            // `??` is another token
+            AstNodes::JSDocNullableType(parent) => parent.postfix() || !self.postfix(),
+            parent => operator_type_or_higher_needs_parens(self.span(), parent),
         }
     }
 }

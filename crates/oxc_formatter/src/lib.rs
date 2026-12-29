@@ -61,7 +61,7 @@ pub struct FormatReturn<'a> {
     ///
     /// Empty if the source could not be parsed at all (not valid UTF-8, or too long).
     pub source_text: &'a str,
-    /// The formatted program, or the first parse error.
+    /// The formatted program, or the first parse error, or the session's Tailwind sorting error.
     /// For now, any parse diagnostic is an error, even when the parser could recover.
     pub result: Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic>,
 }
@@ -91,7 +91,7 @@ pub fn format_with_session<'a>(
     options: JsFormatOptions,
 ) -> FormatReturn<'a> {
     let (source_text, program) = parse(source);
-    let result = program.map(|program| format_program_with_session(session, program, options));
+    let result = program.and_then(|program| format_program_with_session(session, program, options));
     FormatReturn { source_text, result }
 }
 
@@ -215,7 +215,7 @@ pub fn format_to_ir<'a>(
 ///
 /// The `program` MUST be parsed via [`parse_for_format`] (formatter parse options + JSX enabling),
 /// the formatter may panic on the wrong parse options.
-/// No parse happens here, so there is no error to return.
+/// No parse happens here and no Tailwind sorter is installed, so there is no error to return.
 pub fn format_program<'a>(
     allocator: &'a Allocator,
     program: &'a Program<'a>,
@@ -226,6 +226,7 @@ pub fn format_program<'a>(
         program,
         options,
     )
+    .unwrap_or_else(|_| unreachable!("Only a Tailwind sorter can fail, and this session has none"))
 }
 
 /// Shared AST-in funnel for [`format_with_session`] / [`format_program`].
@@ -233,7 +234,7 @@ fn format_program_with_session<'a>(
     session: &FormatSession<'a>,
     program: &'a Program<'a>,
     options: JsFormatOptions,
-) -> Formatted<'a, JsFormatContext<'a>> {
+) -> Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic> {
     let node = AstNode::new(program, AstNodes::Dummy());
     // The only site that invokes the IR `formatter::format`
     let context = JsFormatContext::new(
