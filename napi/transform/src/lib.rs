@@ -2,6 +2,7 @@ mod content_mapper;
 mod isolated_declaration;
 mod module_runner;
 mod options;
+mod remapper;
 mod transformer;
 
 pub use content_mapper::*;

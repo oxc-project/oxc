@@ -14,6 +14,7 @@ use oxc_napi::{NapiSource, OxcError, get_source_type};
 use oxc_sourcemap::napi::SourceMap;
 
 use crate::TransformOptions;
+use crate::remapper::SourceMapRemapper;
 
 #[derive(Default)]
 #[napi(object)]
@@ -148,31 +149,22 @@ fn transform_impl(
 
     let mut compiler = match Compiler::new(options) {
         Ok(compiler) => compiler,
-        Err(errors) => {
-            // Options errors are not errors in the source text. If they have labels
-            // (e.g. a syntax error in a `define` value), the labels are offsets into
-            // the option's value, so don't produce a codeframe.
-            // They're also unrelated to this specific file, so don't include file path.
-            let errors = errors.iter().map(OxcError::from).collect();
-            return TransformResult { errors, ..Default::default() };
-        }
+        Err(errors) => return TransformResult::from_options_errors(&errors),
     };
 
     let source = napi_source.source(source_type);
     let source_text = compiler.compile_source(source, source_path);
 
-    TransformResult {
-        code: compiler.printed,
-        map: compiler.printed_sourcemap,
-        declaration: compiler.declaration,
-        declaration_map: compiler.declaration_map,
-        helpers_used: compiler.helpers_used,
-        errors: OxcError::from_diagnostics(filename, source_text, compiler.errors),
-    }
+    let errors = OxcError::from_diagnostics(filename, source_text, mem::take(&mut compiler.errors));
+    compiler.into_result(errors)
 }
 
 #[derive(Default)]
-struct Compiler {
+#[expect(clippy::redundant_pub_crate, reason = "`pub` would export it from the crate")]
+pub(crate) struct Compiler {
+    /// Moves source maps from generated text to the file it was generated from.
+    pub(crate) remapper: Option<SourceMapRemapper>,
+
     transform_options: oxc::transformer::TransformOptions,
     isolated_declaration_options: Option<oxc::isolated_declarations::IsolatedDeclarationsOptions>,
 
@@ -188,11 +180,11 @@ struct Compiler {
     inject: Option<InjectGlobalVariablesConfig>,
 
     helpers_used: FxHashMap<String, String>,
-    errors: Diagnostics,
+    pub(crate) errors: Diagnostics,
 }
 
 impl Compiler {
-    fn new(options: Option<TransformOptions>) -> Result<Self, Vec<OxcDiagnostic>> {
+    pub(crate) fn new(options: Option<TransformOptions>) -> Result<Self, Vec<OxcDiagnostic>> {
         let mut options = options;
 
         let isolated_declaration_options = options
@@ -245,6 +237,7 @@ impl Compiler {
         };
 
         Ok(Self {
+            remapper: None,
             transform_options,
             isolated_declaration_options,
             sourcemap,
@@ -257,6 +250,36 @@ impl Compiler {
             helpers_used: FxHashMap::default(),
             errors: Diagnostics::new(),
         })
+    }
+}
+
+impl Compiler {
+    fn source_map(&self, map: oxc_sourcemap::SourceMap<'_>) -> SourceMap {
+        match &self.remapper {
+            Some(remapper) => SourceMap::from(remapper.remap(&map)),
+            None => SourceMap::from(map),
+        }
+    }
+
+    pub(crate) fn into_result(self, errors: Vec<OxcError>) -> TransformResult {
+        TransformResult {
+            code: self.printed,
+            map: self.printed_sourcemap,
+            declaration: self.declaration,
+            declaration_map: self.declaration_map,
+            helpers_used: self.helpers_used,
+            errors,
+        }
+    }
+}
+
+impl TransformResult {
+    /// Options errors are not errors in the source text. If they have labels
+    /// (e.g. a syntax error in a `define` value), the labels are offsets into
+    /// the option's value, so don't produce a codeframe.
+    /// They're also unrelated to this specific file, so don't include file path.
+    pub(crate) fn from_options_errors(errors: &[OxcDiagnostic]) -> Self {
+        Self { errors: errors.iter().map(OxcError::from).collect(), ..Self::default() }
     }
 }
 
@@ -289,12 +312,12 @@ impl CompilerInterface for Compiler {
 
     fn after_codegen(&mut self, ret: CodegenReturn<'_>) {
         self.printed = ret.code;
-        self.printed_sourcemap = ret.map.map(SourceMap::from);
+        self.printed_sourcemap = ret.map.map(|map| self.source_map(map));
     }
 
     fn after_isolated_declarations(&mut self, ret: CodegenReturn<'_>) {
         self.declaration.replace(ret.code);
-        self.declaration_map = ret.map.map(SourceMap::from);
+        self.declaration_map = ret.map.map(|map| self.source_map(map));
     }
 
     #[expect(deprecated)]

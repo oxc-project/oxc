@@ -772,12 +772,13 @@ if (!nativeBinding) {
   throw new Error(`Failed to load native binding`)
 }
 
-const { Severity, HelperMode, isolatedDeclaration, isolatedDeclarationSync, mappedIsolatedDeclarationSync, moduleRunnerTransform, moduleRunnerTransformSync, transform, transformSync } = nativeBinding
+const { Severity, HelperMode, isolatedDeclaration, isolatedDeclarationSync, mappedIsolatedDeclarationSync, mappedTransformSync, moduleRunnerTransform, moduleRunnerTransformSync, transform, transformSync } = nativeBinding
 export { Severity }
 export { HelperMode }
 export { isolatedDeclaration }
 export { isolatedDeclarationSync }
 export { mappedIsolatedDeclarationSync }
+export { mappedTransformSync }
 export { moduleRunnerTransform }
 export { moduleRunnerTransformSync }
 export { transform }

@@ -194,7 +194,7 @@ export interface ContentMapperResult {
   mappings?: ReadonlyArray<ReadonlyArray<number>> | null
   /** Errors the mapper found in the original file. */
   diagnostics?: Array<ContentMapperDiagnostic>
-  /** Further generated files. Not supported yet: a result that has some is reported as an error. */
+  /** Further generated files. Declarations of them are not supported yet. */
   supplemental?: ReadonlyArray<ContentMapperSupplemental> | null
 }
 
@@ -442,6 +442,24 @@ export interface MappedIsolatedDeclarationsResult {
  * @experimental
  */
 export declare function mappedIsolatedDeclarationSync(filename: string, sourceText: string, mapped: ContentMapperResult, options?: MappedIsolatedDeclarationsOptions | undefined | null): MappedIsolatedDeclarationsResult
+
+/**
+ * Transform a file of another language, such as Vue or Svelte, from the runtime code that its
+ * compiler generated.
+ *
+ * `mapped` has the format of a TypeScript content mapper's result, but its text must be code to
+ * run. What a content mapper returns for type checking is not: it leaves out templates.
+ *
+ * @param filename - Name of the original file.
+ * @param sourceText - Source code of the original file.
+ * @param mapped - Runtime code generated from `sourceText`. `supplemental` files, such as styles,
+ *   are left to the caller.
+ * @param options - Transformation options. `mapped.extension` replaces `lang` and `sourceType`.
+ * @returns The transformed code, with source maps and errors for the original file.
+ * @throws If `mapped` violates the content mapper protocol.
+ * @experimental
+ */
+export declare function mappedTransformSync(filename: string, sourceText: string, mapped: ContentMapperResult, options?: TransformOptions | undefined | null): OxcTransformResult
 
 /**
  * Transform JavaScript code to a Vite Node runnable module, asynchronously on a separate thread.
