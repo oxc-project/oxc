@@ -88,6 +88,29 @@ mod test {
     }
 
     #[test]
+    fn parses_string_literal_type_containing_brace() {
+        // https://github.com/oxc-project/oxc/issues/32556
+        let source = "\
+ * @param {\"}\"} name - The closing brace.
+ * @param {Record<\"}\", number>} counts - Counts by closing brace.
+ ";
+        #[expect(clippy::cast_possible_truncation)]
+        let jsdoc = super::JSDoc::new(source, Span::new(0, source.len() as u32));
+        let tags = jsdoc.tags();
+        assert_eq!(tags.len(), 2);
+
+        let (type_part, name_part, comment_part) = tags[0].type_name_comment();
+        assert_eq!(type_part.unwrap().raw(), "{\"}\"}");
+        assert_eq!(name_part.unwrap().raw(), "name");
+        assert_eq!(comment_part.parsed(), "- The closing brace.");
+
+        let (type_part, name_part, comment_part) = tags[1].type_name_comment();
+        assert_eq!(type_part.unwrap().raw(), "{Record<\"}\", number>}");
+        assert_eq!(name_part.unwrap().raw(), "counts");
+        assert_eq!(comment_part.parsed(), "- Counts by closing brace.");
+    }
+
+    #[test]
     fn comment_span_includes_delimiters() {
         let source = "/**\n * @throws\n */";
         let content = &source[3..source.len() - 2];
