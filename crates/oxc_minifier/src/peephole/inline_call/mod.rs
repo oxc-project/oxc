@@ -6,6 +6,7 @@
 mod analysis;
 mod cost;
 mod substitute;
+mod temporaries;
 
 use oxc_allocator::{ArenaHashMap, ArenaVec, CloneIn, GetAllocator};
 use oxc_ast::ast::*;
@@ -474,7 +475,15 @@ impl<'a> InlineFunction<'a> {
                 Identity::Preserve;
             return None;
         }
-        let (effects, copies) = plan.plan_arguments(call, ctx)?;
+        let Some((effects, copies)) = plan.plan_arguments(call, ctx) else {
+            if plan.availability == Availability::Ready
+                && !plan.captures
+                && ctx.options().unused != CompressOptionsUnused::Keep
+            {
+                ctx.state.body_frames.last_mut().needs_inline_temps = true;
+            }
+            return None;
+        };
         let validated = plan.availability == Availability::Ready
             && (plan.identity == Identity::Safe
                 || !identity
