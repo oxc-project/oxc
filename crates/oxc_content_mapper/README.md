@@ -27,9 +27,18 @@ let diagnostics = source.map_diagnostics(parsed.diagnostics);
 
 `examples/content_mapper.rs` is a complete program.
 
+## Declarations
+
+With `oxc_isolated_declarations`, a mapped file becomes a `.d.ts` file without a type checker. The mapper has to write explicit types, as `@sveltejs/ts-content-mapper` does when the `isolatedDeclarations` compiler option is on. `@vue/content-mapper` does not: its default export is inferred, which is reported as TS9037.
+
+The mapped text is not runtime code. Compiling a component to JavaScript stays with its framework's compiler.
+
+## Other users
+
+Only the transform is in scope here, but nothing in this crate is specific to it. A linter can use the same `MappedFile` to see the code of a template and report in the original file.
+
 ## Limits
 
-- Generating `.d.ts` files from Vue's output does not work: its default export is inferred, so `oxc_isolated_declarations` reports TS9037. The mapper would have to write an explicit type.
 - Source maps are not composed with the mappings.
 - The crate does not apply diagnostic directives. They are for type checkers.
 

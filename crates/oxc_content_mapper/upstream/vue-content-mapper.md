@@ -35,4 +35,4 @@ For 100 generated components using props, events, `v-if`, `v-for`, scoped styles
 - **Parser:** `typescript` was the mapper's own `loadTypeScript`, which parses in a separate `tsrs --api` process. A standalone transform needs a parser in the same process that gives the same syntax tree API.
 - **Failures:** the existing mapper turns a failed code generation into an error in the file. The pure transform throws.
 - **Types path:** without the `typesRoot` option, the output refers to the directory where the package is installed.
-- **Declarations:** see the limit on `.d.ts` files in the [README](../README.md#limits).
+- **Declarations:** `.d.ts` files without a type checker need explicit types in the output. See the [README](../README.md#declarations).
