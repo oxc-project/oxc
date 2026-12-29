@@ -453,3 +453,31 @@ source: crates/oxc_linter/src/tester.rs
  4 │                 });
    ╰────
   help: Did you forget to add a matcher, e.g. `toBe`, `toBeDefined`
+
+  ⚠ vitest(valid-expect): Expect has an unknown modifier.
+   ╭─[valid_expect.tsx:1:1]
+ 1 │ expect(true).nope.to.equal(1);
+   · ─────────────────────────────
+   ╰────
+  help: Is it a spelling mistake?
+
+  ⚠ vitest(valid-expect): Matchers must be called to assert.
+   ╭─[valid_expect.tsx:1:1]
+ 1 │ expect(1).to.equal;
+   · ──────────────────
+   ╰────
+  help: You need to call your matcher, e.g. `expect(true).toBe(true)`.
+
+  ⚠ vitest(valid-expect): Expect has an unknown modifier.
+   ╭─[valid_expect.tsx:1:1]
+ 1 │ expect(Promise.resolve(2)).resolves.to.resolves.toBeDefined();
+   · ─────────────────────────────────────────────────────────────
+   ╰────
+  help: Is it a spelling mistake?
+
+  ⚠ vitest(valid-expect): Expect has an unknown modifier.
+   ╭─[valid_expect.tsx:1:1]
+ 1 │ expect(1).to.not.not.equal(1);
+   · ─────────────────────────────
+   ╰────
+  help: Is it a spelling mistake?
