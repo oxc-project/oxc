@@ -1852,6 +1852,14 @@ mod test {
     }
 
     #[test]
+    fn test_overrides_empty_alternatives() {
+        let args = &["."];
+        Tester::new()
+            .with_cwd("fixtures/cli/overrides_empty_alternatives".into())
+            .test_and_snapshot(args);
+    }
+
+    #[test]
     fn test_ignore_patterns() {
         let args = &["-c", "./test/eslintrc.json", "--ignore-pattern", "*.ts", "."];
 

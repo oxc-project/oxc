@@ -1,0 +1,10 @@
+{
+  "overrides": [
+    {
+      "files": ["*.js{,x}"],
+      "rules": {
+        "no-debugger": "error"
+      }
+    }
+  ]
+}
