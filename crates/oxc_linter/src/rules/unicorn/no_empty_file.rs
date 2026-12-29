@@ -116,6 +116,11 @@ impl Rule for NoEmptyFile {
         // NOTE: if the enable/disable directives come after the first 100 characters they won't be
         // respected by this diagnostic.
         span.end = std::cmp::min(span.end, 100);
+        // Byte 100 may fall inside a multi-byte character. Round down to a character boundary so
+        // consumers such as the language server can convert the byte offset. The floored offset is
+        // at most `span.end`, which fits in `u32`.
+        span.end = u32::try_from(ctx.source_text().floor_char_boundary(span.end as usize))
+            .expect("floored byte offset must fit in u32");
         ctx.diagnostic(no_empty_file_diagnostic(span));
     }
 
@@ -196,6 +201,8 @@ fn test() {
         r"{{}}",
         r#""";"#,
         r#""use strict";"#,
+        // The span end cap at byte 100 falls inside the last character, which starts at byte 99.
+        "// 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
     ];
 
     Tester::new(NoEmptyFile::NAME, NoEmptyFile::PLUGIN, pass, fail).test_and_snapshot();

@@ -1,0 +1,59 @@
+---
+source: apps/oxlint/src/lsp/tester.rs
+---
+########## 
+Linted file: fixtures/lsp/issue_32555/example.ts
+----------
+########## Diagnostic Reports
+File URI: file://<variable>/fixtures/lsp/issue_32555/example.ts
+
+code: "unicorn(no-empty-file)"
+code_description.href: "https://oxc.rs/docs/guide/usage/linter/rules/unicorn/no-empty-file.html"
+message: String("Empty files are not allowed.\nhelp: Delete this file or add some code to it.")
+range: Range { start: Position { line: 0, character: 0 }, end: Position { line: 0, character: 35 } }
+related_information[0].message: ""
+related_information[0].location.uri: "file://<variable>/fixtures/lsp/issue_32555/example.ts"
+related_information[0].location.range: Range { start: Position { line: 0, character: 0 }, end: Position { line: 0, character: 35 } }
+severity: Some(Warning)
+source: Some("oxc")
+tags: None
+
+########### Code Actions/Commands
+CodeAction: 
+Title: Disable unicorn/no-empty-file for this line
+Is Preferred: Some(false)
+TextEdit: TextEdit {
+    range: Range {
+        start: Position {
+            line: 0,
+            character: 0,
+        },
+        end: Position {
+            line: 0,
+            character: 0,
+        },
+    },
+    new_text: "// oxlint-disable-next-line unicorn/no-empty-file\n",
+}
+
+
+CodeAction: 
+Title: Disable unicorn/no-empty-file for this whole file
+Is Preferred: Some(false)
+TextEdit: TextEdit {
+    range: Range {
+        start: Position {
+            line: 0,
+            character: 0,
+        },
+        end: Position {
+            line: 0,
+            character: 0,
+        },
+    },
+    new_text: "// oxlint-disable unicorn/no-empty-file\n",
+}
+
+
+########### Fix All Action
+None

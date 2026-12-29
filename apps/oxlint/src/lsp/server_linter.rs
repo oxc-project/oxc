@@ -1582,6 +1582,13 @@ mod test {
         tester.test_and_snapshot_single_file("foo-bar.astro");
     }
 
+    // https://github.com/oxc-project/oxc/issues/32555
+    #[test]
+    fn test_issue_32555() {
+        let tester = Tester::new("fixtures/lsp/issue_32555", json!({}));
+        tester.test_and_snapshot_single_file("example.ts");
+    }
+
     #[test]
     fn test_rules_customization_severity() {
         let tester = Tester::new(

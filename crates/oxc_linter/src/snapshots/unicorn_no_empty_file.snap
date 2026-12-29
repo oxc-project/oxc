@@ -147,3 +147,10 @@ source: crates/oxc_linter/src/tester.rs
    · ─────────────
    ╰────
   help: Delete this file or add some code to it.
+
+  ⚠ unicorn(no-empty-file): Empty files are not allowed.
+   ╭─[no_empty_file.tsx:1:1]
+ 1 │ // 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가
+   · ───────────────────────────────────────────────────────────────────
+   ╰────
+  help: Delete this file or add some code to it.

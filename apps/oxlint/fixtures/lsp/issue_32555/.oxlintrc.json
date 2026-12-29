@@ -1,0 +1,5 @@
+{
+  "plugins": ["unicorn"],
+  "categories": { "correctness": "off" },
+  "rules": { "unicorn/no-empty-file": "warn" }
+}
