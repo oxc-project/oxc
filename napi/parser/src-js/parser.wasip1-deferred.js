@@ -8,10 +8,10 @@ import { createContext as __emnapiCreateContext } from '@emnapi/runtime'
 
 
 export const WASM_MEMORY = Object.freeze({
-  initialPages: 1024,
+  initialPages: 128,
   maximumPages: 65536,
   pageBytes: 65536,
-  initialBytes: 1024 * 65536,
+  initialBytes: 128 * 65536,
   maximumBytes: 65536 * 65536,
 })
 
