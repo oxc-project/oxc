@@ -30,6 +30,7 @@ pub fn select_in_word(word: u64, rank: u32) -> u32 {
 /// [vigna2008]: https://doi.org/10.1007/978-3-540-68552-4_12
 /// [folly]: https://github.com/meta/folly/blob/v2026.12.07.00/folly/compression/Select64.h#L69
 #[inline]
+#[cfg(any(test, not(all(target_arch = "x86_64", target_feature = "bmi2"))))]
 fn select_in_word_generic(word: u64, rank: u32) -> u32 {
     const ONES_STEP_4: u64 = 0x1111_1111_1111_1111;
     const ONES_STEP_8: u64 = 0x0101_0101_0101_0101;
@@ -63,7 +64,10 @@ fn select_in_word_generic(word: u64, rank: u32) -> u32 {
 
     let step_8 = u64::from(rank) * ONES_STEP_8;
     let geq_step_8 = ((step_8 | MSBS_STEP_8).wrapping_sub(byte_sums)) & MSBS_STEP_8;
-    let place = geq_step_8.count_ones() * 8;
+    // This line differs from Folly's implementation; `count_ones()` defaults to ~12 instructions in
+    // x86-64 without native POPCNT. Instead, use line 3 of Algorithm 2 from Vigna 2008 (p.8).
+    // https://godbolt.org/z/8r7jzf5n1
+    let place = (((geq_step_8 >> 7).wrapping_mul(ONES_STEP_8) >> 53) & !7) as u32;
     let byte_rank = u64::from(rank) - (((byte_sums << 8) >> place) & 0xFF);
 
     place
