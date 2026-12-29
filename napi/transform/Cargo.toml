@@ -23,6 +23,7 @@ doctest = false
 
 [dependencies]
 oxc = { workspace = true, features = ["full"] }
+oxc_content_mapper = { workspace = true }
 oxc_napi = { workspace = true }
 oxc_sourcemap = { workspace = true, features = ["napi"] }
 

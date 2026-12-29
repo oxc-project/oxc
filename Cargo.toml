@@ -147,6 +147,7 @@ oxc_ast_visit = { version = "0.165.1", path = "crates/oxc_ast_visit" } # AST vis
 oxc_cfg = { version = "0.165.1", path = "crates/oxc_cfg" } # Control flow graph
 oxc_codegen = { version = "0.165.1", path = "crates/oxc_codegen", default-features = false } # Code generation
 oxc_compat = { version = "0.165.1", path = "crates/oxc_compat" } # Browser compatibility
+oxc_content_mapper = { version = "0.165.1", path = "crates/oxc_content_mapper" } # Core for TypeScript content mappers
 oxc_data_structures = { version = "0.165.1", path = "crates/oxc_data_structures" } # Shared data structures
 oxc_diagnostics = { version = "0.165.1", path = "crates/oxc_diagnostics" } # Error reporting
 oxc_ecmascript = { version = "0.165.1", path = "crates/oxc_ecmascript" } # ECMAScript operations

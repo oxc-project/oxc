@@ -1,6 +1,6 @@
 # Oxc Content Mapper
 
-Language-agnostic core for [TypeScript content mappers](https://github.com/microsoft/TypeScript/blob/main/docs/content_mappers/intro_content_mappers.md). Experimental and unpublished.
+Language-agnostic core for [TypeScript content mappers](https://github.com/microsoft/TypeScript/blob/main/docs/content_mappers/intro_content_mappers.md). Experimental.
 
 ## Overview
 

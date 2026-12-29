@@ -30,6 +30,7 @@ changelog = "crates/CHANGELOG.md"
   "crates/oxc_transformer",
   "crates/oxc_transformer_plugins",
   "crates/oxc_isolated_declarations",
+  "crates/oxc_content_mapper",
 ]
 "napi/transform-relay" = ["crates/oxc_relay"]
 "napi/minify" = ["crates/oxc_minifier", "crates/oxc_mangler", "crates/oxc_codegen"]

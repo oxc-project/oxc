@@ -170,6 +170,39 @@ export interface CompilerAssumptions {
   setPublicClassFields?: boolean
 }
 
+export interface ContentMapperDiagnostic {
+  messageText: string
+  start: number
+  length: number
+  code: number
+}
+
+/**
+ * What a TypeScript content mapper returns for one file, with UTF-16 offsets.
+ *
+ * This is the `TransformResult` of the content mapper protocol, so a mapper's result can be
+ * passed as it is. Fields that are not listed here are ignored.
+ *
+ * See <https://github.com/microsoft/TypeScript/blob/main/docs/content_mappers/impl_content_mappers.md>
+ */
+export interface ContentMapperResult {
+  /** TypeScript or JavaScript generated from the original file. */
+  text: string
+  /** Syntax of `text`, such as `.ts`. */
+  extension: string
+  /** `[virtualStart, virtualLength, originalStart, originalLength, kind, features?]` tuples. */
+  mappings?: ReadonlyArray<ReadonlyArray<number>> | null
+  /** Errors the mapper found in the original file. */
+  diagnostics?: Array<ContentMapperDiagnostic>
+  /** Further generated files. Not supported yet: a result that has some is reported as an error. */
+  supplemental?: ReadonlyArray<ContentMapperSupplemental> | null
+}
+
+export interface ContentMapperSupplemental {
+  text: string
+  extension: string
+}
+
 export interface DecoratorOptions {
   /**
    * Enables experimental support for decorators, which is a version of decorators that predates the TC39 standardization process.
@@ -374,6 +407,41 @@ export interface JsxOptions {
    */
   refresh?: boolean | ReactRefreshOptions
 }
+
+export interface MappedIsolatedDeclarationsOptions {
+  /**
+   * See {@link IsolatedDeclarationsOptions.stripInternal}.
+   *
+   * Default: `false`
+   */
+  stripInternal?: boolean
+}
+
+export interface MappedIsolatedDeclarationsResult {
+  code: string
+  /**
+   * Errors with UTF-16 positions in the original file. An error in code that only the mapper wrote has
+   * no labels.
+   */
+  errors: Array<OxcError>
+}
+
+/**
+ * Generate a declaration file for a file of another language, such as Svelte or Astro, from the
+ * result of its TypeScript content mapper.
+ *
+ * The mapper must write explicit types for everything it exports. Some do so only when their
+ * `isolatedDeclarations` compiler option is on.
+ *
+ * @param filename - Name of the original file.
+ * @param sourceText - Source code of the original file.
+ * @param mapped - What the content mapper returned for `sourceText`.
+ * @param options - See {@link MappedIsolatedDeclarationsOptions}.
+ * @returns The declaration code, and any errors with positions in the original file.
+ * @throws If `mapped` violates the content mapper protocol.
+ * @experimental
+ */
+export declare function mappedIsolatedDeclarationSync(filename: string, sourceText: string, mapped: ContentMapperResult, options?: MappedIsolatedDeclarationsOptions | undefined | null): MappedIsolatedDeclarationsResult
 
 /**
  * Transform JavaScript code to a Vite Node runnable module, asynchronously on a separate thread.

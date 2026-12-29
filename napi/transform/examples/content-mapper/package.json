@@ -1,0 +1,17 @@
+{
+  "name": "oxc-transform-content-mapper-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node run.mjs"
+  },
+  "dependencies": {
+    "@astrojs/ts-content-mapper": "0.2.1",
+    "@css-modules-kit/content-mapper": "0.3.0",
+    "@sveltejs/ts-content-mapper": "0.2.2",
+    "@vue/content-mapper": "4.0.0-alpha.20",
+    "svelte": "5.63.0",
+    "typescript": "7.1.2",
+    "vue": "3.5.22"
+  }
+}

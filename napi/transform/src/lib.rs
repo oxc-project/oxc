@@ -1,8 +1,10 @@
+mod content_mapper;
 mod isolated_declaration;
 mod module_runner;
 mod options;
 mod transformer;
 
+pub use content_mapper::*;
 pub use isolated_declaration::*;
 pub use module_runner::*;
 pub use options::*;

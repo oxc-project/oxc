@@ -1917,7 +1917,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_content_mapper"
-version = "0.0.0"
+version = "0.165.1"
 dependencies = [
  "bitflags",
  "oxc_allocator",
@@ -2797,6 +2797,7 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "oxc",
+ "oxc_content_mapper",
  "oxc_napi",
  "oxc_sourcemap",
  "rustc-hash",
