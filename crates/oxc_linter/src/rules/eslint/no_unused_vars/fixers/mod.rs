@@ -8,6 +8,7 @@ mod fix_vars;
 use oxc_syntax::{identifier::is_white_space, line_terminator::is_line_terminator};
 
 use super::{NoUnusedVars, Symbol};
+pub(super) use fix_conflicts::UnderscoreSymbols;
 use fix_symbol::BindingInfo;
 
 // source text will never be large enough for this usize to be truncated when

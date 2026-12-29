@@ -5,7 +5,7 @@ use oxc_ast::{
 use oxc_semantic::NodeId;
 use oxc_span::{GetSpan, Span};
 
-use super::{BindingInfo, NoUnusedVars, Symbol, count_whitespace_or_commas};
+use super::{BindingInfo, NoUnusedVars, Symbol, UnderscoreSymbols, count_whitespace_or_commas};
 use crate::fixer::{RuleFix, RuleFixer};
 
 impl NoUnusedVars {
@@ -29,6 +29,7 @@ impl NoUnusedVars {
         symbol: &Symbol<'_, 'a>,
         decl: &VariableDeclarator<'a>,
         decl_id: NodeId,
+        underscore_symbols: &UnderscoreSymbols<'_>,
     ) -> RuleFix {
         if decl.init.as_ref().is_some_and(|init| is_skipped_init(symbol, init)) {
             return fixer.noop();
@@ -52,7 +53,7 @@ impl NoUnusedVars {
             symbol.nodes().parent_kind(parent.id())
             && span.contains_inclusive(symbol.span())
         {
-            if let Some(new_name) = self.get_unused_var_name(symbol) {
+            if let Some(new_name) = self.get_unused_var_name(symbol, underscore_symbols) {
                 return symbol.rename(&new_name).dangerously();
             }
             return fixer.noop();
@@ -126,7 +127,7 @@ impl NoUnusedVars {
 
         // otherwise, try to rename the variable to match the unused variable
         // pattern
-        if let Some(new_name) = self.get_unused_var_name(symbol) {
+        if let Some(new_name) = self.get_unused_var_name(symbol, underscore_symbols) {
             return symbol.rename(&new_name).dangerously();
         }
 

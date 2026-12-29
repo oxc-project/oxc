@@ -1,20 +1,62 @@
+use std::cell::OnceCell;
+
 use lazy_regex::Regex;
+use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
 use oxc_ast::AstKind;
-use oxc_semantic::{Reference, ScopeId, Scoping};
+use oxc_semantic::{Reference, ScopeId, Scoping, SymbolId};
 use oxc_span::GetSpan;
 use oxc_str::{CompactStr, Ident};
 
 use super::{NoUnusedVars, Symbol};
 use crate::rules::eslint::no_unused_vars::options::IgnorePattern;
 
-impl NoUnusedVars {
-    pub(super) fn get_unused_arg_name(&self, symbol: &Symbol<'_, '_>) -> Option<CompactStr> {
-        Self::get_unused_name(symbol, &self.args_ignore_pattern)
+/// Symbols whose name starts with `_`, by name. Built on the first rename, so that each one
+/// does not search every symbol in the file. Replacement names always start with `_`.
+pub(in super::super) struct UnderscoreSymbols<'s> {
+    scoping: &'s Scoping,
+    by_name: OnceCell<FxHashMap<&'s str, SmallVec<SymbolId, 1>>>,
+}
+
+impl<'s> UnderscoreSymbols<'s> {
+    pub(in super::super) fn new(scoping: &'s Scoping) -> Self {
+        Self { scoping, by_name: OnceCell::new() }
     }
 
-    pub(super) fn get_unused_var_name(&self, symbol: &Symbol<'_, '_>) -> Option<CompactStr> {
-        Self::get_unused_name(symbol, &self.vars_ignore_pattern)
+    fn get(&self, name: &str) -> &[SymbolId] {
+        debug_assert!(name.starts_with('_'));
+        self.by_name
+            .get_or_init(|| {
+                let mut by_name = FxHashMap::<&str, SmallVec<SymbolId, 1>>::default();
+                for symbol_id in self.scoping.symbol_ids() {
+                    let name = self.scoping.symbol_name(symbol_id);
+                    if name.starts_with('_') {
+                        by_name.entry(name).or_default().push(symbol_id);
+                    }
+                }
+                by_name
+            })
+            .get(name)
+            .map_or(&[], SmallVec::as_slice)
+    }
+}
+
+impl NoUnusedVars {
+    pub(super) fn get_unused_arg_name(
+        &self,
+        symbol: &Symbol<'_, '_>,
+        underscore_symbols: &UnderscoreSymbols<'_>,
+    ) -> Option<CompactStr> {
+        Self::get_unused_name(symbol, &self.args_ignore_pattern, underscore_symbols)
+    }
+
+    pub(super) fn get_unused_var_name(
+        &self,
+        symbol: &Symbol<'_, '_>,
+        underscore_symbols: &UnderscoreSymbols<'_>,
+    ) -> Option<CompactStr> {
+        Self::get_unused_name(symbol, &self.vars_ignore_pattern, underscore_symbols)
     }
 
     /// Build a replacement name that satisfies the configured ignore pattern
@@ -33,6 +75,7 @@ impl NoUnusedVars {
     fn get_unused_name(
         symbol: &Symbol<'_, '_>,
         ignore_pattern: &IgnorePattern<Regex>,
+        underscore_symbols: &UnderscoreSymbols<'_>,
     ) -> Option<CompactStr> {
         let scopes = symbol.scoping();
         let scope_id = symbol.scope_id();
@@ -51,7 +94,7 @@ impl NoUnusedVars {
         let mut i = 0;
         let mut new_name = ignored_name.clone();
         while scopes.scope_has_binding(scope_id, Ident::from(new_name.as_str()))
-            || Self::would_capture_existing_reference(symbol, &new_name)
+            || Self::would_capture_existing_reference(symbol, &new_name, underscore_symbols)
         {
             new_name = format!("{ignored_name}{i}");
             i += 1;
@@ -84,12 +127,16 @@ impl NoUnusedVars {
     ///     }
     /// }
     /// ```
-    fn would_capture_existing_reference(symbol: &Symbol<'_, '_>, new_name: &str) -> bool {
+    fn would_capture_existing_reference(
+        symbol: &Symbol<'_, '_>,
+        new_name: &str,
+        underscore_symbols: &UnderscoreSymbols<'_>,
+    ) -> bool {
         let scoping = symbol.scoping();
         let renamed_scope_id = symbol.scope_id();
 
-        for symbol_id in scoping.symbol_ids() {
-            if symbol_id == symbol.id() || scoping.symbol_name(symbol_id) != new_name {
+        for &symbol_id in underscore_symbols.get(new_name) {
+            if symbol_id == symbol.id() {
                 continue;
             }
 

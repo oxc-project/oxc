@@ -29,6 +29,7 @@ use crate::{
     utils::declarator_initializes,
 };
 use allowed::{FunctionParameterKind, LastUsedParameter};
+use fixers::UnderscoreSymbols;
 use ignored::IgnoreReason;
 use options::{IgnorePattern, NoUnusedVarsFixMode, NoUnusedVarsOptions};
 use symbol::Symbol;
@@ -233,6 +234,7 @@ impl Rule for NoUnusedVars {
     fn run_once(&self, ctx: &LintContext) {
         let precomputed_exported_names = Symbol::collect_exported_local_names(ctx.module_record());
 
+        let underscore_symbols = UnderscoreSymbols::new(ctx.scoping());
         let mut last_used = None;
         for symbol in ctx.scoping().symbol_ids() {
             let symbol = Symbol::new(ctx, ctx.module_record(), symbol);
@@ -240,7 +242,13 @@ impl Rule for NoUnusedVars {
                 continue;
             }
 
-            self.run_on_symbol_internal(&symbol, ctx, &precomputed_exported_names, &mut last_used);
+            self.run_on_symbol_internal(
+                &symbol,
+                ctx,
+                &precomputed_exported_names,
+                &underscore_symbols,
+                &mut last_used,
+            );
         }
     }
 
@@ -262,6 +270,7 @@ impl NoUnusedVars {
         symbol: &Symbol<'_, 'a>,
         ctx: &LintContext<'a>,
         exported_names: &rustc_hash::FxHashSet<&str>,
+        underscore_symbols: &UnderscoreSymbols<'_>,
         last_used: &mut Option<LastUsedParameter>,
     ) {
         if self.vars.is_local() && symbol.is_in_global_scope() {
@@ -339,7 +348,13 @@ impl NoUnusedVars {
                     }
                     // NOTE: suggestions produced by this fixer are all flagged
                     // as dangerous
-                    self.rename_or_remove_var_declaration(fixer, symbol, decl, declaration.id())
+                    self.rename_or_remove_var_declaration(
+                        fixer,
+                        symbol,
+                        decl,
+                        declaration.id(),
+                        underscore_symbols,
+                    )
                 });
             }
             AstKind::FormalParameter(param) => {
@@ -361,7 +376,14 @@ impl NoUnusedVars {
                         symbol.is_used_in_return_type_predicate()
                             || symbol.has_reference_used_as_type_query(),
                     ),
-                    |fixer| self.rename_unused_function_parameter(fixer, symbol, param),
+                    |fixer| {
+                        self.rename_unused_function_parameter(
+                            fixer,
+                            symbol,
+                            param,
+                            underscore_symbols,
+                        )
+                    },
                 );
             }
             AstKind::FormalParameterRest(param) => {
