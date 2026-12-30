@@ -546,6 +546,16 @@ fn preserve_hot_shared_slots_when_matching_imports() {
 }
 
 #[test]
+fn count_bindings_when_ranking_shared_slots() {
+    let globals = "a,b,c,d,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,$,_";
+    test(
+        &format!("use({globals}, (x1, x2) => x1 + x2 + x2 + x2, value => value, spare => 0)"),
+        &format!("use({globals}, (e, ee) => e + ee + ee + ee, e => e, e => 0)"),
+        &MangleOptions::default(),
+    );
+}
+
+#[test]
 fn wide_scope_leaves_the_first_slot_free_for_sibling_parameters() {
     let locals = (0..54).map(|index| format!("local{index}")).collect::<Vec<_>>().join(",");
     let source = format!(

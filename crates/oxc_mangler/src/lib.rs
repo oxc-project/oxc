@@ -498,13 +498,16 @@ struct SlotFrequency {
 }
 
 impl SlotFrequency {
+    fn occurrences(&self) -> usize {
+        self.frequency + self.symbols.len()
+    }
+
     fn can_swap_for_alias(&self, other: &Self, name_len: usize) -> bool {
         const MAX_SHARED_OCCURRENCES: usize = 24;
         if self.symbols.len() == 1 && other.symbols.len() == 1 {
             return true;
         }
-        let occurrences = |slot: &Self| slot.frequency + slot.symbols.len();
-        name_len == 1 && occurrences(self).max(occurrences(other)) <= MAX_SHARED_OCCURRENCES
+        name_len == 1 && self.occurrences().max(other.occurrences()) <= MAX_SHARED_OCCURRENCES
     }
 }
 
@@ -1001,7 +1004,7 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
         let multiple_lengths = first.len() != self.names.last().unwrap().len();
         let mut remaining = ranking.frequencies.as_mut_slice();
         if multiple_lengths {
-            remaining.sort_unstable_by_key(|slot| std::cmp::Reverse(slot.frequency));
+            remaining.sort_unstable_by_key(|slot| std::cmp::Reverse(slot.occurrences()));
         }
         for names in self.names.chunk_by_mut(|left, right| left.len() == right.len()) {
             // Take the N hottest remaining slots to receive the N names of this length...
