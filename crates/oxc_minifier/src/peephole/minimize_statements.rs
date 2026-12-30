@@ -1961,12 +1961,16 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 self.ctx.state.move_comments(source_id, import_expr.source.node_id());
                 result?;
 
-                // The "import()" expression has side effects but the side effects are
-                // always asynchronous so there is no way for the side effects to modify
-                // the replacement value. So it's ok to reorder the replacement value
-                // past the "import()" expression assuming everything else checks out.
+                // Loading is asynchronous, but specifier conversion and option
+                // evaluation (including attribute getters) happen synchronously.
+                let may_run_user_code = import_expr.options.is_some()
+                    || matches!(
+                        import_expr.source.value_type(self.ctx),
+                        ValueType::Object | ValueType::Undetermined
+                    );
                 if !self.replacement_has_side_effect
                     && !import_expr.source.may_have_side_effects(self.ctx)
+                    && (!may_run_user_code || !self.replacement_may_change())
                 {
                     return ControlFlow::Continue(());
                 }

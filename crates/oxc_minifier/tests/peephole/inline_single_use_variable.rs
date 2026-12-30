@@ -359,6 +359,18 @@ fn test_inline_into_tag_keeps_this() {
 
 #[test]
 fn test_inline_into_call_arguments() {
+    test_same("function f(x) { let a = x; return [import('m', (x = 3, {})), a] }");
+    test_same(
+        "function f(x) { let a = x; return [import('m', {get with(){return x = 3, {}}}), a] }",
+    );
+    test_same(
+        "function f(x) { let k = {get toString(){return x = 3, () => 'm'}}, a = x; return [import(k), a] }",
+    );
+    test(
+        "import {x} from 'x'; function f() { let a = x; return [import('m'), a] }",
+        "import {x} from 'x'; function f() { return [import('m'), x] }",
+    );
+
     test("function f(o, g) { var a = o.a; return g(a) }", "function f(o, g) { return g(o.a) }");
     test(
         "function f(o, g) { var a = o.a; return g(a, o.c) }",
