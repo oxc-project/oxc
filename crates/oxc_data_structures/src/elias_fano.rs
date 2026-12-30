@@ -226,11 +226,17 @@ impl EliasFano {
     /// `false` on its last element. Then, finds the partition point in that word.
     #[inline]
     pub(crate) fn partition_point_by_index(&self, pred: impl Fn(u32, usize) -> bool) -> usize {
+        #[expect(clippy::cast_possible_truncation)]
+        let value_at = |position: usize, index: usize| {
+            // Reconstruct value via upper bits position and lower bits instead of `select`
+            (((position - index) as u32) << self.lower_bit_count) | self.lower(index) as u32
+        };
+
         let (mut low, mut high) = (0, self.len.div_ceil(SKIP_QUANTUM));
         while low < high {
             let mid = low + (high - low) / 2;
             let index = mid * SKIP_QUANTUM;
-            if pred(self.select(index), index) {
+            if pred(value_at(self.forward_pointers[mid], index), index) {
                 low = mid + 1;
             } else {
                 high = mid;
@@ -240,11 +246,6 @@ impl EliasFano {
             return 0;
         }
 
-        #[expect(clippy::cast_possible_truncation)]
-        let value_at = |position: usize, index: usize| {
-            // Reconstruct value via upper bits position and lower bits instead of `select`
-            (((position - index) as u32) << self.lower_bit_count) | self.lower(index) as u32
-        };
         let mut index = (low - 1) * SKIP_QUANTUM;
         let start = self.forward_pointers[low - 1];
         let mut word_index = start / WORD_BITS;
