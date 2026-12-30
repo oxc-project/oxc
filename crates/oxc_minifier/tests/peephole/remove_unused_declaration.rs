@@ -13,8 +13,8 @@ fn catch_var_preserves_enclosing_binding() {
         "use(function() { try { throw 0 } catch (y) { var y = 1 } return y });",
     );
     test_smallest(
-        "function f() { while (false) { try {} catch (y) { var y = 1 } } return y } use(f);",
-        "use(function() { var y; return y });",
+        "function f() { while (false) { try {} catch (y) { var y = 1 } } return [y] } use(f);",
+        "use(function() { var y; return [y] });",
     );
 }
 

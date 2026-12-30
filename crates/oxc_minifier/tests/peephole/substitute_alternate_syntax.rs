@@ -1019,8 +1019,8 @@ fn optional_catch_binding_after_removed_var() {
     );
     // The `var` is kept, so the catch parameter stays.
     test_smallest(
-        "export function f() { try { x() } catch (e) { if (0) var e } return e }",
-        "export function f() { try { x() } catch (e) { var e } return e }",
+        "export function f() { try { x() } catch (e) { if (0) var e } return [e] }",
+        "export function f() { try { x() } catch (e) { var e } return [e] }",
     );
     test_same_smallest("export function f() { try { x() } catch (e) { var e = 1; return e } }");
     test_smallest(
