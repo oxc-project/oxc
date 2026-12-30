@@ -30,24 +30,17 @@ use crate::{
     },
 };
 
-/// End of an at-rule's params region: the block start, or (without a block) its [`terminator_bound`].
+/// End of an at-rule's params region: the block start, or (without a block) its `terminator_bound`.
 pub(super) fn params_region_end<'a>(
     block: Option<&SimpleBlock<'a>>,
-    span_end: u32,
     f: &CssFormatter<'_, 'a>,
 ) -> u32 {
-    block.map_or_else(|| terminator_bound(span_end, f), |block| block.span.start)
+    block.map_or_else(|| f.context().terminator_bound().get(), |block| block.span.start)
 }
 
-/// Where the comments that stay before a statement's `;` end:
-/// the `;`, or the first `//` before it, which rides past it with the comments after it.
-/// `content_end` when the source has no `;`.
-fn terminator_bound(content_end: u32, f: &CssFormatter<'_, '_>) -> u32 {
-    find_terminator(content_end, true, f).map_or(content_end, |terminator| terminator.bound)
-}
-
+/// The `;` of a statement in the source.
 struct Terminator {
-    /// See [`terminator_bound`]
+    /// See [`CssFormatContext::terminator_bound`]
     bound: u32,
     /// After the `;`
     end: u32,
@@ -136,6 +129,7 @@ pub(super) fn write_statement_sequence_bounded<'a>(
 ) -> u32 {
     let source = f.context().source_text();
     let mut prev_end = 0;
+    let outer_terminator_bound = f.context().terminator_bound().get();
     // postcss "swallow": a `;`-less placeholder statement absorbs the following
     // statements as a verbatim prelude until a source `;` ends it,
     // so prettier does NOT add a `;` to a declaration that lands in that run
@@ -175,6 +169,9 @@ pub(super) fn write_statement_sequence_bounded<'a>(
         let span_end = stmt.span().end;
         let has_terminator = has_terminator(stmt, f);
         let terminator = find_terminator(span_end, has_terminator, f);
+        f.context()
+            .terminator_bound()
+            .set(terminator.as_ref().map_or(span_end, |terminator| terminator.bound));
         let has_source_semicolon = terminator.is_some();
         let prints_semicolon = match stmt {
             // css-in-js: the source decides, as Prettier does
@@ -220,6 +217,7 @@ pub(super) fn write_statement_sequence_bounded<'a>(
         // The statement may have printed comments past `end`, up to its `terminator_bound`
         prev_end = f.context().comments().last_consumed().map_or(end, |c| end.max(c.span.end));
     }
+    f.context().terminator_bound().set(outer_terminator_bound);
     if !statements.is_empty() {
         write_trailing_same_line_comments(prev_end, upper, f);
     }
@@ -244,7 +242,7 @@ fn write_statement<'a>(stmt: &Statement<'a>, prints_semicolon: bool, f: &mut Css
         Statement::Placeholder(placeholder) => {
             super::write_placeholder(placeholder, f);
             if prints_semicolon {
-                write_terminator_tail_comments(placeholder.span.end, f);
+                write_terminator_tail_comments(f);
                 write!(f, ";");
             }
         }
@@ -276,7 +274,7 @@ fn write_statement<'a>(stmt: &Statement<'a>, prints_semicolon: bool, f: &mut Css
             // Prettier prints unknown at-rule params verbatim.
             let name_span = to_span(unknown.name.span());
             at_rule::write_at_rule_name(name_span, f);
-            let region_end = params_region_end(unknown.block.as_ref(), unknown.span.end, f);
+            let region_end = params_region_end(unknown.block.as_ref(), f);
             let prelude_start =
                 unknown.prelude.as_ref().map_or(region_end, |prelude| prelude.span().start);
             at_rule::write_verbatim_at_rule_tail(
@@ -308,7 +306,7 @@ fn write_statement<'a>(stmt: &Statement<'a>, prints_semicolon: bool, f: &mut Css
         }
         Statement::LessExtendRule(rule) => {
             less::write_less_extend_rule(rule, f);
-            write_terminator_tail_comments(rule.span.end, f);
+            write_terminator_tail_comments(f);
             write!(f, ";");
         }
         // Not yet ported: emit the original source verbatim.
@@ -319,7 +317,7 @@ fn write_statement<'a>(stmt: &Statement<'a>, prints_semicolon: bool, f: &mut Css
             let source = f.context().source_text();
             write!(f, text(source.text_for(&span)));
             f.context().comments().take_before(span.end);
-            write_terminator_tail_comments(span.end, f);
+            write_terminator_tail_comments(f);
             write!(f, ";");
         }
     }
@@ -384,16 +382,6 @@ pub(super) fn write_verbatim_prelude_rule<'a>(
 /// Mirrors Prettier's `css-decl`.
 /// Writes no `;`: the caller does.
 pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter<'_, 'a>) {
-    write_declaration_until(decl, None, f);
-}
-
-/// [`write_declaration`] whose trailing comments wrap up to `tail_end` instead of its `;`
-/// (a `@supports` declaration's `)`).
-pub(super) fn write_declaration_until<'a>(
-    decl: &Declaration<'a>,
-    tail_end: Option<u32>,
-    f: &mut CssFormatter<'_, 'a>,
-) {
     let source = f.context().source_text();
     let name_span = to_span(decl.name.span());
     let prop = source.text_for(&name_span);
@@ -601,8 +589,7 @@ pub(super) fn write_declaration_until<'a>(
 
             // The `;` position bounds wrapped trailing comments.
             // Only when such comments exist (keeps simple declarations on the single-component fast path).
-            let decl_end_pre = decl.span().end;
-            let bound = tail_end.unwrap_or_else(|| terminator_bound(decl_end_pre, f));
+            let bound = f.context().terminator_bound().get();
             // A single interpolated component is exempt,
             // its fill-chunk fit ignores the line tail (see `is_single_sass_interpolation`).
             let has_tail = decl.important.is_none()
@@ -618,7 +605,7 @@ pub(super) fn write_declaration_until<'a>(
                 }
                 write_block(&nesting.block, f);
                 if is_custom_property {
-                    write_terminator_tail_comments(decl_end_pre, f);
+                    write_terminator_tail_comments(f);
                 }
                 return;
             }
@@ -645,14 +632,14 @@ pub(super) fn write_declaration_until<'a>(
             value::write_trailing_important(important, f);
         }
     }
-    write_terminator_tail_comments(decl.span().end, f);
+    write_terminator_tail_comments(f);
 }
 
 /// Comments between a declaration's content and its `;` (`value /* c */;`), kept in place.
 /// The `;` position bounds the flush, so a comment after `;` stays for the trailing-comment pass;
 /// the trivia up to the `;` is the formatter's, so a source gap before it (`/* c */ ;`) is not kept.
-pub(super) fn write_terminator_tail_comments(content_end: u32, f: &mut CssFormatter<'_, '_>) {
-    value::flush_trailing_value_comments(terminator_bound(content_end, f), f);
+pub(super) fn write_terminator_tail_comments(f: &mut CssFormatter<'_, '_>) {
+    value::flush_trailing_value_comments(f.context().terminator_bound().get(), f);
 }
 
 /// Prints a `--prop: { a: b; c: d }` rule-block value by re-flowing the raw text:

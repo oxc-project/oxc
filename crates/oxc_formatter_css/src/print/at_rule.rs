@@ -56,7 +56,7 @@ pub(super) fn write_at_rule<'a>(at_rule: &AtRule<'a>, f: &mut CssFormatter<'_, '
 
     // Comments inside the params: the structured printers place them,
     // a commented String-params prelude prints them as written (below).
-    let region_end = statement::params_region_end(at_rule.block.as_ref(), at_rule.span().end, f);
+    let region_end = statement::params_region_end(at_rule.block.as_ref(), f);
     let has_params_comments = f
         .context()
         .comments()
@@ -1110,7 +1110,7 @@ fn write_import_prelude<'a>(import: &ImportPrelude<'a>, f: &mut CssFormatter<'_,
         }
         let commas = import.media.as_ref().map_or(&[][..], |media| media.comma_spans);
         // The prelude's span ends at its last word: the comments before the `;` are its too
-        let end = statement::params_region_end(None, prelude_end, f);
+        let end = f.context().terminator_bound().get();
         push_comment_words(&mut groups, commas, end, f);
         write_import_words(&groups, f);
         return;
@@ -1972,9 +1972,10 @@ fn write_supports_declaration<'a>(
             write!(f, soft_line_break_or_space());
         }
     }
-    statement::write_declaration_until(decl, Some(close), f);
-    // What the declaration's tail left (after an `!important`) stays inside the `)` too
-    value::flush_trailing_value_comments(close, f);
+    // Its `)` is its bound, not the `;` of the at-rule
+    let outer = f.context().terminator_bound().replace(close);
+    statement::write_declaration(decl, f);
+    f.context().terminator_bound().set(outer);
 }
 
 fn write_supports_in_parens<'a>(in_parens: &SupportsInParens<'a>, f: &mut CssFormatter<'_, 'a>) {

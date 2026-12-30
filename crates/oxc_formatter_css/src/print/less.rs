@@ -74,7 +74,7 @@ pub(super) fn write_less_variable_declaration<'a>(
     } else {
         write!(f, body);
     }
-    write_terminator_tail_comments(decl.span.end, f);
+    write_terminator_tail_comments(f);
 }
 
 /// An inline comment before the colon makes postcss-less treat a detached ruleset as a plain at-rule:
@@ -190,7 +190,7 @@ pub(super) fn write_less_mixin_call_statement<'a>(
         value::write_trailing_important(important, f);
     }
     // A comment before the `;` is outside the call's span: unclaimed, the statement would drop it
-    write_terminator_tail_comments(span.end, f);
+    write_terminator_tail_comments(f);
 }
 
 /// `.mixin(args) !important` in VALUE / namespace-callee position only
