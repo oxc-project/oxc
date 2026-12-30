@@ -849,11 +849,25 @@ impl<'a> PeepholeOptimizations {
     }
 
     pub fn remove_dead_code_exit_class_body(body: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a>) {
-        let len = body.body.len();
-        body.body.retain(|e| !matches!(e, ClassElement::StaticBlock(s) if s.body.is_empty()));
-        if body.body.len() != len {
-            ctx.notice_change();
-        }
+        let is_base =
+            matches!(ctx.parent(), Ancestor::ClassBody(class) if class.heritage().is_none());
+        body.body.retain(|element| {
+            let remove = match element {
+                ClassElement::StaticBlock(block) => block.body.is_empty(),
+                ClassElement::MethodDefinition(method) => {
+                    is_base
+                        && method.kind.is_constructor()
+                        && method.decorators.is_empty()
+                        && !method.value.params.has_parameter()
+                        && method.value.body.as_deref().is_some_and(FunctionBody::is_empty)
+                }
+                _ => false,
+            };
+            if remove {
+                ctx.drop_class_element(element);
+            }
+            !remove
+        });
     }
 }
 
