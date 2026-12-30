@@ -96,8 +96,7 @@ impl<'a> IsolatedDeclarations<'a> {
             binding_type.map(|ts_type| TSTypeAnnotation::boxed(SPAN, ts_type, self))
         };
 
-        let declarator =
-            VariableDeclarator::new(decl.span, id, type_annotation, init, decl.definite, self);
+        let declarator = VariableDeclarator::new(decl.span, id, type_annotation, init, false, self);
         declarator.set_node_id(decl.node_id());
         Some(declarator)
     }
