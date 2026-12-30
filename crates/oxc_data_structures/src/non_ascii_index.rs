@@ -190,8 +190,6 @@ pub struct RangeState {
     start: u32,
     end: u32,
     shift: u32,
-    /// `true` if current range is the trimmed prefix
-    in_prefix: bool,
 }
 
 impl RangeState {
@@ -217,26 +215,15 @@ impl RangeState {
 impl NonAsciiIndex {
     /// Create a [`RangeState`] at the first range.
     pub fn first_range(&self) -> RangeState {
-        let mut state = RangeState {
-            utf8_to_utf16_deltas: Cursor::default(),
-            start: 0,
-            end: 0,
-            shift: 0,
-            in_prefix: false,
-        };
+        let mut state =
+            RangeState { utf8_to_utf16_deltas: Cursor::default(), start: 0, end: 0, shift: 0 };
         self.seek_range(&mut state, 0);
         state
     }
 
-    /// Advance `state`'s cursor to the range containing `utf8_offset`. `prev` is the last delta
-    /// returned by the cursor, or `trimmed_prefix` if none.
+    /// Update `state` to the range `start..end` after advancing to that range with the cursor.
     #[inline]
-    fn advance_range(&self, state: &mut RangeState, utf8_offset: u32, prev: u32) {
-        let (start, end) = self.utf8_to_utf16_deltas.advance_to(
-            &mut state.utf8_to_utf16_deltas,
-            utf8_offset,
-            prev,
-        );
+    fn set_range(&self, state: &mut RangeState, (start, end): (u32, Option<u32>)) {
         state.start = start;
         state.end = end.unwrap_or(u32::MAX);
         let count = state.utf8_to_utf16_deltas.index() - usize::from(end.is_some());
@@ -253,43 +240,33 @@ impl NonAsciiIndex {
         if utf8_offset < prefix {
             state.utf8_to_utf16_deltas = self.utf8_to_utf16_deltas.cursor_from(0);
             (state.start, state.end, state.shift) = (0, prefix, 0);
-            state.in_prefix = true;
             return;
         }
         state.utf8_to_utf16_deltas = self.utf8_to_utf16_deltas.cursor_from(0);
-        self.advance_range(state, utf8_offset, prefix);
-        state.in_prefix = false;
+        let range = self.utf8_to_utf16_deltas.advance_to(
+            &mut state.utf8_to_utf16_deltas,
+            utf8_offset,
+            prefix,
+        );
+        self.set_range(state, range);
     }
 
     /// Move `state` to the range containing `utf8_offset`, which must be `>= state.end()`, unless
-    /// `state` is on the last range, in which case, no-op. Steps forward up to 4 ranges; otherwise,
-    /// traverses via skip pointers.
+    /// `state` is on the last range, in which case, no-op.
+    ///
+    /// The range's start can be later than the range found by [`seek_range`](Self::seek_range),
+    /// with the same end and shift.
     #[inline]
     pub fn seek_range_forward(&self, state: &mut RangeState, utf8_offset: u32) {
-        const STEPS: usize = 4;
-        for _ in 0..STEPS {
-            if state.end == u32::MAX {
-                return;
-            }
-            self.next_range(state);
-            if utf8_offset < state.end {
-                return;
-            }
+        let end = state.end();
+        if end != u32::MAX {
+            let range = self.utf8_to_utf16_deltas.advance_to(
+                &mut state.utf8_to_utf16_deltas,
+                utf8_offset,
+                end,
+            );
+            self.set_range(state, range);
         }
-        if state.end != u32::MAX {
-            self.advance_range(state, utf8_offset, state.end);
-        }
-    }
-
-    /// Move `state` to the next range. Must not be called when already on the last range.
-    #[inline]
-    fn next_range(&self, state: &mut RangeState) {
-        debug_assert!(state.end != u32::MAX);
-        state.shift = if state.in_prefix { self.trimmed_prefix } else { state.shift + 1 };
-        state.in_prefix = false;
-        state.start = state.end;
-        state.end =
-            self.utf8_to_utf16_deltas.next_at(&mut state.utf8_to_utf16_deltas).unwrap_or(u32::MAX);
     }
 }
 
@@ -349,7 +326,8 @@ mod tests {
         let mut state = index.first_range();
         let mut ranges = vec![(state.start(), state.end(), state.shift())];
         while state.end() != u32::MAX {
-            index.next_range(&mut state);
+            let end = state.end();
+            index.seek_range_forward(&mut state, end);
             ranges.push((state.start(), state.end(), state.shift()));
         }
         ranges
@@ -513,7 +491,8 @@ mod tests {
             let mut state = index.first_range();
             for offset in 0..=total_len {
                 while offset >= state.end() {
-                    index.next_range(&mut state);
+                    let end = state.end();
+                    index.seek_range_forward(&mut state, end);
                 }
                 assert!(offset >= state.start() && offset < state.end());
                 assert_eq!(
