@@ -34,6 +34,9 @@ fn preserve_throwing_from_code_point_calls() {
     test_same("String.fromCodePoint(65, '0x110000')");
     test_same("String.fromCodePoint('abc')");
     test_same("String.fromCodePoint(typeof missing)");
+    test_same("String.fromCodePoint(65, function() {})");
+    test_same("String.fromCodePoint(() => 1)");
+    test("String.fromCharCode(() => 1)", "");
     test("String.fromCharCode(typeof x)", "");
     test("String.fromCodePoint('65', '-0', null)", "");
     test("String.fromCharCode('3.14', undefined)", "");
