@@ -53,64 +53,11 @@ impl EliasFano {
             return Self::default();
         };
 
-        let universe = u64::from(max_value) + 1;
-        // `max(0, floor(log2(universe / len)))`
-        let lower_bit_count = if universe <= (len as u64) {
-            0
-        } else {
-            (universe / (len as u64)).ilog2().min(MAX_LOWER_BIT_COUNT)
-        };
-        let max_upper = (max_value >> lower_bit_count) as usize;
-
-        let mut lower_bits = BitVec::new(len * (lower_bit_count as usize));
-        // `len` ones, and one zero for each of the `max_upper + 1` possible upper bits values
-        let mut upper_bits = BitVec::new(len + max_upper + 1);
-        let mut forward_pointers = Vec::with_capacity(len.div_ceil(SKIP_QUANTUM));
-
-        for (index, &value) in values.iter().enumerate() {
-            let pos = (value >> lower_bit_count) as usize + index;
-            upper_bits.set_bit(pos);
-            lower_bits.set_bits(
-                index * (lower_bit_count as usize),
-                u64::from(value),
-                lower_bit_count as usize,
-            );
-
-            if index % SKIP_QUANTUM == 0 {
-                forward_pointers.push(pos);
-            }
+        let mut builder = EliasFanoBuilder::new(len, max_value);
+        for &value in values {
+            builder.push(value);
         }
-        debug_assert_eq!(forward_pointers.len(), len.div_ceil(SKIP_QUANTUM));
-
-        // Zero bit for upper bits value `h` is the `h`th zero bit of `upper_bits` (0-indexed), as
-        // it comes after exactly `h` other zero bits. Record every `SKIP_QUANTUM`th, by walking the
-        // words. (Zero bits past the final bucket's zero are padding: ignore them.)
-        let mut skip_pointers = Vec::with_capacity((max_upper + 1).div_ceil(SKIP_QUANTUM));
-        let mut zeros_count = 0;
-        let mut next_target = 0;
-        for (word_index, &word) in upper_bits.words().iter().enumerate() {
-            let negated_word = !word;
-            let zeros_in_word = negated_word.count_ones() as usize;
-            while next_target <= max_upper && next_target < zeros_count + zeros_in_word {
-                // `next_target - zeros_count < zeros_in_word <= 64`, so cannot truncate
-                #[expect(clippy::cast_possible_truncation)]
-                let bit = select_in_word(negated_word, (next_target - zeros_count) as u32) as usize;
-                skip_pointers.push(word_index * WORD_BITS + bit);
-                next_target += SKIP_QUANTUM;
-            }
-            zeros_count += zeros_in_word;
-        }
-        debug_assert_eq!(skip_pointers.len(), (max_upper + 1).div_ceil(SKIP_QUANTUM));
-
-        Self {
-            len,
-            universe,
-            lower_bit_count,
-            lower_bits,
-            upper_bits,
-            forward_pointers: forward_pointers.into_boxed_slice(),
-            skip_pointers: skip_pointers.into_boxed_slice(),
-        }
+        builder.finish()
     }
 
     /// Number of values in the sequence.
@@ -449,9 +396,142 @@ impl Iterator for EliasFanoIterator<'_> {
     }
 }
 
+/// Builder for [`EliasFano`]. The Elias-Fano fields mirror those in [`EliasFano`]; see its
+/// documentation for their descriptions.
+#[derive(Default)]
+pub struct EliasFanoBuilder {
+    len: usize,
+    universe: u64,
+    lower_bit_count: u32,
+    lower_bits: BitVec,
+    upper_bits: BitVec,
+
+    // Iteration state used to incrementally build the bit vectors
+    index: usize,
+    upper_word: u64,
+    upper_word_index: usize,
+    lower_word: u64,
+    lower_word_bits: u32,
+    lower_word_index: usize,
+}
+
+impl EliasFanoBuilder {
+    pub fn new(len: usize, max_value: u32) -> Self {
+        if len == 0 {
+            return Self::default();
+        }
+        let universe = u64::from(max_value) + 1;
+        // `max(0, floor(log2(universe / len)))`
+        let lower_bit_count = if universe <= (len as u64) {
+            0
+        } else {
+            (universe / (len as u64)).ilog2().min(MAX_LOWER_BIT_COUNT)
+        };
+        let max_upper = (max_value >> lower_bit_count) as usize;
+        let lower_bits = BitVec::new(len * (lower_bit_count as usize));
+        // `len` ones, and one zero for each of the `max_upper + 1` possible upper bits values
+        let upper_bits = BitVec::new(len + max_upper + 1);
+
+        EliasFanoBuilder {
+            len,
+            universe,
+            lower_bit_count,
+            lower_bits,
+            upper_bits,
+            ..Self::default()
+        }
+    }
+
+    /// Push the next value. Values must be pushed in non-decreasing order.
+    #[inline]
+    pub fn push(&mut self, value: u32) {
+        let pos = (value >> self.lower_bit_count) as usize + self.index;
+
+        // Positions only increase, so a word is complete once a later one is reached
+        if pos / WORD_BITS != self.upper_word_index {
+            self.upper_bits.words_mut()[self.upper_word_index] = self.upper_word;
+            self.upper_word_index = pos / WORD_BITS;
+            self.upper_word = 0;
+        }
+        self.upper_word |= 1 << (pos % WORD_BITS);
+
+        if self.lower_bit_count != 0 {
+            let low = u64::from(value) & ((1 << self.lower_bit_count) - 1);
+            self.lower_word |= low << self.lower_word_bits;
+            self.lower_word_bits += self.lower_bit_count;
+            if self.lower_word_bits >= u64::BITS {
+                self.lower_bits.words_mut()[self.lower_word_index] = self.lower_word;
+                self.lower_word_index += 1;
+                self.lower_word_bits -= u64::BITS;
+                // Bits of `low` which didn't fit. `self.lower_bit_count - self.lower_word_bits` is
+                // at most `self.lower_bit_count`.
+                self.lower_word = low >> (self.lower_bit_count - self.lower_word_bits);
+            }
+        }
+        self.index += 1;
+    }
+
+    #[inline(never)]
+    pub fn finish(mut self) -> EliasFano {
+        debug_assert_eq!(self.index, self.len);
+        if self.len == 0 {
+            return EliasFano::default();
+        }
+        // Store the partly filled words
+        self.upper_bits.words_mut()[self.upper_word_index] = self.upper_word;
+        if self.lower_word_bits != 0 {
+            self.lower_bits.words_mut()[self.lower_word_index] = self.lower_word;
+        }
+
+        #[expect(clippy::cast_possible_truncation)] // `self.universe` is at most `u32::MAX + 1`
+        let max_upper = (((self.universe - 1) as u32) >> self.lower_bit_count) as usize;
+        let mut forward_pointers = Vec::with_capacity(self.len.div_ceil(SKIP_QUANTUM));
+        // Zero bit for upper bits value `h` is the `h`th zero bit of `upper_bits` (0-indexed), as
+        // it comes after exactly `h` other zero bits. Record every `SKIP_QUANTUM`th, by walking the
+        // words. (Zero bits past the final bucket's zero are padding: ignore them.)
+        let mut skip_pointers = Vec::with_capacity(((max_upper) + 1).div_ceil(SKIP_QUANTUM));
+        let mut zeros_count = 0;
+        let (mut next_one, mut next_zero) = (0, 0);
+
+        for (word_index, &word) in self.upper_bits.words().iter().enumerate() {
+            let word_start = word_index * WORD_BITS;
+            let ones_count = word_start - zeros_count;
+            let ones_in_word = word.count_ones() as usize;
+            while next_one < ones_count + ones_in_word {
+                // `next_one - ones_count < ones_in_word <= 64`, so cannot truncate
+                #[expect(clippy::cast_possible_truncation)]
+                let bit = select_in_word(word, (next_one - ones_count) as u32) as usize;
+                forward_pointers.push(word_start + bit);
+                next_one += SKIP_QUANTUM;
+            }
+            let zeros_in_word = WORD_BITS - ones_in_word;
+            while next_zero <= max_upper && next_zero < zeros_count + zeros_in_word {
+                // `next_zero - zeros_count < zeros_in_word <= 64`, so cannot truncate
+                #[expect(clippy::cast_possible_truncation)]
+                let bit = select_in_word(!word, (next_zero - zeros_count) as u32) as usize;
+                skip_pointers.push(word_start + bit);
+                next_zero += SKIP_QUANTUM;
+            }
+            zeros_count += zeros_in_word;
+        }
+        debug_assert_eq!(forward_pointers.len(), self.len.div_ceil(SKIP_QUANTUM));
+        debug_assert_eq!(skip_pointers.len(), (max_upper + 1).div_ceil(SKIP_QUANTUM));
+
+        EliasFano {
+            len: self.len,
+            universe: self.universe,
+            lower_bit_count: self.lower_bit_count,
+            lower_bits: self.lower_bits,
+            upper_bits: self.upper_bits,
+            forward_pointers: forward_pointers.into_boxed_slice(),
+            skip_pointers: skip_pointers.into_boxed_slice(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::EliasFano;
+    use super::{EliasFano, EliasFanoBuilder};
 
     #[test]
     fn empty() {
@@ -610,5 +690,16 @@ mod tests {
 
         assert_eq!(elias_fano.advance_to(&mut cursor, 7, 7), (7, None));
         assert_eq!(cursor.index(), values.len());
+    }
+
+    #[test]
+    fn builder_empty() {
+        for max_value in [0, 1, u32::MAX] {
+            let elias_fano = EliasFanoBuilder::new(0, max_value).finish();
+            assert!(elias_fano.is_empty());
+            assert_eq!(elias_fano.len(), 0);
+            assert_eq!(elias_fano.rank(0), 0);
+            assert_eq!(elias_fano.rank(u32::MAX), 0);
+        }
     }
 }

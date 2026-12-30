@@ -103,6 +103,12 @@ impl BitVec {
         &self.words
     }
 
+    /// Mutable words which make up the bit vector.
+    #[inline]
+    pub fn words_mut(&mut self) -> &mut [u64] {
+        &mut self.words
+    }
+
     /// Get the word at `index` of [`words`](Self::words).
     #[inline]
     pub fn word(&self, index: usize) -> u64 {
@@ -118,6 +124,7 @@ impl BitVec {
     }
 
     /// Set bit at `pos` to 1.
+    #[cfg(test)]
     #[inline]
     pub fn set_bit(&mut self, pos: usize) {
         debug_assert!(pos < self.len);
@@ -146,6 +153,7 @@ impl BitVec {
 
     /// Write the lower `width` bits of `value` into bits `pos..pos + width`. Since this uses
     /// bitwise OR, those bits should be zero beforehand. `width` must be at most 64.
+    #[cfg(test)]
     #[inline]
     pub fn set_bits(&mut self, pos: usize, value: u64, width: usize) {
         debug_assert!(width <= WORD_BITS);
