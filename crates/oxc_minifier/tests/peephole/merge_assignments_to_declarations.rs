@@ -135,3 +135,42 @@ fn take_leading_assignments_edge_cases() {
     test_same("function f() { var a; for (const a of (a = 1, [])) foo() }");
     test_same("function f() { var a; for (const a in (a = 1, {})) foo() }");
 }
+
+#[test]
+fn fold_initial_let_read() {
+    test("let a; a ||= 1", "let a = 1");
+    test("export let a; a ??= {}", "export let a = {}");
+    test("export let a; a ||= read(a)", "export let a; a = read(a)");
+    test("export let a; a ||= {}, a.x = 1", "export let a = {}; a.x = 1");
+    test(
+        "export let a; let b = a ||= read(a); use(b)",
+        "export let a; let b = a = read(a); use(b)",
+    );
+    for op in ["||", "??"] {
+        crate::test_target(
+            &format!("export let a; a {op} (a = {{}})"),
+            "export let a = {}",
+            "es2020",
+        );
+        crate::test_target(&format!("let a; a {op} (a = f(a))"), "let a; a = f(a)", "es2020");
+    }
+    crate::test_target(
+        "export let a; { let b = a || (a = {}); use(b, b) }",
+        "export let a = {}; { let b = a; use(b, b) }",
+        "es2020",
+    );
+    test(
+        "export let a; { let b = a ||= { x: read(a) }; use(b) }",
+        "export let a; { let b = a = { x: read(a) }; use(b) }",
+    );
+    test_same("export let a; { let b = a ||= {}; function a() {} use(b) }");
+    test_same("export let a; { let b = other ||= {}; use(b) }");
+    test_same("export var a; a ||= {}");
+    test_same("export let a = get(); a ||= {}");
+    test_same("export let a; a &&= {}");
+    test_same("export let a; run(), a ||= {}");
+    test(
+        "export let a; a ||= {}; a.x = 1; a ||= {}; a.y = 2",
+        "export let a = {}; a.x = 1, a ||= {}, a.y = 2",
+    );
+}
