@@ -51,8 +51,10 @@ impl<'a> ToNumber<'a> for Expression<'a> {
                     Some(f64::NAN)
                 }
             }
-            // `ToPrimitive` for RegExp object returns `"/regexp/"`
-            Expression::RegExpLiteral(_) => Some(f64::NAN),
+            // Neither function source text nor a slash-delimited regexp is numeric.
+            Expression::FunctionExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::RegExpLiteral(_) => Some(f64::NAN),
             Expression::ArrayExpression(arr) => {
                 // ToNumber for arrays:
                 // 1. ToPrimitive(array, hint Number) -> tries valueOf, then toString
