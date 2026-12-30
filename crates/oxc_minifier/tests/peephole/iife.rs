@@ -878,6 +878,26 @@ fn reuse_iife_argument_expressions() {
 
 #[test]
 fn reuse_multiple_iife_arguments() {
+    test(
+        "function f(n){return ((x,y)=>y|x.flags)(read(),n)}",
+        "function f(n){return n|read().flags}",
+    );
+    test("use(((x,y)=>x+y)(a(),b()))", "use(a()+b())");
+    test("use((function(x,y){return x-y})(a(),b()))", "use(a()-b())");
+    test("use(((x,y)=>x+y)(missing,b()))", "use(missing+b())");
+    test("use(((x,y)=>x[y])(a(),b())())", "use((0,a()[b()])())");
+    test("use(((u,x,y)=>x+y)(log(),a(),b()))", "use((log(),a()+b()))");
+    for source in [
+        "use(((x,y)=>y-x)(a(),b()))",
+        "use(((x,y)=>x.p+y)(a(),b()))",
+        "use(((x,y)=>x&&y)(a(),b()))",
+        "use(((x,y)=>typeof x+y)(missing,b()))",
+        "use(((x,y)=>x(y))(o.method,b()))",
+        "use(((x,y,u)=>x+y)(a(),b(),log()))",
+        "use(/* @__PURE__ */ ((x,y)=>x+y)(a(),b()))",
+    ] {
+        test_same(source);
+    }
     for call in
         ["(a => a * a)(x, 0)", "((a, b) => a * a)(x)", "(function(a, b) { return a * a })(x, 0)"]
     {

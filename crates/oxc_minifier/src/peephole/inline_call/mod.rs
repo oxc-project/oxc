@@ -207,7 +207,7 @@ impl<'a> InlineFunction<'a> {
             return;
         }
         let mut analysis =
-            Analysis::new(symbol, params, ctx.current_scope_flags().is_strict_mode());
+            Analysis::new(Some(symbol), params, ctx.current_scope_flags().is_strict_mode());
         if analysis.record(value, Precedence::Lowest, ctx).is_none() {
             return;
         }
@@ -410,7 +410,8 @@ impl<'a> InlineFunction<'a> {
                 Identity::Preserve;
             return None;
         }
-        let Some(arguments) = plan.plan_arguments(call, ctx) else {
+        let Some(arguments) = ArgumentPlan::direct(plan.order, plan.operands, &call.arguments, ctx)
+        else {
             if !plan.captures && ctx.options().unused != CompressOptionsUnused::Keep {
                 ctx.state.body_frames.last_mut().needs_inline_temps = true;
             }
