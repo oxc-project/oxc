@@ -1699,6 +1699,13 @@ fn test_throwing_global_calls() {
     test("String.fromCodePoint(10n)", true);
     test("isNaN(10n)", true);
     test("isFinite(10n)", true);
+    test("parseInt('1', 1n)", true);
+    test("Number.parseInt('1', 1n)", true);
+    test("parseInt(...'', '1', 1n)", true);
+    test("Number.parseInt('1', ...'', 1n)", true);
+    test("parseInt(...['1', 1n])", true);
+    test("parseInt(10n, 10)", false);
+    test("Number.parseInt('1', 10, 1n)", false);
     // Non-BigInt arguments remain pure/droppable.
     test("Math.abs(1)", false);
     test("Math.floor(1.5)", false);

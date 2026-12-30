@@ -158,10 +158,17 @@ pub(super) fn is_pure_global_function<'a>(
         "encodeURI" | "encodeURIComponent" => is_pure_uri_call(args, false, ctx),
         // ToNumber throws on a BigInt; ToString-coercing globals accept it.
         "isNaN" | "isFinite" => !any_arg_throws_to_number(args, ctx),
+        // Only the radix undergoes ToNumber. A spread can supply it or shift
+        // a later argument into its position.
+        "parseInt" => match args {
+            [Argument::SpreadElement(_), ..] | [_, Argument::SpreadElement(_), ..] => false,
+            [_, radix, ..] => !any_arg_throws_to_number(std::slice::from_ref(radix), ctx),
+            _ => true,
+        },
         "RegExp" => is_valid_regexp(args, ctx),
         // String() accepts Symbols, Date() ignores its arguments, and the other
         // coercions are pure under the existing coercion-method assumptions.
-        "Date" | "Boolean" | "Object" | "String" | "escape" | "parseFloat" | "parseInt" => true,
+        "Date" | "Boolean" | "Object" | "String" | "escape" | "parseFloat" => true,
         _ => false,
     }
 }
