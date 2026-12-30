@@ -501,9 +501,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let guards = InlineFunction::collect(stmts, ctx);
-        if !guards.is_empty() {
-            InlineFunction::inline_guards(stmts, guards, ctx);
+        let helpers = InlineFunction::collect(stmts, ctx);
+        if !helpers.is_empty() {
+            InlineFunction::inline_statement_helpers(stmts, helpers, ctx);
         }
     }
 

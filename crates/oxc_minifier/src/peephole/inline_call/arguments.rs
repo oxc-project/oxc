@@ -105,7 +105,7 @@ impl<'a> PeepholeOptimizations {
     }
 }
 
-pub(super) fn stable_argument<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> bool {
+fn stable_argument<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> bool {
     if !matches!(arg, Argument::Identifier(_)) {
         return PeepholeOptimizations::is_reorderable_literal(arg);
     }
@@ -124,6 +124,10 @@ impl ArgumentPlan {
     ) -> Option<ArgumentPlan> {
         let mut plan = ArgumentPlan::default();
         let ArgumentOrder::Check { used, eager } = order else { return Some(plan) };
+        // With no eager reads or unused arguments, check stability once per argument.
+        if eager == 0 && used.count() == arguments.len() {
+            return arguments.iter().all(|arg| stable_argument(arg, ctx)).then_some(plan);
+        }
         let mut next_effect = 0;
         // An unused effect cannot overtake an earlier argument still evaluated in the body.
         for (index, arg) in arguments.iter().enumerate() {
