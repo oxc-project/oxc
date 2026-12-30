@@ -1035,11 +1035,19 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_stmts(&mut self, stmts: &[Statement<'_>], ctx: Context) {
-        for (i, stmt) in stmts.iter().enumerate() {
+        if let Some((first, rest)) = stmts.split_first() {
             self.print_semicolon_if_needed();
-            stmt.gen_statement(self, ctx);
-            self.print_newline_before(stmts.get(i + 1).map(GetNodeId::node_id));
+            first.gen_statement(self, ctx);
+            self.print_remaining_stmts(rest, ctx);
         }
+    }
+
+    fn print_remaining_stmts(&mut self, stmts: &[Statement<'_>], ctx: Context) {
+        for stmt in stmts {
+            self.print_semicolon_if_needed();
+            self.print_statement(stmt, ctx, true);
+        }
+        self.print_statement_newline();
     }
 
     fn print_directives_and_statements(
@@ -1094,8 +1102,7 @@ impl<'a> Codegen<'a> {
             first.gen_statement(self, ctx);
         }
 
-        self.print_newline_before(rest.first().map(GetNodeId::node_id));
-        self.print_stmts(rest, ctx);
+        self.print_remaining_stmts(rest, ctx);
     }
 
     fn print_non_directive_string(
