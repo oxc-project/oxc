@@ -97,3 +97,34 @@ impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
         id.span = self.span;
     }
 }
+
+pub(super) fn expand_statements<'a>(
+    body: &[Statement<'a>],
+    operands: &[Operand<'a>],
+    call: &mut CallExpression<'a>,
+    output: &mut ArenaVec<'a, Statement<'a>>,
+    ctx: &mut TraverseCtx<'a>,
+) {
+    let span = call.span;
+    let mut sub = Substitute { args: &mut call.arguments, operands: operands.iter(), span, ctx };
+    for stmt in body {
+        output.push(match stmt {
+            Statement::IfStatement(guard) => {
+                let Statement::ThrowStatement(throw) = &guard.consequent else { unreachable!() };
+                let mut test = guard.test.clone_in(sub.ctx.allocator());
+                let mut value = throw.argument.clone_in(sub.ctx.allocator());
+                sub.visit_expression(&mut test);
+                sub.visit_expression(&mut value);
+                let throw = Statement::new_throw_statement(span, value, sub.ctx);
+                Statement::new_if_statement(span, test, throw, None, sub.ctx)
+            }
+            Statement::ExpressionStatement(effect) => {
+                let mut expr = effect.expression.clone_in(sub.ctx.allocator());
+                sub.visit_expression(&mut expr);
+                Statement::new_expression_statement(span, expr, sub.ctx)
+            }
+            _ => unreachable!(),
+        });
+    }
+    debug_assert!(sub.operands.next().is_none());
+}

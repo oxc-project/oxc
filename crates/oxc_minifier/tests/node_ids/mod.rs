@@ -274,6 +274,11 @@ export function distances(a, b, origin) {
   function distance(x) { return Math.abs(x - origin) }
   return [distance(a), distance(b)]
 }
+export function guardedCalls(a, b, record) {
+    function check(x) { if (x < 0) throw x; record(x); }
+    check(a);
+    check(b);
+}
 export function guards(a, b) {
     function check(x) { if (!x) throw x; }
     check(a);

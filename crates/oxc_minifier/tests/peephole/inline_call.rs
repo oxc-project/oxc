@@ -502,3 +502,39 @@ fn standalone_throw_guards() {
         "export function run(a){function check(x){if(x)throw x}check(a),check(read())}",
     );
 }
+
+#[test]
+fn repeated_statement_helpers() {
+    test_smallest(
+        "export function run(a,b,record){function check(x){if(!x)throw x;record(x)}check(a);check(b)}",
+        "export function run(a,b,record){if(!a)throw a;if(record(a),!b)throw b;record(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){h(a);function h(x){if(x<0)throw x;log(x)}h(b)}",
+        "export function run(a,b){if(a<0)throw a;if(log(a),b<0)throw b;log(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){log(x);save(x)}h(a);h(b)}",
+        "export function run(a,b){log(a),save(a),log(b),save(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){let c=0;function h(x){c+=x;log(c)}h(a);h(b);return c}",
+        "export function run(a,b){let c=0;return c+=a,log(c),c+=b,log(c),c}",
+    );
+    test_smallest(
+        "export function run(a,b,log){function h(x){a=b;log(x)}h(a);h(b)}",
+        "export function run(a,b,log){function h(x){a=b,log(x)}h(a),h(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){log(x);save(x)}h(a);h(read())}",
+        "export function run(a,b){function h(x){log(x),save(x)}h(a),h(read())}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){log(x);save(x)}h(a);h(b);return h}",
+        "export function run(a,b){function h(x){log(x),save(x)}return h(a),h(b),h}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){if(x<0)throw Error();record(x)}h(a);h(b)}",
+        "export function run(a,b){function h(x){if(x<0)throw Error();record(x)}h(a),h(b)}",
+    );
+}
