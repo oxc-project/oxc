@@ -12,7 +12,7 @@
 use crate::elias_fano::{Cursor, EliasFano, EliasFanoBuilder};
 
 /// Size in bytes of block; used for skipping ASCII-only stretches.
-const BLOCK_SIZE: usize = 512;
+const BLOCK_SIZE: usize = 128;
 
 /// Index of the non-ASCII characters of a string for UTF-8, UTF-16 offset conversions.
 #[derive(Debug, Clone, Default)]
@@ -35,15 +35,14 @@ pub struct NonAsciiIndex {
 /// character), plus 1 more if it's `>= 0xE0` (starts with 0b111, 3- or 4-byte character).
 #[inline]
 fn count_deltas(block: &[u8]) -> usize {
-    // Since `chunk` is at most 256 bytes of UTF-8, a `u8` can't overflow here. The worst case is
-    // 3-byte UTF-8 character, which has a delta of two. Hence, the max total is 84 3-byte
-    // characters and 1 4-byte character, or 169 deltas, which is under `u8::MAX`.
-    let total_deltas = |chunk: &[u8]| -> usize {
-        chunk.iter().map(|&b| u8::from(b >= 0xC0) + u8::from(b >= 0xE0)).sum::<u8>().into()
-    };
-
-    let (chunks, tail) = block.as_chunks::<256>();
-    chunks.iter().map(|chunk| total_deltas(chunk)).sum::<usize>() + total_deltas(tail)
+    const {
+        // Since `block` is at most 256 bytes of UTF-8, a `u8` can't overflow here. The worst case
+        // is 3-byte UTF-8 character, which has a delta of two. Hence, the max total is 84 3-byte
+        // characters and 1 4-byte character, or 169 deltas, which is under `u8::MAX`.
+        assert!(BLOCK_SIZE <= 256);
+    }
+    debug_assert!(block.len() <= BLOCK_SIZE);
+    block.iter().map(|&b| u8::from(b >= 0xC0) + u8::from(b >= 0xE0)).sum::<u8>().into()
 }
 
 /// Push the UTF-8 to UTF-16 deltas for the lead bytes in `word`, which is 8 bytes of the source
