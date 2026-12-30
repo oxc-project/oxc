@@ -17,10 +17,11 @@ use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::{precedence::Precedence, reference::ReferenceFlags, symbol::SymbolId};
 
+pub(super) use self::cost::InlineCost;
 use self::{
     analysis::Analysis,
     arguments::{ArgumentMask, ArgumentPlan},
-    cost::{Adjacent, call_syntax, declaration_cost},
+    cost::{Adjacent, CallSites, call_syntax, declaration_cost},
 };
 use super::PeepholeOptimizations;
 use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
@@ -70,7 +71,7 @@ pub struct InlineFunction<'a> {
     captures: bool,
     syntax: usize,
     declaration_cost: usize,
-    cost: InlineCost,
+    sites: CallSites,
     availability: Availability,
     identity: Identity,
 }
@@ -94,16 +95,6 @@ enum Availability {
 fn returned<'b, 'a>(body: &'b FunctionBody<'a>) -> Option<&'b Expression<'a>> {
     let [Statement::ReturnStatement(ret)] = body.statements.as_slice() else { return None };
     ret.argument.as_ref()
-}
-
-/// Sites that shrink independently can be rewritten immediately. For the
-/// remaining sites, compare their combined growth with one saved declaration.
-/// See Closure Compiler's FunctionInjector.inliningLowersCost.
-#[derive(Default)]
-struct InlineCost {
-    calls: usize,
-    growth: usize,
-    inline_all: bool,
 }
 
 type Callers<'a> = ArenaHashMap<'a, SymbolId, ArenaVec<'a, (SymbolId, usize)>>;
@@ -227,7 +218,7 @@ impl<'a> InlineFunction<'a> {
                 if plan.syntax <= analysis.syntax {
                     return;
                 }
-                inline_all = plan.cost.inline_all;
+                inline_all = plan.sites.inline_all;
             }
         }
         let plan = Self {
@@ -246,7 +237,7 @@ impl<'a> InlineFunction<'a> {
             ),
             availability,
             identity: Identity::Unchecked,
-            cost: InlineCost { inline_all, ..InlineCost::default() },
+            sites: CallSites::new(inline_all),
         };
         ctx.state.symbols.inline_functions.insert(symbol, plan);
     }
@@ -318,7 +309,7 @@ impl<'a> InlineFunction<'a> {
                             ),
                             availability: Availability::Ready,
                             identity: Identity::Unchecked,
-                            cost: InlineCost::default(),
+                            sites: CallSites::default(),
                         });
                 }
             }
@@ -334,20 +325,12 @@ impl<'a> InlineFunction<'a> {
             if plan.identity == Identity::Unchecked {
                 plan.identity = Identity::Safe;
             }
-            let cost = &mut plan.cost;
-            if cost.calls == 0 {
-                continue;
-            }
-            // Scoping still includes every reference dropped during this walk.
-            // An escape, blocked call or other unaccounted use keeps the helper.
-            if cost.calls == scoping.get_resolved_reference_ids(symbol).len()
-                && cost.growth < plan.declaration_cost
+            if plan
+                .sites
+                .finish(|| scoping.get_resolved_reference_ids(symbol).len(), plan.declaration_cost)
             {
-                cost.inline_all = true;
                 revisit |= validated;
             }
-            cost.calls = 0;
-            cost.growth = 0;
         }
         if revisit {
             ctx.notice_change();
@@ -422,15 +405,12 @@ impl<'a> InlineFunction<'a> {
             && ctx.options().unused != CompressOptionsUnused::Keep;
         let result = CallPlan { body: plan.body, operands: plan.operands, arguments };
         let copies = plan.copy_cost(call)?;
-        if !plan.cost.inline_all {
-            let call_cost = call_syntax(call.arguments.len());
-            let replacement = plan.replacement_cost(call, arguments.effects, ctx) + copies;
+        if !plan.sites.inline_all {
+            let site = plan.site_cost(call, arguments, copies, ctx);
             if ctx.options().unused != CompressOptionsUnused::Keep {
-                let cost = &mut ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap().cost;
-                cost.calls += 1;
-                cost.growth = cost.growth.saturating_add(replacement.saturating_sub(call_cost));
+                ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap().sites.record(site);
             }
-            if replacement >= call_cost {
+            if !site.shrinks() {
                 return None;
             }
         }

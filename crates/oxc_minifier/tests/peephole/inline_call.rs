@@ -148,6 +148,14 @@ fn reference_contexts() {
 #[test]
 fn declaration_cost() {
     test_smallest(
+        "function f(x,y){return x.length}use(f,f,f(a,'x'),f(b,'xy'))",
+        "function f(x,y){return x.length}use(f,f,f(a,'x'),b.length)",
+    );
+    test_smallest(
+        "function f(x,y){return x.length}use(f,f,f(a,log()),f(b,'unused'))",
+        "function f(x,y){return x.length}use(f,f,f(a,log()),b.length)",
+    );
+    test_smallest(
         "function f(x){return x+(12345678-12345677)} use(f(a),f(b),f(c),f(d),f(e),f(g))",
         "use(a+1,b+1,c+1,d+1,e+1,g+1)",
     );
