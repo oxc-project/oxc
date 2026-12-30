@@ -949,6 +949,11 @@ fn test_fold_math_functions_cbrt() {
     test_value("Math.cbrt(0)", "0");
     test_value("Math.cbrt(1)", "1");
     test_value("Math.cbrt(8)", "2");
+    test_value("Math.cbrt(-0)", "-0");
+    test_value("Math.cbrt(125)", "5");
+    test_same_value("Math.cbrt(125.00000000000003)");
+    test_same_value("Math.cbrt(-2196.9999999999995)");
+    test_same_value("Math.cbrt(1e270)");
     test_same_value("Math.cbrt(2)");
     test_same_value("Unknown.cbrt(1)");
     // unlike `Math.sqrt`, `Math.cbrt` of a negative number is not NaN

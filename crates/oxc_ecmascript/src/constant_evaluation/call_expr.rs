@@ -728,8 +728,13 @@ fn try_fold_cbrt<'a>(
     if arg_val.is_infinite() || arg_val.is_nan() || arg_val == 0.0 {
         return Some(ConstantValue::Number(arg_val));
     }
-    let calculated_val = arg_val.cbrt();
-    (calculated_val.fract() == 0.0).then_some(ConstantValue::Number(calculated_val))
+    // Host and target cube roots can round differently near an integer.
+    // Verify the cube using exact integer arithmetic in the safe range.
+    if arg_val.fract() != 0.0 || arg_val.abs() >= 2f64.powi(53) {
+        return None;
+    }
+    let root = arg_val.cbrt().round();
+    (root * root * root == arg_val).then_some(ConstantValue::Number(root))
 }
 
 fn try_fold_math_unary<'a>(
