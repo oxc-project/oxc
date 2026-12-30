@@ -175,7 +175,7 @@ impl<'a> PeepholeOptimizations {
         let symbols = &ctx.state.symbols;
         let references = symbols.usage(alias);
         if references.has_writes()
-            || references.has_only_member_write_target_reads()
+            || !references.has_reads()
             || symbols.seen_references.has_bit(alias.index())
             || symbols.is_implicitly_observable(alias)
             || ctx.is_tree_shake_only()
