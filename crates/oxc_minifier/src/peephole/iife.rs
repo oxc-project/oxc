@@ -836,15 +836,20 @@ impl<'a> PeepholeOptimizations {
             ..IifeScopeCheck::default()
         };
         for stmt in preceding {
-            check.visit_statement(stmt);
+            if returned {
+                check.visit_return_path(stmt);
+            } else {
+                check.visit_statement(stmt);
+            }
             if check.unsafe_to_move {
                 return None;
             }
         }
         let mut fallthrough = false;
-        let terminal = match last {
-            Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => last,
-            _ if !returned => last,
+        match last {
+            Statement::ReturnStatement(ret) => walk_js::walk_return_statement(&mut check, ret),
+            Statement::ThrowStatement(_) => check.visit_statement(last),
+            _ if !returned => check.visit_statement(last),
             Statement::IfStatement(guard)
                 if guard.alternate.is_none()
                     && matches!(
@@ -852,16 +857,10 @@ impl<'a> PeepholeOptimizations {
                         Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
                     ) =>
             {
-                check.visit_expression(&guard.test);
+                check.visit_return_path(last);
                 fallthrough = true;
-                &guard.consequent
             }
             _ => return None,
-        };
-        if let Statement::ReturnStatement(ret) = terminal {
-            walk_js::walk_return_statement(&mut check, ret);
-        } else {
-            check.visit_statement(terminal);
         }
         if check.unsafe_to_move {
             return None;
@@ -1273,6 +1272,33 @@ struct IifeScopeCheck<'a, 'b> {
     reject_classes: bool,
     check_statements: bool,
     unsafe_to_move: bool,
+}
+
+impl<'a> IifeScopeCheck<'a, '_> {
+    // In `return iife()`, an early return exits the same caller path. Only
+    // propagate this through branches and blocks, leaving other control flow
+    // to the normal statement check, which rejects nested returns.
+    fn visit_return_path(&mut self, stmt: &Statement<'a>) {
+        match stmt {
+            Statement::ReturnStatement(ret) => walk_js::walk_return_statement(self, ret),
+            Statement::IfStatement(branch) => {
+                self.visit_expression(&branch.test);
+                self.visit_return_path(&branch.consequent);
+                if let Some(alternate) = &branch.alternate {
+                    self.visit_return_path(alternate);
+                }
+            }
+            Statement::BlockStatement(block) => {
+                for stmt in &block.body {
+                    self.visit_return_path(stmt);
+                    if self.unsafe_to_move {
+                        break;
+                    }
+                }
+            }
+            _ => self.visit_statement(stmt),
+        }
+    }
 }
 
 impl<'a> VisitJs<'a> for IifeScopeCheck<'a, '_> {

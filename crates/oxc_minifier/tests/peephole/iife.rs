@@ -1255,3 +1255,32 @@ fn returned_iife_with_guard() {
         "export function run(a){throw a}",
     );
 }
+
+#[test]
+fn returned_iife_with_early_returns() {
+    test_smallest(
+        "export function run(a){function h(x){if(x<0)return low();if(!x)throw error();return high(x)}return h(a)}",
+        "export function run(a){if(a<0)return low();if(!a)throw error();return high(a)}",
+    );
+    test_smallest(
+        "export function run(a){return (x=>{if(x){let y=read();return y+y}return last()})(a)}",
+        "export function run(a){if(a){let y=read();return y+y}return last()}",
+    );
+    test_smallest(
+        "export function run(a,b){if(a)return (function(x){if(x<0)return low();if(x>0)return high()})(b);return next()}",
+        "export function run(a,b){if(a){if(b<0)return low();if(b>0)return high()}else return next()}",
+    );
+    test_smallest(
+        "export function run(a){return (function(x){if(x)return first();throw error()})(a)}",
+        "export function run(a){if(a)return first();throw error()}",
+    );
+    for source in [
+        "function f(a){return (function(x){if(x)return this;throw err()})(a)}",
+        "function f(a){return (function(x){if(x)return arguments;throw err()})(a)}",
+        "function f(a){return (function(x){try{if(x)return 1}finally{clean()}return 2})(a)}",
+        "function f(a){return (function(x){for(;x;){if(read())return 1;x--}return 2})(a)}",
+        "function f(a){(function(x){if(x)return low();throw err()})(a),done()}",
+    ] {
+        test_same(source);
+    }
+}
