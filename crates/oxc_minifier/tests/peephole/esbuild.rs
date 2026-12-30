@@ -1768,7 +1768,7 @@ fn test_inline_single_use_variable() {
     );
     test(
         "var foo; function wrapper(arg0, arg1) { let x = foo; delete x}",
-        "var foo; function wrapper(arg0, arg1) { let x = foo; delete x;}",
+        "var foo; function wrapper(arg0, arg1) { let x = foo; }",
     );
     test(
         "var foo; function wrapper(arg0, arg1) { let x = foo; x = 2}",

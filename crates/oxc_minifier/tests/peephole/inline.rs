@@ -804,6 +804,26 @@ fn readonly_var_same_body() {
     test_smallest("var __proto__ = 1; log({__proto__}, __proto__);", "log({['__proto__']: 1}, 1);");
     test_smallest("var large = 1001; log(large, large);", "log(1001, 1001);");
     let options = CompressOptions::smallest();
+    let script = SourceType::script();
+    test_options_source_type(
+        "function f() { var x = 1; return [delete x, x] }",
+        "function f() { return [!1, 1] }",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function f() { let x = 1; return () => delete x }",
+        "function f() { return () => !1 }",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function f(x) { return delete (0, x) }",
+        "function f(x) { return !0 }",
+        script,
+        &options,
+    );
+    test_same_options_source_type("var x; use(delete x, delete y, delete obj.x)", script, &options);
     test_same_options("var large = 1234567891; log(large, large);", &options);
     test_same_options("var label = 'long string'; log(label, label + '!');", &options);
     test_same_options("log(flag); var flag = 1; log(flag, flag);", &options);

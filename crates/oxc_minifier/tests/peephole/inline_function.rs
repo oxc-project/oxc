@@ -212,9 +212,9 @@ fn same_scope_skips() {
     // would instead mutate `[[Prototype]]`.
     test_same_smallest("function __proto__() { return g(); } console.log({ __proto__ });");
 
-    // `delete f` cannot take a FunctionExpression operand.
-    test_same_options_source_type(
+    test_options_source_type(
         "function outer() { function f() { return g(); } return delete f; } console.log(outer());",
+        "function outer() { return !1; } console.log(outer());",
         SourceType::script(),
         &CompressOptions::smallest(),
     );
