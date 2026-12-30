@@ -167,7 +167,7 @@ jobs:
               version: 0.13.0
           - name: Setup OpenHarmony SDK
             if: ${{ contains(matrix.target, 'ohos') }}
-            uses: Boshen/setup-ohos-sdk@edb865a89a712f1f15dbad932dfa9cfce849d95c # v1.0.0
+            uses: openharmony-rs/setup-ohos-sdk@b312caf8a43bb836aa24c08f65f97e1f09a89cad # v1.0.1
 
       - wait: install-cross
 
@@ -460,7 +460,7 @@ jobs:
               version: 0.13.0
           - name: Setup OpenHarmony SDK
             if: ${{ contains(matrix.target, 'ohos') }}
-            uses: Boshen/setup-ohos-sdk@edb865a89a712f1f15dbad932dfa9cfce849d95c # v1.0.0
+            uses: openharmony-rs/setup-ohos-sdk@b312caf8a43bb836aa24c08f65f97e1f09a89cad # v1.0.1
 
       - wait: install-cross
 
