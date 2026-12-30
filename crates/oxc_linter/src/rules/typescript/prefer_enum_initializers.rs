@@ -1,4 +1,7 @@
-use oxc_ast::{AstKind, ast::TSEnumMemberName};
+use oxc_ast::{
+    AstKind,
+    ast::{Expression, TSEnumMemberName},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
@@ -68,33 +71,64 @@ impl Rule for PreferEnumInitializers {
             return;
         };
 
+        // The value of the previous member, `None` when it cannot be statically determined.
+        let mut previous_value: Option<f64> = None;
+
         for (index, member) in enum_body.members.iter().enumerate() {
+            // The value this member gets when it has no initializer: `0` for the first
+            // member, otherwise the previous member's value plus one.
+            let implicit_value =
+                if index == 0 { Some(0.0) } else { previous_value.map(|value| value + 1.0) };
+
             if member.initializer.is_none()
                 && let TSEnumMemberName::Identifier(i) = &member.id
             {
                 let member_name = i.name.as_str();
                 let name_span = i.span;
                 let fixer = RuleFixer::new(FixKind::Suggestion, ctx);
+
+                // `--fix-suggestions` applies the first suggestion, so it must come first
+                // and preserve the member's current value when it is statically known.
+                let mut suggestions: Vec<(String, &str)> = Vec::with_capacity(4);
+                let mut candidates = Vec::with_capacity(3);
+                if let Some(value) = implicit_value {
+                    candidates.push((format!("{value}"), "the current value"));
+                }
+                candidates.push((format!("{index}"), "the enum index"));
+                candidates.push((format!("{}", index + 1), "the enum index + 1"));
+                for (value, reason) in candidates {
+                    if !suggestions.iter().any(|(suggested, _)| suggested == &value) {
+                        suggestions.push((value, reason));
+                    }
+                }
+
+                let mut fixes = suggestions
+                    .into_iter()
+                    .map(|(value, reason)| {
+                        fixer
+                            .replace(name_span, format!("{member_name} = {value}"))
+                            .with_message(format!("Initialize to `{value}` ({reason})."))
+                    })
+                    .collect::<Vec<_>>();
+                fixes.push(
+                    fixer
+                        .replace(name_span, format!("{member_name} = '{member_name}'"))
+                        .with_message(format!(
+                            "Initialize to `'{member_name}'` (the enum member name)."
+                        )),
+                );
+
                 ctx.diagnostic_with_suggestions(
                     prefer_enum_initializers_diagnostic(member_name, member.span),
-                    [
-                        fixer
-                            .replace(name_span, format!("{member_name} = {index}"))
-                            .with_message(format!("Initialize to `{index}` (the enum index).")),
-                        fixer
-                            .replace(name_span, format!("{member_name} = {}", index + 1))
-                            .with_message(format!(
-                                "Initialize to `{}` (the enum index + 1).",
-                                index + 1
-                            )),
-                        fixer
-                            .replace(name_span, format!("{member_name} = '{member_name}'"))
-                            .with_message(format!(
-                                "Initialize to `'{member_name}'` (the enum member name)."
-                            )),
-                    ],
+                    fixes,
                 );
             }
+
+            previous_value = match &member.initializer {
+                Some(Expression::NumericLiteral(lit)) => Some(lit.value),
+                Some(_) => None,
+                None => implicit_value,
+            };
         }
     }
 
@@ -156,8 +190,10 @@ fn test() {
                   ",
     ];
 
-    // Each test case provides 3 suggestions: index, index+1, and member name as string
-    // When multiple members are uninitialized, all fixes for the same suggestion type are applied
+    // Each test case provides its suggestions in order: the member's current value
+    // (when statically known), the enum index, the enum index + 1, and the member
+    // name as string. Duplicate values are skipped. When multiple members are
+    // uninitialized, all fixes for the same suggestion index are applied.
     let fix: Vec<ExpectFixTestCase> = vec![
         (
             "enum Direction { Up, }",
@@ -192,6 +228,25 @@ fn test() {
                 "enum Direction { Up = 0, Down = 'Down', }",
                 "enum Direction { Up = 1, Down = 'Down', }",
                 "enum Direction { Up = 'Up', Down = 'Down', }",
+            ),
+        )
+            .into(),
+        (
+            "enum Status { Open = 1, Close, }",
+            (
+                "enum Status { Open = 1, Close = 2, }",
+                "enum Status { Open = 1, Close = 1, }",
+                "enum Status { Open = 1, Close = 'Close', }",
+            ),
+        )
+            .into(),
+        (
+            "enum Direction { Up = 10, Down, }",
+            (
+                "enum Direction { Up = 10, Down = 11, }",
+                "enum Direction { Up = 10, Down = 1, }",
+                "enum Direction { Up = 10, Down = 2, }",
+                "enum Direction { Up = 10, Down = 'Down', }",
             ),
         )
             .into(),
