@@ -237,7 +237,7 @@ impl BitVec {
 
 #[cfg(test)]
 mod tests {
-    use super::{BitVec, WORD_BITS, select_in_word};
+    use super::{BitVec, WORD_BITS, select_in_word, select_in_word_generic};
 
     #[test]
     fn select_in_word_matches_naive_scan() {
@@ -253,6 +253,7 @@ mod tests {
             let set_bits = (0..u64::BITS).filter(|bit| (word >> bit) & 1 != 0);
             for (rank, bit) in (0..).zip(set_bits) {
                 assert_eq!(select_in_word(word, rank), bit, "word {word:#x}, rank {rank}");
+                assert_eq!(select_in_word_generic(word, rank), bit, "word {word:#x}, rank {rank}");
             }
         }
     }
