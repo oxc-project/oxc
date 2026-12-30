@@ -322,6 +322,18 @@ still throw when evaluating the argument.
 In sloppy scopes, operations that can invoke user code keep the helper frame
 because a getter or coercion can observe it through `Function.caller`.
 
+When direct substitution would repeat or reorder effects, the inliner can
+promote parameters of a local function declaration to temporary variables.
+Every remaining use must be a direct call in the same strict function scope.
+The estimated cost of the assignments and declarations must fit within the
+saving from removing the helper.
+
+A slot holds its value from the end of argument evaluation through the
+inlined body. In `square(square(next()))` both calls can use one slot.
+In `sub(first(), square(next()))` the inner call needs a different slot
+because the value of `first()` is still live. If there aren't enough
+parameters to promote, keep the calls.
+
 ### Switch Statement Optimization
 
 **Module**: `minimize_switch_statements.rs`

@@ -451,3 +451,30 @@ fn evaluate_multi_use_arguments_once() {
         "export function run(){function sq(x){return x*x}return [sq(a()),sq(()=>0)]}",
     );
 }
+
+#[test]
+fn nested_argument_temporaries() {
+    test_smallest(
+        "export function run(){function f(x){return x+x}function g(a,b){return b-a}return [g(a(),b()),f(x()),f(y()),g]}",
+        "export function run(){var _0;function g(a,b){return b-a}return [g(a(),b()),(_0=x())+_0,(_0=y())+_0,g]}",
+    );
+    test_smallest(
+        "export function run(){function f(x){return x+x}function g(a,b){return b-a}return [g(a(),f(x())),f(y()),g]}",
+        "export function run(){var _0;function g(a,b){return b-a}return [g(a(),(_0=x())+_0),(_0=y())+_0,g]}",
+    );
+    test_smallest(
+        "export function run(){function sq(x){return x*x}return [sq(sq(a())),sq(b())]}",
+        "export function run(){var _0;return [(_0=(_0=a())*_0)*_0,(_0=b())*_0]}",
+    );
+    test_smallest(
+        "export function run(){function sq(x){return x*x}function dbl(y){return y+y}return [sq(dbl(a())),dbl(sq(b()))]}",
+        "export function run(){var _0;return [(_0=(_0=a())+_0)*_0,(_0=(_0=b())*_0)+_0]}",
+    );
+    test_smallest(
+        "export function run(){function sq(x){return x*x}function sub(x,y){return y-x}return [sub(a(),sq(b())),sub(c(),sq(d()))]}",
+        "export function run(){var _0=a(),_1;return [(_1=(_1=b())*_1)-_0,(_0=c(),(_1=(_1=d())*_1)-_0)]}",
+    );
+    test_same_smallest(
+        "export function run(){function sub(x,y){return y-x}return sub(a(),sub(b(),c()))}",
+    );
+}

@@ -17,7 +17,6 @@ struct Candidate<'a> {
     plan: CallPlan<'a>,
     arity: usize,
     calls: usize,
-    locals: ArenaVec<'a, (Ident<'a>, SymbolId)>,
 }
 
 impl<'a> InlineFunction<'a> {
@@ -62,16 +61,16 @@ impl<'a> InlineFunction<'a> {
                     plan: CallPlan { body: plan.body, operands: plan.operands, effects: 0 },
                     arity,
                     calls: 0,
-                    locals: ArenaVec::new_in(ctx),
                 },
             );
         }
         if candidates.is_empty() {
             return;
         }
-        // Count on the final tree. A nested use, escape or call in another
+        // Count on the final tree. An escape or a call in another
         // activation prevents removing the declaration.
-        let mut sites = Sites { candidates, ctx };
+        let original_count = candidates.len();
+        let mut sites = Sites { candidates, locals: ArenaVec::new_in(ctx), ctx, live: 0, peak: 0 };
         sites.visit_statements(stmts);
         sites
             .candidates
@@ -79,18 +78,29 @@ impl<'a> InlineFunction<'a> {
         if sites.candidates.is_empty() {
             return;
         }
+        // Rejected calls need no slots, including while evaluating their arguments.
+        // Recompute only if the peak could fall below the first estimate.
+        if sites.candidates.len() != original_count
+            && sites.candidates.values().all(|p| p.arity < sites.peak)
+        {
+            sites.peak = 0;
+            sites.visit_statements(stmts);
+        }
+        if sites.peak > sites.candidates.values().map(|p| p.arity).sum::<usize>() {
+            return;
+        }
         stmts.retain(|stmt| {
             let Statement::FunctionDeclaration(f) = stmt else { return true };
             let Some(id) = &f.id else { return true };
             let symbol = id.symbol_id();
-            let Some(candidate) = sites.candidates.get_mut(&symbol) else { return true };
-            for param in &f.params.items {
+            if !sites.candidates.contains_key(&symbol) {
+                return true;
+            }
+            for param in f.params.items.iter().take(sites.peak - sites.locals.len()) {
                 let BindingPattern::BindingIdentifier(binding) = &param.pattern else {
                     unreachable!()
                 };
-                candidate
-                    .locals
-                    .push((sites.ctx.promote_iife_binding(binding), binding.symbol_id()));
+                sites.locals.push((sites.ctx.promote_iife_binding(binding), binding.symbol_id()));
             }
             sites.ctx.drop_statement(stmt);
             sites.ctx.state.symbols.inline_functions.remove(&symbol);
@@ -103,6 +113,9 @@ impl<'a> InlineFunction<'a> {
 struct Sites<'b, 'a> {
     candidates: ArenaHashMap<'a, SymbolId, Candidate<'a>>,
     ctx: &'b mut TraverseCtx<'a>,
+    locals: ArenaVec<'a, (Ident<'a>, SymbolId)>,
+    live: usize,
+    peak: usize,
 }
 
 impl<'a> VisitJsMut<'a> for Sites<'_, 'a> {
@@ -112,29 +125,42 @@ impl<'a> VisitJsMut<'a> for Sites<'_, 'a> {
             && let Some(symbol) = self.ctx.scoping().get_reference(id.reference_id()).symbol_id()
             && let Some(candidate) = self.candidates.get_mut(&symbol)
         {
-            if candidate.locals.is_empty() {
-                if !call.optional
-                    && call.arguments.len() == candidate.arity
-                    && !preserve_annotated_call(call.span, call.pure, self.ctx)
-                    && self.ctx.scoping().get_reference(id.reference_id()).scope_id()
-                        == self.ctx.current_scope_id()
-                    && call.arguments.iter().all(|arg| {
-                        arg.as_expression().is_some_and(|e| !e.is_anonymous_function_definition())
+            if self.locals.is_empty() {
+                if call.optional
+                    || call.arguments.len() != candidate.arity
+                    || preserve_annotated_call(call.span, call.pure, self.ctx)
+                    || self.ctx.scoping().get_reference(id.reference_id()).scope_id()
+                        != self.ctx.current_scope_id()
+                    || call.arguments.iter().any(|arg| {
+                        arg.is_spread() || arg.to_expression().is_anonymous_function_definition()
                     })
                 {
-                    candidate.calls += 1;
+                    return;
                 }
+                candidate.calls += 1;
+            }
+            // A slot becomes live only after its argument finishes. In f(a, g(b))
+            // g must leave a alone, but f(g(b), a) can use g's slot for its result.
+            let start = self.live;
+            for arg in &mut call.arguments {
+                self.visit_argument(arg);
+                self.live += 1;
+            }
+            let end = self.live;
+            self.live = start;
+            if self.locals.is_empty() {
+                self.peak = self.peak.max(end);
                 return;
             }
             let span = call.span;
-            let mut sequence = ArenaVec::with_capacity_in(candidate.arity + 1, self.ctx);
-            for (arg, &(name, binding)) in call.arguments.iter_mut().zip(&candidate.locals) {
+            let mut sequence = ArenaVec::with_capacity_in(call.arguments.len() + 1, self.ctx);
+            for (arg, &(name, binding)) in call.arguments.iter_mut().zip(&self.locals[start..end]) {
                 let arg = arg.to_expression_mut();
                 let value = arg.take_in(self.ctx);
                 sequence.push(self.ctx.new_local_assignment(span, name, binding, value));
                 *arg = self.ctx.new_read_identifier(span, name, Some(binding));
             }
-            let result = candidate.plan.expand(call, self.ctx);
+            let result = self.candidates[&symbol].plan.expand(call, self.ctx);
             sequence.push(result);
             let replacement = Expression::new_sequence_expression(span, sequence, self.ctx);
             self.ctx.replace_expression(expr, replacement);
