@@ -140,6 +140,11 @@ impl ReferenceCounts {
     }
 
     #[inline]
+    pub fn has_single_read_outside_member_writes(self) -> bool {
+        self.reads - self.member_write_target_reads == 1
+    }
+
+    #[inline]
     pub fn has_only_member_write_target_reads(self) -> bool {
         self.writes == 0 && self.reads == self.member_write_target_reads
     }

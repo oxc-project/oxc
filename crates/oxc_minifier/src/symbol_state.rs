@@ -10,7 +10,7 @@ use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
 use crate::{
     CompressOptions,
-    peephole::{InlineFunction, ObjectReads},
+    peephole::{InlineFunction, ObjectReads, PropertyHelpers},
     symbol_liveness::SymbolLiveness,
     symbol_metadata::{FunctionSummary, MemberWriteEffect, PersistentSymbolMetadata},
     symbol_value::{ReferenceCounts, SymbolValue},
@@ -42,6 +42,7 @@ pub struct SymbolState<'a> {
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
     pub(crate) inline_functions: ArenaHashMap<'a, SymbolId, InlineFunction<'a>>,
+    pub(crate) property_helpers: FxHashMap<SymbolId, PropertyHelpers<'a>>,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
@@ -72,6 +73,7 @@ impl<'a> SymbolState<'a> {
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
             inline_functions: ArenaHashMap::new_in(allocator),
+            property_helpers: FxHashMap::default(),
             object_reads: FxHashMap::default(),
             persistent: ArenaVec::from_iter_in(
                 scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),
@@ -85,6 +87,7 @@ impl<'a> SymbolState<'a> {
     /// the indexed-write fast path.
     pub fn reset_values(&mut self) {
         self.seen_references.clear();
+        self.property_helpers.clear();
         for value in &mut self.values {
             *value = None;
         }

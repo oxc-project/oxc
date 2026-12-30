@@ -39,7 +39,7 @@ use crate::{
     symbol_value::ValueOrigin,
 };
 
-pub use self::inline_call::InlineFunction;
+pub use self::inline_call::{InlineFunction, PropertyHelpers};
 pub use self::inline_function::PlacementBindings;
 pub use self::inline_object::ObjectReads;
 use self::minimize_statements::{FindNestedJump, Jump};
