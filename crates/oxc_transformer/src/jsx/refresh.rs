@@ -125,6 +125,8 @@ pub struct ReactRefresh<'a> {
     non_builtin_hooks_callee: FxHashMap<ScopeId, Vec<Option<Expression<'a>>>>,
     /// Used to determine which bindings are used in JSX calls.
     used_in_jsx_bindings: FxHashSet<SymbolId>,
+    /// Whether a \`@refresh reset\` comment forces a remount of every component in the file.
+    force_reset: bool,
 }
 
 impl<'a> ReactRefresh<'a> {
@@ -145,12 +147,16 @@ impl<'a> ReactRefresh<'a> {
             function_signature_keys: FxHashMap::default(),
             non_builtin_hooks_callee: FxHashMap::default(),
             used_in_jsx_bindings: FxHashSet::default(),
+            force_reset: false,
         }
     }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for ReactRefresh<'a> {
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
+        self.force_reset = program.comments.iter().any(|comment| {
+            comment.content_span().source_text(program.source_text).trim() == "@refresh reset"
+        });
         self.used_in_jsx_bindings = UsedInJSXBindingsCollector::collect(program, ctx);
 
         let mut new_statements = ArenaVec::with_capacity_in(program.body.len() * 2, ctx);
@@ -660,7 +666,7 @@ impl<'a> ReactRefresh<'a> {
             ctx,
         );
 
-        let force_reset = custom_hooks_in_scope.len() != callee_len;
+        let force_reset = self.force_reset || custom_hooks_in_scope.len() != callee_len;
 
         let mut arguments = ArenaVec::new_in(ctx);
         arguments.push(Argument::new_string_literal(SPAN, key, None, ctx));
