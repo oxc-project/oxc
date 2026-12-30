@@ -830,26 +830,11 @@ impl<'a> PeepholeOptimizations {
         if returned && ctx.is_closest_function_scope_an_async_generator() {
             return None;
         }
-        let mut check = IifeScopeCheck {
-            is_arrow: flags.is_arrow(),
-            check_statements: true,
-            ..IifeScopeCheck::default()
-        };
-        for stmt in preceding {
-            if returned {
-                check.visit_return_path(stmt);
-            } else {
-                check.visit_statement(stmt);
-            }
-            if check.unsafe_to_move {
-                return None;
-            }
-        }
-        let mut fallthrough = false;
-        match last {
-            Statement::ReturnStatement(ret) => walk_js::walk_return_statement(&mut check, ret),
-            Statement::ThrowStatement(_) => check.visit_statement(last),
-            _ if !returned => check.visit_statement(last),
+        let fallthrough = match last {
+            Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => false,
+            _ if !returned => false,
+            Statement::TryStatement(_) => true,
+            _ if last.is_iteration_statement() => true,
             Statement::IfStatement(guard)
                 if guard.alternate.is_none()
                     && matches!(
@@ -857,10 +842,29 @@ impl<'a> PeepholeOptimizations {
                         Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
                     ) =>
             {
-                check.visit_return_path(last);
-                fallthrough = true;
+                true
             }
             _ => return None,
+        };
+        // In `return iife()`, every return exits the caller. Keep the enclosing
+        // loops and exception handlers intact so iterator cleanup and finally
+        // blocks run on the same paths.
+        let mut check = IifeScopeCheck {
+            is_arrow: flags.is_arrow(),
+            check_statements: true,
+            allow_returns: returned,
+            ..IifeScopeCheck::default()
+        };
+        for stmt in preceding {
+            check.visit_statement(stmt);
+            if check.unsafe_to_move {
+                return None;
+            }
+        }
+        if let Statement::ReturnStatement(ret) = last {
+            walk_js::walk_return_statement(&mut check, ret);
+        } else {
+            check.visit_statement(last);
         }
         if check.unsafe_to_move {
             return None;
@@ -873,7 +877,7 @@ impl<'a> PeepholeOptimizations {
         };
         let mut statements = body.statements.take_in(ctx);
         if fallthrough {
-            // A false guard returns undefined even when more caller statements follow.
+            // Falling off the end of the helper must still exit the caller.
             statements.push(Statement::new_return_statement(body.span, None, ctx));
         }
         if !returned && let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
@@ -1271,34 +1275,8 @@ struct IifeScopeCheck<'a, 'b> {
     is_arrow: bool,
     reject_classes: bool,
     check_statements: bool,
+    allow_returns: bool,
     unsafe_to_move: bool,
-}
-
-impl<'a> IifeScopeCheck<'a, '_> {
-    // In `return iife()`, an early return exits the same caller path. Only
-    // propagate this through branches and blocks, leaving other control flow
-    // to the normal statement check, which rejects nested returns.
-    fn visit_return_path(&mut self, stmt: &Statement<'a>) {
-        match stmt {
-            Statement::ReturnStatement(ret) => walk_js::walk_return_statement(self, ret),
-            Statement::IfStatement(branch) => {
-                self.visit_expression(&branch.test);
-                self.visit_return_path(&branch.consequent);
-                if let Some(alternate) = &branch.alternate {
-                    self.visit_return_path(alternate);
-                }
-            }
-            Statement::BlockStatement(block) => {
-                for stmt in &block.body {
-                    self.visit_return_path(stmt);
-                    if self.unsafe_to_move {
-                        break;
-                    }
-                }
-            }
-            _ => self.visit_statement(stmt),
-        }
-    }
 }
 
 impl<'a> VisitJs<'a> for IifeScopeCheck<'a, '_> {
@@ -1307,13 +1285,13 @@ impl<'a> VisitJs<'a> for IifeScopeCheck<'a, '_> {
             return;
         }
         if self.check_statements
-            && matches!(
-                stmt,
-                Statement::ReturnStatement(_)
-                    | Statement::FunctionDeclaration(_)
-                    | Statement::LabeledStatement(_)
-                    | Statement::WithStatement(_)
-            )
+            && ((!self.allow_returns && matches!(stmt, Statement::ReturnStatement(_)))
+                || matches!(
+                    stmt,
+                    Statement::FunctionDeclaration(_)
+                        | Statement::LabeledStatement(_)
+                        | Statement::WithStatement(_)
+                ))
         {
             self.unsafe_to_move = true;
         } else {

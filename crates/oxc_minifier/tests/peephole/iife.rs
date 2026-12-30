@@ -1277,9 +1277,47 @@ fn returned_iife_with_early_returns() {
     for source in [
         "function f(a){return (function(x){if(x)return this;throw err()})(a)}",
         "function f(a){return (function(x){if(x)return arguments;throw err()})(a)}",
-        "function f(a){return (function(x){try{if(x)return 1}finally{clean()}return 2})(a)}",
-        "function f(a){return (function(x){for(;x;){if(read())return 1;x--}return 2})(a)}",
         "function f(a){(function(x){if(x)return low();throw err()})(a),done()}",
+    ] {
+        test_same(source);
+    }
+}
+
+#[test]
+fn inline_iife_loops_and_handlers() {
+    test_smallest(
+        "export function run(a,b){function h(x){for(let i=0;i<x;i++)effect(i)}h(a);return b}",
+        "export function run(a,b){for(let i=0;i<a;i++)effect(i);return b}",
+    );
+    test_smallest(
+        "export function run(a,b){if(a)return (function(x){for(let i=0;i<x;i++)if(check(i))return i})(b);return next()}",
+        "export function run(a,b){if(a){for(let i=0;i<b;i++)if(check(i))return i}else return next()}",
+    );
+    test_smallest(
+        "export function run(a){return (function(xs){for(let x of xs)if(check(x))return x})(a)}",
+        "export function run(a){for(let x of a)if(check(x))return x}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){try{return effect(x)}catch(e){return b}}return h(a)}",
+        "export function run(a,b){try{return effect(a)}catch{return b}}",
+    );
+    test_smallest(
+        "export function run(a){return (function(x){try{return x}catch{return fallback()}})(read(a))}",
+        "export function run(a){{let x=read(a);try{return x}catch{return fallback()}}}",
+    );
+    test_smallest(
+        "export function run(a,b){return (function(x){try{return effect(x)}finally{if(b)return b}})(a)}",
+        "export function run(a,b){try{return effect(a)}finally{if(b)return b}}",
+    );
+    test_smallest(
+        "export function run(a){return (function(x){try{if(x)return 1}finally{clean()}return 2})(a)}",
+        "export function run(a){try{if(a)return 1}finally{clean()}return 2}",
+    );
+    for source in [
+        "function f(a){return (function(x){try{return x}catch{return arguments}})(a)}",
+        "function f(a){return (function(x){for(let i of x)if(i)return this})(a)}",
+        "async function* f(a){return (function(x){try{return x}finally{clean()}})(a)}",
+        "function f(a){(function(x){try{return x}finally{clean()}})(a),next()}",
     ] {
         test_same(source);
     }
