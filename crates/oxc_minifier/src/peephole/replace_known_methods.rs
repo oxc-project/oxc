@@ -4,7 +4,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToNumber, ToUint32,
+    GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToNumber, ToUint32,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, IsLiteralValue, ValueType,
     },
@@ -567,14 +567,15 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// `['a','b'].join()` -> `'a,b'`
+    /// `['a','b',x].join(',')` -> `['a,b',x].join()`
     fn try_fold_array_join(
         span: Span,
-        arguments: &Arguments<'a>,
-        object: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        arguments: &mut Arguments<'a>,
+        object: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         let Expression::ArrayExpression(array) = object else { return None };
-        if array.may_have_side_effects(ctx) || arguments.len() > 1 {
+        if arguments.len() > 1 {
             return None;
         }
 
@@ -593,6 +594,13 @@ impl<'a> PeepholeOptimizations {
         };
         let separator = separator.as_deref().unwrap_or(",");
 
+        if separator == ","
+            && let Some(argument) = arguments.pop()
+        {
+            ctx.drop_expression(argument.to_expression());
+            ctx.notice_change();
+        }
+
         let per_element = array.elements.len().saturating_sub(1) * 3;
         let syntax_savings = per_element + "[].join()".len();
 
@@ -602,8 +610,92 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
 
-        let joined = array.array_join(ctx, Some(separator))?;
-        Some(Expression::new_string_literal(span, Str::from_str_in(&joined, ctx), None, ctx))
+        // Keep the join around dynamic elements so nullish values and spreads retain
+        // their runtime behavior. Compact runs in place without shifting the tail each time.
+        let elements = &mut array.elements;
+        let mut joined = String::new();
+        let mut start = 0;
+        let mut write = 0;
+        loop {
+            joined.clear();
+            let mut end = start;
+            for element in &elements[start..] {
+                if element.may_have_side_effects(ctx) {
+                    break;
+                }
+                let Some(value) = element.to_js_string(ctx) else { break };
+                if end != start {
+                    joined.push_str(separator);
+                }
+                joined.push_str(&value);
+                end += 1;
+            }
+            if start == 0 && end == elements.len() {
+                return Some(Expression::new_string_literal(
+                    span,
+                    Str::from_str_in(&joined, ctx),
+                    None,
+                    ctx,
+                ));
+            }
+            if end - start >= 2 && Self::join_run_is_shorter(&elements[start..end], &joined) {
+                for element in &elements[start..end] {
+                    if let Some(expr) = element.as_expression() {
+                        ctx.drop_expression(expr);
+                    }
+                }
+                elements[write] = ArrayExpressionElement::from(Expression::new_string_literal(
+                    elements[start].span(),
+                    Str::from_str_in(&joined, ctx),
+                    None,
+                    ctx,
+                ));
+                write += 1;
+            } else {
+                for index in start..end {
+                    elements.swap(write, index);
+                    write += 1;
+                }
+            }
+            if end == elements.len() {
+                break;
+            }
+            elements.swap(write, end);
+            write += 1;
+            start = end + 1;
+        }
+        if write < elements.len() {
+            elements.truncate(write);
+            ctx.notice_change();
+        }
+        None
+    }
+
+    fn join_run_is_shorter(elements: &[ArrayExpressionElement<'a>], joined: &str) -> bool {
+        // The call and separator remain, so only the elements and intervening commas count.
+        let mut size = elements.len() - 1;
+        for element in elements {
+            size += match element {
+                ArrayExpressionElement::StringLiteral(s) => {
+                    Self::escaped_template_literal_len(s.value) + 2
+                }
+                ArrayExpressionElement::TemplateLiteral(t) if t.is_no_substitution_template() => {
+                    t.quasis[0].value.raw.len() + 2
+                }
+                ArrayExpressionElement::NumericLiteral(n) => {
+                    literal_size::finite_number(n.value).unwrap_or(1)
+                }
+                ArrayExpressionElement::NullLiteral(_) => literal_size::NULL,
+                ArrayExpressionElement::BooleanLiteral(_) => literal_size::BOOLEAN,
+                ArrayExpressionElement::UnaryExpression(e) if e.operator == UnaryOperator::Void => {
+                    "void 0".len()
+                }
+                ArrayExpressionElement::Elision(_) => 0,
+                _ => 1,
+            };
+        }
+        joined.len() + 2 < size
+            && PeepholeOptimizations::is_escaped_template_literal_shorter(joined.into(), size - 2)
     }
 
     /// A template quasi holding `cooked`.

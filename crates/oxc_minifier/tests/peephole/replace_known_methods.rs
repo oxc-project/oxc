@@ -319,8 +319,8 @@ fn test_try_fold_array_join() {
     // Unsupported syntax or side effects
     test_same_value("[].join(',',2)");
     test_same_value("[].join(f)");
-    test_same_value("[foo()].join(',')");
-    test_same_value("[void foo()].join(',')");
+    test_value("[foo()].join(',')", "[foo()].join()");
+    test_value("[void foo()].join(',')", "[void foo()].join()");
     test_same_value("[1].join(void foo())");
     test_same_value("[1].join(f)");
     test_same_value("[foo()].join('')");
@@ -331,29 +331,28 @@ fn test_try_fold_array_join() {
 }
 
 #[test]
-#[ignore = "TODO: Array.join to string concatenation optimization not yet implemented"]
-fn test_string_join_add() {
+fn test_partial_array_join() {
     test_value("['a', foo, 'b', 'c'].join(',')", "['a',foo,'b,c'].join()");
     test_value("[foo, 'a', 'b', 'c'].join(',')", "[foo,'a,b,c'].join()");
     test_value("['a', 'b', 'c', foo].join(',')", "['a,b,c',foo].join()");
-
-    // TODO(user): Its possible to fold this better.
     test_same_value("['', foo].join('-')");
     test_same_value("['', foo, ''].join()");
-
+    test_value("['', '', foo, ''].join(',')", "[',', foo, ''].join()");
+    test_value("['', '', foo, '', ''].join(',')", "[',', foo, ','].join()");
+    test_value("['', '', foo, '', '', bar].join(',')", "[',', foo, ',', bar].join()");
+    test_value("['a', 1, f(), 'b', 'c'].join('')", "['a1', f(), 'bc'].join('')");
     test_value(
-        "['', '', foo, ''].join(',')", //
-        "[ ','  , foo, ''].join()",
+        "['a', null, , 'b', void f(), 'c', 'd'].join('-')",
+        "['a---b', void f(), 'c-d'].join('-')",
     );
-    test_value(
-        "['', '', foo, '', ''].join(',')", //
-        "[ ',',   foo,  ','].join()",
-    );
-
-    test_value(
-        "['', '', foo, '', '', bar].join(',')", //
-        "[ ',',   foo,  ',',   bar].join()",
-    );
+    test_value("['a', 'b', ...xs, 'c', 'd'].join(undefined)", "['a,b', ...xs, 'c,d'].join()");
+    test_same_value("['a', 'b', x].join(sep)");
+    test_same_value("['a', 'b', x].join(void f())");
+    test_same_value("['a', 'b', x].join('long')");
+    test_same_value("[1, 2, x].join()");
+    test_same_value(r"['a', 'b', x].join('\u2028')");
+    test_value("[x, undefined, undefined, y].join()", "[x, ',', y].join()");
+    test_value("['a', 'b', x, 1, 2, y, 'c', 'd'].join()", "['a,b', x, 1, 2, y, 'c,d'].join()");
 }
 
 #[test]
@@ -368,7 +367,6 @@ fn test_join_spread1() {
 }
 
 #[test]
-#[ignore = "TODO: Array.join with spread syntax optimization not yet implemented"]
 fn test_join_spread2() {
     test_value("[...foo].join(',')", "[...foo].join()");
     test_value("[...someMap.keys()].join(',')", "[...someMap.keys()].join()");
@@ -376,7 +374,7 @@ fn test_join_spread2() {
     test_value("[...foo, bar].join(',')", "[...foo, bar].join()");
     test_value("[...foo, 'bar'].join(',')", "[...foo, 'bar'].join()");
     test_value("['1', ...'2', '3'].join(',')", "['1', ...'2', '3'].join()");
-    test_value("['1', ...['2'], '3'].join(',')", "['1', ...['2'], '3'].join()");
+    test_value("['1', ...['2'], '3'].join(',')", "'1,2,3'");
 }
 
 #[test]
