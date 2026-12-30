@@ -229,6 +229,34 @@ fn test_string_index_of() {
 }
 
 #[test]
+fn test_try_fold_array_slice() {
+    test_value("[1, 2, 3].slice(0, 1)", "[1]");
+    test_value("[1, 2, 3].slice()", "[1, 2, 3]");
+    test_value("[1, 2, 3]['slice'](-2)", "[2, 3]");
+    test_value("[1, 2, 3].slice(1.9, -1.2)", "[2]");
+    test_value("[1, 2, 3].slice(-9, 9)", "[1, 2, 3]");
+    test_value("[1, 2, 3].slice(2, 1)", "[]");
+    test_value("[1, 2, 3].slice(1, void 0)", "[2, 3]");
+    test_value("[1, 2, 3].slice(NaN, Infinity)", "[1, 2, 3]");
+    test_value("[1, , 3].slice(1, 2)", "[,]");
+    test_value("[1, f(), g(), 4].slice(1, 3)", "[f(), g()]");
+    test_value("[1, 2, 3].slice(1).join('')", "'23'");
+    test(
+        "function f(a, b, c) { return [a, b, c].slice(1, 2) }",
+        "function f(a, b, c) { return [b] }",
+    );
+    test_same_value("items.slice(1)");
+    test_same_value("[1, ...items].slice(1)");
+    test_same_value("[f(), 2].slice(1)");
+    test_same_value("[1, f()].slice(0, 1)");
+    test_same_value("[1, 2].slice(i)");
+    test_same_value("[1, 2].slice(1n)");
+    test_same_value("[1, 2].slice(void f())");
+    test_same_value("[1, 2].slice(0, 1, f())");
+    test_same_value("[1, 2].slice(...args)");
+}
+
+#[test]
 fn test_try_fold_array_reverse() {
     test_value("[].reverse()", "[]");
     test_value("[1].reverse()", "[1]");
