@@ -5,6 +5,7 @@
 
 mod analysis;
 mod cost;
+mod guards;
 mod substitute;
 mod temporaries;
 
@@ -117,7 +118,8 @@ impl<'a> InlineFunction<'a> {
     pub(super) fn collect<const VALIDATE: bool>(
         stmts: &[Statement<'a>],
         ctx: &mut TraverseCtx<'a>,
-    ) {
+    ) -> guards::Guards<'a> {
+        let mut guards = guards::Guards::new_in(ctx.allocator());
         if stmts.is_empty()
             || ctx.is_tree_shake_only()
             || !(ctx.parent().is_function_body() || ctx.parent().is_program())
@@ -125,7 +127,7 @@ impl<'a> InlineFunction<'a> {
             || ctx.current_scope_flags().contains_direct_eval()
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
         {
-            return;
+            return guards;
         }
 
         let mut callers = Callers::new_in(ctx.allocator());
@@ -136,6 +138,8 @@ impl<'a> InlineFunction<'a> {
                         && let Some(value) = f.body.as_deref().and_then(returned)
                     {
                         Self::register::<VALIDATE>(id, &f.params, value, false, &mut callers, ctx);
+                    } else if VALIDATE && let Some((symbol, guard)) = guards::candidate(f, ctx) {
+                        guards.insert(symbol, guard);
                     }
                 }
                 Statement::VariableDeclaration(decl) if !decl.kind.is_using() => {
@@ -165,6 +169,7 @@ impl<'a> InlineFunction<'a> {
         if !callers.is_empty() {
             Self::resolve_forwarders(&mut callers, ctx);
         }
+        guards
     }
 
     fn register<const VALIDATE: bool>(
