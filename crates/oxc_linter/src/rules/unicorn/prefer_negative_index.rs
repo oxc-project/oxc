@@ -10,7 +10,13 @@ use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
 
-use crate::{AstNode, context::LintContext, fixer::Fix, rule::Rule, utils::is_same_expression};
+use crate::{
+    AstNode,
+    context::LintContext,
+    fixer::{Fix, RuleFixer},
+    rule::Rule,
+    utils::is_same_expression,
+};
 
 fn prefer_negative_index_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Prefer negative index over `.length - index` when possible.")
@@ -56,7 +62,7 @@ declare_oxc_lint!(
     unicorn,
     style,
     recommended,
-    fix,
+    conditional_fix_suggestion,
     version = "0.13.2",
     short_description = "Prefer using a negative index over `.length - index` when possible.",
 );
@@ -113,6 +119,7 @@ impl Rule for PreferNegativeIndex {
         };
 
         let mut member_exprs: Vec<&StaticMemberExpression> = Vec::new();
+        let mut all_minus_one = true;
         let range_increment = if matches!(callee_name, "slice" | "subarray") { 2 } else { 1 };
         let arg_range_start = usize::from(is_prototype);
         let arg_range_end = if is_prototype_apply {
@@ -137,6 +144,7 @@ impl Rule for PreferNegativeIndex {
                     };
 
                     if is_same_node(identifier_expr, &member_expr.object, ctx) {
+                        all_minus_one &= is_length_minus_one(binary_expr);
                         member_exprs.push(member_expr);
                     }
                 }
@@ -151,6 +159,7 @@ impl Rule for PreferNegativeIndex {
                             };
 
                             if is_same_node(identifier_expr, &el_member_expr.object, ctx) {
+                                all_minus_one &= is_length_minus_one(binary_expr);
                                 member_exprs.push(el_member_expr);
                             }
                         }
@@ -161,7 +170,7 @@ impl Rule for PreferNegativeIndex {
         }
 
         if !member_exprs.is_empty() {
-            ctx.diagnostic_with_fix(prefer_negative_index_diagnostic(call_expr.span), |fixer| {
+            let fix = |fixer: RuleFixer<'_, 'a>| {
                 let mut fixes = fixer.new_fix_with_capacity(member_exprs.len());
 
                 for member_expr in member_exprs {
@@ -179,7 +188,17 @@ impl Rule for PreferNegativeIndex {
                 }
 
                 fixes.with_message("Replace length expression with negative index")
-            });
+            };
+            // `length - 1` and `-1` agree for every length. A larger offset differs when it is
+            // more than the length: `[1, 2, 3].slice(3 - 4)` is `[3]`, but `.slice(-4)` is all.
+            if all_minus_one {
+                ctx.diagnostic_with_fix(prefer_negative_index_diagnostic(call_expr.span), fix);
+            } else {
+                ctx.diagnostic_with_suggestion(
+                    prefer_negative_index_diagnostic(call_expr.span),
+                    fix,
+                );
+            }
         }
     }
 }
@@ -250,6 +269,12 @@ fn get_prototype_callee_type(expression: &Expression) -> TypeOptions {
     }
 }
 
+/// `x.length - 1`, with no other term and no parentheses.
+fn is_length_minus_one(binary_expr: &BinaryExpression) -> bool {
+    matches!(binary_expr.left, Expression::StaticMemberExpression(_))
+        && binary_expr.right.is_number_value(1.0)
+}
+
 fn get_binary_left_expr<'a>(
     binary_expr: &'a BinaryExpression,
 ) -> Option<&'a StaticMemberExpression<'a>> {
@@ -282,7 +307,10 @@ fn get_binary_left_expr<'a>(
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
+    use crate::{
+        fixer::FixKind,
+        tester::{ExpectFixTestCase, Tester},
+    };
 
     let pass = vec![
         "foo.slice(-2, -1)",
@@ -659,6 +687,22 @@ fn test() {
                                 ", None),
         ("foo.slice(foo.length\u{a0}- 1);", "foo.slice(\u{a0}- 1);", None),
     ];
+    let mut fix: Vec<ExpectFixTestCase> = fix.into_iter().map(Into::into).collect();
+    // Only `length - 1` gets a safe fix. A larger offset gets a suggestion.
+    fix.extend([
+        ("foo.at(foo.length - 1)", "foo.at(- 1)", None, FixKind::SafeFix).into(),
+        ("foo.slice(foo.length - 5)", "foo.slice(- 5)", None, FixKind::Suggestion).into(),
+        ("foo.slice(foo.length - 5)", "foo.slice(foo.length - 5)", None, FixKind::SafeFix).into(),
+        (
+            "foo.slice(foo.length - 2, foo.length - 1)",
+            "foo.slice(foo.length - 2, foo.length - 1)",
+            None,
+            FixKind::SafeFix,
+        )
+            .into(),
+        ("foo.at(foo.length - 1 - 1)", "foo.at(foo.length - 1 - 1)", None, FixKind::SafeFix).into(),
+    ]);
+
     Tester::new(PreferNegativeIndex::NAME, PreferNegativeIndex::PLUGIN, pass, fail)
         .expect_fix(fix)
         .test_and_snapshot();
