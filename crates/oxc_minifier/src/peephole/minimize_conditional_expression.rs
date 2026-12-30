@@ -65,6 +65,7 @@ impl<'a> PeepholeOptimizations {
                 // "a ? a : b" => "a || b"
                 if let Expression::Identifier(id2) = &expr.consequent
                     && id.name == id2.name
+                    && !id.may_have_side_effects(ctx)
                 {
                     ctx.replace_conditional_with(slot, |cond, ctx| {
                         ctx.drop_expression(&cond.consequent);
@@ -81,6 +82,7 @@ impl<'a> PeepholeOptimizations {
                 // "a ? b : a" => "a && b"
                 if let Expression::Identifier(id2) = &expr.alternate
                     && id.name == id2.name
+                    && !id.may_have_side_effects(ctx)
                 {
                     ctx.replace_conditional_with(slot, |cond, ctx| {
                         ctx.drop_expression(&cond.alternate);

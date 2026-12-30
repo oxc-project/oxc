@@ -514,8 +514,8 @@ fn js_parser_test() {
     test("a = /./.toString(b)", "a = /./.toString(b);");
     test("1 ? a() : b()", "a();");
     test("0 ? a() : b()", "b();");
-    test("a ? a : b", "a || b;");
-    test("a ? b : a", "a && b;");
+    test_same("a ? a : b");
+    test_same("a ? b : a");
     test("a.x ? a.x : b", "a.x ? a.x : b;");
     test("a.x ? b : a.x", "a.x ? b : a.x;");
     test("a ? b() : c()", "a ? b() : c();");
@@ -1128,7 +1128,7 @@ fn test_minimize_exit_statements() {
     test("x(); return;", "x();return;");
     test(
         "function foo() { a = b; if (a) return a; if (b) c = b; return c; }",
-        "function foo() { return a = b, a || (b && (c = b), c);}",
+        "function foo() { return a = b, a ? a : (b && (c = b), c);}",
     );
     test(
         "function foo() { a = b; if (a) return; if (b) c = b; return c; }",
@@ -1175,7 +1175,7 @@ fn test_minimize_exit_statements() {
     test("function x() { if (y) return; var y }", "function x() { if (!y) var y;}");
     test(
         "function foo() { a = b; if (a) throw a; if (b) c = b; throw c; }",
-        "function foo() { throw a = b, a || (b && (c = b), c);}",
+        "function foo() { throw a = b, a ? a : (b && (c = b), c);}",
     );
     test("function foo() { if (!a) throw b; throw c; }", "function foo() { throw a ? c : b;}");
     test("if (1) throw a(); else throw b()", "throw a();");
