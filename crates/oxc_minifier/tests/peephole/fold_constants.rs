@@ -2039,6 +2039,10 @@ mod bigint {
         // uses `super` can't be moved into the outer object.
         fold_same("({ __proto__: a, ...{ __proto__: b, m() { return super.x } } })");
         fold_same("({ ...{ m() { return super.x } } })");
+        fold_same("({ __proto__: a, ...{ m() { return eval('super.x') } } })");
+        fold_same("({ ...{ __proto__: b, m(code) { return eval(code) } } })");
+        fold_same("({ ...{ m(x = eval('super.x')) { return x } } })");
+        fold_same("({ ...{ m() { return () => eval('super.x') } } })");
         fold_same("({ ...{ m() { super.x = 1 } } })");
         fold_same("({ ...{ m(a = super.x) {} } })");
         fold_same("({ ...{ m() { return () => super.x } } })");
