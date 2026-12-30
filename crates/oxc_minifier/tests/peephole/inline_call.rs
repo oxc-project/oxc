@@ -500,7 +500,7 @@ fn nested_argument_temporaries() {
     );
     test_smallest(
         "export function run(){function sq(x){return x*x}function sub(x,y){return y-x}return [sub(a(),sq(b())),sub(c(),sq(d()))]}",
-        "export function run(){var tmp$1=a(),tmp$2;return [(tmp$2=(tmp$2=b())*tmp$2)-tmp$1,(tmp$1=c(),(tmp$2=(tmp$2=d())*tmp$2)-tmp$1)]}",
+        "export function run(){var tmp$1=a(),tmp$2;return [(tmp$2=b())*tmp$2-tmp$1,(tmp$1=c(),(tmp$2=d())*tmp$2-tmp$1)]}",
     );
     test_same_smallest(
         "export function run(){function sub(x,y){return y-x}return sub(a(),sub(b(),c()))}",
