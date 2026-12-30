@@ -131,88 +131,100 @@ impl GenStatement for Directive<'_> {
 
 impl GenStatement for Statement<'_> {
     fn gen_statement(&self, p: &mut Codegen, ctx: Context) {
-        if !p.comments.is_empty() {
-            p.print_statement_comments(self);
+        p.print_statement(self, ctx, false);
+    }
+}
+
+impl Codegen<'_> {
+    pub(crate) fn print_statement(&mut self, stmt: &Statement<'_>, ctx: Context, newline: bool) {
+        if !self.comments.is_empty() {
+            self.print_statement_comments(stmt, newline);
+        } else if newline {
+            self.print_statement_newline();
         }
-        match self {
+        match stmt {
             // Most common statements first (based on parser order and frequency)
-            Self::BlockStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::ExpressionStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::VariableDeclaration(decl) => {
-                p.print_indent();
-                decl.print(p, ctx);
-                p.print_semicolon_after_statement();
+            Statement::BlockStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::ExpressionStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::VariableDeclaration(decl) => {
+                self.print_indent();
+                decl.print(self, ctx);
+                self.print_semicolon_after_statement();
             }
-            Self::IfStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::ReturnStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::FunctionDeclaration(decl) => {
-                if decl.pure && p.options.print_annotation_comment() {
-                    p.print_indent();
-                    p.print_annotation_comment(decl.node_id(), AnnotationKind::NoSideEffects, true);
+            Statement::IfStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::ReturnStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::FunctionDeclaration(decl) => {
+                if decl.pure && self.options.print_annotation_comment() {
+                    self.print_indent();
+                    self.print_annotation_comment(
+                        decl.node_id(),
+                        AnnotationKind::NoSideEffects,
+                        true,
+                    );
                 }
-                p.print_indent();
-                decl.print(p, ctx);
+                self.print_indent();
+                decl.print(self, ctx);
             }
-            Self::ForStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::WhileStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::DoWhileStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::SwitchStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::BreakStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::ContinueStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::TryStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::ThrowStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::ForInStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::ForOfStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::ClassDeclaration(decl) => {
-                p.print_indent();
-                decl.print(p, ctx);
+            Statement::ForStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::WhileStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::DoWhileStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::SwitchStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::BreakStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::ContinueStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::TryStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::ThrowStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::ForInStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::ForOfStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::ClassDeclaration(decl) => {
+                self.print_indent();
+                decl.print(self, ctx);
             }
-            Self::LabeledStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::EmptyStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::ImportDeclaration(decl) => decl.gen_statement(p, ctx),
-            Self::ExportDeclaration(decl) => decl.gen_statement(p, ctx),
-            Self::ExportNamedDeclaration(decl) => decl.gen_statement(p, ctx),
-            Self::ExportFromDeclaration(decl) => decl.gen_statement(p, ctx),
-            Self::ExportDefaultDeclaration(decl) => decl.gen_statement(p, ctx),
-            Self::ExportAllDeclaration(decl) => decl.gen_statement(p, ctx),
-            Self::WithStatement(stmt) => stmt.gen_statement(p, ctx),
-            Self::DebuggerStatement(stmt) => stmt.gen_statement(p, ctx),
+            Statement::LabeledStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::EmptyStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::ImportDeclaration(decl) => decl.gen_statement(self, ctx),
+            Statement::ExportDeclaration(decl) => decl.gen_statement(self, ctx),
+            Statement::ExportNamedDeclaration(decl) => decl.gen_statement(self, ctx),
+            Statement::ExportFromDeclaration(decl) => decl.gen_statement(self, ctx),
+            Statement::ExportDefaultDeclaration(decl) => decl.gen_statement(self, ctx),
+            Statement::ExportAllDeclaration(decl) => decl.gen_statement(self, ctx),
+            Statement::WithStatement(stmt) => stmt.gen_statement(self, ctx),
+            Statement::DebuggerStatement(stmt) => stmt.gen_statement(self, ctx),
             // TypeScript-specific (less common)
-            Self::TSExternalModuleDeclaration(decl) => {
-                p.print_indent();
-                decl.print(p, ctx);
+            Statement::TSExternalModuleDeclaration(decl) => {
+                self.print_indent();
+                decl.print(self, ctx);
             }
-            Self::TSNamespaceDeclaration(decl) => {
-                p.print_indent();
-                decl.print(p, ctx);
+            Statement::TSNamespaceDeclaration(decl) => {
+                self.print_indent();
+                decl.print(self, ctx);
             }
-            Self::TSGlobalDeclaration(decl) => {
-                p.print_indent();
-                decl.print(p, ctx);
+            Statement::TSGlobalDeclaration(decl) => {
+                self.print_indent();
+                decl.print(self, ctx);
             }
-            Self::TSTypeAliasDeclaration(decl) => {
-                p.print_indent();
-                decl.print(p, ctx);
-                p.print_semicolon_after_statement();
+            Statement::TSTypeAliasDeclaration(decl) => {
+                self.print_indent();
+                decl.print(self, ctx);
+                self.print_semicolon_after_statement();
             }
-            Self::TSInterfaceDeclaration(decl) => {
-                p.print_indent();
-                decl.print(p, ctx);
+            Statement::TSInterfaceDeclaration(decl) => {
+                self.print_indent();
+                decl.print(self, ctx);
             }
-            Self::TSEnumDeclaration(decl) => {
-                p.print_indent();
-                decl.print(p, ctx);
+            Statement::TSEnumDeclaration(decl) => {
+                self.print_indent();
+                decl.print(self, ctx);
             }
-            Self::TSExportAssignment(decl) => decl.gen_statement(p, ctx),
-            Self::TSNamespaceExportDeclaration(decl) => decl.gen_statement(p, ctx),
-            Self::TSImportEqualsDeclaration(decl) => {
-                p.print_indent();
-                decl.print(p, ctx);
-                p.print_semicolon_after_statement();
+            Statement::TSExportAssignment(decl) => decl.gen_statement(self, ctx),
+            Statement::TSNamespaceExportDeclaration(decl) => decl.gen_statement(self, ctx),
+            Statement::TSImportEqualsDeclaration(decl) => {
+                self.print_indent();
+                decl.print(self, ctx);
+                self.print_semicolon_after_statement();
             }
         }
-        if p.has_any_comments_in_slot(Slot::Trailing) {
-            p.print_statement_trailing_comments(self.node_id());
+        if self.has_any_comments_in_slot(Slot::Trailing) {
+            self.print_statement_trailing_comments(stmt.node_id());
         }
     }
 }
@@ -2034,7 +2046,7 @@ impl GenExpr for ObjectExpression<'_> {
                     p.print_comma();
                 }
                 if is_multi_line {
-                    if p.has_any_comments_in_slot(Slot::Leading) {
+                    if p.has_leading_comments(item.node_id()) {
                         p.print_newline_before(Some(item.node_id()));
                         p.print_leading_comments(item.node_id());
                     } else {

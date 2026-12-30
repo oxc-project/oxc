@@ -185,28 +185,13 @@ impl Codegen<'_> {
         self.comments.contains_key(&(id, slot))
     }
 
-    #[inline]
-    pub(crate) fn can_have_inline_jsdoc(&self) -> bool {
-        !self.options.minify
-            && !self.source_type.is_typescript()
-            && self.has_any_comments_in_slot(Slot::Leading)
-    }
-
-    #[inline]
-    pub(crate) fn print_newline_before(&mut self, next: Option<NodeId>) {
-        if self.can_have_inline_jsdoc()
-            && let Some(id) = next
-        {
-            self.print_newline_checking_jsdoc(id);
-        } else {
-            self.print_statement_newline();
-        }
-    }
-
     // In checked JavaScript, moving JSDoc after code onto its own line can
     // make TypeScript apply its tags to the following declaration.
-    pub(crate) fn print_newline_checking_jsdoc(&mut self, id: NodeId) {
-        if self.has_leading_comments(id)
+    pub(crate) fn print_newline_before(&mut self, next: Option<NodeId>) {
+        if !self.options.minify
+            && !self.source_type.is_typescript()
+            && let Some(id) = next
+            && self.has_leading_comments(id)
             && let Some(group) = self.comments.get(&(id, Slot::Leading))
             && is_inline_jsdoc(&group[0])
             && self.last_byte() != Some(b'\n')
@@ -420,12 +405,18 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>) {
+    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>, newline: bool) {
         let id = stmt.node_id();
         if let Some(bits) = self.comment_slots.get(id.index())
             && bits & (Slot::Leading.mask() | Slot::Dangling.mask()) == 0
         {
+            if newline {
+                self.print_statement_newline();
+            }
             return;
+        }
+        if newline {
+            self.print_newline_before(Some(id));
         }
         let prints_dangling = match stmt {
             Statement::BlockStatement(_)
