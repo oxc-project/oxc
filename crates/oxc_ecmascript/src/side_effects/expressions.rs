@@ -723,9 +723,16 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
             {
                 return true;
             }
-            // `URL.canParse(url)` has a required first argument; with none it throws.
-            if object == "URL" && name == "canParse" && self.arguments.is_empty() {
-                return true;
+            // URL.canParse requires a URL. A spread can yield no arguments.
+            if object == "URL" && name == "canParse" {
+                return self.arguments.iter().all(|arg| {
+                    let Argument::SpreadElement(spread) = arg else { return false };
+                    match &spread.argument {
+                        Expression::StringLiteral(s) => s.value.is_empty(),
+                        Expression::ArrayExpression(arr) => get_array_minimum_length(arr) == 0,
+                        _ => true,
+                    }
+                });
             }
             return false;
         }
