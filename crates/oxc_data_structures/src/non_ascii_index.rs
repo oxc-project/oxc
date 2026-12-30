@@ -166,6 +166,7 @@ impl NonAsciiIndex {
     ///
     /// An offset between the two halves of a surrogate pair converts to the offset of the last byte
     /// of the 4-byte character.
+    #[inline]
     pub fn utf8_offset(&self, utf16_offset: u32) -> u32 {
         // ASCII-only or in ASCII prefix block, no shift needed
         if self.utf8_to_utf16_deltas.is_empty() || utf16_offset <= self.first_non_ascii_start {
