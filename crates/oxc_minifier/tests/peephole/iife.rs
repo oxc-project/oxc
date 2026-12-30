@@ -995,11 +995,21 @@ fn preserve_iife_with_repeated_reads() {
 
 #[test]
 fn preserve_iife_parameter_scope() {
+    test_options_source_type(
+        "use((x => delete x)(1))",
+        "use(!1)",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_options_source_type(
+        "use(((x, y) => [x, delete y])(1, 2))",
+        "use([1, !1])",
+        SourceType::script(),
+        &default_options(),
+    );
     for source in [
         "(function(x) { log(arguments[0]) })(arg())",
         "use((function(x, x) { return x })(1, 2))",
-        "use((x => delete x)(1))",
-        "use(((x, y) => [x, delete y])(1, 2))",
         "with (obj) (x => x)(method)()",
     ] {
         test_same_options_source_type(source, SourceType::script(), &default_options());

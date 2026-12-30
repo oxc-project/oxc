@@ -1621,7 +1621,7 @@ fn test_fold_delete() {
     fold_same("delete a?.b");
     fold_same("delete a?.b()");
 
-    fold_same("function(NaN){ return delete NaN; }");
+    fold("function(NaN){ return delete NaN; }", "function(NaN){ return !1; }");
 }
 
 #[test]

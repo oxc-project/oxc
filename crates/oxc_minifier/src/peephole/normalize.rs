@@ -172,6 +172,22 @@ impl<'a> Traverse<'a> for Normalize {
         {
             return;
         }
+        // Fold before inlining turns a binding into a value. Script globals
+        // and names resolved through `with` can denote configurable properties.
+        if let Expression::UnaryExpression(e) = expr
+            && e.operator.is_delete()
+            && let Expression::Identifier(id) = &e.argument
+            && let Some(symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+            && ctx.scoping().symbol_scope_id(symbol) != ctx.scoping().root_scope_id()
+            && !ctx
+                .scoping()
+                .scope_ancestors(ctx.current_scope_id())
+                .any(|scope| ctx.scoping().scope_flags(scope).is_with())
+        {
+            let result = Expression::new_boolean_literal(e.span, false, ctx);
+            ctx.replace_expression(expr, result);
+            return;
+        }
         if let Some(e) = match expr {
             Expression::Identifier(ident) => Self::try_compress_identifier(ident, ctx),
             Expression::UnaryExpression(e) if e.operator.is_void() => {
