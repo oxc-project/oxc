@@ -66,9 +66,10 @@ impl InlineCost {
         setup.saturating_add(self.growth().saturating_mul(calls)) < declaration
     }
 
-    pub(super) fn profitable_statement_helper(body: usize, calls: usize) -> bool {
-        let site = Self { removed: call_syntax(1) + 1, added: body };
-        site.shrinks_group(calls, "function f(a){}".len() + body, 0)
+    pub(super) fn profitable_statement_helper(body: usize, arity: usize, calls: usize) -> bool {
+        let site = Self { removed: call_syntax(arity) + arity, added: body };
+        let declaration = "function f(){}".len() + arity + arity.saturating_sub(1) + body;
+        site.shrinks_group(calls, declaration, 0)
     }
 
     pub(in crate::peephole) fn add_binding(&mut self, param: usize, argument: usize, reads: usize) {
