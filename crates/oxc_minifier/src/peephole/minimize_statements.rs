@@ -446,11 +446,20 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn minimize_statement(
-        stmt: Statement<'a>,
+        mut stmt: Statement<'a>,
         stmts: &mut StatementIter<'a>,
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if !ctx.is_tree_shake_only()
+            && let Some(decl) = Self::previous_variable_declaration(result)
+            && decl.kind == VariableDeclarationKind::Let
+            && let Some(last) = decl.declarations.last_mut()
+            && last.init.is_none()
+            && let BindingPattern::BindingIdentifier(binding) = &last.id
+        {
+            Self::fold_initial_let_read(&mut stmt, binding, &mut last.init, ctx);
+        }
         match stmt {
             Statement::EmptyStatement(_) => (),
             // A later statement may have dropped the last reference since we visited the declaration.
@@ -831,6 +840,100 @@ impl<'a> PeepholeOptimizations {
         })
     }
 
+    fn previous_variable_declaration<'b>(
+        result: &'b mut [Statement<'a>],
+    ) -> Option<&'b mut VariableDeclaration<'a>> {
+        let decl = match result.last_mut()? {
+            Statement::ExportDeclaration(export) => &mut export.declaration,
+            stmt => stmt.as_declaration_mut()?,
+        };
+        let Declaration::VariableDeclaration(decl) = decl else { return None };
+        Some(decl)
+    }
+
+    /// A bare `let` is undefined until the next statement starts evaluating.
+    /// IIFE inlining can put that first read in a block's parameter initializer.
+    fn fold_initial_let_read(
+        stmt: &mut Statement<'a>,
+        binding: &BindingIdentifier<'a>,
+        init: &mut Option<Expression<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let stmt = match stmt {
+            Statement::BlockStatement(block) => {
+                let Some(first) = block.body.first_mut() else { return };
+                first
+            }
+            _ => stmt,
+        };
+        let (expr, initializer) = match stmt {
+            Statement::ExpressionStatement(s) => (&mut s.expression, false),
+            Statement::VariableDeclaration(decl) => {
+                let Some(expr) = decl.declarations.first_mut().and_then(|d| d.init.as_mut()) else {
+                    return;
+                };
+                (expr, true)
+            }
+            _ => return,
+        };
+        let expr = match expr {
+            Expression::SequenceExpression(seq) => &mut seq.expressions[0],
+            _ => expr,
+        };
+        let target = binding.symbol_id();
+        let assign = match expr {
+            Expression::LogicalExpression(logical)
+                if matches!(logical.operator, LogicalOperator::Or | LogicalOperator::Coalesce) =>
+            {
+                let Expression::Identifier(read) = &logical.left else { return };
+                if ctx.scoping().get_reference(read.reference_id()).symbol_id() != Some(target) {
+                    return;
+                }
+                let Expression::AssignmentExpression(assign) = &mut logical.right else { return };
+                if !assign.operator.is_assign() {
+                    return;
+                }
+                assign
+            }
+            Expression::AssignmentExpression(assign)
+                if matches!(
+                    assign.operator,
+                    AssignmentOperator::LogicalOr | AssignmentOperator::LogicalNullish
+                ) =>
+            {
+                assign
+            }
+            _ => return,
+        };
+        let AssignmentTarget::AssignmentTargetIdentifier(write) = &assign.left else { return };
+        let reference = ctx.scoping().get_reference(write.reference_id());
+        if reference.symbol_id() != Some(target) {
+            return;
+        }
+
+        // An empty object has no dependencies on the inner scope. Keep the
+        // assignment's value as a plain alias for the next inlining pass.
+        let lift = initializer
+            && matches!(&assign.right, Expression::ObjectExpression(obj) if obj.properties.is_empty());
+        if !lift && assign.operator.is_assign() {
+            ctx.replace_expression_with(expr, Self::take_logical_right);
+            return;
+        }
+        let scope = reference.scope_id();
+        let (span, name) = (write.span, write.name);
+        let outer = ctx.current_scope_id();
+        ctx.set_current_scope_id(scope);
+        let value = assign.right.take_in(ctx);
+        let replacement = if lift {
+            *init = Some(value);
+            ctx.new_read_identifier(span, name, Some(target))
+        } else {
+            ctx.new_local_assignment(assign.span, name, target, value)
+        };
+        ctx.set_current_scope_id(outer);
+        ctx.replace_expression(expr, replacement);
+    }
+
     /// Fold leading assignments in `expr` into the variable declaration.
     fn merge_leading_assignments_to_declaration(
         expr: &mut Expression<'a>,
@@ -840,12 +943,7 @@ impl<'a> PeepholeOptimizations {
     ) -> bool {
         let deferred_sequence =
             !ctx.is_tree_shake_only() && Self::starts_with_plain_assignment(expr);
-        let previous = match result.last_mut() {
-            Some(Statement::ExportDeclaration(export)) => Some(&mut export.declaration),
-            Some(stmt) => stmt.as_declaration_mut(),
-            None => None,
-        };
-        if let Some(Declaration::VariableDeclaration(decl)) = previous
+        if let Some(decl) = Self::previous_variable_declaration(result)
             && matches!(decl.kind, VariableDeclarationKind::Var | VariableDeclarationKind::Let)
             && Self::try_merge_leading_assignments(expr, value_is_discarded, decl, ctx)
         {

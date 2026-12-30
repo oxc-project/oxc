@@ -1352,3 +1352,11 @@ fn inline_iife_loops_and_handlers() {
         test_same(source);
     }
 }
+
+#[test]
+fn initialize_namespace_before_inlined_iife() {
+    test_smallest(
+        "export let foo; (function(ns) { const x = ns.x = () => {}; const y = ns.y = () => {}; })(foo || (foo = {}));",
+        "export let foo = {}; { let ns = foo; ns.x = () => {}, ns.y = () => {}; }",
+    );
+}
