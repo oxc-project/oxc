@@ -1,0 +1,131 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:23]
+ 1 │ xs.reduce((acc, x) => Object.assign({}, acc, x), {})
+   ·                       ─────────────────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:43]
+ 1 │ xs.reduceRight(function (acc, x) { return Object.assign({ x }, other, acc) }, {})
+   ·                                           ────────────────────────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:25]
+ 1 │ xs.reduce((acc = []) => Array.from(acc))
+   ·                         ───────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:23]
+ 1 │ xs.reduce((acc, x) => acc.concat(x), [])
+   ·                       ─────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:23]
+ 1 │ xs.reduceRight(acc => acc.slice(), [])
+   ·                       ───────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:23]
+ 1 │ xs.reduce((acc, x) => acc.toSpliced(0, 0, x), [])
+   ·                       ──────────────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:18]
+ 1 │ xs.reduce(acc => acc.toSorted(), [])
+   ·                  ──────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:18]
+ 1 │ xs.reduce(acc => acc.toReversed(), [])
+   ·                  ────────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:23]
+ 1 │ xs.reduce((acc, x) => acc.with(0, x), [])
+   ·                       ──────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:55]
+ 1 │ xs.reduce((acc, x) => { const a = acc, b = a!; return b.concat(x) }, [])
+   ·                                                       ───────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:29]
+ 1 │ xs['reduceRight'](((acc) => (Array as any)['from'](acc!)) as any, [])
+   ·                             ────────────────────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:35]
+ 1 │ const seed = []; xs.reduce(acc => acc?.['slice'](), seed.map(f).filter(g))
+   ·                                   ────────────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:63]
+ 1 │ function f(seed: readonly number[]) { return xs.reduce(acc => acc.slice(), seed) }
+   ·                                                               ───────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:60]
+ 1 │ const seed: ReadonlyArray<number> = data; xs.reduce(acc => acc.slice(), seed)
+   ·                                                            ───────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:54]
+ 1 │ function f(seed: [number]) { return xs.reduce(acc => acc.slice(), seed) }
+   ·                                                      ───────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.
+
+  ⚠ oxc(no-reduce-accumulator-copy): Avoid copying the accumulator on each reduction step.
+   ╭─[no_reduce_accumulator_copy.tsx:1:59]
+ 1 │ function f(seed: Array<number>) { return xs.reduce(acc => acc.slice(), seed) }
+   ·                                                           ───────────
+   ╰────
+  help: Use a fresh accumulator, update it in place and return it.
+  note: Repeatedly copying a growing accumulator can take quadratic time.

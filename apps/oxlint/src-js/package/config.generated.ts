@@ -1318,6 +1318,7 @@ export interface DummyRuleMap {
   "oxc/no-const-enum"?: RuleNoConfig;
   "oxc/no-map-spread"?: RuleNoConfig | [AllowWarnDeny, NoMapSpreadConfig];
   "oxc/no-optional-chaining"?: RuleNoConfig | [AllowWarnDeny, NoOptionalChainingConfig];
+  "oxc/no-reduce-accumulator-copy"?: RuleNoConfig;
   "oxc/no-rest-spread-properties"?: RuleNoConfig | [AllowWarnDeny, NoRestSpreadPropertiesOptions];
   "oxc/no-this-in-exported-function"?: RuleNoConfig;
   "oxc/number-arg-out-of-range"?: RuleNoConfig;
