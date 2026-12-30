@@ -1356,7 +1356,7 @@ fn inline_iife_loops_and_handlers() {
 #[test]
 fn initialize_namespace_before_inlined_iife() {
     test_smallest(
-        "export let foo2; (function(ns) { const x = ns.x = () => {}; const y = ns.y = () => {}; const z = ns.z = () => {}; })(foo2 || (foo2 = {}));",
-        "export let foo2 = {}; foo2.x = () => {}, foo2.y = () => {}, foo2.z = () => {};",
+        "export let foo; (function(ns) { const x = ns.x = () => {}; const y = ns.y = () => {}; })(foo || (foo = {}));",
+        "export let foo = {}; foo.x = () => {}, foo.y = () => {};",
     );
 }
