@@ -122,15 +122,21 @@ impl<'a> PeepholeOptimizations {
         } else {
             (nullish(&left.right)?, &mut left.left)
         };
-        let name = Self::extract_id_or_assign_to_id(operand)?.name;
+        let id = Self::extract_id_or_assign_to_id(operand)?;
         let (null_span, ()) = Self::commutative_pair(
             (&right.left, &right.right),
             |expr| match value {
                 Nullish::Null(span) => ctx.is_expression_undefined(expr).then_some(span),
                 Nullish::Undefined => expr.is_null().then_some(expr.span()),
             },
-            |expr| expr.is_specific_id(name).then_some(()),
+            |expr| expr.is_specific_id(id.name).then_some(()),
         )?;
+
+        // A global getter can return a different value on the second read, and
+        // assigning to a global setter need not store the assigned value.
+        if ctx.is_global_reference(id) {
+            return None;
+        }
 
         Some(Expression::new_binary_expression(
             span,
