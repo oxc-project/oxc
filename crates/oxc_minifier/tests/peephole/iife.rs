@@ -232,9 +232,13 @@ fn unwrap_returned_iife_block() {
         "function f() { return (function(x) { return [x, () => x] })(read()) }",
         "function f() { { let x = read(); return [x, () => x] } }",
     );
-    test_same("function f() { return (function() { let x = read(); use(x, x) })() }");
-    test_same(
+    test(
+        "function f() { return (function() { let x = read(); use(x, x) })() }",
+        "function f() {{let x=read();use(x,x)}}",
+    );
+    test(
         "function f(x) { return (function(a, b) { let y = read(); if (a) return y; use(y, b) })(x) }",
+        "function f(x) {{let a=x,b,y=read();if(a)return y;use(y,b)}}",
     );
     test_same("async function* f() { return (function() { let x = read(); return use(x, x) })() }");
 }
@@ -1369,4 +1373,20 @@ fn promote_iife_var_locals() {
     );
     test_same("export function run(a,b){return [(function(x){var y=read(x);return ()=>y})(a)]}");
     test_same("export function run(a,b){return [(function(x){var y=read(x,y);return y*y})(a)]}");
+}
+
+#[test]
+fn returned_iife_with_fallthrough() {
+    test_smallest(
+        "export function run(a,b){return (function(x){if(x)return a;if(b)return b;log(x)})(a)}",
+        "export function run(a,b){if(a)return a;if(b)return b;log(a)}",
+    );
+    test_smallest(
+        "export function run(a,b){return (function(x){switch(x){case 1:return a;case 2:return b}})(a)}",
+        "export function run(a,b){switch(a){case 1:return a;case 2:return b}}",
+    );
+    test_smallest(
+        "export function run(a,b){if(b)return (function(x){if(x)return a;log(b)})(a);return next()}",
+        "export function run(a,b){if(b){if(a)return a;log(b)}else return next()}",
+    );
 }

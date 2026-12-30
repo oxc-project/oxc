@@ -815,17 +815,11 @@ impl<'a> PeepholeOptimizations {
         let fallthrough = match last {
             Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => false,
             _ if !returned => false,
-            Statement::TryStatement(_) => true,
+            Statement::TryStatement(_)
+            | Statement::SwitchStatement(_)
+            | Statement::IfStatement(_) => true,
+            Statement::ExpressionStatement(_) if !preceding.is_empty() => true,
             _ if last.is_iteration_statement() => true,
-            Statement::IfStatement(guard)
-                if guard.alternate.is_none()
-                    && matches!(
-                        guard.consequent,
-                        Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
-                    ) =>
-            {
-                true
-            }
             _ => return None,
         };
         // In `return iife()`, every return exits the caller. Keep the enclosing
