@@ -606,6 +606,7 @@ impl<'a> PeepholeOptimizations {
         let mut cost = InlineCost::default();
         let mut reads = ArenaVec::new_in(ctx);
         let mut planned = false;
+        let mut nested = false;
         let mut live_params = params
             .items
             .iter()
@@ -658,15 +659,26 @@ impl<'a> PeepholeOptimizations {
                 return false;
             };
             let reference = scoping.get_reference(reference_id);
-            if !reference.is_read()
-                || reference.is_write()
-                || Self::read_crosses_function_boundary(
-                    reference.scope_id(),
-                    scoping.symbol_scope_id(symbol_id),
-                    ctx,
-                )
-            {
+            if !reference.is_read() || reference.is_write() {
                 return false;
+            }
+            if Self::read_crosses_function_boundary(
+                reference.scope_id(),
+                scoping.symbol_scope_id(symbol_id),
+                ctx,
+            ) {
+                // A primitive literal has no binding to shadow and no evaluation
+                // effects to defer until the closure runs.
+                if !argument.is_some_and(Self::is_reorderable_literal)
+                    || !matches!(
+                        body,
+                        Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
+                    )
+                    || Self::would_infer_argument_name(body, ctx)
+                {
+                    return false;
+                }
+                nested = true;
             }
             if planned || argument.is_none_or(Self::is_reorderable_literal) {
                 reads.push((reference_id, index));
@@ -718,8 +730,13 @@ impl<'a> PeepholeOptimizations {
         }
         reads.sort_unstable_by_key(|&(reference_id, _)| reference_id);
         let mut visit_reads = |arguments: Option<&mut [Argument<'a>]>| {
-            let mut inliner =
-                IifeArgumentInliner { reads: &reads, remaining: reads.len(), arguments, ctx };
+            let mut inliner = IifeArgumentInliner {
+                nested,
+                reads: &reads,
+                remaining: reads.len(),
+                arguments,
+                ctx,
+            };
             inliner.visit_expression(body);
             inliner.remaining == 0
         };
@@ -1184,6 +1201,7 @@ fn expand_renamed_shorthand<'a>(property: &mut ObjectProperty<'a>, ctx: &mut Tra
 struct IifeArgumentInliner<'a, 'b> {
     reads: &'b [(ReferenceId, usize)],
     arguments: Option<&'b mut [Argument<'a>]>,
+    nested: bool,
     remaining: usize,
     ctx: &'b mut TraverseCtx<'a>,
 }
@@ -1235,9 +1253,17 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
         }
     }
 
-    fn visit_function(&mut self, _: &mut Function<'a>, _: ScopeFlags) {}
+    fn visit_function(&mut self, function: &mut Function<'a>, flags: ScopeFlags) {
+        if self.nested {
+            walk_js_mut::walk_function(self, function, flags);
+        }
+    }
 
-    fn visit_arrow_function_expression(&mut self, _: &mut ArrowFunctionExpression<'a>) {}
+    fn visit_arrow_function_expression(&mut self, arrow: &mut ArrowFunctionExpression<'a>) {
+        if self.nested {
+            walk_js_mut::walk_arrow_function_expression(self, arrow);
+        }
+    }
 }
 
 #[derive(Default)]

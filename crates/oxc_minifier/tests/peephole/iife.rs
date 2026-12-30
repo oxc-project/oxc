@@ -1038,7 +1038,6 @@ fn preserve_iife_parameter_scope() {
         "use((x => foo(x))(obj.key))",
         "use((x => foo(x))(/a/))",
         "use((x => foo(x, x))(1))",
-        "use((x => () => x)(1))",
         "use((x => class { field = x })(read()))",
         "use((x => class { field = x })(/a/))",
         "use((x => class { method() { return x } })(1))",
@@ -1389,4 +1388,21 @@ fn returned_iife_with_fallthrough() {
         "export function run(a,b){if(b)return (function(x){if(x)return a;log(b)})(a);return next()}",
         "export function run(a,b){if(b){if(a)return a;log(b)}else return next()}",
     );
+}
+
+#[test]
+fn inline_iife_literals_in_closures() {
+    test("use((x => () => x)(1))", "use(() => 1)");
+    test_same("use((x => () => x++)(1))");
+    test_same("use((x => () => x)(/a/))");
+    test_smallest(
+        "export function run(a,b){return [(x=>()=>x)(42)]}",
+        "export function run(a,b){return [()=>42]}",
+    );
+    test_smallest(
+        "export function run(a,b){return [(x=>function(){return x})(42)]}",
+        "export function run(a,b){return [function(){return 42}]}",
+    );
+    test_same("export function run(a,b){return [(x=>()=>x)(f())]}");
+    test_same("export function run(a,b){return [(x=>()=>x)(a)]}");
 }
