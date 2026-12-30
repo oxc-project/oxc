@@ -611,6 +611,16 @@ impl<'a> PeepholeOptimizations {
         );
 
         let kind = var_decl.kind;
+        if ctx.options().join_vars
+            && matches!(result.last(), Some(Statement::FunctionDeclaration(_)))
+        {
+            let end = Self::skip_hoisted_functions(result, ctx);
+            if matches!(result[..end].last(), Some(Statement::VariableDeclaration(prev)) if prev.kind == kind)
+            {
+                result[end - 1..].rotate_left(1);
+                ctx.notice_change();
+            }
+        }
         if var_decl
             .declarations
             .iter()

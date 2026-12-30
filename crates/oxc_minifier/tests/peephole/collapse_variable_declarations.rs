@@ -1,6 +1,26 @@
 /// <https://github.com/google/closure-compiler/blob/v20240609/test/com/google/javascript/jscomp/CollapseVariableDeclarationsTest.java>
 mod join_vars {
-    use crate::{test, test_same};
+    use oxc_span::SourceType;
+
+    use crate::{default_options, test, test_same, test_same_options_source_type};
+
+    #[test]
+    fn join_across_hoisted_functions() {
+        test(
+            "function outer() { let a = first(); function f() { return a } let b = second(); return [f, f, b, b] }",
+            "function outer() { function f() { return a } let a = first(), b = second(); return [f, f, b, b] }",
+        );
+        test(
+            "const a = first(); function f() {} function g() {} const b = second();",
+            "function f() {} function g() {} const a = first(), b = second();",
+        );
+        test_same("let a = first(); function f() {} const b = second();");
+        test_same_options_source_type(
+            "{ let a = first(); function f() {} let b = second(); use(a, a, b, b, f, f); }",
+            SourceType::script(),
+            &default_options(),
+        );
+    }
 
     #[test]
     fn test_collapsing() {
