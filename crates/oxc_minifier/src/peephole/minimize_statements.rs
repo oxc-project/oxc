@@ -754,10 +754,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Merge a single assignment into a matching uninitialized declarator of the
-    /// variable declaration that immediately precedes it in `result`.
+    /// immediately preceding variable declaration.
     fn merge_assignment_to_declaration(
         assign_expr: &mut AssignmentExpression<'a>,
-        result: &mut ArenaVec<'a, Statement<'a>>,
+        var_decl: &mut VariableDeclaration<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
         if assign_expr.operator != AssignmentOperator::Assign {
@@ -766,20 +766,18 @@ impl<'a> PeepholeOptimizations {
         let AssignmentTarget::AssignmentTargetIdentifier(id) = &assign_expr.left else {
             return false;
         };
-        let Some(Statement::VariableDeclaration(var_decl)) = result.last_mut() else {
+        let Some(target) = ctx.scoping().get_reference(id.reference_id()).symbol_id() else {
             return false;
         };
-        if !matches!(&var_decl.kind, VariableDeclarationKind::Var | VariableDeclarationKind::Let) {
-            return false;
-        }
         let declaration_kind = var_decl.kind;
         for decl in var_decl.declarations.iter_mut().rev() {
-            let BindingPattern::BindingIdentifier(kind) = &decl.id else {
+            let BindingPattern::BindingIdentifier(binding) = &decl.id else {
                 break;
             };
-            if kind.name == id.name {
+            if binding.symbol_id() == target {
                 if decl.init.is_none()
-                    && (declaration_kind.is_var() || assign_expr.right.is_literal_value(true, ctx))
+                    && (declaration_kind.is_var()
+                        || Self::can_merge_let_initializer(&assign_expr.right, target, ctx))
                 {
                     // "var a; a = b();" => "var a = b();"
                     decl.init = Some(assign_expr.right.take_in(ctx));
@@ -799,12 +797,28 @@ impl<'a> PeepholeOptimizations {
                 break;
             }
             // should not move assignment above other variables for let
-            // this could cause TDZ errors (e.g. `let a, b; b = a;`)
+            // this could cause TDZ errors (e.g. `let a, b; a = b;`)
             if declaration_kind == VariableDeclarationKind::Let {
                 break;
             }
         }
         false
+    }
+
+    fn can_merge_let_initializer(
+        rhs: &Expression<'a>,
+        target: SymbolId,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        if rhs.is_literal_value(true, ctx) {
+            return true;
+        }
+        // Moving the read into the initializer puts the target in its TDZ.
+        // An import can resolve back to the target through a module cycle.
+        let Expression::Identifier(id) = rhs else { return false };
+        Self::collapsible_local(id, ctx).is_some_and(|source| {
+            source != target && !ctx.scoping().symbol_flags(source).is_import()
+        })
     }
 
     /// Fold leading assignments in `expr` into the variable declaration.
@@ -816,7 +830,15 @@ impl<'a> PeepholeOptimizations {
     ) -> bool {
         let deferred_sequence =
             !ctx.is_tree_shake_only() && Self::starts_with_plain_assignment(expr);
-        if Self::try_merge_leading_assignments(expr, value_is_discarded, result, ctx) {
+        let previous = match result.last_mut() {
+            Some(Statement::ExportDeclaration(export)) => Some(&mut export.declaration),
+            Some(stmt) => stmt.as_declaration_mut(),
+            None => None,
+        };
+        if let Some(Declaration::VariableDeclaration(decl)) = previous
+            && matches!(decl.kind, VariableDeclarationKind::Var | VariableDeclarationKind::Let)
+            && Self::try_merge_leading_assignments(expr, value_is_discarded, decl, ctx)
+        {
             return true;
         }
         if deferred_sequence {
@@ -838,17 +860,13 @@ impl<'a> PeepholeOptimizations {
     fn try_merge_leading_assignments(
         expr: &mut Expression<'a>,
         value_is_discarded: bool,
-        result: &mut ArenaVec<'a, Statement<'a>>,
+        decl: &mut VariableDeclaration<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
-        let Some(Statement::VariableDeclaration(_)) = result.last() else {
-            return false;
-        };
-
         match expr {
             // "var a; a = b();" => "var a = b();"
             Expression::AssignmentExpression(assign_expr) if value_is_discarded => {
-                Self::merge_assignment_to_declaration(assign_expr, result, ctx)
+                Self::merge_assignment_to_declaration(assign_expr, decl, ctx)
             }
             // "var a; return a = b(), c;" => "var a = b(); return c;"
             Expression::SequenceExpression(sequence_expr) => {
@@ -857,10 +875,10 @@ impl<'a> PeepholeOptimizations {
                 let first_non_merged_index =
                     sequence_expr.expressions.iter_mut().take(limit).position(|expr| match expr {
                         Expression::AssignmentExpression(assign_expr) => {
-                            !Self::merge_assignment_to_declaration(assign_expr, result, ctx)
+                            !Self::merge_assignment_to_declaration(assign_expr, decl, ctx)
                         }
                         Expression::SequenceExpression(_) => {
-                            !Self::try_merge_leading_assignments(expr, true, result, ctx)
+                            !Self::try_merge_leading_assignments(expr, true, decl, ctx)
                         }
                         _ => true,
                     });

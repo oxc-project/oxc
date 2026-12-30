@@ -859,7 +859,7 @@ fn remove_unused_assignment_expression() {
     test_options("var x = 1; x = 2;", "", &options);
     test_options("var x = 1; x = foo();", "foo()", &options);
     test_same_options("var x = 1; x = 2, eval('x')", &options);
-    test_same_options("export var foo; foo = 0;", &options);
+    test_options("export var foo; foo = 0;", "export var foo = 0;", &options);
     test_same_options("var x = 1; x = 2, foo(x)", &options);
     test_options("function foo() { return t = x(); } foo();", "t = x();", &options);
     test_options("function foo() { var t; return t = x(); } foo();", "x();", &options);
@@ -867,7 +867,7 @@ fn remove_unused_assignment_expression() {
 
     test_options("let x = 1; x = 2;", "", &options);
     test_options("let x = 1; x = foo();", "foo()", &options);
-    test_same_options("export let foo; foo = 0;", &options);
+    test_options("export let foo; foo = 0;", "export let foo = 0;", &options);
     test_same_options("let x = 1; x = 2, foo(x)", &options);
     test_options("function foo() { return t = x(); } foo();", "t = x();", &options);
     test_options("function foo() { let t; return t = x(); } foo();", "x();", &options);
