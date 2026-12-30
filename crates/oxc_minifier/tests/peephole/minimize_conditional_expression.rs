@@ -101,6 +101,8 @@ fn minimize_conditional_exprs() {
     );
     test("var a; v = (a = _a) != null ? a.b.c[d](e) : undefined", "var a; v = (a = _a)?.b.c[d](e)");
     for source in [
+        "var f = function inner(x) { return (inner = x) == null ? 0 : inner }",
+        "var f = function inner(x) { return (inner = x) == null ? void 0 : inner.m }",
         "function f(eval, local) { return eval == null ? void 0 : eval('local') }",
         "function f(eval, local) { eval != null && eval('local') }",
         "function f(eval, local) { return eval == null ? void 0 : eval('local').x }",
