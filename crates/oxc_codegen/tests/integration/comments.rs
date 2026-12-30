@@ -235,6 +235,14 @@ fn test_comments_preserved_once_and_idempotent() {
 fn inline_jsdoc() {
     for (source, expected) in [
         (
+            "a(); b(); /** @type {T} */ let c=x; d();",
+            "a();\nb(); /** @type {T} */ let c = x;\nd();\n",
+        ),
+        (
+            "const o={a:1, /** @type {T} */ b:x,c:2};",
+            "const o = {\n\ta: 1, /** @type {T} */ b: x,\n\tc: 2\n};\n",
+        ),
+        (
             "'use strict'; /** @type {T} */ let a=x;",
             "\"use strict\"; /** @type {T} */ let a = x;\n",
         ),

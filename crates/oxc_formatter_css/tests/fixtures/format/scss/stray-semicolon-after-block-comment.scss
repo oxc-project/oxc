@@ -1,0 +1,35 @@
+a {
+} /* rule */ ;
+@media print {
+} /* at-rule */ ;
+@include foo {
+} /* include */ ;
+@if $a {
+} /* if */ ;
+.x {
+  font: {
+    size: 1px;
+  } /* nested */ ;
+  --p: {
+    a: b;
+  } /* custom */ ;
+  d: e;
+}
+@keyframes k {
+  from {
+  } /* frame */ ;
+}
+b {
+}
+
+;
+// prettier-ignore
+c   {} /* ignored */ ;
+// prettier-ignore
+d   {} // ignored
+;
+e {
+}
+f {
+  --p: 1 {} /* custom with a value */ ;
+}

@@ -1,6 +1,6 @@
 commit: 47844bcd
 
-Passed: 496/541
+Passed: 497/542
 
 # All Passed:
 * babel-plugin-transform-explicit-resource-management
@@ -24,7 +24,7 @@ Passed: 496/541
 * plugin-tagged-template-transform
 
 
-# babel-plugin-transform-class-properties (47/50)
+# babel-plugin-transform-class-properties (48/51)
 * private-field-resolve-to-method/input.js
 x Output mismatch
 

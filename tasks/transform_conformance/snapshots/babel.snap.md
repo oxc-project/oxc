@@ -1,6 +1,6 @@
 commit: 47844bcd
 
-Passed: 800/1283
+Passed: 803/1283
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -202,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (215/284)
+# babel-plugin-transform-class-properties (218/284)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -249,9 +249,6 @@ x Output mismatch
 x Output mismatch
 
 * private/class-shadow-builtins/input.mjs
-x Output mismatch
-
-* private/instance-new-target/input.js
 x Output mismatch
 
 * private/optional-chain-cast-to-boolean/input.js
@@ -359,9 +356,6 @@ x Output mismatch
 * public/delete-super-property/input.js
 x Output mismatch
 
-* public/instance-new-target/input.js
-x Output mismatch
-
 * public/static-strict-mode/input.js
 x Output mismatch
 
@@ -405,9 +399,6 @@ x Output mismatch
 x Output mismatch
 
 * source-maps/private-set/input.js
-x Output mismatch
-
-* transparent-expr-wrappers/ts-assignment-targets/input.ts
 x Output mismatch
 
 

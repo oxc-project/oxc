@@ -159,6 +159,13 @@ fn test_fold_literal_object_constructors() {
     test("x = new Object", "x = ({})");
     test("x = new Object()", "x = ({})");
     test("x = Object()", "x = ({})");
+    test("x = Object(null)", "x = {}");
+    test("x = Object(undefined)", "x = {}");
+    test("x = new Object(void 0)", "x = {}");
+    test("x = new window.Object(null)", "x = {}");
+    test_same("function f(undefined) { return Object(undefined) }");
+    test_same("function f(Object) { return Object(null) }");
+    test_same("x = Object(void effect())");
 
     test(
         "x = (function (){function Object(){this.x=4}return new Object();})();",
@@ -1092,6 +1099,10 @@ fn test_object_callee_indirect_call() {
         "(function(x) { return other(x); })(f)(1);",
     );
     test_same("Object(...a)(1)");
+    test("Object(null)?.(sideEffect())", "({})(sideEffect())");
+    test("Object(undefined)?.(sideEffect())", "({})(sideEffect())");
+    test_same("Object(value)?.().x");
+    test("Object(null)(sideEffect())", "({})(sideEffect())");
 }
 
 #[test]

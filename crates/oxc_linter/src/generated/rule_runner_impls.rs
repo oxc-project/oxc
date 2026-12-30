@@ -2068,7 +2068,7 @@ impl RuleRunner for crate::rules::typescript::prefer_as_const::PreferAsConst {
 
 impl RuleRunner for crate::rules::typescript::prefer_enum_initializers::PreferEnumInitializers {
     const NODE_TYPES: Option<&AstTypesBitset> =
-        Some(&AstTypesBitset::from_types(&[AstType::TSEnumBody]));
+        Some(&AstTypesBitset::from_types(&[AstType::TSEnumDeclaration]));
     const RUN_FUNCTIONS: RuleRunFunctionsImplemented = RuleRunFunctionsImplemented::Run;
 }
 

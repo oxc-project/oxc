@@ -513,6 +513,20 @@ fn test_inline_read_before_await_tdz() {
 
 #[test]
 fn test_inline_computed_key_before_side_effecting_replacement() {
+    test_same(
+        "export function init(x) { let obj = {get a(){return x = 3, 2}, set a(v){log(v)}}, old = x; obj.a += old }",
+    );
+    test_same(
+        "export function init(x, obj) { let key = {get toString(){return x = 3, () => 'a'}}, old = x; obj[key] ||= old }",
+    );
+    test_same(
+        "import { value } from 'x'; export function init() { let old = value; target ??= old }",
+    );
+    test(
+        "export function init(x, obj) { let old = x; obj.a += old }",
+        "export function init(x, obj) { obj.a += x }",
+    );
+
     // The RHS can reassign a computed-key binding, so the ordinary
     // reference-stability guard applies too. This parameter has no TDZ.
     test_same("export function init(obj, key) { let num = (key = 'y', foo()); obj[key] = num }");

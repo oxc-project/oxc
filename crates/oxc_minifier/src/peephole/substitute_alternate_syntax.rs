@@ -1041,7 +1041,16 @@ impl<'a> PeepholeOptimizations {
             _ => return,
         };
         let replacement = match (name, args.as_mut_slice()) {
-            ("Object", []) => Expression::new_object_expression(span, [], ctx),
+            ("Object", [] | [Argument::NullLiteral(_)]) => {
+                Expression::new_object_expression(span, [], ctx)
+            }
+            ("Object", [arg])
+                if arg
+                    .as_expression()
+                    .is_some_and(|arg| arg.is_void_0() || ctx.is_global_expr("undefined", arg)) =>
+            {
+                Expression::new_object_expression(span, [], ctx)
+            }
             ("Array", []) => Expression::new_array_expression(span, [], ctx),
             ("Array", [arg]) => {
                 let Some(arg) = arg.as_expression_mut() else { return };
@@ -1302,7 +1311,9 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::CallExpression(inner_call) = &mut expr.callee else { return };
-        if inner_call.optional || inner_call.arguments.len() != 1 {
+        // Object(null) and Object(undefined) produce non-callable objects. An optional
+        // call must still evaluate its arguments and throw instead of short-circuiting.
+        if expr.optional || inner_call.optional || inner_call.arguments.len() != 1 {
             return;
         }
         if !ctx.is_global_expr("Object", &inner_call.callee) {

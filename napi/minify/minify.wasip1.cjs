@@ -78,7 +78,7 @@ const __wasi = new __nodeWASI({
 })
 
 const __wasmMemory = new WebAssembly.Memory({
-  initial: 4000,
+  initial: 128,
   maximum: 65536,
 })
 

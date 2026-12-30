@@ -1,10 +1,11 @@
-//! Multi-use helper inlining. Normalize previews calls before any replacements.
+//! Multi-use helper inlining.
 //! Each peephole pass validates declarations and revisits calls in source order.
 //! A site can shrink on its own, or share the saving from removing a declaration
 //! if every read was priced.
 
 mod analysis;
 mod cost;
+mod guards;
 mod substitute;
 mod temporaries;
 
@@ -84,8 +85,7 @@ enum Identity {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Availability {
-    // Normalize prices calls before liveness, exports and Annex B are settled.
-    Preview,
+    Unvalidated,
     AfterInitializer,
     Ready,
 }
@@ -108,16 +108,11 @@ struct InlineCost {
 type Callers<'a> = ArenaHashMap<'a, SymbolId, ArenaVec<'a, (SymbolId, usize)>>;
 
 impl<'a> InlineFunction<'a> {
-    pub(super) fn preview(stmts: &[Statement<'a>], ctx: &mut TraverseCtx<'a>) {
-        if ctx.options().unused != CompressOptionsUnused::Keep {
-            Self::collect::<false>(stmts, ctx);
-        }
-    }
-
-    pub(super) fn collect<const VALIDATE: bool>(
+    pub(super) fn collect(
         stmts: &[Statement<'a>],
         ctx: &mut TraverseCtx<'a>,
-    ) {
+    ) -> guards::Guards<'a> {
+        let mut guards = guards::Guards::new_in(ctx.allocator());
         if stmts.is_empty()
             || ctx.is_tree_shake_only()
             || !(ctx.parent().is_function_body() || ctx.parent().is_program())
@@ -125,17 +120,19 @@ impl<'a> InlineFunction<'a> {
             || ctx.current_scope_flags().contains_direct_eval()
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
         {
-            return;
+            return guards;
         }
 
         let mut callers = Callers::new_in(ctx.allocator());
-        for stmt in stmts {
+        for (index, stmt) in stmts.iter().enumerate() {
             match stmt {
                 Statement::FunctionDeclaration(f) if !f.r#async && !f.generator => {
                     if let Some(id) = &f.id
                         && let Some(value) = f.body.as_deref().and_then(returned)
                     {
-                        Self::register::<VALIDATE>(id, &f.params, value, false, &mut callers, ctx);
+                        Self::register(id, &f.params, value, false, &mut callers, ctx);
+                    } else if let Some((symbol, guard)) = guards::candidate(index, f, ctx) {
+                        guards.insert(symbol, guard);
                     }
                 }
                 Statement::VariableDeclaration(decl) if !decl.kind.is_using() => {
@@ -155,7 +152,7 @@ impl<'a> InlineFunction<'a> {
                             _ => continue,
                         };
                         if let Some(value) = value {
-                            Self::register::<VALIDATE>(id, params, value, true, &mut callers, ctx);
+                            Self::register(id, params, value, true, &mut callers, ctx);
                         }
                     }
                 }
@@ -165,9 +162,10 @@ impl<'a> InlineFunction<'a> {
         if !callers.is_empty() {
             Self::resolve_forwarders(&mut callers, ctx);
         }
+        guards
     }
 
-    fn register<const VALIDATE: bool>(
+    fn register(
         id: &BindingIdentifier<'a>,
         params: &FormalParameters<'a>,
         value: &Expression<'a>,
@@ -191,8 +189,7 @@ impl<'a> InlineFunction<'a> {
         {
             return;
         }
-        if VALIDATE
-            && !initializer
+        if !initializer
             && let Expression::CallExpression(call) = value
             && !call.optional
             && let Expression::Identifier(callee) = &call.callee
@@ -208,33 +205,14 @@ impl<'a> InlineFunction<'a> {
                 .push((symbol, params.items.len()));
             return;
         }
-        let mut analysis = Analysis {
-            operands: [Operand {
-                source: Source::Argument(0),
-                copy: false,
-                parent: Precedence::Lowest,
-                adjacent: Adjacent::None,
-            }; MAX_NODES],
-            reads: 0,
-            arguments: 0,
-            function: symbol,
-            nodes: 0,
-            syntax: 0,
-            eager: MAX_NODES,
-            params,
-            strict: ctx.current_scope_flags().is_strict_mode(),
-        };
+        let mut analysis =
+            Analysis::new(symbol, params, ctx.current_scope_flags().is_strict_mode());
         if analysis.record(value, Precedence::Lowest, ctx).is_none() {
             return;
         }
         let operands = &analysis.operands[..analysis.reads];
-        let availability = if !VALIDATE {
-            Availability::Preview
-        } else if initializer {
-            Availability::AfterInitializer
-        } else {
-            Availability::Ready
-        };
+        let availability =
+            if initializer { Availability::AfterInitializer } else { Availability::Ready };
         let mut inline_all = false;
         if let Some(plan) = ctx.state.symbols.inline_functions.get_mut(&symbol) {
             plan.availability = availability;
@@ -351,7 +329,7 @@ impl<'a> InlineFunction<'a> {
         let mut revisit = false;
         for (&symbol, plan) in &mut ctx.state.symbols.inline_functions {
             let validated = plan.availability == Availability::Ready;
-            plan.availability = Availability::Preview;
+            plan.availability = Availability::Unvalidated;
             if plan.identity == Identity::Unchecked {
                 plan.identity = Identity::Safe;
             }
@@ -373,10 +351,6 @@ impl<'a> InlineFunction<'a> {
         if revisit {
             ctx.notice_change();
         }
-    }
-
-    pub(super) fn preview_call(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::plan_call(call, ctx);
     }
 
     fn plan_arguments(
@@ -447,7 +421,7 @@ impl<'a> InlineFunction<'a> {
         let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
         let plan = ctx.state.symbols.inline_functions.get(&symbol)?;
         if plan.identity == Identity::Preserve
-            || plan.availability == Availability::AfterInitializer
+            || plan.availability != Availability::Ready
             || call.optional
             || call.arguments.len() != usize::from(plan.arity)
             || call.arguments.iter().any(Argument::is_spread)
@@ -468,26 +442,21 @@ impl<'a> InlineFunction<'a> {
                 ctx,
             )
         {
-            // Reject the whole helper during preview. Otherwise rewriting the
-            // other calls can turn this one into a single-use IIFE and expose
-            // the anonymous argument to NamedEvaluation on the next pass.
+            // Rewriting other calls can expose this anonymous argument to
+            // NamedEvaluation through single-use inlining on the next pass.
             ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap().identity =
                 Identity::Preserve;
             return None;
         }
         let Some((effects, copies)) = plan.plan_arguments(call, ctx) else {
-            if plan.availability == Availability::Ready
-                && !plan.captures
-                && ctx.options().unused != CompressOptionsUnused::Keep
-            {
+            if !plan.captures && ctx.options().unused != CompressOptionsUnused::Keep {
                 ctx.state.body_frames.last_mut().needs_inline_temps = true;
             }
             return None;
         };
-        let validated = plan.availability == Availability::Ready
-            && (plan.identity == Identity::Safe
-                || !identity
-                || ctx.options().unused == CompressOptionsUnused::Keep);
+        let defer_identity = identity
+            && plan.identity == Identity::Unchecked
+            && ctx.options().unused != CompressOptionsUnused::Keep;
         let result = CallPlan { body: plan.body, operands: plan.operands, effects };
         if !plan.cost.inline_all {
             let call_cost = call_syntax(call.arguments.len());
@@ -501,7 +470,13 @@ impl<'a> InlineFunction<'a> {
                 return None;
             }
         }
-        validated.then_some(result)
+        // A blocked sibling can keep the declaration alive even when this
+        // identity call shrinks independently after the first full walk.
+        if defer_identity {
+            ctx.notice_change();
+            return None;
+        }
+        Some(result)
     }
 
     pub(super) fn inline(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {

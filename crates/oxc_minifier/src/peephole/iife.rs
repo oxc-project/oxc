@@ -827,16 +827,32 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let (last, preceding) = body.statements.split_last()?;
-        // Removing the caller's return must not let execution fall through.
-        if returned
-            && (!matches!(last, Statement::ReturnStatement(_))
-                || ctx.is_closest_function_scope_an_async_generator())
-        {
+        if returned && ctx.is_closest_function_scope_an_async_generator() {
             return None;
         }
+        let fallthrough = match last {
+            Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => false,
+            _ if !returned => false,
+            Statement::TryStatement(_) => true,
+            _ if last.is_iteration_statement() => true,
+            Statement::IfStatement(guard)
+                if guard.alternate.is_none()
+                    && matches!(
+                        guard.consequent,
+                        Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
+                    ) =>
+            {
+                true
+            }
+            _ => return None,
+        };
+        // In `return iife()`, every return exits the caller. Keep the enclosing
+        // loops and exception handlers intact so iterator cleanup and finally
+        // blocks run on the same paths.
         let mut check = IifeScopeCheck {
             is_arrow: flags.is_arrow(),
             check_statements: true,
+            allow_returns: returned,
             ..IifeScopeCheck::default()
         };
         for stmt in preceding {
@@ -860,6 +876,10 @@ impl<'a> PeepholeOptimizations {
             Self::bind_iife_parameters(params, &call.arguments, body, scope_id, destination, ctx)?
         };
         let mut statements = body.statements.take_in(ctx);
+        if fallthrough {
+            // Falling off the end of the helper must still exit the caller.
+            statements.push(Statement::new_return_statement(body.span, None, ctx));
+        }
         if !returned && let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
             let span = ret.span;
             let argument = ret.argument.take();
@@ -1255,6 +1275,7 @@ struct IifeScopeCheck<'a, 'b> {
     is_arrow: bool,
     reject_classes: bool,
     check_statements: bool,
+    allow_returns: bool,
     unsafe_to_move: bool,
 }
 
@@ -1264,13 +1285,13 @@ impl<'a> VisitJs<'a> for IifeScopeCheck<'a, '_> {
             return;
         }
         if self.check_statements
-            && matches!(
-                stmt,
-                Statement::ReturnStatement(_)
-                    | Statement::FunctionDeclaration(_)
-                    | Statement::LabeledStatement(_)
-                    | Statement::WithStatement(_)
-            )
+            && ((!self.allow_returns && matches!(stmt, Statement::ReturnStatement(_)))
+                || matches!(
+                    stmt,
+                    Statement::FunctionDeclaration(_)
+                        | Statement::LabeledStatement(_)
+                        | Statement::WithStatement(_)
+                ))
         {
             self.unsafe_to_move = true;
         } else {

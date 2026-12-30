@@ -408,12 +408,18 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>) {
+    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>, newline: bool) {
         let id = stmt.node_id();
         if let Some(bits) = self.comment_slots.get(id.index())
             && bits & (Slot::Leading.mask() | Slot::Dangling.mask()) == 0
         {
+            if newline {
+                self.print_statement_newline();
+            }
             return;
+        }
+        if newline {
+            self.print_newline_before(Some(id));
         }
         let prints_dangling = match stmt {
             Statement::BlockStatement(_)
