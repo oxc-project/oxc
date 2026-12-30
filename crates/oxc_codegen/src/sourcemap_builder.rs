@@ -199,22 +199,11 @@ impl<'a> SourcemapBuilder<'a> {
     }
 
     pub fn add_source_mapping(&mut self, output: &[u8], position: u32, name: Option<&'a str>) {
-        if self.last_position == Some(position) {
-            if let Some(name) = name
-                && !self.last_token_has_name
-            {
-                let name_id = self.add_name(name);
-                let token = self.tokens.last_mut().unwrap();
-                *token = oxc_sourcemap::Token::new(
-                    token.get_dst_line(),
-                    token.get_dst_col(),
-                    token.get_src_line(),
-                    token.get_src_col(),
-                    token.get_source_id(),
-                    Some(name_id),
-                );
-                self.last_token_has_name = true;
-            }
+        // A named child can fill in the name of an unnamed mapping at the same position.
+        if self.last_generated_update == output.len()
+            && self.last_position == Some(position)
+            && (name.is_none() || self.last_token_has_name)
+        {
             return;
         }
         let (original_line, original_column) = self.search_original_line_and_column(position);
@@ -234,7 +223,7 @@ impl<'a> SourcemapBuilder<'a> {
     }
 
     fn push_or_replace_token(&mut self, token: oxc_sourcemap::Token) {
-        // Consumers use the first mapping at a generated position. Replace an outer node's
+        // Consumers disagree on which mapping to use at a generated position. Replace an outer node's
         // mapping if nothing was printed before the next one (e.g. a removed `public` modifier).
         match self.tokens.last_mut() {
             Some(last)
@@ -956,12 +945,12 @@ mod test {
     fn duplicate_source_mappings_preserve_names_and_coordinates() {
         let mut builder = SourcemapBuilder::new(Path::new("x.js"), "first second");
         builder.add_source_mapping(b"", 0, None);
-        builder.add_source_mapping(b"(a", 0, Some("first"));
-        builder.add_source_mapping(b"(a", 0, Some("ignored"));
-        builder.add_source_mapping(b"(a\n", 6, None);
-        builder.add_source_mapping(b"(a\nb", 6, Some("second"));
-        builder.add_source_mapping(b"(a\nb", 6, None);
-        builder.add_source_mapping(b"(a\nb", 6, Some("ignored"));
+        builder.add_source_mapping(b"(", 0, Some("first"));
+        builder.add_source_mapping(b"(", 0, Some("ignored"));
+        builder.add_source_mapping(b"(a)\n", 6, None);
+        builder.add_source_mapping(b"(a)\n", 6, Some("second"));
+        builder.add_source_mapping(b"(a)\n", 6, None);
+        builder.add_source_mapping(b"(a)\n", 6, Some("ignored"));
 
         let sm = builder.into_sourcemap();
         let tokens = sm
@@ -976,7 +965,10 @@ mod test {
                 )
             })
             .collect::<Vec<_>>();
-        assert_eq!(tokens, [(0, 0, 0, 0, Some("first")), (1, 0, 0, 6, Some("second"))]);
+        assert_eq!(
+            tokens,
+            [(0, 0, 0, 0, None), (0, 1, 0, 0, Some("first")), (1, 0, 0, 6, Some("second"))]
+        );
         assert_eq!(sm.get_names().collect::<Vec<_>>(), ["first", "second"]);
     }
 
