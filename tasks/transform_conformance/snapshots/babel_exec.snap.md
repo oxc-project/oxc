@@ -2,7 +2,7 @@ commit: 47844bcd
 
 node: v26.15.1
 
-Passed: 539 of 656 (82.16%)
+Passed: 541 of 656 (82.47%)
 
 Failures:
 
@@ -164,11 +164,6 @@ AssertionError: expected '' to be 'f' // Object.is equality
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-regression-fn-name-parenthesized-exec.test.js:5:16
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-regression-fn-name-parenthesized-exec.test.js:15:7
 
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-instance-new-target-exec.test.js
-AssertionError: expected [ Array(5) ] to deeply equal [ undefined, undefined, …(3) ]
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-instance-new-target-exec.test.js:28:26
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-instance-new-target-exec.test.js:17:7
-
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-optional-chain-before-member-call-with-transform-exec.test.js
 AssertionError: expected undefined to deeply equal 1
     at Foo.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-optional-chain-before-member-call-with-transform-exec.test.js:40:262)
@@ -256,11 +251,6 @@ AssertionError: expected [Function] to throw error including '@@toPrimitive must
 AssertionError: expected function to throw an error, but it didn't
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-delete-super-property-exec.test.js:18:2
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-delete-super-property-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js
-AssertionError: expected [Function Foo] to be undefined
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js:12:15
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js:15:7
 
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-static-strict-mode-exec.test.js
 AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined

@@ -156,7 +156,7 @@ impl<'a> ClassProperties<'a> {
     pub(super) fn insert_instance_initializers(
         &mut self,
         body: &mut ClassBody<'a>,
-        instance_inits: Vec<Expression<'a>>,
+        mut instance_inits: Vec<Expression<'a>>,
         constructor_index: Option<usize>,
         class_scope_id: ScopeId,
         has_super_class: bool,
@@ -219,7 +219,7 @@ impl<'a> ClassProperties<'a> {
 
         // Reparent property initializers scope to `instance_inits_scope_id`.
         self.reparent_initializers_scope(
-            instance_inits.as_slice(),
+            &mut instance_inits,
             instance_inits_scope_id,
             instance_inits_constructor_scope_id,
             ctx,

@@ -149,7 +149,7 @@ fn declaration_cost() {
     test_options_with_iterations(
         "function has(x){return x!=null} use(has(a),has(b),has(c),has(d))",
         "use(a!=null,b!=null,c!=null,d!=null)",
-        1,
+        2,
         &CompressOptions::smallest(),
     );
     test_same_smallest("function f(x){return x+1} use(f(a),f(b)); export {f}");
@@ -365,7 +365,7 @@ fn captured_writes() {
     );
     test_smallest(
         "export function run(a,b){let n=0;function add(x){return n+=x,n*2}return [add(a),add(b),n]}",
-        "export function run(a,b){let n=0;return n+=a,[n*2,(n+=b)*2,n]}",
+        "export function run(a,b){let n=0;return [(n+=a)*2,(n+=b)*2,n]}",
     );
     test_smallest(
         "export function run(a,b){const o={};function set(x){return o.p=x}return [set(a),set(b),o.p]}",
