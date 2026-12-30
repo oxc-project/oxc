@@ -7,7 +7,7 @@ use oxc_syntax::{
     precedence::{GetPrecedence, Precedence},
 };
 
-use super::{InlineFunction, Operand, PeepholeOptimizations, Source};
+use super::{ArgumentMask, InlineFunction, Operand, PeepholeOptimizations, Source};
 use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
 
 pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
@@ -20,17 +20,6 @@ pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
         Expression::NullLiteral(_) => Some(literal_size::NULL),
         _ => None,
     }
-}
-
-pub(super) fn stable_argument_cost<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> Option<usize> {
-    if !matches!(arg, Argument::Identifier(_)) {
-        return literal_cost(arg.as_expression()?);
-    }
-    let (_, symbol) = PeepholeOptimizations::stable_argument_binding(arg, ctx)?;
-    (ctx.current_scope_flags().is_strict_mode()
-        && !ctx.current_scope_flags().contains_direct_eval()
-        && PeepholeOptimizations::is_initialized_local(symbol, ctx))
-    .then_some(1)
 }
 
 // Assume one byte for the mangled callee. Argument expressions that are
@@ -57,10 +46,28 @@ pub(super) fn declaration_cost(
 }
 
 impl<'a> InlineFunction<'a> {
+    pub(super) fn copy_cost(&self, call: &CallExpression<'a>) -> Option<usize> {
+        if matches!(self.order, super::ArgumentOrder::Direct) {
+            return Some(0);
+        }
+        let mut cost = 0;
+        for operand in self.operands {
+            if operand.copy
+                && let Source::Argument(index) = operand.source
+            {
+                cost += match &call.arguments[usize::from(index)] {
+                    Argument::Identifier(_) => 1,
+                    arg => literal_cost(arg.to_expression())?,
+                };
+            }
+        }
+        Some(cost)
+    }
+
     pub(super) fn replacement_cost(
         &self,
         call: &CallExpression<'a>,
-        effects: u16,
+        effects: ArgumentMask,
         ctx: &TraverseCtx<'a>,
     ) -> usize {
         let mut cost = self.syntax;
@@ -71,8 +78,8 @@ impl<'a> InlineFunction<'a> {
                 cost += parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg);
             }
         }
-        if effects != 0 || matches!(self.body, Expression::SequenceExpression(_)) {
-            return cost + effects.count_ones() as usize + 2;
+        if !effects.is_empty() || matches!(self.body, Expression::SequenceExpression(_)) {
+            return cost + effects.count() + 2;
         }
         let result = match self.body {
             Expression::Identifier(_) => {

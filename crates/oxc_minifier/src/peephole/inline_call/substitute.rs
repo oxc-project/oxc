@@ -2,6 +2,8 @@ use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuild};
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_span::{GetSpanMut, Span};
+use oxc_str::Ident;
+use oxc_syntax::symbol::SymbolId;
 
 use super::{CallPlan, Operand, Source};
 use crate::TraverseCtx;
@@ -10,9 +12,30 @@ impl<'a> CallPlan<'a> {
     pub(super) fn expand(
         &self,
         call: &mut CallExpression<'a>,
+        locals: &[(Ident<'a>, SymbolId)],
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let span = call.span;
+        let mut sequence = ArenaVec::new_in(ctx);
+        let prefix = self.arguments.saved.union(self.arguments.effects);
+        if !prefix.is_empty() {
+            sequence.reserve_exact(prefix.count() + 1);
+            let mut slots = locals.iter();
+            for (index, arg) in call.arguments.iter_mut().enumerate() {
+                if !prefix.contains(index) {
+                    continue;
+                }
+                let arg = arg.to_expression_mut();
+                let value = arg.take_in(ctx);
+                if self.arguments.saved.contains(index) {
+                    let &(name, binding) = slots.next().unwrap();
+                    sequence.push(ctx.new_local_assignment(span, name, binding, value));
+                    *arg = ctx.new_read_identifier(span, name, Some(binding));
+                } else {
+                    sequence.push(value);
+                }
+            }
+        }
         let mut result = self.body.clone_in(ctx.allocator());
         {
             let mut substitute =
@@ -20,14 +43,8 @@ impl<'a> CallPlan<'a> {
             substitute.visit_expression(&mut result);
             debug_assert!(substitute.operands.next().is_none());
         }
-        if self.effects == 0 {
+        if sequence.is_empty() {
             return result;
-        }
-        let mut sequence = ArenaVec::with_capacity_in(self.effects.count_ones() as usize + 1, ctx);
-        for (index, arg) in call.arguments.iter_mut().enumerate() {
-            if self.effects & (1 << index) != 0 {
-                sequence.push(arg.to_expression_mut().take_in(ctx));
-            }
         }
         sequence.push(result);
         Expression::new_sequence_expression(span, sequence, ctx)

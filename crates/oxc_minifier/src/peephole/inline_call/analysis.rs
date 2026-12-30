@@ -9,7 +9,7 @@ use oxc_syntax::{
 };
 
 use super::{
-    ArgumentOrder, MAX_NODES, Operand, Source,
+    ArgumentMask, ArgumentOrder, MAX_NODES, Operand, Source,
     cost::{Adjacent, binary_operands, literal_cost, logical_left, parens, precedence},
     preserve_annotated_call,
 };
@@ -57,10 +57,12 @@ impl<'b, 'a> Analysis<'b, 'a> {
         {
             return ArgumentOrder::Direct;
         }
-        let used = operands.iter().fold(0, |mask, op| match op.source {
-            Source::Argument(index) => mask | (1 << index),
-            _ => mask,
-        });
+        let mut used = ArgumentMask::default();
+        for operand in operands {
+            if let Source::Argument(index) = operand.source {
+                used.insert(usize::from(index));
+            }
+        }
         ArgumentOrder::Check { used, eager: u8::try_from(self.eager).unwrap() }
     }
 
