@@ -6,8 +6,8 @@ class Child extends Parent {
       _superprop_getObject = () => super.object,
       _this = this;
     return babelHelpers.asyncToGenerator(function* () {
-      _superprop_getTag().bind(_this)`text ${1}`;
-      _superprop_get(key).bind(_this)`text`;
+      (() => {}).call.bind(_superprop_getTag(), _this)`text ${1}`;
+      (() => {}).call.bind(_superprop_get(key), _this)`text`;
       _superprop_getCall().call(_this, 1);
       _superprop_getObject().tag`text`;
     })();

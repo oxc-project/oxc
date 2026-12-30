@@ -8,9 +8,11 @@ class Parent {
   }
 }
 
+Parent.prototype.tag.bind = null;
+
 class Child extends Parent {
   async method() {
-    return [super.tag`a${2}b`, super["tag"]`c`, super.call(3)];
+    return [super.tag`a${2}b`, super["tag"]`c`, (super.call)(3)];
   }
 }
 

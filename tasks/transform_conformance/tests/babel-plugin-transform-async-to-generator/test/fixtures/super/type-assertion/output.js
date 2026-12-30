@@ -14,7 +14,7 @@ class Child extends Parent {
       ),
         _super$value2);
       _superprop_getCall().call(_this, 1);
-      _superprop_getTag().bind(_this)`text`;
+      (() => {}).call.bind(_superprop_getTag(), _this)`text`;
     })();
   }
 }

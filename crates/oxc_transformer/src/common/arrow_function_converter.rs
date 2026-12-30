@@ -109,10 +109,11 @@ use crate::{
     common::{
         duplicate::duplicate_expression,
         helper_loader::{Helper, helper_call_expr},
+        optional_chain::bind_call_receiver,
         var_declarations::VarDeclarationsStore,
     },
     utils::ast_builder::{
-        arrow_function_body_as_function_body_mut, create_assignment, create_bind_call,
+        arrow_function_body_as_function_body_mut, create_assignment,
         wrap_expression_in_arrow_function_iife,
     },
 };
@@ -989,7 +990,7 @@ impl<'a> ArrowFunctionConverter<'a> {
     /// After:
     /// ```js
     /// var _superprop_getMethod = () => super.method;
-    /// _superprop_getMethod().bind(this)`text`;
+    /// (() => {}).call.bind(_superprop_getMethod(), this)`text`;
     /// ```
     fn transform_tagged_template_for_super(
         &mut self,
@@ -1000,10 +1001,9 @@ impl<'a> ArrowFunctionConverter<'a> {
             return;
         }
         let tag = template.tag.get_inner_expression_mut();
-        let span = tag.span();
         if let Some(method) = self.transform_member_expression_for_super(tag, None, ctx) {
             let this = Expression::new_this_expression(SPAN, ctx);
-            template.tag = create_bind_call(method, this, span, ctx);
+            template.tag = bind_call_receiver(method, this, ctx.current_scope_id(), ctx);
         }
     }
 
