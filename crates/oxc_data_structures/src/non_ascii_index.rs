@@ -82,9 +82,9 @@ impl NonAsciiIndex {
     /// Panics if `trimmed_prefix + source_text.len() + 2` does not fit in a `u32`.
     pub fn build(source_text: &str, trimmed_prefix: u32) -> Self {
         let bytes = source_text.as_bytes();
-        // The scan computes the deltas, which excludes the lead bytes, so the largest value it
-        // computes is `trimmed_prefix + len + 2`. Also, ensures `u32::MAX` can be used as sentinel
-        // value in `RangeState`.
+        // For valid UTF-8, the largest computed delta is at most `trimmed_prefix + len`. Requiring
+        // `trimmed_prefix + len + 2` to fit in `u32` keeps all deltas strictly below `u32::MAX`
+        // (with 1 byte of headroom) so `u32::MAX` can serve as the sentinel value in `RangeState`.
         assert!(
             u32::try_from(bytes.len() as u64 + u64::from(trimmed_prefix) + 2).is_ok(),
             "source text too long"
@@ -331,12 +331,11 @@ impl NonAsciiIndex {
 
     /// Move `state` to the range containing `utf8_offset`, which must be `>= state.end()`, unless
     /// `state` is on the last range, in which case, no-op.
-    ///
-    /// The range's start can be later than the range found by [`seek_range`](Self::seek_range),
-    /// with the same end and shift.
     #[inline]
     pub fn seek_range_forward(&self, state: &mut RangeState, utf8_offset: u32) {
         let end = state.end();
+        let min_offset = if end == u32::MAX { state.start() } else { end };
+        debug_assert!(utf8_offset >= min_offset);
         if end != u32::MAX {
             let range = self.utf8_to_utf16_deltas.advance_to(
                 &mut state.utf8_to_utf16_deltas,

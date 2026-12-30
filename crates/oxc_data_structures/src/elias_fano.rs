@@ -180,7 +180,7 @@ impl EliasFano {
     }
 
     /// Get the number of leading values such that `pred(value, index)` is `true`. Uses binary
-    /// search in skip pointers, then skips words until it finds one such that `pred` returns
+    /// search in forward pointers, then skips words until it finds one such that `pred` returns
     /// `false` on its last element. Then, finds the partition point in that word.
     #[inline]
     pub(crate) fn partition_point_by_index(&self, pred: impl Fn(u32, usize) -> bool) -> usize {
@@ -339,8 +339,9 @@ impl EliasFano {
     ///    `(prev >> lower_bit_count) + cursor.index()` has exactly `prev >> lower_bit_count`
     ///    preceding zero bits in `upper_bits`.
     ///
-    /// Equivalent to calling `next_at` until a value `> x`, but has the optimization that we skip
-    /// to `x`'s bucket using `skip_pointers`.
+    /// Like calling `next_at` until a value `> x`, except that it skips ahead to `x`'s bucket using
+    /// `skip_pointers` (i.e. `lower_bound` may be `(bucket << lower_bit_count)` rather than the exact
+    /// preceding element when earlier buckets are skipped).
     #[must_use]
     #[expect(clippy::cast_possible_truncation)]
     pub fn advance_to(&self, cursor: &mut Cursor, x: u32, mut prev: u32) -> (u32, Option<u32>) {
@@ -407,7 +408,7 @@ impl Iterator for EliasFanoIterator<'_> {
 /// Builder for [`EliasFano`]. The Elias-Fano fields mirror those in [`EliasFano`]; see its
 /// documentation for their descriptions.
 #[derive(Default)]
-pub struct EliasFanoBuilder {
+pub(crate) struct EliasFanoBuilder {
     len: usize,
     universe: u64,
     lower_bit_count: u32,
@@ -421,10 +422,17 @@ pub struct EliasFanoBuilder {
     lower_word: u64,
     lower_word_bits: u32,
     lower_word_index: usize,
+    #[cfg(debug_assertions)]
+    last_value: Option<u32>,
 }
 
 impl EliasFanoBuilder {
-    pub fn new(len: usize, max_value: u32) -> Self {
+    /// Create a builder for a non-decreasing sequence of exactly `len` values whose final (maximum)
+    /// element is `max_value`.
+    ///
+    /// When `len > 0`, callers must push exactly `len` values in non-decreasing order, and the
+    /// final pushed value must equal `max_value` (assumed by [`EliasFano::advance_to`]).
+    pub(crate) fn new(len: usize, max_value: u32) -> Self {
         if len == 0 {
             return Self::default();
         }
@@ -450,9 +458,25 @@ impl EliasFanoBuilder {
         }
     }
 
-    /// Push the next value. Values must be pushed in non-decreasing order.
+    /// Push the next value. Values must be pushed in non-decreasing order and be `<= max_value`.
     #[inline]
-    pub fn push(&mut self, value: u32) {
+    pub(crate) fn push(&mut self, value: u32) {
+        #[cfg(debug_assertions)]
+        {
+            // Validates that values are pushed in ascending order and there is less than `len`
+            // values in the sequence.
+            debug_assert!(self.index < self.len, "pushed more than `len` values");
+            debug_assert!(
+                u64::from(value) < self.universe,
+                "value {value} exceeds max_value {}",
+                self.universe - 1
+            );
+            if let Some(prev) = self.last_value {
+                debug_assert!(value >= prev, "values must be pushed in non-decreasing order");
+            }
+            self.last_value = Some(value);
+        }
+
         let pos = (value >> self.lower_bit_count) as usize + self.index;
 
         // Positions only increase, so a word is complete once a later one is reached
@@ -479,12 +503,22 @@ impl EliasFanoBuilder {
         self.index += 1;
     }
 
+    /// Builds the final [`EliasFano`] sequence.
+    ///
+    /// # Panics
+    /// Panics if fewer or more than `len` values were pushed.
     #[inline(never)]
-    pub fn finish(mut self) -> EliasFano {
-        debug_assert_eq!(self.index, self.len);
+    pub(crate) fn finish(mut self) -> EliasFano {
+        assert_eq!(self.index, self.len, "expected {} values, got {}", self.len, self.index);
         if self.len == 0 {
             return EliasFano::default();
         }
+        #[cfg(debug_assertions)]
+        debug_assert_eq!(
+            self.last_value.map(u64::from),
+            Some(self.universe - 1),
+            "last pushed value must equal `max_value`"
+        );
         // Store the partly filled words
         self.upper_bits.words_mut()[self.upper_word_index] = self.upper_word;
         if self.lower_word_bits != 0 {

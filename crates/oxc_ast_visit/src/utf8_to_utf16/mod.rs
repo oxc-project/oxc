@@ -59,7 +59,8 @@ impl Utf8ToUtf16 {
     /// The converter is optimized for converting a sequence of offsets in ascending order.
     /// It will also correctly handle offsets in any order, but at a performance cost.
     ///
-    /// Returns `None` if the source text is entirely ASCII, and so requires no conversion.
+    /// Returns `None` if the source text is entirely ASCII and constructed with `offset == 0`,
+    /// and so requires no conversion.
     pub fn converter(&self) -> Option<Utf8ToUtf16Converter<'_>> {
         // In conformance tests, force offset conversion to happen on all inputs,
         // even if they are pure ASCII

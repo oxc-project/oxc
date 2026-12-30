@@ -9,6 +9,9 @@ pub fn select_in_word(word: u64, rank: u32) -> u32 {
         // As of December 2026, out of all of x86-64 Rust targets, x86_64h-apple-darwin (which oxc
         // does not build) is the only one that supports BMI2. Hence, this branch is only here for
         // documentation for now, and only exists if explicitly compiled.
+        //
+        // Note: on AMD Zen 1-2 CPUs, `PDEP` is microcoded, benchmark for those architectures to
+        // see if this change is worthwhile.
         all(target_arch = "x86_64", target_feature = "bmi2") => {
             debug_assert!(rank < word.count_ones());
 
