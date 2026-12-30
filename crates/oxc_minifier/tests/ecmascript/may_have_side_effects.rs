@@ -1683,6 +1683,7 @@ fn test_throwing_global_calls() {
     test("String.fromCodePoint(65)", false);
     test("String.fromCodePoint(0, 0x10FFFF)", false);
     test("String.fromCodePoint(0, -1)", true);
+    test("String.fromCodePoint(typeof x)", true);
     test("String.fromCodePoint(x)", false); // undetermined -> stay droppable
     test("String.fromCharCode(-1)", false);
     test("String.fromCharCode(1.5)", false);
