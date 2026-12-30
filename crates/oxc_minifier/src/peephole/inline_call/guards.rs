@@ -1,39 +1,39 @@
-//! Inline standalone guards only when every use pays for removing the helper.
+//! Inline small statement helpers when every call can share the declaration saving.
 
-use oxc_allocator::{ArenaHashMap, ArenaVec, TakeIn};
+use oxc_allocator::{ArenaHashMap, ArenaVec, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ecmascript::IsSimpleParameterList;
-use oxc_syntax::{operator::UnaryOperator, symbol::SymbolId};
+use oxc_syntax::{operator::UnaryOperator, precedence::Precedence, symbol::SymbolId};
 
-use super::{InlineFunction, preserve_annotated_call};
+use super::{
+    Analysis, InlineFunction, Operand, cost::stable_argument_cost, preserve_annotated_call,
+};
 use crate::{CompressOptionsUnused, TraverseCtx};
 
-pub(in crate::peephole) type Guards<'a> = ArenaHashMap<'a, SymbolId, Guard>;
+pub(in crate::peephole) type Guards<'a> = ArenaHashMap<'a, SymbolId, Guard<'a>>;
 
-pub(in crate::peephole) struct Guard {
-    negate: bool,
+pub(in crate::peephole) struct Guard<'a> {
+    index: usize,
+    operands: &'a [Operand<'a>],
     calls: usize,
+    simple: bool,
 }
 
-pub(super) fn candidate(f: &Function<'_>, ctx: &TraverseCtx<'_>) -> Option<(SymbolId, Guard)> {
+pub(super) fn candidate<'a>(
+    index: usize,
+    f: &Function<'a>,
+    ctx: &TraverseCtx<'a>,
+) -> Option<(SymbolId, Guard<'a>)> {
     let body = f.body.as_ref()?;
-    let [Statement::IfStatement(guard)] = body.statements.as_slice() else { return None };
-    let Statement::ThrowStatement(throw) = &guard.consequent else { return None };
-    let [param] = f.params.items.as_slice() else { return None };
-    let BindingPattern::BindingIdentifier(param) = &param.pattern else { return None };
-    let (test, negate) = match &guard.test {
-        Expression::UnaryExpression(e) if e.operator == UnaryOperator::LogicalNot => {
-            (&e.argument, true)
-        }
-        test => (test, false),
-    };
-    let Expression::Identifier(test) = test else { return None };
-    let Expression::Identifier(value) = &throw.argument else { return None };
+    let [first, rest @ ..] = body.statements.as_slice() else { return None };
+    if !matches!(first, Statement::IfStatement(_) | Statement::ExpressionStatement(_)) {
+        return None;
+    }
     let symbol = f.id.as_ref()?.symbol_id();
     let usage = ctx.state.symbols.usage(symbol);
     let scoping = ctx.scoping();
-    if guard.alternate.is_some()
-        || !body.directives.is_empty()
+    if !body.directives.is_empty()
+        || f.params.items.len() != 1
         || !f.params.is_simple_parameter_list()
         || !ctx.parent().is_function_body()
         || !ctx.current_scope_flags().is_strict_mode()
@@ -42,36 +42,63 @@ pub(super) fn candidate(f: &Function<'_>, ctx: &TraverseCtx<'_>) -> Option<(Symb
         || ctx.state.symbols.is_implicitly_observable(symbol)
         || scoping.symbol_scope_id(symbol) != ctx.current_scope_id()
         || !scoping.symbol_redeclarations(symbol).is_empty()
-        || scoping.get_reference(test.reference_id()).symbol_id() != Some(param.symbol_id())
-        || scoping.get_reference(value.reference_id()).symbol_id() != Some(param.symbol_id())
     {
         return None;
     }
-    let growth = "if(a)throw a;".len() + usize::from(negate) - "f(a);".len();
-    if growth * usage.live_count() >= "function f(a){if(a)throw a}".len() + usize::from(negate) {
+
+    let mut analysis = Analysis::new(symbol, &f.params, true);
+    let mut simple = false;
+    let effects = if let Statement::IfStatement(guard) = first {
+        let Statement::ThrowStatement(throw) = &guard.consequent else { return None };
+        if guard.alternate.is_some() {
+            return None;
+        }
+        analysis.record(&guard.test, Precedence::Lowest, ctx)?;
+        analysis.record(&throw.argument, Precedence::Lowest, ctx)?;
+        analysis.syntax += "if()throw ".len();
+        // ToBoolean cannot run user code between testing and throwing the same local.
+        let test = match &guard.test {
+            Expression::UnaryExpression(e) if e.operator == UnaryOperator::LogicalNot => {
+                &e.argument
+            }
+            test => test,
+        };
+        simple = rest.is_empty()
+            && test.is_identifier_reference()
+            && throw.argument.is_identifier_reference()
+            && analysis.arguments == 2;
+        rest
+    } else {
+        body.statements.as_slice()
+    };
+    if !simple && !usage.has_multiple_reads() {
         return None;
     }
-    Some((symbol, Guard { negate, calls: 0 }))
+    for stmt in effects {
+        let Statement::ExpressionStatement(effect) = stmt else { return None };
+        analysis.record(&effect.expression, Precedence::Lowest, ctx)?;
+    }
+    // Each mangled parameter read and each separator costs one byte. The
+    // declaration is saved once, while the body replaces every call.
+    let size = analysis.syntax + analysis.arguments + rest.len();
+    if analysis.arguments == 0
+        || size.saturating_sub("f(a)".len()) * usage.live_count() >= "function f(a){}".len() + size
+    {
+        return None;
+    }
+    let operands = ctx.allocator().alloc_slice_copy(&analysis.operands[..analysis.reads]);
+    Some((symbol, Guard { index, operands, calls: 0, simple }))
 }
 
 fn site<'s, 'a>(
     stmt: &'s mut Statement<'a>,
     ctx: &TraverseCtx<'a>,
-) -> Option<(SymbolId, &'s mut CallExpression<'a>, SymbolId)> {
+) -> Option<(SymbolId, &'s mut CallExpression<'a>)> {
     let Statement::ExpressionStatement(stmt) = stmt else { return None };
     let Expression::CallExpression(call) = &mut stmt.expression else { return None };
     let Expression::Identifier(id) = &call.callee else { return None };
-    let [Argument::Identifier(arg)] = call.arguments.as_slice() else { return None };
-    if call.optional || preserve_annotated_call(call.span, call.pure, ctx) {
-        return None;
-    }
-    // ToBoolean cannot run user code between two reads of a local binding.
-    let argument = ctx.scoping().get_reference(arg.reference_id()).symbol_id()?;
-    if ctx.scoping().symbol_scope_id(argument) != ctx.current_scope_id() {
-        return None;
-    }
     let callee = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
-    Some((callee, call, argument))
+    Some((callee, call))
 }
 
 impl<'a> InlineFunction<'a> {
@@ -81,8 +108,14 @@ impl<'a> InlineFunction<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         for stmt in &mut *stmts {
-            if let Some((symbol, ..)) = site(stmt, ctx)
-                && let Some(guard) = guards.get_mut(&symbol)
+            let Some((symbol, call)) = site(stmt, ctx) else { continue };
+            let Some(guard) = guards.get_mut(&symbol) else { continue };
+            let [Argument::Identifier(arg)] = call.arguments.as_slice() else { continue };
+            if !call.optional
+                && !preserve_annotated_call(call.span, call.pure, ctx)
+                && let Some(argument) = ctx.scoping().get_reference(arg.reference_id()).symbol_id()
+                && ctx.scoping().symbol_scope_id(argument) == ctx.current_scope_id()
+                && (guard.simple || stable_argument_cost(&call.arguments[0], ctx).is_some())
             {
                 guard.calls += 1;
             }
@@ -93,29 +126,35 @@ impl<'a> InlineFunction<'a> {
         if guards.is_empty() {
             return;
         }
-        stmts.retain_mut(|stmt| {
-            if let Statement::FunctionDeclaration(f) = stmt
+        // Keep declarations available as templates even for calls before their definition.
+        let mut output = ArenaVec::with_capacity_in(stmts.len(), ctx);
+        for i in 0..stmts.len() {
+            if let Statement::FunctionDeclaration(f) = &stmts[i]
                 && let Some(id) = &f.id
                 && guards.contains_key(&id.symbol_id())
             {
-                ctx.drop_statement(stmt);
-                return false;
+                continue;
             }
-            let Some((callee, call, argument)) = site(stmt, ctx) else { return true };
-            let Some(guard) = guards.get(&callee) else { return true };
-            let span = call.span;
-            let arg = call.arguments[0].to_expression_mut().take_in(ctx);
-            let Expression::Identifier(id) = &arg else { unreachable!() };
-            let value = ctx.new_read_identifier(id.span, id.name, Some(argument));
-            let test = if guard.negate {
-                Expression::new_unary_expression(span, UnaryOperator::LogicalNot, arg, ctx)
+            let mut stmt = stmts[i].take_in(ctx);
+            if let Some((symbol, call)) = site(&mut stmt, ctx)
+                && let Some(plan) = guards.get(&symbol)
+            {
+                let Statement::FunctionDeclaration(f) = &stmts[plan.index] else { unreachable!() };
+                super::substitute::expand_statements(
+                    &f.body.as_ref().unwrap().statements,
+                    plan.operands,
+                    call,
+                    &mut output,
+                    ctx,
+                );
+                ctx.drop_statement(&stmt);
             } else {
-                arg
-            };
-            let throw = Statement::new_throw_statement(span, value, ctx);
-            let replacement = Statement::new_if_statement(span, test, throw, None, ctx);
-            ctx.replace_statement(stmt, replacement);
-            true
-        });
+                output.push(stmt);
+            }
+        }
+        for plan in guards.values() {
+            ctx.drop_statement(&stmts[plan.index]);
+        }
+        *stmts = output;
     }
 }

@@ -27,7 +27,26 @@ pub(super) struct Analysis<'b, 'a> {
     pub(super) params: &'b FormalParameters<'a>,
 }
 
-impl<'a> Analysis<'_, 'a> {
+impl<'b, 'a> Analysis<'b, 'a> {
+    pub(super) fn new(symbol: SymbolId, params: &'b FormalParameters<'a>, strict: bool) -> Self {
+        Self {
+            operands: [Operand {
+                source: Source::Argument(0),
+                copy: false,
+                parent: Precedence::Lowest,
+                adjacent: Adjacent::None,
+            }; MAX_NODES],
+            reads: 0,
+            arguments: 0,
+            function: symbol,
+            nodes: 0,
+            syntax: 0,
+            eager: MAX_NODES,
+            params,
+            strict,
+        }
+    }
+
     pub(super) fn argument_order(&self) -> ArgumentOrder {
         let operands = &self.operands[..self.reads];
         if self.reads == self.params.items.len()

@@ -131,14 +131,16 @@ impl<'a> InlineFunction<'a> {
         }
 
         let mut callers = Callers::new_in(ctx.allocator());
-        for stmt in stmts {
+        for (index, stmt) in stmts.iter().enumerate() {
             match stmt {
                 Statement::FunctionDeclaration(f) if !f.r#async && !f.generator => {
                     if let Some(id) = &f.id
                         && let Some(value) = f.body.as_deref().and_then(returned)
                     {
                         Self::register::<VALIDATE>(id, &f.params, value, false, &mut callers, ctx);
-                    } else if VALIDATE && let Some((symbol, guard)) = guards::candidate(f, ctx) {
+                    } else if VALIDATE
+                        && let Some((symbol, guard)) = guards::candidate(index, f, ctx)
+                    {
                         guards.insert(symbol, guard);
                     }
                 }
@@ -213,22 +215,8 @@ impl<'a> InlineFunction<'a> {
                 .push((symbol, params.items.len()));
             return;
         }
-        let mut analysis = Analysis {
-            operands: [Operand {
-                source: Source::Argument(0),
-                copy: false,
-                parent: Precedence::Lowest,
-                adjacent: Adjacent::None,
-            }; MAX_NODES],
-            reads: 0,
-            arguments: 0,
-            function: symbol,
-            nodes: 0,
-            syntax: 0,
-            eager: MAX_NODES,
-            params,
-            strict: ctx.current_scope_flags().is_strict_mode(),
-        };
+        let mut analysis =
+            Analysis::new(symbol, params, ctx.current_scope_flags().is_strict_mode());
         if analysis.record(value, Precedence::Lowest, ctx).is_none() {
             return;
         }
