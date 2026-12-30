@@ -827,11 +827,7 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let (last, preceding) = body.statements.split_last()?;
-        // Removing the caller's return must not let execution fall through.
-        if returned
-            && (!matches!(last, Statement::ReturnStatement(_))
-                || ctx.is_closest_function_scope_an_async_generator())
-        {
+        if returned && ctx.is_closest_function_scope_an_async_generator() {
             return None;
         }
         let mut check = IifeScopeCheck {
@@ -845,10 +841,27 @@ impl<'a> PeepholeOptimizations {
                 return None;
             }
         }
-        if let Statement::ReturnStatement(ret) = last {
+        let mut fallthrough = false;
+        let terminal = match last {
+            Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => last,
+            _ if !returned => last,
+            Statement::IfStatement(guard)
+                if guard.alternate.is_none()
+                    && matches!(
+                        guard.consequent,
+                        Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
+                    ) =>
+            {
+                check.visit_expression(&guard.test);
+                fallthrough = true;
+                &guard.consequent
+            }
+            _ => return None,
+        };
+        if let Statement::ReturnStatement(ret) = terminal {
             walk_js::walk_return_statement(&mut check, ret);
         } else {
-            check.visit_statement(last);
+            check.visit_statement(terminal);
         }
         if check.unsafe_to_move {
             return None;
@@ -860,6 +873,10 @@ impl<'a> PeepholeOptimizations {
             Self::bind_iife_parameters(params, &call.arguments, body, scope_id, destination, ctx)?
         };
         let mut statements = body.statements.take_in(ctx);
+        if fallthrough {
+            // A false guard returns undefined even when more caller statements follow.
+            statements.push(Statement::new_return_statement(body.span, None, ctx));
+        }
         if !returned && let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
             let span = ret.span;
             let argument = ret.argument.take();

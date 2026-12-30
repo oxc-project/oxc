@@ -1235,3 +1235,23 @@ fn share_declaration_for_repeated_arrow_arguments() {
     );
     test_same("export function run(){var a=before();return [a,(x=>[x,()=>x])(read()),a]}");
 }
+
+#[test]
+fn returned_iife_with_guard() {
+    test_smallest(
+        "export function run(a){function h(x){if(x)return effect(1)}return h(a)}",
+        "export function run(a){if(a)return effect(1)}",
+    );
+    test_smallest(
+        "export function run(a){if(a)return (function(x){if(x)return effect(1)})(effect(a));return effect(2)}",
+        "export function run(a){if(a){if(effect(a))return effect(1)}else return effect(2)}",
+    );
+    test_smallest(
+        "export function run(a){return (function(x){if(x)throw x})(a)}",
+        "export function run(a){if(a)throw a}",
+    );
+    test_smallest(
+        "export function run(a){return (function(x){throw x})(a)}",
+        "export function run(a){throw a}",
+    );
+}

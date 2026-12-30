@@ -478,3 +478,27 @@ fn nested_argument_temporaries() {
         "export function run(){function sub(x,y){return y-x}return sub(a(),sub(b(),c()))}",
     );
 }
+
+#[test]
+fn standalone_throw_guards() {
+    test_smallest(
+        "export function run(a,b){function check(x){if(!x)throw x}check(a);check(b);return b}",
+        "export function run(a,b){if(!a)throw a;if(!b)throw b;return b}",
+    );
+    test_smallest(
+        "export function run(a,b){check(a);function check(x){if(x)throw x}return b}",
+        "export function run(a,b){if(a)throw a;return b}",
+    );
+    test_smallest(
+        "export function run(a,b){function check(x){if(x)throw x}check(a);check(b);return check}",
+        "export function run(a,b){function check(x){if(x)throw x}return check(a),check(b),check}",
+    );
+    test_smallest(
+        "export function run(a,b){function check(x){if(x)throw x}check(a);check(b);check(a);check(b)}",
+        "export function run(a,b){function check(x){if(x)throw x}check(a),check(b),check(a),check(b)}",
+    );
+    test_smallest(
+        "export function run(a){function check(x){if(x)throw x}check(a);check(read())}",
+        "export function run(a){function check(x){if(x)throw x}check(a),check(read())}",
+    );
+}
