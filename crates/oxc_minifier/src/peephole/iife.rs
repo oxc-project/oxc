@@ -474,9 +474,106 @@ impl<'a> PeepholeOptimizations {
         (ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()).then_some((name, symbol))
     }
 
+    // A fresh function inherits the built-in bind and call. Combining the two
+    // argument lists preserves their evaluation order, including the receiver.
+    fn fold_immediate_bind(call: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Expression::CallExpression(bind) = &mut call.callee else { return };
+        let bind = &mut **bind;
+        let Expression::StaticMemberExpression(member) = &mut bind.callee else { return };
+        if member.property.name != "bind"
+            || !matches!(
+                member.object,
+                Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+            )
+            || member.optional
+            || bind.optional
+            || call.optional
+            || bind.arguments.is_empty()
+            || bind.arguments.iter().chain(&call.arguments).any(Argument::is_spread)
+            || ctx.is_tree_shake_only()
+            || ctx.state.is_no_inline(bind.span)
+            || ctx.state.is_no_inline(call.span)
+            || ((bind.pure || call.pure) && ctx.annotations())
+            || !ctx.options().treeshake.manual_pure_functions.is_empty()
+        {
+            return;
+        }
+        member.property.name = oxc_str::static_ident!("call");
+        bind.arguments.append(&mut call.arguments);
+        call.arguments = bind.arguments.take_in(ctx);
+        let callee = bind.callee.take_in(ctx);
+        ctx.replace_expression(&mut call.callee, callee);
+    }
+
+    fn take_explicit_receiver_result(
+        call: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        const MAX_ARGUMENTS: usize = 16;
+        let Expression::StaticMemberExpression(member) = &mut call.callee else { return None };
+        if member.property.name != "call"
+            || member.optional
+            || call.optional
+            || !matches!(member.object, Expression::FunctionExpression(_))
+            || ctx.is_tree_shake_only()
+            || ctx.state.is_no_inline(call.span)
+            || (call.pure && ctx.annotations())
+            || !ctx.options().treeshake.manual_pure_functions.is_empty()
+        {
+            return None;
+        }
+        let IifeCallee {
+            params,
+            scope_id,
+            async_or_generator: false,
+            body: IifeBody::Return(body),
+        } = Self::iife_callee(&mut member.object, ctx)?
+        else {
+            return None;
+        };
+        let flags = ctx.scoping().scope_flags(scope_id);
+        // Sloppy calls can box or replace the receiver, and mapped arguments
+        // can change a parameter without an explicit write to its binding.
+        if !flags.is_strict_mode()
+            || flags.contains_direct_eval()
+            || !ctx.current_scope_flags().is_strict_mode()
+            || ctx.current_scope_flags().contains_direct_eval()
+            || ctx.state.body_frames.last().scope_id != ctx.current_scope_id()
+            || !params.is_simple_parameter_list()
+            || params.items.len() + 1 != call.arguments.len()
+            || Self::is_script_root_scope(ctx)
+            || call.arguments.len() > MAX_ARGUMENTS
+            || !call.arguments.iter().all(|arg| {
+                !arg.is_spread()
+                    && (Self::is_reorderable_literal(arg)
+                        || Self::stable_iife_argument(arg, ctx).is_some())
+            })
+        {
+            return None;
+        }
+
+        // Plan every move before editing. Only accept reads, so no substitution
+        // crosses a scope or creates a write, direct eval or method call.
+        let mut slots = [const { None }; MAX_ARGUMENTS];
+        collect_call_reads(body, params, &mut slots, ctx)?;
+        for (slot, arg) in slots.into_iter().zip(&mut call.arguments) {
+            if let Some(slot) = slot {
+                ctx.replace_expression(slot, arg.to_expression_mut().take_in(ctx));
+            }
+        }
+        ctx.dissolve_iife_scope(scope_id);
+        Some(body.take_in(ctx))
+    }
+
     pub(super) fn substitute_iife_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
-        let Some(result) = Self::take_iife_result(call, ctx) else { return };
+        Self::fold_immediate_bind(call, ctx);
+        let result = if matches!(call.callee, Expression::StaticMemberExpression(_)) {
+            Self::take_explicit_receiver_result(call, ctx)
+        } else {
+            Self::take_iife_result(call, ctx)
+        };
+        let Some(result) = result else { return };
         let replacement = Self::prepend_iife_argument_effects(call, result, ctx);
         ctx.replace_expression(expr, replacement);
     }
@@ -1219,6 +1316,34 @@ impl<'a> PeepholeOptimizations {
         }
         Self::preserve_indirect_access_if_needed(span, result, ctx)
     }
+}
+
+fn collect_call_reads<'a, 'b>(
+    expr: &'b mut Expression<'a>,
+    params: &FormalParameters<'a>,
+    slots: &mut [Option<&'b mut Expression<'a>>],
+    ctx: &TraverseCtx<'a>,
+) -> Option<()> {
+    let index = match expr {
+        Expression::ThisExpression(_) => 0,
+        Expression::Identifier(id) => {
+            let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+            1 + params.items.iter().position(|param| {
+                param.pattern.get_binding_identifier().is_some_and(|id| id.symbol_id() == symbol)
+            })?
+        }
+        Expression::BinaryExpression(binary) => {
+            let binary = &mut **binary;
+            collect_call_reads(&mut binary.left, params, slots, ctx)?;
+            return collect_call_reads(&mut binary.right, params, slots, ctx);
+        }
+        Expression::StaticMemberExpression(member) => {
+            return collect_call_reads(&mut member.object, params, slots, ctx);
+        }
+        _ if PeepholeOptimizations::is_pure_primitive_literal(expr) => return Some(()),
+        _ => return None,
+    };
+    slots[index].replace(expr).is_none().then_some(())
 }
 
 struct IifeArgumentCheck<'a, 's> {
