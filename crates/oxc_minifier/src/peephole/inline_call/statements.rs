@@ -5,7 +5,7 @@ use oxc_ast::ast::*;
 use oxc_syntax::{operator::UnaryOperator, precedence::Precedence, symbol::SymbolId};
 
 use super::{
-    Analysis, ArgumentOrder, ArgumentPlan, InlineCost, InlineFunction, Operand,
+    Analysis, ArgumentOrder, ArgumentPlan, InlineCost, InlineFunction, Operand, Source,
     preserve_annotated_call,
 };
 use crate::{CompressOptionsUnused, TraverseCtx};
@@ -16,6 +16,7 @@ pub(in crate::peephole) struct StatementHelper<'a> {
     index: usize,
     operands: &'a [Operand<'a>],
     calls: usize,
+    arity: u8,
     reads: StatementReads,
 }
 
@@ -30,42 +31,53 @@ impl<'a> Analysis<'_, 'a> {
         stmts: &[Statement<'a>],
         ctx: &TraverseCtx<'a>,
     ) -> Option<StatementReads> {
-        let [first, rest @ ..] = stmts else { return None };
-        // Until we track evaluation order across statements, require stable arguments.
+        // Reads after a branch may be skipped or follow an effect.
         self.eager = 0;
-        let effects = if let Statement::IfStatement(guard) = first {
-            let Statement::ThrowStatement(throw) = &guard.consequent else { return None };
-            if guard.alternate.is_some() {
-                return None;
+        for stmt in stmts {
+            if let Statement::IfStatement(branch) = stmt {
+                self.record(&branch.test, Precedence::Lowest, ctx)?;
+                self.syntax += "if()".len();
+                self.record_branch(&branch.consequent, ctx)?;
+                if let Some(alternate) = &branch.alternate {
+                    self.syntax += ";else ".len();
+                    self.record_branch(alternate, ctx)?;
+                }
+            } else {
+                self.record_branch(stmt, ctx)?;
             }
-            self.record(&guard.test, Precedence::Lowest, ctx)?;
-            self.record(&throw.argument, Precedence::Lowest, ctx)?;
-            self.syntax += "if()throw ".len();
-            // ToBoolean cannot run user code between testing and throwing the same local.
-            let test = match &guard.test {
+        }
+        // ToBoolean cannot run user code between testing and throwing the same local.
+        if self.params.items.len() == 1
+            && self.arguments == 2
+            && let [Statement::IfStatement(branch)] = stmts
+            && branch.alternate.is_none()
+            && let Statement::ThrowStatement(throw) = &branch.consequent
+            && throw.argument.is_identifier_reference()
+        {
+            let test = match &branch.test {
                 Expression::UnaryExpression(e) if e.operator == UnaryOperator::LogicalNot => {
                     &e.argument
                 }
                 test => test,
             };
-            if rest.is_empty()
-                && test.is_identifier_reference()
-                && throw.argument.is_identifier_reference()
-                && self.arguments == 2
-            {
+            if test.is_identifier_reference() {
                 return Some(StatementReads::TestAndThrow);
             }
-            rest
-        } else {
-            stmts
-        };
-
-        for stmt in effects {
-            let Statement::ExpressionStatement(effect) = stmt else { return None };
-            self.record(&effect.expression, Precedence::Lowest, ctx)?;
         }
-        self.syntax += rest.len();
+        self.syntax += stmts.len() - 1;
         Some(StatementReads::Planned(self.argument_order()))
+    }
+
+    fn record_branch(&mut self, stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> Option<()> {
+        let expr = match stmt {
+            Statement::ExpressionStatement(effect) => &effect.expression,
+            Statement::ThrowStatement(throw) => {
+                self.syntax += "throw ".len();
+                &throw.argument
+            }
+            _ => return None,
+        };
+        self.record(expr, Precedence::Lowest, ctx)
     }
 }
 
@@ -79,11 +91,12 @@ pub(super) fn candidate<'a>(
     if !matches!(first, Statement::IfStatement(_) | Statement::ExpressionStatement(_)) {
         return None;
     }
+    let arity = f.params.items.len();
     let symbol = f.id.as_ref()?.symbol_id();
     let usage = ctx.state.symbols.usage(symbol);
     if (!usage.has_multiple_reads() && !matches!(first, Statement::IfStatement(_)))
         || !body.directives.is_empty()
-        || f.params.items.len() != 1
+        || arity == 0
         || !ctx.parent().is_function_body()
         || !ctx.current_scope_flags().is_strict_mode()
         || ctx.options().unused == CompressOptionsUnused::Keep
@@ -100,25 +113,43 @@ pub(super) fn candidate<'a>(
     // Each mangled parameter read and each separator costs one byte. The
     // declaration is saved once, while the body replaces every call.
     let size = analysis.syntax + analysis.arguments;
-    if analysis.arguments == 0 || !InlineCost::profitable_statement_helper(size, usage.live_count())
+    if analysis.arguments == 0
+        || !InlineCost::profitable_statement_helper(size, arity, usage.live_count())
     {
         return None;
     }
     let operands = ctx.allocator().alloc_slice_copy(&analysis.operands[..analysis.reads]);
-    Some((symbol, StatementHelper { index, operands, calls: 0, reads }))
+    Some((
+        symbol,
+        StatementHelper { index, arity: u8::try_from(arity).unwrap(), operands, calls: 0, reads },
+    ))
 }
 
 impl<'a> StatementHelper<'a> {
     fn accepts(&self, call: &CallExpression<'a>, ctx: &TraverseCtx<'a>) -> bool {
-        let [Argument::Identifier(arg)] = call.arguments.as_slice() else { return false };
-        if call.optional || preserve_annotated_call(call.span, call.pure, ctx) {
+        if call.optional
+            || call.arguments.len() != usize::from(self.arity)
+            || preserve_annotated_call(call.span, call.pure, ctx)
+        {
             return false;
         }
-        let Some(symbol) = ctx.scoping().get_reference(arg.reference_id()).symbol_id() else {
-            return false;
-        };
-        if ctx.scoping().symbol_scope_id(symbol) != ctx.current_scope_id() {
-            return false;
+        for (index, arg) in call.arguments.iter().enumerate() {
+            if let Argument::Identifier(id) = arg {
+                let Some(symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+                else {
+                    return false;
+                };
+                if ctx.scoping().symbol_scope_id(symbol) != ctx.current_scope_id() {
+                    return false;
+                }
+            } else if !arg.as_expression().is_some_and(Expression::is_literal)
+                || self.operands.iter().any(|op| {
+                    op.copy && matches!(op.source, Source::Argument(i) if usize::from(i) == index)
+                })
+            {
+                // A literal printed once cancels out of the call cost. Copies could grow it.
+                return false;
+            }
         }
         match self.reads {
             StatementReads::TestAndThrow => true,

@@ -115,6 +115,24 @@ impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
     }
 }
 
+impl<'a> Substitute<'_, 'a> {
+    fn branch(&mut self, stmt: &Statement<'a>) -> Statement<'a> {
+        match stmt {
+            Statement::ThrowStatement(throw) => {
+                let mut value = throw.argument.clone_in(self.ctx.allocator());
+                self.visit_expression(&mut value);
+                Statement::new_throw_statement(self.span, value, self.ctx)
+            }
+            Statement::ExpressionStatement(effect) => {
+                let mut expr = effect.expression.clone_in(self.ctx.allocator());
+                self.visit_expression(&mut expr);
+                Statement::new_expression_statement(self.span, expr, self.ctx)
+            }
+            _ => unreachable!(),
+        }
+    }
+}
+
 pub(super) fn expand_statements<'a>(
     body: &[Statement<'a>],
     operands: &[Operand<'a>],
@@ -125,22 +143,14 @@ pub(super) fn expand_statements<'a>(
     let span = call.span;
     let mut sub = Substitute { args: &mut call.arguments, operands: operands.iter(), span, ctx };
     for stmt in body {
-        output.push(match stmt {
-            Statement::IfStatement(guard) => {
-                let Statement::ThrowStatement(throw) = &guard.consequent else { unreachable!() };
-                let mut test = guard.test.clone_in(sub.ctx.allocator());
-                let mut value = throw.argument.clone_in(sub.ctx.allocator());
-                sub.visit_expression(&mut test);
-                sub.visit_expression(&mut value);
-                let throw = Statement::new_throw_statement(span, value, sub.ctx);
-                Statement::new_if_statement(span, test, throw, None, sub.ctx)
-            }
-            Statement::ExpressionStatement(effect) => {
-                let mut expr = effect.expression.clone_in(sub.ctx.allocator());
-                sub.visit_expression(&mut expr);
-                Statement::new_expression_statement(span, expr, sub.ctx)
-            }
-            _ => unreachable!(),
+        output.push(if let Statement::IfStatement(branch) = stmt {
+            let mut test = branch.test.clone_in(sub.ctx.allocator());
+            sub.visit_expression(&mut test);
+            let consequent = sub.branch(&branch.consequent);
+            let alternate = branch.alternate.as_ref().map(|stmt| sub.branch(stmt));
+            Statement::new_if_statement(span, test, consequent, alternate, sub.ctx)
+        } else {
+            sub.branch(stmt)
         });
     }
     debug_assert!(sub.operands.next().is_none());

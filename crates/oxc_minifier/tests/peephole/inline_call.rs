@@ -574,3 +574,63 @@ fn repeated_statement_helpers() {
         "export function run(a,b){function h(x){if(x<0)throw Error();record(x)}h(a),h(b)}",
     );
 }
+
+#[test]
+fn multi_parameter_statement_helpers() {
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(!x)throw y;log(x)}h(a,\"missing\");h(b,\"invalid\")}",
+        "export function run(a,b){if(!a)throw \"missing\";if(log(a),!b)throw \"invalid\";log(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y,z){if(x)throw y;log(z)}h(a,b,0);h(b,a,1)}",
+        "export function run(a,b){if(a)throw b;if(log(0),b)throw a;log(1)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw x;if(y)throw y}h(a,b);h(b,a)}",
+        "export function run(a,b){if(a)throw a;if(b)throw b;if(a)throw a}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)log(y);if(y)throw x}h(a,b);h(b,a)}",
+        "export function run(a,b){if(a&&log(b),b)throw a;if(b&&log(a),a)throw b}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)log(y);else say(x)}h(a,b);h(b,a)}",
+        "export function run(a,b){a?log(b):say(a),b?log(a):say(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y;else log(x)}h(a,b);h(b,a)}",
+        "export function run(a,b){if(a)throw b;if(log(a),b)throw a;log(b)}",
+    );
+}
+
+#[test]
+fn preserve_statement_helper_calls() {
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,read());h(b,a)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,read()),h(b,a)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);a=b;h(b,a)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b),a=b,h(b,a)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);h(b)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b),h(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);h(...b)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b),h(...b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);h(b,a);return h}",
+        "export function run(a,b){function h(x,y){if(x)throw y}return h(a,b),h(b,a),h}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);h(b,a);h(a,b);h(b,a);h(a,b)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b),h(b,a),h(a,b),h(b,a),h(a,b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){log(y,y)}h(a,\"this is very long\");h(b,\"this is very long\")}",
+        "export function run(a,b){function h(x,y){log(y,y)}h(a,\"this is very long\"),h(b,\"this is very long\")}",
+    );
+}
