@@ -687,7 +687,7 @@ fn redeclared_falsy_var_is_not_assumed_falsy() {
     );
     test_smallest(
         "export function outer() { sideEffect(); var x = false; function read() { return x ? 'T' : 'F'; } var x = true; return [read, read()]; }",
-        "export function outer() { sideEffect(); var x = !1; function read() { return x ? 'T' : 'F'; } var x = !0; return [read, read()]; }",
+        "export function outer() { sideEffect(); function read() { return x ? 'T' : 'F'; } var x = !1, x = !0; return [read, read()]; }",
     );
     // A conditional `var` that redeclares a parameter may leave the argument
     // value untouched, so the falsy initializer is not the only runtime value.
@@ -708,7 +708,7 @@ fn redeclared_var_facts_are_disabled_before_first_use() {
     );
     test_smallest(
         "export function outer() { var x = false; function read() { return x ? 'ok' : 'fail'; } var x = true; return [read, read()]; }",
-        "export function outer() { var x = !1; function read() { return x ? 'ok' : 'fail'; } var x = !0; return [read, read()]; }",
+        "export function outer() { function read() { return x ? 'ok' : 'fail'; } var x = !1, x = !0; return [read, read()]; }",
     );
 }
 
