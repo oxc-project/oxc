@@ -19,6 +19,10 @@ impl ArgumentMask {
         self.0 |= 1 << index;
     }
 
+    fn remove(&mut self, index: usize) {
+        self.0 &= !(1 << index);
+    }
+
     pub(super) fn contains(self, index: usize) -> bool {
         self.0 & (1 << index) != 0
     }
@@ -48,12 +52,26 @@ pub(super) struct ArgumentPlan {
 }
 
 impl ArgumentPlan {
-    pub(super) fn with_temporaries(order: ArgumentOrder, arity: u8) -> Option<Self> {
-        let ArgumentOrder::Check { used, .. } = order else { return None };
-        if used.is_empty() {
+    pub(super) fn with_temporaries(
+        order: ArgumentOrder,
+        arity: u8,
+        operands: &[Operand<'_>],
+    ) -> Option<Self> {
+        let ArgumentOrder::Check { used, eager } = order else { return None };
+        let mut saved = used;
+        // The last argument can run in the body if it is the first read,
+        // before any effects, and is never needed again.
+        if eager > 0
+            && let Some(Operand { source: Source::Argument(index), copy: false, .. }) =
+                operands.first()
+            && *index + 1 == arity
+        {
+            saved.remove(usize::from(*index));
+        }
+        if saved.is_empty() {
             return None;
         }
-        Some(Self { saved: used, effects: used.complement(arity) })
+        Some(Self { saved, effects: used.complement(arity) })
     }
 }
 
