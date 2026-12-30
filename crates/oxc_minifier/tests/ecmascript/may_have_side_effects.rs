@@ -1662,6 +1662,13 @@ fn test_throwing_global_calls() {
     test("URL.canParse()", true);
     test("URL.canParse('x')", false); // a string argument is fine
     test("URL.canParse(x)", false);
+    test("URL.canParse(...'')", true);
+    test("URL.canParse(...[], ...'')", true);
+    test("URL.canParse(...[...[]])", true);
+    test("URL.canParse(...['x'])", false);
+    test("URL.canParse(...[...['x']])", false);
+    test("URL.canParse(...'x')", false);
+    test("URL.canParse(...'', 'x')", false);
 
     // Tier 2: `String.fromCodePoint(cp)` throws RangeError unless every `cp` is an
     // integer in [0, 0x10FFFF]. `fromCharCode` truncates via ToUint16 and never
