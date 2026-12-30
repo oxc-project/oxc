@@ -6,7 +6,7 @@ use oxc_ecmascript::IsSimpleParameterList;
 use oxc_syntax::{operator::UnaryOperator, precedence::Precedence, symbol::SymbolId};
 
 use super::{
-    Analysis, InlineFunction, Operand, cost::stable_argument_cost, preserve_annotated_call,
+    Analysis, InlineFunction, Operand, arguments::stable_argument, preserve_annotated_call,
 };
 use crate::{CompressOptionsUnused, TraverseCtx};
 
@@ -115,7 +115,7 @@ impl<'a> InlineFunction<'a> {
                 && !preserve_annotated_call(call.span, call.pure, ctx)
                 && let Some(argument) = ctx.scoping().get_reference(arg.reference_id()).symbol_id()
                 && ctx.scoping().symbol_scope_id(argument) == ctx.current_scope_id()
-                && (guard.simple || stable_argument_cost(&call.arguments[0], ctx).is_some())
+                && (guard.simple || stable_argument(&call.arguments[0], ctx))
             {
                 guard.calls += 1;
             }

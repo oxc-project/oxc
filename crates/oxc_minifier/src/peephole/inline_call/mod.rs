@@ -4,6 +4,7 @@
 //! if every read was priced.
 
 mod analysis;
+mod arguments;
 mod cost;
 mod guards;
 mod substitute;
@@ -18,6 +19,7 @@ use oxc_syntax::{precedence::Precedence, reference::ReferenceFlags, symbol::Symb
 
 use self::{
     analysis::Analysis,
+    arguments::{ArgumentMask, ArgumentPlan},
     cost::{Adjacent, call_syntax, declaration_cost},
 };
 use super::PeepholeOptimizations;
@@ -31,18 +33,17 @@ fn preserve_annotated_call(span: Span, pure: bool, ctx: &TraverseCtx<'_>) -> boo
 
 // Bound both the analysis of a rejected body and the depth of the recursive expansion.
 const MAX_NODES: usize = 16;
-const _: () = assert!(MAX_NODES <= u16::BITS as usize);
 
 #[derive(Clone, Copy)]
 enum ArgumentOrder {
     Direct,
-    Check { used: u16, eager: u8 },
+    Check { used: ArgumentMask, eager: u8 },
 }
 
 struct CallPlan<'a> {
     body: &'a Expression<'a>,
     operands: &'a [Operand<'a>],
-    effects: u16,
+    arguments: ArgumentPlan,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -353,45 +354,6 @@ impl<'a> InlineFunction<'a> {
         }
     }
 
-    fn plan_arguments(
-        &self,
-        call: &CallExpression<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(u16, usize)> {
-        let ArgumentOrder::Check { used, eager } = self.order else { return Some((0, 0)) };
-        let mut effects = 0u16;
-        let mut next_effect = 0;
-        // Unused arguments run before the body. A later unused effect cannot
-        // overtake an earlier argument that still needs evaluation.
-        for (index, arg) in call.arguments.iter().enumerate() {
-            if used & (1 << index) == 0 && cost::stable_argument_cost(arg, ctx).is_none() {
-                effects |= 1 << index;
-                next_effect = index + 1;
-            }
-        }
-        // Prefixing unused arguments can keep a captured object alive through
-        // calls in its own methods. Leave those calls to property folding.
-        if self.captures && effects != 0 {
-            return None;
-        }
-        let mut copies = 0;
-        for (read, operand) in self.operands.iter().enumerate() {
-            let Source::Argument(index) = operand.source else { continue };
-            let index = usize::from(index);
-            if let Some(size) = cost::stable_argument_cost(&call.arguments[index], ctx) {
-                if operand.copy {
-                    copies += size;
-                }
-            } else {
-                if operand.copy || read >= usize::from(eager) || index < next_effect {
-                    return None;
-                }
-                next_effect = index + 1;
-            }
-        }
-        Some((effects, copies))
-    }
-
     fn captures_resolve(&self, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
         let scope = ctx.current_scope_id();
@@ -448,7 +410,7 @@ impl<'a> InlineFunction<'a> {
                 Identity::Preserve;
             return None;
         }
-        let Some((effects, copies)) = plan.plan_arguments(call, ctx) else {
+        let Some(arguments) = plan.plan_arguments(call, ctx) else {
             if !plan.captures && ctx.options().unused != CompressOptionsUnused::Keep {
                 ctx.state.body_frames.last_mut().needs_inline_temps = true;
             }
@@ -457,10 +419,11 @@ impl<'a> InlineFunction<'a> {
         let defer_identity = identity
             && plan.identity == Identity::Unchecked
             && ctx.options().unused != CompressOptionsUnused::Keep;
-        let result = CallPlan { body: plan.body, operands: plan.operands, effects };
+        let result = CallPlan { body: plan.body, operands: plan.operands, arguments };
+        let copies = plan.copy_cost(call)?;
         if !plan.cost.inline_all {
             let call_cost = call_syntax(call.arguments.len());
-            let replacement = plan.replacement_cost(call, effects, ctx) + copies;
+            let replacement = plan.replacement_cost(call, arguments.effects, ctx) + copies;
             if ctx.options().unused != CompressOptionsUnused::Keep {
                 let cost = &mut ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap().cost;
                 cost.calls += 1;
@@ -483,7 +446,7 @@ impl<'a> InlineFunction<'a> {
         let Expression::CallExpression(call) = expr else { return };
         let Some(plan) = Self::plan_call(call, ctx) else { return };
         let span = call.span;
-        let result = plan.expand(call, ctx);
+        let result = plan.expand(call, &[], ctx);
         let result = PeepholeOptimizations::preserve_indirect_access_if_needed(span, result, ctx);
         ctx.replace_expression(expr, result);
     }

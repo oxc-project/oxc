@@ -433,25 +433,6 @@ impl<'a> PeepholeOptimizations {
         (ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()).then_some((name, symbol))
     }
 
-    pub(super) fn stable_argument_binding(
-        argument: &Argument<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(Ident<'a>, SymbolId)> {
-        let Argument::Identifier(ident) = argument else { return None };
-        let scoping = ctx.scoping();
-        let symbol_id = scoping.get_reference(ident.reference_id()).symbol_id()?;
-        let flags = scoping.symbol_flags(symbol_id);
-        if !flags.is_variable()
-            || (flags.is_block_scoped() && ctx.state.symbols.value(symbol_id).is_none())
-            || !scoping.symbol_redeclarations(symbol_id).is_empty()
-            || ctx.state.symbols.is_implicitly_observable(symbol_id)
-            || ctx.state.symbols.references(symbol_id).has_writes()
-        {
-            return None;
-        }
-        Some((ident.name, symbol_id))
-    }
-
     pub(super) fn substitute_iife_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(call) = expr else { return };
         let Some(result) = Self::take_iife_result(call, ctx) else { return };
@@ -588,11 +569,6 @@ impl<'a> PeepholeOptimizations {
         arguments.pop().map(Argument::into_expression)
     }
 
-    fn is_reorderable_iife_argument(argument: &Argument<'a>) -> bool {
-        let expr = argument.to_expression();
-        Self::is_pure_primitive_literal(expr) || expr.is_no_substitution_template()
-    }
-
     fn is_sole_iife_parameter_read(
         expr: &Expression<'a>,
         param: &FormalParameter<'a>,
@@ -693,7 +669,7 @@ impl<'a> PeepholeOptimizations {
             {
                 return false;
             }
-            if argument.is_none_or(Self::is_reorderable_iife_argument) {
+            if argument.is_none_or(Self::is_reorderable_literal) {
                 reads.push((reference_id, index));
                 continue;
             }
@@ -703,7 +679,7 @@ impl<'a> PeepholeOptimizations {
             if is_pure
                 || !reads.is_empty()
                 || live_params.next().is_some()
-                || !arguments[index + 1..].iter().all(Self::is_reorderable_iife_argument)
+                || !arguments[index + 1..].iter().all(Self::is_reorderable_literal)
             {
                 return false;
             }
