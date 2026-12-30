@@ -715,11 +715,9 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
             }
             if object == "String"
                 && name == "fromCodePoint"
-                && self
-                    .arguments
-                    .iter()
-                    .filter_map(Argument::as_expression)
-                    .any(|expr| is_provably_invalid_code_point(expr, ctx))
+                && self.arguments.iter().any(|arg| {
+                    arg.as_expression().is_none_or(|expr| may_be_invalid_code_point(expr, ctx))
+                })
             {
                 return true;
             }
@@ -820,17 +818,17 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
     }
 }
 
-/// Whether `expr` is known to coerce to a number that makes `String.fromCodePoint`
-/// throw a `RangeError`.
-///
-/// Unknown coercion results leave the call eligible for removal.
-/// [`any_arg_throws_to_number`] handles BigInt arguments.
-fn is_provably_invalid_code_point<'a>(
+// A numeric result can still throw RangeError when it is not an integer in
+// range. ToNumber does not evaluate arithmetic like 1/0 or 2**53, which
+// compression may deliberately leave in that form for size.
+fn may_be_invalid_code_point<'a>(
     expr: &Expression<'a>,
     ctx: &impl MayHaveSideEffectsContext<'a>,
 ) -> bool {
-    expr.to_number(ctx)
-        .is_some_and(|value| !(0.0..=f64::from(0x10_FFFF)).contains(&value) || value.fract() != 0.0)
+    expr.to_number(ctx).map_or_else(
+        || expr.value_type(ctx).is_number(),
+        |value| !(0.0..=f64::from(0x10_FFFF)).contains(&value) || value.fract() != 0.0,
+    )
 }
 
 // `[ValueProperties]: PURE` in <https://github.com/rollup/rollup/blob/master/src/ast/nodes/shared/knownGlobals.ts>
