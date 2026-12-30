@@ -88,6 +88,11 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
     b: c;
   }
 }
+// A declaration in a condition ends at its `)`: the comments after it are not its own.
+@supports (--p: 1 {}) {
+  /* body */
+}
+@import "a.css" supports(--p: 1 {}) screen /* tail */;
 
 ==================== Output ====================
 ------------------
@@ -180,6 +185,17 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
     b: c;
   }
 }
+// A declaration in a condition ends at its `)`: the comments after it are not its own.
+@supports (
+  --p: 1 {
+  }
+) {
+  /* body */
+}
+@import "a.css"
+  supports(--p: 1 {
+  })
+  screen /* tail */;
 
 -------------------
 { printWidth: 100 }
@@ -271,5 +287,16 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
     b: c;
   }
 }
+// A declaration in a condition ends at its `)`: the comments after it are not its own.
+@supports (
+  --p: 1 {
+  }
+) {
+  /* body */
+}
+@import "a.css"
+  supports(--p: 1 {
+  })
+  screen /* tail */;
 
 ===================== End =====================

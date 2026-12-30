@@ -73,7 +73,7 @@ pub(super) fn write_sass_variable_declaration<'a>(
     }
 
     write_sass_flags(decl.flags, f);
-    statement::write_terminator_tail_comments(decl.span().end, f);
+    statement::write_terminator_tail_comments(f);
 }
 
 /// ` !default` / ` !global`, the comments before each stay before it
