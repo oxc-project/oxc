@@ -1279,6 +1279,28 @@ A line break it keeps breaks the tag, as one in any attribute's value does.
 Prettier's HTML printer collapses a `class` after the plugin sorts it, whatever the option.
 Without the option a class list prints its names one space apart, as HTML's rule does (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-class-on-one-line).
 
+## tailwind-interpolated-value-as-written
+
+- Why: uniform-rule (same construct, same output: an Angular `class` holding a `{{ }}`)
+- Pin: `conformance/fixtures/svelte/sort-tailwindcss-attributes/interpolated-value.svelte`, `conformance/fixtures/sort-tailwindcss/astro/template-literal-value.astro`
+
+```svelte
+<!-- input (sortTailwindcss: {}) -->
+<b class="p-4 flex {a ? 'p-4 flex' : ''}">x</b>
+
+<!-- ours -->
+<b class="p-4 flex {a ? 'p-4 flex' : ''}">x</b>
+
+<!-- prettier (prettier-plugin-tailwindcss) -->
+<b class="flex p-4 {a ? 'flex p-4' : ''}">x</b>
+```
+
+`sortTailwindcss` sorts a value that is a class list (`class="…"`) or code (`class={…}`, Vue's `:class`, Angular's `[class]`).
+One the markup interpolates keeps its classes as written, in its text and its code:
+Svelte's `"a {b}"` (an element's `class="{b}"` too) and Angular's `"a {{ b }}"`, but for a `sortTailwindcss.functions` call in the code.
+Astro's `` class=`a` `` prints as written whole, a `${}` in it or not.
+A template literal in code sorts (`` class={`a ${b}`} ``).
+
 ## styled-extend-tag
 
 - Why: cost
@@ -2866,7 +2888,7 @@ escaping a `'` in one (`'it\'s'`), as Prettier prints a Vue directive's or an An
 ## svelte-component-class-sorted
 
 - Why: uniform-rule (a user option governs everywhere)
-- Pin: `conformance/fixtures/svelte/sort-tailwindcss/component-class.svelte`
+- Pin: `conformance/fixtures/svelte/sort-tailwindcss/component-class.svelte`, `conformance/fixtures/svelte/sort-tailwindcss-attributes/expressions.svelte`
 
 ```svelte
 <!-- input (sortTailwindcss: {}) -->
@@ -2883,6 +2905,7 @@ A component's `class` is a prop Svelte passes on as written, which prints so, as
 `sortTailwindcss` asks for its classes sorted, which changes the string, and `preserveWhitespace` decides its whitespace, as in every sorted class list (DIVERGENCES.md#tailwind-preserve-whitespace-class).
 prettier-plugin-tailwindcss keeps a Svelte component's whitespace and collapses an element's, whatever `preserveWhitespace` says,
 where it collapses a Vue component's by default.
+The strings of a `class={…}` follow the same rule, a component's or an element's, their duplicates dropped as in any sorted class list; the plugin keeps both there.
 
 ## svelte-block-head-breaks
 

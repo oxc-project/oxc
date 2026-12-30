@@ -45,8 +45,10 @@ pub enum JsInSvelte {
     /// `after_brace` as [`Self::Child`]'s.
     HuggedChild { after_brace: bool },
     /// An attribute's (`a={b}`, `{...a}`, `{@attach a}`), laid out as a JSX attribute container's;
-    /// `quoted`: in a `"`-quoted value with text (`a="x {b}"`).
-    Attribute { quoted: bool },
+    /// `tailwind_classes`: its strings are Tailwind classes (`TailwindAttributes::binds`).
+    Attribute { tailwind_classes: bool },
+    /// A `{}`'s in a `"`-quoted value (`a="x {b}"`), its strings no Tailwind classes (apps/oxfmt/DIVERGENCES.md#tailwind-interpolated-value-as-written).
+    ValueInterpolation,
     /// A `bind:` directive's value, as [`Self::Attribute`]'s, but a sequence: Svelte reads its values, a getter and a setter (`bind:value={get, set}`).
     Binding,
     /// A block's head's (`{#if a}`, `{#each xs …}`'s, a key): bare, in the head's group, which breaks at its delimiters (`write_head`).
