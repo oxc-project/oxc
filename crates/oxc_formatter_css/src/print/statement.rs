@@ -40,7 +40,7 @@ pub(super) fn params_region_end<'a>(
 
 /// The `;` of a statement in the source.
 struct Terminator {
-    /// See [`CssFormatContext::terminator_bound`]
+    /// See [`crate::context::CssFormatContext::terminator_bound`]
     bound: u32,
     /// After the `;`
     end: u32,
