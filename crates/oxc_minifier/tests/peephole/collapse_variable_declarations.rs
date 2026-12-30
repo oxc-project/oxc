@@ -2,23 +2,40 @@
 mod join_vars {
     use oxc_span::SourceType;
 
-    use crate::{default_options, test, test_same, test_same_options_source_type};
+    use crate::{default_options, test, test_same, test_same_options_source_type, test_smallest};
 
     #[test]
     fn join_across_hoisted_functions() {
         test(
             "function outer() { let a = first(); function f() { return a } let b = second(); return [f, f, b, b] }",
-            "function outer() { function f() { return a } let a = first(), b = second(); return [f, f, b, b] }",
+            "function outer() { let a = first(), b = second(); function f() { return a } return [f, f, b, b] }",
         );
         test(
             "const a = first(); function f() {} function g() {} const b = second();",
-            "function f() {} function g() {} const a = first(), b = second();",
+            "const a = first(), b = second(); function f() {} function g() {}",
         );
         test_same("let a = first(); function f() {} const b = second();");
         test_same_options_source_type(
             "{ let a = first(); function f() {} let b = second(); use(a, a, b, b, f, f); }",
             SourceType::script(),
             &default_options(),
+        );
+    }
+
+    #[test]
+    fn remove_unused_writes_after_joining_across_functions() {
+        test_smallest(
+            "export function make(fn) {
+                let result;
+                function run() { result = fn(); return result; }
+                const call = () => { result = run(); return result; };
+                return [run, call, call];
+            }",
+            "export function make(fn) {
+                let call = () => run();
+                function run() { return fn(); }
+                return [run, call, call];
+            }",
         );
     }
 
