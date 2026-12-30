@@ -6,7 +6,8 @@ use oxc_ecmascript::IsSimpleParameterList;
 use oxc_syntax::{operator::UnaryOperator, precedence::Precedence, symbol::SymbolId};
 
 use super::{
-    Analysis, InlineFunction, Operand, arguments::stable_argument, preserve_annotated_call,
+    Analysis, InlineCost, InlineFunction, Operand, arguments::stable_argument,
+    preserve_annotated_call,
 };
 use crate::{CompressOptionsUnused, TraverseCtx};
 
@@ -81,8 +82,7 @@ pub(super) fn candidate<'a>(
     // Each mangled parameter read and each separator costs one byte. The
     // declaration is saved once, while the body replaces every call.
     let size = analysis.syntax + analysis.arguments + rest.len();
-    if analysis.arguments == 0
-        || size.saturating_sub("f(a)".len()) * usage.live_count() >= "function f(a){}".len() + size
+    if analysis.arguments == 0 || !InlineCost::profitable_statement_helper(size, usage.live_count())
     {
         return None;
     }

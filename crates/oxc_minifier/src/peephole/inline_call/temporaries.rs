@@ -8,8 +8,7 @@ use oxc_str::Ident;
 use oxc_syntax::{scope::ScopeFlags, symbol::SymbolId};
 
 use super::{
-    ArgumentPlan, Availability, CallPlan, Identity, InlineFunction, cost::call_syntax,
-    preserve_annotated_call,
+    ArgumentPlan, Availability, CallPlan, Identity, InlineFunction, preserve_annotated_call,
 };
 use crate::TraverseCtx;
 
@@ -39,7 +38,6 @@ impl<'a> InlineFunction<'a> {
             let Some(arguments) = ArgumentPlan::with_temporaries(plan.order, plan.arity) else {
                 continue;
             };
-            let slots = arguments.saved.count();
             let arity = usize::from(plan.arity);
             let calls = ctx.state.symbols.usage(symbol).live_count();
             if plan.availability != Availability::Ready
@@ -50,15 +48,7 @@ impl<'a> InlineFunction<'a> {
             {
                 continue;
             }
-            // Each argument occurs once in both versions. Charge the declaration,
-            // assignment prefixes, parentheses and all reads of the new locals.
-            let vars = "var ".len() + 2 * slots;
-            let site = 2
-                + "a=,".len() * slots
-                + arguments.effects.count()
-                + plan.syntax
-                + plan.operands.len();
-            if vars + calls * site.saturating_sub(call_syntax(arity)) >= plan.declaration_cost {
+            if !plan.profitable_with_temporaries(arguments, calls) {
                 continue;
             }
             candidates.insert(

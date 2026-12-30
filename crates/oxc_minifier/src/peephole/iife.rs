@@ -18,7 +18,7 @@ use crate::{
     symbol_value::{FreshValueKind, InitializedValue, ValueOrigin},
 };
 
-use super::PeepholeOptimizations;
+use super::{PeepholeOptimizations, inline_call::InlineCost};
 
 impl<'a> PeepholeOptimizations {
     /// Seed parameter constants before traversing an immediately invoked function.
@@ -410,9 +410,9 @@ impl<'a> PeepholeOptimizations {
         reads: usize,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
-        let wrapper_len = "(=>)()".len() + param.name.len() + name.len();
-        let growth = reads.saturating_mul(name.len().saturating_sub(param.name.len()));
-        growth < wrapper_len && !Self::keep_single_use_initializer(binding, ctx)
+        let mut cost = InlineCost::default();
+        cost.add_binding(param.name.len(), name.len(), reads);
+        cost.shrinks_iife(true) && !Self::keep_single_use_initializer(binding, ctx)
     }
 
     /// Leave a single-use initializer available for statement-level inlining.
@@ -605,8 +605,7 @@ impl<'a> PeepholeOptimizations {
         }
 
         let multiple = params.items.len() > 1 || arguments.len() > 1;
-        let mut removed_names = 0;
-        let mut growth = 0usize;
+        let mut cost = InlineCost::default();
         let mut reads = ArenaVec::new_in(ctx);
         let mut planned = false;
         let mut live_params = params
@@ -653,11 +652,7 @@ impl<'a> PeepholeOptimizations {
                         )
                 })
             {
-                // Compare the combined cost of longer names with the whole wrapper.
-                removed_names += id.name.len() + name.len();
-                growth = growth.saturating_add(
-                    ids.len().saturating_mul(name.len().saturating_sub(id.name.len())),
-                );
+                cost.add_binding(id.name.len(), name.len(), ids.len());
                 reads.extend(ids.iter().map(|&id| (id, index)));
                 continue;
             }
@@ -708,9 +703,8 @@ impl<'a> PeepholeOptimizations {
         if reads.is_empty() {
             return true;
         }
-        if removed_names != 0 {
-            let wrapper = if flags.is_arrow() { "(=>)()" } else { "function(){return}()" };
-            if growth >= wrapper.len() + removed_names {
+        if cost.has_bindings() {
+            if !cost.shrinks_iife(flags.is_arrow()) {
                 return false;
             }
             // A class can shadow the argument name or defer a read to instance creation.
