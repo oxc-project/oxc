@@ -409,6 +409,14 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // traversal.
     }
 
+    fn exit_formal_parameters(
+        &mut self,
+        params: &mut FormalParameters<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        Self::remove_unused_rest_parameter(params, ctx);
+    }
+
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
         let mut frame = BodyFrame::new(ctx.current_scope_id());
         // A single-use initializer can disappear before declarations are joined.

@@ -859,6 +859,13 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         self.state.record_ast_change();
     }
 
+    #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn drop_rest_parameter(&mut self, rest: &FormalParameterRest<'a>) {
+        self.dropped_subtree_collector().visit_formal_parameter_rest(rest);
+        self.state.record_ast_change();
+    }
+
     /// Discard the write side of an assignment whose value is retained.
     #[inline]
     #[cfg_attr(debug_assertions, track_caller)]

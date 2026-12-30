@@ -1,6 +1,10 @@
 use super::{PeepholeOptimizations, remove_unused_expression::ClassRemovability};
-use crate::{CompressOptionsUnused, TraverseCtx, traverse_context::redeclared_symbols};
+use crate::{
+    CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor,
+    traverse_context::redeclared_symbols,
+};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{
     BoundNames,
     constant_evaluation::{DetermineValueType, ValueType},
@@ -12,6 +16,40 @@ impl<'a> PeepholeOptimizations {
         ctx.options().unused != CompressOptionsUnused::Keep
             && !Self::is_script_root_scope(ctx)
             && !ctx.scoping().root_scope_flags().contains_direct_eval()
+    }
+
+    pub(super) fn remove_unused_rest_parameter(
+        params: &mut FormalParameters<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let Some(rest) = &params.rest else { return };
+        let BindingPattern::BindingIdentifier(id) = &rest.rest.argument else { return };
+        if ctx.options().unused == CompressOptionsUnused::Keep
+            || ctx.current_scope_flags().contains_direct_eval()
+            || !Self::symbol_is_unused_by_count(id.symbol_id(), ctx)
+        {
+            return;
+        }
+
+        // A simple parameter list in a sloppy function enables mapped arguments
+        // and changes arguments.callee, even when no positional parameters remain.
+        if !ctx.current_scope_flags().is_strict_mode()
+            && let Ancestor::FunctionParams(function) = ctx.parent()
+            && let Some(body) = function.body()
+            && params
+                .items
+                .iter()
+                .all(|p| p.pattern.is_binding_identifier() && p.initializer.is_none())
+        {
+            let mut finder = FindArguments(false);
+            finder.visit_function_body(body);
+            if finder.0 {
+                return;
+            }
+        }
+
+        ctx.drop_rest_parameter(rest);
+        params.rest = None;
     }
 
     /// Count-based unusedness for declaration removal and IIFE folding. The
@@ -331,4 +369,14 @@ impl<'a> PeepholeOptimizations {
             ctx.notice_change();
         }
     }
+}
+
+struct FindArguments(bool);
+
+impl<'a> VisitJs<'a> for FindArguments {
+    fn visit_identifier_reference(&mut self, id: &IdentifierReference<'a>) {
+        self.0 |= id.name == "arguments";
+    }
+
+    fn visit_function(&mut self, _: &Function<'a>, _: oxc_syntax::scope::ScopeFlags) {}
 }
