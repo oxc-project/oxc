@@ -193,6 +193,15 @@ impl<'a> Traverse<'a, TransformState<'a>> for Common<'a> {
         self.arrow_function_converter.exit_expression(expr, ctx);
     }
 
+    #[inline]
+    fn enter_assignment_target(
+        &mut self,
+        target: &mut AssignmentTarget<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        self.arrow_function_converter.enter_assignment_target(target, ctx);
+    }
+
     fn enter_binding_identifier(
         &mut self,
         node: &mut BindingIdentifier<'a>,

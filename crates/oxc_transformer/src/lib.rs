@@ -473,6 +473,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_assignment_target(node, ctx);
         }
+        self.common.enter_assignment_target(node, ctx);
         self.x2_es2022.enter_assignment_target(node, ctx);
     }
 
