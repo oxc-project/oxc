@@ -579,12 +579,13 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
                 ..expression(ExpressionLayout::Bare)
             }),
             // In a quoted value, nothing breaks around it: the value's text is around it
-            JsInSvelte::Head | JsInSvelte::Attribute { quoted: true } => {
+            JsInSvelte::Head | JsInSvelte::ValueInterpolation => {
                 JsRoot::Expression(expression(ExpressionLayout::Bare))
             }
-            JsInSvelte::Attribute { quoted: false } => {
-                JsRoot::Expression(expression(ExpressionLayout::JsxContainer { child: false }))
-            }
+            JsInSvelte::Attribute { tailwind_classes } => JsRoot::Expression(ExpressionRoot {
+                tailwind_classes,
+                ..expression(ExpressionLayout::JsxContainer { child: false })
+            }),
             // `bind:value={get, set}`: Svelte reads a sequence as a getter and a setter
             JsInSvelte::Binding => JsRoot::Expression(ExpressionRoot {
                 sequence: HostSequence::Values,
@@ -606,7 +607,7 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
         };
         // In a `"`-quoted value, its strings take `'`
         let html_attribute_quote =
-            matches!(part, JsInSvelte::Attribute { quoted: true } | JsInSvelte::ScriptGenerics)
+            matches!(part, JsInSvelte::ValueInterpolation | JsInSvelte::ScriptGenerics)
                 .then_some(QuoteStyle::Double);
         return (
             root,
