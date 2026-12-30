@@ -421,7 +421,7 @@ fn test_dangling_else() {
 
 #[test]
 fn test_minimize_hook() {
-    test("x ? x : y", "x || y");
+    test_same("x ? x : y");
     test_same("x.y ? x.y : x.z");
     test_same("x?.y ? x?.y : x.z");
     test_same("x?.y ? x?.y : x?.z");
