@@ -1510,7 +1510,7 @@ fn test_fold_useless_string_addition() {
     fold("typeof foo + []", "typeof foo");
     fold("[] + typeof foo", "typeof foo");
     fold("(foo ? 'a' : 'b') + ''", "foo ? 'a' : 'b'");
-    fold("typeof foo - ''", "+typeof foo");
+    fold("typeof foo - ''", "NaN");
 }
 
 #[test]
@@ -2148,7 +2148,8 @@ fn test_fold_numeric_identity() {
     fold("a.b - 0", "+a.b");
     fold("f() * 1", "+f()");
     fold("-a - 0", "+-a");
-    fold("typeof a - 0", "+typeof a");
+    fold("typeof a - 0", "NaN");
+    fold("typeof a() - 0", "+typeof a()");
     fold("[a] - 0", "+[a]");
     fold("`${a}` - 0", "+`${a}`");
     fold("new A - 0", "+new A()");
