@@ -32,17 +32,6 @@ pub struct Utf8ToUtf16Converter<'t> {
     index: &'t NonAsciiIndex,
     /// Current range, as a position within `index`
     range: RangeState,
-    /// UTF-8 offset of start of current range
-    range_start_utf8: u32,
-    /// Length of current range in UTF-8 bytes
-    range_len_utf8: u32,
-    /// UTF-16 offset of start of range.
-    /// To convert offset within this range:
-    /// `utf16_offset = utf8_offset - range_start_utf8 + range_start_utf16`.
-    /// We store UTF-16 range start, rather than the shift, because it makes
-    /// [`Self::convert_offset`] more efficient - 1 less instruction, and 1 less register.
-    /// <https://godbolt.org/z/bPvzfE9Wf>
-    range_start_utf16: u32,
     /// Previous UTF-8 offset which [`Utf8ToUtf16Converter::convert_offset`] was called with.
     /// Only used in conformance tests.
     #[cfg(feature = "conformance")]
@@ -57,19 +46,14 @@ impl<'t> Utf8ToUtf16Converter<'t> {
     /// Create new [`Utf8ToUtf16Converter`].
     #[cfg_attr(not(feature = "conformance"), expect(unused_variables))]
     pub(super) fn new(index: &'t NonAsciiIndex, ascending_order: bool) -> Self {
-        let mut converter = Self {
+        Self {
             index,
             range: index.first_range(),
-            range_start_utf8: 0,
-            range_start_utf16: 0,
-            range_len_utf8: 0,
             #[cfg(feature = "conformance")]
             previous_offset_utf8: 0,
             #[cfg(feature = "conformance")]
             ascending_order,
-        };
-        converter.sync_range();
-        converter
+        }
     }
 
     /// Reset this [`Utf8ToUtf16Converter`] to starting position.
@@ -77,23 +61,11 @@ impl<'t> Utf8ToUtf16Converter<'t> {
     /// After this call, it's ready to convert an ascending sequence of offsets in most efficient way.
     pub fn reset(&mut self) {
         self.index.seek_range(&mut self.range, 0);
-        self.sync_range();
 
         #[cfg(feature = "conformance")]
         {
             self.previous_offset_utf8 = 0;
         }
-    }
-
-    /// Copy current range of `self.range` into the fields used by the fast path. Returns the
-    /// range's shift. Subtract it from a UTF-8 offset in the range to get the UTF-16 offset.
-    #[inline]
-    fn sync_range(&mut self) -> u32 {
-        let (start, end, shift) = (self.range.start(), self.range.end(), self.range.shift());
-        self.range_start_utf8 = start;
-        self.range_len_utf8 = end - start;
-        self.range_start_utf16 = start - shift;
-        shift
     }
 
     /// Convert UTF-8 offset to UTF-16.
@@ -133,10 +105,10 @@ impl<'t> Utf8ToUtf16Converter<'t> {
             return;
         }
 
-        let bytes_from_start_of_range = utf8_offset.wrapping_sub(self.range_start_utf8);
-        if bytes_from_start_of_range < self.range_len_utf8 {
+        let bytes_from_start_of_range = utf8_offset.wrapping_sub(self.range.start());
+        if bytes_from_start_of_range < self.range.len() {
             // Offset is within current range
-            *offset = self.range_start_utf16 + bytes_from_start_of_range;
+            *offset = self.range.start_utf16() + bytes_from_start_of_range;
         } else {
             // Offset is outside current range - slow path
             self.convert_offset_slow(offset);
@@ -153,18 +125,17 @@ impl<'t> Utf8ToUtf16Converter<'t> {
     fn convert_offset_slow(&mut self, offset: &mut u32) {
         #[cfg(feature = "conformance")]
         if self.ascending_order {
-            assert!(*offset >= self.range_start_utf8);
+            assert!(*offset >= self.range.start());
         }
 
         let utf8_offset = *offset;
-        if utf8_offset < self.range_start_utf8 {
+        if utf8_offset < self.range.start() {
             self.index.seek_range(&mut self.range, utf8_offset);
         } else {
             // Offset is after current range.
             self.index.seek_range_forward(&mut self.range, utf8_offset);
         }
-        let shift = self.sync_range();
-        *offset = utf8_offset - shift;
+        *offset = self.range.start_utf16() + (utf8_offset - self.range.start());
     }
 
     /// Convert all spans in AST to UTF-16.

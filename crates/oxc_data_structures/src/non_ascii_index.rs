@@ -187,36 +187,64 @@ impl NonAsciiIndex {
 #[derive(Debug, Clone, Copy)]
 pub struct RangeState {
     utf8_to_utf16_deltas: Cursor,
-    start: u32,
-    end: u32,
-    shift: u32,
+    /// UTF-8 offset of start of current range.
+    start_utf8: u32,
+    /// Length of current range in UTF-8 bytes (`end - start_utf8`).
+    len_utf8: u32,
+    /// UTF-16 offset of start of current range (`start_utf8 - shift`).
+    /// Storing UTF-16 range start rather than the shift saves 1 instruction and 1 register
+    /// on the hot conversion path.
+    /// <https://godbolt.org/z/bPvzfE9Wf>
+    start_utf16: u32,
 }
 
 impl RangeState {
-    /// Start of current range
+    /// Start of current range in UTF-8 bytes.
     #[inline]
     pub fn start(&self) -> u32 {
-        self.start
+        self.start_utf8
+    }
+
+    /// Length of current range in UTF-8 bytes.
+    #[inline]
+    pub fn len(&self) -> u32 {
+        self.len_utf8
+    }
+
+    /// Returns `true` if the current range has zero length.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.len_utf8 == 0
+    }
+
+    /// Start of current range in UTF-16 code units.
+    #[inline]
+    pub fn start_utf16(&self) -> u32 {
+        self.start_utf16
     }
 
     /// End of current range (exclusive). `u32::MAX` for the last range.
     #[inline]
     pub fn end(&self) -> u32 {
-        self.end
+        self.start_utf8 + self.len_utf8
     }
 
-    /// Convert UTF-8 offsets `start..end` to UTF-16 by subtracting `shift`
+    /// Convert UTF-8 offsets `start..end` to UTF-16 by subtracting `shift`.
     #[inline]
     pub fn shift(&self) -> u32 {
-        self.shift
+        self.start_utf8 - self.start_utf16
     }
 }
 
 impl NonAsciiIndex {
     /// Create a [`RangeState`] at the first range.
     pub fn first_range(&self) -> RangeState {
-        let mut state =
-            RangeState { utf8_to_utf16_deltas: Cursor::default(), start: 0, end: 0, shift: 0 };
+        let mut state = RangeState {
+            utf8_to_utf16_deltas: Cursor::default(),
+            start_utf8: 0,
+            len_utf8: 0,
+            start_utf16: 0,
+        };
         self.seek_range(&mut state, 0);
         state
     }
@@ -224,14 +252,14 @@ impl NonAsciiIndex {
     /// Update `state` to the range `start..end` after advancing to that range with the cursor.
     #[inline]
     fn set_range(&self, state: &mut RangeState, (start, end): (u32, Option<u32>)) {
-        state.start = start;
-        state.end = end.unwrap_or(u32::MAX);
         let count = state.utf8_to_utf16_deltas.index() - usize::from(end.is_some());
+        let end = end.unwrap_or(u32::MAX);
         // `count <= utf8_to_utf16_deltas.len() <= u32::MAX`
         #[expect(clippy::cast_possible_truncation)]
-        {
-            state.shift = self.trimmed_prefix + count as u32;
-        }
+        let shift = self.trimmed_prefix + count as u32;
+        state.start_utf8 = start;
+        state.len_utf8 = end - start;
+        state.start_utf16 = start - shift;
     }
 
     /// Move `state` to the range containing `utf8_offset`.
@@ -239,7 +267,7 @@ impl NonAsciiIndex {
         let prefix = self.trimmed_prefix;
         if utf8_offset < prefix {
             state.utf8_to_utf16_deltas = self.utf8_to_utf16_deltas.cursor_from(0);
-            (state.start, state.end, state.shift) = (0, prefix, 0);
+            (state.start_utf8, state.len_utf8, state.start_utf16) = (0, prefix, 0);
             return;
         }
         state.utf8_to_utf16_deltas = self.utf8_to_utf16_deltas.cursor_from(0);
