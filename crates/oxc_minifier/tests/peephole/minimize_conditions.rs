@@ -1057,6 +1057,28 @@ fn test_negate_empty_if_stmt_consequent() {
 }
 
 #[test]
+fn test_compress_conditional_expression_inside_local_assignment() {
+    test(
+        "function f(path, is_mjs) { if (is_mjs) path += 'mjs'; else path += 'js'; return path }",
+        "function f(path, is_mjs) { return path += is_mjs ? 'mjs' : 'js' }",
+    );
+}
+
+#[test]
+fn test_conditional_assignment_inside_with_not_merged() {
+    test_same_options_source_type(
+        "function f(path, is_mjs) { with (obj) return is_mjs ? path += 'mjs' : path += 'js'; }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "function f(a, x) { with (obj) return x ? a = 0 : a = 1; }",
+        SourceType::script(),
+        &default_options(),
+    );
+}
+
+#[test]
 fn test_compress_conditional_expression_inside() {
     test("x ? a = 0 : a = 1", "a = +!x");
     test("let a = {}; x ? a.b = 0 : a.b = 1", "let a = {}; a.b = +!x");

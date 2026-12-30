@@ -274,6 +274,53 @@ fn collapse_assignment_during_fusion() {
 }
 
 #[test]
+fn merge_adjacent_string_add_assignments() {
+    test(
+        "function f(path) { path += '-a'; path += '-b'; return path }",
+        "function f(path) { return path += '-a-b' }",
+    );
+    test("function f(x) { return x += 'a', x += 'b' }", "function f(x) { return x += 'ab' }");
+    test(
+        "function f(path) { path += '-a'; path += '-b'; path += '-c'; return path }",
+        "function f(path) { return path += '-a-b-c' }",
+    );
+    test(
+        "function f(path) { path += `-a`; path += '-b'; return path }",
+        "function f(path) { return path += '-a-b' }",
+    );
+
+    test_same("function f(x) { return x += 1, x += 2 }");
+    test_same("function f(x) { return x += 1n, x += 2n }");
+    test_same("function f(x) { return x += 1, x += 'b' }");
+    test_same("function f(x, y) { return x += 'a', x += y }");
+    test_same("function f(o) { return o.x += 'a', o.x += 'b' }");
+    test_same("function f(x) { return x += 'a', x += 'b', eval('') }");
+    test_same("const x = 'c'; export function f() { return x += 'a', x += 'b' }");
+    test_same_options_source_type(
+        "function f(x) { with (obj) return x += 'a', x += 'b' }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_options_source_type(
+        "x += 'a'; x += 'b'",
+        "x += 'a', x += 'b'",
+        SourceType::script(),
+        &default_options(),
+    );
+    let mut options = default_options();
+    options.sequences = false;
+    test_same_options("function f(x) { x += 'a'; x += 'b'; return x }", &options);
+}
+
+#[test]
+fn minimize_issue_27205_sample() {
+    test(
+        "function f(is_mjs) { var path = 'file'; path += '-min'; path += '.'; if (is_mjs) { path += 'mjs'; } else { path += 'js'; } return console.log(path) }",
+        "function f(is_mjs) { return console.log('file-min.' + (is_mjs ? 'mjs' : 'js')) }",
+    );
+}
+
+#[test]
 fn collapse_assignment_in_sequence() {
     test("function f(a) { return a = g(), a }", "function f(a) { return a = g() }");
     test("function f(a) { return (g(), a += h()), a }", "function f(a) { return g(), a += h() }");

@@ -1,4 +1,6 @@
-use crate::{test, test_same};
+use oxc_span::SourceType;
+
+use crate::{default_options, test, test_same, test_same_options_source_type};
 
 #[test]
 fn merge_assignments_to_declarations_var() {
@@ -40,6 +42,41 @@ fn merge_assignments_to_declarations_let() {
     test_same("let a; a = foo(a)"); // `let a = foo(a)` will cause TDZ error
     test("let a; a = (() => a)()", "let a; a = a;"); // `let a = (() => a)()` will cause TDZ error
     test("let a; a = () => a", "let a = () => a");
+}
+
+#[test]
+fn merge_add_assignments_to_declarations() {
+    test("var path = 'file'; path += '-min';", "var path = 'file-min';");
+    test("let path = 'file'; path += '-min';", "let path = 'file-min';");
+    test("var x = 1; x += 'a';", "var x = '1a';");
+    test("var x = 1n; x += 'a';", "var x = '1a';");
+    // A sequence starting with `+=` must still merge its leading assignments.
+    test(
+        "var path = 'file'; path += '-min', path += '.', console.log(path);",
+        "console.log('file-min.');",
+    );
+    // Safe string-valued conditional RHS.
+    test(
+        "function f(is_mjs) { var path = 'file'; path += is_mjs ? 'mjs' : 'js'; return path + path }",
+        "function f(is_mjs) { var path = 'file' + (is_mjs ? 'mjs' : 'js'); return path + path }",
+    );
+
+    test_same("function f() { var path = 'file'; path += path; }");
+    test_same("function f() { var path = 'file'; path += foo(); }");
+    test_same("function f() { var path = { valueOf() { return path } }; path += '-min'; }");
+    test_same("function f() { var path = foo(); path += '-min'; }");
+    test_same("const path = 'file'; path += '-min';");
+    test_same_options_source_type(
+        "var path = 'file'; path += '-min';",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "function f() { with (obj) { var path = 'file'; path += '-min'; } }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same("function f() { var path = 'file'; path += '-min', eval('') }");
 }
 
 #[test]
