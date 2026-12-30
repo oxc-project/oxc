@@ -137,6 +137,7 @@ impl NonAsciiIndex {
 
     /// Returns `true` if UTF-8 and UTF-16 offsets are identical, so no conversion is required. That
     /// is the case when the source text is all ASCII and nothing was trimmed from its start.
+    #[inline]
     pub fn is_ascii_only(&self) -> bool {
         self.trimmed_prefix == 0 && self.utf8_to_utf16_deltas.is_empty()
     }
@@ -145,6 +146,7 @@ impl NonAsciiIndex {
     ///
     /// Offsets inside a character have no UTF-16 equivalent. The result for them never decreases as
     /// `utf8_offset` increases, and is at most the offset of the next character.
+    #[inline]
     pub fn utf16_offset(&self, utf8_offset: u32) -> u32 {
         if utf8_offset < self.trimmed_prefix {
             return utf8_offset;
