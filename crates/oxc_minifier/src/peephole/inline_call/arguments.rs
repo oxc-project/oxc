@@ -3,9 +3,9 @@
 
 use oxc_ast::ast::*;
 use oxc_str::Ident;
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::{precedence::Precedence, symbol::SymbolId};
 
-use super::{ArgumentOrder, InlineFunction, MAX_NODES, PeepholeOptimizations, Source};
+use super::{Analysis, ArgumentOrder, MAX_NODES, Operand, PeepholeOptimizations, Source};
 use crate::TraverseCtx;
 
 /// A set of zero-based argument positions in a bounded helper call.
@@ -58,6 +58,28 @@ impl ArgumentPlan {
 }
 
 impl<'a> PeepholeOptimizations {
+    pub(in crate::peephole) fn can_move_iife_arguments(
+        params: &FormalParameters<'a>,
+        arguments: &[Argument<'a>],
+        body: &Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        if params.items.len() != arguments.len() || arguments.len() > MAX_NODES {
+            return false;
+        }
+        let mut analysis = Analysis::new(None, params, true);
+        if analysis.record(body, Precedence::Lowest, ctx).is_none() {
+            return false;
+        }
+        ArgumentPlan::direct(
+            analysis.argument_order(),
+            &analysis.operands[..analysis.reads],
+            arguments,
+            ctx,
+        )
+        .is_some()
+    }
+
     pub(in crate::peephole) fn stable_argument_binding(
         argument: &Argument<'a>,
         ctx: &TraverseCtx<'a>,
@@ -93,31 +115,34 @@ pub(super) fn stable_argument<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> 
             .is_some_and(|(_, symbol)| PeepholeOptimizations::is_initialized_local(symbol, ctx))
 }
 
-impl<'a> InlineFunction<'a> {
-    pub(super) fn plan_arguments(
-        &self,
-        call: &CallExpression<'a>,
+impl ArgumentPlan {
+    pub(super) fn direct<'a>(
+        order: ArgumentOrder,
+        operands: &[Operand<'a>],
+        arguments: &[Argument<'a>],
         ctx: &TraverseCtx<'a>,
     ) -> Option<ArgumentPlan> {
         let mut plan = ArgumentPlan::default();
-        let ArgumentOrder::Check { used, eager } = self.order else { return Some(plan) };
+        let ArgumentOrder::Check { used, eager } = order else { return Some(plan) };
         let mut next_effect = 0;
         // An unused effect cannot overtake an earlier argument still evaluated in the body.
-        for (index, arg) in call.arguments.iter().enumerate() {
+        for (index, arg) in arguments.iter().enumerate() {
             if !used.contains(index) && !stable_argument(arg, ctx) {
                 plan.effects.insert(index);
                 next_effect = index + 1;
             }
         }
-        // Prefixing unused arguments can keep a captured object alive through
-        // calls in its own methods. Leave those calls to property folding.
-        if self.captures && !plan.effects.is_empty() {
-            return None;
-        }
-        for (read, operand) in self.operands.iter().enumerate() {
-            let Source::Argument(index) = operand.source else { continue };
+        for (read, operand) in operands.iter().enumerate() {
+            let Source::Argument(index) = operand.source else {
+                // Prefixing unused arguments can keep a captured object alive
+                // through calls in its own methods.
+                if !plan.effects.is_empty() {
+                    return None;
+                }
+                continue;
+            };
             let index = usize::from(index);
-            if !stable_argument(&call.arguments[index], ctx) {
+            if !stable_argument(&arguments[index], ctx) {
                 if operand.copy || read >= usize::from(eager) || index < next_effect {
                     return None;
                 }

@@ -608,11 +608,17 @@ impl<'a> PeepholeOptimizations {
         let mut removed_names = 0;
         let mut growth = 0usize;
         let mut reads = ArenaVec::new_in(ctx);
-        let mut live_params = params.items.iter().enumerate().filter_map(|(index, param)| {
-            let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
-            let symbol_id = id.symbol_id();
-            (!ctx.symbol_has_no_live_references(symbol_id)).then_some((index, id))
-        });
+        let mut planned = false;
+        let mut live_params = params
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, param)| {
+                let BindingPattern::BindingIdentifier(id) = &param.pattern else { unreachable!() };
+                let symbol_id = id.symbol_id();
+                (!ctx.symbol_has_no_live_references(symbol_id)).then_some((index, id))
+            })
+            .peekable();
         while let Some((index, id)) = live_params.next() {
             let symbol_id = id.symbol_id();
             if (!flags.is_arrow() && !flags.is_strict_mode())
@@ -669,18 +675,26 @@ impl<'a> PeepholeOptimizations {
             {
                 return false;
             }
-            if argument.is_none_or(Self::is_reorderable_literal) {
+            if planned || argument.is_none_or(Self::is_reorderable_literal) {
                 reads.push((reference_id, index));
                 continue;
             }
 
-            // Any other argument must be the only live argument and evaluated first
-            // in the body, before any effects could reorder its evaluation.
-            if is_pure
-                || !reads.is_empty()
-                || live_params.next().is_some()
-                || !arguments[index + 1..].iter().all(Self::is_reorderable_literal)
-            {
+            if is_pure {
+                return false;
+            }
+            if !reads.is_empty() || live_params.peek().is_some() {
+                if !flags.is_strict_mode()
+                    || !ctx.options().treeshake.manual_pure_functions.is_empty()
+                    || !Self::can_move_iife_arguments(params, arguments, body, ctx)
+                {
+                    return false;
+                }
+                planned = true;
+                reads.push((reference_id, index));
+                continue;
+            }
+            if !arguments[index + 1..].iter().all(Self::is_reorderable_literal) {
                 return false;
             }
             let Some(slot) = Self::first_iife_read_mut(body, reference_id, &arguments[index], ctx)
@@ -1199,24 +1213,19 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
             {
                 if let Some(arguments) = &mut self.arguments {
                     let index = self.reads[position].1;
-                    match arguments.get_mut(index) {
-                        Some(Argument::Identifier(arg)) => {
-                            let binding = self
-                                .ctx
-                                .scoping()
-                                .get_reference(arg.reference_id())
-                                .symbol_id()
-                                .unwrap();
-                            self.ctx.replace_identifier_read(ident, arg.name, binding);
-                        }
-                        Some(arg) => {
+                    if let Some(arg) = arguments.get_mut(index) {
+                        if let Argument::Identifier(id) = arg
+                            && let Some(binding) =
+                                self.ctx.scoping().get_reference(id.reference_id()).symbol_id()
+                        {
+                            self.ctx.replace_identifier_read(ident, id.name, binding);
+                        } else {
                             let value = arg.to_expression_mut().take_in(self.ctx);
                             self.ctx.replace_expression(expr, value);
                         }
-                        None => {
-                            let value = Expression::new_void_0(ident.span, self.ctx);
-                            self.ctx.replace_expression(expr, value);
-                        }
+                    } else {
+                        let value = Expression::new_void_0(ident.span, self.ctx);
+                        self.ctx.replace_expression(expr, value);
                     }
                 }
                 self.remaining -= 1;

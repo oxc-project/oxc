@@ -46,7 +46,7 @@ pub(super) fn candidate<'a>(
         return None;
     }
 
-    let mut analysis = Analysis::new(symbol, &f.params, true);
+    let mut analysis = Analysis::new(Some(symbol), &f.params, true);
     let mut simple = false;
     let effects = if let Statement::IfStatement(guard) = first {
         let Statement::ThrowStatement(throw) = &guard.consequent else { return None };
