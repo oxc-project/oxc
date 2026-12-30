@@ -625,6 +625,10 @@ fn test_remove_unused_uninitialized_module_var_expression() {
 
 #[test]
 fn test_fold_call_expression() {
+    test_same("parseInt('1', 1n)");
+    test_same("Number.parseInt('1', 1n)");
+    test_same("parseInt(...'', '1', 1n)");
+    test("Number.parseInt(10n, 10, 1n)", "");
     test_same("URL.canParse(...'')");
     test("URL.canParse(...'', 'x')", "");
     test(

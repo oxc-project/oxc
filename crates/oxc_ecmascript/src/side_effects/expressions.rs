@@ -700,6 +700,9 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
                 return true;
             }
             let object = object.name.as_str();
+            if object == "Number" && name == "parseInt" {
+                return !is_pure_global_function(name, &self.arguments, ctx);
+            }
             if name == "of" && object != "Array" {
                 return !is_pure_typed_array_of(object, &self.arguments, ctx);
             }
