@@ -1302,7 +1302,9 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::CallExpression(inner_call) = &mut expr.callee else { return };
-        if inner_call.optional || inner_call.arguments.len() != 1 {
+        // Object(null) and Object(undefined) produce non-callable objects. An optional
+        // call must still evaluate its arguments and throw instead of short-circuiting.
+        if expr.optional || inner_call.optional || inner_call.arguments.len() != 1 {
             return;
         }
         if !ctx.is_global_expr("Object", &inner_call.callee) {
