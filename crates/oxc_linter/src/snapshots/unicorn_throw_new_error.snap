@@ -202,3 +202,19 @@ source: crates/oxc_linter/src/tester.rs
    ·                   ─────────────
    ╰────
   help: Using `new` ensures the error is correctly initialized.
+
+  ⚠ unicorn(throw-new-error): Require `new` when throwing an error.
+   ╭─[throw_new_error.tsx:2:7]
+ 1 │ const CustomError = function CustomError() {};
+ 2 │ throw CustomError('message');
+   ·       ──────────────────────
+   ╰────
+  help: Using `new` ensures the error is correctly initialized.
+
+  ⚠ unicorn(throw-new-error): Require `new` when throwing an error.
+   ╭─[throw_new_error.tsx:2:7]
+ 1 │ function CustomError() {}
+ 2 │ throw CustomError('message');
+   ·       ──────────────────────
+   ╰────
+  help: Using `new` ensures the error is correctly initialized.

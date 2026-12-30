@@ -1,4 +1,7 @@
-use oxc_ast::{AstKind, ast::Expression};
+use oxc_ast::{
+    AstKind,
+    ast::{ChainElement, Expression, IdentifierReference},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
@@ -76,6 +79,20 @@ impl Rule for ThrowNewError {
         };
 
         if name.len() >= 5 && name.as_bytes()[0].is_ascii_uppercase() && name.ends_with("Error") {
+            // `new` cannot be applied to an optional-chained call
+            // (e.g. `Error?.()`, `lib?.Error()`, `getGlobalThis?.().Error()`).
+            if call_expr.optional || has_optional_chain_element(&call_expr.callee) {
+                return;
+            }
+
+            if let Expression::Identifier(ident) = call_expr.callee.without_parentheses() {
+                // A `*Error`-named identifier that resolves to an arrow function,
+                // async function, or generator cannot be invoked with `new`.
+                if is_non_constructible_function(ident, ctx) {
+                    return;
+                }
+            }
+
             if matches!(parent_kind, AstKind::Class(_)) {
                 ctx.diagnostic(throw_new_error_diagnostic(call_expr.span));
                 return;
@@ -90,6 +107,66 @@ impl Rule for ThrowNewError {
 
 fn is_data_tagged_error(callee: &Expression<'_>) -> bool {
     callee.is_specific_member_access("Data", "TaggedError")
+}
+
+/// Returns `true` if the expression is or contains an optional chain element,
+/// e.g. `Error?.()`, `lib?.Error()`, `getGlobalThis?.().Error()`.
+fn has_optional_chain_element(expr: &Expression<'_>) -> bool {
+    match expr.get_inner_expression() {
+        Expression::ChainExpression(chain) => match &chain.expression {
+            ChainElement::CallExpression(call) => {
+                call.optional || has_optional_chain_element(&call.callee)
+            }
+            element => {
+                let Some(member) = element.as_member_expression() else {
+                    return false;
+                };
+                member.optional() || has_optional_chain_element(member.object())
+            }
+        },
+        Expression::CallExpression(call) => {
+            call.optional || has_optional_chain_element(&call.callee)
+        }
+        expr => {
+            let Some(member) = expr.as_member_expression() else {
+                return false;
+            };
+            member.optional() || has_optional_chain_element(member.object())
+        }
+    }
+}
+
+/// Returns `true` if the identifier is declared in this file as an arrow function,
+/// an async function, or a generator function, none of which can be invoked with `new`.
+fn is_non_constructible_function(ident: &IdentifierReference<'_>, ctx: &LintContext<'_>) -> bool {
+    let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() else {
+        return false;
+    };
+
+    // Ambiguous declarations or variables that are written after their
+    // initialization cannot be resolved to a single function.
+    if ctx.scoping().symbol_is_mutated(symbol_id)
+        || ctx.scoping().symbol_declarations(symbol_id).nth(1).is_some()
+    {
+        return false;
+    }
+
+    let declaration = ctx.nodes().get_node(ctx.scoping().symbol_declaration(symbol_id));
+    match declaration.kind() {
+        AstKind::Function(function) => function.r#async || function.generator,
+        AstKind::VariableDeclarator(declarator) => declarator.init.as_ref().is_some_and(|init| {
+            is_non_constructible_function_expression(init.get_inner_expression())
+        }),
+        _ => false,
+    }
+}
+
+fn is_non_constructible_function_expression(expr: &Expression<'_>) -> bool {
+    match expr {
+        Expression::ArrowFunctionExpression(_) => true,
+        Expression::FunctionExpression(function) => function.r#async || function.generator,
+        _ => false,
+    }
 }
 
 #[test]
@@ -118,6 +195,16 @@ fn test() {
         "function RegisterServiceError() {\n    return function <T extends new (...arguments_: any[]) => Error>(constructor: T) {\n        return constructor;\n    };\n}\n\n@RegisterServiceError()\nexport class SomeError extends Error {}",
         "@decorators.RegisterServiceError()\nexport class SomeError extends Error {}",
         "class Service {\n    @OnQueueError()\n    handle() {}\n}",
+        "throw Error?.()",
+        "throw errors?.EmptyError('message')",
+        "throw lib?.Error('message')",
+        "throw lib?.mod.Error('message')",
+        "throw getGlobalThis?.().Error('message')",
+        "const EmptyError = (text) => new Error(text);\nthrow EmptyError('message');",
+        "let TypeError = (text) => new Error(text);\nthrow TypeError('message');",
+        "const GeneratorError = function* () {};\nthrow GeneratorError('message');",
+        "async function AsyncError() {}\nthrow AsyncError('message');",
+        "function* GeneratorError() {}\nthrow GeneratorError('message');",
     ];
 
     let fail = vec![
@@ -151,6 +238,9 @@ fn test() {
         // Unlike the `Data.TaggedError` factory above, generic error-looking calls in `extends`
         // clauses should still match upstream `eslint-plugin-unicorn` behavior.
         "class Foo extends CustomError() {}",
+        // Constructible function declarations and function expressions are still reported.
+        "const CustomError = function CustomError() {};\nthrow CustomError('message');",
+        "function CustomError() {}\nthrow CustomError('message');",
     ];
 
     let fix = vec![
