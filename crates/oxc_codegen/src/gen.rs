@@ -2034,8 +2034,12 @@ impl GenExpr for ObjectExpression<'_> {
                     p.print_comma();
                 }
                 if is_multi_line {
-                    p.print_newline_before(Some(item.node_id()));
-                    p.print_leading_comments(item.node_id());
+                    if p.has_any_comments_in_slot(Slot::Leading) {
+                        p.print_newline_before(Some(item.node_id()));
+                        p.print_leading_comments(item.node_id());
+                    } else {
+                        p.print_statement_newline();
+                    }
                     p.print_indent();
                 } else {
                     p.print_soft_space();

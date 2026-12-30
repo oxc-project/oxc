@@ -1027,10 +1027,15 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_stmts(&mut self, stmts: &[Statement<'_>], ctx: Context) {
+        let check_jsdoc = self.can_have_inline_jsdoc();
         for (i, stmt) in stmts.iter().enumerate() {
             self.print_semicolon_if_needed();
             stmt.gen_statement(self, ctx);
-            self.print_newline_before(stmts.get(i + 1).map(GetNodeId::node_id));
+            if check_jsdoc && let Some(next) = stmts.get(i + 1) {
+                self.print_newline_checking_jsdoc(next.node_id());
+            } else {
+                self.print_statement_newline();
+            }
         }
     }
 
