@@ -551,6 +551,9 @@ fn test_object_literal() {
     // Object-spread may trigger getters.
     test_same("({...a})");
     test_same("({...foo()})");
+    test_same("export function f(p) { ({ ...{ ...p, set x(v) {} } }); }");
+    test_same("({...{...{get [Symbol.iterator](){throw 1}}, set x(v) {}}})");
+    test_same("export function f(p) { ({ ...{ ...p, x() { return super.x } } }); }");
     // Spreading object literals is safe if contents are safe.
     test("({...{}})", "");
     test("({...{a: 1}})", "");

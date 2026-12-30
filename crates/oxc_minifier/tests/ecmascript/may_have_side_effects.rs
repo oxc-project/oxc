@@ -789,6 +789,9 @@ fn test_object_expression() {
     test("({...{}})", false);
     test("({...{a: 1}})", false);
     test("({...{a: foo()}})", true);
+    test("({...{...a}})", true);
+    test("({...{...{get a() {}}}})", true);
+    test("({...{...{a: 1}}})", false);
     test("({...{[foo()]: 1}})", true);
     // Getters are invoked when spreading
     test("({...{get a() {}}})", true);

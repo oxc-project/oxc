@@ -307,17 +307,9 @@ impl<'a> MayHaveSideEffects<'a> for ObjectPropertyKind<'a> {
                     match &e.argument {
                         Expression::ArrayExpression(arr) => arr.may_have_side_effects(ctx),
                         Expression::ObjectExpression(obj) => {
-                            obj.properties.iter().any(|property| match property {
-                                ObjectPropertyKind::ObjectProperty(p) => {
-                                    p.may_have_side_effects(ctx)
-                                }
-                                ObjectPropertyKind::MethodProperty(m) => {
-                                    m.kind == ObjectMethodKind::Get
-                                        || m.key.may_have_side_effects(ctx)
-                                }
-                                ObjectPropertyKind::SpreadProperty(e) => {
-                                    e.argument.may_have_side_effects(ctx)
-                                }
+                            obj.properties.iter().any(|property| {
+                                matches!(property, ObjectPropertyKind::MethodProperty(m) if m.kind == ObjectMethodKind::Get)
+                                    || property.may_have_side_effects(ctx)
                             })
                         }
                         Expression::StringLiteral(_) => false,
