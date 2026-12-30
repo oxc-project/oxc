@@ -1,0 +1,24 @@
+`oxfmt_css_0`
+color: red // swallowed
+;
+x: 1;
+
+`oxfmt_css_1`: `oxfmt_css_2` // name
+;
+x: 1;
+
+`oxfmt_css_3` // statement
+;
+x: 1;
+
+`oxfmt_css_4` // no semicolon
+.a {
+  x: 1;
+}
+
+`oxfmt_css_5` /* w */ // x
+;
+`oxfmt_css_6` /* w */ ;
+`oxfmt_css_7`: `oxfmt_css_8` /* w */ // x
+;
+x: 1;

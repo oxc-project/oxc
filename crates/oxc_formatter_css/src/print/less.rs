@@ -26,11 +26,11 @@ use crate::{
     },
 };
 
-/// `@name: value`. Returns `true` when the caller should append `;`.
+/// `@name: value`, without its `;`.
 pub(super) fn write_less_variable_declaration<'a>(
     decl: &LessVariableDeclaration<'a>,
     f: &mut CssFormatter<'_, 'a>,
-) -> bool {
+) {
     let source = f.context().source_text();
     // Prettier's `shouldPrecededBySoftline` matches `css-decl` only,
     // never atrule-variables; see `ValueContext::no_leading_softline`.
@@ -38,18 +38,10 @@ pub(super) fn write_less_variable_declaration<'a>(
     write!(f, "@");
     let name_span = to_span(decl.name.name.span());
     write!(f, text(source.text_for(&name_span)));
-    let colon_end = decl.colon_span.end;
     let value_start = decl.value.span().start;
-    let inline_before_colon = f.context().comments().iter_before(colon_end).any(|c| c.inline);
-    let ruleset = match &decl.value {
-        ComponentValue::LessDetachedRuleset(ruleset) => Some(ruleset),
-        _ => None,
-    };
-    // An inline comment before the colon makes postcss-less treat a detached ruleset as a plain at-rule:
-    // the text before the block is kept, props are lowercased, no `;`
-    if inline_before_colon && let Some(ruleset) = ruleset {
+    if let Some(ruleset) = plain_at_rule_ruleset(decl, f) {
         write_verbatim_prelude_rule(name_span.end, &ruleset.block, false, f);
-        return false;
+        return;
     }
     value::write_colon(decl.colon_span.start, f);
     // Comments AFTER the colon: the comments and line structure are kept (`@var: // c\n{`),
@@ -59,7 +51,8 @@ pub(super) fn write_less_variable_declaration<'a>(
     let own_line = value::has_own_line_lead(value_start, f);
     let breaks = inline_after_colon || own_line;
     let hard_list = breaks && top_level_value_breaks_hard(&decl.value, value_ctx, f);
-    let indented = breaks && ruleset.is_none() && !hard_list;
+    let is_ruleset = matches!(decl.value, ComponentValue::LessDetachedRuleset(_));
+    let indented = breaks && !is_ruleset && !hard_list;
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
         if own_line {
             write!(f, hard_line_break());
@@ -82,7 +75,22 @@ pub(super) fn write_less_variable_declaration<'a>(
         write!(f, body);
     }
     write_terminator_tail_comments(decl.span.end, f);
-    true
+}
+
+/// An inline comment before the colon makes postcss-less treat a detached ruleset as a plain at-rule:
+/// the text before the block is kept, props are lowercased, no `;`
+pub(super) fn plain_at_rule_ruleset<'b, 'a>(
+    decl: &'b LessVariableDeclaration<'a>,
+    f: &CssFormatter<'_, 'a>,
+) -> Option<&'b LessDetachedRuleset<'a>> {
+    match &decl.value {
+        ComponentValue::LessDetachedRuleset(ruleset)
+            if f.context().comments().iter_before(decl.colon_span.end).any(|c| c.inline) =>
+        {
+            Some(ruleset)
+        }
+        _ => None,
+    }
 }
 
 fn write_mixin_name<'a>(name: &LessMixinName<'a>, f: &mut CssFormatter<'_, 'a>) {

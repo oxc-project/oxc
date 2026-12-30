@@ -1,0 +1,37 @@
+a {
+  c: 1 /* w */ // x
+  ;
+  c1: 1 /* w */ /* v */ // x
+    // y
+    /* z */ ;
+  c2: 1
+    /* own */ // x
+  ;
+  c3: 1 2, 3 4 /* w */ // x
+  ;
+  c4: 1 !important /* w */ // x
+  ;
+  c5: 1 /* w */ // x
+}
+b {
+  @include foo /* w */ // x
+  ;
+  @include foo($a) /* w */ // x
+  ;
+  @extend .b /* w */ // x
+  ;
+  @include foo /* w */ ;
+  @extend .b /* w */ ;
+}
+$v: 1 /* w */ // x
+;
+$v: 1 !default /* w */ // x
+;
+$m: (a: 1) /* w */ // x
+;
+@import "a" /* w */ // x
+;
+@use "b" /* w */ // x
+;
+@foo bar /* w */ // x
+;

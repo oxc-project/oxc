@@ -1,0 +1,31 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+a {
+  /* prettier-ignore */
+  b   {}
+  //color: red
+  ;
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+a {
+  /* prettier-ignore */
+  b   {}
+  //color: red;
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+a {
+  /* prettier-ignore */
+  b   {}
+  //color: red;
+}
+
+===================== End =====================
