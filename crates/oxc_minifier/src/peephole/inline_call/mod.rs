@@ -6,7 +6,7 @@
 mod analysis;
 mod arguments;
 mod cost;
-mod guards;
+mod statements;
 mod substitute;
 mod temporaries;
 
@@ -103,8 +103,8 @@ impl<'a> InlineFunction<'a> {
     pub(super) fn collect(
         stmts: &[Statement<'a>],
         ctx: &mut TraverseCtx<'a>,
-    ) -> guards::Guards<'a> {
-        let mut guards = guards::Guards::new_in(ctx.allocator());
+    ) -> statements::StatementHelpers<'a> {
+        let mut helpers = statements::StatementHelpers::new_in(ctx.allocator());
         if stmts.is_empty()
             || ctx.is_tree_shake_only()
             || !(ctx.parent().is_function_body() || ctx.parent().is_program())
@@ -112,7 +112,7 @@ impl<'a> InlineFunction<'a> {
             || ctx.current_scope_flags().contains_direct_eval()
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
         {
-            return guards;
+            return helpers;
         }
 
         let mut callers = Callers::new_in(ctx.allocator());
@@ -123,8 +123,8 @@ impl<'a> InlineFunction<'a> {
                         && let Some(value) = f.body.as_deref().and_then(returned)
                     {
                         Self::register(id, &f.params, value, false, &mut callers, ctx);
-                    } else if let Some((symbol, guard)) = guards::candidate(index, f, ctx) {
-                        guards.insert(symbol, guard);
+                    } else if let Some((symbol, helper)) = statements::candidate(index, f, ctx) {
+                        helpers.insert(symbol, helper);
                     }
                 }
                 Statement::VariableDeclaration(decl) if !decl.kind.is_using() => {
@@ -154,7 +154,20 @@ impl<'a> InlineFunction<'a> {
         if !callers.is_empty() {
             Self::resolve_forwarders(&mut callers, ctx);
         }
-        guards
+        helpers
+    }
+
+    fn eligible_binding(
+        symbol: SymbolId,
+        params: &FormalParameters<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        !ctx.state.symbols.usage(symbol).has_writes()
+            && !ctx.state.symbols.is_implicitly_observable(symbol)
+            && ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()
+            && ctx.scoping().symbol_redeclarations(symbol).is_empty()
+            && params.is_simple_parameter_list()
+            && params.items.len() <= MAX_NODES
     }
 
     fn register(
@@ -169,15 +182,10 @@ impl<'a> InlineFunction<'a> {
         let usage = ctx.state.symbols.usage(symbol);
         if (!usage.has_multiple_reads()
             && !ctx.state.symbols.inline_functions.contains_key(&symbol))
-            || usage.has_writes()
-            || ctx.state.symbols.is_implicitly_observable(symbol)
+            || !Self::eligible_binding(symbol, params, ctx)
             || ctx.state.symbols.function_is_dead(symbol)
-            || ctx.scoping().symbol_scope_id(symbol) != ctx.current_scope_id()
-            || !ctx.scoping().symbol_redeclarations(symbol).is_empty()
             || (!ctx.current_scope_flags().is_strict_mode()
                 && PeepholeOptimizations::has_sloppy_alias_hazard(symbol, ctx))
-            || !params.is_simple_parameter_list()
-            || params.items.len() > MAX_NODES
         {
             return;
         }

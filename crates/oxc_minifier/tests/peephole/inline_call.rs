@@ -510,6 +510,14 @@ fn nested_argument_temporaries() {
 #[test]
 fn standalone_throw_guards() {
     test_smallest(
+        "export function run(a,b){function h(x){if(!x)throw x}h(a);a=b;h(a)}",
+        "export function run(a,b){if(!a||!(a=b))throw a}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){if(!x)throw 1}h(a);a=b;h(a)}",
+        "export function run(a,b){function h(x){if(!x)throw 1}h(a),a=b,h(a)}",
+    );
+    test_smallest(
         "export function run(a,b){function check(x){if(!x)throw x}check(a);check(b);return b}",
         "export function run(a,b){if(!a)throw a;if(!b)throw b;return b}",
     );
