@@ -4,8 +4,9 @@
 //! if every read was priced.
 
 mod analysis;
+mod arguments;
 mod cost;
-mod guards;
+mod statements;
 mod substitute;
 mod temporaries;
 
@@ -16,9 +17,11 @@ use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::{precedence::Precedence, reference::ReferenceFlags, symbol::SymbolId};
 
+pub(super) use self::cost::InlineCost;
 use self::{
     analysis::Analysis,
-    cost::{Adjacent, call_syntax, declaration_cost},
+    arguments::{ArgumentMask, ArgumentPlan},
+    cost::{Adjacent, CallSites, call_syntax, declaration_cost},
 };
 use super::PeepholeOptimizations;
 use crate::{CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor};
@@ -31,18 +34,17 @@ fn preserve_annotated_call(span: Span, pure: bool, ctx: &TraverseCtx<'_>) -> boo
 
 // Bound both the analysis of a rejected body and the depth of the recursive expansion.
 const MAX_NODES: usize = 16;
-const _: () = assert!(MAX_NODES <= u16::BITS as usize);
 
 #[derive(Clone, Copy)]
 enum ArgumentOrder {
     Direct,
-    Check { used: u16, eager: u8 },
+    Check { used: ArgumentMask, eager: u8 },
 }
 
 struct CallPlan<'a> {
     body: &'a Expression<'a>,
     operands: &'a [Operand<'a>],
-    effects: u16,
+    arguments: ArgumentPlan,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,7 +71,7 @@ pub struct InlineFunction<'a> {
     captures: bool,
     syntax: usize,
     declaration_cost: usize,
-    cost: InlineCost,
+    sites: CallSites,
     availability: Availability,
     identity: Identity,
 }
@@ -95,24 +97,14 @@ fn returned<'b, 'a>(body: &'b FunctionBody<'a>) -> Option<&'b Expression<'a>> {
     ret.argument.as_ref()
 }
 
-/// Sites that shrink independently can be rewritten immediately. For the
-/// remaining sites, compare their combined growth with one saved declaration.
-/// See Closure Compiler's FunctionInjector.inliningLowersCost.
-#[derive(Default)]
-struct InlineCost {
-    calls: usize,
-    growth: usize,
-    inline_all: bool,
-}
-
 type Callers<'a> = ArenaHashMap<'a, SymbolId, ArenaVec<'a, (SymbolId, usize)>>;
 
 impl<'a> InlineFunction<'a> {
     pub(super) fn collect(
         stmts: &[Statement<'a>],
         ctx: &mut TraverseCtx<'a>,
-    ) -> guards::Guards<'a> {
-        let mut guards = guards::Guards::new_in(ctx.allocator());
+    ) -> statements::StatementHelpers<'a> {
+        let mut helpers = statements::StatementHelpers::new_in(ctx.allocator());
         if stmts.is_empty()
             || ctx.is_tree_shake_only()
             || !(ctx.parent().is_function_body() || ctx.parent().is_program())
@@ -120,7 +112,7 @@ impl<'a> InlineFunction<'a> {
             || ctx.current_scope_flags().contains_direct_eval()
             || !ctx.options().treeshake.manual_pure_functions.is_empty()
         {
-            return guards;
+            return helpers;
         }
 
         let mut callers = Callers::new_in(ctx.allocator());
@@ -131,8 +123,8 @@ impl<'a> InlineFunction<'a> {
                         && let Some(value) = f.body.as_deref().and_then(returned)
                     {
                         Self::register(id, &f.params, value, false, &mut callers, ctx);
-                    } else if let Some((symbol, guard)) = guards::candidate(index, f, ctx) {
-                        guards.insert(symbol, guard);
+                    } else if let Some((symbol, helper)) = statements::candidate(index, f, ctx) {
+                        helpers.insert(symbol, helper);
                     }
                 }
                 Statement::VariableDeclaration(decl) if !decl.kind.is_using() => {
@@ -162,7 +154,20 @@ impl<'a> InlineFunction<'a> {
         if !callers.is_empty() {
             Self::resolve_forwarders(&mut callers, ctx);
         }
-        guards
+        helpers
+    }
+
+    fn eligible_binding(
+        symbol: SymbolId,
+        params: &FormalParameters<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        !ctx.state.symbols.usage(symbol).has_writes()
+            && !ctx.state.symbols.is_implicitly_observable(symbol)
+            && ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()
+            && ctx.scoping().symbol_redeclarations(symbol).is_empty()
+            && params.is_simple_parameter_list()
+            && params.items.len() <= MAX_NODES
     }
 
     fn register(
@@ -177,15 +182,10 @@ impl<'a> InlineFunction<'a> {
         let usage = ctx.state.symbols.usage(symbol);
         if (!usage.has_multiple_reads()
             && !ctx.state.symbols.inline_functions.contains_key(&symbol))
-            || usage.has_writes()
-            || ctx.state.symbols.is_implicitly_observable(symbol)
+            || !Self::eligible_binding(symbol, params, ctx)
             || ctx.state.symbols.function_is_dead(symbol)
-            || ctx.scoping().symbol_scope_id(symbol) != ctx.current_scope_id()
-            || !ctx.scoping().symbol_redeclarations(symbol).is_empty()
             || (!ctx.current_scope_flags().is_strict_mode()
                 && PeepholeOptimizations::has_sloppy_alias_hazard(symbol, ctx))
-            || !params.is_simple_parameter_list()
-            || params.items.len() > MAX_NODES
         {
             return;
         }
@@ -206,7 +206,7 @@ impl<'a> InlineFunction<'a> {
             return;
         }
         let mut analysis =
-            Analysis::new(symbol, params, ctx.current_scope_flags().is_strict_mode());
+            Analysis::new(Some(symbol), params, ctx.current_scope_flags().is_strict_mode());
         if analysis.record(value, Precedence::Lowest, ctx).is_none() {
             return;
         }
@@ -226,7 +226,7 @@ impl<'a> InlineFunction<'a> {
                 if plan.syntax <= analysis.syntax {
                     return;
                 }
-                inline_all = plan.cost.inline_all;
+                inline_all = plan.sites.inline_all;
             }
         }
         let plan = Self {
@@ -245,7 +245,7 @@ impl<'a> InlineFunction<'a> {
             ),
             availability,
             identity: Identity::Unchecked,
-            cost: InlineCost { inline_all, ..InlineCost::default() },
+            sites: CallSites::new(inline_all),
         };
         ctx.state.symbols.inline_functions.insert(symbol, plan);
     }
@@ -317,7 +317,7 @@ impl<'a> InlineFunction<'a> {
                             ),
                             availability: Availability::Ready,
                             identity: Identity::Unchecked,
-                            cost: InlineCost::default(),
+                            sites: CallSites::default(),
                         });
                 }
             }
@@ -333,63 +333,16 @@ impl<'a> InlineFunction<'a> {
             if plan.identity == Identity::Unchecked {
                 plan.identity = Identity::Safe;
             }
-            let cost = &mut plan.cost;
-            if cost.calls == 0 {
-                continue;
-            }
-            // Scoping still includes every reference dropped during this walk.
-            // An escape, blocked call or other unaccounted use keeps the helper.
-            if cost.calls == scoping.get_resolved_reference_ids(symbol).len()
-                && cost.growth < plan.declaration_cost
+            if plan
+                .sites
+                .finish(|| scoping.get_resolved_reference_ids(symbol).len(), plan.declaration_cost)
             {
-                cost.inline_all = true;
                 revisit |= validated;
             }
-            cost.calls = 0;
-            cost.growth = 0;
         }
         if revisit {
             ctx.notice_change();
         }
-    }
-
-    fn plan_arguments(
-        &self,
-        call: &CallExpression<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(u16, usize)> {
-        let ArgumentOrder::Check { used, eager } = self.order else { return Some((0, 0)) };
-        let mut effects = 0u16;
-        let mut next_effect = 0;
-        // Unused arguments run before the body. A later unused effect cannot
-        // overtake an earlier argument that still needs evaluation.
-        for (index, arg) in call.arguments.iter().enumerate() {
-            if used & (1 << index) == 0 && cost::stable_argument_cost(arg, ctx).is_none() {
-                effects |= 1 << index;
-                next_effect = index + 1;
-            }
-        }
-        // Prefixing unused arguments can keep a captured object alive through
-        // calls in its own methods. Leave those calls to property folding.
-        if self.captures && effects != 0 {
-            return None;
-        }
-        let mut copies = 0;
-        for (read, operand) in self.operands.iter().enumerate() {
-            let Source::Argument(index) = operand.source else { continue };
-            let index = usize::from(index);
-            if let Some(size) = cost::stable_argument_cost(&call.arguments[index], ctx) {
-                if operand.copy {
-                    copies += size;
-                }
-            } else {
-                if operand.copy || read >= usize::from(eager) || index < next_effect {
-                    return None;
-                }
-                next_effect = index + 1;
-            }
-        }
-        Some((effects, copies))
     }
 
     fn captures_resolve(&self, ctx: &TraverseCtx<'a>) -> bool {
@@ -448,7 +401,8 @@ impl<'a> InlineFunction<'a> {
                 Identity::Preserve;
             return None;
         }
-        let Some((effects, copies)) = plan.plan_arguments(call, ctx) else {
+        let Some(arguments) = ArgumentPlan::direct(plan.order, plan.operands, &call.arguments, ctx)
+        else {
             if !plan.captures && ctx.options().unused != CompressOptionsUnused::Keep {
                 ctx.state.body_frames.last_mut().needs_inline_temps = true;
             }
@@ -457,16 +411,14 @@ impl<'a> InlineFunction<'a> {
         let defer_identity = identity
             && plan.identity == Identity::Unchecked
             && ctx.options().unused != CompressOptionsUnused::Keep;
-        let result = CallPlan { body: plan.body, operands: plan.operands, effects };
-        if !plan.cost.inline_all {
-            let call_cost = call_syntax(call.arguments.len());
-            let replacement = plan.replacement_cost(call, effects, ctx) + copies;
+        let result = CallPlan { body: plan.body, operands: plan.operands, arguments };
+        let copies = plan.copy_cost(call)?;
+        if !plan.sites.inline_all {
+            let site = plan.site_cost(call, arguments, copies, ctx);
             if ctx.options().unused != CompressOptionsUnused::Keep {
-                let cost = &mut ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap().cost;
-                cost.calls += 1;
-                cost.growth = cost.growth.saturating_add(replacement.saturating_sub(call_cost));
+                ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap().sites.record(site);
             }
-            if replacement >= call_cost {
+            if !site.shrinks() {
                 return None;
             }
         }
@@ -483,7 +435,7 @@ impl<'a> InlineFunction<'a> {
         let Expression::CallExpression(call) = expr else { return };
         let Some(plan) = Self::plan_call(call, ctx) else { return };
         let span = call.span;
-        let result = plan.expand(call, ctx);
+        let result = plan.expand(call, &[], ctx);
         let result = PeepholeOptimizations::preserve_indirect_access_if_needed(span, result, ctx);
         ctx.replace_expression(expr, result);
     }

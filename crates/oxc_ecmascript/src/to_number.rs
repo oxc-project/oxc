@@ -38,7 +38,7 @@ impl<'a> ToNumber<'a> for Expression<'a> {
                 }
                 UnaryOperator::UnaryPlus => unary.argument.to_number(ctx),
                 UnaryOperator::UnaryNegation => unary.argument.to_number(ctx).map(|value| -value),
-                UnaryOperator::Void => Some(f64::NAN),
+                UnaryOperator::Void | UnaryOperator::Typeof => Some(f64::NAN),
                 _ => None,
             },
             Expression::ObjectExpression(obj) => {

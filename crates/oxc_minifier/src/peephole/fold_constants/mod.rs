@@ -243,7 +243,10 @@ impl<'a> PeepholeOptimizations {
             // A method's `super` is bound to the object literal it was defined in, so moving a
             // method that uses `super` into another object would change what `super` refers to.
             ObjectPropertyKind::MethodProperty(p) => {
-                matches!(p.kind, ObjectMethodKind::Method) && !p.value.contains_super()
+                // Direct eval can reference the method's super binding dynamically.
+                matches!(p.kind, ObjectMethodKind::Method)
+                    && !ctx.scoping().scope_flags(p.value.scope_id()).contains_direct_eval()
+                    && !p.value.contains_super()
             }
         })
     }

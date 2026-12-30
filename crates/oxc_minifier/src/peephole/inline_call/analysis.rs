@@ -9,7 +9,7 @@ use oxc_syntax::{
 };
 
 use super::{
-    ArgumentOrder, MAX_NODES, Operand, Source,
+    ArgumentMask, ArgumentOrder, MAX_NODES, Operand, Source,
     cost::{Adjacent, binary_operands, literal_cost, logical_left, parens, precedence},
     preserve_annotated_call,
 };
@@ -18,7 +18,7 @@ use crate::TraverseCtx;
 pub(super) struct Analysis<'b, 'a> {
     pub(super) operands: [Operand<'a>; MAX_NODES],
     pub(super) arguments: usize,
-    pub(super) function: SymbolId,
+    pub(super) function: Option<SymbolId>,
     pub(super) reads: usize,
     pub(super) nodes: usize,
     pub(super) strict: bool,
@@ -28,7 +28,11 @@ pub(super) struct Analysis<'b, 'a> {
 }
 
 impl<'b, 'a> Analysis<'b, 'a> {
-    pub(super) fn new(symbol: SymbolId, params: &'b FormalParameters<'a>, strict: bool) -> Self {
+    pub(super) fn new(
+        symbol: Option<SymbolId>,
+        params: &'b FormalParameters<'a>,
+        strict: bool,
+    ) -> Self {
         Self {
             operands: [Operand {
                 source: Source::Argument(0),
@@ -57,10 +61,12 @@ impl<'b, 'a> Analysis<'b, 'a> {
         {
             return ArgumentOrder::Direct;
         }
-        let used = operands.iter().fold(0, |mask, op| match op.source {
-            Source::Argument(index) => mask | (1 << index),
-            _ => mask,
-        });
+        let mut used = ArgumentMask::default();
+        for operand in operands {
+            if let Source::Argument(index) = operand.source {
+                used.insert(usize::from(index));
+            }
+        }
         ArgumentOrder::Check { used, eager: u8::try_from(self.eager).unwrap() }
     }
 
@@ -91,7 +97,7 @@ impl<'b, 'a> Analysis<'b, 'a> {
                 self.arguments += 1;
                 return Some(source);
             }
-            if symbol == self.function
+            if Some(symbol) == self.function
                 || !scoping.symbol_flags(symbol).is_variable()
                 || scoping.symbol_scope_id(symbol) != ctx.current_scope_id()
             {

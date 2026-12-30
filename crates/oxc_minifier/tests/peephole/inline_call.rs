@@ -99,6 +99,11 @@ fn unused_parameter_effects() {
 
 #[test]
 fn argument_order() {
+    let long = "a".repeat(65);
+    test_smallest(
+        &format!("function f(x,y){{return y-x}}use(f('{long}',a()),f('{long}',b()))"),
+        &format!("use(a()-'{long}',b()-'{long}')"),
+    );
     for expr in ["~x & y", "y - x", "x && y", "x.p + y", "x + x", "x + captured", "this.x + y"] {
         test_same_smallest(&format!("function f(x,y){{return {expr}}} use(f(a(),b()),f(c(),d()))"));
     }
@@ -142,6 +147,14 @@ fn reference_contexts() {
 
 #[test]
 fn declaration_cost() {
+    test_smallest(
+        "function f(x,y){return x.length}use(f,f,f(a,'x'),f(b,'xy'))",
+        "function f(x,y){return x.length}use(f,f,f(a,'x'),b.length)",
+    );
+    test_smallest(
+        "function f(x,y){return x.length}use(f,f,f(a,log()),f(b,'unused'))",
+        "function f(x,y){return x.length}use(f,f,f(a,log()),b.length)",
+    );
     test_smallest(
         "function f(x){return x+(12345678-12345677)} use(f(a),f(b),f(c),f(d),f(e),f(g))",
         "use(a+1,b+1,c+1,d+1,e+1,g+1)",
@@ -427,6 +440,14 @@ fn unsafe_write_targets_and_argument_order() {
 #[test]
 fn evaluate_multi_use_arguments_once() {
     test_smallest(
+        "export function run(){function f(x,y){return x+x}return [f(a(),b()),f(c(),d())]}",
+        "export function run(){var _0=a();return b(),[_0+_0,(_0=c(),d(),_0+_0)]}",
+    );
+    test_smallest(
+        "export function run(){function f(x,y){return y*y}return [f(a(),b()),f(c(),d())]}",
+        "export function run(){var _0;return a(),[(_0=b())*_0,(c(),(_0=d())*_0)]}",
+    );
+    test_smallest(
         "export function run(){function sq(x){return x*x}return [sq(a()),sq(b())]}",
         "export function run(){var _0;return [(_0=a())*_0,(_0=b())*_0]}",
     );
@@ -455,6 +476,13 @@ fn evaluate_multi_use_arguments_once() {
 #[test]
 fn nested_argument_temporaries() {
     test_smallest(
+        "export function run(){function f(x,y){return x+x}function g(z){return z*z}return [f(a(),g(b())),f(c(),g(d()))]}",
+        "export function run(){var _0=a(),_1;return (_1=b())*_1,[_0+_0,(_0=c(),(_1=d())*_1,_0+_0)]}",
+    );
+    test_same_smallest(
+        "export function run(){function f(x,y){return x+x}return f(a(),f(b(),c()))}",
+    );
+    test_smallest(
         "export function run(){function f(x){return x+x}function g(a,b){return b-a}return [g(a(),b()),f(x()),f(y()),g]}",
         "export function run(){var _0;function g(a,b){return b-a}return [g(a(),b()),(_0=x())+_0,(_0=y())+_0,g]}",
     );
@@ -481,6 +509,14 @@ fn nested_argument_temporaries() {
 
 #[test]
 fn standalone_throw_guards() {
+    test_smallest(
+        "export function run(a,b){function h(x){if(!x)throw x}h(a);a=b;h(a)}",
+        "export function run(a,b){if(!a||!(a=b))throw a}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){if(!x)throw 1}h(a);a=b;h(a)}",
+        "export function run(a,b){function h(x){if(!x)throw 1}h(a),a=b,h(a)}",
+    );
     test_smallest(
         "export function run(a,b){function check(x){if(!x)throw x}check(a);check(b);return b}",
         "export function run(a,b){if(!a)throw a;if(!b)throw b;return b}",

@@ -33,6 +33,8 @@ fn preserve_throwing_from_code_point_calls() {
     test("String.fromCodePoint(undefined)", "String.fromCodePoint(void 0)");
     test_same("String.fromCodePoint(65, '0x110000')");
     test_same("String.fromCodePoint('abc')");
+    test_same("String.fromCodePoint(typeof missing)");
+    test("String.fromCharCode(typeof x)", "");
     test("String.fromCodePoint('65', '-0', null)", "");
     test("String.fromCharCode('3.14', undefined)", "");
 }
@@ -623,6 +625,8 @@ fn test_remove_unused_uninitialized_module_var_expression() {
 
 #[test]
 fn test_fold_call_expression() {
+    test_same("URL.canParse(...'')");
+    test("URL.canParse(...'', 'x')", "");
     test(
         "export function f(foo) { Uint8Array.of(foo); BigInt64Array.of(foo); }",
         "export function f(foo) {}",
