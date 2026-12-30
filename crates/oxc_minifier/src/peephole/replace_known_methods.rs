@@ -4,7 +4,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToUint32,
+    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToNumber, ToUint32,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, IsLiteralValue, ValueType,
     },
@@ -67,6 +67,7 @@ impl<'a> PeepholeOptimizations {
             "concat" => Self::try_fold_concat(*span, arguments, callee, ctx),
             "join" => Self::try_fold_array_join(*span, arguments, object, ctx),
             "reverse" if arguments.is_empty() => Self::try_fold_array_reverse(object, ctx),
+            "slice" if arguments.len() <= 2 => Self::try_fold_array_slice(arguments, object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
             "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
             "keys" if ctx.is_global_expr("Object", object) => {
@@ -518,6 +519,50 @@ impl<'a> PeepholeOptimizations {
             }
         }
         array.elements.reverse();
+        Some(object.take_in(ctx))
+    }
+
+    fn try_fold_array_slice(
+        arguments: &Arguments<'a>,
+        object: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let Expression::ArrayExpression(array) = object else { return None };
+        let len = array.elements.len();
+        let index = |arg: Option<&Argument<'a>>, default| {
+            let Some(arg) = arg else { return Some(default) };
+            let expr = arg.as_expression()?;
+            if expr.may_have_side_effects(ctx) {
+                return None;
+            }
+            let value = expr.evaluate_value(ctx)?;
+            if matches!(value, ConstantValue::Undefined) {
+                return Some(default);
+            }
+            let n = value.to_number(ctx)?.trunc();
+            // Saturating casts map NaN to zero and infinite offsets beyond either end.
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let offset = n.abs() as usize;
+            Some(if n < 0.0 { len.saturating_sub(offset) } else { offset.min(len) })
+        };
+        let start = index(arguments.first(), 0)?;
+        let end = index(arguments.get(1), len)?.max(start);
+
+        for (i, element) in array.elements.iter().enumerate() {
+            if element.is_spread()
+                || (!(start..end).contains(&i) && element.may_have_side_effects(ctx))
+            {
+                return None;
+            }
+        }
+
+        for range in [end..len, 0..start] {
+            for element in array.elements.drain(range) {
+                if let Some(expr) = element.as_expression() {
+                    ctx.drop_expression(expr);
+                }
+            }
+        }
         Some(object.take_in(ctx))
     }
 
