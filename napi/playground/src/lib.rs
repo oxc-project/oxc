@@ -129,6 +129,7 @@ impl Oxc {
         // Phase 2: Build semantic analysis
         let semantic =
             self.build_semantic(&program, run_options, parser_options, &control_flow_options);
+        let has_syntax_errors = !self.diagnostics.is_empty();
 
         // Phase 3: Run linter
         let linter_module_record = Arc::new(ModuleRecord::new(&path, &module_record, &semantic));
@@ -170,7 +171,8 @@ impl Oxc {
         }
 
         // Phase 6: Apply transformations
-        if run_options.transform {
+        // The transformer and the minifier only support programs without syntax errors
+        if run_options.transform && !has_syntax_errors {
             scoping = self.apply_transformations(
                 &allocator,
                 &path,
@@ -188,7 +190,11 @@ impl Oxc {
         }
 
         // Phase 7: Apply minification
-        let minifier_return = self.apply_minification(&allocator, &mut program, &options);
+        let minifier_return = if has_syntax_errors {
+            None
+        } else {
+            self.apply_minification(&allocator, &mut program, &options)
+        };
 
         // Phase 8: Generate code
         self.codegen(&path, &program, minifier_return, run_options, &codegen_options);
