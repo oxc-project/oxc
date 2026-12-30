@@ -27,6 +27,12 @@ fn merge_assignments_to_declarations_var() {
 #[test]
 fn merge_assignments_to_declarations_let() {
     test("let a; a = 0", "let a = 0");
+    test(
+        "function f(expr) { let a; a = expr; use(a, a) }",
+        "function f(expr) { let a = expr; use(a, a) }",
+    );
+    test_same("let a; a = a");
+    test_same("let a; a = unknown");
     test_same("let a = 0; a = 1"); // this can be improved to `let a = 1`
     test_same("let a = 0; a = b()"); // `b()` may access `a`
     test_same("let a = b(); a = c()"); // `c()` may access `a`
@@ -40,6 +46,21 @@ fn merge_assignments_to_declarations_let() {
     test_same("let a; a = foo(a)"); // `let a = foo(a)` will cause TDZ error
     test("let a; a = (() => a)()", "let a; a = a;"); // `let a = (() => a)()` will cause TDZ error
     test("let a; a = () => a", "let a = () => a");
+}
+
+#[test]
+fn merge_assignments_to_exported_declarations() {
+    test(
+        "export let foo; foo = {}, foo.x = () => {}, foo.y = () => {}",
+        "export let foo = {}; foo.x = () => {}, foo.y = () => {}",
+    );
+    test("export var a, b; a = f(); b = g()", "export var a = f(), b = g()");
+    test("const expr = get(); export let a; a = expr", "const expr = get(); export let a = expr");
+    test_same("export let a; a = read()");
+    test_same("export let a; a = a");
+    test_same("export let a; a = unknown");
+    test_same("import { b } from './b'; export let a; a = b");
+    test_same("export let a = 1; a = 2");
 }
 
 #[test]
@@ -99,7 +120,7 @@ fn take_leading_assignments_from_statements() {
 
 #[test]
 fn take_leading_assignments_edge_cases() {
-    // `let` may only take a literal, otherwise a TDZ error can be introduced
+    // A call can observe the binding before the initializer completes.
     test_same("function f(b) { let a; return a = c(), b }");
     // Annex B initializer in a for-in head is evaluated before the right hand side
     test_same("function f() { var a; for (var x = (a = 1) in (a = 2, obj)) foo() }");
