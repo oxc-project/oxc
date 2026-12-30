@@ -299,8 +299,8 @@ fn dce_logical_expression() {
 #[test]
 fn dce_var_hoisting() {
     test(
-        "export function f() { return value; // keep\nvar value = load(); }",
-        "export function f() { return value; // keep\nvar value; }",
+        "export function f() { return [value]; // keep\nvar value = load(); }",
+        "export function f() { return [value]; // keep\nvar value; }",
     );
     test(
         "export function f() { return 1;\n// unused\nvar value = load(); }",
@@ -966,6 +966,25 @@ fn fold_optional_chain_on_undefined_let_binding() {
 }
 
 #[test]
+fn propagate_uninitialized_local_var() {
+    test("export function f() { var x; if (x) foo(); return x }", "export function f() {}");
+    test(
+        "export function f() { var x; return () => x === void 0 }",
+        "export function f() { return () => true }",
+    );
+    test_same("export function f(x) { var x; return x }");
+    test_same("export function f() { function x() {} var x; return x }");
+    test_same("export function f(v) { var x; return v && (x = 1), x }");
+    test_same("export function f(v) { for (var x of v) use(x); return x }");
+    test_same("export function f() { var x; return eval('x = 1'), x }");
+    test_same_source_type("function f() { var arguments; return arguments }", SourceType::script());
+    test_same_source_type(
+        "function f(v) { var x; if (v) { function x() {} } return x }",
+        SourceType::script(),
+    );
+}
+
+#[test]
 fn fold_optional_chain_on_undefined_var_binding() {
     // https://github.com/rolldown/rolldown/issues/10659
     // An uninitialized module-scoped `var` with no writes is always `undefined`,
@@ -990,8 +1009,7 @@ fn fold_optional_chain_on_undefined_var_binding() {
     );
     // Script-root `var`s are observable and mutable through the global object.
     test_same_source_type("var slot; function call() { slot?.() } call()", SourceType::script());
-    // Function-scoped vars are outside this optimization.
-    test_same("export function call() { var slot; slot?.() }");
+    test("export function call() { var slot; slot?.() }", "export function call() {}");
     // A name inside `with` may resolve to a property instead of a local binding.
     test_same_source_type(
         "function call(obj) { var slot; with (obj) slot?.() } call(obj)",

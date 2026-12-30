@@ -52,8 +52,8 @@ fn redeclarations_with_synthetic_spans() {
         "export function f() { try { x() } catch (e) { return e } }",
     );
     test_unspanned_bindings(
-        "export function f() { try { x() } catch (e) { if (0) var e } return e }",
-        "export function f() { try { x() } catch (e) { var e } return e }",
+        "export function f() { try { x() } catch (e) { if (0) var e } return [e] }",
+        "export function f() { try { x() } catch (e) { var e } return [e] }",
     );
     test_unspanned_bindings(
         "export function f() { var x; function x() {} }",
