@@ -33,6 +33,8 @@ fn preserve_throwing_from_code_point_calls() {
     test("String.fromCodePoint(undefined)", "String.fromCodePoint(void 0)");
     test_same("String.fromCodePoint(65, '0x110000')");
     test_same("String.fromCodePoint('abc')");
+    test_same("String.fromCodePoint(...'1a')");
+    test("String.fromCodePoint(...'42')", "");
     test_same("String.fromCodePoint(typeof missing)");
     test_same("String.fromCodePoint(65, function() {})");
     test_same("String.fromCodePoint(() => 1)");

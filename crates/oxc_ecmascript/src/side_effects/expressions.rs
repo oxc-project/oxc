@@ -718,11 +718,7 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
             }
             if object == "String"
                 && name == "fromCodePoint"
-                && self
-                    .arguments
-                    .iter()
-                    .filter_map(Argument::as_expression)
-                    .any(|expr| is_provably_invalid_code_point(expr, ctx))
+                && self.arguments.iter().any(|arg| is_provably_invalid_code_point(arg, ctx))
             {
                 return true;
             }
@@ -830,16 +826,25 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
     }
 }
 
-/// Whether `expr` is known to coerce to a number that makes `String.fromCodePoint`
-/// throw a `RangeError`.
+/// Whether `arg` supplies an invalid code point that makes `String.fromCodePoint` throw.
 ///
 /// Unknown coercion results leave the call eligible for removal.
 /// [`any_arg_throws_to_number`] handles BigInt arguments.
 fn is_provably_invalid_code_point<'a>(
-    expr: &Expression<'a>,
+    arg: &Argument<'a>,
     ctx: &impl MayHaveSideEffectsContext<'a>,
 ) -> bool {
-    expr.to_number(ctx)
+    if let Argument::SpreadElement(spread) = arg {
+        let Expression::StringLiteral(s) = &spread.argument else { return false };
+        // Each character is converted separately. Only digits and whitespace yield numbers.
+        return s.value.as_str().is_none_or(|s| {
+            s.chars().any(|c| {
+                !c.is_ascii_digit() && !crate::string_to_number::is_str_white_space_char(c)
+            })
+        });
+    }
+    arg.to_expression()
+        .to_number(ctx)
         .is_some_and(|value| !(0.0..=f64::from(0x10_FFFF)).contains(&value) || value.fract() != 0.0)
 }
 
