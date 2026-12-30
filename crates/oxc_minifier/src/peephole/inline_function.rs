@@ -762,6 +762,22 @@ impl<'a> DeclarationInliner<'a, '_> {
         self.destination = previous;
     }
 
+    // Expand these calls before statement fusion buries them in a sequence.
+    fn should_inline_block(&self, func: &Function<'a>) -> bool {
+        if let Some(body) = &func.body
+            && let [stmt] = body.statements.as_slice()
+            && (stmt.is_iteration_statement() || matches!(stmt, Statement::TryStatement(_)))
+        {
+            return true;
+        }
+        self.function_depth != 0
+            && func.params.items.len() > 1
+            && func.params.items.iter().any(|param| {
+                matches!(&param.pattern, BindingPattern::BindingIdentifier(id)
+                    if self.ctx.scoping().get_resolved_reference_ids(id.symbol_id()).len() > 1)
+            })
+    }
+
     fn visit_callee(
         &mut self,
         callee: &mut Expression<'a>,
@@ -794,18 +810,13 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        if self.function_depth != 0
-            && let Statement::ExpressionStatement(stmt) = it
+        if let Statement::ExpressionStatement(stmt) = it
             && let Expression::CallExpression(call) = &mut stmt.expression
             && matches!(call.callee, Expression::Identifier(_))
         {
             self.visit_call_expression(call);
             if let Expression::FunctionExpression(func) = &call.callee
-                && func.params.items.len() > 1
-                && func.params.items.iter().any(|param| {
-                    matches!(&param.pattern, BindingPattern::BindingIdentifier(id)
-                        if self.ctx.scoping().get_resolved_reference_ids(id.symbol_id()).len() > 1)
-                })
+                && self.should_inline_block(func)
                 && let Some(block) =
                     PeepholeOptimizations::take_iife_block(it, self.destination, self.ctx)
             {
