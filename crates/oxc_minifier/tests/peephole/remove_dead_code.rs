@@ -312,6 +312,18 @@ fn test_remove_empty_static_block() {
 }
 
 #[test]
+fn test_remove_empty_base_constructor() {
+    test("class A { constructor() {} }", "class A {}");
+    test("use(class { x = f(); constructor() {} })", "use(class { x = f() })");
+    test_same("class A extends B { constructor() {} }");
+    test_same("class A extends null { constructor() {} }");
+    test_same("class A { constructor(x) {} }");
+    test_same("class A { constructor(x = f()) {} }");
+    test_same("class A { constructor(...[x]) {} }");
+    test_same("class A { constructor() { f() } }");
+}
+
+#[test]
 fn keep_module_syntax() {
     test_same("throw foo; export let bar");
     test_same("throw foo; export default bar");

@@ -132,7 +132,7 @@ fn test_remove_unused_this() {
     );
 
     // Non-derived constructors always have `this` initialized — safe to drop.
-    test("export class Foo { constructor() { this; } }", "export class Foo { constructor() {} }");
+    test("export class Foo { constructor() { this; } }", "export class Foo {}");
     // Derived constructor, but `this` is after `super()` — safe to drop.
     test(
         "export class Foo extends Bar { constructor() { super(); this; } }",
@@ -170,7 +170,7 @@ fn test_remove_unused_this() {
     // belongs to the inner constructor, not the outer one.
     test(
         "export class A extends B { constructor() { class C { constructor() { this; } } super(); } }",
-        "export class A extends B { constructor() { class C { constructor() {} } super(); } }",
+        "export class A extends B { constructor() { class C {} super(); } }",
     );
 
     // A nested class's computed key uses the outer constructor's `this`, so a
