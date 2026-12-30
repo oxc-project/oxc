@@ -330,13 +330,21 @@ impl EliasFano {
     ///
     /// Returns `(lower_bound, next)` where `next > x` (or `None`, if it doesn't exist), and
     ///  `lower_bound <= x`, or `prev`. The cursor is left after `next`, as if returned by
-    /// [`next_at`](Self::next_at). x must `>= prev`.
+    /// [`next_at`](Self::next_at).
+    ///
+    /// The following must be true:
+    /// 1. `x >= prev`
+    /// 2. Let `arr` be the array. If the cursor is not at the end, `prev <= arr[cursor.index()]`
+    ///    and if `cursor.index()` is not 0, `arr[cursor.index() - 1] <= prev`. This ensures bit
+    ///    `(prev >> lower_bit_count) + cursor.index()` has exactly `prev >> lower_bit_count`
+    ///    preceding zero bits in `upper_bits`.
     ///
     /// Equivalent to calling `next_at` until a value `> x`, but has the optimization that we skip
     /// to `x`'s bucket using `skip_pointers`.
     #[must_use]
     #[expect(clippy::cast_possible_truncation)]
     pub fn advance_to(&self, cursor: &mut Cursor, x: u32, mut prev: u32) -> (u32, Option<u32>) {
+        debug_assert!(x >= prev);
         if cursor.index >= self.len {
             return (prev, None);
         }
