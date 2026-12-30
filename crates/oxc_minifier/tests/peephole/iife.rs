@@ -783,7 +783,7 @@ fn snapshot_unstable_iife_arguments() {
     );
     test_smallest(
         "export function f(obj, proto) { (function(x) { return x.__proto__ = proto, x.a = 2 })(obj) }",
-        "export function f(obj, proto) { var _0 = obj; _0.__proto__ = proto, _0.a = 2 }",
+        "export function f(obj, proto) { obj.__proto__ = proto, obj.a = 2 }",
     );
     test(
         "function f(value) { return (function(x) { return [x, value = other, x] })(value) }",
@@ -1356,7 +1356,7 @@ fn inline_iife_loops_and_handlers() {
 #[test]
 fn initialize_namespace_before_inlined_iife() {
     test_smallest(
-        "export let foo; (function(ns) { const x = ns.x = () => {}; const y = ns.y = () => {}; })(foo || (foo = {}));",
-        "export let foo = {}; { let ns = foo; ns.x = () => {}, ns.y = () => {}; }",
+        "export let foo2; (function(ns) { const x = ns.x = () => {}; const y = ns.y = () => {}; const z = ns.z = () => {}; })(foo2 || (foo2 = {}));",
+        "export let foo2 = {}; foo2.x = () => {}, foo2.y = () => {}, foo2.z = () => {};",
     );
 }

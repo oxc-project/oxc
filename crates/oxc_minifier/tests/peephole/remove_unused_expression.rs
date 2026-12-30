@@ -1120,7 +1120,7 @@ fn test_property_write_side_effects() {
     // Alias where target is exported: must preserve the property write
     test_options(
         "const a = {}; const b = a; b.add = 1; export { a };",
-        "const a = {}, b = a; b.add = 1; export { a };",
+        "const a = {}; a.add = 1; export { a };",
         &options,
     );
     test_options(
