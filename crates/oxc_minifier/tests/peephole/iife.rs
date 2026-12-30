@@ -1360,3 +1360,13 @@ fn initialize_namespace_before_inlined_iife() {
         "export let foo = {}; foo.x = () => {}, foo.y = () => {};",
     );
 }
+
+#[test]
+fn promote_iife_var_locals() {
+    test_smallest(
+        "export function run(a,b){return 1+(function(x){var y=read(x);return y*y})(a)}",
+        "export function run(a,b){var y$1;return 1+(y$1=read(a))*y$1}",
+    );
+    test_same("export function run(a,b){return [(function(x){var y=read(x);return ()=>y})(a)]}");
+    test_same("export function run(a,b){return [(function(x){var y=read(x,y);return y*y})(a)]}");
+}

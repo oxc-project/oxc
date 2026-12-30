@@ -290,9 +290,7 @@ impl<'a> PeepholeOptimizations {
             }
             _ => return None,
         };
-        if !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Const)
-            || decl.declarations.len() > MAX_LOCALS
-        {
+        if decl.kind.is_using() || decl.declarations.len() > MAX_LOCALS {
             return None;
         }
         if decl.declarations.iter().any(|local| local.init.is_none())
