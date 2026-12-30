@@ -430,6 +430,26 @@ fn test_fold_string_replace_all_empty_search_utf16() {
 }
 
 #[test]
+fn test_fold_string_substr() {
+    test("x = 'abcdef'.substr(2, 3)", "x = 'cde'");
+    test("x = 'abcdef'.substr()", "x = 'abcdef'");
+    test("x = 'abcdef'.substr(-2)", "x = 'ef'");
+    test("x = 'abcdef'.substr(-10, 2)", "x = 'ab'");
+    test("x = 'abcdef'.substr(4, 10)", "x = 'ef'");
+    test("x = 'abcdef'.substr(7, 1)", "x = ''");
+    test("x = 'abcdef'.substr(1, -2)", "x = ''");
+    test("x = 'abcdef'.substr(1.9, 2.9)", "x = 'bc'");
+    test("x = 'abcdef'.substr(2, void 0)", "x = 'cdef'");
+    test("x = 'abcdef'.substr(2, NaN)", "x = ''");
+    test("x = 'abcdef'.substr(-Infinity, Infinity)", "x = 'abcdef'");
+    test("x = 'a😀b'.substr(-3, 1)", "x = '\\ud83d'");
+    test_same("x = 'abc'.substr(i, 1)");
+    test_same("x = 'abc'.substr(1, f())");
+    test_same("x = 'abc'.substr(...a)");
+    test_same("x = 'abc'.substr(1, 2, f())");
+}
+
+#[test]
 fn test_fold_string_substring() {
     test("x = 'abcde'.substring(0,2)", "x = 'ab'");
     test("x = 'abcde'.substring(1,2)", "x = 'b'");
