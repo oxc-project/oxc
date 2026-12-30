@@ -573,7 +573,7 @@ impl<'a> CallResultBinding<'a, '_> {
         {
             return None;
         }
-        self.id.name = ctx.rename_local_binding(symbol_id);
+        self.id.name = ctx.rename_local_binding(symbol_id, self.id.name.as_str());
         self.renames.insert(symbol_id, self.id.name);
         bindings.names.remove(&name);
         Some(())

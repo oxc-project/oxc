@@ -237,14 +237,14 @@ impl<'a> PeepholeOptimizations {
         let (name, binding, assignment) = if let Some((name, binding)) = reusable {
             (name, Some(binding), None)
         } else {
-            let name = ctx.promote_iife_binding(id);
+            let name = ctx.promote_iife_binding(id, id.name.as_str());
             let value = argument.to_expression_mut().take_in(ctx);
             (name, None, Some(ctx.new_local_assignment(id.span, name, id.symbol_id(), value)))
         };
         let mut effects = ArenaVec::new_in(ctx);
         for local in &mut *body.locals {
             let BindingPattern::BindingIdentifier(id) = &mut local.id else { unreachable!() };
-            id.name = ctx.promote_iife_binding(id);
+            id.name = ctx.promote_iife_binding(id, id.name.as_str());
             if let Some(init) = local.init.take() {
                 effects.push(ctx.new_local_assignment(id.span, id.name, id.symbol_id(), init));
             }
@@ -980,7 +980,7 @@ impl<'a> PeepholeOptimizations {
             let BindingPattern::BindingIdentifier(id) = &mut param.pattern else { unreachable!() };
             let symbol_id = id.symbol_id();
             if let Some(name) = conflicts.get_mut(&symbol_id) {
-                id.name = ctx.rename_local_binding(symbol_id);
+                id.name = ctx.rename_local_binding(symbol_id, id.name.as_str());
                 *name = id.name;
             }
             ctx.make_iife_parameter_lexical(symbol_id, parameter_scope);

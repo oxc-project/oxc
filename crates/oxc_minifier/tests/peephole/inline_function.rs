@@ -53,7 +53,7 @@ fn test_inline_single_use_function_declaration() {
     test("function f() {} r.f = f;", "r.f = function() {};");
     test_smallest(
         "(function(a) { var b = function() { return 1; }; function moved() { return b(); } a.moved = moved; })(a);",
-        "{ let _0 = a; _0.moved = function() { return 1; }; }",
+        "{ let a$1 = a; a$1.moved = function() { return 1; }; }",
     );
     // regression test for symbol liveliness
     test_options_source_type(
@@ -672,9 +672,9 @@ fn nested_call_conflicts_in_one_pass() {
         source,
         "export function run(x, y) {
             {
-                let _0 = x, range = {start: read(), end: end()}, _1 = y,
-                    diag = make(range.start, range.end, _1);
-                _0 ? error(diag) : warn(diag);
+                let x$1 = x, range = {start: read(), end: end()}, y$2 = y,
+                    diag = make(range.start, range.end, y$2);
+                x$1 ? error(diag) : warn(diag);
             }
         }",
         0,
@@ -685,8 +685,8 @@ fn nested_call_conflicts_in_one_pass() {
         export function run(x, y) { report(x, read(), y); }",
         "export function run(x, y) {
             {
-                let _0 = x, data = read(), _1 = y;
-                data && each(data, _1, () => use(_0, data));
+                let x$1 = x, data = read(), y$2 = y;
+                data && each(data, y$2, () => use(x$1, data));
             }
         }",
         0,
@@ -698,7 +698,7 @@ fn nested_call_conflicts_in_one_pass() {
             return () => { var value = get(); value++; return {value}; };
         }",
         "export function outer(value) {
-            return () => { var _0 = value(); return _0++, {value: _0}; };
+            return () => { var value$1 = value(); return value$1++, {value: value$1}; };
         }",
         0,
         &first_pass,
@@ -707,9 +707,9 @@ fn nested_call_conflicts_in_one_pass() {
         source,
         "export function run(x, y) {
             {
-                let _0 = x, range = {start: read(), end: end()}, _1 = y;
-                let diag = make(range.start, range.end, _1);
-                _0 ? error(diag) : warn(diag);
+                let x$1 = x, range = {start: read(), end: end()}, y$2 = y;
+                let diag = make(range.start, range.end, y$2);
+                x$1 ? error(diag) : warn(diag);
             }
         }",
         0,
@@ -739,8 +739,8 @@ fn nested_call_captures() {
         }",
         "export function outer(value) {
             return () => {
-                var _0 = value();
-                return _0++, {value: _0, read: () => _0};
+                var value$1 = value();
+                return value$1++, {value: value$1, read: () => value$1};
             };
         }",
     );
