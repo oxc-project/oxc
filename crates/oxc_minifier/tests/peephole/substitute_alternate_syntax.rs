@@ -1092,6 +1092,9 @@ fn test_object_callee_indirect_call() {
         "(function(x) { return other(x); })(f)(1);",
     );
     test_same("Object(...a)(1)");
+    test_same("Object(null)?.(sideEffect())");
+    test_same("Object(value)?.().x");
+    test("Object(null)(sideEffect())", "null(sideEffect())");
 }
 
 #[test]
