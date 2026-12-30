@@ -422,6 +422,7 @@ The second pass is one, unless said otherwise.
   - in the type arguments of an assignment's value: broken ones keep it on the operator's line (`a = b<{ ... }>()`, `is_complex_type_arguments`)
   - in what a type assertion casts (`<T>a({ ... })`), which prints in parens on the first pass
   - in the last call of a member chain that hugs its last argument, in an argument before that one (`a.b().c({ ... }, x, { d })`)
+  - in a parameter's type of the function that is the last argument of a member chain's last call (`a.b().c((d: E & { ... }) => {})`)
 - Only a member expression superclass without type arguments moves `extends` to the next line (`should_group`, prettier#18325);
   any other breaks inside itself, so `class X extends a.B<T> {}` overflows when neither `a.B` nor `<T>` can break (Prettier too).
   Moving it always is worse: a superclass breaking inside anyway only gets indented deeper (`extends Modal<` + break + ... + `>` + break + `{`).
