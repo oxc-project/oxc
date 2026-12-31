@@ -220,7 +220,7 @@ impl<'a> InlineFunction<'a> {
             return cost + 2;
         }
         let result = match self.body {
-            Expression::Identifier(_) => {
+            Expression::Identifier(_) | Expression::ThisExpression(_) => {
                 let Source::Argument(index) = self.operands[0].source else {
                     let indirect = matches!(ctx.parent(), Ancestor::UnaryExpressionArgument(p)
                         if p.operator().is_delete() || (p.operator().is_typeof()
