@@ -1439,3 +1439,16 @@ fn save_iife_argument_in_unused_parameter() {
     test_same("export function run(a,b){return [(x=>x*x)(effect(a)),()=>b]}");
     test_same("export function run(a,b){return [(x=>x*x)(effect(a)),b]}");
 }
+
+#[test]
+fn forward_iife_argument_to_stable_function() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x+a}return [h(b),function(a){return h(a)}(b)]}",
+        "export function run(a,b){return [b+a,b+a]}",
+    );
+    test_smallest(
+        "export function run(a){function h(x){return x+a}return [h, (a=>h(a))(effect())]}",
+        "export function run(a){return [function(x){return x+a},effect()+a]}",
+    );
+    test_same("use((x=>unknown(x))(effect()))");
+}
