@@ -168,15 +168,13 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         // A standalone var declaration costs more than removing a short arrow.
-        // Only introduce a temporary when it can share a declaration.
+        let mut scratch = None;
         if flags.is_arrow() && !block {
             if let Some((name, binding)) = reusable {
                 if !Self::should_reuse_iife_argument(id, name, binding, reads, ctx) {
                     return;
                 }
             } else if !can_promote
-                || (!ctx.state.body_frames.last().can_share_var
-                    && ctx.state.body_frames.last().iife_vars.is_none())
                 || !matches!(
                     argument,
                     Argument::CallExpression(_)
@@ -185,6 +183,14 @@ impl<'a> PeepholeOptimizations {
                 )
             {
                 return;
+            } else if !ctx.state.body_frames.last().can_share_var
+                && ctx.state.body_frames.last().iife_vars.is_none()
+            {
+                let Some(slot) = Self::unused_parameter(ctx) else { return };
+                if slot.0.len() > id.name.len() {
+                    return;
+                }
+                scratch = Some(slot);
             }
         }
         let body = match body {
@@ -237,9 +243,14 @@ impl<'a> PeepholeOptimizations {
         let (name, binding, assignment) = if let Some((name, binding)) = reusable {
             (name, Some(binding), None)
         } else {
-            let name = ctx.promote_iife_binding(id, id.name.as_str());
+            let (name, target) = scratch
+                .unwrap_or_else(|| (ctx.promote_iife_binding(id, id.name.as_str()), symbol_id));
             let value = argument.to_expression_mut().take_in(ctx);
-            (name, None, Some(ctx.new_local_assignment(id.span, name, id.symbol_id(), value)))
+            (
+                name,
+                scratch.map(|(_, symbol)| symbol),
+                Some(ctx.new_local_assignment(id.span, name, target, value)),
+            )
         };
         let mut effects = ArenaVec::new_in(ctx);
         for local in &mut *body.locals {
@@ -271,6 +282,29 @@ impl<'a> PeepholeOptimizations {
         };
         ctx.dissolve_iife_scope(scope_id);
         ctx.replace_expression(expr, replacement);
+    }
+
+    // Strict functions have no mapped arguments object. An unreferenced parameter
+    // is private to this invocation, even when evaluating the argument re-enters it.
+    fn unused_parameter(ctx: &TraverseCtx<'a>) -> Option<(Ident<'a>, SymbolId)> {
+        let params = ctx.ancestors().find_map(|ancestor| match ancestor {
+            Ancestor::FunctionBody(function) => Some(function.params()),
+            Ancestor::ArrowFunctionExpressionBody(arrow) => Some(arrow.params()),
+            _ => None,
+        })?;
+        if !ctx.current_scope_flags().is_strict_mode() || !params.is_simple_parameter_list() {
+            return None;
+        }
+        let scoping = ctx.scoping();
+        params.items.iter().rev().find_map(|param| {
+            let id = param.pattern.get_binding_identifier()?;
+            let symbol = id.symbol_id();
+            (scoping.symbol_scope_id(symbol) == ctx.current_scope_id()
+                && scoping.symbol_redeclarations(symbol).is_empty()
+                && scoping.get_resolved_reference_ids(symbol).is_empty()
+                && !ctx.state.symbols.is_implicitly_observable(symbol))
+            .then_some((id.name, symbol))
+        })
     }
 
     fn promotable_iife_body<'b>(
