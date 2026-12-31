@@ -7,6 +7,32 @@ use crate::{
 };
 
 #[test]
+fn resolve_iife_defaults() {
+    test(
+        r#"export function foo(args) { function inlineme(arg0 = "") { console.log(arg0) } return inlineme(undefined) }"#,
+        r#"export function foo(args) { console.log("") }"#,
+    );
+    test("use(((x = 1) => x)())", "use(1)");
+    test("use(((x = init()) => x)(1))", "use(1)");
+    test("use(((x = 1, y = 2) => [x, y])(null))", "use([null, 2])");
+    test("use(((x = 1, y = 2) => x + y)())", "use(3)");
+    test("use(((x = 1) => x)(void 0, side()))", "use((side(), 1))");
+    test("use(((x, y = 2) => [y, y])())", "use([2, 2])");
+    test("use(((x = 1, y = x) => y)(4))", "use(4)");
+    test("use(((x = 2, y = x + 1) => x * y)())", "use(6)");
+    test("use(((x = init()) => x)(void side(), extra()))", "use((side(), extra(), init()))");
+    test("use(((x = {}) => x)())", "use({})");
+    test("use(((x = 1) => log(x))(void side()))", "use((side(), log(1)))");
+    test_same("use((function(x = this.x) { return x })())");
+    test_same("use((function(x = arguments.length) { return x })())");
+    test_same("use(((x = () => x) => x)())");
+    test_same("export function f(undefined) { return ((x = 1) => x)(undefined) }");
+    test_same("use(((x = 1) => x)(unknown))");
+    test("use(((x = 1) => x)(void side()))", "use((side(), 1))");
+    test_same("use((function(x = 1) { return arguments.length })())");
+}
+
+#[test]
 fn unwrap_function_iife() {
     test("(function() { console.log() })()", "console.log()");
     test("use((function() { a(); b() })())", "use((a(), b(), void 0))");
@@ -1065,7 +1091,6 @@ fn preserve_iife_parameter_scope() {
         "use((x => foo(x))((side(), 1)))",
         "use((x => foo(x))(value))",
         "use((async x => x)(arg()))",
-        "use(((x = init()) => x)(1))",
         "use((x => x++)(1))",
         "use((x => x)(...args))",
         "use((x => () => x)(arg()))",

@@ -1,7 +1,7 @@
 use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
-use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
+use oxc_ecmascript::BoundNames;
 use oxc_semantic::{NodeId, ScopeFlags, Scoping};
 use oxc_span::SPAN;
 use oxc_str::{ArenaIdentHashSet, Ident, IdentHashSet};
@@ -162,7 +162,7 @@ impl Candidate {
                             && !keep_function_names
                             && ctx.current_scope_flags().is_strict_mode()
                             && !arrow.r#async
-                            && arrow.params.is_simple_parameter_list()
+                            && can_move_parameters(&arrow.params)
                             && !scoping.scope_flags(arrow.scope_id()).contains_direct_eval()
                             && arrow.body.as_function_body().is_none_or(|body| {
                                 matches!(
@@ -337,8 +337,19 @@ impl PlacementScopes<'_> {
     }
 }
 
+fn can_move_parameters(params: &FormalParameters<'_>) -> bool {
+    params.rest.is_none()
+        && params.items.iter().all(|param| {
+            param.pattern.is_binding_identifier()
+                && param.initializer.as_deref().is_none_or(|init| {
+                    PeepholeOptimizations::is_pure_primitive_literal(init)
+                        || init.is_no_substitution_template()
+                })
+        })
+}
+
 fn can_repeat_creation(func: &Function<'_>) -> bool {
-    !func.r#async && !func.generator && func.params.is_simple_parameter_list()
+    !func.r#async && !func.generator && can_move_parameters(&func.params)
 }
 
 fn without_labels<'a, 's>(mut stmt: &'s Statement<'a>) -> &'s Statement<'a> {
