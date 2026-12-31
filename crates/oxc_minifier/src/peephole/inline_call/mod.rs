@@ -421,7 +421,8 @@ impl<'a> InlineFunction<'a> {
         if plan.captures && !plan.captures_resolve(ctx) {
             return None;
         }
-        let identity = !plan.captures && matches!(plan.body, Expression::Identifier(_));
+        let identity = !plan.captures
+            && matches!(plan.body, Expression::Identifier(_) | Expression::ThisExpression(_));
         if identity
             && let Source::Argument(index) = plan.operands[0].source
             && let Some(arg) = call.arguments.get(usize::from(index))

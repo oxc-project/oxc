@@ -815,3 +815,33 @@ fn explicit_call_without_receiver_reads() {
         "export function run(a,b){function h(x){return x+1}return [h.call(null,...a),h.call(null,...b)]}",
     );
 }
+
+#[test]
+fn explicit_receiver_reads() {
+    test_smallest(
+        "export function run(a,b){function h(x){return this.p+x}return [h.call({p:a},b),h.call({p:b},a)]}",
+        "export function run(a,b){return [a+b,b+a]}",
+    );
+    test_smallest(
+        "export function run(){function h(){return this}return [h.call(null),h.call(0),h.call()]}",
+        "export function run(){return [null,0,void 0]}",
+    );
+    test_smallest(
+        "export function run(o){function h(){return this}return [h.call(o.m)(),h.call(o.n)()]}",
+        "export function run(o){return [(0,o.m)(),(0,o.n)()]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return this.p+x}return [h.call(obj(),effect(a)),h.call(obj(),effect(b))]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(){return this===this}return [h.call(effect(a)),h.call(effect(b))]}",
+    );
+    test_same_smallest(
+        "export function run(){function h(){return typeof this}return [h.call(missing),h.call(other)]}",
+    );
+    test_same_options_source_type(
+        "function h(){return this}use(h.call(null),h.call(0))",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+}

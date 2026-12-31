@@ -60,8 +60,9 @@ struct Substitute<'b, 'a> {
 
 impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
-        if let Expression::Identifier(id) = expr {
+        if matches!(expr, Expression::Identifier(_) | Expression::ThisExpression(_)) {
             let Source::Argument(index) = self.operands.as_slice()[0].source else {
+                let Expression::Identifier(id) = expr else { unreachable!() };
                 self.visit_identifier_reference(id);
                 return;
             };
