@@ -726,3 +726,17 @@ fn last_call_after_direct_substitution() {
         "export function run(a){var tmp$1;let s=0;for(let i=0;i<3;i++)s+=(tmp$1=effect(i))*tmp$1;return s+a*a}",
     );
 }
+
+#[test]
+fn array_results() {
+    test_smallest(
+        "export function run(){function pair(x){return [x,x]}return [pair({}),pair({})]}",
+        "export function run(){var tmp$1={};return [[tmp$1,tmp$1],(tmp$1={},[tmp$1,tmp$1])]}",
+    );
+    test_smallest(
+        "function h(x,y){return [x,y]}use(h(a(),b()),h(c(),d()))",
+        "use([a(),b()],[c(),d()])",
+    );
+    test_same_smallest("function h(x){return [...x,x]}use(h(a()),h(b()))");
+    test_same_smallest("function h(x){return [x,,x]}use(h(a()),h(b()))");
+}

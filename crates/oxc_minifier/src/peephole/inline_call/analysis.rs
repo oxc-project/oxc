@@ -200,6 +200,12 @@ impl<'b, 'a> Analysis<'b, 'a> {
                 self.write_target(&e.argument, ctx)?;
                 self.syntax += 2;
             }
+            Expression::ArrayExpression(e) if self.nodes == 1 => {
+                for element in &e.elements {
+                    self.record(element.as_expression()?, Precedence::Comma, ctx)?;
+                }
+                self.syntax += 2 + e.elements.len().saturating_sub(1);
+            }
             Expression::SequenceExpression(e) => {
                 for item in &e.expressions {
                     self.record(item, Precedence::Comma, ctx)?;
