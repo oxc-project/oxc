@@ -759,6 +759,15 @@ fn test_fold_opt_chain() {
 }
 
 #[test]
+fn test_fold_opt_chain_fresh_bindings() {
+    test_smallest(
+        "export function run(){const o={x:init()},a=[next()];return [o,a,o?.x?.(arg()),a?.[key()]?.p]}",
+        "export function run(){let o={x:init()},a=[next()];return [o,a,o.x?.(arg()),a[key()]?.p]}",
+    );
+    fold_same("x = eval?.(code)");
+}
+
+#[test]
 fn test_fold_opt_chain_non_nullish_base() {
     // https://github.com/oxc-project/oxc/issues/21923
     // Drop `?.` when the base is statically non-nullish.

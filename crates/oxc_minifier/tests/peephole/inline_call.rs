@@ -740,3 +740,31 @@ fn array_results() {
     test_same_smallest("function h(x){return [...x,x]}use(h(a()),h(b()))");
     test_same_smallest("function h(x){return [x,,x]}use(h(a()),h(b()))");
 }
+
+#[test]
+fn optional_calls_on_lexical_bindings() {
+    test_smallest(
+        "export function run(a,b){const h=function(x){return x*x};return [h?.(a),h?.(b)]}",
+        "export function run(a,b){return [a*a,b*b]}",
+    );
+    test_smallest(
+        "export function run(a,b){const h=x=>x*x;return [h?.(a),h?.(b)]}",
+        "export function run(a,b){return [a*a,b*b]}",
+    );
+    test_smallest(
+        "export function run(){const f=function(x){return unknown(x)},g=x=>unknown(x);return [f,g,f?.(first())?.p,g?.(second())?.[key()]]}",
+        "export function run(){let f=function(x){return unknown(x)},g=x=>unknown(x);return [f,g,f(first())?.p,g(second())?.[key()]]}",
+    );
+    test_same_smallest(
+        "export function run(a){let h=x=>x*x;return [h,/* @__NOINLINE__ */ h?.(a)]}",
+    );
+    test_same_smallest("export function run(a){let h=x=>x;return a&&(h=null),h?.(effect())}");
+    test_same_smallest("export function run(s){let h=x=>x;return eval(s),h?.(effect())}");
+    test_same_smallest(
+        "export function run(){let a=read();var h=()=>42;function read(){return h?.(effect())}return [a,read()]}",
+    );
+    test_smallest(
+        "export function run(){const h=x=>x;return [h,h?.name,h=>h?.(effect())]}",
+        "export function run(){let h=x=>x;return [h,h.name,h=>h?.(effect())]}",
+    );
+}

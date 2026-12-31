@@ -141,7 +141,6 @@ fn keep_observable_object_properties() {
         "const obj = {x: 1, y: 2}; use(obj.x++, obj.x);",
         "const obj = {x: 1, y: 2}; use([obj.x] = source, obj.x);",
         "const obj = {x: 1, y: 2}; use(delete obj.x, obj.x);",
-        "const obj = {x: 1, y: 2}; use(delete obj?.x, obj.x);",
         "let obj = {x: 1, y: 2}; use(obj = other, obj.x);",
         "const obj = {x: 1, ...other}; use(obj.x, obj.x);",
         "const obj = {x: 1, [key]: 2}; use(obj.x, obj.x);",
@@ -160,6 +159,11 @@ fn keep_observable_object_properties() {
     ] {
         test_same_options(source, &options);
     }
+    test_options(
+        "const obj = {x: 1, y: 2}; use(delete obj?.x, obj.x);",
+        "const obj = {x: 1, y: 2}; use(delete obj.x, obj.x);",
+        &options,
+    );
     crate::test_options_with_and_without_parens(
         "const obj = {x: 1, y: 2}; use(delete ((obj.x)), (obj.y));",
         "const obj = {x: 1, y: 2}; use(delete obj.x, obj.y);",

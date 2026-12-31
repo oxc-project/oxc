@@ -233,9 +233,11 @@ impl<'a> PeepholeOptimizations {
         let Some(symbol) = scoping.get_reference(id.reference_id()).symbol_id() else {
             return false;
         };
-        if !scoping.symbol_flags(symbol).is_function() {
-            return false;
-        }
+        scoping.symbol_flags(symbol).is_function() && Self::is_stable_binding(symbol, ctx)
+    }
+
+    pub(super) fn is_stable_binding(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
         // Sloppy block functions can implicitly reassign an outer binding (Annex B).
         let scope = scoping.symbol_scope_id(symbol);
         let flags = scoping.scope_flags(scope);
