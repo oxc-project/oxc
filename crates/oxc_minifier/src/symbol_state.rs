@@ -37,8 +37,7 @@ pub struct SymbolState<'a> {
     usage: ArenaVec<'a, ReferenceCounts>,
     /// Per-pass scratch indexed directly by dense semantic symbol IDs.
     ///
-    /// Sized once from `Scoping::symbols_len()`; no minifier pass mints new
-    /// symbols, so indexed writes intentionally panic if that contract changes.
+    /// New block temporaries extend all three dense tables together.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
     /// Normalize retains only functions referenced exclusively as `f.call(...)`.
@@ -82,6 +81,24 @@ impl<'a> SymbolState<'a> {
             ),
             liveness: SymbolLiveness::new_if_enabled(source_type, options, scoping, allocator),
         }
+    }
+
+    // Synthetic lexical locals cannot be exports, implicit observations or
+    // recursive function declarations. Those sets only cover source symbols.
+    pub(crate) fn add_temporary(&mut self, symbol: SymbolId, allocator: &'a Allocator) {
+        debug_assert_eq!(symbol.index(), self.usage.len());
+        if symbol.index() == self.seen_references.capacity() {
+            let extra = (symbol.index() / 8).max(16);
+            let mut seen = BitSet::new_in(symbol.index() + extra, allocator);
+            seen.union(&self.seen_references);
+            self.seen_references = seen;
+            self.usage.reserve_exact(extra);
+            self.persistent.reserve_exact(extra);
+            self.values.raw.reserve_exact(extra);
+        }
+        self.usage.push(ReferenceCounts::default());
+        self.persistent.push(PersistentSymbolMetadata::default());
+        self.values.push(None);
     }
 
     /// Clear values without releasing the buffer so the next pass stays on
