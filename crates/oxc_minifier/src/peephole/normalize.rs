@@ -11,7 +11,7 @@ use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
-use super::{InlineFunction, PeepholeOptimizations};
+use super::{IdentifierReferenceVisitor, InlineFunction, PeepholeOptimizations};
 use crate::{
     ReusableTraverseCtx, Traverse, TraverseCtx, minifier_traverse::traverse_mut_with_ctx,
     symbol_liveness, symbol_metadata::MemberWriteEffect,
@@ -570,7 +570,18 @@ impl<'a> Normalize {
             let Some(member) = inner.as_member_expression() else {
                 // In a complex receiver such as `o.read().x` or `(flag ? o : p).x`,
                 // a MemberWriteTarget reference can still observe earlier writes.
-                ComplexReceiver { ctx, effect }.visit_expression(inner);
+                IdentifierReferenceVisitor {
+                    visit_functions: true,
+                    on_reference: &mut |ident| {
+                        let reference = ctx.scoping().get_reference(ident.reference_id());
+                        if reference.flags().is_member_write_target()
+                            && let Some(symbol_id) = reference.symbol_id()
+                        {
+                            ctx.state.symbols.record_member_write_effect(symbol_id, effect);
+                        }
+                    },
+                }
+                .visit_expression(inner);
                 return;
             };
             object = member.object();
@@ -594,22 +605,6 @@ impl<'a> Normalize {
                 .is_some_and(ScopeFlags::is_strict_mode)
         {
             body.directives.drain_filter(|d| d.is_use_strict());
-        }
-    }
-}
-
-struct ComplexReceiver<'a, 'b> {
-    ctx: &'b mut TraverseCtx<'a>,
-    effect: MemberWriteEffect,
-}
-
-impl<'a> VisitJs<'a> for ComplexReceiver<'a, '_> {
-    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        let reference = self.ctx.scoping().get_reference(ident.reference_id());
-        if reference.flags().is_member_write_target()
-            && let Some(symbol_id) = reference.symbol_id()
-        {
-            self.ctx.state.symbols.record_member_write_effect(symbol_id, self.effect);
         }
     }
 }

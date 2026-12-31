@@ -25,7 +25,10 @@ mod remove_unused_private_members;
 mod replace_known_methods;
 mod substitute_alternate_syntax;
 
-use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{
+    scope::{ScopeFlags, ScopeId},
+    symbol::SymbolId,
+};
 
 use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
@@ -1018,6 +1021,24 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             return;
         }
         ctx.state.private_member_usage.record_use(node.left.name);
+    }
+}
+
+// Share the generated walk across reference checks instead of instantiating it per closure.
+struct IdentifierReferenceVisitor<'a, 's> {
+    visit_functions: bool,
+    on_reference: &'s mut dyn FnMut(&IdentifierReference<'a>),
+}
+
+impl<'a> VisitJs<'a> for IdentifierReferenceVisitor<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        (self.on_reference)(ident);
+    }
+
+    fn visit_function(&mut self, function: &Function<'a>, flags: ScopeFlags) {
+        if self.visit_functions {
+            walk_js::walk_function(self, function, flags);
+        }
     }
 }
 
