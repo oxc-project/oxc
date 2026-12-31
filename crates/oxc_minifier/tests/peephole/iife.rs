@@ -1641,3 +1641,20 @@ fn inline_after_binary_prefix() {
         "export function run(a,b){return effect(b)+(function(b){if(b<0)throw b;return b+1})(a)}",
     );
 }
+
+#[test]
+fn inline_result_after_finally() {
+    test_smallest(
+        "export function run(a,b){function h(x){try{return effect(x)}finally{effect(b)}}let r=[];for(let i=0;i<2;i++)r[i]=h(effect(a));return r}",
+        "export function run(a,b){let r=[];for(let i=0;i<2;i++){let x=effect(a);try{x=effect(x)}finally{effect(b)}r[i]=x}return r}",
+    );
+    test_same(
+        "export function run(a){return [(function(x){try{return effect(x)}finally{cleanup(x)}})(a)]}",
+    );
+    test_same(
+        "export function run(a){return [(function(x){try{return effect(x)}finally{if(flag)return 2}})(a)]}",
+    );
+    test_same(
+        "export function run(a){return [(function(x){try{return effect(()=>x)}finally{cleanup()}})(a)]}",
+    );
+}

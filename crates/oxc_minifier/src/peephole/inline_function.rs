@@ -633,19 +633,18 @@ impl<'a> DeclarationInliner<'a, '_> {
         if self.destination != self.ctx.current_scope_id() {
             let Statement::FunctionDeclaration(func) = slot else { unreachable!() };
             if self.in_loop {
-                let (Statement::ReturnStatement(_), prefix) =
-                    func.body.as_ref()?.statements.split_last()?
-                else {
-                    return None;
-                };
+                let (last, prefix) = func.body.as_ref()?.statements.split_last()?;
                 if !can_repeat_creation(func)
-                    || !prefix.iter().all(|stmt| {
-                        stmt.is_iteration_statement()
-                            || matches!(
-                                stmt,
-                                Statement::VariableDeclaration(_) | Statement::IfStatement(_)
-                            )
-                    })
+                    || !(matches!(last, Statement::TryStatement(_)) && prefix.is_empty()
+                        || matches!(last, Statement::ReturnStatement(_))
+                            && prefix.iter().all(|stmt| {
+                                stmt.is_iteration_statement()
+                                    || matches!(
+                                        stmt,
+                                        Statement::VariableDeclaration(_)
+                                            | Statement::IfStatement(_)
+                                    )
+                            }))
                 {
                     return None;
                 }

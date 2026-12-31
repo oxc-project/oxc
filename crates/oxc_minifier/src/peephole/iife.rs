@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaHashMap, ArenaVec, GetAllocator, TakeIn};
+use oxc_allocator::{ArenaHashMap, ArenaVec, CloneIn, GetAllocator, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_compat::ESFeature;
@@ -1212,21 +1212,21 @@ impl<'a> PeepholeOptimizations {
         };
         let Expression::CallExpression(call) = slot else { return None };
         let Expression::FunctionExpression(function) = &call.callee else { return None };
-        let (Statement::ReturnStatement(ret), prefix) =
-            function.body.as_ref()?.statements.split_last()?
-        else {
-            return None;
+        let (last_stmt, prefix) = function.body.as_ref()?.statements.split_last()?;
+        let saved_result = match last_stmt {
+            Statement::TryStatement(stmt) if prefix.is_empty() => {
+                Some(Self::finally_result_parameter(function, stmt, ctx)?)
+            }
+            Statement::ReturnStatement(ret)
+                if matches!(ret.argument.as_ref()?, Expression::ConditionalExpression(_))
+                    || prefix.iter().any(|stmt| {
+                        stmt.is_iteration_statement() || matches!(stmt, Statement::IfStatement(_))
+                    }) =>
+            {
+                None
+            }
+            _ => return None,
         };
-        // Simple expressions already go through argument substitution. A block
-        // is useful for control flow and branches which mutate a parameter.
-        if !prefix
-            .iter()
-            .any(|stmt| stmt.is_iteration_statement() || matches!(stmt, Statement::IfStatement(_)))
-            && !matches!(ret.argument.as_ref(), Some(Expression::ConditionalExpression(_)))
-        {
-            return None;
-        }
-        ret.argument.as_ref()?;
         if let Some(right) = right {
             if let Expression::Identifier(id) = right {
                 if ctx.scoping().get_binding(function.scope_id(), id.name).is_some() {
@@ -1241,14 +1241,23 @@ impl<'a> PeepholeOptimizations {
         {
             return None;
         }
-        let mut block = Self::take_call_block(slot, false, destination, ctx)?;
+        let mut block = Self::take_call_block(slot, saved_result.is_some(), destination, ctx)?;
         let Statement::BlockStatement(outer) = &mut block else { unreachable!() };
-        let mut last = outer.body.last_mut().unwrap();
-        if let Statement::BlockStatement(inner) = last {
-            last = inner.body.last_mut().unwrap();
+        let mut body = &mut **outer;
+        if matches!(body.body.last(), Some(Statement::BlockStatement(_))) {
+            let Some(Statement::BlockStatement(inner)) = body.body.last_mut() else {
+                unreachable!()
+            };
+            body = inner;
         }
-        let Statement::ExpressionStatement(value) = last else { unreachable!() };
-        let result = value.expression.take_in(ctx);
+        let body_scope = body.scope_id();
+        let (last, preceding) = body.body.split_last_mut().unwrap();
+        let result = if let Some(symbol) = saved_result {
+            Self::save_finally_result(preceding, symbol, body_scope, ctx)
+        } else {
+            let Statement::ExpressionStatement(value) = last else { unreachable!() };
+            value.expression.take_in(ctx)
+        };
         ctx.replace_expression(slot, result);
         let before = save.map(|(left, name, symbol)| {
             let span = left.span();
@@ -1260,7 +1269,7 @@ impl<'a> PeepholeOptimizations {
         if returned {
             *last = Statement::new_return_statement(expr.span(), Some(expr.take_in(ctx)), ctx);
         } else {
-            value.expression = expr.take_in(ctx);
+            *last = Statement::new_expression_statement(expr.span(), expr.take_in(ctx), ctx);
         }
         if let Some(before) = before {
             let span = block.span();
@@ -1269,6 +1278,55 @@ impl<'a> PeepholeOptimizations {
             return Some(Statement::new_block_statement_with_scope_id(span, stmts, scope, ctx));
         }
         Some(block)
+    }
+
+    fn save_finally_result(
+        preceding: &mut [Statement<'a>],
+        symbol: SymbolId,
+        body_scope: ScopeId,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Expression<'a> {
+        // The fallthrough return appended by take_call_block is the continuation.
+        let Some(Statement::TryStatement(stmt)) = preceding.last_mut() else { unreachable!() };
+        let try_scope = stmt.block.scope_id();
+        let [exit] = stmt.block.body.as_mut_slice() else { unreachable!() };
+        let Statement::ReturnStatement(ret) = exit else { unreachable!() };
+        let name = ctx.scoping().symbol_ident(symbol).clone_in(ctx.allocator());
+        let span = ret.span;
+        let scope = ctx.current_scope_id();
+        ctx.set_current_scope_id(try_scope);
+        let store = ctx.new_local_assignment(span, name, symbol, ret.argument.take().unwrap());
+        *exit = Statement::new_expression_statement(span, store, ctx);
+        ctx.set_current_scope_id(body_scope);
+        let read = ctx.new_read_identifier(span, name, Some(symbol));
+        ctx.set_current_scope_id(scope);
+        read
+    }
+
+    // Reuse a parameter only if neither cleanup nor a closure can observe
+    // the saved return value. A throwing finalizer skips the continuation.
+    fn finally_result_parameter(
+        function: &Function<'a>,
+        stmt: &TryStatement<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<SymbolId> {
+        let [Statement::ReturnStatement(ret)] = stmt.block.body.as_slice() else { return None };
+        if stmt.handler.is_some() || ret.argument.as_ref()?.is_anonymous_function_definition() {
+            return None;
+        }
+        let mut check = IifeScopeCheck { check_statements: true, ..IifeScopeCheck::default() };
+        check.visit_statements(&stmt.finalizer.as_ref()?.body);
+        if check.unsafe_to_move {
+            return None;
+        }
+        function.params.items.iter().find_map(|param| {
+            let symbol = param.pattern.get_binding_identifier()?.symbol_id();
+            ctx.scoping()
+                .get_resolved_reference_ids(symbol)
+                .iter()
+                .all(|&id| ctx.scoping().get_reference(id).scope_id() == stmt.block.scope_id())
+                .then_some(symbol)
+        })
     }
 
     fn take_return_arm(
