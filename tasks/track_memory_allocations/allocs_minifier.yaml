@@ -38,7 +38,7 @@ pdf.mjs:
   sys deallocs: 1953
   sys alloc bytes: 5065960 # 5.07 MB
   sys peak growth: 3231838 # 3.23 MB
-  arena allocs: 9985
+  arena allocs: 9994
   arena reallocs: 1406
   arena size: 5447592 # 5.45 MB
 

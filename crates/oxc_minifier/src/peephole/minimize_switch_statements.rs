@@ -58,6 +58,70 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    /// Lower a small exhaustive switch to one return so expression inlining
+    /// can substitute its discriminant. Literal comparisons cannot change the
+    /// binding between reads, even if a selected return has side effects.
+    pub fn fold_switch_returns(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Statement::SwitchStatement(switch) = stmt else { return };
+        let Some((default, cases)) = switch.cases.split_last() else { return };
+        if !(2..=4).contains(&cases.len())
+            || !default.is_default_case()
+            || !ctx.current_scope_flags().is_strict_mode()
+            || !cases.iter().all(|case| case.test.as_ref().is_some_and(Expression::is_literal))
+            || !switch.cases.iter().all(|case| {
+                matches!(case.consequent.as_slice(),
+                [Statement::ReturnStatement(ret)] if ret.argument.is_some())
+            })
+        {
+            return;
+        }
+        let Expression::Identifier(id) = &switch.discriminant else { return };
+        let Some(symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id() else {
+            return;
+        };
+        if !Self::is_initialized_local(symbol, ctx) {
+            return;
+        }
+        let (span, name) = (id.span, id.name);
+        ctx.replace_statement_with(stmt, |stmt, ctx| {
+            let Statement::SwitchStatement(switch) = stmt else { unreachable!() };
+            let scope = switch.scope_id();
+            let SwitchStatement { span: body_span, discriminant, mut cases, .. } = switch.unbox();
+            let mut default = cases.pop().unwrap();
+            let Statement::ReturnStatement(ret) = &mut default.consequent[0] else {
+                unreachable!()
+            };
+            let mut result = ret.argument.take().unwrap();
+            let mut first = Some(discriminant);
+            while let Some(mut case) = cases.pop() {
+                let Statement::ReturnStatement(value) = case.consequent.pop().unwrap() else {
+                    unreachable!()
+                };
+                let left = if cases.is_empty() {
+                    first.take().unwrap()
+                } else {
+                    ctx.new_read_identifier(span, name, Some(symbol))
+                };
+                let test = Expression::new_binary_expression(
+                    case.span,
+                    left,
+                    BinaryOperator::StrictEquality,
+                    case.test.unwrap(),
+                    ctx,
+                );
+                result = Expression::new_conditional_expression(
+                    case.span,
+                    test,
+                    value.unbox().argument.unwrap(),
+                    result,
+                    ctx,
+                );
+            }
+            ret.argument = Some(result);
+            Statement::new_block_statement_with_scope_id(body_span, default.consequent, scope, ctx)
+        });
+    }
+
     /// Lowers a switch with one case and a default to an `if` statement when
     /// the first clause cannot fall through and neither clause declares a
     /// switch-scoped binding.

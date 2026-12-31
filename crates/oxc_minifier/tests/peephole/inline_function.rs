@@ -642,7 +642,7 @@ fn nested_direct_calls_with_control_flow() {
     test_smallest(
         "function f(x) { switch (x) { case 1: return a(); case 2: return b(); default: return c(); } }
          export const run = x => f(x);",
-        "export const run = x => function(x) { switch (x) { case 1: return a(); case 2: return b(); default: return c(); } }(x);",
+        "export const run = x => x === 1 ? a() : x === 2 ? b() : c();",
     );
     test_smallest(
         "function check(x) { if (x < 0) throw low(); if (x > 10) throw high(); if (x === 5) throw invalid(); return x; }
