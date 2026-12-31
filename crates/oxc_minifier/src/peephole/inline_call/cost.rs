@@ -169,7 +169,8 @@ impl<'a> InlineFunction<'a> {
         copies: usize,
         ctx: &TraverseCtx<'a>,
     ) -> InlineCost {
-        let mut removed = call_syntax(call.arguments.len());
+        let mut removed =
+            call_syntax(call.arguments.len()) + usize::from(self.explicit_receiver) * ".call".len();
         if let ArgumentOrder::Check { used, .. } = self.order {
             let retained = used.union(arguments.effects);
             if retained.count() < call.arguments.len() {

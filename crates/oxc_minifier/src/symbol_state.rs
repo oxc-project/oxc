@@ -41,6 +41,8 @@ pub struct SymbolState<'a> {
     /// symbols, so indexed writes intentionally panic if that contract changes.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
+    /// Normalize retains only functions referenced exclusively as `f.call(...)`.
+    pub(crate) explicit_receivers: ArenaHashMap<'a, SymbolId, usize>,
     pub(crate) inline_functions: ArenaHashMap<'a, SymbolId, InlineFunction<'a>>,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
@@ -71,6 +73,7 @@ impl<'a> SymbolState<'a> {
             usage,
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
+            explicit_receivers: ArenaHashMap::new_in(allocator),
             inline_functions: ArenaHashMap::new_in(allocator),
             object_reads: FxHashMap::default(),
             persistent: ArenaVec::from_iter_in(

@@ -11,7 +11,7 @@ use oxc_semantic::IsGlobalReference;
 use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
-use super::PeepholeOptimizations;
+use super::{InlineFunction, PeepholeOptimizations};
 use crate::{
     ReusableTraverseCtx, Traverse, TraverseCtx, minifier_traverse::traverse_mut_with_ctx,
     symbol_liveness, symbol_metadata::MemberWriteEffect,
@@ -60,7 +60,14 @@ impl<'a> Normalize {
 }
 
 impl<'a> Traverse<'a> for Normalize {
-    fn exit_program(&mut self, node: &mut Program<'a>, _ctx: &mut TraverseCtx<'a>) {
+    fn exit_program(&mut self, node: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
+        // Check all original references before pruning. An alias or property write
+        // could override Function.prototype.call even if it disappears later.
+        let scoping = ctx.scoping.scoping();
+        ctx.state
+            .symbols
+            .explicit_receivers
+            .retain(|symbol, calls| *calls == scoping.get_resolved_reference_ids(*symbol).len());
         if self.options.remove_unnecessary_use_strict && node.source_type.is_module() {
             node.directives.drain_filter(|d| d.is_use_strict());
         }
@@ -212,6 +219,12 @@ impl<'a> Traverse<'a> for Normalize {
     }
 
     fn exit_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(id) = InlineFunction::explicit_call_target(e)
+            && let Some(symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+            && ctx.scoping().symbol_flags(symbol).is_function()
+        {
+            *ctx.state.symbols.explicit_receivers.entry(symbol).or_default() += 1;
+        }
         Self::set_no_side_effects_to_call_expr(e, ctx);
     }
 

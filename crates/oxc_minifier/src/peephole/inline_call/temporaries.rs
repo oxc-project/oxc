@@ -45,6 +45,9 @@ impl<'a> InlineFunction<'a> {
             let Some(id) = &f.id else { continue };
             let symbol = id.symbol_id();
             let Some(plan) = ctx.state.symbols.inline_functions.get(&symbol) else { continue };
+            if plan.explicit_receiver {
+                continue;
+            }
             let Some(arguments) =
                 ArgumentPlan::with_temporaries(plan.order, plan.arity, plan.operands)
             else {
