@@ -650,3 +650,22 @@ fn missing_arguments() {
         "export function run(a){return [void 0,a]}",
     );
 }
+
+#[test]
+fn extra_arguments() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h(a,effect(b)),h(b,effect(a))]}",
+        "export function run(a,b){return effect(b),[a+1,(effect(a),b+1)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h(effect(a),effect(b)),h(b,effect(a))]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x}return [h(a,a=b),h(b,a=b)]}",
+        "export function run(a,b){return [function(x){return x}(a,a=b),(a=b,b)]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x}return [h(a,...b),h(b,1)]}",
+        "export function run(a,b){return [function(x){return x}(a,...b),b]}",
+    );
+}

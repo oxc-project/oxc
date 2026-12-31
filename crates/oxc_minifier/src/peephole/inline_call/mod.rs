@@ -376,7 +376,7 @@ impl<'a> InlineFunction<'a> {
         if plan.identity == Identity::Preserve
             || plan.availability != Availability::Ready
             || call.optional
-            || call.arguments.len() > usize::from(plan.arity)
+            || call.arguments.len() > MAX_NODES
             || call.arguments.iter().any(Argument::is_spread)
             || preserve_annotated_call(call.span, call.pure, ctx)
             || (!ctx.source_type().is_module()
