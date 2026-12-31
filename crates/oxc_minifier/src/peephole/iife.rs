@@ -144,8 +144,19 @@ impl<'a> PeepholeOptimizations {
         let dest_flags = scoping.scope_flags(dest);
         let reads = scoping.get_resolved_reference_ids(symbol_id).len();
         let mut has_member_write = false;
-        let can_promote =
-            dest == ctx.current_scope_id() && dest_flags.is_function() && flags.is_strict_mode();
+        let can_promote = dest_flags.is_function()
+            && flags.is_strict_mode()
+            && (dest == ctx.current_scope_id()
+                || (dest == ctx.current_hoist_scope_id()
+                    && dest_flags.is_strict_mode()
+                    && ctx
+                        .ancestors()
+                        .take_while(|parent| {
+                            !parent.is_function_body()
+                                && !parent.is_arrow_function_expression()
+                                && !parent.is_class()
+                        })
+                        .any(|parent| matches!(parent, Ancestor::ForStatementBody(_)))));
         // A compound assignment reads its target before the RHS. Save even a
         // single-use argument so its effects still precede that read.
         let needs_snapshot = !matches!(
@@ -278,6 +289,10 @@ impl<'a> PeepholeOptimizations {
             id.name = ctx.promote_iife_binding(id, id.name.as_str());
             if let Some(init) = local.init.take() {
                 effects.push(ctx.new_local_assignment(id.span, id.name, id.symbol_id(), init));
+            } else if dest != ctx.current_scope_id() {
+                // The promoted var survives the loop backedge, unlike the original local.
+                let init = Expression::new_void_0(id.span, ctx);
+                effects.push(ctx.new_local_assignment(id.span, id.name, id.symbol_id(), init));
             }
         }
         if let Some(effect) = body.effect {
@@ -347,7 +362,8 @@ impl<'a> PeepholeOptimizations {
         if decl.kind.is_using() || decl.declarations.len() > MAX_LOCALS {
             return None;
         }
-        if decl.declarations.iter().any(|local| local.init.is_none())
+        if ctx.current_scope_id() == ctx.state.body_frames.last().scope_id
+            && decl.declarations.iter().any(|local| local.init.is_none())
             && ctx
                 .ancestors()
                 .take_while(|parent| {

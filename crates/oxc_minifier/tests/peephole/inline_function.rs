@@ -255,13 +255,15 @@ fn same_scope_skips() {
         &CompressOptions::smallest(),
     );
 
-    // Self-recursion and loops are not inlined.
+    // Self-recursion is not inlined.
     test_same_smallest(
         "function fact(n) { return n <= 1 ? 1 : n * fact(n - 1); } console.log(fact(5));",
     );
-    test_same_smallest(
+    test_smallest(
         "function f() { return g(); } for (let i = 0; i < 10; i++) console.log(f());",
+        "for (let i = 0; i < 10; i++) console.log(g());",
     );
+    test_same_smallest("function f(){return i}for(let i=0;i<10;i++)use(f())");
 }
 
 #[test]
