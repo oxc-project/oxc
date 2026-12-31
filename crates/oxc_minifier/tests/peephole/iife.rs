@@ -1410,3 +1410,22 @@ fn inline_iife_literals_in_closures() {
     test_same("export function run(a,b){return [(x=>()=>x)(f())]}");
     test_same("export function run(a,b){return [(x=>()=>x)(a)]}");
 }
+
+#[test]
+fn inline_iife_in_conditional_return() {
+    test_smallest(
+        "export function run(a,b){return a?(function(x){if(x)throw a;return b})(f()):b}",
+        "export function run(a,b){if(a){if(f())throw a;return b}return b}",
+    );
+    test_smallest(
+        "export function run(a,b){return a?next():(function(x){if(x)throw a;return b})(f())}",
+        "export function run(a,b){if(a)return next();if(f())throw a;return b}",
+    );
+    test_smallest(
+        "export function run(a,b){return a?(function(x){if(x)throw a;return b})(f()):(function(x){if(x)throw b;return a})(g())}",
+        "export function run(a,b){if(a){if(f())throw a;return b}if(g())throw b;return a}",
+    );
+    test_same("export function run(a,b){return a?(function(x){if(x)throw this;return b})(f()):b}");
+    test_same("export function run(a,b){return a?(x=>{if(x)throw x;return x})(read()):b}");
+    test_same("export function run(a,b){return a?(function(x){if(x)return a;log(x)})(read()):b}");
+}

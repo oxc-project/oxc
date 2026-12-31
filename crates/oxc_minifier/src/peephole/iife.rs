@@ -798,6 +798,57 @@ impl<'a> PeepholeOptimizations {
             Statement::ReturnStatement(stmt) => (stmt.argument.as_mut()?, true),
             _ => return None,
         };
+        if returned && let Expression::ConditionalExpression(cond) = expr {
+            // Only the selected arm runs. Both arms must still exit the caller.
+            let consequent = Self::take_return_arm(&mut cond.consequent, destination, ctx);
+            let alternate = Self::take_return_arm(&mut cond.alternate, destination, ctx);
+            if consequent.is_none() && alternate.is_none() {
+                return None;
+            }
+            let return_value = |expr: &mut Expression<'a>| {
+                Statement::new_return_statement(expr.span(), Some(expr.take_in(ctx)), ctx)
+            };
+            let consequent = consequent.unwrap_or_else(|| return_value(&mut cond.consequent));
+            let alternate = alternate.unwrap_or_else(|| return_value(&mut cond.alternate));
+            return Some(Statement::new_if_statement(
+                cond.span,
+                cond.test.take_in(ctx),
+                consequent,
+                Some(alternate),
+                ctx,
+            ));
+        }
+        Self::take_call_block(expr, returned, destination, ctx)
+    }
+
+    fn take_return_arm(
+        expr: &mut Expression<'a>,
+        destination: ScopeId,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Statement<'a>> {
+        // Splitting a conditional costs another return. Short arrows and
+        // fallthrough bodies can grow when they also need a parameter binding.
+        let Expression::CallExpression(call) = expr else { return None };
+        let Expression::FunctionExpression(function) = &call.callee else { return None };
+        let (last, prefix) = function.body.as_ref()?.statements.split_last()?;
+        // Keep declaration-heavy bodies out of the caller's optimization passes.
+        if prefix.is_empty()
+            || !matches!(last, Statement::ReturnStatement(_) | Statement::ThrowStatement(_))
+            || !prefix.iter().all(|stmt| {
+                matches!(stmt, Statement::IfStatement(_) | Statement::ExpressionStatement(_))
+            })
+        {
+            return None;
+        }
+        Self::take_call_block(expr, true, destination, ctx)
+    }
+
+    fn take_call_block(
+        expr: &mut Expression<'a>,
+        returned: bool,
+        destination: ScopeId,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Statement<'a>> {
         let Expression::CallExpression(call) = expr else { return None };
         let call = &mut **call;
         if call.optional || (call.pure && ctx.annotations()) || ctx.state.is_no_inline(call.span) {
