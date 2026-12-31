@@ -1,12 +1,19 @@
 use oxc_ast::{
     AstKind,
-    ast::{Argument, CallExpression, Expression, Statement},
+    ast::{
+        Argument, ArrowFunctionExpression, AwaitExpression, CallExpression, Expression, Function,
+        Statement,
+    },
 };
+use oxc_ast_visit::VisitJs;
 use oxc_diagnostics::OxcDiagnostic;
-use oxc_span::Span;
+use oxc_semantic::ScopeFlags;
+use oxc_span::{GetSpan, Span};
 use oxc_str::Str;
 
 use crate::{context::LintContext, fixer::RuleFixer, utils::get_node_name};
+
+use super::prefer_mock_return_shorthand::{contains_call_like_expression, depends_on_call_state};
 
 fn use_mock_shorthand(preferred_name: &str, span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Prefer mock resolved/rejected shorthands for promises.")
@@ -84,15 +91,15 @@ pub fn run<'a>(node: &oxc_semantic::AstNode<'a>, ctx: &LintContext<'a>) {
                 if !arrow_func.params.is_empty() {
                     return;
                 }
-                if let Some(expr) = arrow_func.get_expression() {
-                    report(is_once, property_span, Some(arrow_func.span), expr, ctx);
+                if let Some(arg_expr) = arrow_func.get_expression() {
+                    report(is_once, property_span, Some(expr), arg_expr, ctx);
                 } else if let Some(Statement::ReturnStatement(return_stmt)) =
                     arrow_func.get_function_body().unwrap().statements.first()
                 {
                     let Some(arg_expr) = &return_stmt.argument else {
                         return;
                     };
-                    report(is_once, property_span, Some(arrow_func.span), arg_expr, ctx);
+                    report(is_once, property_span, Some(expr), arg_expr, ctx);
                 }
             }
             Expression::FunctionExpression(func_expr) => {
@@ -111,7 +118,7 @@ pub fn run<'a>(node: &oxc_semantic::AstNode<'a>, ctx: &LintContext<'a>) {
                 let Some(arg_expr) = &return_stmt.argument else {
                     return;
                 };
-                report(is_once, property_span, Some(func_expr.span), arg_expr, ctx);
+                report(is_once, property_span, Some(expr), arg_expr, ctx);
             }
             _ => (),
         }
@@ -121,7 +128,7 @@ pub fn run<'a>(node: &oxc_semantic::AstNode<'a>, ctx: &LintContext<'a>) {
 fn report<'a>(
     is_once: bool,
     property_span: Span,
-    arg_span: Option<Span>,
+    callback: Option<&Expression<'a>>,
     arg_expr: &'a Expression<'a>,
     ctx: &LintContext<'a>,
 ) {
@@ -134,13 +141,23 @@ fn report<'a>(
         return;
     }
 
+    if callback.is_some_and(|callback| depends_on_call_state(callback, arg_expr, ctx)) {
+        return;
+    }
+
     let mock_promise_resolve = if is_once { "mockResolvedValueOnce" } else { "mockResolvedValue" };
     let mock_promise_reject = if is_once { "mockRejectedValueOnce" } else { "mockRejectedValue" };
     let prefer_name: &'static str =
         if arg_name.ends_with("reject") { mock_promise_reject } else { mock_promise_resolve };
-    let fix_span = arg_span.unwrap_or(call_expr.span);
+    let fix_span = callback.map_or(call_expr.span, GetSpan::span);
+    // The shorthand evaluates the value once, but a callback evaluates it on each call.
+    let is_evaluated_per_call = callback.is_some()
+        && call_expr.arguments.iter().any(|arg| {
+            arg.as_expression()
+                .is_none_or(|expr| contains_call_like_expression(expr) || contains_await(expr))
+        });
 
-    if call_expr.arguments.len() <= 1 {
+    if call_expr.arguments.len() <= 1 && !is_evaluated_per_call {
         ctx.diagnostic_with_fix(
             use_mock_shorthand(Str::from(prefer_name).as_str(), property_span),
             |fixer| {
@@ -152,6 +169,28 @@ fn report<'a>(
     } else {
         ctx.diagnostic(use_mock_shorthand(Str::from(prefer_name).as_str(), property_span));
     }
+}
+
+fn contains_await(expr: &Expression<'_>) -> bool {
+    let mut visitor = AwaitVisitor::default();
+    visitor.visit_expression(expr);
+    visitor.has_await
+}
+
+#[derive(Default)]
+struct AwaitVisitor {
+    has_await: bool,
+}
+
+impl<'a> VisitJs<'a> for AwaitVisitor {
+    fn visit_await_expression(&mut self, _it: &AwaitExpression<'a>) {
+        self.has_await = true;
+    }
+
+    // An `await` in a nested function does not belong to the callback.
+    fn visit_function(&mut self, _it: &Function<'a>, _flags: ScopeFlags) {}
+
+    fn visit_arrow_function_expression(&mut self, _it: &ArrowFunctionExpression<'a>) {}
 }
 
 fn fix<'a>(

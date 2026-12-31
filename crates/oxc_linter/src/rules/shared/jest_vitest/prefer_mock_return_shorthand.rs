@@ -107,22 +107,8 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
         return;
     };
 
-    let mut visitor = IdentifierCollectorVisitor::new();
-
-    visitor.visit_expression(return_expression);
-
-    if visitor.has_mutation
-        || matches!(expr, Expression::FunctionExpression(_)) && visitor.has_this_expression
-    {
+    if depends_on_call_state(expr, return_expression, ctx) {
         return;
-    }
-
-    for reference_id in visitor.references {
-        if let Some(symbol_id) = ctx.scoping().get_reference(reference_id).symbol_id()
-            && is_mutable(symbol_id, ctx)
-        {
-            return;
-        }
     }
 
     let new_property_name = if is_once { "mockReturnValueOnce" } else { "mockReturnValue" };
@@ -146,6 +132,29 @@ pub fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
 
         multifixer.with_message("Replaced successfully")
     });
+}
+
+/// Whether `value`, returned by `callback`, uses state that can differ between calls.
+pub(super) fn depends_on_call_state<'a>(
+    callback: &Expression<'a>,
+    value: &Expression<'a>,
+    ctx: &LintContext<'a>,
+) -> bool {
+    let mut visitor = IdentifierCollectorVisitor::new();
+    visitor.visit_expression(value);
+
+    if visitor.has_mutation
+        || matches!(callback, Expression::FunctionExpression(_)) && visitor.has_this_expression
+    {
+        return true;
+    }
+
+    visitor.references.into_iter().any(|reference_id| {
+        ctx.scoping()
+            .get_reference(reference_id)
+            .symbol_id()
+            .is_some_and(|symbol_id| is_mutable(symbol_id, ctx))
+    })
 }
 
 fn is_mutable(symbol_id: SymbolId, ctx: &LintContext<'_>) -> bool {
@@ -224,7 +233,7 @@ fn get_mock_return<'a>(argument_expression: &'a Expression<'a>) -> Option<&'a Ex
     }
 }
 
-fn contains_call_like_expression(expr: &Expression<'_>) -> bool {
+pub(super) fn contains_call_like_expression(expr: &Expression<'_>) -> bool {
     let mut visitor = CallLikeExpressionVisitor::default();
     visitor.visit_expression(expr);
     visitor.contains_call_like_expression

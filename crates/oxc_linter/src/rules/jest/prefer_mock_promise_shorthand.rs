@@ -89,6 +89,19 @@ fn test() {
         ),
         ("aVariable.mockImplementation(() => Promise.all([1, 2, 3]));", None),
         ("aVariable.mockReturnValue(Promise.all([1, 2, 3]));", None),
+        ("let value = 1; jest.fn().mockImplementation(() => Promise.resolve(value))", None),
+        ("var value = 1; jest.fn().mockImplementationOnce(() => Promise.reject({ value }))", None),
+        (
+            "let value = 1; jest.fn().mockImplementation(() => { return Promise.resolve([0, value + 1]); })",
+            None,
+        ),
+        ("jest.fn().mockImplementation(() => Promise.resolve(state.open = true))", None),
+        ("jest.fn().mockImplementation(() => Promise.resolve(state.count++))", None),
+        ("jest.fn().mockImplementation(function () { return Promise.resolve(this.value); })", None),
+        (
+            "jest.fn().mockImplementation(function () { return Promise.resolve(() => this.value); })",
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -151,6 +164,10 @@ fn test() {
             "jest.spyOn(fs, \"readFile\").mockReturnValue(Promise.reject(new Error(\"oh noes!\")))",
             None,
         ),
+        ("jest.fn().mockImplementation(() => Promise.resolve(Response.json({})))", None),
+        ("jest.fn().mockImplementationOnce(() => Promise.reject(new Error('oh noes!')))", None),
+        ("jest.fn().mockImplementation(async () => Promise.resolve(await value))", None),
+        ("let value = 1; jest.fn().mockReturnValue(Promise.resolve(value))", None),
     ];
 
     let fix = vec![
@@ -272,6 +289,76 @@ fn test() {
         //     "jest.spyOn(fs, \"readFile\").mockRejectedValue(new Error(\"oh noes!\"))",
         //     None,
         // ),
+        (
+            "jest.fn().mockImplementation(() => Promise.resolve(Response.json({})))",
+            "jest.fn().mockImplementation(() => Promise.resolve(Response.json({})))",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementation(function () { return Promise.resolve({ value: getValue() }); })",
+            "jest.fn().mockImplementation(function () { return Promise.resolve({ value: getValue() }); })",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementationOnce(() => Promise.reject(new Error('oh noes!')))",
+            "jest.fn().mockImplementationOnce(() => Promise.reject(new Error('oh noes!')))",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementation(() => Promise.resolve(tag`value`))",
+            "jest.fn().mockImplementation(() => Promise.resolve(tag`value`))",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementation(() => Promise.resolve(import('./value')))",
+            "jest.fn().mockImplementation(() => Promise.resolve(import('./value')))",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementation(async () => Promise.resolve(await value))",
+            "jest.fn().mockImplementation(async () => Promise.resolve(await value))",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementation(async function () { return Promise.reject({ value: await value }); })",
+            "jest.fn().mockImplementation(async function () { return Promise.reject({ value: await value }); })",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementation(async () => Promise.resolve(42))",
+            "jest.fn().mockResolvedValue(42)",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementation(() => Promise.resolve(async () => await value))",
+            "jest.fn().mockResolvedValue(async () => await value)",
+            None,
+        ),
+        (
+            "const value = 1; jest.fn().mockImplementation(() => Promise.resolve(value))",
+            "const value = 1; jest.fn().mockResolvedValue(value)",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementation(function () { return Promise.resolve(42); })",
+            "jest.fn().mockResolvedValue(42)",
+            None,
+        ),
+        (
+            "jest.fn().mockImplementation(() => Promise.resolve())",
+            "jest.fn().mockResolvedValue(undefined)",
+            None,
+        ),
+        (
+            "jest.fn().mockReturnValue(Promise.resolve(Response.json({})))",
+            "jest.fn().mockResolvedValue(Response.json({}))",
+            None,
+        ),
+        (
+            "let value = 1; jest.fn().mockReturnValueOnce(Promise.resolve(value))",
+            "let value = 1; jest.fn().mockResolvedValueOnce(value)",
+            None,
+        ),
     ];
 
     Tester::new(PreferMockPromiseShorthand::NAME, PreferMockPromiseShorthand::PLUGIN, pass, fail)
