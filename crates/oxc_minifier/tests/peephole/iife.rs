@@ -1595,3 +1595,21 @@ fn inline_rest_length() {
     test_smallest("use(((x,...xs)=>xs.length)())", "use(0)");
     test_same("use(((...xs)=>xs.length)(...args))");
 }
+
+#[test]
+fn inline_wrapped_statement_result() {
+    test_smallest(
+        "export function run(a,b){function h(x){let s=0;for(let i=0;i<x;i++)s+=i;return s}return h(a)+b}",
+        "export function run(a,b){{let s=0;for(let i=0;i<a;i++)s+=i;return s+b}}",
+    );
+    test_smallest(
+        "export function run(a){function h(x){let s=0;for(let i=0;i<x;i++)s+=i;return s}return [h(a)]}",
+        "export function run(a){{let s=0;for(let i=0;i<a;i++)s+=i;return [s]}}",
+    );
+    test_same(
+        "export function run(a,s){return (function(x){let s=0;for(let i=0;i<x;i++)s+=i;return s})(a)+s}",
+    );
+    test_same(
+        "export function run(a){return [(function(x){for(;x;)if(check(x))return 1;return 2})(a)]}",
+    );
+}

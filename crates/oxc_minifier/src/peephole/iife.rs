@@ -1096,7 +1096,69 @@ impl<'a> PeepholeOptimizations {
                 ctx,
             ));
         }
+        if returned
+            && matches!(expr, Expression::ArrayExpression(_) | Expression::BinaryExpression(_))
+        {
+            return Self::take_wrapped_return(expr, destination, ctx);
+        }
         Self::take_call_block(expr, returned, destination, ctx)
+    }
+
+    // A context evaluated entirely after the call can travel with the final
+    // return. Reject early exits: they would bypass the surrounding expression.
+    fn take_wrapped_return(
+        expr: &mut Expression<'a>,
+        destination: ScopeId,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Statement<'a>> {
+        let (slot, right) = match expr {
+            Expression::ArrayExpression(array) => {
+                let [item] = array.elements.as_mut_slice() else { return None };
+                (item.as_expression_mut()?, None)
+            }
+            Expression::BinaryExpression(binary) => {
+                let binary = &mut **binary;
+                (&mut binary.left, Some(&binary.right))
+            }
+            _ => return None,
+        };
+        let Expression::CallExpression(call) = slot else { return None };
+        let Expression::FunctionExpression(function) = &call.callee else { return None };
+        let (Statement::ReturnStatement(ret), prefix) =
+            function.body.as_ref()?.statements.split_last()?
+        else {
+            return None;
+        };
+        // Simple expressions already go through argument substitution. A block
+        // is useful for control flow and branches which mutate a parameter.
+        if !prefix
+            .iter()
+            .any(|stmt| stmt.is_iteration_statement() || matches!(stmt, Statement::IfStatement(_)))
+            && !matches!(ret.argument.as_ref(), Some(Expression::ConditionalExpression(_)))
+        {
+            return None;
+        }
+        ret.argument.as_ref()?;
+        if let Some(right) = right {
+            if let Expression::Identifier(id) = right {
+                if ctx.scoping().get_binding(function.scope_id(), id.name).is_some() {
+                    return None;
+                }
+            } else if !right.is_literal() {
+                return None;
+            }
+        }
+        let mut block = Self::take_call_block(slot, false, destination, ctx)?;
+        let Statement::BlockStatement(outer) = &mut block else { unreachable!() };
+        let mut last = outer.body.last_mut().unwrap();
+        if let Statement::BlockStatement(inner) = last {
+            last = inner.body.last_mut().unwrap();
+        }
+        let Statement::ExpressionStatement(value) = last else { unreachable!() };
+        let result = value.expression.take_in(ctx);
+        ctx.replace_expression(slot, result);
+        *last = Statement::new_return_statement(expr.span(), Some(expr.take_in(ctx)), ctx);
+        Some(block)
     }
 
     fn take_return_arm(
