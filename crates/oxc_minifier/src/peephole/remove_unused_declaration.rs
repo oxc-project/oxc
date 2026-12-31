@@ -1,11 +1,25 @@
 use super::{PeepholeOptimizations, remove_unused_expression::ClassRemovability};
 use crate::{CompressOptionsUnused, TraverseCtx, traverse_context::redeclared_symbols};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{
     BoundNames,
     constant_evaluation::{DetermineValueType, ValueType},
 };
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::{scope::ScopeFlags, symbol::SymbolId};
+
+struct ArgumentsFinder {
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for ArgumentsFinder {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        self.found |= ident.name == "arguments";
+    }
+
+    // Arrows inherit arguments, but ordinary functions have their own binding.
+    fn visit_function(&mut self, _: &Function<'a>, _: ScopeFlags) {}
+}
 
 impl<'a> PeepholeOptimizations {
     pub(super) fn can_remove_unused_declarators(ctx: &TraverseCtx<'a>) -> bool {
@@ -39,17 +53,25 @@ impl<'a> PeepholeOptimizations {
                 .iter()
                 .all(|p| p.pattern.is_binding_identifier() && p.initializer.is_none())
         {
-            if frame.uses_arguments {
-                return;
-            }
             // Other code can inspect the active function via fn.arguments.
             // Only allow bodies that cannot call out, even through a getter.
             match body.statements.as_slice() {
                 [] => {}
-                [Statement::ReturnStatement(ret)] if ret.argument.as_ref().is_none_or(|expr| {
-                    expr.is_literal() || expr.is_function() || matches!(expr, Expression::ThisExpression(_))
-                        || matches!(expr, Expression::Identifier(id) if !ctx.is_global_reference(id))
-                }) => {}
+                [Statement::ReturnStatement(ret)] => match ret.argument.as_ref() {
+                    None
+                    | Some(Expression::ThisExpression(_) | Expression::FunctionExpression(_)) => {}
+                    Some(Expression::Identifier(id))
+                        if id.name != "arguments" && !ctx.is_global_reference(id) => {}
+                    Some(Expression::ArrowFunctionExpression(arrow)) => {
+                        let mut finder = ArgumentsFinder { found: false };
+                        finder.visit_arrow_function_expression(arrow);
+                        if finder.found {
+                            return;
+                        }
+                    }
+                    Some(expr) if expr.is_literal() => {}
+                    _ => return,
+                },
                 _ => return,
             }
         }
