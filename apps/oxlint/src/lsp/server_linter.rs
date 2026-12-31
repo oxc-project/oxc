@@ -1561,7 +1561,7 @@ mod test {
         // so the edit can only come from the actions cached for version 4.
         let uri = tester.get_file_uri("quickfix.js");
 
-        for (version, text) in [(3, "if (foo == NaN) {}"), (4, "if (bar == NaN) {}")] {
+        for (version, text) in [(3, "if (foo > -0) {}"), (4, "if (barbar > -0) {}")] {
             let _ = linter
                 .run_diagnostic(TextDocument {
                     uri: &uri,
@@ -1579,22 +1579,25 @@ mod test {
 
         let text_edits = edit.changes.unwrap().remove(&uri).unwrap();
         assert_eq!(text_edits.len(), 1);
-        assert!(
-            text_edits[0].new_text.contains("bar"),
+        assert_eq!(
+            text_edits[0].range,
+            Range::new(Position::new(0, 13), Position::new(0, 14)),
             "`oxc.fixAll` should fix the content of version 4, not the one of version 3"
         );
+        assert_eq!(text_edits[0].new_text, "");
     }
 
     #[test]
     fn test_fix_all_dangerous_lints_the_open_document_when_nothing_is_cached() {
-        let tester = Tester::new("fixtures/lsp/code_action", json!({ "fixKind": "dangerous_fix" }));
+        let tester =
+            Tester::new("fixtures/lsp/dangerous_fix", json!({ "fixKind": "dangerous_fix" }));
         let linter = tester.create_linter();
         let range = Range::new(Position::new(0, 0), Position::new(u32::MAX, u32::MAX));
         // This file does not exist on disk: its content is only held in memory.
-        let uri = tester.get_file_uri("quickfix.js");
+        let uri = tester.get_file_uri("unused_var.js");
 
         let code_actions = linter.get_code_actions_or_commands(CodeActionParams {
-            document_text: Some("if (foo == NaN) {}".into()),
+            document_text: Some("let a = 1;".into()),
             ..code_action_params_of_version(
                 &uri,
                 range,
@@ -1622,7 +1625,7 @@ mod test {
         let uri = tester.get_file_uri("quickfix.js");
 
         let code_actions = linter.get_code_actions_or_commands(CodeActionParams {
-            document_text: Some("if (foo == NaN) {}".into()),
+            document_text: Some("if (foo > -0) {}".into()),
             ..code_action_params_of_version(
                 &uri,
                 range,
@@ -1660,7 +1663,7 @@ mod test {
             .unwrap();
 
         let code_actions = linter.get_code_actions_or_commands(CodeActionParams {
-            document_text: Some("if (foo == NaN) {}".into()),
+            document_text: Some("if (foo > -0) {}".into()),
             ..code_action_params_of_version(
                 &uri,
                 range,
@@ -1695,7 +1698,7 @@ mod test {
         let _ = linter
             .run_diagnostic(TextDocument {
                 uri: &uri,
-                text: Some("if (foo == NaN) {}".into()),
+                text: Some("if (foo > -0) {}".into()),
                 language_id: LanguageId::default(),
                 version: Some(7),
             })
@@ -1736,7 +1739,7 @@ mod test {
         let _ = linter
             .run_diagnostic(TextDocument {
                 uri: &linted_uri,
-                text: Some("if (foo == NaN) {}".into()),
+                text: Some("if (foo > -0) {}".into()),
                 language_id: LanguageId::default(),
                 version: Some(1),
             })
@@ -1745,7 +1748,7 @@ mod test {
         linter.code_actions.pin().insert(unlintable_uri.clone(), cached);
 
         let code_actions = linter.get_code_actions_or_commands(CodeActionParams {
-            document_text: Some("if (foo == NaN) {}".into()),
+            document_text: Some("if (foo > -0) {}".into()),
             ..code_action_params_of_version(
                 &unlintable_uri,
                 range,

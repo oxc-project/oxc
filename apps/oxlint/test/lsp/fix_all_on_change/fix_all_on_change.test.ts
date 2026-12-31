@@ -8,9 +8,9 @@ import { createLspConnection, FULL_DOCUMENT_RANGE, PULL_DIAGNOSTICS_CAPABILITY }
 const FIXTURES_DIR = join(import.meta.dirname, "fixtures");
 // This file does not exist on disk: the server only works on the text held in memory.
 const FILE_URI = pathToFileURL(join(FIXTURES_DIR, "test.ts")).href;
-const OPENED_TEXT = "if (foo == NaN) {}\n";
-const EDITED_TEXT = "if (bar == NaN) {}\n";
-const FIXED_TEXT = "if (isNaN(bar)) {}\n";
+const OPENED_TEXT = "if (foo > -0) {}\n";
+const EDITED_TEXT = "if (bar > -0) {}\n";
+const FIXED_TEXT = "if (bar > 0) {}\n";
 
 // The client opens a document, edits it, then asks for the code actions of the edited text.
 async function codeActionAfterEdit(only: string): Promise<(Command | CodeAction)[] | null> {
