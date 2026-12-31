@@ -100,6 +100,15 @@ impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
                 self.ctx.create_reference(id.name, Some(symbol), flags)
             }
             Source::Global(name) => self.ctx.create_read_reference(name, None),
+            Source::ParameterWrite(index, flags) => {
+                let Argument::Identifier(temp) = &self.args[usize::from(index)] else {
+                    unreachable!()
+                };
+                let symbol =
+                    self.ctx.scoping().get_reference(temp.reference_id()).symbol_id().unwrap();
+                id.name = temp.name;
+                self.ctx.create_reference(id.name, Some(symbol), flags)
+            }
             Source::Argument(_) => unreachable!(),
         };
         id.span = self.span;

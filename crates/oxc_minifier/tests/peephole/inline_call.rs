@@ -424,9 +424,6 @@ fn unsafe_write_targets_and_argument_order() {
         "export function run(a){function inc(){return ++a}return a=>[inc(),inc(),a]}",
     );
     test_same_smallest(
-        "export function run(a,b){function inc(x){return ++x}return [inc(a),inc(b)]}",
-    );
-    test_same_smallest(
         "export function run(a,b){function inc(x){return value+=x}return [inc(a),inc(b)]}",
     );
     test_same_smallest(
@@ -668,4 +665,25 @@ fn extra_arguments() {
         "export function run(a,b){function h(x){return x}return [h(a,...b),h(b,1)]}",
         "export function run(a,b){return [function(x){return x}(a,...b),b]}",
     );
+}
+
+#[test]
+fn modified_parameters() {
+    test_smallest(
+        "export function run(a,b){function inc(x){return ++x}return [inc(a),inc(b)]}",
+        "export function run(a,b){var tmp$1=a;return [++tmp$1,(tmp$1=b,++tmp$1)]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return ++x}return [h(effect(a)),h(effect(b)),a,b]}",
+        "export function run(a,b){var tmp$1=effect(a);return [++tmp$1,(tmp$1=effect(b),++tmp$1),a,b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x++ + x}return [h(a),h(b),a,b]}",
+        "export function run(a,b){var tmp$1=a;return [tmp$1++ + tmp$1,(tmp$1=b,tmp$1++ + tmp$1),a,b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x+=1}return [h(a),h(b)]}",
+        "export function run(a,b){return [a+1,b+1]}",
+    );
+    test_same_smallest("export function run(a,b){function h(x){return ++x}return [h(a),h(b),h]}");
 }
