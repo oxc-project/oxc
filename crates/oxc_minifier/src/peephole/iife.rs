@@ -10,7 +10,9 @@ use oxc_ecmascript::{
 use oxc_semantic::{ScopeId, Scoping};
 use oxc_span::{GetSpan, Span};
 use oxc_str::Ident;
-use oxc_syntax::{reference::ReferenceId, scope::ScopeFlags, symbol::SymbolId};
+use oxc_syntax::{
+    operator::UnaryOperator, reference::ReferenceId, scope::ScopeFlags, symbol::SymbolId,
+};
 
 use crate::{
     TraverseCtx,
@@ -1000,6 +1002,35 @@ impl<'a> PeepholeOptimizations {
             Statement::ReturnStatement(stmt) => (stmt.argument.as_mut()?, true),
             _ => return None,
         };
+        if returned && let Expression::LogicalExpression(logical) = expr {
+            // On the short-circuit path the result is the left value itself. A local
+            // can be read again because ToBoolean cannot run user code.
+            let logical = &mut **logical;
+            let Expression::Identifier(id) = &logical.left else { return None };
+            if !matches!(logical.right, Expression::CallExpression(_))
+                || logical.operator.is_coalesce()
+                || !ctx.current_scope_flags().is_strict_mode()
+            {
+                return None;
+            }
+            let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+            if ctx.scoping().symbol_scope_id(symbol) != destination {
+                return None;
+            }
+            let block = Self::take_return_arm(&mut logical.right, destination, ctx)?;
+            let value = ctx.new_read_identifier(id.span, id.name, Some(symbol));
+            let short = Statement::new_return_statement(id.span, Some(value), ctx);
+            let mut test = logical.left.take_in(ctx);
+            if logical.operator.is_and() {
+                test = Expression::new_unary_expression(
+                    test.span(),
+                    UnaryOperator::LogicalNot,
+                    test,
+                    ctx,
+                );
+            }
+            return Some(Statement::new_if_statement(logical.span, test, short, Some(block), ctx));
+        }
         if returned && let Expression::ConditionalExpression(cond) = expr {
             // Only the selected arm runs. Both arms must still exit the caller.
             let consequent = Self::take_return_arm(&mut cond.consequent, destination, ctx);
@@ -1033,14 +1064,18 @@ impl<'a> PeepholeOptimizations {
         let Expression::CallExpression(call) = expr else { return None };
         let Expression::FunctionExpression(function) = &call.callee else { return None };
         let (last, prefix) = function.body.as_ref()?.statements.split_last()?;
-        // Keep declaration-heavy bodies out of the caller's optimization passes.
-        if prefix.is_empty()
-            || !matches!(last, Statement::ReturnStatement(_) | Statement::ThrowStatement(_))
-            || !prefix.iter().all(|stmt| {
-                matches!(stmt, Statement::IfStatement(_) | Statement::ExpressionStatement(_))
-            })
-        {
-            return None;
+        match last {
+            Statement::TryStatement(_) | Statement::SwitchStatement(_) => {}
+            Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
+                if prefix.iter().any(Statement::is_iteration_statement)
+                    || (!prefix.is_empty()
+                        && prefix.iter().all(|stmt| {
+                            matches!(
+                                stmt,
+                                Statement::IfStatement(_) | Statement::ExpressionStatement(_)
+                            )
+                        })) => {}
+            _ => return None,
         }
         Self::take_call_block(expr, true, destination, ctx)
     }

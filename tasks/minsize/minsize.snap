@@ -22,5 +22,5 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 6.69 MB     | 2,116,085 B | 451,118 B   | 354,161 B   |           3 | antd.js
 
-10.95 MB    | 3,277,324 B | 836,818 B   | 627,098 B   |           5 | typescript.js
+10.95 MB    | 3,277,279 B | 836,804 B   | 627,183 B   |           5 | typescript.js
 

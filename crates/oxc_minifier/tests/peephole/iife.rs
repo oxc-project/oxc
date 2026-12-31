@@ -1555,3 +1555,28 @@ fn stable_iife_argument_after_call() {
     );
     test_same("export function run(b){return (x=>(b=next())+x)(b)}");
 }
+
+#[test]
+fn inline_statement_helpers_in_return_branches() {
+    test_smallest(
+        "export function run(a,b){function h(x){let s=0;for(let i=0;i<x;i++)s+=i;return s}return b&&h(a)}",
+        "export function run(a,b){if(!b)return b;{let s=0;for(let i=0;i<a;i++)s+=i;return s}}",
+    );
+    test_smallest(
+        "export function run(a,b){return b||(function(x){if(x<0)throw x;return x+1})(a)}",
+        "export function run(a,b){if(b)return b;if(a<0)throw a;return a+1}",
+    );
+    test_smallest(
+        "export function run(a,b){return b&&(function(x){switch(x){case 1:return a;case 2:return b}})(a)}",
+        "export function run(a,b){if(!b)return b;switch(a){case 1:return a;case 2:return b}}",
+    );
+    test_smallest(
+        "export function run(a,b){return b?(function(x){try{return effect(x)}finally{cleanup()}})(a):fallback()}",
+        "export function run(a,b){if(b)try{return effect(a)}finally{cleanup()}else return fallback()}",
+    );
+    test_same("export function run(a){return flag&&(function(x){if(x<0)throw x;return x+1})(a)}");
+    test_same(
+        "export function run(o,a){return o.flag&&(function(x){if(x<0)throw x;return x+1})(a)}",
+    );
+    test_same("export function run(a,b){return b??(function(x){if(x<0)throw x;return x+1})(a)}");
+}
