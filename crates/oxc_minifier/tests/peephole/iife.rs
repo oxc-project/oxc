@@ -1627,3 +1627,17 @@ fn inline_loop_assignment_result() {
         "export function run(a){let r=[];for(let i=0;i<2;i++)r[i]=(function(i){if(i<0)throw i;return i+1})(a);return r}",
     );
 }
+
+#[test]
+fn inline_after_binary_prefix() {
+    test_smallest(
+        "export function run(a,b){function h(x){if(x<0)throw x;return x+1}return effect(b)+h(effect(a))}",
+        "export function run(a,b){b=effect(b);{let x=effect(a);if(x<0)throw x;return b+(x+1)}}",
+    );
+    test_same(
+        "export function run(a,b){return effect(b)+(function(x){if(x<0)throw x;return x+b})(a)}",
+    );
+    test_same(
+        "export function run(a,b){return effect(b)+(function(b){if(b<0)throw b;return b+1})(a)}",
+    );
+}
