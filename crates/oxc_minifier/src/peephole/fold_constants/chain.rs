@@ -4,9 +4,13 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantValue, DetermineValueType, ValueType},
     side_effects::MayHaveSideEffects,
 };
+use oxc_syntax::symbol::SymbolFlags;
 
 use super::super::PeepholeOptimizations;
-use crate::TraverseCtx;
+use crate::{
+    TraverseCtx,
+    symbol_value::{FreshValueKind, ValueOrigin},
+};
 
 impl<'a> PeepholeOptimizations {
     pub fn fold_chain_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -160,11 +164,26 @@ fn try_fold_at_optional<'a>(
             let taken = base.take_in(ctx);
             Some(ChainFold::Collapse { base: taken, base_has_side_effects })
         }
-        ValueType::Undetermined if !PeepholeOptimizations::is_stable_function(base, ctx) => None,
+        ValueType::Undetermined if !is_non_nullish_binding(base, ctx) => None,
         _ => {
             // Bool field flip on an existing AST node, not a slot replacement.
             *optional = false;
             Some(ChainFold::Flipped { has_optional: false })
         }
     }
+}
+
+fn is_non_nullish_binding<'a>(base: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    let Expression::Identifier(id) = base else { return false };
+    let scoping = ctx.scoping();
+    let Some(symbol) = scoping.get_reference(id.reference_id()).symbol_id() else { return false };
+    let binding = scoping.symbol_flags(symbol);
+    // A hoisted `var` can still be undefined when a closure runs before its initializer.
+    let fresh_lexical = binding.contains(SymbolFlags::BlockScopedVariable)
+        && ctx.state.symbols.value(symbol).is_some_and(|value| {
+            matches!(value.origin, ValueOrigin::InitializedLocal | ValueOrigin::InertClass { .. })
+                && value.kind != FreshValueKind::None
+        });
+    (binding.is_function() || fresh_lexical)
+        && PeepholeOptimizations::is_stable_binding(symbol, ctx)
 }
