@@ -818,6 +818,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    pub(super) fn needs_indirect_call(expr: &Expression<'a>) -> bool {
+        expr.get_member_expr().is_some() || expr.is_specific_id("eval")
+    }
+
     /// Wrap `expr` as `(0, expr)` so an access that
     /// [`Self::should_keep_indirect_access`] flagged stays indirect.
     ///

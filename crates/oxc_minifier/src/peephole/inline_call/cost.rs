@@ -379,7 +379,7 @@ impl From<UpdateOperator> for Adjacent {
 
 impl Adjacent {
     pub(super) fn needs_indirect_call(self, expr: &Expression<'_>) -> bool {
-        self == Self::Call && (expr.get_member_expr().is_some() || expr.is_specific_id("eval"))
+        self == Self::Call && PeepholeOptimizations::needs_indirect_call(expr)
     }
 
     pub(super) fn space(self, expr: &Expression<'_>) -> usize {
