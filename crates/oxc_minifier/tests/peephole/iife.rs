@@ -1429,3 +1429,13 @@ fn inline_iife_in_conditional_return() {
     test_same("export function run(a,b){return a?(x=>{if(x)throw x;return x})(read()):b}");
     test_same("export function run(a,b){return a?(function(x){if(x)return a;log(x)})(read()):b}");
 }
+
+#[test]
+fn save_iife_argument_in_unused_parameter() {
+    test_smallest(
+        "export function run(a,b){return (x=>x*x)(effect(a))}",
+        "export function run(a,b){return (b=effect(a))*b}",
+    );
+    test_same("export function run(a,b){return [(x=>x*x)(effect(a)),()=>b]}");
+    test_same("export function run(a,b){return [(x=>x*x)(effect(a)),b]}");
+}
