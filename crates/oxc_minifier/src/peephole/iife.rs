@@ -808,11 +808,17 @@ impl<'a> PeepholeOptimizations {
                 Expression::ComputedMemberExpression(member) => &mut member.object,
                 Expression::PrivateFieldExpression(member) => &mut member.object,
                 Expression::CallExpression(call)
-                    if !(call.callee.is_identifier_reference()
-                        || (call.pure && ctx.annotations()))
+                    if !(call.pure && ctx.annotations())
                         && ctx.options().treeshake.manual_pure_functions.is_empty() =>
                 {
-                    &mut call.callee
+                    if !call.callee.is_identifier_reference() {
+                        &mut call.callee
+                    } else if !call.optional && Self::is_stable_function(&call.callee, ctx) {
+                        // A stable function lookup cannot observe argument effects.
+                        call.arguments.first_mut()?.as_expression_mut()?
+                    } else {
+                        return None;
+                    }
                 }
                 _ => return None,
             };

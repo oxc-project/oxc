@@ -227,6 +227,26 @@ impl<'a> PeepholeOptimizations {
             }
     }
 
+    pub(super) fn is_stable_function(base: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let Expression::Identifier(id) = base else { return false };
+        let scoping = ctx.scoping();
+        let Some(symbol) = scoping.get_reference(id.reference_id()).symbol_id() else {
+            return false;
+        };
+        if !scoping.symbol_flags(symbol).is_function() {
+            return false;
+        }
+        // Sloppy block functions can implicitly reassign an outer binding (Annex B).
+        let scope = scoping.symbol_scope_id(symbol);
+        let flags = scoping.scope_flags(scope);
+        flags.is_strict_mode()
+            && (!flags.is_top() || ctx.source_type().is_module())
+            && !flags.contains_direct_eval()
+            && scoping.symbol_redeclarations(symbol).is_empty()
+            && !ctx.state.symbols.is_implicitly_observable(symbol)
+            && !ctx.state.symbols.references(symbol).has_writes()
+    }
+
     pub(super) fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
         let body = ctx.current_hoist_scope_id();
