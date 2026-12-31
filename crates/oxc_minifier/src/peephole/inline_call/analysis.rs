@@ -277,9 +277,11 @@ impl<'b, 'a> Analysis<'b, 'a> {
                 }
                 let reads = self.reads;
                 let arguments = self.arguments;
-                self.record(&e.callee, Precedence::Postfix, ctx)?;
-                // Substituting a member for a parameter callee could bind a receiver.
-                if self.reads == reads || self.arguments != arguments {
+                self.record_operand(&e.callee, Precedence::Postfix, Adjacent::Call, ctx)?;
+                if self.reads == reads
+                    || (self.arguments != arguments
+                        && (self.function.is_none() || !e.callee.is_identifier_reference()))
+                {
                     return None;
                 }
                 for arg in &e.arguments {

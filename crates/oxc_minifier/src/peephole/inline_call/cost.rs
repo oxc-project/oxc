@@ -205,7 +205,11 @@ impl<'a> InlineFunction<'a> {
             };
             if parent != Precedence::Lowest {
                 let arg = arg.to_expression();
-                cost += parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg);
+                cost += if adjacent.needs_indirect_call(arg) {
+                    "(0,)".len()
+                } else {
+                    parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg)
+                };
             }
         }
         if !arguments.effects.is_empty() {
@@ -339,6 +343,7 @@ pub(super) fn precedence(expr: &Expression<'_>) -> Precedence {
 pub(super) enum Adjacent {
     None,
     Dot,
+    Call,
     Plus,
     Minus,
 }
@@ -373,9 +378,13 @@ impl From<UpdateOperator> for Adjacent {
 }
 
 impl Adjacent {
+    pub(super) fn needs_indirect_call(self, expr: &Expression<'_>) -> bool {
+        self == Self::Call && (expr.get_member_expr().is_some() || expr.is_specific_id("eval"))
+    }
+
     pub(super) fn space(self, expr: &Expression<'_>) -> usize {
         match self {
-            Self::None => 0,
+            Self::None | Self::Call => 0,
             Self::Dot => match expr {
                 Expression::NumericLiteral(n) => dot_space(n.value),
                 _ => 0,
