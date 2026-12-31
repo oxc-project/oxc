@@ -414,11 +414,13 @@ fn unsafe_write_targets_and_argument_order() {
     test_same_smallest(
         "export function run(a,b){const n=0;function add(x){return n+=x}return [add(a),add(b),n]}",
     );
-    test_same_smallest(
+    test_smallest(
         "export function run(a,b){let n;function set(x){return n??=x}return [set(next()),set(next()),n]}",
+        "export function run(a,b){var tmp$1;let n;return tmp$1=next(),[n??=tmp$1,(tmp$1=next(),n??=tmp$1),n]}",
     );
-    test_same_smallest(
+    test_smallest(
         "export function run(a,b){function add(x){return a+=x}return [add(a=b),add(a=b),a]}",
+        "export function run(a,b){var tmp$1=a=b;return[a+=tmp$1,(tmp$1=a=b,a+=tmp$1),a]}",
     );
     test_same_smallest(
         "export function run(a){function inc(){return ++a}return a=>[inc(),inc(),a]}",
@@ -426,11 +428,13 @@ fn unsafe_write_targets_and_argument_order() {
     test_same_smallest(
         "export function run(a,b){function inc(x){return value+=x}return [inc(a),inc(b)]}",
     );
-    test_same_smallest(
+    test_smallest(
         "export function run(a,b){function inc(x){return a+=x}return [inc(a),inc(a),a]}",
+        "export function run(a,b){var tmp$1=a;return[a+=tmp$1,(tmp$1=a,a+=tmp$1),a]}",
     );
-    test_same_smallest(
+    test_smallest(
         "export function run(a,b){function inc(x){return a+=x}return [inc(next()),inc(next()),a]}",
+        "export function run(a,b){var tmp$1=next();return[a+=tmp$1,(tmp$1=next(),a+=tmp$1),a]}",
     );
 }
 
@@ -843,5 +847,13 @@ fn explicit_receiver_reads() {
         "function h(){return this}use(h.call(null),h.call(0))",
         SourceType::cjs(),
         &CompressOptions::smallest(),
+    );
+}
+
+#[test]
+fn snapshot_before_captured_assignment() {
+    test_smallest(
+        "export function run(a,b){let n=b;function h(x){return n+=x}return b&&h(effect(a))}",
+        "export function run(a,b){var x$1;let n=b;return b&&(x$1=effect(a),n+=x$1)}",
     );
 }
