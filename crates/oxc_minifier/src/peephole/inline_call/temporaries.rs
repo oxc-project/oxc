@@ -24,7 +24,7 @@ impl<'a> InlineFunction<'a> {
         !self.captures
             || self.operands.iter().all(|operand| match operand.source {
                 Source::Argument(_) | Source::ParameterWrite(..) => true,
-                Source::Capture(_, flags) => flags.is_member_write_target(),
+                Source::Capture(_, flags) => flags.is_member_write_target() || flags.is_write(),
                 Source::Global(_) => false,
             })
     }

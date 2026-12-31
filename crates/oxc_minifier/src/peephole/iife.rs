@@ -146,12 +146,21 @@ impl<'a> PeepholeOptimizations {
         let mut has_member_write = false;
         let can_promote =
             dest == ctx.current_scope_id() && dest_flags.is_function() && flags.is_strict_mode();
+        // A compound assignment reads its target before the RHS. Save even a
+        // single-use argument so its effects still precede that read.
+        let needs_snapshot = !matches!(
+            ctx.parent(),
+            Ancestor::ReturnStatementArgument(_) | Ancestor::ExpressionStatementExpression(_)
+        ) && matches!(&body, IifeBody::Return(Expression::AssignmentExpression(assign))
+            if !assign.operator.is_assign()
+                && matches!(&assign.left, AssignmentTarget::AssignmentTargetIdentifier(_))
+                && Self::is_sole_iife_parameter_read(&assign.right, param, scoping));
         if (!can_promote && (!flags.is_arrow() || block))
             || dest_flags.contains_direct_eval()
             || flags.contains_direct_eval()
             || !scoping.symbol_redeclarations(symbol_id).is_empty()
             || reads == 0
-            || (reads == 1 && !block)
+            || (reads == 1 && !block && !needs_snapshot)
             || scoping.get_resolved_references(symbol_id).any(|reference| {
                 has_member_write |= reference.flags().is_member_write_target();
                 !reference.is_read()
