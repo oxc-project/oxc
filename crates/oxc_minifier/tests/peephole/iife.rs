@@ -121,6 +121,10 @@ fn unwrap_iife_control_flow() {
 #[test]
 fn unwrap_iife_statement_parameters() {
     test_smallest(
+        "export var obj = {}; (function(a) { a.x = obj; function obj() {} })(obj);",
+        "export var obj = {}; obj.x = function() {};",
+    );
+    test_smallest(
         "export function run(value) {
             function assertDefined(value) { if (value === undefined) throw Error() }
             assertDefined(value);
