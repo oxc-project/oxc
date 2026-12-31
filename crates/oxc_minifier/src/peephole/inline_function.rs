@@ -651,7 +651,7 @@ impl<'a> DeclarationInliner<'a, '_> {
                 func,
                 &self.bindings.names,
                 self.ctx.scoping(),
-                self.function_depth != 0,
+                self.function_depth != 0 || result.is_some(),
             )?
             .conflict
             {
@@ -768,6 +768,52 @@ impl<'a> DeclarationInliner<'a, '_> {
         }
         self.ctx.replace_expression(expr, Expression::FunctionExpression(func));
         true
+    }
+
+    fn visit_scoped_statements(
+        &mut self,
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        body_start: usize,
+    ) {
+        let mut renames = ArenaHashMap::new_in(self.ctx.allocator());
+        for stmt in &mut *stmts {
+            if self.remaining == 0 {
+                break;
+            }
+            let Statement::VariableDeclaration(decl) = stmt else {
+                self.visit_statement(stmt);
+                continue;
+            };
+            for declarator in &mut decl.declarations {
+                if let BindingPattern::BindingIdentifier(id) = &mut declarator.id
+                    && let Some(Expression::CallExpression(call)) = &mut declarator.init
+                    && !call.optional
+                    && !self.ctx.state.is_no_inline(call.span)
+                    && let Some(index) = self.lookup_candidate(&call.callee)
+                {
+                    let name = id.name;
+                    let result = CallResultBinding { id, body_start, renames: &mut renames };
+                    let call = &mut **call;
+                    self.try_place_expression(
+                        &mut call.callee,
+                        index,
+                        Some(&mut call.pure),
+                        Some(result),
+                    );
+                    self.visit_arguments(&mut call.arguments);
+                    if id.name != name
+                        && !call.pure
+                        && call.arguments.is_empty()
+                        && let Some(init) = &mut declarator.init
+                    {
+                        PeepholeOptimizations::substitute_iife_call(init, self.ctx);
+                    }
+                } else {
+                    self.visit_variable_declarator(declarator);
+                }
+            }
+        }
+        PeepholeOptimizations::rename_local_references(&renames, stmts, self.ctx);
     }
 
     fn visit_nested_scope(
@@ -950,7 +996,11 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
         }
         let previous = std::mem::replace(&mut self.destination, scope_id);
         let start = self.bindings.enter(&it.body);
-        self.visit_statements(&mut it.body);
+        if self.ctx.current_scope_flags().is_strict_mode() && !self.in_loop {
+            self.visit_scoped_statements(&mut it.body, start);
+        } else {
+            self.visit_statements(&mut it.body);
+        }
         self.bindings.leave(start);
         self.destination = previous;
     }
@@ -972,44 +1022,7 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
     fn visit_function_body(&mut self, it: &mut FunctionBody<'a>) {
         let body_start = self.bindings.enter(&it.statements);
         HoistedVars(self.bindings).visit_statements(&it.statements);
-        let mut renames = ArenaHashMap::new_in(self.ctx.allocator());
-        for stmt in &mut it.statements {
-            if self.remaining == 0 {
-                break;
-            }
-            let Statement::VariableDeclaration(decl) = stmt else {
-                self.visit_statement(stmt);
-                continue;
-            };
-            for declarator in &mut decl.declarations {
-                if let BindingPattern::BindingIdentifier(id) = &mut declarator.id
-                    && let Some(Expression::CallExpression(call)) = &mut declarator.init
-                    && !call.optional
-                    && let Some(index) = self.lookup_candidate(&call.callee)
-                {
-                    let name = id.name;
-                    let result = CallResultBinding { id, body_start, renames: &mut renames };
-                    let call = &mut **call;
-                    self.try_place_expression(
-                        &mut call.callee,
-                        index,
-                        Some(&mut call.pure),
-                        Some(result),
-                    );
-                    self.visit_arguments(&mut call.arguments);
-                    if id.name != name
-                        && !call.pure
-                        && call.arguments.is_empty()
-                        && let Some(init) = &mut declarator.init
-                    {
-                        PeepholeOptimizations::substitute_iife_call(init, self.ctx);
-                    }
-                } else {
-                    self.visit_variable_declarator(declarator);
-                }
-            }
-        }
-        PeepholeOptimizations::rename_local_references(&renames, &mut it.statements, self.ctx);
+        self.visit_scoped_statements(&mut it.statements, body_start);
     }
 
     fn visit_class(&mut self, it: &mut Class<'a>) {
@@ -1026,6 +1039,12 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
             return;
         }
         self.visit_nested_scope(it.scope_id.get(), it.id.as_ref(), None, |visitor| {
+            if it.id.is_none()
+                && it.body.body.is_empty()
+                && let Some(base) = &mut it.heritage
+            {
+                visitor.visit_expression(&mut base.expression);
+            }
             visitor.visit_class_body(&mut it.body);
         });
     }
