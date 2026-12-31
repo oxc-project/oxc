@@ -7,7 +7,7 @@ checker.ts:
   sys peak growth: 9143544 # 9.14 MB
   arena allocs: 30951
   arena reallocs: 2419
-  arena size: 17566376 # 17.57 MB
+  arena size: 17568088 # 17.57 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
