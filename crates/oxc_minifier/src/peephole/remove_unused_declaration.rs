@@ -280,6 +280,10 @@ impl<'a> PeepholeOptimizations {
     pub fn remove_unused_import_specifiers(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::ImportDeclaration(import_decl) = stmt else { return };
 
+        if import_decl.phase == Some(ImportPhase::Defer) {
+            return;
+        }
+
         // `import {} from 'x'` -> `import 'x'`
         if import_decl.phase.is_none()
             && import_decl.import_kind.is_value()
@@ -302,8 +306,7 @@ impl<'a> PeepholeOptimizations {
 
         debug_assert!(!ctx.source_type().is_script(), "imports are not allowed in script mode");
 
-        if let Some(phase) = import_decl.phase {
-            let (ImportPhase::Defer | ImportPhase::Source) = phase;
+        if import_decl.phase == Some(ImportPhase::Source) {
             if ctx.scoping().symbol_is_unused(
                 import_decl.specifiers.as_ref().unwrap().first().unwrap().symbol_id(),
             ) {

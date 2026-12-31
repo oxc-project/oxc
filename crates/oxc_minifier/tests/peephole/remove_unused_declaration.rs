@@ -1209,11 +1209,21 @@ fn remove_unused_import_source_statement() {
 }
 
 #[test]
-fn remove_unused_import_defer_statements() {
+fn keep_unused_import_defer_statements() {
     let options = CompressOptions::smallest();
 
-    test_options("import defer * as a from 'a'", "", &options);
-    test_options("import defer * as a from 'a'; if (false) { console.log(a.foo) }", "", &options);
+    test_same_options("import defer * as a from 'a'", &options);
+    test_options(
+        "import defer * as a from 'a'; if (false) { console.log(a.foo) }",
+        "import defer * as a from 'a';",
+        &options,
+    );
+    test_options(
+        "import defer * as a from 'a'; import { b } from 'bar';",
+        "import defer * as a from 'a'; import 'bar';",
+        &options,
+    );
+    test_same_options("import defer * as a from 'a' with { type: 'json' };", &options);
     test_same_options("import defer * as a from 'a'; foo(a);", &options);
     test_same_options("import defer * as a from 'a'; foo(a.bar);", &options);
     test_same_options(
