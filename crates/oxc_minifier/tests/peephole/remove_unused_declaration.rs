@@ -31,6 +31,24 @@ fn unused_rest_parameter_sloppy_arguments() {
         script,
         &options,
     );
+    test_options_source_type(
+        "function f(...rest) { return function(a = arguments) { return arguments } }",
+        "function f() { return function(a = arguments) { return arguments } }",
+        script,
+        &options,
+    );
+    test_same_options_source_type("function f(...rest) { inspect(f) }", script, &options);
+    test_same_options_source_type("function f(...rest) { return obj.value }", script, &options);
+    test_same_options_source_type(
+        "function f(...rest) { return (a = arguments) => a }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(a, ...rest) { var arguments; return arguments }",
+        script,
+        &options,
+    );
     test_same_options_source_type(
         "function f(a, ...rest) { return () => arguments }",
         script,

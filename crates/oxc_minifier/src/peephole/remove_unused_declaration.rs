@@ -1,10 +1,6 @@
 use super::{PeepholeOptimizations, remove_unused_expression::ClassRemovability};
-use crate::{
-    CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor,
-    traverse_context::redeclared_symbols,
-};
+use crate::{CompressOptionsUnused, TraverseCtx, traverse_context::redeclared_symbols};
 use oxc_ast::ast::*;
-use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{
     BoundNames,
     constant_evaluation::{DetermineValueType, ValueType},
@@ -20,12 +16,15 @@ impl<'a> PeepholeOptimizations {
 
     pub(super) fn remove_unused_rest_parameter(
         params: &mut FormalParameters<'a>,
+        function_body: Option<&FunctionBody<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Some(rest) = &params.rest else { return };
         let BindingPattern::BindingIdentifier(id) = &rest.rest.argument else { return };
+        let frame = ctx.state.body_frames.last();
+        let flags = ctx.scoping().scope_flags(frame.scope_id);
         if ctx.options().unused == CompressOptionsUnused::Keep
-            || ctx.current_scope_flags().contains_direct_eval()
+            || flags.contains_direct_eval()
             || !Self::symbol_is_unused_by_count(id.symbol_id(), ctx)
         {
             return;
@@ -33,18 +32,25 @@ impl<'a> PeepholeOptimizations {
 
         // A simple parameter list in a sloppy function enables mapped arguments
         // and changes arguments.callee, even when no positional parameters remain.
-        if !ctx.current_scope_flags().is_strict_mode()
-            && let Ancestor::FunctionParams(function) = ctx.parent()
-            && let Some(body) = function.body()
+        if let Some(body) = function_body
+            && !flags.is_strict_mode()
             && params
                 .items
                 .iter()
                 .all(|p| p.pattern.is_binding_identifier() && p.initializer.is_none())
         {
-            let mut finder = FindArguments(false);
-            finder.visit_function_body(body);
-            if finder.0 {
+            if frame.uses_arguments {
                 return;
+            }
+            // Other code can inspect the active function via fn.arguments.
+            // Only allow bodies that cannot call out, even through a getter.
+            match body.statements.as_slice() {
+                [] => {}
+                [Statement::ReturnStatement(ret)] if ret.argument.as_ref().is_none_or(|expr| {
+                    expr.is_literal() || expr.is_function() || matches!(expr, Expression::ThisExpression(_))
+                        || matches!(expr, Expression::Identifier(id) if !ctx.is_global_reference(id))
+                }) => {}
+                _ => return,
             }
         }
 
@@ -369,14 +375,4 @@ impl<'a> PeepholeOptimizations {
             ctx.notice_change();
         }
     }
-}
-
-struct FindArguments(bool);
-
-impl<'a> VisitJs<'a> for FindArguments {
-    fn visit_identifier_reference(&mut self, id: &IdentifierReference<'a>) {
-        self.0 |= id.name == "arguments";
-    }
-
-    fn visit_function(&mut self, _: &Function<'a>, _: oxc_syntax::scope::ScopeFlags) {}
 }

@@ -394,7 +394,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             .body
             .iter()
             .any(|s| s.as_module_declaration().is_some_and(|m| m.source().is_some()));
-        // `enter`/`exit_function_body` are balanced, so the stack is back to its
+        // Function and arrow exits pop their body frames, so the stack is back to its
         // single program-root entry by the next pass; reset it in place rather
         // than reallocating (matching the `reset`/`clear` above).
         *ctx.state.body_frames.last_mut() = BodyFrame {
@@ -407,14 +407,6 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         }
         // `PassChanges` is managed by pass completion, not reset per
         // traversal.
-    }
-
-    fn exit_formal_parameters(
-        &mut self,
-        params: &mut FormalParameters<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        Self::remove_unused_rest_parameter(params, ctx);
     }
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -445,7 +437,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         ctx.state.body_frames.push(frame);
     }
 
-    fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_function(&mut self, function: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Some(body) = &function.body else { return };
+        Self::remove_unused_rest_parameter(&mut function.params, Some(body), ctx);
         ctx.state.body_frames.pop();
     }
 
@@ -489,6 +483,14 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 ArrowFunctionBody::new_function_body(span, [], statements, ctx)
             });
         }
+    }
+
+    fn exit_arrow_function_expression(
+        &mut self,
+        arrow: &mut ArrowFunctionExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        Self::remove_unused_rest_parameter(&mut arrow.params, None, ctx);
         ctx.state.body_frames.pop();
     }
 
@@ -703,6 +705,19 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     ) {
         if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
             ctx.state.symbols.seen_references.set_bit(symbol_id.index());
+        }
+
+        // Arrows inherit arguments. An ordinary function's parameter initializers
+        // run before its body frame exists and must not mark an enclosing frame.
+        if ident.name == "arguments"
+            && let Some(owner) = ctx.scoping.ancestor_scopes().find(|&scope| {
+                let flags = ctx.scoping().scope_flags(scope);
+                flags.is_function() && !flags.is_arrow()
+            })
+            && let Some(frame) =
+                ctx.state.body_frames.iter_mut().rev().find(|frame| frame.scope_id == owner)
+        {
+            frame.uses_arguments = true;
         }
     }
 
