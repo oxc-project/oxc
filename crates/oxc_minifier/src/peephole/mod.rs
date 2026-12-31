@@ -706,19 +706,6 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
             ctx.state.symbols.seen_references.set_bit(symbol_id.index());
         }
-
-        // Arrows inherit arguments. An ordinary function's parameter initializers
-        // run before its body frame exists and must not mark an enclosing frame.
-        if ident.name == "arguments"
-            && let Some(owner) = ctx.scoping.ancestor_scopes().find(|&scope| {
-                let flags = ctx.scoping().scope_flags(scope);
-                flags.is_function() && !flags.is_arrow()
-            })
-            && let Some(frame) =
-                ctx.state.body_frames.iter_mut().rev().find(|frame| frame.scope_id == owner)
-        {
-            frame.uses_arguments = true;
-        }
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
