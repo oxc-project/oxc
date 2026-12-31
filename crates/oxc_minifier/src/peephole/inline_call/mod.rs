@@ -71,6 +71,7 @@ pub struct InlineFunction<'a> {
     arity: u8,
     order: ArgumentOrder,
     captures: bool,
+    explicit_receiver: bool,
     syntax: usize,
     declaration_cost: usize,
     sites: CallSites,
@@ -102,6 +103,14 @@ fn returned<'b, 'a>(body: &'b FunctionBody<'a>) -> Option<&'b Expression<'a>> {
 type Callers<'a> = ArenaHashMap<'a, SymbolId, ArenaVec<'a, (SymbolId, usize)>>;
 
 impl<'a> InlineFunction<'a> {
+    pub(super) fn explicit_call_target<'b>(
+        call: &'b CallExpression<'a>,
+    ) -> Option<&'b IdentifierReference<'a>> {
+        let Expression::StaticMemberExpression(member) = &call.callee else { return None };
+        let Expression::Identifier(id) = &member.object else { return None };
+        (!call.optional && !member.optional && member.property.name == "call").then_some(id)
+    }
+
     pub(super) fn collect(
         stmts: &[Statement<'a>],
         ctx: &mut TraverseCtx<'a>,
@@ -191,7 +200,16 @@ impl<'a> InlineFunction<'a> {
         {
             return;
         }
+        let explicit_receiver =
+            !initializer && ctx.state.symbols.explicit_receivers.contains_key(&symbol);
+        if explicit_receiver
+            && (params.items.len() == MAX_NODES
+                || !PeepholeOptimizations::is_stable_binding(symbol, ctx))
+        {
+            return;
+        }
         if !initializer
+            && !explicit_receiver
             && let Expression::CallExpression(call) = value
             && !call.optional
             && let Expression::Identifier(callee) = &call.callee
@@ -209,6 +227,7 @@ impl<'a> InlineFunction<'a> {
         }
         let mut analysis =
             Analysis::new(Some(symbol), params, ctx.current_scope_flags().is_strict_mode());
+        analysis.explicit_receiver = explicit_receiver;
         if analysis.record(value, Precedence::Lowest, ctx).is_none() {
             return;
         }
@@ -242,6 +261,7 @@ impl<'a> InlineFunction<'a> {
             // TODO: Share strings between same-arena clones to avoid copying names and raw literals.
             body: ctx.allocator().alloc(value.clone_in(ctx.allocator())),
             operands: ctx.allocator().alloc_slice_copy(operands),
+            explicit_receiver,
             captures: analysis.arguments != analysis.reads,
             arity: u8::try_from(params.items.len()).unwrap(),
             order: analysis.argument_order(),
@@ -318,6 +338,7 @@ impl<'a> InlineFunction<'a> {
                             arity,
                             order,
                             captures: false,
+                            explicit_receiver: false,
                             declaration_cost: declaration_cost(
                                 params,
                                 params,
@@ -379,10 +400,14 @@ impl<'a> InlineFunction<'a> {
         if ctx.state.symbols.inline_functions.is_empty() {
             return None;
         }
-        let Expression::Identifier(id) = &call.callee else { return None };
+        let (id, explicit_receiver) = match &call.callee {
+            Expression::Identifier(id) => (&**id, false),
+            _ => (Self::explicit_call_target(call)?, true),
+        };
         let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
         let plan = ctx.state.symbols.inline_functions.get(&symbol)?;
-        if plan.identity == Identity::Preserve
+        if plan.explicit_receiver != explicit_receiver
+            || plan.identity == Identity::Preserve
             || plan.availability != Availability::Ready
             || call.optional
             || call.arguments.len() > MAX_NODES

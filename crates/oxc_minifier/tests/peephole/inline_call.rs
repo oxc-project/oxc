@@ -794,3 +794,24 @@ fn detached_parameter_calls() {
         "export function run(o,k){return [(0,o[k])(),(0,o?.m)(),(0,eval)()]}",
     );
 }
+
+#[test]
+fn explicit_call_without_receiver_reads() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h.call(null,a),h.call(null,b)]}",
+        "export function run(a,b){return [a+1,b+1]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h.call(effect(),a),h.call(effect(),b)]}",
+        "export function run(a,b){return effect(),[a+1,(effect(),b+1)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return x+1}return h.call=(_,x)=>x-1,[h.call(null,a),h.call(null,b)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return x+1}return expose(h),[h.call(null,a),h.call(null,b)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h.call(null,...a),h.call(null,...b)]}",
+    );
+}

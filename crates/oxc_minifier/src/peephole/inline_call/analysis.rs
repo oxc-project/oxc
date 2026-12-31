@@ -22,6 +22,7 @@ pub(super) struct Analysis<'b, 'a> {
     pub(super) reads: usize,
     pub(super) nodes: usize,
     pub(super) strict: bool,
+    pub(super) explicit_receiver: bool,
     pub(super) syntax: usize,
     pub(super) eager: usize,
     pub(super) params: &'b FormalParameters<'a>,
@@ -48,12 +49,13 @@ impl<'b, 'a> Analysis<'b, 'a> {
             eager: MAX_NODES,
             params,
             strict,
+            explicit_receiver: false,
         }
     }
 
     pub(super) fn argument_order(&self) -> ArgumentOrder {
         let operands = &self.operands[..self.reads];
-        if self.reads == self.params.items.len()
+        if self.reads == self.params.items.len() + usize::from(self.explicit_receiver)
             && self.reads <= self.eager
             && operands.iter().enumerate().all(
                 |(i, op)| matches!(op.source, Source::Argument(index) if usize::from(index) == i),
@@ -98,6 +100,8 @@ impl<'b, 'a> Analysis<'b, 'a> {
                 };
                 binding.symbol_id() == symbol
             }) {
+                // The receiver is evaluated first, even if the body never reads it.
+                let index = index + usize::from(self.explicit_receiver);
                 let source = Source::Argument(u8::try_from(index).unwrap());
                 if let Some(previous) =
                     self.operands[..self.reads].iter_mut().rfind(|op| op.source == source)
