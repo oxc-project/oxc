@@ -665,7 +665,7 @@ impl<'a> PeepholeOptimizations {
             }
             // Stable bindings can be read after the other arguments have run.
             // Leave unused arguments in place for prepend_iife_argument_effects.
-            if multiple
+            if (multiple || ids.len() == 1)
                 && let Some(argument @ Argument::Identifier(_)) = argument
                 && flags.is_strict_mode()
                 && !is_pure
@@ -673,6 +673,9 @@ impl<'a> PeepholeOptimizations {
                 && ctx.state.body_frames.last().scope_id == ctx.current_scope_id()
                 && !scoping.scope_flags(ctx.current_scope_id()).contains_direct_eval()
                 && let Some((name, binding)) = Self::stable_iife_argument(argument, ctx)
+                && (multiple
+                    || (ctx.current_scope_flags().is_strict_mode()
+                        && Self::is_initialized_local(binding, ctx)))
                 && !Self::keep_single_use_initializer(binding, ctx)
                 && scoping.get_resolved_references(symbol_id).all(|reference| {
                     reference.is_read()

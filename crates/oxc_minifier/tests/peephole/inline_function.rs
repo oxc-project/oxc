@@ -445,12 +445,12 @@ fn nested_direct_calls() {
         function outer(x) { return inner(x); }
         function inner(x) { return read(x); }",
         "export function run(x) { return read(x); }",
-        4,
+        3,
         &CompressOptions::smallest(),
     );
     test_smallest(
         "function helper(x) { return transform(x) + 1; } export function run(items) { return items.map(item => helper(item)); }",
-        "export function run(items) { return items.map(item => function(x) { return transform(x) + 1; }(item)); }",
+        "export function run(items) { return items.map(item => transform(item) + 1); }",
     );
     test_smallest(
         "function f(x) { return g(x); } export function outer(a) { return f(a); }",
@@ -462,7 +462,7 @@ fn nested_direct_calls() {
     );
     test_smallest(
         "export const run = x => f(x); function f(x) { return g(x); }",
-        "export const run = x => function(x) { return g(x); }(x);",
+        "export const run = x => g(x);",
     );
     test_smallest(
         "function f() { return log(); } export function run() { let log; if (ok) { let item = get(); use(item, f()); } }",

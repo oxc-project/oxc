@@ -1452,3 +1452,12 @@ fn forward_iife_argument_to_stable_function() {
     );
     test_same("use((x=>unknown(x))(effect()))");
 }
+
+#[test]
+fn stable_iife_argument_after_call() {
+    test_smallest(
+        "export function run(a,b){function h(){return a}function g(a){return h()+a}return [h(),g(b)]}",
+        "export function run(a,b){return [a,a+b]}",
+    );
+    test_same("export function run(b){return (x=>(b=next())+x)(b)}");
+}
