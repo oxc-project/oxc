@@ -57,7 +57,11 @@ impl ArgumentPlan {
         arity: u8,
         operands: &[Operand<'_>],
     ) -> Option<Self> {
-        let ArgumentOrder::Check { used, eager } = order else { return None };
+        let (used, eager) = match order {
+            ArgumentOrder::Direct => return None,
+            ArgumentOrder::Check { used, eager } => (used, eager),
+            ArgumentOrder::NeedsStorage { used } => (used, 0),
+        };
         let mut saved = used;
         // The last argument can run in the body if it is the first read,
         // before any effects, and is never needed again.
@@ -142,6 +146,8 @@ impl ArgumentPlan {
     ) -> Option<ArgumentPlan> {
         let mut plan = ArgumentPlan::default();
         let (used, eager) = match order {
+            // Substituting a caller's identifier here would mutate its binding.
+            ArgumentOrder::NeedsStorage { .. } => return None,
             ArgumentOrder::Direct if arguments.len() <= operands.len() => return Some(plan),
             // Direct bodies read every parameter in order. Trailing arguments
             // still run before the first read, just like unused parameters.

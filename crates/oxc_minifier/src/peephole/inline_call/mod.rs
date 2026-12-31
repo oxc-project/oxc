@@ -38,6 +38,7 @@ const MAX_NODES: usize = 16;
 #[derive(Clone, Copy)]
 enum ArgumentOrder {
     Direct,
+    NeedsStorage { used: ArgumentMask },
     Check { used: ArgumentMask, eager: u8 },
 }
 
@@ -50,6 +51,7 @@ struct CallPlan<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source<'a> {
     Argument(u8),
+    ParameterWrite(u8, ReferenceFlags),
     Capture(SymbolId, ReferenceFlags),
     Global(Ident<'a>),
 }
@@ -211,6 +213,13 @@ impl<'a> InlineFunction<'a> {
             return;
         }
         let operands = &analysis.operands[..analysis.reads];
+        // A later pass can drop a final parameter assignment (e.g. x += 1
+        // becomes x + 1) and avoid the temporary entirely.
+        if matches!(value, Expression::AssignmentExpression(_))
+            && matches!(operands.first().map(|op| op.source), Some(Source::ParameterWrite(..)))
+        {
+            return;
+        }
         let availability =
             if initializer { Availability::AfterInitializer } else { Availability::Ready };
         let mut inline_all = false;
@@ -349,7 +358,7 @@ impl<'a> InlineFunction<'a> {
         let scoping = ctx.scoping();
         let scope = ctx.current_scope_id();
         self.operands.iter().all(|op| match op.source {
-            Source::Argument(_) => true,
+            Source::Argument(_) | Source::ParameterWrite(..) => true,
             Source::Global(name) => scoping.find_binding(scope, name).is_none(),
             Source::Capture(symbol, flags) => {
                 // Keep writes in the declaring scope. Mangling can otherwise
