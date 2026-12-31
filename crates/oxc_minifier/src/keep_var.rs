@@ -61,8 +61,9 @@ impl<'a> KeepVar<'a> {
         self.get_variable_declaration_in(scope_id, ctx)
     }
 
-    /// Declare the collected `var`s in `scope_id`, where the declaration will be placed.
-    fn get_variable_declaration_in<M: Mode>(
+    /// Declare the collected `var`s in `scope_id`, where the declaration will be placed
+    /// (e.g. inside a catch body).
+    pub fn get_variable_declaration_in<M: Mode>(
         mut self,
         scope_id: ScopeId,
         ctx: &mut crate::TraverseCtx<'a, MinifierState<'a, M>>,
@@ -73,6 +74,14 @@ impl<'a> KeepVar<'a> {
 
         for (name, span, symbol_id) in &mut self.vars {
             let declared_symbol = Self::declared_symbol(*name, *span, *symbol_id, scope_id, ctx);
+            ctx.state.symbols.mark_binding_reemitted(*symbol_id);
+            ctx.state.symbols.mark_binding_reemitted(declared_symbol);
+            // `if (false) { var a = b; }` → `var a;`, which is known to be `undefined`.
+            if ctx.is_tree_shake_only()
+                && !ctx.state.symbols.has_initialized_constant(declared_symbol)
+            {
+                ctx.state.symbols.mark_value_improved(declared_symbol);
+            }
             if declared_symbol != *symbol_id {
                 // Identity drops skip the drop walk. Retire the old declaration if
                 // rebinding replaces it; callers can also discard a canonical regeneration.
@@ -124,7 +133,7 @@ impl<'a> KeepVar<'a> {
         match scoping.find_binding(scope_id, name) {
             Some(catch)
                 if scoping.symbol_flags(catch).is_catch_variable()
-                    && !scoping.symbol_is_unused(catch) =>
+                    && !ctx.scoping_symbol_is_unused(catch) =>
             {
                 // The regenerated `var` redeclares the surviving catch parameter, which links
                 // that catch to `var_binding` (see `Scoping::catch_var_binding`).
@@ -143,15 +152,5 @@ impl<'a> KeepVar<'a> {
         ctx: &mut crate::TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<Statement<'a>> {
         self.get_variable_declaration(ctx).map(Statement::VariableDeclaration)
-    }
-
-    /// Like [`Self::get_variable_declaration_statement`], for a declaration placed in
-    /// `scope_id` instead of the current scope (e.g. inside a catch body).
-    pub fn get_variable_declaration_statement_in<M: Mode>(
-        self,
-        scope_id: ScopeId,
-        ctx: &mut crate::TraverseCtx<'a, MinifierState<'a, M>>,
-    ) -> Option<Statement<'a>> {
-        self.get_variable_declaration_in(scope_id, ctx).map(Statement::VariableDeclaration)
     }
 }

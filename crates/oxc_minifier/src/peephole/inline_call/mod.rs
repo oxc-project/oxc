@@ -32,10 +32,10 @@ use crate::{
 
 // NOINLINE protects the call itself. Replacing a PURE call can lose the
 // annotation before dead-code elimination gets a chance to use it.
-fn preserve_annotated_call<M: Mode>(
+fn preserve_annotated_call<'a, M: Mode>(
     span: Span,
     pure: bool,
-    ctx: &TraverseCtx<'_, MinifierState<'_, M>>,
+    ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
 ) -> bool {
     ctx.state.is_no_inline(span) || (pure && ctx.annotations())
 }

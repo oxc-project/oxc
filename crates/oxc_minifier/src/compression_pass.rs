@@ -19,7 +19,7 @@ use crate::{
     ReusableTraverseCtx, TraverseCtx,
     minifier_traverse::traverse_mut_with_ctx,
     peephole::PeepholeOptimizations,
-    state::{MinifierState, Mode, PassChanges},
+    state::{DcePassChangesLike, MinifierState, Mode, PassChanges},
     symbol_liveness,
     traverse_context::{RedeclaredBindings, as_direct_eval_call},
 };
@@ -28,6 +28,15 @@ use crate::{
 #[must_use]
 pub struct PassOutcome {
     pub(crate) needs_another_pass: bool,
+    /// The pass recorded an AST change, which is all that the full-mode rule
+    /// asks for another pass.
+    #[cfg(debug_assertions)]
+    pub(crate) changed_ast: bool,
+    #[cfg(debug_assertions)]
+    pub(crate) found_newly_dead: bool,
+    /// The first few call sites that recorded the pass's AST changes.
+    #[cfg(debug_assertions)]
+    pub(crate) change_sites: crate::state::ChangeSites,
 }
 
 /// Whether `span` identifies exactly one recorded declaration of `symbol_id`.
@@ -134,6 +143,7 @@ fn flush_pass_changes<'a, M: Mode>(
         ctx.state.pass_changes.removed_references.clear();
     }
     ctx.state.pass_changes.direct_eval_dropped = false;
+    ctx.state.pass_changes.dce.reset();
     ctx.state.pass_changes.removed_declarations.clear();
     ctx.state.pass_changes.reemitted_declarations.clear();
     ctx.state.pass_changes.dirty_symbols.clear();
@@ -161,6 +171,8 @@ pub fn finish_normalize_pass<'a, M: Mode>(
     ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
 ) {
     let _ = ctx.state.take_revisit_requested();
+    #[cfg(debug_assertions)]
+    let _ = ctx.state.take_change_sites();
     finish_pass(program, ctx, /* force_liveness_analysis */ true);
     debug_assert_pass_changes_clean(ctx);
 }
@@ -170,6 +182,16 @@ pub fn finish_normalize_pass<'a, M: Mode>(
 /// The returned outcome combines AST/fact progress with newly published dead
 /// functions. A revisit request alone does not force liveness recomputation;
 /// reference removal and dropped direct eval continue to gate that analysis.
+///
+/// In full mode any recorded AST change asks for another pass. Tree-shake-only
+/// mode asks only when a fact that a decision read this pass changed after
+/// the read, or when an explicit shape/invalidation signal says the next
+/// traversal can decide differently (see
+/// [`crate::state::MinifierState::revisit_is_demanded`] and
+/// [Demand-driven passes](../docs/CORRECTNESS.md#demand-driven-passes)).
+/// Full mode keeps the broader rule because its size rewrites fold a parent
+/// with an already-exited child (`a++, a === 6` → `++a === 6`), which no fact
+/// read records.
 pub fn run_peephole_pass<'a, M: Mode>(
     program: &mut Program<'a>,
     ctx: &mut ReusableTraverseCtx<'a, MinifierState<'a, M>>,
@@ -191,6 +213,13 @@ pub fn run_peephole_pass<'a, M: Mode>(
         ctx.debug_assert_reference_counts_current(symbol_id);
     }
     let revisit_requested = ctx.state.take_revisit_requested();
+    #[cfg(debug_assertions)]
+    let change_sites = ctx.state.take_change_sites();
+    let revisit = if ctx.is_tree_shake_only() {
+        revisit_requested && ctx.state.revisit_is_demanded()
+    } else {
+        revisit_requested
+    };
     let newly_dead = finish_pass(program, ctx, /* force_liveness_analysis */ false);
     debug_assert!(
         !newly_dead || revisit_requested,
@@ -198,7 +227,46 @@ pub fn run_peephole_pass<'a, M: Mode>(
     );
     debug_assert_pass_changes_clean(ctx);
 
-    PassOutcome { needs_another_pass: revisit_requested || newly_dead }
+    PassOutcome {
+        needs_another_pass: revisit || newly_dead,
+        #[cfg(debug_assertions)]
+        changed_ast: revisit_requested,
+        #[cfg(debug_assertions)]
+        found_newly_dead: newly_dead,
+        #[cfg(debug_assertions)]
+        change_sites,
+    }
+}
+
+/// Debug-only check of the tree-shake-only rule: when it skips a pass that
+/// the full-mode rule would run, run that pass and assert that it changes
+/// nothing. `previous` is the outcome of the pass that ended the loop.
+#[cfg(debug_assertions)]
+pub fn debug_assert_skipped_pass_is_idle<'a, M: Mode>(
+    previous: &PassOutcome,
+    program: &mut Program<'a>,
+    ctx: &mut ReusableTraverseCtx<'a, MinifierState<'a, M>>,
+) {
+    if previous.needs_another_pass || !previous.changed_ast {
+        return;
+    }
+    let pass = ctx.get_mut().state.oracle_journal.pass().to_string();
+    let outcome = run_peephole_pass(program, ctx);
+    assert!(
+        !outcome.changed_ast && !outcome.found_newly_dead,
+        "the tree-shake-only rule ended the loop after {pass}, but the next pass still \
+         changed the AST (newly dead functions: {}). No fact read before the change records it; \
+         see docs/CORRECTNESS.md#demand-driven-passes. That pass's changes were recorded at:\n{}\n\
+         and its predecessor's at:\n{}",
+        outcome.found_newly_dead,
+        format_change_sites(&outcome.change_sites),
+        format_change_sites(&previous.change_sites),
+    );
+}
+
+#[cfg(debug_assertions)]
+fn format_change_sites(sites: &crate::state::ChangeSites) -> String {
+    sites.iter().map(|site| format!("  {site}")).collect::<Vec<_>>().join("\n")
 }
 
 #[inline]

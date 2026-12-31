@@ -412,8 +412,7 @@ impl<'a, M: Mode> Normalize<M> {
         {
             let all_declarations_are_only_read = decl.declarations.iter().all(|d| {
                 d.id.all_binding_identifiers(&mut |id| {
-                    ctx.scoping()
-                        .get_resolved_references(id.symbol_id())
+                    ctx.scoping_references_for_writes(id.symbol_id())
                         .all(|reference| reference.flags().is_read_only())
                 })
             });

@@ -12,7 +12,10 @@ use oxc_syntax::symbol::SymbolId;
 
 #[cfg(debug_assertions)]
 use crate::oracle_journal::{OracleJournal, ReferenceEventKind};
-use crate::{state::PassChanges, symbol_state::SymbolState};
+use crate::{
+    state::{FullMode, Mode, PassChanges},
+    symbol_state::SymbolState,
+};
 
 /// Returns the callee `IdentifierReference` if `call` is a direct
 /// `eval(...)` call. Shared by the [`DroppedSubtreeCollector`] producer and the
@@ -110,9 +113,9 @@ impl<'a, F: FnMut(SymbolId, Span)> Visit<'a> for RedeclaredBindings<'_, F> {
 /// `substitute_is_object_and_not_null`). Bindings are the exception: `KeepVar`
 /// re-emits dropped `var`s with their symbol and span (see
 /// `PassChanges::reemitted_declarations`).
-pub struct DroppedSubtreeCollector<'a, 's> {
-    pass_changes: &'s mut PassChanges<'a>,
-    symbols: &'s mut SymbolState<'a>,
+pub struct DroppedSubtreeCollector<'a, 's, M: Mode = FullMode> {
+    pass_changes: &'s mut PassChanges<'a, M>,
+    symbols: &'s mut SymbolState<'a, M::FactReads<'a>>,
     scoping: &'s Scoping,
     catch_parameter: Option<SymbolId>,
     /// Records the drops for the semantic oracle's error messages.
@@ -123,10 +126,10 @@ pub struct DroppedSubtreeCollector<'a, 's> {
     caller: &'static Location<'static>,
 }
 
-impl<'a, 's> DroppedSubtreeCollector<'a, 's> {
+impl<'a, 's, M: Mode> DroppedSubtreeCollector<'a, 's, M> {
     pub(crate) fn new(
-        pass_changes: &'s mut PassChanges<'a>,
-        symbols: &'s mut SymbolState<'a>,
+        pass_changes: &'s mut PassChanges<'a, M>,
+        symbols: &'s mut SymbolState<'a, M::FactReads<'a>>,
         scoping: &'s Scoping,
         #[cfg(debug_assertions)] journal: &'s mut OracleJournal,
         #[cfg(debug_assertions)] caller: &'static Location<'static>,
@@ -144,7 +147,7 @@ impl<'a, 's> DroppedSubtreeCollector<'a, 's> {
     }
 }
 
-impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
+impl<'a, M: Mode> Visit<'a> for DroppedSubtreeCollector<'a, '_, M> {
     fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
         // Freshly built `IdentifierReference` nodes (e.g. created via
         // `ast.identifier_reference(...)` or as a `TakeIn` dummy left in place
@@ -167,6 +170,7 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
 
     fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
         let symbol_id = it.symbol_id();
+        self.symbols.mark_binding_dropped(symbol_id);
         for symbol_id in
             redeclared_symbols(symbol_id, self.scoping, self.catch_parameter == Some(symbol_id))
         {
