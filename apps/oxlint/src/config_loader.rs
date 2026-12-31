@@ -1100,50 +1100,53 @@ mod test {
     /// whatever order the linted files, and so the discovered configs, are in.
     #[test]
     fn test_nested_config_errors_are_reported_in_path_order() {
-        let root_dir = tempfile::tempdir().unwrap();
-        std::fs::write(root_dir.path().join(".oxlintrc.json"), "{}").unwrap();
-        // Created and linted in reverse order: `z` and `a` hold two configs, `m` an invalid one.
-        let mut files = Vec::new();
-        for name in ["z", "m", "a"] {
-            let dir = root_dir.path().join(name);
-            std::fs::create_dir_all(&dir).unwrap();
-            if name == "m" {
-                std::fs::write(dir.join(".oxlintrc.json"), "{ invalid").unwrap();
-            } else {
-                std::fs::write(dir.join(".oxlintrc.json"), "{}").unwrap();
-                std::fs::write(dir.join(".oxlintrc.jsonc"), "{}").unwrap();
+        // A local pool prevents this test from initializing the global pool before snapshot tests.
+        rayon::ThreadPoolBuilder::new().num_threads(2).build().unwrap().install(|| {
+            let root_dir = tempfile::tempdir().unwrap();
+            std::fs::write(root_dir.path().join(".oxlintrc.json"), "{}").unwrap();
+            // Created and linted in reverse order: `z` and `a` hold two configs, `m` an invalid one.
+            let mut files = Vec::new();
+            for name in ["z", "m", "a"] {
+                let dir = root_dir.path().join(name);
+                std::fs::create_dir_all(&dir).unwrap();
+                if name == "m" {
+                    std::fs::write(dir.join(".oxlintrc.json"), "{ invalid").unwrap();
+                } else {
+                    std::fs::write(dir.join(".oxlintrc.json"), "{}").unwrap();
+                    std::fs::write(dir.join(".oxlintrc.jsonc"), "{}").unwrap();
+                }
+                files.push(std::sync::Arc::<std::ffi::OsStr>::from(
+                    dir.join("index.js").into_os_string(),
+                ));
             }
-            files.push(std::sync::Arc::<std::ffi::OsStr>::from(
-                dir.join("index.js").into_os_string(),
-            ));
-        }
 
-        let mut external_plugin_store = ExternalPluginStore::new(false);
-        let mut loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
-        let Err(CliConfigLoadError::NestedConfigs(errors)) = loader.load_root_and_nested(
-            root_dir.path(),
-            None,
-            &files,
-            true,
-            &super::EnablePlugins::default(),
-        ) else {
-            panic!("expected the nested configs to fail");
-        };
+            let mut external_plugin_store = ExternalPluginStore::new(false);
+            let mut loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
+            let Err(CliConfigLoadError::NestedConfigs(errors)) = loader.load_root_and_nested(
+                root_dir.path(),
+                None,
+                &files,
+                true,
+                &super::EnablePlugins::default(),
+            ) else {
+                panic!("expected the nested configs to fail");
+            };
 
-        let dirs: Vec<_> = errors
-            .iter()
-            .map(|error| match error {
-                ConfigLoadError::Parse { path, .. } => path.parent().unwrap().to_path_buf(),
-                ConfigLoadError::Diagnostic(diagnostic) => ["a", "z"]
-                    .iter()
-                    .map(|name| root_dir.path().join(name))
-                    .find(|dir| diagnostic.message.contains(&*dir.to_string_lossy()))
-                    .unwrap_or_else(|| panic!("unexpected diagnostic: {diagnostic:?}")),
-                error => panic!("unexpected error: {error:?}"),
-            })
-            .map(|dir| dir.strip_prefix(root_dir.path()).unwrap().to_path_buf())
-            .collect();
-        assert_eq!(dirs, [PathBuf::from("a"), PathBuf::from("m"), PathBuf::from("z")]);
+            let dirs: Vec<_> = errors
+                .iter()
+                .map(|error| match error {
+                    ConfigLoadError::Parse { path, .. } => path.parent().unwrap().to_path_buf(),
+                    ConfigLoadError::Diagnostic(diagnostic) => ["a", "z"]
+                        .iter()
+                        .map(|name| root_dir.path().join(name))
+                        .find(|dir| diagnostic.message.contains(&*dir.to_string_lossy()))
+                        .unwrap_or_else(|| panic!("unexpected diagnostic: {diagnostic:?}")),
+                    error => panic!("unexpected error: {error:?}"),
+                })
+                .map(|dir| dir.strip_prefix(root_dir.path()).unwrap().to_path_buf())
+                .collect();
+            assert_eq!(dirs, [PathBuf::from("a"), PathBuf::from("m"), PathBuf::from("z")]);
+        });
     }
 
     /// JavaScript configs are read in a batch after the JSON ones, but built, and so reported, in
