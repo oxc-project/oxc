@@ -33,6 +33,63 @@ fn resolve_iife_defaults() {
 }
 
 #[test]
+fn immediate_bind() {
+    test_smallest(
+        r#"window["run"]=function(obj,x){return (function(a,b){return a+b+this.x}).bind(obj,7)(x)}"#,
+        "window.run = function(obj, x) { return 7 + x + obj.x }",
+    );
+    test(
+        "function f(obj, x) { return (function(a) { return this.x + a }).call(obj, x) }",
+        "function f(obj, x) { return obj.x + x }",
+    );
+    test("use((function() { return this.x }).bind(null)())", "use(null.x)");
+    test(
+        "function f(obj) { return (function() { return this.method }).bind(obj)()() }",
+        "function f(obj) { return (0, obj.method)() }",
+    );
+    test(
+        "use((function(a) { return arguments[1] + this.x }).bind(get(), first())(last()))",
+        "use((function(a) { return arguments[1] + this.x }).call(get(), first(), last()))",
+    );
+    test("use((() => this).bind(get())())", "use((() => this).call(get()))");
+    test(
+        "use((function() { return () => this }).bind(1)())",
+        "use((function() { return () => this }).call(1))",
+    );
+    test(
+        "use((function() { return new.target }).bind(1)())",
+        "use((function() { return new.target }).call(1))",
+    );
+    test(
+        "function f(obj, x) { return (function(a) { return a + this.x }).bind(obj)(obj = x) }",
+        "function f(obj, x) { return (function(a) { return a + this.x }).call(obj, obj = x) }",
+    );
+    test_options_source_type(
+        "use((function() { return this }).bind(null)())",
+        "use((function() { return this }).call(null))",
+        SourceType::script(),
+        &default_options(),
+    );
+    for source in [
+        "use(fn.bind(obj, 7)(x))",
+        "use(fn.call(obj, 7, x))",
+        "use((function() { return this }).bind()())",
+        "use((function() { return this }).bind(...args)())",
+        "use((function() { return this }).bind(obj)(...args))",
+        "use((function() { return this }).bind(obj)?.())",
+        "use((function() { return this }).bind(obj))",
+        "use((function() { return this }).call(get()))",
+        "use((function(a = read()) { return this }).call(1, void 0))",
+        "use((function() { return arguments }).call(1))",
+        "use((function() { return this + this }).call(1))",
+        "use((async function() { return this }).call(1))",
+        "use((function*() { return this }).call(1))",
+    ] {
+        test_same(source);
+    }
+}
+
+#[test]
 fn unwrap_function_iife() {
     test("(function() { console.log() })()", "console.log()");
     test("use((function() { a(); b() })())", "use((a(), b(), void 0))");

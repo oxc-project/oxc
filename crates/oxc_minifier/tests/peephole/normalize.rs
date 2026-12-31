@@ -62,15 +62,14 @@ fn drop_console() {
     // return-position `console.*` call was dropped (otherwise the call would
     // keep the IIFE alive).
     test_options("(() => { try { return console.log() } catch {} })()", "", &options);
-    // Keep the bind call and its arguments, while replacing the console method with a no-op.
     test_options(
         "const log = console.log.bind(console); log('hello');",
-        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).call(console, 'hello');",
         &options,
     );
     test_options(
         "const error = console['error'].bind(console); error('hello');",
-        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).call(console, 'hello');",
         &options,
     );
     // A shadowed `console` is not the global console.
