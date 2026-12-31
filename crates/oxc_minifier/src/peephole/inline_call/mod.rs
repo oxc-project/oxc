@@ -6,6 +6,7 @@
 mod analysis;
 mod arguments;
 mod cost;
+mod properties;
 mod statements;
 mod substitute;
 mod temporaries;
@@ -18,6 +19,7 @@ use oxc_str::Ident;
 use oxc_syntax::{precedence::Precedence, reference::ReferenceFlags, symbol::SymbolId};
 
 pub(super) use self::cost::InlineCost;
+pub use self::properties::PropertyHelpers;
 use self::{
     analysis::Analysis,
     arguments::{ArgumentMask, ArgumentPlan},
@@ -97,6 +99,21 @@ fn returned<'b, 'a>(body: &'b FunctionBody<'a>) -> Option<&'b Expression<'a>> {
     ret.argument.as_ref()
 }
 
+fn function_initializer<'b, 'a>(
+    init: &'b Expression<'a>,
+) -> Option<(&'b FormalParameters<'a>, Option<&'b Expression<'a>>)> {
+    match init {
+        Expression::ArrowFunctionExpression(f) if !f.r#async => Some((
+            &f.params,
+            f.get_expression().or_else(|| f.get_function_body().and_then(returned)),
+        )),
+        Expression::FunctionExpression(f) if !f.r#async && !f.generator && f.id.is_none() => {
+            Some((&f.params, f.body.as_deref().and_then(returned)))
+        }
+        _ => None,
+    }
+}
+
 type Callers<'a> = ArenaHashMap<'a, SymbolId, ArenaVec<'a, (SymbolId, usize)>>;
 
 impl<'a> InlineFunction<'a> {
@@ -130,20 +147,13 @@ impl<'a> InlineFunction<'a> {
                 Statement::VariableDeclaration(decl) if !decl.kind.is_using() => {
                     for d in &decl.declarations {
                         let BindingPattern::BindingIdentifier(id) = &d.id else { continue };
-                        let (params, value) = match &d.init {
-                            Some(Expression::ArrowFunctionExpression(f)) if !f.r#async => (
-                                &f.params,
-                                f.get_expression()
-                                    .or_else(|| f.get_function_body().and_then(returned)),
-                            ),
-                            Some(Expression::FunctionExpression(f))
-                                if !f.r#async && !f.generator && f.id.is_none() =>
-                            {
-                                (&f.params, f.body.as_deref().and_then(returned))
-                            }
-                            _ => continue,
-                        };
-                        if let Some(value) = value {
+                        let Some(init) = &d.init else { continue };
+                        if decl.kind.is_lexical()
+                            && decl.declarations.len() == 1
+                            && matches!(init, Expression::ObjectExpression(obj) if obj.properties.is_empty())
+                        {
+                            properties::collect(id.symbol_id(), &stmts[index + 1..], ctx);
+                        } else if let Some((params, Some(value))) = function_initializer(init) {
                             Self::register(id, params, value, true, &mut callers, ctx);
                         }
                     }
@@ -367,6 +377,9 @@ impl<'a> InlineFunction<'a> {
     }
 
     fn plan_call(call: &CallExpression<'a>, ctx: &mut TraverseCtx<'a>) -> Option<CallPlan<'a>> {
+        if let Expression::StaticMemberExpression(member) = &call.callee {
+            return properties::plan_call(member, call, ctx);
+        }
         if ctx.state.symbols.inline_functions.is_empty() {
             return None;
         }

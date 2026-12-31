@@ -634,3 +634,51 @@ fn preserve_statement_helper_calls() {
         "export function run(a,b){function h(x,y){log(y,y)}h(a,\"this is very long\"),h(b,\"this is very long\")}",
     );
 }
+
+#[test]
+fn single_use_property_calls() {
+    test_smallest(
+        r#"const util = {};
+        util.compute = function (x) { return x * 2 };
+        util.diagnostic = function (x) { console.log(x) };
+        window["run"] = n => util.compute(n);"#,
+        "window.run=n=>n*2",
+    );
+    test_smallest(
+        "const o={};o.a=x=>x+1;o.b=(x,y)=>x-y;use(o.b(first(),second()))",
+        "use(first()-second())",
+    );
+    test_smallest(
+        "export function run(x){const o={};o.f=n=>n*2;return o.f(x)}",
+        "export function run(x){return x*2}",
+    );
+}
+
+#[test]
+fn preserve_observable_property_calls() {
+    let options = CompressOptions { sequences: false, ..CompressOptions::smallest() };
+    for source in [
+        "const o={};o.f=x=>x+1;use(o,o.f(n))",
+        "const o={};o.f=x=>x+1;use(o.f(n),o.f(m))",
+        "const o={};o.f=x=>x+1;use(o[key](n))",
+        "const o={};o.f=x=>x+1;o.f=x=>x+2;use(o.f(n))",
+        "const o={};o.f=x=>x+1;o.__proto__=x=>x;use(o.f(n))",
+        "const o={};o.f=function(x){return this.x+x};use(o.f(n))",
+        "const o={};o.f=function(x){return arguments[0]+x};use(o.f(n))",
+        "const o={};o.f=x=>x*x;use(o.f(next()))",
+        "const o={};o.f=x=>x.p||x.q;use(o.f('a very long string that should only be emitted once'))",
+        "const o={};o.f=x=>x+1;use(o.f(...args))",
+        "const o={};o.f=x=>x+1;use(o.f?.(n))",
+        "const o={};o.f=x=>x+1;eval(code);use(o.f(n))",
+        "const o={};o.f=x=>x+y;window.run=y=>o.f(n)",
+        "const o={};o.f=x=>x+1;use(o.f(n));export{o}",
+        "const o={};o.f=x=>x+1;use(o.g(n))",
+        "const o={};o.f=x=>x+1;use(o.f)",
+        "const o={};o.f=x=>x+1;use(o.f())",
+        "const o={};o.f=x=>x+1;use(o.f(n),o.g)",
+        "const o={};o.f=x=>x+1;o[k]=x=>x+2;use(o.f(n))",
+        "const o={};o.f=x=>x+1;use(o.f(n));use(o)",
+    ] {
+        test_same_options_source_type(source, SourceType::mjs(), &options);
+    }
+}
