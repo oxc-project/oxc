@@ -131,8 +131,6 @@ impl<'a> VisitJsMut<'a> for Sites<'_, 'a> {
                 if call.optional
                     || call.arguments.len() != candidate.arity
                     || preserve_annotated_call(call.span, call.pure, self.ctx)
-                    || self.ctx.scoping().get_reference(id.reference_id()).scope_id()
-                        != self.ctx.current_scope_id()
                     || call.arguments.iter().any(|arg| {
                         arg.is_spread() || arg.to_expression().is_anonymous_function_definition()
                     })
@@ -163,6 +161,8 @@ impl<'a> VisitJsMut<'a> for Sites<'_, 'a> {
         walk_js_mut::walk_expression(self, expr);
     }
 
+    // Blocks and loops share this activation. Stop before nested code that
+    // could outlive it or re-enter while a temporary is live.
     fn visit_function(&mut self, _: &mut Function<'a>, _: ScopeFlags) {}
     fn visit_arrow_function_expression(&mut self, _: &mut ArrowFunctionExpression<'a>) {}
     fn visit_class(&mut self, _: &mut Class<'a>) {}
