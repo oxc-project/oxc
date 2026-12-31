@@ -687,3 +687,19 @@ fn modified_parameters() {
     );
     test_same_smallest("export function run(a,b){function h(x){return ++x}return [h(a),h(b),h]}");
 }
+
+#[test]
+fn optional_calls() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x*x}return [h?.(a),h?.(b)]}",
+        "export function run(a,b){return [a*a,b*b]}",
+    );
+    test_smallest(
+        "export function run(a){function h(x){return unknown(x)}return [h,h?.(a)?.p,h?.name]}",
+        "export function run(a){function h(x){return unknown(x)}return [h,h(a)?.p,h.name]}",
+    );
+    test_same_smallest(
+        "export function run(a){function h(x){return x}return a&&(h=null),h?.(effect())}",
+    );
+    test_same_smallest("export function run(s){function h(){}return eval(s),h?.(effect())}");
+}
