@@ -8,17 +8,27 @@ use oxc_str::Ident;
 use oxc_syntax::{scope::ScopeFlags, symbol::SymbolId};
 
 use super::{
-    ArgumentPlan, Availability, CallPlan, Identity, InlineFunction, preserve_annotated_call,
+    ArgumentPlan, Availability, CallPlan, Identity, InlineFunction, Source, preserve_annotated_call,
 };
 use crate::TraverseCtx;
 
 struct Candidate<'a> {
     plan: CallPlan<'a>,
+    captures: bool,
     arity: usize,
     calls: usize,
 }
 
 impl<'a> InlineFunction<'a> {
+    pub(super) fn can_use_temporaries(&self) -> bool {
+        !self.captures
+            || self.operands.iter().all(|operand| match operand.source {
+                Source::Argument(_) | Source::ParameterWrite(..) => true,
+                Source::Capture(_, flags) => flags.is_member_write_target(),
+                Source::Global(_) => false,
+            })
+    }
+
     pub(in crate::peephole) fn inline_with_temporaries(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
@@ -46,7 +56,8 @@ impl<'a> InlineFunction<'a> {
             let calls = ctx.state.symbols.usage(symbol).live_count();
             if plan.availability != Availability::Ready
                 || plan.identity == Identity::Preserve
-                || plan.captures
+                || !plan.can_use_temporaries()
+                || (plan.captures && !plan.captures_resolve(ctx))
                 || calls == 0
                 || f.params.items.len() != arity
             {
@@ -59,6 +70,7 @@ impl<'a> InlineFunction<'a> {
                 symbol,
                 Candidate {
                     plan: CallPlan { body: plan.body, operands: plan.operands, arguments },
+                    captures: plan.captures,
                     arity,
                     calls: 0,
                 },
@@ -131,6 +143,11 @@ impl<'a> VisitJsMut<'a> for Sites<'_, 'a> {
         {
             if self.locals.is_empty() {
                 if call.optional
+                    // The capture was resolved in the declaring scope. A nested
+                    // block may shadow the object receiving the write.
+                    || (candidate.captures
+                        && self.ctx.scoping().get_reference(id.reference_id()).scope_id()
+                            != self.ctx.current_scope_id())
                     || call.arguments.len() != candidate.arity
                     || preserve_annotated_call(call.span, call.pure, self.ctx)
                     || call.arguments.iter().any(|arg| {

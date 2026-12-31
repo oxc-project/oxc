@@ -410,7 +410,7 @@ impl<'a> InlineFunction<'a> {
         }
         let Some(arguments) = ArgumentPlan::direct(plan.order, plan.operands, &call.arguments, ctx)
         else {
-            if !plan.captures && ctx.options().unused != CompressOptionsUnused::Keep {
+            if ctx.options().unused != CompressOptionsUnused::Keep && plan.can_use_temporaries() {
                 ctx.state.body_frames.last_mut().needs_inline_temps = true;
             }
             return None;
