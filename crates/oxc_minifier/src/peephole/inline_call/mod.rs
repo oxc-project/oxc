@@ -376,7 +376,7 @@ impl<'a> InlineFunction<'a> {
         if plan.identity == Identity::Preserve
             || plan.availability != Availability::Ready
             || call.optional
-            || call.arguments.len() != usize::from(plan.arity)
+            || call.arguments.len() > usize::from(plan.arity)
             || call.arguments.iter().any(Argument::is_spread)
             || preserve_annotated_call(call.span, call.pure, ctx)
             || (!ctx.source_type().is_module()
@@ -390,10 +390,8 @@ impl<'a> InlineFunction<'a> {
         let identity = !plan.captures && matches!(plan.body, Expression::Identifier(_));
         if identity
             && let Source::Argument(index) = plan.operands[0].source
-            && PeepholeOptimizations::would_infer_argument_name(
-                call.arguments[usize::from(index)].to_expression(),
-                ctx,
-            )
+            && let Some(arg) = call.arguments.get(usize::from(index))
+            && PeepholeOptimizations::would_infer_argument_name(arg.to_expression(), ctx)
         {
             // Rewriting other calls can expose this anonymous argument to
             // NamedEvaluation through single-use inlining on the next pass.

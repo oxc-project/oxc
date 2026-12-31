@@ -634,3 +634,19 @@ fn preserve_statement_helper_calls() {
         "export function run(a,b){function h(x,y){log(y,y)}h(a,\"this is very long\"),h(b,\"this is very long\")}",
     );
 }
+
+#[test]
+fn missing_arguments() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x===undefined?0:x}return [h(),h(b)]}",
+        "export function run(a,b){return [0,b===void 0?0:b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){return x+y}return [h(effect(a)),h(a,b)]}",
+        "export function run(a,b){return [effect(a)+void 0,a+b]}",
+    );
+    test_smallest(
+        "export function run(a){function h(x){return x}return [h(),h(a)]}",
+        "export function run(a){return [void 0,a]}",
+    );
+}

@@ -66,7 +66,11 @@ impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
                 return;
             };
             let operand = self.operands.next().unwrap();
-            let arg = self.args[usize::from(index)].to_expression_mut();
+            let Some(arg) = self.args.get_mut(usize::from(index)) else {
+                *expr = Expression::new_void_0(self.span, self.ctx);
+                return;
+            };
+            let arg = arg.to_expression_mut();
             *expr = if !operand.copy {
                 arg.take_in(self.ctx)
             } else if let Expression::Identifier(id) = arg {
