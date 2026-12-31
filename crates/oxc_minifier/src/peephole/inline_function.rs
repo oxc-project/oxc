@@ -72,6 +72,7 @@ impl<'a> PeepholeOptimizations {
             let mut inliner = DeclarationInliner {
                 scopes: &scopes,
                 function_depth: 0,
+                in_loop: false,
                 can_place_initializer: match current {
                     Statement::ExpressionStatement(_)
                     | Statement::ReturnStatement(_)
@@ -542,6 +543,7 @@ impl<'a> VisitJsMut<'a> for RecreatePrimitiveReads<'a, '_> {
 struct DeclarationInliner<'a, 's> {
     scopes: &'s PlacementScopes<'a>,
     function_depth: usize,
+    in_loop: bool,
     can_place_initializer: bool,
     destination: ScopeId,
     bindings: &'s mut PlacementBindings<'a>,
@@ -630,6 +632,21 @@ impl<'a> DeclarationInliner<'a, '_> {
         };
         if self.destination != self.ctx.current_scope_id() {
             let Statement::FunctionDeclaration(func) = slot else { unreachable!() };
+            if self.in_loop
+                && (!can_repeat_creation(func)
+                    || !func.body.as_ref().is_some_and(|body| {
+                        matches!(
+                            body.statements.as_slice(),
+                            [Statement::ReturnStatement(_)]
+                                | [
+                                    Statement::VariableDeclaration(_),
+                                    Statement::ReturnStatement(_)
+                                ]
+                        )
+                    }))
+            {
+                return None;
+            }
             if let Some(name) = PlacementCheck::check(
                 func,
                 &self.bindings.names,
@@ -665,6 +682,13 @@ impl<'a> DeclarationInliner<'a, '_> {
         result: Option<CallResultBinding<'a, '_>>,
     ) -> bool {
         let candidate = &mut self.candidates[index];
+        // Recreating an escaping function changes identity across iterations.
+        // Only a direct invocation can consume the declaration here.
+        if self.in_loop
+            && (pure.is_none() || !matches!(candidate.kind, CandidateKind::FunctionDeclaration))
+        {
+            return false;
+        }
         if let CandidateKind::PrimitiveInitializer(declarator_idx)
         | CandidateKind::ArrowInitializer(declarator_idx) = candidate.kind
         {
@@ -802,7 +826,7 @@ impl<'a> DeclarationInliner<'a, '_> {
         }
         match callee {
             Expression::Identifier(_) => {
-                if (self.function_depth == 0 || direct_call)
+                if ((self.function_depth == 0 && !self.in_loop) || direct_call)
                     && let Some(index) = self.lookup_candidate(callee)
                 {
                     self.try_place_expression(callee, index, pure, None);
@@ -1030,7 +1054,22 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
         self.visit_expression(&mut it.object);
     }
 
-    fn visit_for_statement(&mut self, _it: &mut ForStatement<'a>) {}
+    fn visit_for_statement(&mut self, it: &mut ForStatement<'a>) {
+        if self.remaining == 0 || !self.ctx.current_scope_flags().is_strict_mode() || self.in_loop {
+            return;
+        }
+        let Some(scope) = it.scope_id.get() else { return };
+        let previous = std::mem::replace(&mut self.destination, scope);
+        let start = self.bindings.stack.len();
+        if let Some(ForStatementInit::VariableDeclaration(decl)) = &it.init {
+            decl.bound_names(&mut |id| self.bindings.add(id));
+        }
+        self.in_loop = true;
+        self.visit_statement(&mut it.body);
+        self.in_loop = false;
+        self.bindings.leave(start);
+        self.destination = previous;
+    }
 
     fn visit_for_in_statement(&mut self, _it: &mut ForInStatement<'a>) {}
 

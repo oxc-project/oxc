@@ -711,6 +711,11 @@ fn unwrap_iife_with_body_locals() {
 
 #[test]
 fn preserve_iife_body_local_scope() {
+    test(
+        "function f(x) { for (;;) use((function(p) { let item; return [p, item, item = p] })(x)) }",
+        "function f(x){for(var p$1,item$2;;)use((p$1=x,item$2=void 0,[p$1,item$2,item$2=p$1]))}",
+    );
+
     for source in [
         "function f(x) { return [(function(p) { let item = read(p, item); return [p, item, item] })(x)] }",
         "function f(x) { return [(function(p) { let item = read(p, later), later = get(p); return [item, item, later, later] })(x)] }",
@@ -719,7 +724,6 @@ fn preserve_iife_body_local_scope() {
         "function f(x) { return [(function(p) { let item = read(p); return [p, {item} = obj, item] })(x)] }",
         "function f(x) { return [(function(p) { const item = read(p); return [p, item = get(), item] })(x)] }",
         "function f(x) { return [(function(p) { let item; return [p, item = () => 1, item.name, p] })(x)] }",
-        "function f(x) { for (;;) use((function(p) { let item; return [p, item, item = p] })(x)) }",
     ] {
         test_same(source);
     }
