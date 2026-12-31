@@ -327,6 +327,14 @@ impl NonAsciiIndex {
             (state.start_utf8, state.len_utf8, state.start_utf16) = (0, prefix, 0);
             return;
         }
+        if !self.utf8_to_utf16_deltas.is_empty()
+            && utf8_offset - prefix < self.first_non_ascii_start + 2
+        {
+            state.utf8_to_utf16_deltas = self.utf8_to_utf16_deltas.cursor_after_first();
+            (state.start_utf8, state.len_utf8, state.start_utf16) =
+                (prefix, self.first_non_ascii_start + 2, 0);
+            return;
+        }
         state.utf8_to_utf16_deltas = self.utf8_to_utf16_deltas.cursor_from(0);
         let range = self.utf8_to_utf16_deltas.advance_to(
             &mut state.utf8_to_utf16_deltas,

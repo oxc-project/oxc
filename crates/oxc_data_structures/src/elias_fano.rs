@@ -300,6 +300,15 @@ impl EliasFano {
         cursor
     }
 
+    /// Create a [`Cursor`] at `index` 1 without `advance_to`.
+    #[inline]
+    pub(crate) fn cursor_after_first(&self) -> Cursor {
+        let mut cursor = self.cursor_from(0);
+        cursor.word &= cursor.word - 1;
+        cursor.index = 1;
+        cursor
+    }
+
     /// Get the value at the current index of `cursor`, then increment its pointer by one. Returns
     /// `None` if cursor is at the end. `cursor` must have been created from
     /// [`EliasFano::cursor_from`].
