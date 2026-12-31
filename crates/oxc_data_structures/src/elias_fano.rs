@@ -375,13 +375,22 @@ impl EliasFano {
         let bucket = (x >> self.lower_bit_count) as usize;
         let zeros_before = (prev >> self.lower_bit_count) as usize;
         if bucket > zeros_before {
-            let position = zeros_before + local_cursor.index;
-            let start = self.select_zero_after(bucket - 1, position, zeros_before) + 1;
-            let values_before_bucket = start - bucket;
-            if values_before_bucket > local_cursor.index {
-                local_cursor.seek_from_position(self, values_before_bucket, start);
-                // All skipped values are in earlier buckets.
-                prev = prev.max((bucket as u32) << self.lower_bit_count);
+            // If the next 1 bit is already in `local_cursor.word` at or past `bucket`, skipping via
+            // `select_zero_after` is a no-op b/c `values_before_bucket == local_cursor.index`.
+            let next_in_or_past_bucket = local_cursor.word != 0 && {
+                let next_position = local_cursor.word_index * WORD_BITS
+                    + local_cursor.word.trailing_zeros() as usize;
+                next_position - local_cursor.index >= bucket
+            };
+            if !next_in_or_past_bucket {
+                let position = zeros_before + local_cursor.index;
+                let start = self.select_zero_after(bucket - 1, position, zeros_before) + 1;
+                let values_before_bucket = start - bucket;
+                if values_before_bucket > local_cursor.index {
+                    local_cursor.seek_from_position(self, values_before_bucket, start);
+                    // All skipped values are in earlier buckets.
+                    prev = prev.max((bucket as u32) << self.lower_bit_count);
+                }
             }
         }
 
