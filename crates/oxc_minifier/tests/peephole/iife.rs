@@ -1580,3 +1580,14 @@ fn inline_statement_helpers_in_return_branches() {
     );
     test_same("export function run(a,b){return b??(function(x){if(x<0)throw x;return x+1})(a)}");
 }
+
+#[test]
+fn inline_rest_length() {
+    test_smallest(
+        "export function run(a,b){function h(...xs){return xs.length}return h(a,b)}",
+        "export function run(a,b){return 2}",
+    );
+    test_smallest("use(((x,...xs)=>xs.length)(a(),b(),c()))", "use((a(),b(),c(),2))");
+    test_smallest("use(((x,...xs)=>xs.length)())", "use(0)");
+    test_same("use(((...xs)=>xs.length)(...args))");
+}

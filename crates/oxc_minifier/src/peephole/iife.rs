@@ -623,10 +623,30 @@ impl<'a> PeepholeOptimizations {
 
         if ctx.is_tree_shake_only()
             || async_or_generator
-            || params.rest.is_some()
             || call.arguments.iter().any(Argument::is_spread)
         {
             return None;
+        }
+        if let Some(rest) = &params.rest {
+            // Rest creates a fresh array after evaluating every argument. Its
+            // length needs no allocation when parameter binding runs no code.
+            let BindingPattern::BindingIdentifier(id) = &rest.rest.argument else { return None };
+            let Expression::StaticMemberExpression(member) = body_expr else { return None };
+            let Expression::Identifier(object) = &member.object else { return None };
+            if expr_stmt_span.is_some()
+                || member.property.name != "length"
+                || ctx.scoping().get_reference(object.reference_id()).symbol_id()
+                    != Some(id.symbol_id())
+                || params
+                    .items
+                    .iter()
+                    .any(|p| !p.pattern.is_binding_identifier() || p.initializer.is_some())
+            {
+                return None;
+            }
+            let len =
+                u32::try_from(call.arguments.len().saturating_sub(params.items.len())).ok()?;
+            return Some(Expression::new_numeric_literal(span, f64::from(len), None, ctx));
         }
         let flags = ctx.scoping().scope_flags(scope_id);
         // Sloppy eval can declare `var` in the arrow's own scope. Moving it to
