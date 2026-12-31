@@ -714,3 +714,15 @@ fn temporary_calls_in_loop() {
         "export function run(n){function sq(x){return x*x}for(let i=0;i<n;i++)use(sq(f(i)),()=>sq(g(i)))}",
     );
 }
+
+#[test]
+fn last_call_after_direct_substitution() {
+    test_smallest(
+        "export function run(a,b){function h(x,y){return x.p+y}return [h(null,effect(a)),h({p:a},b)]}",
+        "export function run(a,b){var tmp$2=effect(a);return [null.p+tmp$2,a+b]}",
+    );
+    test_smallest(
+        "export function run(a){function h(x){return x*x}let s=0;for(let i=0;i<3;i++)s+=h(effect(i));return s+h(a)}",
+        "export function run(a){var tmp$1;let s=0;for(let i=0;i<3;i++)s+=(tmp$1=effect(i))*tmp$1;return s+a*a}",
+    );
+}

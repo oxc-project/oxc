@@ -41,11 +41,13 @@ impl<'a> InlineFunction<'a> {
                 continue;
             };
             let arity = usize::from(plan.arity);
+            // Direct substitution may have already removed all but one call.
+            // The remaining call can still pay for its slots by dropping the helper.
             let calls = ctx.state.symbols.usage(symbol).live_count();
             if plan.availability != Availability::Ready
                 || plan.identity == Identity::Preserve
                 || plan.captures
-                || calls < 2
+                || calls == 0
                 || f.params.items.len() != arity
             {
                 continue;
