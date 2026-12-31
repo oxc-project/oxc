@@ -4,8 +4,8 @@ use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     IsSimpleParameterList,
-    constant_evaluation::{ConstantEvaluation, ConstantValue},
-    side_effects::MayHaveSideEffectsContext,
+    constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
+    side_effects::{MayHaveSideEffects, MayHaveSideEffectsContext},
 };
 use oxc_semantic::{ScopeId, Scoping};
 use oxc_span::{GetSpan, Span};
@@ -43,7 +43,8 @@ impl<'a> PeepholeOptimizations {
             _ => return,
         };
         if params.is_empty()
-            || !params.is_simple_parameter_list()
+            || params.rest.is_some()
+            || params.items.iter().any(|p| !p.pattern.is_binding_identifier())
             || call.arguments.iter().any(Argument::is_spread)
         {
             return;
@@ -59,6 +60,14 @@ impl<'a> PeepholeOptimizations {
                 Some(argument) => argument.to_expression().evaluate_value(ctx),
                 None => Some(ConstantValue::Undefined),
             };
+            // A selected default can be substituted even when the argument has
+            // effects: the argument stays at the call site, before the initializer.
+            let (value, origin) = match (value, &param.initializer) {
+                (Some(ConstantValue::Undefined), Some(init)) => {
+                    (init.evaluate_value(ctx), ValueOrigin::Other)
+                }
+                (value, _) => (value, ValueOrigin::IifeArgument),
+            };
             if let Some(value) = value {
                 // `init_value` and its consumers reject direct eval and writes,
                 // including writes from nested closures.
@@ -68,7 +77,7 @@ impl<'a> PeepholeOptimizations {
                     FreshValueKind::None,
                     false,
                     false,
-                    ValueOrigin::IifeArgument,
+                    origin,
                 );
             }
         }
@@ -515,7 +524,7 @@ impl<'a> PeepholeOptimizations {
 
         if ctx.is_tree_shake_only()
             || async_or_generator
-            || !params.is_simple_parameter_list()
+            || params.rest.is_some()
             || call.arguments.iter().any(Argument::is_spread)
         {
             return None;
@@ -541,6 +550,39 @@ impl<'a> PeepholeOptimizations {
 
         if !params.is_empty() {
             let args = &mut call.arguments;
+            if !params.is_simple_parameter_list() {
+                if !flags.is_arrow() && !flags.is_strict_mode() {
+                    return None;
+                }
+                if expr_stmt_span.is_none()
+                    && let [param] = params.items.as_mut_slice()
+                    && param.pattern.is_binding_identifier()
+                    && Self::is_sole_iife_parameter_read(body_expr, param, ctx.scoping())
+                    && let Some(init) = &mut param.initializer
+                    && !init.is_anonymous_function_definition()
+                    && args
+                        .first()
+                        .is_none_or(|arg| arg.to_expression().value_type(ctx).is_undefined())
+                {
+                    let mut check =
+                        IifeScopeCheck { is_arrow: flags.is_arrow(), ..IifeScopeCheck::default() };
+                    check.visit_expression(init);
+                    if !check.unsafe_to_move {
+                        ctx.dissolve_iife_scope(scope_id);
+                        return Some(init.as_mut().take_in(ctx));
+                    }
+                }
+                if !Self::can_drop_iife_defaults(params, args, ctx) {
+                    return None;
+                }
+                // A skipped initializer may be the last read of an earlier parameter.
+                for param in &mut params.items {
+                    if let Some(init) = param.initializer.take() {
+                        ctx.drop_expression(&init);
+                    }
+                }
+                ctx.notice_change();
+            }
             if expr_stmt_span.is_none()
                 && let Some(result) =
                     Self::take_returned_iife_argument(params, args, body_expr, ctx)
@@ -571,6 +613,26 @@ impl<'a> PeepholeOptimizations {
             Self::join_sequence(span, body, Expression::new_void_0(call.span, ctx), ctx)
         } else {
             body
+        })
+    }
+
+    fn can_drop_iife_defaults(
+        params: &FormalParameters<'a>,
+        args: &[Argument<'a>],
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        params.items.iter().enumerate().all(|(index, param)| {
+            let BindingPattern::BindingIdentifier(id) = &param.pattern else { return false };
+            let Some(init) = &param.initializer else { return true };
+            // A defined argument skips the initializer. Otherwise its value must
+            // already have been propagated and its evaluation must be dispensable.
+            args.get(index).is_some_and(|arg| {
+                !matches!(
+                    arg.to_expression().value_type(ctx),
+                    ValueType::Undetermined | ValueType::Undefined
+                )
+            }) || (ctx.symbol_has_no_live_references(id.symbol_id())
+                && !init.may_have_side_effects(ctx))
         })
     }
 
@@ -1116,7 +1178,7 @@ impl<'a> PeepholeOptimizations {
                 }
                 let body = IifeBody::from_block(block)?;
                 Some(IifeCallee {
-                    params: &function.params,
+                    params: &mut function.params,
                     scope_id,
                     async_or_generator: function.r#async || function.generator,
                     body,
@@ -1127,7 +1189,7 @@ impl<'a> PeepholeOptimizations {
                 let scope_id = arrow.scope_id();
                 let body = IifeBody::from_arrow(&mut arrow.body)?;
                 Some(IifeCallee {
-                    params: &arrow.params,
+                    params: &mut arrow.params,
                     scope_id,
                     async_or_generator: arrow.r#async,
                     body,
@@ -1185,7 +1247,7 @@ impl<'a> VisitJs<'a> for IifeArgumentCheck<'a, '_> {
 }
 
 struct IifeCallee<'a, 'b> {
-    params: &'b FormalParameters<'a>,
+    params: &'b mut FormalParameters<'a>,
     scope_id: ScopeId,
     async_or_generator: bool,
     body: IifeBody<'a, 'b>,

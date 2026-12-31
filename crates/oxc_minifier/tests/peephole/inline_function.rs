@@ -573,6 +573,18 @@ fn single_use_arrow_initializers() {
 }
 
 #[test]
+fn single_use_literal_defaults() {
+    test_smallest(
+        "const read = (x = 2) => x * x; export function run() { return read(); }",
+        "export function run() { return 4; }",
+    );
+    test_smallest(
+        "function log(x = '') { console.log(x) } export function run() { return log(undefined); }",
+        "export function run() { console.log(''); }",
+    );
+}
+
+#[test]
 fn single_use_arrow_boundaries() {
     test_smallest(
         "const read = () => value; export function run() { return read() + read(); }",

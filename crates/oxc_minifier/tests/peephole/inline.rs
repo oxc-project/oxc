@@ -432,6 +432,7 @@ fn inline_iife_arguments_preserves_side_effects() {
     test_smallest("(x => effect(x + 1))(1);", "effect(2);");
     test_smallest("(x => effect(x + 1))((sideEffect(), 1));", "sideEffect(), effect(2);");
     test_smallest("(x => x + 1)(1, sideEffect());", "sideEffect();");
+    test_smallest("((x = sideEffect()) => effect(x))(1);", "effect(1);");
 
     // The type of a nonconstant argument is unknown; a mixed BigInt addition throws.
     test_smallest("(x => x + 1)(value);", "value + 1;");
@@ -444,7 +445,6 @@ fn inline_iife_arguments_preserves_side_effects() {
         "use((x => (x++, () => x))(1));",
         "use((x => () => x++)(1));",
         "(x => (eval('x = 2'), effect(x)))(1);",
-        "((x = sideEffect()) => effect(x))(1);",
         "(({ x }) => effect(x))(1);",
         "((...x) => effect(x))(1);",
         "((x, y) => effect(x, y))(...values, 1);",
