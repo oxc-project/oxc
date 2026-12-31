@@ -223,6 +223,13 @@ impl NonAsciiIndex {
             return utf16_offset.saturating_add(self.trimmed_prefix);
         }
 
+        // Trailing ASCII
+        #[expect(clippy::cast_possible_truncation)]
+        let total_shift = self.utf8_to_utf16_deltas.len() as u32;
+        if utf16_offset >= self.last_non_ascii_end - total_shift {
+            return utf16_offset.saturating_add(self.trimmed_prefix).saturating_add(total_shift);
+        }
+
         #[expect(clippy::cast_possible_truncation)]
         // `shift <= utf8_to_utf16_deltas.len() <= u32::MAX`
         let shift = (self.utf8_to_utf16_deltas.partition_point_by_index(|utf8_offset, shift| {
