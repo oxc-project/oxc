@@ -1868,7 +1868,7 @@ mod tests {
             |source, _, directives| {
                 let start = u32::try_from(source.find("debugger;").unwrap()).unwrap();
                 assert!(directives.contains("no-debugger", Span::sized(start, 8)));
-                let unused = directives.collect_unused_disable_comments();
+                let unused = directives.collect_unused_disable_comments(|_| true);
                 assert_eq!(unused.len(), 1);
                 let RuleCommentType::Single(rules) = &unused[0].r#type else { panic!() };
                 assert_eq!(
@@ -1940,7 +1940,7 @@ mod tests {
                             "{source:?}"
                         );
                     }
-                    assert_eq!(directives.collect_unused_disable_comments(), []);
+                    assert_eq!(directives.collect_unused_disable_comments(|_| true), []);
                 },
             );
             test_directives(
@@ -1953,7 +1953,7 @@ mod tests {
                     let debugger =
                         Span::sized(u32::try_from(source.rfind("debugger;").unwrap()).unwrap(), 9);
                     assert!(!directives.contains("no-debugger", debugger));
-                    let unused = directives.collect_unused_disable_comments();
+                    let unused = directives.collect_unused_disable_comments(|_| true);
                     assert_eq!(unused.len(), 1);
                     assert_eq!(
                         apply_delete(source, unused[0].fix_span),
@@ -2151,7 +2151,7 @@ mod tests {
                         |source, _, directives| {
                             let start = u32::try_from(source.rfind("debugger;").unwrap()).unwrap();
                             assert!(directives.contains("no-debugger", Span::sized(start, 9)));
-                            let unused = directives.collect_unused_disable_comments();
+                            let unused = directives.collect_unused_disable_comments(|_| true);
                             let RuleCommentType::Single(rules) = &unused[0].r#type else {
                                 panic!()
                             };
@@ -2189,7 +2189,7 @@ mod tests {
                 |source, _, directives| {
                     let start = u32::try_from(source.rfind("debugger;").unwrap()).unwrap();
                     assert!(directives.contains("no-debugger", Span::sized(start, 9)));
-                    let unused = directives.collect_unused_disable_comments();
+                    let unused = directives.collect_unused_disable_comments(|_| true);
                     let RuleCommentType::Single(rules) = &unused[0].r#type else { panic!() };
                     let rule = rules.iter().find(|rule| rule.rule_name == "no-alert").unwrap();
                     let fix = rule.create_fix(source, unused[0].span);
@@ -2233,7 +2233,7 @@ mod tests {
                 assert!(!directives.contains("other/rule", Span::empty(point)));
                 assert!(directives.contains("local/rule", Span::empty(point)), "{source}");
             }
-            assert_eq!(directives.collect_unused_disable_comments(), []);
+            assert_eq!(directives.collect_unused_disable_comments(|_| true), []);
         }
     }
 
