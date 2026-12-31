@@ -141,7 +141,16 @@ impl ArgumentPlan {
         ctx: &TraverseCtx<'a>,
     ) -> Option<ArgumentPlan> {
         let mut plan = ArgumentPlan::default();
-        let ArgumentOrder::Check { used, eager } = order else { return Some(plan) };
+        let (used, eager) = match order {
+            ArgumentOrder::Direct if arguments.len() <= operands.len() => return Some(plan),
+            // Direct bodies read every parameter in order. Trailing arguments
+            // still run before the first read, just like unused parameters.
+            ArgumentOrder::Direct => {
+                let arity = u8::try_from(operands.len()).unwrap();
+                (ArgumentMask::default().complement(arity), arity)
+            }
+            ArgumentOrder::Check { used, eager } => (used, eager),
+        };
         // With no eager reads or unused arguments, check stability once per argument.
         if eager == 0 && used.count() == arguments.len() {
             return arguments.iter().all(|arg| stable_argument(arg, ctx)).then_some(plan);
