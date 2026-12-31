@@ -1,6 +1,6 @@
 use std::{path::Path, sync::Arc};
 
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::json;
 use tokio::sync::{Mutex, RwLock};
 use tower_lsp_server::{
@@ -14,11 +14,46 @@ use tower_lsp_server::{
 use tracing::debug;
 
 use crate::{
-    CodeActionParams, TextDocument, ToolRestartChanges,
+    CodeActionParams, LanguageId, TextDocument, ToolRestartChanges,
     capabilities::DiagnosticMode,
     file_system::LSPFileSystem,
-    tool::{ClientMessage, DiagnosticResult, Tool, ToolBuilder},
+    tool::{ClientMessage, DiagnosticCancelToken, DiagnosticResult, Tool, ToolBuilder},
 };
+
+/// Error returned when running diagnostics via [`WorkspaceWorker`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DiagnosticRunError {
+    /// The diagnostic run was cancelled by the client or superseded by a newer document version.
+    Cancelled,
+    /// Running the underlying tool failed with an error message.
+    Failed(String),
+}
+
+struct InFlightDiagnostic {
+    lock: Arc<Mutex<()>>,
+    active_cancel: Option<Arc<DiagnosticCancelToken>>,
+}
+
+impl Default for InFlightDiagnostic {
+    fn default() -> Self {
+        Self { lock: Arc::new(Mutex::new(())), active_cancel: None }
+    }
+}
+
+struct OwnedTextDocument {
+    uri: Uri,
+    language_id: LanguageId,
+    text: Option<Arc<str>>,
+    version: Option<i32>,
+}
+
+struct CancelOnDrop(Arc<DiagnosticCancelToken>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
 
 pub struct WorkerToolChangeResult {
     /// Diagnostic reports that need to be revalidated
@@ -38,7 +73,7 @@ pub struct WorkerToolChangeResult {
 /// The [`WorkerManager`](crate::worker_manager::WorkerManager) is responsible to target the correct worker for a given file URI.
 pub struct WorkspaceWorker {
     root_uri: Uri,
-    tool: RwLock<Option<Box<dyn Tool>>>,
+    tool: Arc<RwLock<Option<Box<dyn Tool>>>>,
     builder: Arc<dyn ToolBuilder>,
     // Initialized options from the client
     // If None, the worker has not been initialized yet
@@ -48,6 +83,8 @@ pub struct WorkspaceWorker {
     diagnostic_mode: DiagnosticMode,
     // Keep track of published diagnostics to clear them on shutdown (only in push mode)
     published_diagnostics: Mutex<FxHashSet<Uri>>,
+    // Per-URI serialization and cancellation for in-flight diagnostic runs
+    in_flight_diagnostics: std::sync::Mutex<FxHashMap<Uri, InFlightDiagnostic>>,
 }
 
 impl WorkspaceWorker {
@@ -61,11 +98,12 @@ impl WorkspaceWorker {
     ) -> Self {
         Self {
             root_uri,
-            tool: RwLock::new(None),
+            tool: Arc::new(RwLock::new(None)),
             builder,
             options: Mutex::new(None),
             diagnostic_mode,
             published_diagnostics: Mutex::new(FxHashSet::default()),
+            in_flight_diagnostics: std::sync::Mutex::new(FxHashMap::default()),
         }
     }
 
@@ -114,29 +152,90 @@ impl WorkspaceWorker {
         }
     }
 
+    /// Cancel any in-flight diagnostic run for the given URI.
+    ///
+    /// # Panics
+    /// Panics if the internal in-flight diagnostics mutex is poisoned.
+    pub fn cancel_diagnostics(&self, uri: &Uri) {
+        let mut map =
+            self.in_flight_diagnostics.lock().expect("in_flight_diagnostics mutex poisoned");
+        if let Some(entry) = map.get_mut(uri)
+            && let Some(cancel) = entry.active_cancel.take()
+        {
+            cancel.cancel();
+        }
+    }
+
     /// Common aggregator for tool-provided diagnostics.
     async fn collect_diagnostics_with<F>(
         &self,
         document: TextDocument<'_>,
         run: F,
-    ) -> Result<Vec<(Uri, Vec<Diagnostic>)>, String>
+    ) -> Result<Vec<(Uri, Vec<Diagnostic>)>, DiagnosticRunError>
     where
-        F: Fn(&Box<dyn Tool>, TextDocument) -> DiagnosticResult,
+        F: Fn(&dyn Tool, TextDocument, &DiagnosticCancelToken) -> DiagnosticResult
+            + Send
+            + Sync
+            + 'static,
     {
-        let tool_diagnostics = {
-            let tool_guard = self.tool.read().await;
-            let Some(tool) = tool_guard.as_ref() else {
-                return Ok(Vec::new());
-            };
-
-            run(tool, document)
+        let owned = OwnedTextDocument {
+            uri: document.uri.clone(),
+            language_id: document.language_id,
+            text: document.text,
+            version: document.version,
         };
 
-        let diagnostics = match tool_diagnostics {
-            Ok(diags) => diags,
-            Err(err) => {
-                return Err(err);
+        let my_cancel = Arc::new(DiagnosticCancelToken::new());
+        let uri_lock = {
+            let mut map =
+                self.in_flight_diagnostics.lock().expect("in_flight_diagnostics mutex poisoned");
+            let entry = map.entry(owned.uri.clone()).or_default();
+            if let Some(prev_cancel) = entry.active_cancel.replace(Arc::clone(&my_cancel)) {
+                prev_cancel.cancel();
             }
+            Arc::clone(&entry.lock)
+        };
+        let _cancel_on_drop = CancelOnDrop(Arc::clone(&my_cancel));
+
+        let _uri_guard = uri_lock.lock().await;
+        if my_cancel.is_cancelled() {
+            return Err(DiagnosticRunError::Cancelled);
+        }
+
+        let tool_guard = Arc::clone(&self.tool).read_owned().await;
+        if tool_guard.is_none() {
+            return Ok(Vec::new());
+        }
+        if my_cancel.is_cancelled() {
+            return Err(DiagnosticRunError::Cancelled);
+        }
+
+        let cancel_in_task = Arc::clone(&my_cancel);
+        let join_res = tokio::task::spawn_blocking(move || {
+            let Some(tool) = tool_guard.as_deref() else {
+                return Ok(Vec::new());
+            };
+            if cancel_in_task.is_cancelled() {
+                return Ok(Vec::new());
+            }
+            let doc = TextDocument {
+                uri: &owned.uri,
+                language_id: owned.language_id,
+                text: owned.text,
+                version: owned.version,
+            };
+            run(tool, doc, &cancel_in_task)
+        })
+        .await;
+
+        if my_cancel.is_cancelled() {
+            return Err(DiagnosticRunError::Cancelled);
+        }
+
+        let diagnostics = match join_res {
+            Ok(Ok(diags)) => diags,
+            Ok(Err(err)) => return Err(DiagnosticRunError::Failed(err)),
+            Err(join_err) => return Err(DiagnosticRunError::Failed(join_err.to_string())),
         };
 
         // In push mode, keep track of published diagnostics to clear them on shutdown
@@ -150,6 +249,48 @@ impl WorkspaceWorker {
         Ok(diagnostics)
     }
 
+    /// Run different tools to collect diagnostics, returning [`DiagnosticRunError::Cancelled`] on cancellation.
+    ///
+    /// # Errors
+    /// Returns [`DiagnosticRunError::Cancelled`] if cancelled, or [`DiagnosticRunError::Failed`] on tool error.
+    pub async fn run_diagnostic_cancellable(
+        &self,
+        document: TextDocument<'_>,
+    ) -> Result<Vec<(Uri, Vec<Diagnostic>)>, DiagnosticRunError> {
+        self.collect_diagnostics_with(document, |tool, document, cancel| {
+            tool.run_diagnostic_cancellable(document, cancel)
+        })
+        .await
+    }
+
+    /// Run different tools to collect diagnostics on change, returning [`DiagnosticRunError::Cancelled`] on cancellation.
+    ///
+    /// # Errors
+    /// Returns [`DiagnosticRunError::Cancelled`] if cancelled, or [`DiagnosticRunError::Failed`] on tool error.
+    pub async fn run_diagnostic_on_change_cancellable(
+        &self,
+        document: TextDocument<'_>,
+    ) -> Result<Vec<(Uri, Vec<Diagnostic>)>, DiagnosticRunError> {
+        self.collect_diagnostics_with(document, |tool, document, cancel| {
+            tool.run_diagnostic_on_change_cancellable(document, cancel)
+        })
+        .await
+    }
+
+    /// Run different tools to collect diagnostics on save, returning [`DiagnosticRunError::Cancelled`] on cancellation.
+    ///
+    /// # Errors
+    /// Returns [`DiagnosticRunError::Cancelled`] if cancelled, or [`DiagnosticRunError::Failed`] on tool error.
+    pub async fn run_diagnostic_on_save_cancellable(
+        &self,
+        document: TextDocument<'_>,
+    ) -> Result<Vec<(Uri, Vec<Diagnostic>)>, DiagnosticRunError> {
+        self.collect_diagnostics_with(document, |tool, document, cancel| {
+            tool.run_diagnostic_on_save_cancellable(document, cancel)
+        })
+        .await
+    }
+
     /// Run different tools to collect diagnostics.
     ///
     /// # Errors
@@ -158,8 +299,11 @@ impl WorkspaceWorker {
         &self,
         document: TextDocument<'_>,
     ) -> Result<Vec<(Uri, Vec<Diagnostic>)>, String> {
-        self.collect_diagnostics_with(document, |tool, document| tool.run_diagnostic(document))
-            .await
+        match self.run_diagnostic_cancellable(document).await {
+            Ok(diags) => Ok(diags),
+            Err(DiagnosticRunError::Cancelled) => Ok(Vec::new()),
+            Err(DiagnosticRunError::Failed(err)) => Err(err),
+        }
     }
 
     /// Run different tools to collect diagnostics on change.
@@ -170,10 +314,11 @@ impl WorkspaceWorker {
         &self,
         document: TextDocument<'_>,
     ) -> Result<Vec<(Uri, Vec<Diagnostic>)>, String> {
-        self.collect_diagnostics_with(document, |tool, document| {
-            tool.run_diagnostic_on_change(document)
-        })
-        .await
+        match self.run_diagnostic_on_change_cancellable(document).await {
+            Ok(diags) => Ok(diags),
+            Err(DiagnosticRunError::Cancelled) => Ok(Vec::new()),
+            Err(DiagnosticRunError::Failed(err)) => Err(err),
+        }
     }
 
     /// Run different tools to collect diagnostics on save.
@@ -184,10 +329,11 @@ impl WorkspaceWorker {
         &self,
         document: TextDocument<'_>,
     ) -> Result<Vec<(Uri, Vec<Diagnostic>)>, String> {
-        self.collect_diagnostics_with(document, |tool, document| {
-            tool.run_diagnostic_on_save(document)
-        })
-        .await
+        match self.run_diagnostic_on_save_cancellable(document).await {
+            Ok(diags) => Ok(diags),
+            Err(DiagnosticRunError::Cancelled) => Ok(Vec::new()),
+            Err(DiagnosticRunError::Failed(err)) => Err(err),
+        }
     }
 
     /// Format a file with the current formatter
@@ -982,5 +1128,268 @@ mod tests {
             .unwrap_err();
 
         assert_eq!(error, "Fake diagnostic error");
+    }
+
+    #[tokio::test]
+    async fn test_cancel_outdated_diagnostic_run() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use std::time::Duration;
+        use tokio::sync::Notify;
+        use tower_lsp_server::gen_lsp_types::Diagnostic;
+
+        use crate::{
+            DiagnosticCancelToken, DiagnosticResult, DiagnosticRunError, Tool, ToolBuildResult,
+        };
+
+        struct SlowCancellableTool {
+            started_v1: Arc<Notify>,
+            on_cancel_called: Arc<AtomicBool>,
+            active_runs: Arc<AtomicUsize>,
+            max_concurrent: Arc<AtomicUsize>,
+        }
+
+        impl ToolBuilder for SlowCancellableTool {
+            fn build(&self, _root_uri: &Uri, _options: serde_json::Value) -> ToolBuildResult {
+                ToolBuildResult {
+                    tool: Box::new(Self {
+                        started_v1: Arc::clone(&self.started_v1),
+                        on_cancel_called: Arc::clone(&self.on_cancel_called),
+                        active_runs: Arc::clone(&self.active_runs),
+                        max_concurrent: Arc::clone(&self.max_concurrent),
+                    }),
+                    client_messages: Vec::new(),
+                }
+            }
+        }
+
+        impl Tool for SlowCancellableTool {
+            fn handle_configuration_change(
+                &self,
+                _builder: &dyn crate::ToolBuilder,
+                _root_uri: &Uri,
+                _old_options_json: &serde_json::Value,
+                _new_options_json: serde_json::Value,
+            ) -> crate::ToolRestartChanges {
+                crate::ToolRestartChanges {
+                    tool: None,
+                    watch_patterns: None,
+                    client_messages: Vec::new(),
+                }
+            }
+
+            fn get_watcher_patterns(
+                &self,
+                _options: serde_json::Value,
+            ) -> Vec<tower_lsp_server::gen_lsp_types::Pattern> {
+                Vec::new()
+            }
+
+            fn handle_watched_file_change(
+                &self,
+                _builder: &dyn crate::ToolBuilder,
+                _changed_uri: &Uri,
+                _root_uri: &Uri,
+                _options: serde_json::Value,
+            ) -> crate::ToolRestartChanges {
+                crate::ToolRestartChanges {
+                    tool: None,
+                    watch_patterns: None,
+                    client_messages: Vec::new(),
+                }
+            }
+
+            fn run_diagnostic_cancellable(
+                &self,
+                document: TextDocument,
+                cancel: &DiagnosticCancelToken,
+            ) -> DiagnosticResult {
+                let current = self.active_runs.fetch_add(1, Ordering::SeqCst) + 1;
+                self.max_concurrent.fetch_max(current, Ordering::SeqCst);
+
+                let text = document.text.as_deref().unwrap_or("");
+                if text == "v1" {
+                    let flag = Arc::clone(&self.on_cancel_called);
+                    cancel.on_cancel(move || {
+                        flag.store(true, Ordering::SeqCst);
+                    });
+                    self.started_v1.notify_one();
+                    for _ in 0..200 {
+                        if cancel.is_cancelled() {
+                            self.active_runs.fetch_sub(1, Ordering::SeqCst);
+                            return Ok(Vec::new());
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                }
+
+                self.active_runs.fetch_sub(1, Ordering::SeqCst);
+                Ok(vec![(
+                    document.uri.clone(),
+                    vec![Diagnostic {
+                        message: tower_lsp_server::gen_lsp_types::Message::String(text.to_string()),
+                        ..Default::default()
+                    }],
+                )])
+            }
+        }
+
+        let started_v1 = Arc::new(Notify::new());
+        let on_cancel_called = Arc::new(AtomicBool::new(false));
+        let active_runs = Arc::new(AtomicUsize::new(0));
+        let max_concurrent = Arc::new(AtomicUsize::new(0));
+
+        let builder = Arc::new(SlowCancellableTool {
+            started_v1: Arc::clone(&started_v1),
+            on_cancel_called: Arc::clone(&on_cancel_called),
+            active_runs,
+            max_concurrent: Arc::clone(&max_concurrent),
+        });
+        let worker = Arc::new(WorkspaceWorker::new(
+            Uri::from_str("file:///root").unwrap(),
+            builder,
+            DiagnosticMode::Pull,
+        ));
+        worker.start_worker(serde_json::Value::Null).await;
+
+        let uri = Uri::from_str("file:///root/app.ts").unwrap();
+        let w1 = Arc::clone(&worker);
+        let uri1 = uri.clone();
+        let h1 = tokio::spawn(async move {
+            w1.run_diagnostic_cancellable(TextDocument::new(
+                &uri1,
+                LanguageId::default(),
+                Some(Arc::from("v1")),
+            ))
+            .await
+        });
+
+        started_v1.notified().await;
+
+        let h2 = tokio::spawn(async move {
+            worker
+                .run_diagnostic_cancellable(TextDocument::new(
+                    &uri,
+                    LanguageId::default(),
+                    Some(Arc::from("v2")),
+                ))
+                .await
+        });
+
+        let res1 = h1.await.unwrap();
+        let res2 = h2.await.unwrap().unwrap();
+
+        assert_eq!(res1, Err(DiagnosticRunError::Cancelled));
+        assert!(on_cancel_called.load(Ordering::SeqCst));
+        assert_eq!(max_concurrent.load(Ordering::SeqCst), 1);
+        assert_eq!(res2[0].1[0].message, "v2".into());
+    }
+
+    #[tokio::test]
+    async fn test_drop_diagnostic_future_cancels_in_flight() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::Duration;
+        use tokio::sync::Notify;
+
+        use crate::{DiagnosticCancelToken, DiagnosticResult, Tool, ToolBuildResult};
+
+        struct BlockingTool {
+            started: Arc<Notify>,
+            cancelled: Arc<AtomicBool>,
+        }
+
+        impl ToolBuilder for BlockingTool {
+            fn build(&self, _root_uri: &Uri, _options: serde_json::Value) -> ToolBuildResult {
+                ToolBuildResult {
+                    tool: Box::new(Self {
+                        started: Arc::clone(&self.started),
+                        cancelled: Arc::clone(&self.cancelled),
+                    }),
+                    client_messages: Vec::new(),
+                }
+            }
+        }
+
+        impl Tool for BlockingTool {
+            fn handle_configuration_change(
+                &self,
+                _builder: &dyn crate::ToolBuilder,
+                _root_uri: &Uri,
+                _old_options_json: &serde_json::Value,
+                _new_options_json: serde_json::Value,
+            ) -> crate::ToolRestartChanges {
+                crate::ToolRestartChanges {
+                    tool: None,
+                    watch_patterns: None,
+                    client_messages: Vec::new(),
+                }
+            }
+
+            fn get_watcher_patterns(
+                &self,
+                _options: serde_json::Value,
+            ) -> Vec<tower_lsp_server::gen_lsp_types::Pattern> {
+                Vec::new()
+            }
+
+            fn handle_watched_file_change(
+                &self,
+                _builder: &dyn crate::ToolBuilder,
+                _changed_uri: &Uri,
+                _root_uri: &Uri,
+                _options: serde_json::Value,
+            ) -> crate::ToolRestartChanges {
+                crate::ToolRestartChanges {
+                    tool: None,
+                    watch_patterns: None,
+                    client_messages: Vec::new(),
+                }
+            }
+
+            fn run_diagnostic_cancellable(
+                &self,
+                _document: TextDocument,
+                cancel: &DiagnosticCancelToken,
+            ) -> DiagnosticResult {
+                let flag = Arc::clone(&self.cancelled);
+                cancel.on_cancel(move || {
+                    flag.store(true, Ordering::SeqCst);
+                });
+                self.started.notify_one();
+                for _ in 0..200 {
+                    if cancel.is_cancelled() {
+                        return Ok(Vec::new());
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Ok(Vec::new())
+            }
+        }
+
+        let started = Arc::new(Notify::new());
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let worker = WorkspaceWorker::new(
+            Uri::from_str("file:///root").unwrap(),
+            Arc::new(BlockingTool {
+                started: Arc::clone(&started),
+                cancelled: Arc::clone(&cancelled),
+            }),
+            DiagnosticMode::Pull,
+        );
+        worker.start_worker(serde_json::Value::Null).await;
+
+        let uri = Uri::from_str("file:///root/app.ts").unwrap();
+        let mut fut = Box::pin(worker.run_diagnostic_cancellable(TextDocument::new(
+            &uri,
+            LanguageId::default(),
+            Some(Arc::from("code")),
+        )));
+
+        tokio::select! {
+            _ = &mut fut => panic!("future should not complete before cancellation"),
+            () = started.notified() => {}
+        }
+
+        drop(fut);
+        assert!(cancelled.load(Ordering::SeqCst));
     }
 }

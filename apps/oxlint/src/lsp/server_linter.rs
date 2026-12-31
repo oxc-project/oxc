@@ -17,13 +17,13 @@ use tracing::{debug, error, warn};
 
 use oxc_linter::{
     AllowWarnDeny, Config, ConfigStore, ConfigStoreBuilder, ExternalLinter, ExternalPluginStore,
-    FixKind, LINTABLE_EXTENSIONS, LintIgnoreMatcher, LintOptions, LintRunner, LintRunnerBuilder,
-    LintServiceOptions, Linter, Oxlintrc, read_to_string,
+    FixKind, LINTABLE_EXTENSIONS, LintCancelToken, LintIgnoreMatcher, LintOptions, LintRunner,
+    LintRunnerBuilder, LintServiceOptions, Linter, Oxlintrc, read_to_string,
 };
 
 use oxc_language_server::{
-    Capabilities, ClientMessage, CodeActionParams, ConcurrentHashMap, DiagnosticMode,
-    DiagnosticResult, LineIndex, TextDocument, Tool, ToolBuildResult, ToolBuilder,
+    Capabilities, ClientMessage, CodeActionParams, ConcurrentHashMap, DiagnosticCancelToken,
+    DiagnosticMode, DiagnosticResult, LineIndex, TextDocument, Tool, ToolBuildResult, ToolBuilder,
     ToolRestartChanges, uri_utils::uri_to_file_path,
     utils::normalize_user_config_path_to_watch_pattern,
 };
@@ -705,7 +705,21 @@ impl Tool for ServerLinter {
     /// Lint a file with the current linter
     /// - If the file is not lintable or ignored, an empty vector is returned
     fn run_diagnostic(&self, document: TextDocument) -> DiagnosticResult {
-        Ok(vec![(document.uri.clone(), self.run_file(document.uri, document.text.as_deref())?)])
+        Ok(vec![(
+            document.uri.clone(),
+            self.run_file_with_cancel(document.uri, document.text.as_deref(), None)?,
+        )])
+    }
+
+    fn run_diagnostic_cancellable(
+        &self,
+        document: TextDocument,
+        cancel: &DiagnosticCancelToken,
+    ) -> DiagnosticResult {
+        Ok(vec![(
+            document.uri.clone(),
+            self.run_file_with_cancel(document.uri, document.text.as_deref(), Some(cancel))?,
+        )])
     }
 
     /// Lint a file with the current linter
@@ -718,6 +732,17 @@ impl Tool for ServerLinter {
         self.run_diagnostic(document)
     }
 
+    fn run_diagnostic_on_change_cancellable(
+        &self,
+        document: TextDocument,
+        cancel: &DiagnosticCancelToken,
+    ) -> DiagnosticResult {
+        if self.run != Run::OnType {
+            return Ok(vec![]);
+        }
+        self.run_diagnostic_cancellable(document, cancel)
+    }
+
     /// Lint a file with the current linter
     /// - If the file is not lintable or ignored, an empty vector is returned
     /// - If the linter is not set to `OnSave`, an empty vector is returned
@@ -726,6 +751,17 @@ impl Tool for ServerLinter {
             return Ok(vec![]);
         }
         self.run_diagnostic(document)
+    }
+
+    fn run_diagnostic_on_save_cancellable(
+        &self,
+        document: TextDocument,
+        cancel: &DiagnosticCancelToken,
+    ) -> DiagnosticResult {
+        if self.run != Run::OnSave {
+            return Ok(vec![]);
+        }
+        self.run_diagnostic_cancellable(document, cancel)
     }
 
     fn remove_uri_cache(&self, uri: &Uri) {
@@ -818,6 +854,19 @@ impl ServerLinter {
 
     /// Lint a single file, returning an empty diagnostics list if the file is ignored.
     fn run_file(&self, uri: &Uri, content: Option<&str>) -> Result<Vec<Diagnostic>, String> {
+        self.run_file_with_cancel(uri, content, None)
+    }
+
+    /// Lint a single file, supporting cooperative cancellation.
+    fn run_file_with_cancel(
+        &self,
+        uri: &Uri,
+        content: Option<&str>,
+        cancel: Option<&DiagnosticCancelToken>,
+    ) -> Result<Vec<Diagnostic>, String> {
+        if cancel.is_some_and(DiagnosticCancelToken::is_cancelled) {
+            return Ok(Vec::new());
+        }
         let Some(uri_path) = uri_to_file_path(uri) else {
             return Ok(Vec::new());
         };
@@ -825,7 +874,10 @@ impl ServerLinter {
             return Ok(Vec::new());
         }
 
-        let reports = self.lint_path(&uri_path, uri, content)?;
+        let reports = self.lint_path_with_cancel(&uri_path, uri, content, cancel)?;
+        if cancel.is_some_and(DiagnosticCancelToken::is_cancelled) {
+            return Ok(Vec::new());
+        }
 
         let mut diagnostics = Vec::with_capacity(reports.len());
         // mostly all diagnostics will have code actions (fix + ignoring line/file), only following diagnostics won't:
@@ -846,11 +898,12 @@ impl ServerLinter {
         Ok(diagnostics)
     }
 
-    fn lint_path(
+    fn lint_path_with_cancel(
         &self,
         path: &Path,
         uri: &Uri,
         content: Option<&str>,
+        cancel: Option<&DiagnosticCancelToken>,
     ) -> Result<Vec<DiagnosticReport>, String> {
         debug!("lint {}", path.display());
 
@@ -862,10 +915,25 @@ impl ServerLinter {
 
         let fs = LspFileSystem::new(path, source_text);
 
+        let lint_cancel = cancel.map(|c| {
+            let token = Arc::new(LintCancelToken::new());
+            let token_for_cb = Arc::clone(&token);
+            c.on_cancel(move || token_for_cb.cancel());
+            token
+        });
+
         // `LineIndex` is only created if it's needed
         let mut line_index = None;
 
-        let mut messages = match self.runner.run_source(&[Arc::from(path.as_os_str())], &fs) {
+        let mut messages = match self.runner.run_source_with_cancel(
+            &[Arc::from(path.as_os_str())],
+            &fs,
+            lint_cancel.as_deref(),
+        ) {
+            Ok(_) if cancel.is_some_and(DiagnosticCancelToken::is_cancelled) => {
+                self.runner.directives_coordinator().remove(path);
+                return Ok(vec![]);
+            }
             Ok(results) if results.is_empty() => vec![],
             Ok(results) => {
                 let line_index = &*line_index.insert(LineIndex::new(source_text));

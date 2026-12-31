@@ -318,13 +318,34 @@ impl LintRunner {
         files: &[Arc<OsStr>],
         file_system: &(dyn crate::RuntimeFileSystem + Sync + Send),
     ) -> Result<Vec<Message>, String> {
+        self.run_source_with_cancel(files, file_system, None)
+    }
+
+    /// Run both regular and type-aware linting on files, supporting cooperative cancellation.
+    ///
+    /// # Errors
+    /// Returns an error if type-aware linting fails.
+    pub fn run_source_with_cancel(
+        &self,
+        files: &[Arc<OsStr>],
+        file_system: &(dyn crate::RuntimeFileSystem + Sync + Send),
+        cancel: Option<&crate::LintCancelToken>,
+    ) -> Result<Vec<Message>, String> {
+        if cancel.is_some_and(crate::LintCancelToken::is_cancelled) {
+            return Ok(vec![]);
+        }
         let mut messages = self.lint_service.run_source(file_system, files.to_owned());
 
+        if cancel.is_some_and(crate::LintCancelToken::is_cancelled) {
+            return Ok(vec![]);
+        }
+
         if let Some(type_aware_linter) = &self.type_aware_linter {
-            let tsgo_messages = type_aware_linter.lint_source(
+            let tsgo_messages = type_aware_linter.lint_source_with_cancel(
                 files,
                 file_system,
                 &self.directives_coordinator().map(),
+                cancel,
             )?;
             messages.extend(tsgo_messages);
         }

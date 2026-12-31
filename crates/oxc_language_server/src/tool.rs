@@ -1,3 +1,8 @@
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
+
 use tower_lsp_server::{
     gen_lsp_types::{
         CodeActionResponse, Diagnostic, MessageType, Pattern, ServerCapabilities, TextEdit, Uri,
@@ -27,6 +32,64 @@ pub trait ToolBuilder: Send + Sync {
 }
 
 pub type DiagnosticResult = Result<Vec<(Uri, Vec<Diagnostic>)>, String>;
+
+/// Cancellation token passed to cancellable diagnostic tool runs.
+#[derive(Default)]
+pub struct DiagnosticCancelToken {
+    cancelled: AtomicBool,
+    on_cancel: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+}
+
+impl std::fmt::Debug for DiagnosticCancelToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DiagnosticCancelToken").field("cancelled", &self.is_cancelled()).finish()
+    }
+}
+
+impl DiagnosticCancelToken {
+    /// Create a new non-cancelled token.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Mark this token as cancelled and invoke any registered cancellation callbacks.
+    ///
+    /// # Panics
+    /// Panics if the internal callback mutex is poisoned.
+    pub fn cancel(&self) {
+        if self.cancelled.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let callbacks = {
+            let mut guard =
+                self.on_cancel.lock().expect("DiagnosticCancelToken on_cancel mutex poisoned");
+            std::mem::take(&mut *guard)
+        };
+        for cb in callbacks {
+            cb();
+        }
+    }
+
+    /// Returns `true` if cancellation has been requested.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    /// Register a callback to be invoked on cancellation (or immediately if already cancelled).
+    ///
+    /// # Panics
+    /// Panics if the internal callback mutex is poisoned.
+    pub fn on_cancel(&self, callback: impl FnOnce() + Send + 'static) {
+        let mut guard =
+            self.on_cancel.lock().expect("DiagnosticCancelToken on_cancel mutex poisoned");
+        if self.is_cancelled() {
+            drop(guard);
+            callback();
+        } else {
+            guard.push(Box::new(callback));
+        }
+    }
+}
 
 pub trait Tool: Send + Sync {
     /// The Server has new configuration changes.
@@ -107,6 +170,18 @@ pub trait Tool: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Run diagnostics on the given text document, supporting cooperative cancellation.
+    ///
+    /// # Errors
+    /// Return [`Err`] when an error occurs; ignoring diagnostics should return [`Ok`] with an empty vector.
+    fn run_diagnostic_cancellable(
+        &self,
+        document: TextDocument,
+        _cancel: &DiagnosticCancelToken,
+    ) -> DiagnosticResult {
+        self.run_diagnostic(document)
+    }
+
     /// Run diagnostics on save for the given text document.
     ///
     /// Implementors should inspect `document.text` to produce diagnostics, and may use
@@ -120,6 +195,18 @@ pub trait Tool: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Run diagnostics on save for the given text document, supporting cooperative cancellation.
+    ///
+    /// # Errors
+    /// Return [`Err`] when an error occurs; ignoring diagnostics should return [`Ok`] with an empty vector.
+    fn run_diagnostic_on_save_cancellable(
+        &self,
+        document: TextDocument,
+        _cancel: &DiagnosticCancelToken,
+    ) -> DiagnosticResult {
+        self.run_diagnostic_on_save(document)
+    }
+
     /// Run diagnostics on change for the given text document.
     ///
     /// Implementors should inspect `document.text` to produce diagnostics, and may use
@@ -131,6 +218,18 @@ pub trait Tool: Send + Sync {
     /// Return [`Err`] when an error occurs; ignoring diagnostics should return [`Ok`] with an empty vector.
     fn run_diagnostic_on_change(&self, _document: TextDocument) -> DiagnosticResult {
         Ok(Vec::new())
+    }
+
+    /// Run diagnostics on change for the given text document, supporting cooperative cancellation.
+    ///
+    /// # Errors
+    /// Return [`Err`] when an error occurs; ignoring diagnostics should return [`Ok`] with an empty vector.
+    fn run_diagnostic_on_change_cancellable(
+        &self,
+        document: TextDocument,
+        _cancel: &DiagnosticCancelToken,
+    ) -> DiagnosticResult {
+        self.run_diagnostic_on_change(document)
     }
 
     /// Remove internal cache for the given URI, if any.

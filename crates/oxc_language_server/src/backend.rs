@@ -25,7 +25,7 @@ use crate::{
     capabilities::{Capabilities, DiagnosticMode, server_capabilities},
     file_system::LSPFileSystem,
     options::WorkspaceOption,
-    worker::WorkspaceWorker,
+    worker::{DiagnosticRunError, WorkspaceWorker},
     worker_manager::WorkerManager,
 };
 
@@ -594,8 +594,9 @@ impl LanguageServer for Backend {
                 return;
             };
             let document = self.file_system.get_document(&uri);
-            match worker.run_diagnostic_on_save(document).await {
-                Err(err) => {
+            match worker.run_diagnostic_on_save_cancellable(document).await {
+                Err(DiagnosticRunError::Cancelled) => {}
+                Err(DiagnosticRunError::Failed(err)) => {
                     error!("running diagnostics for {uri} failed: {err}");
                     self.client.show_message(MessageType::Error, err).await;
                 }
@@ -634,6 +635,7 @@ impl LanguageServer for Backend {
         let Some(worker) = self.worker_manager.get_worker_for_uri(&uri).await else {
             return;
         };
+        worker.cancel_diagnostics(&uri);
         // Remove the internal cache for the document.
         // When the editor requests `textDocument/codeAction`, it may use its diagnostic cache to generate actions.
         // This could cause code actions to be generated with stale diagnostics if the cache is not cleared here.
@@ -642,8 +644,9 @@ impl LanguageServer for Backend {
         worker.remove_uri_cache(&uri).await;
 
         if self.capabilities().diagnostic_mode == DiagnosticMode::Push {
-            match worker.run_diagnostic_on_change(document).await {
-                Err(err) => {
+            match worker.run_diagnostic_on_change_cancellable(document).await {
+                Err(DiagnosticRunError::Cancelled) => {}
+                Err(DiagnosticRunError::Failed(err)) => {
                     error!("running diagnostics for {uri} failed: {err}");
                     self.client.show_message(MessageType::Error, err).await;
                 }
@@ -706,8 +709,9 @@ impl LanguageServer for Backend {
 
             let document = self.file_system.get_document(&uri);
 
-            match worker.run_diagnostic(document).await {
-                Err(err) => {
+            match worker.run_diagnostic_cancellable(document).await {
+                Err(DiagnosticRunError::Cancelled) => {}
+                Err(DiagnosticRunError::Failed(err)) => {
                     error!("running diagnostics for {uri} failed: {err}");
                     self.client.show_message(MessageType::Error, err).await;
                 }
@@ -737,6 +741,7 @@ impl LanguageServer for Backend {
             return;
         };
 
+        worker.cancel_diagnostics(uri);
         worker.remove_uri_cache(&params.text_document.uri).await;
 
         // Clone the root URI now so we can use it after dropping the read lock.
@@ -887,10 +892,17 @@ impl LanguageServer for Backend {
         };
 
         let document = self.file_system.get_document(uri);
-        let diagnostics = worker.run_diagnostic(document).await;
+        let diagnostics = worker.run_diagnostic_cancellable(document).await;
 
         let diagnostics = match diagnostics {
-            Err(err) => {
+            Err(DiagnosticRunError::Cancelled) => {
+                return Err(Error {
+                    code: ErrorCode::RequestCancelled,
+                    message: Cow::Borrowed("Request cancelled"),
+                    data: None,
+                });
+            }
+            Err(DiagnosticRunError::Failed(err)) => {
                 error!("running diagnostics for {uri} failed: {err}");
                 return Err(Error {
                     code: ErrorCode::ServerError(1),
