@@ -139,7 +139,8 @@ impl<'a> InlineFunction<'a> {
             if operand.copy
                 && let Source::Argument(index) = operand.source
             {
-                cost += match &call.arguments[usize::from(index)] {
+                let Some(arg) = call.arguments.get(usize::from(index)) else { continue };
+                cost += match arg {
                     Argument::Identifier(_) => 1,
                     arg => literal_cost(arg.to_expression())?,
                 };
@@ -197,8 +198,13 @@ impl<'a> InlineFunction<'a> {
         let mut cost = self.syntax;
         for &Operand { source, parent, adjacent, .. } in self.operands {
             let Source::Argument(index) = source else { continue };
+            // Missing arguments have no source bytes to cancel against a read.
+            let Some(arg) = call.arguments.get(usize::from(index)) else {
+                cost += "void 0".len() + parens(Precedence::Prefix, parent);
+                continue;
+            };
             if parent != Precedence::Lowest {
-                let arg = call.arguments[usize::from(index)].to_expression();
+                let arg = arg.to_expression();
                 cost += parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg);
             }
         }
@@ -216,7 +222,8 @@ impl<'a> InlineFunction<'a> {
                             && matches!(self.operands[0].source, Source::Global(_))));
                     return cost + usize::from(indirect) * "(0,)".len();
                 };
-                let arg = call.arguments[usize::from(index)].to_expression();
+                let Some(arg) = call.arguments.get(usize::from(index)) else { return cost };
+                let arg = arg.to_expression();
                 if PeepholeOptimizations::should_keep_indirect_access(arg, ctx) {
                     return "(0,)".len();
                 }

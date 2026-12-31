@@ -164,7 +164,9 @@ impl ArgumentPlan {
                 continue;
             };
             let index = usize::from(index);
-            if !stable_argument(&arguments[index], ctx) {
+            if let Some(arg) = arguments.get(index)
+                && !stable_argument(arg, ctx)
+            {
                 if operand.copy || read >= usize::from(eager) || index < next_effect {
                     return None;
                 }
