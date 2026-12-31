@@ -768,3 +768,17 @@ fn optional_calls_on_lexical_bindings() {
         "export function run(){let h=x=>x;return [h,h.name,h=>h?.(effect())]}",
     );
 }
+
+#[test]
+fn captured_property_write_after_arguments() {
+    test_smallest(
+        "export function run(a,b){let old={},o=old;function h(x){return o.p=x}return [h(a),h((o={},b)),old.p,o.p]}",
+        "export function run(a,b){var tmp$1;let old={},o=old;return tmp$1=a,[o.p=tmp$1,(tmp$1=(o={},b),o.p=tmp$1),old.p,o.p]}",
+    );
+    test_same_smallest(
+        "export function run(o){function h(x){return o.p=x}return [h(first()),o=>h(second())]}",
+    );
+    test_same_smallest(
+        "export function run(o){function h(x){return o.p=x}return [h(first()),h(second()),h]}",
+    );
+}
