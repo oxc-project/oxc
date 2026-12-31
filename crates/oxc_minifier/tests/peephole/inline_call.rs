@@ -782,3 +782,15 @@ fn captured_property_write_after_arguments() {
         "export function run(o){function h(x){return o.p=x}return [h(first()),h(second()),h]}",
     );
 }
+
+#[test]
+fn detached_parameter_calls() {
+    test_smallest(
+        "export function run(a,b){let o={p:a,m(){return this===o}};function h(x){return x()}return [h(o.m),h(o.m)]}",
+        "export function run(a,b){let o={p:a,m(){return this===o}};return [(0,o.m)(),(0,o.m)()]}",
+    );
+    test_smallest(
+        "export function run(o,k){function invoke(f){return f()}return [invoke(o[k]),invoke(o?.m),invoke(eval)]}",
+        "export function run(o,k){return [(0,o[k])(),(0,o?.m)(),(0,eval)()]}",
+    );
+}

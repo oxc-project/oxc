@@ -5,7 +5,7 @@ use oxc_span::{GetSpanMut, Span};
 use oxc_str::Ident;
 use oxc_syntax::symbol::SymbolId;
 
-use super::{CallPlan, Operand, Source};
+use super::{CallPlan, Operand, PeepholeOptimizations, Source};
 use crate::TraverseCtx;
 
 impl<'a> CallPlan<'a> {
@@ -81,6 +81,14 @@ impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
                 literal.set_node_id(self.ctx.ast.node_id());
                 literal
             };
+            // A parameter call has no receiver and cannot be direct eval.
+            if operand.adjacent.needs_indirect_call(expr) {
+                *expr = PeepholeOptimizations::preserve_indirect_access(
+                    self.span,
+                    expr.take_in(self.ctx),
+                    self.ctx,
+                );
+            }
             return;
         }
         if let Expression::StaticMemberExpression(member) = expr {
