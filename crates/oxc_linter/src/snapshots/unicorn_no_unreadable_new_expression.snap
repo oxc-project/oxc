@@ -1,0 +1,171 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:23]
+ 1 │ const bar = new Foo().getBar();
+   ·                       ──────
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:25]
+ 1 │ const bar = (new Foo()).getBar();
+   ·                         ──────
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:23]
+ 1 │ const Bar = new Foo().Bar;
+   ·                       ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:25]
+ 1 │ const Bar = (new Foo()).Bar;
+   ·                         ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:23]
+ 1 │ const Bar = (new Foo).Bar;
+   ·                       ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:23]
+ 1 │ const Bar = new Foo()[Bar];
+   ·                       ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:25]
+ 1 │ const Bar = (new Foo())[Bar];
+   ·                         ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:24]
+ 1 │ const bar = (new Foo)?.getBar();
+   ·                        ──────
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:23]
+ 1 │ const baz = new Foo().bar.baz;
+   ·                       ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:11]
+ 1 │ new Foo().bar`x`;
+   ·           ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not use a complex expression as a constructor.
+   ╭─[no_unreadable_new_expression.tsx:1:18]
+ 1 │ const Bar = new (Foo().Bar);
+   ·                  ─────────
+   ╰────
+  help: Assign the constructor to a variable first, then call `new` on it.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not use a complex expression as a constructor.
+   ╭─[no_unreadable_new_expression.tsx:1:17]
+ 1 │ const bar = new foo[Bar]();
+   ·                 ────────
+   ╰────
+  help: Assign the constructor to a variable first, then call `new` on it.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:23]
+ 1 │ const bar = (new foo).Bar();
+   ·                       ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:23]
+ 1 │ const bar = new foo().Bar();
+   ·                       ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not use a complex expression as a constructor.
+   ╭─[no_unreadable_new_expression.tsx:1:18]
+ 1 │ const bar = new (foo().Bar)();
+   ·                  ─────────
+   ╰────
+  help: Assign the constructor to a variable first, then call `new` on it.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not use a complex expression as a constructor.
+   ╭─[no_unreadable_new_expression.tsx:1:18]
+ 1 │ const bar = new (foo())();
+   ·                  ─────
+   ╰────
+  help: Assign the constructor to a variable first, then call `new` on it.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not use a complex expression as a constructor.
+   ╭─[no_unreadable_new_expression.tsx:1:18]
+ 1 │ const bar = new (foo ? Foo : Bar)();
+   ·                  ───────────────
+   ╰────
+  help: Assign the constructor to a variable first, then call `new` on it.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not use a complex expression as a constructor.
+   ╭─[no_unreadable_new_expression.tsx:1:17]
+ 1 │ const bar = new class {}();
+   ·                 ────────
+   ╰────
+  help: Assign the constructor to a variable first, then call `new` on it.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:30]
+ 1 │ const timestamp = new Date().getTime();
+   ·                              ───────
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:71]
+ 1 │ const formatted = new Intl.ListFormat("en-US", {type: "disjunction"}).format(words);
+   ·                                                                       ──────
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not use a complex expression as a constructor.
+   ╭─[no_unreadable_new_expression.tsx:1:18]
+ 1 │ const foo = new (Foo as typeof Bar)();
+   ·                  ─────────────────
+   ╰────
+  help: Assign the constructor to a variable first, then call `new` on it.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:31]
+ 1 │ const bar = (new Foo<Type>()).bar;
+   ·                               ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:23]
+ 1 │ const foo = new Foo().#bar;
+   ·                       ────
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
+
+  ⚠ unicorn(no-unreadable-new-expression): Do not access members directly from a `new` expression.
+   ╭─[no_unreadable_new_expression.tsx:1:32]
+ 1 │ const foo = (new Foo() as Bar).baz
+   ·                                ───
+   ╰────
+  help: Assign the `new` expression to a variable first, then access its members.
