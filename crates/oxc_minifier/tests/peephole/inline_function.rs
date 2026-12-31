@@ -460,7 +460,7 @@ fn nested_direct_calls() {
     );
     test_smallest(
         "function f(t) { return normalize(t); } export function run(t) { if (!t) return; var item = f(t); use(item, item.a); }",
-        "export function run(t) { if (t) { var item = function(t) { return normalize(t); }(t); use(item, item.a); } }",
+        "export function run(t) { if (t) { var item = normalize(t); use(item, item.a); } }",
     );
     test_smallest(
         "export const run = x => f(x); function f(x) { return g(x); }",

@@ -506,6 +506,52 @@ impl<'a> PeepholeOptimizations {
         (ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()).then_some((name, symbol))
     }
 
+    // A loop counter updated only in the for-header is stable through
+    // calls in the body, including getters invoked before an argument read.
+    fn is_loop_counter(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        let scope = scoping.symbol_scope_id(symbol);
+        if !scoping.symbol_flags(symbol).is_block_scoped()
+            || scoping.scope_flags(scope).contains_direct_eval()
+            || !scoping.symbol_redeclarations(symbol).is_empty()
+        {
+            return false;
+        }
+        let Some(Ancestor::ForStatementBody(parent)) = ctx.ancestors().find(|parent| {
+            parent.is_function_body()
+                || parent.is_arrow_function_expression()
+                || matches!(parent, Ancestor::ForStatementBody(_))
+        }) else {
+            return false;
+        };
+        let Some(Expression::UpdateExpression(update)) = parent.update() else { return false };
+        let SimpleAssignmentTarget::AssignmentTargetIdentifier(index) = &update.argument else {
+            return false;
+        };
+        parent.scope_id().get() == Some(scope)
+            && scoping.get_reference(index.reference_id()).symbol_id() == Some(symbol)
+            && scoping
+                .get_resolved_reference_ids(symbol)
+                .iter()
+                .all(|&id| id == index.reference_id() || !scoping.get_reference(id).is_write())
+    }
+
+    fn stable_block_argument(
+        argument: &Argument<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<(Ident<'a>, SymbolId)> {
+        if ctx.state.body_frames.last().scope_id == ctx.current_scope_id() {
+            return Self::stable_iife_argument(argument, ctx);
+        }
+        let Argument::Identifier(id) = argument else { return None };
+        let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+        (ctx.current_scope_flags().is_strict_mode()
+            && (Self::is_loop_counter(symbol, ctx)
+                || (Self::is_stable_binding(symbol, ctx)
+                    && Self::is_initialized_local(symbol, ctx))))
+        .then_some((id.name, symbol))
+    }
+
     // A fresh function inherits the built-in bind and call. Combining the two
     // argument lists preserves their evaluation order, including the receiver.
     fn fold_immediate_bind(call: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -881,9 +927,8 @@ impl<'a> PeepholeOptimizations {
                 && flags.is_strict_mode()
                 && !is_pure
                 && ctx.options().treeshake.manual_pure_functions.is_empty()
-                && ctx.state.body_frames.last().scope_id == ctx.current_scope_id()
                 && !scoping.scope_flags(ctx.current_scope_id()).contains_direct_eval()
-                && let Some((name, binding)) = Self::stable_iife_argument(argument, ctx)
+                && let Some((name, binding)) = Self::stable_block_argument(argument, ctx)
                 && (multiple
                     || (ctx.current_scope_flags().is_strict_mode()
                         && Self::is_initialized_local(binding, ctx)))
@@ -1136,13 +1181,6 @@ impl<'a> PeepholeOptimizations {
         else {
             return None;
         };
-        let Ancestor::ForStatementBody(parent) = ctx.parent() else { return None };
-        let Some(Expression::UpdateExpression(update)) = parent.update() else {
-            return None;
-        };
-        let SimpleAssignmentTarget::AssignmentTargetIdentifier(index) = &update.argument else {
-            return None;
-        };
         let scoping = ctx.scoping();
         let array = scoping.get_reference(base.reference_id()).symbol_id()?;
         let counter = scoping.get_reference(key.reference_id()).symbol_id()?;
@@ -1153,11 +1191,7 @@ impl<'a> PeepholeOptimizations {
             || !Self::is_stable_binding(array, ctx)
             || !Self::is_initialized_local(array, ctx)
             || scoping.symbol_scope_id(counter) != ctx.current_scope_id()
-            || scoping.get_reference(index.reference_id()).symbol_id() != Some(counter)
-            || scoping
-                .get_resolved_reference_ids(counter)
-                .iter()
-                .any(|&id| id != index.reference_id() && scoping.get_reference(id).is_write())
+            || !Self::is_loop_counter(counter, ctx)
             || scoping.get_binding(function.scope_id(), base.name).is_some()
             || scoping.get_binding(function.scope_id(), key.name).is_some()
         {
