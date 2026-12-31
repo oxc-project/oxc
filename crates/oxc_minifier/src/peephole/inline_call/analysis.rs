@@ -279,8 +279,7 @@ impl<'b, 'a> Analysis<'b, 'a> {
                 let arguments = self.arguments;
                 self.record_operand(&e.callee, Precedence::Postfix, Adjacent::Call, ctx)?;
                 if self.reads == reads
-                    || (self.arguments != arguments
-                        && (self.function.is_none() || !e.callee.is_identifier_reference()))
+                    || (self.arguments != arguments && !e.callee.is_identifier_reference())
                 {
                     return None;
                 }

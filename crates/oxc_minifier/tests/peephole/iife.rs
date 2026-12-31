@@ -885,6 +885,18 @@ fn reuse_iife_argument_expressions() {
 }
 
 #[test]
+fn forward_iife_callbacks() {
+    test_smallest(
+        "export function run(a,b){function h(f,x){return f(x)}function g(x){return x*2}return h(g,a)}",
+        "export function run(a,b){return a*2}",
+    );
+    test("use(((x,y)=>x(y))(o.method,b()))", "use((0,o.method)(b()))");
+    test("use(((x,y)=>x(y))(o?.method,b()))", "use((0,o?.method)(b()))");
+    test("use(((x,y)=>x(y))(eval,b()))", "use((0,eval)(b()))");
+    test("use(((x,y)=>x(y))(getCallback(),b()))", "use(getCallback()(b()))");
+}
+
+#[test]
 fn reuse_multiple_iife_arguments() {
     test(
         "function f(n){return ((x,y)=>y|x.flags)(read(),n)}",
@@ -900,7 +912,7 @@ fn reuse_multiple_iife_arguments() {
         "use(((x,y)=>x.p+y)(a(),b()))",
         "use(((x,y)=>x&&y)(a(),b()))",
         "use(((x,y)=>typeof x+y)(missing,b()))",
-        "use(((x,y)=>x(y))(o.method,b()))",
+        "use(((x,y)=>y(x))(a(),o.method))",
         "use(((x,y,u)=>x+y)(a(),b(),log()))",
         "use(/* @__PURE__ */ ((x,y)=>x+y)(a(),b()))",
     ] {

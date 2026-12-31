@@ -1333,6 +1333,24 @@ impl<'a> VisitJsMut<'a> for IifeArgumentInliner<'a, '_> {
         walk_js_mut::walk_expression(self, expr);
     }
 
+    fn visit_call_expression(&mut self, call: &mut CallExpression<'a>) {
+        let parameter = call.callee.is_identifier_reference();
+        let before = self.remaining;
+        self.visit_expression(&mut call.callee);
+        if parameter
+            && before != self.remaining
+            && self.arguments.is_some()
+            && PeepholeOptimizations::needs_indirect_call(&call.callee)
+        {
+            call.callee = PeepholeOptimizations::preserve_indirect_access(
+                call.span,
+                call.callee.take_in(self.ctx),
+                self.ctx,
+            );
+        }
+        self.visit_arguments(&mut call.arguments);
+    }
+
     fn visit_unary_expression(&mut self, expr: &mut UnaryExpression<'a>) {
         if !expr.operator.is_delete() || !expr.argument.is_identifier_reference() {
             self.visit_expression(&mut expr.argument);
