@@ -7,7 +7,7 @@ checker.ts:
   sys peak growth: 9143544 # 9.14 MB
   arena allocs: 30875
   arena reallocs: 2405
-  arena size: 17579488 # 17.58 MB
+  arena size: 17580888 # 17.58 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
@@ -51,7 +51,7 @@ antd.js:
   sys peak growth: 17435502 # 17.44 MB
   arena allocs: 93287
   arena reallocs: 9488
-  arena size: 40773264 # 40.77 MB
+  arena size: 40774760 # 40.77 MB
 
 binder.ts:
   file size: 193077 # 193.08 kB
