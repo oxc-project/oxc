@@ -12,6 +12,10 @@ impl<'a> PeepholeOptimizations {
     pub fn fold_chain_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::ChainExpression(e) = expr else { return };
         let span = e.span;
+        // Unwrapping the chain can lose the annotation on its outer span.
+        if ctx.state.is_no_inline(span) {
+            return;
+        }
         match try_fold_chain_at_element(&mut e.expression, ctx) {
             ChainFold::Unfolded { .. } => {}
             ChainFold::Flipped { has_optional } => {
@@ -156,11 +160,29 @@ fn try_fold_at_optional<'a>(
             let taken = base.take_in(ctx);
             Some(ChainFold::Collapse { base: taken, base_has_side_effects })
         }
-        ValueType::Undetermined => None,
+        ValueType::Undetermined if !is_stable_function(base, ctx) => None,
         _ => {
             // Bool field flip on an existing AST node, not a slot replacement.
             *optional = false;
             Some(ChainFold::Flipped { has_optional: false })
         }
     }
+}
+
+fn is_stable_function<'a>(base: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    let Expression::Identifier(id) = base else { return false };
+    let scoping = ctx.scoping();
+    let Some(symbol) = scoping.get_reference(id.reference_id()).symbol_id() else { return false };
+    if !scoping.symbol_flags(symbol).is_function() {
+        return false;
+    }
+    // Sloppy block functions can implicitly reassign an outer binding (Annex B).
+    let scope = scoping.symbol_scope_id(symbol);
+    let flags = scoping.scope_flags(scope);
+    flags.is_strict_mode()
+        && (!flags.is_top() || ctx.source_type().is_module())
+        && !flags.contains_direct_eval()
+        && scoping.symbol_redeclarations(symbol).is_empty()
+        && !ctx.state.symbols.is_implicitly_observable(symbol)
+        && !ctx.state.symbols.references(symbol).has_writes()
 }

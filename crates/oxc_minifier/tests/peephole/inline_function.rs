@@ -790,7 +790,10 @@ fn nested_call_boundaries() {
     test_same_smallest("function f() { return g(); } export const run = () => use(f);");
     test_same_smallest("function f() { return g(); } export const run = () => new f();");
     test_same_smallest("function f() { return g(); } export const run = () => f.call(null);");
-    test_same_smallest("function f() { return g(); } export const run = () => f?.();");
+    test_smallest(
+        "function f() { return g(); } export const run = () => f?.();",
+        "export const run = () => g();",
+    );
     test_same_smallest("function f() { return g(); } export const run = () => f`hi`;");
     test_same_smallest("function f() { return g(); } export const run = (x = f()) => x;");
     test_same_smallest("function f() { return g(); } export const run = () => eval(f());");
