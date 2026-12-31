@@ -14,6 +14,50 @@ impl<'a> PeepholeOptimizations {
             && !ctx.scoping().root_scope_flags().contains_direct_eval()
     }
 
+    pub(super) fn remove_unused_rest_parameter(
+        params: &mut FormalParameters<'a>,
+        function_body: Option<&FunctionBody<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let Some(rest) = &params.rest else { return };
+        let BindingPattern::BindingIdentifier(id) = &rest.rest.argument else { return };
+        let frame = ctx.state.body_frames.last();
+        let flags = ctx.scoping().scope_flags(frame.scope_id);
+        if ctx.options().unused == CompressOptionsUnused::Keep
+            || flags.contains_direct_eval()
+            || !Self::symbol_is_unused_by_count(id.symbol_id(), ctx)
+        {
+            return;
+        }
+
+        // A simple parameter list in a sloppy function enables mapped arguments
+        // and changes arguments.callee, even when no positional parameters remain.
+        if let Some(body) = function_body
+            && !flags.is_strict_mode()
+            && params
+                .items
+                .iter()
+                .all(|p| p.pattern.is_binding_identifier() && p.initializer.is_none())
+        {
+            if frame.uses_arguments {
+                return;
+            }
+            // Other code can inspect the active function via fn.arguments.
+            // Only allow bodies that cannot call out, even through a getter.
+            match body.statements.as_slice() {
+                [] => {}
+                [Statement::ReturnStatement(ret)] if ret.argument.as_ref().is_none_or(|expr| {
+                    expr.is_literal() || expr.is_function() || matches!(expr, Expression::ThisExpression(_))
+                        || matches!(expr, Expression::Identifier(id) if !ctx.is_global_reference(id))
+                }) => {}
+                _ => return,
+            }
+        }
+
+        ctx.drop_rest_parameter(rest);
+        params.rest = None;
+    }
+
     /// Count-based unusedness for declaration removal and IIFE folding. The
     /// assignment, member-write, and single-use-substitution consumers instead
     /// pair `is_implicitly_observable` with their own count thresholds,

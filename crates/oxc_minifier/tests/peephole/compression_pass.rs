@@ -34,7 +34,7 @@ fn redeclarations_with_synthetic_spans() {
         "export function f(e) { var e; return e }",
     );
     test_unspanned_bindings("export function f(e) { var e }", "export function f(e) {}");
-    test_unspanned_bindings("export function f(...e) { var e }", "export function f(...e) {}");
+    test_unspanned_bindings("export function f(...e) { var e }", "export function f() {}");
     test_unspanned_bindings(
         "export function f() { return; var x; var x }",
         "export function f() {}",
