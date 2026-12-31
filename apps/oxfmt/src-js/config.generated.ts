@@ -379,6 +379,9 @@ export interface Oxfmtrc {
   /**
    * Indent lines with tabs instead of spaces.
    *
+   * Markdown container indentation (list items, blockquotes, footnotes, indented code)
+   * always stays spaces, as in Prettier: a tab spans up to 4 of those columns on the next parse.
+   *
    * - Languages: All
    * - Default: `false`
    * - Overrides `.editorconfig.indent_style`
@@ -770,6 +773,9 @@ export interface FormatConfig {
   trailingComma?: TrailingCommaConfig;
   /**
    * Indent lines with tabs instead of spaces.
+   *
+   * Markdown container indentation (list items, blockquotes, footnotes, indented code)
+   * always stays spaces, as in Prettier: a tab spans up to 4 of those columns on the next parse.
    *
    * - Languages: All
    * - Default: `false`
