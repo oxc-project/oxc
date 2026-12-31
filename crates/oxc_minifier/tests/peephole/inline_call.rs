@@ -703,3 +703,14 @@ fn optional_calls() {
     );
     test_same_smallest("export function run(s){function h(){}return eval(s),h?.(effect())}");
 }
+
+#[test]
+fn temporary_calls_in_loop() {
+    test_smallest(
+        "export function run(n){function sq(x){return x*x}let s=0;for(let i=0;i<n;i++)s+=sq(f(i))+sq(g(i));return s}",
+        "export function run(n){var tmp$1;let s=0;for(let i=0;i<n;i++)s+=(tmp$1=f(i))*tmp$1+(tmp$1=g(i))*tmp$1;return s}",
+    );
+    test_same_smallest(
+        "export function run(n){function sq(x){return x*x}for(let i=0;i<n;i++)use(sq(f(i)),()=>sq(g(i)))}",
+    );
+}
