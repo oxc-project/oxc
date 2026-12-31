@@ -190,6 +190,21 @@ impl<'a> PeepholeOptimizations {
 
     pub fn try_fold_for(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::ForStatement(for_stmt) = stmt else { return };
+        // With an unconditional first iteration and no other jumps, the
+        // trailing break makes this an ordinary block.
+        if for_stmt.init.is_none()
+            && for_stmt.test.is_none()
+            && for_stmt.update.is_none()
+            && let Statement::BlockStatement(block) = &mut for_stmt.body
+            && let Some((Statement::BreakStatement(exit), prefix)) = block.body.split_last()
+            && exit.label.is_none()
+            && prefix.iter().all(|s| matches!(s, Statement::ExpressionStatement(_)))
+        {
+            block.body.pop();
+            let body = for_stmt.body.take_in(ctx);
+            ctx.replace_statement(stmt, body);
+            return;
+        }
         if let Some(init) = &mut for_stmt.init
             && let Some(init_expr) = init.as_expression_mut()
             && Self::remove_unused_expression(init_expr, ctx)

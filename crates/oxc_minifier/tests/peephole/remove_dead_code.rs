@@ -667,3 +667,9 @@ fn non_redeclared_pure_function_still_folds() {
         &default_options(),
     );
 }
+
+#[test]
+fn fold_single_iteration_loop() {
+    test("for(;;){work();break}", "work()");
+    test_same("for(;ready();){work();break}");
+}

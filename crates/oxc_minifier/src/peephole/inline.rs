@@ -15,6 +15,33 @@ use crate::symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOr
 use super::{InlineFunction, PeepholeOptimizations};
 
 impl<'a> PeepholeOptimizations {
+    // A hoisted local starts as undefined. Only fold an immediate read in
+    // the first initializer, never a closure that can run after assignment.
+    pub(super) fn fold_initial_var_read(
+        decl: &mut VariableDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let Some(first) = decl.declarations.first_mut() else { return };
+        let BindingPattern::BindingIdentifier(id) = &first.id else { return };
+        let Some(Expression::CallExpression(call)) = &mut first.init else { return };
+        let symbol = id.symbol_id();
+        if ctx.is_tree_shake_only()
+            || id.name == "arguments"
+            || !Self::is_stable_binding(symbol, ctx)
+            || !matches!(ctx.parent(), Ancestor::FunctionBody(f) if f.params().is_empty())
+        {
+            return;
+        }
+        for arg in &mut call.arguments {
+            if let Argument::Identifier(read) = arg
+                && ctx.scoping().get_reference(read.reference_id()).symbol_id() == Some(symbol)
+            {
+                let value = Expression::new_void_0(read.span, ctx);
+                ctx.replace_expression(arg.to_expression_mut(), value);
+            }
+        }
+    }
+
     pub fn init_symbol_value(decl: &mut VariableDeclarator<'a>, ctx: &mut TraverseCtx<'a>) {
         let Ancestor::VariableDeclarationDeclarations(declaration) = ctx.parent() else {
             unreachable!();
