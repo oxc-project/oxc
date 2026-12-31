@@ -6,7 +6,10 @@ use oxc_str::Ident;
 use oxc_syntax::{precedence::Precedence, symbol::SymbolId};
 
 use super::{Analysis, ArgumentOrder, MAX_NODES, Operand, PeepholeOptimizations, Source};
-use crate::TraverseCtx;
+use crate::{
+    TraverseCtx,
+    state::{MinifierState, Mode},
+};
 
 /// A set of zero-based argument positions in a bounded helper call.
 #[derive(Clone, Copy, Default)]
@@ -75,12 +78,12 @@ impl ArgumentPlan {
     }
 }
 
-impl<'a> PeepholeOptimizations {
+impl<'a, M: Mode> PeepholeOptimizations<M> {
     pub(in crate::peephole) fn can_move_iife_arguments(
         params: &FormalParameters<'a>,
         arguments: &[Argument<'a>],
         body: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> bool {
         if params.items.len() != arguments.len() || arguments.len() > MAX_NODES {
             return false;
@@ -100,7 +103,7 @@ impl<'a> PeepholeOptimizations {
 
     pub(in crate::peephole) fn stable_argument_binding(
         argument: &Argument<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<(Ident<'a>, SymbolId)> {
         let Argument::Identifier(ident) = argument else { return None };
         let scoping = ctx.scoping();
@@ -123,9 +126,12 @@ impl<'a> PeepholeOptimizations {
     }
 }
 
-fn stable_argument<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> bool {
+fn stable_argument<'a, M: Mode>(
+    arg: &Argument<'a>,
+    ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+) -> bool {
     if !matches!(arg, Argument::Identifier(_)) {
-        return PeepholeOptimizations::is_reorderable_literal(arg);
+        return PeepholeOptimizations::<M>::is_reorderable_literal(arg);
     }
     ctx.current_scope_flags().is_strict_mode()
         && !ctx.current_scope_flags().contains_direct_eval()
@@ -134,11 +140,11 @@ fn stable_argument<'a>(arg: &Argument<'a>, ctx: &TraverseCtx<'a>) -> bool {
 }
 
 impl ArgumentPlan {
-    pub(super) fn direct<'a>(
+    pub(super) fn direct<'a, M: Mode>(
         order: ArgumentOrder,
         operands: &[Operand<'a>],
         arguments: &[Argument<'a>],
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<ArgumentPlan> {
         let mut plan = ArgumentPlan::default();
         let ArgumentOrder::Check { used, eager } = order else { return Some(plan) };

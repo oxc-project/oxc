@@ -19,7 +19,7 @@ use crate::{
     ReusableTraverseCtx, TraverseCtx,
     minifier_traverse::traverse_mut_with_ctx,
     peephole::PeepholeOptimizations,
-    state::PassChanges,
+    state::{MinifierState, Mode, PassChanges},
     symbol_liveness,
     traverse_context::{RedeclaredBindings, as_direct_eval_call},
 };
@@ -67,7 +67,10 @@ pub fn has_unique_span(scoping: &Scoping, symbol_id: SymbolId, span: Span) -> bo
 /// removed and the symbol's span and flags describe whichever removed
 /// declaration that was. Nothing declares such a symbol anymore, so this is
 /// harmless.
-fn prune_removed_declarations(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) {
+fn prune_removed_declarations<'a, M: Mode>(
+    program: &Program<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+) {
     let PassChanges { removed_declarations: removed, reemitted_declarations: reemitted, .. } =
         &mut ctx.state.pass_changes;
     let scoping = ctx.scoping.scoping();
@@ -91,7 +94,10 @@ fn prune_removed_declarations(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) 
 /// against already-pruned scoping and Normalize's drops cost no extra
 /// peephole pass) and after every peephole pass — quiet ones included, where
 /// every step below is a cheap no-op.
-fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool {
+fn flush_pass_changes<'a, M: Mode>(
+    program: &Program<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+) -> bool {
     let had_removed_references = !ctx.state.pass_changes.removed_references.is_empty();
     let liveness_inputs_changed = ctx.state.pass_changes.direct_eval_dropped
         || (had_removed_references && symbol_liveness::dead_references_affect_analysis(ctx));
@@ -137,9 +143,9 @@ fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool 
 /// Complete semantic bookkeeping by flushing accumulated changes into
 /// scoping, then deriving function reachability from those settled references.
 /// Keeping the pair together makes the ordering structural.
-fn finish_pass<'a>(
+fn finish_pass<'a, M: Mode>(
     program: &Program<'a>,
-    ctx: &mut TraverseCtx<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     force_liveness_analysis: bool,
 ) -> bool {
     let liveness_inputs_changed = flush_pass_changes(program, ctx);
@@ -150,7 +156,10 @@ fn finish_pass<'a>(
 /// peephole pass. Normalize's shape changes do not drive fixed-point
 /// convergence, so consume the revisit request and ignore newly dead functions:
 /// pass one runs regardless and consumes both forms of progress.
-pub fn finish_normalize_pass<'a>(program: &Program<'a>, ctx: &mut TraverseCtx<'a>) {
+pub fn finish_normalize_pass<'a, M: Mode>(
+    program: &Program<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
+) {
     let _ = ctx.state.take_revisit_requested();
     finish_pass(program, ctx, /* force_liveness_analysis */ true);
     debug_assert_pass_changes_clean(ctx);
@@ -161,15 +170,15 @@ pub fn finish_normalize_pass<'a>(program: &Program<'a>, ctx: &mut TraverseCtx<'a
 /// The returned outcome combines AST/fact progress with newly published dead
 /// functions. A revisit request alone does not force liveness recomputation;
 /// reference removal and dropped direct eval continue to gate that analysis.
-pub fn run_peephole_pass<'a>(
+pub fn run_peephole_pass<'a, M: Mode>(
     program: &mut Program<'a>,
-    ctx: &mut ReusableTraverseCtx<'a>,
+    ctx: &mut ReusableTraverseCtx<'a, MinifierState<'a, M>>,
 ) -> PassOutcome {
     debug_assert_pass_changes_clean(ctx.get_mut());
     #[cfg(debug_assertions)]
     ctx.state_mut().oracle_journal.next_peephole_pass();
     ctx.state_mut().symbols.reset_values();
-    traverse_mut_with_ctx(&mut PeepholeOptimizations, program, ctx);
+    traverse_mut_with_ctx(&mut PeepholeOptimizations::default(), program, ctx);
 
     let ctx = ctx.get_mut();
     // Debug-only guard for every binding's reference counts, before the flush
@@ -193,7 +202,7 @@ pub fn run_peephole_pass<'a>(
 }
 
 #[inline]
-fn debug_assert_pass_changes_clean(ctx: &TraverseCtx<'_>) {
+fn debug_assert_pass_changes_clean<'a, M: Mode>(ctx: &TraverseCtx<'a, MinifierState<'a, M>>) {
     debug_assert!(ctx.state.pass_changes_are_clean());
 }
 

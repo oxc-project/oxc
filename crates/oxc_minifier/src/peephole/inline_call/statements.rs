@@ -8,7 +8,10 @@ use super::{
     Analysis, ArgumentOrder, ArgumentPlan, InlineCost, InlineFunction, Operand, Source,
     preserve_annotated_call,
 };
-use crate::{CompressOptionsUnused, TraverseCtx};
+use crate::{
+    CompressOptionsUnused, TraverseCtx,
+    state::{MinifierState, Mode},
+};
 
 pub(in crate::peephole) type StatementHelpers<'a> = ArenaHashMap<'a, SymbolId, StatementHelper<'a>>;
 
@@ -26,10 +29,10 @@ enum StatementReads {
 }
 
 impl<'a> Analysis<'_, 'a> {
-    fn record_statements(
+    fn record_statements<M: Mode>(
         &mut self,
         stmts: &[Statement<'a>],
-        ctx: &TraverseCtx<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Option<StatementReads> {
         // Reads after a branch may be skipped or follow an effect.
         self.eager = 0;
@@ -68,7 +71,11 @@ impl<'a> Analysis<'_, 'a> {
         Some(StatementReads::Planned(self.argument_order()))
     }
 
-    fn record_branch(&mut self, stmt: &Statement<'a>, ctx: &TraverseCtx<'a>) -> Option<()> {
+    fn record_branch<M: Mode>(
+        &mut self,
+        stmt: &Statement<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> Option<()> {
         let expr = match stmt {
             Statement::ExpressionStatement(effect) => &effect.expression,
             Statement::ThrowStatement(throw) => {
@@ -81,10 +88,10 @@ impl<'a> Analysis<'_, 'a> {
     }
 }
 
-pub(super) fn candidate<'a>(
+pub(super) fn candidate<'a, M: Mode>(
     index: usize,
     f: &Function<'a>,
-    ctx: &TraverseCtx<'a>,
+    ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
 ) -> Option<(SymbolId, StatementHelper<'a>)> {
     let body = f.body.as_ref()?;
     let first = body.statements.first()?;
@@ -126,7 +133,11 @@ pub(super) fn candidate<'a>(
 }
 
 impl<'a> StatementHelper<'a> {
-    fn accepts(&self, call: &CallExpression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    fn accepts<M: Mode>(
+        &self,
+        call: &CallExpression<'a>,
+        ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
+    ) -> bool {
         if call.optional
             || call.arguments.len() != usize::from(self.arity)
             || preserve_annotated_call(call.span, call.pure, ctx)
@@ -161,9 +172,9 @@ impl<'a> StatementHelper<'a> {
     }
 }
 
-fn site<'s, 'a>(
+fn site<'s, 'a, M: Mode>(
     stmt: &'s mut Statement<'a>,
-    ctx: &TraverseCtx<'a>,
+    ctx: &TraverseCtx<'a, MinifierState<'a, M>>,
 ) -> Option<(SymbolId, &'s mut CallExpression<'a>)> {
     let Statement::ExpressionStatement(stmt) = stmt else { return None };
     let Expression::CallExpression(call) = &mut stmt.expression else { return None };
@@ -173,10 +184,10 @@ fn site<'s, 'a>(
 }
 
 impl<'a> InlineFunction<'a> {
-    pub(in crate::peephole) fn inline_statement_helpers(
+    pub(in crate::peephole) fn inline_statement_helpers<M: Mode>(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         mut helpers: StatementHelpers<'a>,
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) {
         for stmt in &mut *stmts {
             let Some((symbol, call)) = site(stmt, ctx) else { continue };

@@ -6,14 +6,17 @@ use oxc_str::Ident;
 use oxc_syntax::symbol::SymbolId;
 
 use super::{CallPlan, Operand, Source};
-use crate::TraverseCtx;
+use crate::{
+    TraverseCtx,
+    state::{MinifierState, Mode},
+};
 
 impl<'a> CallPlan<'a> {
-    pub(super) fn expand(
+    pub(super) fn expand<M: Mode>(
         &self,
         call: &mut CallExpression<'a>,
         locals: &[(Ident<'a>, SymbolId)],
-        ctx: &mut TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
     ) -> Expression<'a> {
         let span = call.span;
         let mut sequence = ArenaVec::new_in(ctx);
@@ -51,14 +54,14 @@ impl<'a> CallPlan<'a> {
     }
 }
 
-struct Substitute<'b, 'a> {
+struct Substitute<'b, 'a, M: Mode> {
     args: &'b mut [Argument<'a>],
     operands: std::slice::Iter<'b, Operand<'a>>,
     span: Span,
-    ctx: &'b mut TraverseCtx<'a>,
+    ctx: &'b mut TraverseCtx<'a, MinifierState<'a, M>>,
 }
 
-impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
+impl<'a, M: Mode> VisitJsMut<'a> for Substitute<'_, 'a, M> {
     fn visit_expression(&mut self, expr: &mut Expression<'a>) {
         if let Expression::Identifier(id) = expr {
             let Source::Argument(index) = self.operands.as_slice()[0].source else {
@@ -115,7 +118,7 @@ impl<'a> VisitJsMut<'a> for Substitute<'_, 'a> {
     }
 }
 
-impl<'a> Substitute<'_, 'a> {
+impl<'a, M: Mode> Substitute<'_, 'a, M> {
     fn branch(&mut self, stmt: &Statement<'a>) -> Statement<'a> {
         match stmt {
             Statement::ThrowStatement(throw) => {
@@ -133,12 +136,12 @@ impl<'a> Substitute<'_, 'a> {
     }
 }
 
-pub(super) fn expand_statements<'a>(
+pub(super) fn expand_statements<'a, M: Mode>(
     body: &[Statement<'a>],
     operands: &[Operand<'a>],
     call: &mut CallExpression<'a>,
     output: &mut ArenaVec<'a, Statement<'a>>,
-    ctx: &mut TraverseCtx<'a>,
+    ctx: &mut TraverseCtx<'a, MinifierState<'a, M>>,
 ) {
     let span = call.span;
     let mut sub = Substitute { args: &mut call.arguments, operands: operands.iter(), span, ctx };

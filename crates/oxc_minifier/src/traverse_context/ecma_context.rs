@@ -26,7 +26,7 @@ use oxc_syntax::{
 use crate::{
     generated::ancestor::Ancestor,
     options::CompressOptions,
-    state::MinifierState,
+    state::{MinifierState, Mode},
     symbol_metadata::MemberWriteEffect,
     symbol_value::{FreshValueKind, InitializedValue, SymbolValue, ValueOrigin},
 };
@@ -37,7 +37,7 @@ use super::{TraverseCtx, dropped_subtree_collector::DroppedSubtreeCollector};
 #[cfg(debug_assertions)]
 use crate::{oracle_journal::ReferenceEventKind, symbol_value::ReferenceCounts};
 
-impl<'a> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
+impl<'a, M: Mode> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a, M>> {
     fn is_global_reference(&self, ident: &IdentifierReference<'_>) -> bool {
         ident.is_global_reference(self.scoping())
     }
@@ -57,7 +57,7 @@ impl<'a> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
     }
 }
 
-impl<'a> MayHaveSideEffectsContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
+impl<'a, M: Mode> MayHaveSideEffectsContext<'a> for TraverseCtx<'a, MinifierState<'a, M>> {
     fn engine_targets(&self) -> Option<&EngineTargets> {
         Some(&self.options().target)
     }
@@ -87,9 +87,9 @@ impl<'a> MayHaveSideEffectsContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
     }
 }
 
-impl<'a> ConstantEvaluationCtx<'a> for TraverseCtx<'a, MinifierState<'a>> {}
+impl<'a, M: Mode> ConstantEvaluationCtx<'a> for TraverseCtx<'a, MinifierState<'a, M>> {}
 
-impl<'a> TraverseCtx<'a, MinifierState<'a>> {
+impl<'a, M: Mode> TraverseCtx<'a, MinifierState<'a, M>> {
     pub fn options(&self) -> &CompressOptions {
         self.state.options()
     }
@@ -108,8 +108,9 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     }
 
     /// Whether this run removes dead code without applying size-only rewrites.
+    #[expect(clippy::unused_self)]
     pub fn is_tree_shake_only(&self) -> bool {
-        self.state.is_tree_shake_only()
+        M::TREE_SHAKE_ONLY
     }
 
     /// Whether `Normalize` should seed persistent member-write metadata for a

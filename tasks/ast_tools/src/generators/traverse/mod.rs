@@ -77,8 +77,8 @@ impl TraverseTraitConfig {
     pub fn minifier() -> Self {
         Self {
             trait_ident: quote::format_ident!("Traverse"),
-            trait_generics: quote! { <'a> },
-            ctx_ty: quote! { TraverseCtx<'a> },
+            trait_generics: quote! { <'a, State> },
+            ctx_ty: quote! { TraverseCtx<'a, State> },
             ctx_use: quote! { use crate::TraverseCtx; },
         }
     }
