@@ -596,6 +596,13 @@ fn is_function_prototype_property(property: &str) -> bool {
         || is_object_prototype_property(property)
 }
 
+/// Whether a property read is stable assuming ECMAScript built-ins are not patched.
+/// Host APIs such as `console` may be safe to read without being stable.
+pub fn is_stable_builtin_property(global: &str, property: &str) -> bool {
+    (matches!(global, "JSON" | "Math" | "Reflect" | "Intl") || is_known_global_constructor(global))
+        && is_known_global_property(global, property)
+}
+
 /// Whether the property read on a known global is side-effect-free.
 ///
 /// For example, `Math.PI`, `Array.isArray`, `console.log`, `Object.keys` are all
