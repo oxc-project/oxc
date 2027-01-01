@@ -458,8 +458,17 @@ impl<'a> TraverseScoping<'a> {
         symbol_id: SymbolId,
         flags: ReferenceFlags,
     ) -> ReferenceId {
+        self.create_bound_reference_for_node(NodeId::DUMMY, symbol_id, flags)
+    }
+
+    pub(super) fn create_bound_reference_for_node(
+        &mut self,
+        node_id: NodeId,
+        symbol_id: SymbolId,
+        flags: ReferenceFlags,
+    ) -> ReferenceId {
         let reference =
-            Reference::new_with_symbol_id(NodeId::DUMMY, symbol_id, self.current_scope_id, flags);
+            Reference::new_with_symbol_id(node_id, symbol_id, self.current_scope_id, flags);
         let reference_id = self.scoping.create_reference(reference);
         self.scoping.add_resolved_reference(symbol_id, reference_id);
         reference_id
@@ -471,7 +480,16 @@ impl<'a> TraverseScoping<'a> {
         name: Ident<'_>,
         flags: ReferenceFlags,
     ) -> ReferenceId {
-        let reference = Reference::new(NodeId::DUMMY, self.current_scope_id, flags);
+        self.create_unbound_reference_for_node(NodeId::DUMMY, name, flags)
+    }
+
+    pub(super) fn create_unbound_reference_for_node(
+        &mut self,
+        node_id: NodeId,
+        name: Ident<'_>,
+        flags: ReferenceFlags,
+    ) -> ReferenceId {
+        let reference = Reference::new(node_id, self.current_scope_id, flags);
         let reference_id = self.scoping.create_reference(reference);
         self.scoping.add_root_unresolved_reference(name, reference_id);
         reference_id
