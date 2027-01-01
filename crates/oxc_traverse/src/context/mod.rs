@@ -553,8 +553,11 @@ impl<'a, State> TraverseCtx<'a, State> {
         symbol_id: SymbolId,
         flags: ReferenceFlags,
     ) -> IdentifierReference<'a> {
-        let reference_id = self.create_bound_reference(symbol_id, flags);
-        IdentifierReference::new_with_reference_id(span, name, reference_id, self)
+        let ident = IdentifierReference::new(span, name, self);
+        let reference_id =
+            self.scoping.create_bound_reference_for_node(ident.node_id(), symbol_id, flags);
+        ident.reference_id.set(Some(reference_id));
+        ident
     }
 
     /// Create an `Expression::Identifier` bound to a `SymbolId`.
@@ -588,8 +591,11 @@ impl<'a, State> TraverseCtx<'a, State> {
         name: Ident<'a>,
         flags: ReferenceFlags,
     ) -> IdentifierReference<'a> {
-        let reference_id = self.create_unbound_reference(name, flags);
-        IdentifierReference::new_with_reference_id(span, name, reference_id, self)
+        let ident = IdentifierReference::new(span, name, self);
+        let reference_id =
+            self.scoping.create_unbound_reference_for_node(ident.node_id(), name, flags);
+        ident.reference_id.set(Some(reference_id));
+        ident
     }
 
     /// Create an unbound `Expression::Identifier`.
