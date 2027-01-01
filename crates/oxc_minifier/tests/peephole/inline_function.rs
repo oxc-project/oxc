@@ -443,6 +443,19 @@ fn block_placement_boundaries() {
 #[test]
 fn nested_direct_calls() {
     test_options_with_iterations(
+        "export function run(a,b) {
+            function check(v) { return v === a || v === b }
+            return [function(obj) { var x = obj.x; return check(x) || fail(x) },
+                    function() { var y = read(); if (!check(y)) fail() }]
+        }",
+        "export function run(a,b) {
+            return [function(obj) { var x = obj.x; return x === a || x === b || fail(x) },
+                    function() { var v$1; (v$1 = read()) === a || v$1 === b || fail() }]
+        }",
+        3,
+        &CompressOptions::default(),
+    );
+    test_options_with_iterations(
         "export function run(x) { return outer(x); }
         function outer(x) { return inner(x); }
         function inner(x) { return read(x); }",

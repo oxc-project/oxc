@@ -124,9 +124,23 @@ impl Candidate {
         let root_scope_id = scoping.root_scope_id();
 
         let sole_use_scope = |symbol_id| {
-            if let &[reference_id] = scoping.get_resolved_reference_ids(symbol_id)
-                && let reference = scoping.get_reference(reference_id)
-                && !reference.is_write()
+            let ids = scoping.get_resolved_reference_ids(symbol_id);
+            let reference_id = if let &[id] = ids {
+                id
+            } else {
+                // An approved helper can have one call left after direct substitution.
+                // Scoping retains the removed calls until the end of the pass.
+                let symbols = &ctx.state.symbols;
+                if symbols.usage(symbol_id).live_count() != 1
+                    || !symbols.inline_functions.get(&symbol_id)?.inline_all_calls()
+                {
+                    return None;
+                }
+                let removed = &ctx.state.pass_changes.removed_references;
+                *ids.iter().find(|id| !removed.contains(id.index()))?
+            };
+            let reference = scoping.get_reference(reference_id);
+            if !reference.is_write()
                 && !ctx.state.symbols.is_implicitly_observable(symbol_id)
                 && scoping.symbol_redeclarations(symbol_id).is_empty()
             {
