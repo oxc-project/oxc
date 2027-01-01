@@ -1421,6 +1421,26 @@ fn share_declaration_for_repeated_arrow_arguments() {
 }
 
 #[test]
+fn guarded_iife_initializers() {
+    test_smallest(
+        "export function f(n) { const v = (function(x) { if (x.types.length === 1) return x.types[0] })(n); return [v] }",
+        "export function f(n) { return [n.types.length === 1 ? n.types[0] : void 0] }",
+    );
+    test(
+        "export const v = (() => { if (flag) return read() })()",
+        "export const v = flag ? read() : void 0",
+    );
+    test(
+        "export const v = (x => { if (x) return read() })(get())",
+        "export const v = get() ? read() : void 0",
+    );
+    test_same("export const v = (x => { if (flag) return x })(get())");
+    test_same("export const v = (x => { if (x) return x.p })(get())");
+    test_same("export const v = (function() { if (flag) return this })()");
+    test_same("export const v = (async () => { if (flag) return read() })()");
+}
+
+#[test]
 fn returned_iife_with_guard() {
     test_smallest(
         "export function run(a){function h(x){if(x)return effect(1)}return h(a)}",

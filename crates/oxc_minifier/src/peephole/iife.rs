@@ -723,6 +723,56 @@ impl<'a> PeepholeOptimizations {
         let (body_expr, expr_stmt_span) = match body {
             IifeBody::Return(result) => (result, None),
             IifeBody::Effect(effect, span) => (effect, Some(span)),
+            IifeBody::Block([Statement::IfStatement(guard)]) => {
+                let guard = &mut **guard;
+                let Statement::ReturnStatement(ret) = &mut guard.consequent else { return None };
+                let value = ret.argument.as_mut()?;
+                let flags = ctx.scoping().scope_flags(scope_id);
+                if !matches!(ctx.parent(), Ancestor::VariableDeclaratorInit(_))
+                    || guard.alternate.is_some()
+                    || async_or_generator
+                    || flags.contains_direct_eval()
+                    || ctx.is_tree_shake_only()
+                    || (call.pure && ctx.annotations())
+                    || !params.is_simple_parameter_list()
+                    || call.arguments.iter().any(Argument::is_spread)
+                {
+                    return None;
+                }
+                if !flags.is_arrow() {
+                    let mut check = IifeScopeCheck::default();
+                    check.visit_expression(&guard.test);
+                    check.visit_expression(value);
+                    if check.unsafe_to_move {
+                        return None;
+                    }
+                }
+                // Falling through returns undefined even when the test is another falsy value.
+                let mut result = Expression::new_conditional_expression(
+                    guard.span,
+                    guard.test.take_in(ctx),
+                    value.take_in(ctx),
+                    Expression::new_void_0(span, ctx),
+                    ctx,
+                );
+                if !Self::inline_iife_arguments(
+                    params,
+                    &mut call.arguments,
+                    &mut result,
+                    flags,
+                    false,
+                    ctx,
+                ) {
+                    let Expression::ConditionalExpression(mut cond) = result else {
+                        unreachable!()
+                    };
+                    guard.test = cond.test.take_in(ctx);
+                    *value = cond.consequent.take_in(ctx);
+                    return None;
+                }
+                ctx.dissolve_iife_scope(scope_id);
+                return Some(result);
+            }
             IifeBody::Block(_) => return None,
             IifeBody::Empty => {
                 // Even an empty body can run parameter initializers or destructuring.
@@ -1933,7 +1983,9 @@ impl<'a, 'b> IifeBody<'a, 'b> {
         }
         match body.statements.as_mut_slice() {
             [] => Some(Self::Empty),
-            statements @ [_, _, ..] => Some(Self::Block(statements)),
+            statements @ ([_, _, ..] | [Statement::IfStatement(_)]) => {
+                Some(Self::Block(statements))
+            }
             [Statement::ExpressionStatement(stmt)] => {
                 let span = stmt.span;
                 Some(Self::Effect(&mut stmt.expression, span))
