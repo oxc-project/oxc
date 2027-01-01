@@ -1041,7 +1041,7 @@ impl<'a> PeepholeOptimizations {
         mut expr: &'b mut Expression<'a>,
         reference_id: ReferenceId,
         argument: &Argument<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) -> Option<&'b mut Expression<'a>> {
         loop {
             expr = match expr {
@@ -1056,6 +1056,34 @@ impl<'a> PeepholeOptimizations {
                             .is_some_and(|h| h.expression.is_identifier_reference()) =>
                 {
                     &mut class.heritage.as_mut()?.expression
+                }
+                Expression::ObjectExpression(object) => {
+                    let mut properties = object.properties.iter_mut();
+                    loop {
+                        let ObjectPropertyKind::ObjectProperty(prop) = properties.next()? else {
+                            return None;
+                        };
+                        if prop.key.is_computed() {
+                            return None;
+                        }
+                        // Even a side-effect-free read can observe a write by the argument.
+                        if Self::is_pure_primitive_literal(&prop.value)
+                            || prop.value.is_no_substitution_template()
+                        {
+                            continue;
+                        }
+                        if let Expression::Identifier(id) = &prop.value {
+                            // A property initializer would give an anonymous function a name.
+                            if id.reference_id() != reference_id
+                                || argument.to_expression().is_anonymous_function_definition()
+                            {
+                                return None;
+                            }
+                            Self::expand_object_shorthand(prop, ctx);
+                            return Some(&mut prop.value);
+                        }
+                        break &mut prop.value;
+                    }
                 }
                 Expression::BinaryExpression(binary) => &mut binary.left,
                 Expression::LogicalExpression(logical) => &mut logical.left,

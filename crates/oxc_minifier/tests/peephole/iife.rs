@@ -570,6 +570,23 @@ fn unwrap_iife_with_first_argument_read() {
 }
 
 #[test]
+fn unwrap_iife_with_first_read_in_object() {
+    test("use((function(x) { return { current: x } })([]))", "use({ current: [] })");
+    test(
+        "use((x => ({ kind: 'comment', value: x }))(obj.text))",
+        "use({ kind: 'comment', value: obj.text })",
+    );
+    test("use((x => ({ x, after: next() }))(read()))", "use({ x: read(), after: next() })");
+    test("use((x => ({ a: { b: x.value } }))(read()))", "use({ a: { b: read().value } })");
+    test_same("use((x => ({ a: next(), b: x }))(read()))");
+    test_same("use((x => ({ [key()]: x }))(read()))");
+    test_same("use((x => ({ ...obj, b: x }))(read()))");
+    test_same("use((x => ({ a: x }))(() => 1))");
+    test("use((__proto__ => ({ __proto__ }))(read()))", "use({ ['__proto__']: read() })");
+    test_same("function f(n) { return (x => ({ before: n, x }))(n++) }");
+}
+
+#[test]
 fn unwrap_iife_with_member_assignment() {
     test(
         "hasProto ? function(target, src) { target.__proto__ = src; }(value, arrayMethods) : copyAugment(value, arrayMethods, arrayKeys)",
