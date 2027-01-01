@@ -22,6 +22,10 @@ use crate::{
 
 use super::{PeepholeOptimizations, inline_call::InlineCost};
 
+mod exits;
+
+use exits::BlockResult;
+
 impl<'a> PeepholeOptimizations {
     /// Seed parameter constants before traversing an immediately invoked function.
     /// The arguments stay at the call site, preserving their evaluation order.
@@ -1299,7 +1303,12 @@ impl<'a> PeepholeOptimizations {
         {
             return Self::take_wrapped_result(expr, destination, ctx);
         }
-        Self::take_call_block(expr, returned, destination, ctx)
+        Self::take_call_block(
+            expr,
+            if returned { BlockResult::Return } else { BlockResult::Discard },
+            destination,
+            ctx,
+        )
     }
 
     fn delayed_assignment_value<'b>(
@@ -1491,7 +1500,12 @@ impl<'a> PeepholeOptimizations {
         {
             return None;
         }
-        let mut block = Self::take_call_block(slot, saved_result.is_some(), destination, ctx)?;
+        let mut block = Self::take_call_block(
+            slot,
+            if saved_result.is_some() { BlockResult::Return } else { BlockResult::Discard },
+            destination,
+            ctx,
+        )?;
         let Statement::BlockStatement(outer) = &mut block else { unreachable!() };
         let parameter_scope = outer.scope_id();
         let mut body = &mut **outer;
@@ -1564,13 +1578,11 @@ impl<'a> PeepholeOptimizations {
         let Some(Statement::TryStatement(stmt)) = preceding.last_mut() else { unreachable!() };
         let try_scope = stmt.block.scope_id();
         let [exit] = stmt.block.body.as_mut_slice() else { unreachable!() };
-        let Statement::ReturnStatement(ret) = exit else { unreachable!() };
         let name = ctx.scoping().symbol_ident(symbol).clone_in(ctx.allocator());
-        let span = ret.span;
+        let span = exit.span();
         let scope = ctx.current_scope_id();
         ctx.set_current_scope_id(try_scope);
-        let store = ctx.new_local_assignment(span, name, symbol, ret.argument.take().unwrap());
-        *exit = Statement::new_expression_statement(span, store, ctx);
+        exits::store_return(exit, name, symbol, ctx);
         ctx.set_current_scope_id(body_scope);
         let read = ctx.new_read_identifier(span, name, Some(symbol));
         ctx.set_current_scope_id(scope);
@@ -1626,12 +1638,12 @@ impl<'a> PeepholeOptimizations {
                         })) => {}
             _ => return None,
         }
-        Self::take_call_block(expr, true, destination, ctx)
+        Self::take_call_block(expr, BlockResult::Return, destination, ctx)
     }
 
     fn take_call_block(
         expr: &mut Expression<'a>,
-        returned: bool,
+        result: BlockResult,
         destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
@@ -1663,26 +1675,11 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let (last, preceding) = body.statements.split_last()?;
-        if returned && ctx.is_closest_function_scope_an_async_generator() {
-            return None;
-        }
-        let fallthrough = match last {
-            Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => false,
-            _ if !returned => false,
-            Statement::TryStatement(_)
-            | Statement::SwitchStatement(_)
-            | Statement::IfStatement(_) => true,
-            Statement::ExpressionStatement(_) if !preceding.is_empty() => true,
-            _ if last.is_iteration_statement() => true,
-            _ => return None,
-        };
-        // In `return iife()`, every return exits the caller. Keep the enclosing
-        // loops and exception handlers intact so iterator cleanup and finally
-        // blocks run on the same paths.
+        let rewrite = result.plan(last, preceding, ctx)?;
         let mut check = IifeScopeCheck {
             is_arrow: flags.is_arrow(),
             check_statements: true,
-            allow_returns: returned,
+            allow_returns: matches!(result, BlockResult::Return),
             ..IifeScopeCheck::default()
         };
         for stmt in preceding {
@@ -1705,19 +1702,8 @@ impl<'a> PeepholeOptimizations {
         } else {
             Self::bind_iife_parameters(params, &call.arguments, body, scope_id, destination, ctx)?
         };
+        rewrite.apply(body, ctx);
         let mut statements = body.statements.take_in(ctx);
-        if fallthrough {
-            // Falling off the end of the helper must still exit the caller.
-            statements.push(Statement::new_return_statement(body.span, None, ctx));
-        }
-        if !returned && let Some(Statement::ReturnStatement(ret)) = statements.last_mut() {
-            let span = ret.span;
-            let argument = ret.argument.take();
-            statements.pop();
-            if let Some(argument) = argument {
-                statements.push(Statement::new_expression_statement(span, argument, ctx));
-            }
-        }
         ctx.dissolve_iife_scope(scope_id);
         let block = |statements, scope| {
             Statement::new_block_statement_with_scope_id(body.span, statements, scope, ctx)
