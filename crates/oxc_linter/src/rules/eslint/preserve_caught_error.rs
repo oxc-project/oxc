@@ -34,6 +34,12 @@ fn preserve_caught_error_diagnostic(span: Span) -> OxcDiagnostic {
         .with_label(span)
 }
 
+fn incorrect_cause_diagnostic(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn("The symptom error is being thrown with an incorrect `cause`.")
+        .with_help("Include the original caught error as the `cause` of the symptom error.")
+        .with_label(span)
+}
+
 fn missing_catch_parameter_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn(
         "The caught error is not accessible because the catch clause has no error parameter.",
@@ -142,7 +148,17 @@ impl<'a> VisitJs<'a> for ThrowFinder<'a, '_> {
             None
         };
 
-        self.ctx.diagnostic_with_fix(preserve_caught_error_diagnostic(throw_stmt.span), |fixer| {
+        // A `cause` that exists but is not the caught error is deliberate code; replacing it
+        // changes program behavior, so the fix is a suggestion rather than a safe fix.
+        let cause_exists = cause_prop.is_some();
+        let diagnostic = if cause_exists {
+            incorrect_cause_diagnostic(throw_stmt.span)
+        } else {
+            preserve_caught_error_diagnostic(throw_stmt.span)
+        };
+        let fix_kind = if cause_exists { FixKind::Suggestion } else { FixKind::SafeFix };
+
+        self.ctx.diagnostic_with_fix_of_kind(diagnostic, fix_kind, |fixer| {
             if multiple_causes {
                 return fixer.noop();
             }
@@ -151,6 +167,30 @@ impl<'a> VisitJs<'a> for ThrowFinder<'a, '_> {
             // conflicts with inserting a reference to it (e.g. `prefer-optional-catch-binding`).
             let preserve_catch_param = || fixer.replace_with(catch_param, catch_param);
             let cause_prop_text = format!("cause: {}", ident.as_str());
+
+            if let Some(cause_prop) = cause_prop {
+                match cause_prop {
+                    ObjectPropertyKind::ObjectProperty(prop) => {
+                        let (span, replacement) = if prop.shorthand {
+                            (prop.span, cause_prop_text)
+                        } else {
+                            (prop.value.span(), ident.as_str().to_string())
+                        };
+                        return fixer
+                            .replace(span, replacement)
+                            .extend(preserve_catch_param())
+                            .with_message(REPLACE_CAUSE_PROPERTY);
+                    }
+                    ObjectPropertyKind::MethodProperty(prop) => {
+                        return fixer
+                            .replace(prop.span, cause_prop_text)
+                            .extend(preserve_catch_param())
+                            .with_message(REPLACE_CAUSE_PROPERTY);
+                    }
+                    ObjectPropertyKind::SpreadProperty(_) => {}
+                }
+                return fixer.noop();
+            }
 
             let Some(obj_expr) = options else {
                 let prefix = match (built_in, options_argument_index, args.len()) {
@@ -181,28 +221,7 @@ impl<'a> VisitJs<'a> for ThrowFinder<'a, '_> {
                 return fix.extend(preserve_catch_param()).with_message(ADD_CAUSE_PROPERTY);
             };
 
-            if let Some(cause_prop) = cause_prop {
-                match cause_prop {
-                    ObjectPropertyKind::ObjectProperty(prop) => {
-                        let (span, replacement) = if prop.shorthand {
-                            (prop.span, cause_prop_text)
-                        } else {
-                            (prop.value.span(), ident.as_str().to_string())
-                        };
-                        return fixer
-                            .replace(span, replacement)
-                            .extend(preserve_catch_param())
-                            .with_message(REPLACE_CAUSE_PROPERTY);
-                    }
-                    ObjectPropertyKind::MethodProperty(prop) => {
-                        return fixer
-                            .replace(prop.span, cause_prop_text)
-                            .extend(preserve_catch_param())
-                            .with_message(REPLACE_CAUSE_PROPERTY);
-                    }
-                    ObjectPropertyKind::SpreadProperty(_) => {}
-                }
-            } else if obj_expr.properties.is_empty() {
+            if obj_expr.properties.is_empty() {
                 return fixer
                     .insert_text_after_range(
                         obj_expr.span().shrink_right(1),
@@ -329,7 +348,7 @@ declare_oxc_lint!(
     eslint,
     suspicious,
     recommended,
-    conditional_fix,
+    conditional_fix_suggestion,
     config = PreserveCaughtErrorOptions,
     version = "1.16.0",
     short_description = "Enforces that when re-throwing an error in a catch block, the original error is preserved using the 'cause' property.",
@@ -892,12 +911,14 @@ fn test() {
             "try { doSomething(); } catch (err) { throw new Error/* ( */(); }",
             "try { doSomething(); } catch (err) { throw new Error/* ( */(\"\", { cause: err }); }",
             None,
+            FixKind::SafeFix,
         ),
         // the `(` inside the type arguments is not the start of the arguments
         (
             "try { doSomething(); } catch (err) { throw new Error<() => void>(); }",
             "try { doSomething(); } catch (err) { throw new Error<() => void>(\"\", { cause: err }); }",
             None,
+            FixKind::SafeFix,
         ),
         (
             r#"try {
@@ -911,6 +932,7 @@ fn test() {
                         throw new Error("Something failed", { cause: err });
                     }"#,
             None,
+            FixKind::SafeFix,
         ),
         (
             r#"try {
@@ -924,6 +946,7 @@ fn test() {
                         throw new Error("Failed", { cause: error });
                     }"#,
             None,
+            FixKind::SafeFix,
         ),
         (
             r#"try {
@@ -937,6 +960,7 @@ fn test() {
                         throw new Error("Failed", { cause: error });
                     }"#,
             None,
+            FixKind::SafeFix,
         ),
         (
             r#"try {
@@ -950,6 +974,7 @@ fn test() {
                         throw new Error("Failed", { existingOption: true, complexOption: { option: {} }, cause: error });
                     }"#,
             None,
+            FixKind::SafeFix,
         ),
         (
             r#"try {
@@ -963,8 +988,10 @@ fn test() {
                         throw new Error("Something failed", { cause: err });
                     }"#,
             None,
+            FixKind::SafeFix,
         ),
-        // Throwing a new error with unrelated cause
+        // Throwing a new error with unrelated cause. Replacing a deliberately set
+        // `cause` changes program behavior, so it is only offered as a suggestion (#32718).
         (
             r#"try {
                         doSomething();
@@ -979,6 +1006,7 @@ fn test() {
                         throw new Error("Something failed", { cause: err });
                     }"#,
             None,
+            FixKind::Suggestion,
         ),
         // Throws a new Error, cause property is present but value is a different identifier
         (
@@ -995,6 +1023,7 @@ fn test() {
                         throw new Error("Something failed", { cause: err });
                     }"#,
             None,
+            FixKind::Suggestion,
         ),
         // Throws a new error, but is not using the full error as the cause
         (
@@ -1009,6 +1038,7 @@ fn test() {
                         throw new Error("Something failed", { cause: err });
                     }"#,
             None,
+            FixKind::Suggestion,
         ),
         // Throw in a deeply nested catch block
         (
@@ -1035,6 +1065,7 @@ fn test() {
                 }
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Throw deep inside a switch block
         (
@@ -1063,6 +1094,7 @@ fn test() {
                 }
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Throw statement with template literal error message
         (
@@ -1077,6 +1109,7 @@ fn test() {
                 throw new Error(`The certificate key "${chalk.yellow(keyFile)}" is invalid.\n${err.message}`, { cause: error });
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Throw statement with a variable error message
         (
@@ -1093,6 +1126,7 @@ fn test() {
                 throw new Error(errorMessage, { cause: error });
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Fixes sharing a catch binding overlap, so only the first throw is fixed per pass
         (
@@ -1113,6 +1147,7 @@ fn test() {
                 throw new TypeError("Fallback error");
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Fixes Error without new keyword
         (
@@ -1127,6 +1162,7 @@ fn test() {
                 throw Error("Something failed", { cause: err });
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Fixes labeled throw statement
         (
@@ -1143,6 +1179,7 @@ fn test() {
                 throw new Error("Failed without cause", { cause: err });
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Fixes throw statement with empty error
         (
@@ -1161,6 +1198,7 @@ fn test() {
                 }
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Fixes AggregateError, which accepts options as its third argument
         (
@@ -1179,6 +1217,7 @@ fn test() {
                 }
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Fixes AggregateError with no message
         (
@@ -1197,6 +1236,7 @@ fn test() {
                 }
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Fixes AggregateError with only an errors argument
         (
@@ -1215,6 +1255,7 @@ fn test() {
                 }
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Throwing a new error with an unrelated variable named cause
         (
@@ -1229,6 +1270,7 @@ fn test() {
                         throw new Error("Something failed", { cause: err });
                     }"#,
             None,
+            FixKind::Suggestion,
         ),
         // Make sure comments are preserved when fixing
         (
@@ -1247,6 +1289,7 @@ fn test() {
 				);
 			}"#,
             None,
+            FixKind::SafeFix,
         ),
         // When an object property is computed, we cannot be sure it's not 'cause', so just add a new property
         (
@@ -1263,6 +1306,7 @@ fn test() {
                 throw new Error("Something failed", { [cause]: "Some error", cause: error });
             }"#,
             None,
+            FixKind::SafeFix,
         ),
         (
             r#"try {
@@ -1276,6 +1320,7 @@ fn test() {
                 throw new Error("Something failed", { cause: error  });
 			}"#,
             None,
+            FixKind::Suggestion,
         ),
         // Fix getters and setters as cause
         (
@@ -1290,6 +1335,7 @@ fn test() {
                 throw new Error("Something failed", { cause: error });
             }"#,
             None,
+            FixKind::Suggestion,
         ),
         (
             r#"try {
@@ -1303,58 +1349,84 @@ fn test() {
                 throw new Error("Something failed", { cause: error });
             }"#,
             None,
+            FixKind::Suggestion,
         ),
         // A later pass fixes the remaining throw while preserving the same catch binding.
         (
             r#"try {} catch (err) { if (err.code === "A") { throw new Error("Type A", { cause: err }); } throw new TypeError("Fallback error"); }"#,
             r#"try {} catch (err) { if (err.code === "A") { throw new Error("Type A", { cause: err }); } throw new TypeError("Fallback error", { cause: err }); }"#,
             None,
+            FixKind::SafeFix,
         ),
         // Fixes built-in error constructors other than `Error`
         (
             "try { doSomething(); } catch (err) { throw new SyntaxError(\"Invalid JSON\"); }",
             "try { doSomething(); } catch (err) { throw new SyntaxError(\"Invalid JSON\", { cause: err }); }",
             None,
+            FixKind::SafeFix,
         ),
         (
             "try {} catch (e) { throw new AppError(msg); }",
             "try {} catch (e) { throw new AppError(msg, { cause: e }); }",
             custom.clone(),
+            FixKind::SafeFix,
         ),
         (
             "try {} catch (e) { throw errors.FirstError(); }",
             "try {} catch (e) { throw errors.FirstError({ cause: e }); }",
             custom.clone(),
+            FixKind::SafeFix,
         ),
         (
             "try {} catch (e) { throw new FirstError; }",
             "try {} catch (e) { throw new FirstError({ cause: e }); }",
             custom.clone(),
+            FixKind::SafeFix,
         ),
         (
             "try {} catch (e) { throw new FirstError({ code: 1 }, msg); }",
             "try {} catch (e) { throw new FirstError({ code: 1, cause: e }, msg); }",
             custom.clone(),
+            FixKind::SafeFix,
         ),
         (
             "try {} catch (e) { throw new HttpError(500, msg, { cause: other }); }",
             "try {} catch (e) { throw new HttpError(500, msg, { cause: e }); }",
             custom.clone(),
+            FixKind::Suggestion,
         ),
         (
             "try {} catch (e) { throw new HttpError(500); }",
             "try {} catch (e) { throw new HttpError(500); }",
             custom.clone(),
+            FixKind::SafeFix,
         ),
         (
             "try {} catch (e) { throw new FirstError(({ ['cause']: other })); }",
             "try {} catch (e) { throw new FirstError(({ ['cause']: e })); }",
             custom.clone(),
+            FixKind::Suggestion,
+        ),
+        // Replacing a deliberately set `cause` with the caught error is only a
+        // suggestion, never applied by `--fix` (#32718)
+        (
+            "try {} catch (e) { throw new FirstError({ cause: other }); }",
+            "try {} catch (e) { throw new FirstError({ cause: e }); }",
+            custom.clone(),
+            FixKind::Suggestion,
+        ),
+        // The reported case: an AggregateError blaming a previously caught error
+        (
+            r#"try { cleanUp(); } catch (cleanUpError) { throw new AggregateError([workError, cleanUpError], "work and clean-up failed", { cause: workError }); }"#,
+            r#"try { cleanUp(); } catch (cleanUpError) { throw new AggregateError([workError, cleanUpError], "work and clean-up failed", { cause: cleanUpError }); }"#,
+            None,
+            FixKind::Suggestion,
         ),
         (
             "try {} catch (e) { throw new FirstError({ cause: e, cause: other }); }",
             "try {} catch (e) { throw new FirstError({ cause: e, cause: other }); }",
             custom,
+            FixKind::SafeFix,
         ),
     ];
 

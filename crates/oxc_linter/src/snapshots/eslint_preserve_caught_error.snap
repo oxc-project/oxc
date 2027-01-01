@@ -25,32 +25,32 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Preserve the original error by using the `cause` property when re-throwing errors.
 
-  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+  ⚠ eslint(preserve-caught-error): The symptom error is being thrown with an incorrect `cause`.
    ╭─[preserve_caught_error.tsx:5:16]
  4 │                         const unrelated = new Error("other");
  5 │                         throw new Error("Something failed", { cause: unrelated });
    ·                         ──────────────────────────────────────────────────────────
  6 │                     }
    ╰────
-  help: Preserve the original error by using the `cause` property when re-throwing errors.
+  help: Include the original caught error as the `cause` of the symptom error.
 
-  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+  ⚠ eslint(preserve-caught-error): The symptom error is being thrown with an incorrect `cause`.
    ╭─[preserve_caught_error.tsx:5:16]
  4 │                         const e = err;
  5 │                         throw new Error("Failed", { cause: e });
    ·                         ────────────────────────────────────────
  6 │                     }
    ╰────
-  help: Preserve the original error by using the `cause` property when re-throwing errors.
+  help: Include the original caught error as the `cause` of the symptom error.
 
-  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+  ⚠ eslint(preserve-caught-error): The symptom error is being thrown with an incorrect `cause`.
    ╭─[preserve_caught_error.tsx:4:16]
  3 │                     } catch (error) {
  4 │                         throw new Error("Failed", { cause: error.message });
    ·                         ────────────────────────────────────────────────────
  5 │                     }
    ╰────
-  help: Preserve the original error by using the `cause` property when re-throwing errors.
+  help: Include the original caught error as the `cause` of the symptom error.
 
   ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
    ╭─[preserve_caught_error.tsx:7:28]
@@ -187,14 +187,14 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add an error parameter to the catch clause to access the caught error.
 
-  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+  ⚠ eslint(preserve-caught-error): The symptom error is being thrown with an incorrect `cause`.
    ╭─[preserve_caught_error.tsx:4:16]
  3 │                     } catch (err) {
  4 │                         throw new Error("Something failed", { cause });
    ·                         ───────────────────────────────────────────────
  5 │                     }
    ╰────
-  help: Preserve the original error by using the `cause` property when re-throwing errors.
+  help: Include the original caught error as the `cause` of the symptom error.
 
   ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
    ╭─[preserve_caught_error.tsx:4:8]
@@ -214,14 +214,14 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Preserve the original error by using the `cause` property when re-throwing errors.
 
-  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+  ⚠ eslint(preserve-caught-error): The symptom error is being thrown with an incorrect `cause`.
    ╭─[preserve_caught_error.tsx:6:9]
  5 │                                 const error = anotherError;
  6 │                                 throw new Error("Something went wrong", { cause: error });
    ·                                 ──────────────────────────────────────────────────────────
  7 │                             }
    ╰────
-  help: Preserve the original error by using the `cause` property when re-throwing errors.
+  help: Include the original caught error as the `cause` of the symptom error.
 
   ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
    ╭─[preserve_caught_error.tsx:4:8]
@@ -251,16 +251,16 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Preserve the original error by using the `cause` property when re-throwing errors.
 
-  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+  ⚠ eslint(preserve-caught-error): The symptom error is being thrown with an incorrect `cause`.
    ╭─[preserve_caught_error.tsx:4:7]
  3 │                         } catch (error) {
  4 │                         throw new Error("Something failed", { cause() { /* do something */ }  });
    ·                         ─────────────────────────────────────────────────────────────────────────
  5 │                         }
    ╰────
-  help: Preserve the original error by using the `cause` property when re-throwing errors.
+  help: Include the original caught error as the `cause` of the symptom error.
 
-  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+  ⚠ eslint(preserve-caught-error): The symptom error is being thrown with an incorrect `cause`.
    ╭─[preserve_caught_error.tsx:2:5]
  1 │     try {} catch (error) {
  2 │ ╭─▶                 throw new Error("Something failed", {
@@ -269,14 +269,14 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                 });
  6 │                 }
    ╰────
-  help: Preserve the original error by using the `cause` property when re-throwing errors.
+  help: Include the original caught error as the `cause` of the symptom error.
 
-  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+  ⚠ eslint(preserve-caught-error): The symptom error is being thrown with an incorrect `cause`.
    ╭─[preserve_caught_error.tsx:1:40]
  1 │ try { doSomething(); } catch (error) { throw new AggregateError([error], "aggregate", { cause: unrelated }); }
    ·                                        ─────────────────────────────────────────────────────────────────────
    ╰────
-  help: Preserve the original error by using the `cause` property when re-throwing errors.
+  help: Include the original caught error as the `cause` of the symptom error.
 
   ⚠ eslint(preserve-caught-error): The caught error is not accessible because the catch clause has no error parameter.
    ╭─[preserve_caught_error.tsx:1:51]
@@ -397,12 +397,12 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Preserve the original error by using the `cause` property when re-throwing errors.
 
-  ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
+  ⚠ eslint(preserve-caught-error): The symptom error is being thrown with an incorrect `cause`.
    ╭─[preserve_caught_error.tsx:1:20]
  1 │ try {} catch (e) { throw new HttpError(500, msg, { cause: other }); }
    ·                    ────────────────────────────────────────────────
    ╰────
-  help: Preserve the original error by using the `cause` property when re-throwing errors.
+  help: Include the original caught error as the `cause` of the symptom error.
 
   ⚠ eslint(preserve-caught-error): There is no cause error attached to this new thrown error.
    ╭─[preserve_caught_error.tsx:1:20]
