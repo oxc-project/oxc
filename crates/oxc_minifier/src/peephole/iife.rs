@@ -538,17 +538,39 @@ impl<'a> PeepholeOptimizations {
 
     fn stable_block_argument(
         argument: &Argument<'a>,
+        multiple: bool,
         ctx: &TraverseCtx<'a>,
     ) -> Option<(Ident<'a>, SymbolId)> {
-        if ctx.state.body_frames.last().scope_id == ctx.current_scope_id() {
-            return Self::stable_iife_argument(argument, ctx);
+        let body = ctx.state.body_frames.last().scope_id;
+        if body == ctx.current_scope_id() {
+            let (name, symbol) = Self::stable_iife_argument(argument, ctx)?;
+            return (multiple
+                || (ctx.current_scope_flags().is_strict_mode()
+                    && Self::is_initialized_local(symbol, ctx)))
+            .then_some((name, symbol));
         }
         let Argument::Identifier(id) = argument else { return None };
-        let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
-        (ctx.current_scope_flags().is_strict_mode()
-            && (Self::is_loop_counter(symbol, ctx)
-                || (Self::is_stable_binding(symbol, ctx)
-                    && Self::is_initialized_local(symbol, ctx))))
+        let scoping = ctx.scoping();
+        let symbol = scoping.get_reference(id.reference_id()).symbol_id()?;
+        if !ctx.current_scope_flags().is_strict_mode() {
+            return None;
+        }
+        if Self::is_loop_counter(symbol, ctx) {
+            return (multiple || Self::is_initialized_local(symbol, ctx))
+                .then_some((id.name, symbol));
+        }
+        if !Self::is_stable_binding(symbol, ctx) {
+            return None;
+        }
+        // A single read can reuse a var from the executing function even
+        // when its initializer is inside a block. Field initializers may run later.
+        (Self::is_initialized_local(symbol, ctx)
+            || (!multiple
+                && scoping.symbol_flags(symbol).is_function_scoped_declaration()
+                && scoping.symbol_scope_id(symbol) == body
+                && scoping.scope_flags(body).is_function()
+                && body == ctx.current_hoist_scope_id()
+                && !ctx.ancestors().take_while(|a| !a.is_function_body()).any(Ancestor::is_class)))
         .then_some((id.name, symbol))
     }
 
@@ -928,11 +950,8 @@ impl<'a> PeepholeOptimizations {
                 && !is_pure
                 && ctx.options().treeshake.manual_pure_functions.is_empty()
                 && !scoping.scope_flags(ctx.current_scope_id()).contains_direct_eval()
-                && let Some((name, binding)) = Self::stable_block_argument(argument, ctx)
-                && (multiple
-                    || (ctx.current_scope_flags().is_strict_mode()
-                        && Self::is_initialized_local(binding, ctx)))
-                && !Self::keep_single_use_initializer(binding, ctx)
+                && let Some((name, binding)) = Self::stable_block_argument(argument, multiple, ctx)
+                && (ids.len() == 1 || !Self::keep_single_use_initializer(binding, ctx))
                 && scoping.get_resolved_references(symbol_id).all(|reference| {
                     reference.is_read()
                         && !reference.is_write()
@@ -1112,8 +1131,8 @@ impl<'a> PeepholeOptimizations {
                 {
                     if !call.callee.is_identifier_reference() {
                         &mut call.callee
-                    } else if !call.optional && Self::is_stable_function(&call.callee, ctx) {
-                        // A stable function lookup cannot observe argument effects.
+                    } else if !call.optional && Self::is_stable_callee(&call.callee, ctx) {
+                        // A stable binding lookup cannot observe argument effects.
                         call.arguments.first_mut()?.as_expression_mut()?
                     } else {
                         return None;

@@ -258,13 +258,15 @@ impl<'a> PeepholeOptimizations {
             }
     }
 
-    pub(super) fn is_stable_function(base: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+    pub(super) fn is_stable_callee(base: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
         let Expression::Identifier(id) = base else { return false };
         let scoping = ctx.scoping();
         let Some(symbol) = scoping.get_reference(id.reference_id()).symbol_id() else {
             return false;
         };
-        scoping.symbol_flags(symbol).is_function() && Self::is_stable_binding(symbol, ctx)
+        let flags = scoping.symbol_flags(symbol);
+        (flags.is_function() || (flags.is_variable() && Self::is_initialized_local(symbol, ctx)))
+            && Self::is_stable_binding(symbol, ctx)
     }
 
     pub(super) fn is_stable_binding(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
