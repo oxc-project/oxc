@@ -489,7 +489,7 @@ impl<'a> ExponentiationOperator<'a> {
         // obj.#prop = Math.pow(obj.#prop, right)
         //                          ^^^^^
         // ```
-        let field = field_expr.field.clone();
+        let field = PrivateIdentifier::new(field_expr.field.span, field_expr.field.name, ctx);
 
         // Complete 2nd member expression
         // ```
