@@ -5,13 +5,7 @@ import { parse, parseSync } from "../src-js/index.js";
 import { parse as parseRaw, parseSync as parseRawSync } from "./parser.ts";
 
 import type { MockInstance } from "vitest";
-import type {
-  ExpressionStatement,
-  ParserOptions,
-  Program,
-  TSTypeAliasDeclaration,
-  VariableDeclaration,
-} from "../src-js/index.js";
+import type { Program } from "../src-js/index.js";
 
 it.each([{}, { rawTransfer: true }, { experimentalLazy: true }])(
   "preserves structured diagnostic codes (%j)",
@@ -26,9 +20,9 @@ describe("parse", () => {
   const code = "/* comment */ foo";
 
   it("uses the `lang` option", () => {
-    const ret = parseSync("test.vue", code, { lang: "ts" });
-    expect(ret.program.body.length).toBe(1);
-    expect(ret.errors.length).toBe(0);
+    const ret = parseSync("test.vue", "type T = string;", { lang: "ts" });
+    expect(ret.errors).toEqual([]);
+    expect(ret.program.body).toMatchObject([{ type: "TSTypeAliasDeclaration" }]);
   });
 
   it("matches output", async () => {
@@ -64,41 +58,32 @@ describe("parse", () => {
     expect(ret.errors.map((error) => error.labels[0].start)).toEqual([0, 14]);
   });
 
-  describe("sets lang and sourceType", () => {
-    const langs: ParserOptions["lang"][] = ["js", "ts", "jsx", "tsx"];
-
-    test.each(langs)("%s", (lang) => {
-      const code = "await(1)";
-      const ret = parseSync("test.cjs", code, { lang, sourceType: "script" });
-      expect(ret.errors.length).toBe(0);
-      expect(ret.program.sourceType).toBe("script");
-      // Parsed as `await(1)`
-      expect((ret.program.body[0] as ExpressionStatement).expression.type).toBe("CallExpression");
+  describe.each(["js", "ts", "jsx", "tsx"] as const)("lang: %s", (lang) => {
+    test.each([
+      ["script", "CallExpression"],
+      ["module", "AwaitExpression"],
+    ] as const)("parses await(1) in a %s", (sourceType, type) => {
+      const { errors, program } = parseSync("test.cjs", "await(1)", { lang, sourceType });
+      expect(errors).toEqual([]);
+      expect(program.sourceType).toBe(sourceType);
+      expect(program.body).toMatchObject([{ type: "ExpressionStatement", expression: { type } }]);
     });
 
-    test.each(langs)("%s", (lang) => {
-      const code = "await(1)";
-      const ret = parseSync("test.cjs", code, { lang, sourceType: "module" });
-      expect(ret.errors.length).toBe(0);
-      expect(ret.program.sourceType).toBe("module");
-      // Parsed as `await 1`
-      expect((ret.program.body[0] as ExpressionStatement).expression.type).toBe("AwaitExpression");
+    test("allows top-level return in CommonJS", () => {
+      const { errors, program } = parseSync("test.cjs", "return 123;", {
+        lang,
+        sourceType: "commonjs",
+      });
+      expect(errors).toEqual([]);
+      expect(program.sourceType).toBe("commonjs");
+      expect(program.body).toMatchObject([{ type: "ReturnStatement" }]);
     });
+  });
 
-    test.each(langs)("%s", (lang) => {
-      const code = "return 123;";
-      const ret = parseSync("test.cjs", code, { lang, sourceType: "commonjs" });
-      expect(ret.errors.length).toBe(0);
-      expect(ret.program.sourceType).toBe("commonjs");
-      expect(ret.program.body[0].type).toBe("ReturnStatement");
-    });
-
-    test("sets lang as dts", () => {
-      const code = "declare const foo";
-      const ret = parseSync("test", code, { lang: "dts" });
-      expect(ret.errors.length).toBe(0);
-      expect((ret.program.body[0] as VariableDeclaration).declare).toBe(true);
-    });
+  test("sets lang as dts", () => {
+    const { errors, program } = parseSync("test", "declare const foo", { lang: "dts" });
+    expect(errors).toEqual([]);
+    expect(program.body).toMatchObject([{ type: "VariableDeclaration", declare: true }]);
   });
 
   describe("TS properties", () => {
@@ -726,69 +711,40 @@ describe("parse", () => {
     });
   });
 
-  describe("preserveParens", () => {
-    it("should include parens when true", () => {
-      let ret = parseSync("test.js", "(x)");
-      expect((ret.program.body[0] as ExpressionStatement).expression.type).toBe(
-        "ParenthesizedExpression",
-      );
+  it.each([
+    [undefined, "ParenthesizedExpression", "TSParenthesizedType"],
+    [true, "ParenthesizedExpression", "TSParenthesizedType"],
+    [false, "Identifier", "TSTypeReference"],
+  ] as const)("preserveParens: %s", (preserveParens, expression, annotation) => {
+    const options = preserveParens === undefined ? undefined : { preserveParens };
+    const js = parseSync("test.js", "(x)", options);
+    expect(js.errors).toEqual([]);
+    expect(js.program.body).toMatchObject([{ expression: { type: expression } }]);
 
-      ret = parseSync("test.ts", "type Foo = (x)");
-      expect((ret.program.body[0] as TSTypeAliasDeclaration).typeAnnotation.type).toBe(
-        "TSParenthesizedType",
-      );
-    });
-
-    it("should omit parens when false", () => {
-      const options = { preserveParens: false };
-      let ret = parseSync("test.js", "(x)", options);
-      expect((ret.program.body[0] as ExpressionStatement).expression.type).toBe("Identifier");
-
-      ret = parseSync("test.ts", "type Foo = (x)", options);
-      expect((ret.program.body[0] as TSTypeAliasDeclaration).typeAnnotation.type).toBe(
-        "TSTypeReference",
-      );
-    });
+    const ts = parseSync("test.ts", "type Foo = (x)", options);
+    expect(ts.errors).toEqual([]);
+    expect(ts.program.body).toMatchObject([{ typeAnnotation: { type: annotation } }]);
   });
 
-  describe("ranges", () => {
-    it("should include range when true", () => {
-      const ret = parseSync("test.js", "(x)", { range: true });
-      expect(ret.program.body[0].start).toBe(0);
-      expect(ret.program.body[0].range).toEqual([0, 3]);
-    });
-
-    it("should not include range when false", () => {
-      const ret = parseSync("test.js", "(x)", { range: false });
-      expect(ret.program.body[0].range).toBeUndefined();
-    });
-
-    it("should not include range by default", () => {
-      const ret = parseSync("test.js", "(x)");
-      expect(ret.program.body[0].range).toBeUndefined();
-    });
+  it.each([undefined, false, true])("range: %s", (range) => {
+    const options = range === undefined ? undefined : { range };
+    const { program } = parseSync("test.js", "(x)", options);
+    const statement = program.body[0];
+    expect(statement.start).toBe(0);
+    expect(statement.end).toBe(3);
+    expect(statement.range).toEqual(range ? [0, 3] : undefined);
   });
 });
 
 describe("UTF-16 span", () => {
-  it("basic", async () => {
-    const code = "'🤨'";
-    const utf16 = await parse("test.js", code);
-    expect(utf16.program.end).toMatchInlineSnapshot(`4`);
-  });
-
-  it("comment", async () => {
-    const ret = await parse("test.js", `// ∞`);
-    expect(ret.comments).toMatchInlineSnapshot(`
-      [
-        {
-          "end": 4,
-          "start": 0,
-          "type": "Line",
-          "value": " ∞",
-        },
-      ]
-    `);
+  it("measures the program and comment in UTF-16 code units", async () => {
+    const code = "'🤨'; // ∞";
+    const { program, comments, errors } = await parse("test.js", code);
+    expect(errors).toEqual([]);
+    expect(program.end).toBe(code.length);
+    expect(comments).toEqual([
+      { type: "Line", start: code.indexOf("//"), end: code.length, value: " ∞" },
+    ]);
   });
 
   it("module record", async () => {
