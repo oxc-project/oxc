@@ -44,9 +44,9 @@ declare_oxc_lint!(
     /// ```js
     /// import { "foo" as foo } from "foo";
     /// export { foo as "bar" };
-    /// export { "foo" as bar } from "foo";
-    /// export * as "foo" from "foo";
-    /// import foo from "foo" with { "type": "json" };
+    /// export { "baz" as qux } from "bar";
+    /// export * as "ns" from "baz";
+    /// import data from "data.json" with { "type": "json" };
     /// ```
     /// <!-- oxfmt-ignore-end -->
     ///
@@ -54,10 +54,10 @@ declare_oxc_lint!(
     /// ```js
     /// import { foo as foo } from "foo";
     /// export { foo as bar };
-    /// export { foo as bar } from "foo";
-    /// export * as foo from "foo";
-    /// import foo from "foo" with { type: "json" };
-    /// import { "a string" as aString } from "foo";
+    /// export { baz as qux } from "bar";
+    /// export * as ns from "baz";
+    /// import data from "data.json" with { type: "json" };
+    /// import { "a string" as aString } from "qux";
     /// ```
     PreferIdentifierImportExportSpecifiers,
     unicorn,
