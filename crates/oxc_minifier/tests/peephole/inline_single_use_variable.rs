@@ -28,6 +28,31 @@ fn test_keep_names(source_text: &str, expected: &str) {
 }
 
 #[test]
+fn test_inline_into_static_builtin_method_argument() {
+    test(
+        "function f() { let x = read(); return JSON.parse(x) }",
+        "function f() { return JSON.parse(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return Math.max(0, x) }",
+        "function f() { return Math.max(0, read()) }",
+    );
+    test(
+        "function f() { let x = read(); return Object.keys(x) }",
+        "function f() { return Object.keys(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return Array.isArray(x) }",
+        "function f() { return Array.isArray(read()) }",
+    );
+    test_same("function f(JSON) { let x = read(); return JSON.parse(x) }");
+    test_same("function f() { let x = read(); return Math.custom(x) }");
+    test_same("function f() { let x = read(); return Math.max(other(), x) }");
+    test_same("function f() { let x = read(); return console.log(x) }");
+    test_same("function f() { let x = read(); return JSON.parse?.(x) }");
+}
+
+#[test]
 fn test_inline_into_regexp_method_argument() {
     test(
         r"function f(node) { let selector = getStaticStringValue(node.arguments[0]); if (/^#[\-A-Z_a-z][\w\-]*$/v.test(selector)) return node }",
