@@ -347,26 +347,52 @@ fn mark_used<'a>(
     name: &'a str,
     check_read: bool,
 ) {
-    let Some(candidates) = members.by_name.get(name) else { return };
     let node_span = node.span();
-    if !candidates.iter().any(|&i| members.list[i].class_span.contains_inclusive(node_span)) {
+    let in_scope: SmallVec<usize, 2> = members
+        .by_name
+        .get(name)
+        .into_iter()
+        .flat_map(|candidates| candidates.iter().copied())
+        .filter(|&i| members.list[i].class_span.contains_inclusive(node_span))
+        .collect();
+    if in_scope.is_empty() {
         return;
     }
-    let Some(receiver) = resolve_receiver(ctx, object, node.id()) else { return };
-    let Some(pos) = candidates.iter().position(|&i| {
-        let m = &members.list[i];
-        m.class_span.contains_inclusive(node_span) && receiver.matches(m)
-    }) else {
-        return;
-    };
-    let index = candidates[pos];
-    let member = &mut members.list[index];
-    if check_read && member.is_property && !is_read(node, ctx.semantic()) {
-        return;
+    match resolve_receiver(ctx, object, node.id()) {
+        Resolution::Receiver(receiver) => {
+            let Some(&index) = in_scope.iter().find(|&&i| receiver.matches(&members.list[i]))
+            else {
+                return;
+            };
+            if check_read && members.list[index].is_property && !is_read(node, ctx.semantic()) {
+                return;
+            }
+            members.list[index].used = true;
+            members.remaining_unused -= 1;
+            remove_candidate(members, name, index);
+        }
+        Resolution::Inferred => {
+            // The receiver's type is inferred from an expression the rule cannot resolve, so it
+            // may be an instance of any class in scope. Treat the access as a use, as
+            // TypeScript's type checker would, rather than report a false positive.
+            let is_read = !check_read || is_read(node, ctx.semantic());
+            for &index in &in_scope {
+                if !is_read && members.list[index].is_property {
+                    continue;
+                }
+                members.list[index].used = true;
+                members.remaining_unused -= 1;
+                remove_candidate(members, name, index);
+            }
+        }
+        Resolution::Foreign => {}
     }
-    member.used = true;
-    members.remaining_unused -= 1;
-    if let Some(candidates) = members.by_name.get_mut(name) {
+}
+
+fn remove_candidate(members: &mut TsPrivateMembers<'_>, name: &str, index: usize) {
+    if let Some(candidates) = members.by_name.get_mut(name)
+        && let Some(pos) = candidates.iter().position(|&i| i == index)
+    {
         candidates.swap_remove(pos);
         if candidates.is_empty() {
             members.by_name.remove(name);
@@ -374,7 +400,7 @@ fn mark_used<'a>(
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Receiver {
     ClassNode { class_node_id: NodeId, is_static: bool },
     ClassSymbol { symbol_id: SymbolId, is_static: bool },
@@ -421,53 +447,212 @@ fn resolve_this(ctx: &LintContext<'_>, node_id: NodeId) -> Option<(NodeId, bool)
     None
 }
 
+/// Result of resolving a member expression's receiver.
+#[derive(Clone, Copy)]
+enum Resolution {
+    /// The receiver is an instance of, or the constructor of, a known class.
+    Receiver(Receiver),
+    /// The receiver's type is inferred from an expression the rule cannot resolve, so it may be
+    /// an instance of any class, including the one owning the accessed member.
+    Inferred,
+    /// The receiver cannot be an instance of the class owning the accessed member.
+    Foreign,
+}
+
 /// Resolves `expr` to the target class (by AST node for `this`, or by class symbol) and whether
-/// it refers to the class constructor (static) or an instance.
+/// it refers to the class constructor (static) or an instance. Receivers whose type TypeScript
+/// infers from an expression the rule cannot resolve resolve to [`Resolution::Inferred`].
 fn resolve_receiver<'a>(
     ctx: &LintContext<'a>,
     expr: &Expression<'a>,
     node_id: NodeId,
-) -> Option<Receiver> {
+) -> Resolution {
+    // Type assertions narrow the receiver to the asserted type (`satisfies` does not).
+    let mut expr = expr;
+    while let Expression::ParenthesizedExpression(paren) = expr {
+        expr = &paren.expression;
+    }
+    if let Some(ty) = asserted_type(expr) {
+        return annotation_receiver(ctx, ty);
+    }
     match expr.get_inner_expression() {
         Expression::ThisExpression(_) => {
-            let (class_node_id, is_static) = resolve_this(ctx, node_id)?;
-            Some(Receiver::ClassNode { class_node_id, is_static })
+            let Some((class_node_id, is_static)) = resolve_this(ctx, node_id) else {
+                return Resolution::Foreign;
+            };
+            Resolution::Receiver(Receiver::ClassNode { class_node_id, is_static })
         }
-        Expression::NewExpression(new_expr) => {
-            let symbol_id = new_class_symbol(ctx, new_expr)?;
-            Some(Receiver::ClassSymbol { symbol_id, is_static: false })
-        }
+        Expression::NewExpression(new_expr) => match new_class_symbol(ctx, new_expr) {
+            Some(symbol_id) => {
+                Resolution::Receiver(Receiver::ClassSymbol { symbol_id, is_static: false })
+            }
+            // The class is only known as `new`'s callee, which is not syntactically resolvable.
+            None => Resolution::Inferred,
+        },
         Expression::Identifier(ident) => {
-            let symbol_id = ctx.scoping().get_reference(ident.reference_id()).symbol_id()?;
+            let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+            else {
+                return Resolution::Foreign;
+            };
             if ctx.scoping().symbol_flags(symbol_id).is_class() {
-                return Some(Receiver::ClassSymbol { symbol_id, is_static: true });
+                return Resolution::Receiver(Receiver::ClassSymbol { symbol_id, is_static: true });
             }
-            let decl_id = ctx.scoping().symbol_declaration(symbol_id);
-            match ctx.nodes().kind(decl_id) {
-                AstKind::VariableDeclarator(d) => {
-                    let init = d.init.as_ref().map(Expression::get_inner_expression);
-                    if matches!(init, Some(Expression::ThisExpression(_))) {
-                        let (class_node_id, is_static) = resolve_this(ctx, decl_id)?;
-                        return Some(Receiver::ClassNode { class_node_id, is_static });
+            resolve_local(ctx, symbol_id, MAX_ALIAS_DEPTH)
+        }
+        expr => inferred_resolution(expr),
+    }
+}
+
+/// Maximum number of alias hops followed when resolving a local's initializer.
+const MAX_ALIAS_DEPTH: u8 = 16;
+
+/// Resolves a local variable or parameter to a class receiver, following identifier alias chains
+/// (`const a = b; const c = a;`) with a bounded depth to guard against cycles.
+fn resolve_local(ctx: &LintContext<'_>, symbol_id: SymbolId, depth: u8) -> Resolution {
+    if depth == 0 {
+        return Resolution::Foreign;
+    }
+    let decl_id = ctx.scoping().symbol_declaration(symbol_id);
+    match ctx.nodes().kind(decl_id) {
+        AstKind::VariableDeclarator(d) => {
+            if matches!(
+                d.init.as_ref().map(Expression::get_inner_expression),
+                Some(Expression::ThisExpression(_))
+            ) {
+                return match resolve_this(ctx, decl_id) {
+                    Some((class_node_id, is_static)) => {
+                        Resolution::Receiver(Receiver::ClassNode { class_node_id, is_static })
                     }
-                    if let Some(ty) = &d.type_annotation
-                        && let Some(receiver) = type_receiver(ctx, &ty.type_annotation)
-                    {
-                        return Some(receiver);
-                    }
-                    if let Some(Expression::NewExpression(new_expr)) = init {
-                        let symbol_id = new_class_symbol(ctx, new_expr)?;
-                        return Some(Receiver::ClassSymbol { symbol_id, is_static: false });
-                    }
-                    None
-                }
-                AstKind::FormalParameter(p) => {
-                    type_receiver(ctx, &p.type_annotation.as_ref()?.type_annotation)
-                }
-                _ => None,
+                    None => Resolution::Foreign,
+                };
+            }
+            if let Some(ty) = &d.type_annotation {
+                return annotation_receiver(ctx, &ty.type_annotation);
+            }
+            match &d.init {
+                Some(init) => resolve_initializer(ctx, init, symbol_id, depth),
+                None => for_of_receiver(ctx, decl_id, symbol_id, depth),
             }
         }
+        AstKind::FormalParameter(p) => {
+            if let Some(ty) = &p.type_annotation {
+                return annotation_receiver(ctx, &ty.type_annotation);
+            }
+            match &p.initializer {
+                Some(init) => resolve_initializer(ctx, init, symbol_id, depth),
+                None => Resolution::Foreign,
+            }
+        }
+        _ => Resolution::Foreign,
+    }
+}
+
+/// Resolves the receiver implied by a `for (const f of ...)`: the loop variable's type is
+/// inferred from the iterated expression. `for (... in ...)` iterates string keys.
+fn for_of_receiver(
+    ctx: &LintContext<'_>,
+    decl_id: NodeId,
+    current: SymbolId,
+    depth: u8,
+) -> Resolution {
+    let mut ancestor = ctx.nodes().parent_node(decl_id);
+    loop {
+        match ancestor.kind() {
+            AstKind::VariableDeclaration(_) => ancestor = ctx.nodes().parent_node(ancestor.id()),
+            AstKind::ForOfStatement(s) => {
+                return resolve_initializer(ctx, &s.right, current, depth);
+            }
+            _ => return Resolution::Foreign,
+        }
+    }
+}
+
+/// Resolves the receiver implied by a local's or parameter's initializer.
+fn resolve_initializer(
+    ctx: &LintContext<'_>,
+    init: &Expression<'_>,
+    current: SymbolId,
+    depth: u8,
+) -> Resolution {
+    if let Some(ty) = asserted_type(init) {
+        return annotation_receiver(ctx, ty);
+    }
+    match init.get_inner_expression() {
+        Expression::Identifier(id) => {
+            let Some(next) = ctx.scoping().get_reference(id.reference_id()).symbol_id() else {
+                return Resolution::Foreign;
+            };
+            if next == current {
+                // `const a = a` self-reference.
+                return Resolution::Foreign;
+            }
+            if ctx.scoping().symbol_flags(next).is_class() {
+                // `const Alias = Foo` aliases the constructor.
+                return Resolution::Receiver(Receiver::ClassSymbol {
+                    symbol_id: next,
+                    is_static: true,
+                });
+            }
+            resolve_local(ctx, next, depth - 1)
+        }
+        Expression::NewExpression(new_expr) => match new_class_symbol(ctx, new_expr) {
+            Some(symbol_id) => {
+                Resolution::Receiver(Receiver::ClassSymbol { symbol_id, is_static: false })
+            }
+            None => Resolution::Inferred,
+        },
+        expr => inferred_resolution(expr),
+    }
+}
+
+/// Returns the type a type assertion (`x as Foo`, `<Foo>x`) narrows to. `satisfies` does not
+/// change the expression's type, so it is excluded.
+fn asserted_type<'a>(expr: &'a Expression<'a>) -> Option<&'a TSType<'a>> {
+    match expr {
+        Expression::TSAsExpression(e) => Some(&e.type_annotation),
+        Expression::TSTypeAssertion(e) => Some(&e.type_annotation),
         _ => None,
+    }
+}
+
+/// Resolves a type annotation to a receiver. Annotations that do not resolve to a class
+/// (`string`, `unknown`, an unrelated class, ...) mean the receiver is foreign.
+fn annotation_receiver(ctx: &LintContext<'_>, ty: &TSType<'_>) -> Resolution {
+    type_receiver(ctx, ty).map_or(Resolution::Foreign, Resolution::Receiver)
+}
+
+/// Classifies an expression whose type TypeScript infers but which the rule cannot resolve to a
+/// class syntactically. Literals, functions and operators over them can never be an instance of
+/// the class owning the accessed member; anything else (calls, member accesses, `await`, ...) may
+/// be, so the access is conservatively treated as a use.
+fn inferred_resolution(expr: &Expression<'_>) -> Resolution {
+    if matches!(
+        expr,
+        Expression::ArrayExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::BigIntLiteral(_)
+            | Expression::BinaryExpression(_)
+            | Expression::BooleanLiteral(_)
+            | Expression::ClassExpression(_)
+            | Expression::FunctionExpression(_)
+            | Expression::ImportExpression(_)
+            | Expression::ImportMeta(_)
+            | Expression::JSXElement(_)
+            | Expression::JSXFragment(_)
+            | Expression::NullLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::ObjectExpression(_)
+            | Expression::PrivateInExpression(_)
+            | Expression::RegExpLiteral(_)
+            | Expression::StringLiteral(_)
+            | Expression::Super(_)
+            | Expression::TemplateLiteral(_)
+            | Expression::UnaryExpression(_)
+            | Expression::UpdateExpression(_)
+    ) {
+        Resolution::Foreign
+    } else {
+        Resolution::Inferred
     }
 }
 
@@ -478,7 +663,8 @@ fn new_class_symbol(ctx: &LintContext<'_>, new_expr: &NewExpression<'_>) -> Opti
     ctx.scoping().symbol_flags(symbol_id).is_class().then_some(symbol_id)
 }
 
-/// Resolves `Foo` (instance) or `typeof Foo` (static) to a class symbol receiver.
+/// Resolves `Foo` (instance), `typeof Foo` (static), or a union/intersection of those to a class
+/// symbol receiver.
 fn type_receiver(ctx: &LintContext<'_>, ty: &TSType<'_>) -> Option<Receiver> {
     let (id, is_static) = match ty {
         TSType::TSTypeReference(r) => match &r.type_name {
@@ -489,6 +675,9 @@ fn type_receiver(ctx: &LintContext<'_>, ty: &TSType<'_>) -> Option<Receiver> {
             TSTypeQueryExprName::IdentifierReference(id) => (id, true),
             _ => return None,
         },
+        TSType::TSParenthesizedType(p) => return type_receiver(ctx, &p.type_annotation),
+        TSType::TSUnionType(u) => return consistent_receiver(ctx, &u.types),
+        TSType::TSIntersectionType(i) => return consistent_receiver(ctx, &i.types),
         _ => return None,
     };
     let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
@@ -496,6 +685,23 @@ fn type_receiver(ctx: &LintContext<'_>, ty: &TSType<'_>) -> Option<Receiver> {
         .symbol_flags(symbol_id)
         .is_class()
         .then_some(Receiver::ClassSymbol { symbol_id, is_static })
+}
+
+/// Resolves a union or intersection type to a receiver when all of its class-referencing
+/// constituents resolve to the same class; non-class constituents (`undefined`, arrays, ...)
+/// are ignored.
+fn consistent_receiver(ctx: &LintContext<'_>, types: &[TSType<'_>]) -> Option<Receiver> {
+    let mut receiver: Option<Receiver> = None;
+    for ty in types {
+        let Some(resolved) = type_receiver(ctx, ty) else { continue };
+        match receiver {
+            None => receiver = Some(resolved),
+            Some(prev) if prev == resolved => {}
+            // `Foo | Bar` is ambiguous: the access could belong to either class.
+            Some(_) => return None,
+        }
+    }
+    receiver
 }
 
 fn is_read(member_expr: &AstNode<'_>, semantic: &Semantic<'_>) -> bool {
@@ -1583,6 +1789,41 @@ fn test() {
               }
             }
                 ",
+        // Aliased and union-typed receivers (#32721)
+        "
+            class Foo {
+              private prop: number;
+
+              method() {
+                const self1 = this;
+                const self2 = self1;
+                return self2.prop;
+              }
+            }
+                ",
+        "
+            class Foo {
+              private reveal() {}
+
+              static revealFrom(xs: Map<string, Foo>, key: string): void {
+                const view = xs.get(key);
+                if (view) {
+                  view.reveal();
+                }
+              }
+            }
+                ",
+        "class Foo { private reveal() {} m(getFoo: () => Foo | undefined) { const f: Foo | undefined = getFoo(); if (f) { f.reveal(); } } }",
+        "class Foo { private reveal() {} m(f: Foo | undefined) { if (f) { f.reveal(); } } }",
+        "class Foo { private reveal() {} m(f: Foo | Foo[]) { if (!Array.isArray(f)) { f.reveal(); } } }",
+        "class Foo { private reveal() {} m(f: Foo) { const g = f; g.reveal(); } }",
+        "class Foo { private reveal() {} m(getFoo: () => Foo | undefined) { const a = getFoo(); const b = a; if (b) { b.reveal(); } } }",
+        "class Foo { private static sm = 1; m() { const Alias = Foo; return Alias.sm; } }",
+        "class Foo { private reveal() {} m(getFoo: () => Foo) { getFoo().reveal(); } }",
+        "class Foo { private reveal() {} m(f = new Foo()) { f.reveal(); } }",
+        "class Foo { private reveal() {} m(x: unknown) { const f = x as Foo; f.reveal(); } }",
+        "class Foo { private reveal() {} private current?: Foo; m() { this.current?.reveal(); } }",
+        "class Foo { private reveal() {} m(xs: Map<string, Foo>) { for (const f of xs.values()) { f.reveal(); } } }",
     ];
 
     let fail_typescript = vec![
@@ -1712,17 +1953,6 @@ fn test() {
 
             const instance = new C();
             console.log(instance['usedOutsideClass']);
-                  ",
-        "
-            class Foo {
-              private prop: number;
-
-              method() {
-                const self1 = this;
-                const self2 = self1;
-                return self2.prop;
-              }
-            }
                   ",
         "
             class Foo {
@@ -1992,6 +2222,10 @@ fn test() {
               }
             }
                   ",
+        // Receivers that provably are not the owning class, unlike #32721's inferred ones
+        "class Foo { private reveal() {} m(s: string) { s.reveal; } }",
+        "class Foo { private reveal() {} m() { const n = 42; n.reveal; } }",
+        "class Foo { private reveal() {} m(x: unknown) { const f = x as Bar; f.reveal; } } class Bar { reveal() {} }",
     ];
 
     pass.extend(pass_typescript);
