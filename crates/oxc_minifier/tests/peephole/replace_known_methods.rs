@@ -229,6 +229,34 @@ fn test_string_index_of() {
 }
 
 #[test]
+fn test_try_fold_array_slice() {
+    test_value("[1, 2, 3].slice(0, 1)", "[1]");
+    test_value("[1, 2, 3].slice()", "[1, 2, 3]");
+    test_value("[1, 2, 3]['slice'](-2)", "[2, 3]");
+    test_value("[1, 2, 3].slice(1.9, -1.2)", "[2]");
+    test_value("[1, 2, 3].slice(-9, 9)", "[1, 2, 3]");
+    test_value("[1, 2, 3].slice(2, 1)", "[]");
+    test_value("[1, 2, 3].slice(1, void 0)", "[2, 3]");
+    test_value("[1, 2, 3].slice(NaN, Infinity)", "[1, 2, 3]");
+    test_value("[1, , 3].slice(1, 2)", "[,]");
+    test_value("[1, f(), g(), 4].slice(1, 3)", "[f(), g()]");
+    test_value("[1, 2, 3].slice(1).join('')", "'23'");
+    test(
+        "function f(a, b, c) { return [a, b, c].slice(1, 2) }",
+        "function f(a, b, c) { return [b] }",
+    );
+    test_same_value("items.slice(1)");
+    test_same_value("[1, ...items].slice(1)");
+    test_same_value("[f(), 2].slice(1)");
+    test_same_value("[1, f()].slice(0, 1)");
+    test_same_value("[1, 2].slice(i)");
+    test_same_value("[1, 2].slice(1n)");
+    test_same_value("[1, 2].slice(void f())");
+    test_same_value("[1, 2].slice(0, 1, f())");
+    test_same_value("[1, 2].slice(...args)");
+}
+
+#[test]
 fn test_try_fold_array_reverse() {
     test_value("[].reverse()", "[]");
     test_value("[1].reverse()", "[1]");
@@ -427,6 +455,26 @@ fn test_fold_string_replace_all_empty_search_utf16() {
     test("x = '😀'.replaceAll('', '')", "x = '😀'");
     test("x = ''.replaceAll('', '-')", "x = '-'");
     test(r"x = (() => ((p) => 'a😀z'.replaceAll('', p))('-'))()", r"x = '-a-\uD83D-\uDE00-z-'");
+}
+
+#[test]
+fn test_fold_string_substr() {
+    test("x = 'abcdef'.substr(2, 3)", "x = 'cde'");
+    test("x = 'abcdef'.substr()", "x = 'abcdef'");
+    test("x = 'abcdef'.substr(-2)", "x = 'ef'");
+    test("x = 'abcdef'.substr(-10, 2)", "x = 'ab'");
+    test("x = 'abcdef'.substr(4, 10)", "x = 'ef'");
+    test("x = 'abcdef'.substr(7, 1)", "x = ''");
+    test("x = 'abcdef'.substr(1, -2)", "x = ''");
+    test("x = 'abcdef'.substr(1.9, 2.9)", "x = 'bc'");
+    test("x = 'abcdef'.substr(2, void 0)", "x = 'cdef'");
+    test("x = 'abcdef'.substr(2, NaN)", "x = ''");
+    test("x = 'abcdef'.substr(-Infinity, Infinity)", "x = 'abcdef'");
+    test("x = 'a😀b'.substr(-3, 1)", "x = '\\ud83d'");
+    test_same("x = 'abc'.substr(i, 1)");
+    test_same("x = 'abc'.substr(1, f())");
+    test_same("x = 'abc'.substr(...a)");
+    test_same("x = 'abc'.substr(1, 2, f())");
 }
 
 #[test]
@@ -949,6 +997,11 @@ fn test_fold_math_functions_cbrt() {
     test_value("Math.cbrt(0)", "0");
     test_value("Math.cbrt(1)", "1");
     test_value("Math.cbrt(8)", "2");
+    test_value("Math.cbrt(-0)", "-0");
+    test_value("Math.cbrt(125)", "5");
+    test_same_value("Math.cbrt(125.00000000000003)");
+    test_same_value("Math.cbrt(-2196.9999999999995)");
+    test_same_value("Math.cbrt(1e270)");
     test_same_value("Math.cbrt(2)");
     test_same_value("Unknown.cbrt(1)");
     // unlike `Math.sqrt`, `Math.cbrt` of a negative number is not NaN

@@ -1,7 +1,7 @@
 use oxc_allocator::{ArenaBox, ArenaHashMap, ArenaVec, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, VisitJsMut, walk_js, walk_js_mut};
-use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
+use oxc_ecmascript::BoundNames;
 use oxc_semantic::{NodeId, ScopeFlags, Scoping};
 use oxc_span::SPAN;
 use oxc_str::{ArenaIdentHashSet, Ident, IdentHashSet};
@@ -72,6 +72,7 @@ impl<'a> PeepholeOptimizations {
             let mut inliner = DeclarationInliner {
                 scopes: &scopes,
                 function_depth: 0,
+                in_loop: false,
                 can_place_initializer: match current {
                     Statement::ExpressionStatement(_)
                     | Statement::ReturnStatement(_)
@@ -162,7 +163,7 @@ impl Candidate {
                             && !keep_function_names
                             && ctx.current_scope_flags().is_strict_mode()
                             && !arrow.r#async
-                            && arrow.params.is_simple_parameter_list()
+                            && can_move_parameters(&arrow.params)
                             && !scoping.scope_flags(arrow.scope_id()).contains_direct_eval()
                             && arrow.body.as_function_body().is_none_or(|body| {
                                 matches!(
@@ -337,8 +338,19 @@ impl PlacementScopes<'_> {
     }
 }
 
+fn can_move_parameters(params: &FormalParameters<'_>) -> bool {
+    params.rest.is_none()
+        && params.items.iter().all(|param| {
+            param.pattern.is_binding_identifier()
+                && param.initializer.as_deref().is_none_or(|init| {
+                    PeepholeOptimizations::is_pure_primitive_literal(init)
+                        || init.is_no_substitution_template()
+                })
+        })
+}
+
 fn can_repeat_creation(func: &Function<'_>) -> bool {
-    !func.r#async && !func.generator && func.params.is_simple_parameter_list()
+    !func.r#async && !func.generator && can_move_parameters(&func.params)
 }
 
 fn without_labels<'a, 's>(mut stmt: &'s Statement<'a>) -> &'s Statement<'a> {
@@ -531,6 +543,7 @@ impl<'a> VisitJsMut<'a> for RecreatePrimitiveReads<'a, '_> {
 struct DeclarationInliner<'a, 's> {
     scopes: &'s PlacementScopes<'a>,
     function_depth: usize,
+    in_loop: bool,
     can_place_initializer: bool,
     destination: ScopeId,
     bindings: &'s mut PlacementBindings<'a>,
@@ -573,7 +586,7 @@ impl<'a> CallResultBinding<'a, '_> {
         {
             return None;
         }
-        self.id.name = ctx.rename_local_binding(symbol_id);
+        self.id.name = ctx.rename_local_binding(symbol_id, self.id.name.as_str());
         self.renames.insert(symbol_id, self.id.name);
         bindings.names.remove(&name);
         Some(())
@@ -619,6 +632,21 @@ impl<'a> DeclarationInliner<'a, '_> {
         };
         if self.destination != self.ctx.current_scope_id() {
             let Statement::FunctionDeclaration(func) = slot else { unreachable!() };
+            if self.in_loop
+                && (!can_repeat_creation(func)
+                    || !func.body.as_ref().is_some_and(|body| {
+                        matches!(
+                            body.statements.as_slice(),
+                            [Statement::ReturnStatement(_)]
+                                | [
+                                    Statement::VariableDeclaration(_),
+                                    Statement::ReturnStatement(_)
+                                ]
+                        )
+                    }))
+            {
+                return None;
+            }
             if let Some(name) = PlacementCheck::check(
                 func,
                 &self.bindings.names,
@@ -654,6 +682,13 @@ impl<'a> DeclarationInliner<'a, '_> {
         result: Option<CallResultBinding<'a, '_>>,
     ) -> bool {
         let candidate = &mut self.candidates[index];
+        // Recreating an escaping function changes identity across iterations.
+        // Only a direct invocation can consume the declaration here.
+        if self.in_loop
+            && (pure.is_none() || !matches!(candidate.kind, CandidateKind::FunctionDeclaration))
+        {
+            return false;
+        }
         if let CandidateKind::PrimitiveInitializer(declarator_idx)
         | CandidateKind::ArrowInitializer(declarator_idx) = candidate.kind
         {
@@ -718,8 +753,10 @@ impl<'a> DeclarationInliner<'a, '_> {
                 liveness.unregister_function_declaration(func.scope_id(), candidate.symbol_id);
             }
             func.r#type = FunctionType::FunctionExpression;
-            if !self.ctx.options().keep_names.function {
-                func.id = None;
+            if !self.ctx.options().keep_names.function
+                && let Some(id) = func.id.take()
+            {
+                self.ctx.remove_binding(&id);
             }
         }
         // When `keep_names.function` is enabled, the retained name keeps its original
@@ -762,6 +799,22 @@ impl<'a> DeclarationInliner<'a, '_> {
         self.destination = previous;
     }
 
+    // Expand these calls before statement fusion buries them in a sequence.
+    fn should_inline_block(&self, func: &Function<'a>) -> bool {
+        if let Some(body) = &func.body
+            && let [stmt] = body.statements.as_slice()
+            && (stmt.is_iteration_statement() || matches!(stmt, Statement::TryStatement(_)))
+        {
+            return true;
+        }
+        self.function_depth != 0
+            && func.params.items.len() > 1
+            && func.params.items.iter().any(|param| {
+                matches!(&param.pattern, BindingPattern::BindingIdentifier(id)
+                    if self.ctx.scoping().get_resolved_reference_ids(id.symbol_id()).len() > 1)
+            })
+    }
+
     fn visit_callee(
         &mut self,
         callee: &mut Expression<'a>,
@@ -773,7 +826,7 @@ impl<'a> DeclarationInliner<'a, '_> {
         }
         match callee {
             Expression::Identifier(_) => {
-                if (self.function_depth == 0 || direct_call)
+                if ((self.function_depth == 0 && !self.in_loop) || direct_call)
                     && let Some(index) = self.lookup_candidate(callee)
                 {
                     self.try_place_expression(callee, index, pure, None);
@@ -794,18 +847,13 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        if self.function_depth != 0
-            && let Statement::ExpressionStatement(stmt) = it
+        if let Statement::ExpressionStatement(stmt) = it
             && let Expression::CallExpression(call) = &mut stmt.expression
             && matches!(call.callee, Expression::Identifier(_))
         {
             self.visit_call_expression(call);
             if let Expression::FunctionExpression(func) = &call.callee
-                && func.params.items.len() > 1
-                && func.params.items.iter().any(|param| {
-                    matches!(&param.pattern, BindingPattern::BindingIdentifier(id)
-                        if self.ctx.scoping().get_resolved_reference_ids(id.symbol_id()).len() > 1)
-                })
+                && self.should_inline_block(func)
                 && let Some(block) =
                     PeepholeOptimizations::take_iife_block(it, self.destination, self.ctx)
             {
@@ -1006,7 +1054,22 @@ impl<'a> VisitJsMut<'a> for DeclarationInliner<'a, '_> {
         self.visit_expression(&mut it.object);
     }
 
-    fn visit_for_statement(&mut self, _it: &mut ForStatement<'a>) {}
+    fn visit_for_statement(&mut self, it: &mut ForStatement<'a>) {
+        if self.remaining == 0 || !self.ctx.current_scope_flags().is_strict_mode() || self.in_loop {
+            return;
+        }
+        let Some(scope) = it.scope_id.get() else { return };
+        let previous = std::mem::replace(&mut self.destination, scope);
+        let start = self.bindings.stack.len();
+        if let Some(ForStatementInit::VariableDeclaration(decl)) = &it.init {
+            decl.bound_names(&mut |id| self.bindings.add(id));
+        }
+        self.in_loop = true;
+        self.visit_statement(&mut it.body);
+        self.in_loop = false;
+        self.bindings.leave(start);
+        self.destination = previous;
+    }
 
     fn visit_for_in_statement(&mut self, _it: &mut ForInStatement<'a>) {}
 

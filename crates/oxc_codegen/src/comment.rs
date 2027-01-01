@@ -362,9 +362,11 @@ impl Codegen<'_> {
         kind: AnnotationKind,
         newline_after: bool,
     ) {
+        let previous = self.code_len();
         self.separate_comment_from_division();
         let Some(comments) = self.take_comments(id, Slot::Annotation) else {
             self.print_str(kind.canonical(newline_after));
+            self.advance_restricted_argument_start(previous);
             return;
         };
         if self.restricted_argument.is_unwrapped() && matches!(kind, AnnotationKind::Pure) {
@@ -383,6 +385,7 @@ impl Codegen<'_> {
                 self.print_hard_space();
             }
         }
+        self.advance_restricted_argument_start(previous);
     }
 
     #[inline]
@@ -405,12 +408,18 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>) {
+    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>, newline: bool) {
         let id = stmt.node_id();
         if let Some(bits) = self.comment_slots.get(id.index())
             && bits & (Slot::Leading.mask() | Slot::Dangling.mask()) == 0
         {
+            if newline {
+                self.print_statement_newline();
+            }
             return;
+        }
+        if newline {
+            self.print_newline_before(Some(id));
         }
         let prints_dangling = match stmt {
             Statement::BlockStatement(_)

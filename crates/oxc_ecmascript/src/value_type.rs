@@ -124,8 +124,8 @@ impl<'a> DetermineValueType<'a> for Expression<'a> {
 /// method is unmodified. `Undetermined` for any other method.
 pub fn string_method_value_type(name: &str) -> ValueType {
     match name {
-        "toLowerCase" | "toUpperCase" | "trim" | "trimStart" | "trimEnd" | "substring"
-        | "slice" | "charAt" | "replace" | "replaceAll" => ValueType::String,
+        "toLowerCase" | "toUpperCase" | "trim" | "trimStart" | "trimEnd" | "substr"
+        | "substring" | "slice" | "charAt" | "replace" | "replaceAll" => ValueType::String,
         "indexOf" | "lastIndexOf" | "charCodeAt" => ValueType::Number,
         "includes" | "startsWith" | "endsWith" => ValueType::Boolean,
         _ => ValueType::Undetermined,

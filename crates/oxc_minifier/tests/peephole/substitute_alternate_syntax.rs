@@ -159,6 +159,13 @@ fn test_fold_literal_object_constructors() {
     test("x = new Object", "x = ({})");
     test("x = new Object()", "x = ({})");
     test("x = Object()", "x = ({})");
+    test("x = Object(null)", "x = {}");
+    test("x = Object(undefined)", "x = {}");
+    test("x = new Object(void 0)", "x = {}");
+    test("x = new window.Object(null)", "x = {}");
+    test_same("function f(undefined) { return Object(undefined) }");
+    test_same("function f(Object) { return Object(null) }");
+    test_same("x = Object(void effect())");
 
     test(
         "x = (function (){function Object(){this.x=4}return new Object();})();",
@@ -806,7 +813,7 @@ fn test_property_key() {
     test_same("class C { static ['constructor'] = 0 }"); // class C { static constructor = 0 } is an early error
     test_same("class C { static accessor ['constructor'] = 0 }"); // class C { static accessor constructor = 0 } is an early error
     test_same("class C { ['constructor']() {} }"); // computed `constructor` is not treated as a constructor
-    test("class C { 'constructor'() {} }", "class C { constructor() {} }");
+    test("class C { 'constructor'() {} }", "class C {}");
     test_same("class C { *['constructor']() {} }"); // class C { *constructor() {} } is an early error
     test_same("class C { async ['constructor']() {} }"); // class C { async constructor() {} } is an early error
     test_same("class C { async *['constructor']() {} }"); // class C { async *constructor() {} } is an early error
@@ -1012,8 +1019,8 @@ fn optional_catch_binding_after_removed_var() {
     );
     // The `var` is kept, so the catch parameter stays.
     test_smallest(
-        "export function f() { try { x() } catch (e) { if (0) var e } return e }",
-        "export function f() { try { x() } catch (e) { var e } return e }",
+        "export function f() { try { x() } catch (e) { if (0) var e } return [e] }",
+        "export function f() { try { x() } catch (e) { var e } return [e] }",
     );
     test_same_smallest("export function f() { try { x() } catch (e) { var e = 1; return e } }");
     test_smallest(
@@ -1092,6 +1099,10 @@ fn test_object_callee_indirect_call() {
         "(function(x) { return other(x); })(f)(1);",
     );
     test_same("Object(...a)(1)");
+    test("Object(null)?.(sideEffect())", "({})(sideEffect())");
+    test("Object(undefined)?.(sideEffect())", "({})(sideEffect())");
+    test_same("Object(value)?.().x");
+    test("Object(null)(sideEffect())", "({})(sideEffect())");
 }
 
 #[test]

@@ -62,10 +62,9 @@ impl<'a> PeepholeOptimizations {
             } else {
                 None
             }
-        } else if !is_var || Self::is_module_scope_symbol(symbol_id, ctx) {
+        } else if !is_var || Self::bare_var_is_undefined(symbol_id, ctx) {
             Some(InitializedValue::Constant(ConstantValue::Undefined))
         } else {
-            // Script globals alias the global object and local vars can be redeclared.
             None
         };
         // A conditional `var` may still hold its previous value or hoisted
@@ -176,7 +175,7 @@ impl<'a> PeepholeOptimizations {
         let symbols = &ctx.state.symbols;
         let references = symbols.usage(alias);
         if references.has_writes()
-            || references.has_only_member_write_target_reads()
+            || !references.has_reads()
             || symbols.seen_references.has_bit(alias.index())
             || symbols.is_implicitly_observable(alias)
             || ctx.is_tree_shake_only()
@@ -226,6 +225,28 @@ impl<'a> PeepholeOptimizations {
                 }
                 name => is_reserved_keyword(name),
             }
+    }
+
+    pub(super) fn is_stable_function(base: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let Expression::Identifier(id) = base else { return false };
+        let scoping = ctx.scoping();
+        let Some(symbol) = scoping.get_reference(id.reference_id()).symbol_id() else {
+            return false;
+        };
+        scoping.symbol_flags(symbol).is_function() && Self::is_stable_binding(symbol, ctx)
+    }
+
+    pub(super) fn is_stable_binding(symbol: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        // Sloppy block functions can implicitly reassign an outer binding (Annex B).
+        let scope = scoping.symbol_scope_id(symbol);
+        let flags = scoping.scope_flags(scope);
+        flags.is_strict_mode()
+            && (!flags.is_top() || ctx.source_type().is_module())
+            && !flags.contains_direct_eval()
+            && scoping.symbol_redeclarations(symbol).is_empty()
+            && !ctx.state.symbols.is_implicitly_observable(symbol)
+            && !ctx.state.symbols.references(symbol).has_writes()
     }
 
     pub(super) fn is_initialized_local(source: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
@@ -389,10 +410,29 @@ impl<'a> PeepholeOptimizations {
         true
     }
 
-    /// Whether a symbol is declared in the root scope of a module.
-    fn is_module_scope_symbol(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
-        ctx.source_type().is_module()
-            && ctx.scoping().symbol_scope_id(symbol_id) == ctx.scoping().root_scope_id()
+    fn bare_var_is_undefined(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
+        let scoping = ctx.scoping();
+        let scope = scoping.symbol_scope_id(symbol_id);
+        if scope == scoping.root_scope_id() {
+            return ctx.source_type().is_module();
+        }
+        let flags = scoping.scope_flags(scope);
+        if !flags.is_function() {
+            return false;
+        }
+        // init_value rejects redeclarations (including parameters) and direct eval.
+        // Sloppy functions can also have implicit writes from Annex B block
+        // functions, an implicit arguments object or reads shadowed by with.
+        if flags.is_strict_mode() {
+            return true;
+        }
+        !Self::has_sloppy_alias_hazard(symbol_id, ctx)
+            && !scoping.get_resolved_references(symbol_id).any(|reference| {
+                scoping
+                    .scope_ancestors(reference.scope_id())
+                    .take_while(|&id| id != scope)
+                    .any(|id| scoping.scope_flags(id).is_with())
+            })
     }
 
     /// Classify the fresh value an expression creates (a value that cannot alias

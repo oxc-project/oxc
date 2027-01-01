@@ -46,8 +46,10 @@ fn minimize_conditional_exprs() {
     test("a ? b : b", "a, b");
     test("a ? true : false", "a");
     test("a ? false : true", "a");
-    test("a ? a : b", "a || b");
-    test("a ? b : a", "a && b");
+    test_same("v = a ? a : b");
+    test_same("v = a ? b : a");
+    test("function f(a) { return a ? a : b }", "function f(a) { return a || b }");
+    test("function f(a) { return a ? b : a }", "function f(a) { return a && b }");
     test("a ? b ? c : d : d", "a && b ? c : d");
     test("a ? b : c ? b : d", "a || c ? b : d");
     test("a ? c : (b, c)", "(a || b), c");
@@ -99,6 +101,8 @@ fn minimize_conditional_exprs() {
     );
     test("var a; v = (a = _a) != null ? a.b.c[d](e) : undefined", "var a; v = (a = _a)?.b.c[d](e)");
     for source in [
+        "var f = function inner(x) { return (inner = x) == null ? 0 : inner }",
+        "var f = function inner(x) { return (inner = x) == null ? void 0 : inner.m }",
         "function f(eval, local) { return eval == null ? void 0 : eval('local') }",
         "function f(eval, local) { eval != null && eval('local') }",
         "function f(eval, local) { return eval == null ? void 0 : eval('local').x }",
@@ -188,8 +192,13 @@ fn merge_no_inline_calls() {
 
 #[test]
 fn compress_conditional() {
-    test("foo ? foo : bar", "foo || bar");
-    test("foo ? bar : foo", "foo && bar");
+    test_same("foo ? foo : bar");
+    test_same("foo ? bar : foo");
+    test("v = Math ? Math : b", "v = Math || b");
+    let mut options = default_options();
+    options.treeshake.unknown_global_side_effects = false;
+    test_options("v = foo ? foo : bar", "v = foo || bar", &options);
+    test_options("v = foo ? bar : foo", "v = foo && bar", &options);
     test_same("x.y ? x.y : bar");
     test_same("x.y ? bar : x.y");
 }

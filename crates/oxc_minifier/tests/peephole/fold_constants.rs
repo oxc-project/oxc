@@ -759,6 +759,15 @@ fn test_fold_opt_chain() {
 }
 
 #[test]
+fn test_fold_opt_chain_fresh_bindings() {
+    test_smallest(
+        "export function run(){const o={x:init()},a=[next()];return [o,a,o?.x?.(arg()),a?.[key()]?.p]}",
+        "export function run(){let o={x:init()},a=[next()];return [o,a,o.x?.(arg()),a[key()]?.p]}",
+    );
+    fold_same("x = eval?.(code)");
+}
+
+#[test]
 fn test_fold_opt_chain_non_nullish_base() {
     // https://github.com/oxc-project/oxc/issues/21923
     // Drop `?.` when the base is statically non-nullish.
@@ -1510,7 +1519,7 @@ fn test_fold_useless_string_addition() {
     fold("typeof foo + []", "typeof foo");
     fold("[] + typeof foo", "typeof foo");
     fold("(foo ? 'a' : 'b') + ''", "foo ? 'a' : 'b'");
-    fold("typeof foo - ''", "+typeof foo");
+    fold("typeof foo - ''", "NaN");
 }
 
 #[test]
@@ -1621,7 +1630,7 @@ fn test_fold_delete() {
     fold_same("delete a?.b");
     fold_same("delete a?.b()");
 
-    fold_same("function(NaN){ return delete NaN; }");
+    fold("function(NaN){ return delete NaN; }", "function(NaN){ return !1; }");
 }
 
 #[test]
@@ -2039,6 +2048,10 @@ mod bigint {
         // uses `super` can't be moved into the outer object.
         fold_same("({ __proto__: a, ...{ __proto__: b, m() { return super.x } } })");
         fold_same("({ ...{ m() { return super.x } } })");
+        fold_same("({ __proto__: a, ...{ m() { return eval('super.x') } } })");
+        fold_same("({ ...{ __proto__: b, m(code) { return eval(code) } } })");
+        fold_same("({ ...{ m(x = eval('super.x')) { return x } } })");
+        fold_same("({ ...{ m() { return () => eval('super.x') } } })");
         fold_same("({ ...{ m() { super.x = 1 } } })");
         fold_same("({ ...{ m(a = super.x) {} } })");
         fold_same("({ ...{ m() { return () => super.x } } })");
@@ -2144,7 +2157,8 @@ fn test_fold_numeric_identity() {
     fold("a.b - 0", "+a.b");
     fold("f() * 1", "+f()");
     fold("-a - 0", "+-a");
-    fold("typeof a - 0", "+typeof a");
+    fold("typeof a - 0", "NaN");
+    fold("typeof a() - 0", "+typeof a()");
     fold("[a] - 0", "+[a]");
     fold("`${a}` - 0", "+`${a}`");
     fold("new A - 0", "+new A()");

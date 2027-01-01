@@ -29,7 +29,6 @@ pub(super) fn write_postcss_simple_var_declaration<'a>(
     value::write_colon(decl.colon_span.start, f);
 
     // An empty value prints as `$x:;`, as Prettier does.
-    let end = decl.span.end;
     if !decl.value.is_empty() {
         write!(f, space());
         if decl.value_is_raw {
@@ -37,14 +36,14 @@ pub(super) fn write_postcss_simple_var_declaration<'a>(
             // so re-spacing a raw fallback would change the substituted token stream
             // (DIVERGENCES.md#substituted-raw-verbatim).
             let value_start = decl.value[0].span().start;
-            value::write_verbatim_value(Span::new(value_start, end), f);
+            value::write_verbatim_value(Span::new(value_start, decl.span.end), f);
         } else {
             // The typed value stream (including any trailing `ImportantAnnotation` pushed by the parser)
             // prints like any declaration value: gap-driven rules and Prettier's multi-value list break apply here too.
             value::write_declaration_value(decl.value, ValueContext::default(), f);
         }
     }
-    statement::write_terminator_tail_comments(end, f);
+    statement::write_terminator_tail_comments(f);
 }
 
 /// `$var` reference in value position.

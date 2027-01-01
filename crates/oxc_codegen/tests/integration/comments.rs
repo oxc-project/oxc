@@ -139,6 +139,9 @@ fn test_comments_preserved_once_and_idempotent() {
         "function* f(){(yield* (x, y /* inner */) /* outer */) + z;}",
         "function* f(){yield (/* before */ x, y);}",
         "function* f(){return yield (// before\nx /* inner */);}",
+        "function f(){return (/* @__PURE__ */ // #__NO_SIDE_EFFECTS__\n(function(){})())}",
+        "function f(){throw (/* @__NOINLINE__ */ // #__NO_SIDE_EFFECTS__\n(function(){})())}",
+        "function* f(){yield (/* @__PURE__ */ // #__NO_SIDE_EFFECTS__\n(()=>1)())}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\n() => {});}",
         "function f(){return (// #__NO_SIDE_EFFECTS__\nfunction() {})();}",
         "function f(){return (// #__KEY__\n\"x\") + 1;}",
@@ -231,6 +234,14 @@ fn test_comments_preserved_once_and_idempotent() {
 #[test]
 fn inline_jsdoc() {
     for (source, expected) in [
+        (
+            "a(); b(); /** @type {T} */ let c=x; d();",
+            "a();\nb(); /** @type {T} */ let c = x;\nd();\n",
+        ),
+        (
+            "const o={a:1, /** @type {T} */ b:x,c:2};",
+            "const o = {\n\ta: 1, /** @type {T} */ b: x,\n\tc: 2\n};\n",
+        ),
         (
             "'use strict'; /** @type {T} */ let a=x;",
             "\"use strict\"; /** @type {T} */ let a = x;\n",

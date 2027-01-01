@@ -6,7 +6,7 @@ use std::cell::Cell;
 use rustc_hash::FxHashMap;
 
 use oxc_ast::ast::*;
-use oxc_ast_visit::Visit;
+use oxc_ast_visit::{VisitMut, walk_mut};
 use oxc_data_structures::stack::Stack;
 use oxc_str::Ident;
 use oxc_syntax::{
@@ -25,37 +25,30 @@ impl<'a> ClassProperties<'a> {
     /// or a `_super` function. Change parent scope of first-level scopes in initializer to reflect this.
     pub(super) fn reparent_initializers_scope(
         &mut self,
-        inits: &[Expression<'a>],
+        inits: &mut [Expression<'a>],
         instance_inits_scope_id: ScopeId,
-        instance_inits_constructor_scope_id: Option<ScopeId>,
+        constructor_scope_id: Option<ScopeId>,
         ctx: &mut TraverseCtx<'a>,
     ) {
         let scoping = ctx.scoping();
-        if let Some(constructor_scope_id) = instance_inits_constructor_scope_id
-            && let Some(class_scope_id) = scoping.scope_parent_id(constructor_scope_id)
-            // An initializer can only capture an outer binding or an unresolved name.
-            && scoping.get_bindings(constructor_scope_id).keys().any(|&name| {
-                scoping.find_binding(class_scope_id, name).is_some()
+        // An initializer can only capture an outer binding or an unresolved name.
+        let constructor_scope_id = constructor_scope_id.filter(|&id| {
+            let Some(parent) = scoping.scope_parent_id(id) else { return false };
+            scoping.get_bindings(id).keys().any(|&name| {
+                scoping.find_binding(parent, name).is_some()
                     || scoping.root_unresolved_references().contains_key(&name)
             })
-        {
-            // Re-parent first-level scopes, and check for symbol clashes
-            let mut updater = InstanceInitializerVisitor::new(
-                instance_inits_scope_id,
-                constructor_scope_id,
-                self,
-                ctx,
-            );
-            for init in inits {
-                updater.visit_expression(init);
-            }
-            ctx.scoping.propagate_direct_eval_of_expressions(inits, instance_inits_scope_id);
-        } else {
-            // No symbol clashes possible. Just re-parent first-level scopes (faster).
-            // Initializers move into the constructor or `_super` function, which are strict mode
-            // like the class body, so this only re-parents.
-            ctx.move_scopes_of_expressions(inits, instance_inits_scope_id);
+        });
+        let mut updater = InstanceInitializerVisitor::new(
+            instance_inits_scope_id,
+            constructor_scope_id,
+            self,
+            ctx,
+        );
+        for init in inits.iter_mut() {
+            updater.visit_expression(init);
         }
+        ctx.scoping.propagate_direct_eval_of_expressions(inits, instance_inits_scope_id);
     }
 }
 
@@ -69,7 +62,7 @@ struct InstanceInitializerVisitor<'a, 'v> {
     /// New parent scope for first-level scopes in initializer
     parent_scope_id: ScopeId,
     /// Constructor's scope, for checking symbol clashes against
-    constructor_scope_id: ScopeId,
+    constructor_scope_id: Option<ScopeId>,
     /// Clashing symbols
     clashing_symbols: &'v mut FxHashMap<SymbolId, Ident<'a>>,
     /// `TransCtx` object.
@@ -79,7 +72,7 @@ struct InstanceInitializerVisitor<'a, 'v> {
 impl<'a, 'v> InstanceInitializerVisitor<'a, 'v> {
     fn new(
         instance_inits_scope_id: ScopeId,
-        constructor_scope_id: ScopeId,
+        constructor_scope_id: Option<ScopeId>,
         class_properties: &'v mut ClassProperties<'a>,
         ctx: &'v mut TraverseCtx<'a>,
     ) -> Self {
@@ -95,9 +88,8 @@ impl<'a, 'v> InstanceInitializerVisitor<'a, 'v> {
     }
 }
 
-impl<'a> Visit<'a> for InstanceInitializerVisitor<'a, '_> {
+impl<'a> VisitMut<'a> for InstanceInitializerVisitor<'a, '_> {
     /// Update parent scope for first level of scopes.
-    /// Convert scope to sloppy mode if `self.make_sloppy_mode == true`.
     //
     // `#[inline]` because this function is small and called from many `walk` functions
     #[inline]
@@ -115,9 +107,50 @@ impl<'a> Visit<'a> for InstanceInitializerVisitor<'a, '_> {
         self.scope_ids_stack.pop();
     }
 
-    // `#[inline]` because this function just delegates to `check_for_symbol_clash`
+    fn visit_expression(&mut self, expr: &mut Expression<'a>) {
+        // Only ordinary functions introduce their own `new.target`.
+        if let Expression::NewTarget(target) = expr
+            && !self.scope_ids_stack.iter().any(|&id| {
+                let flags = self.ctx.scoping().scope_flags(id);
+                flags.is_function() && !flags.is_arrow()
+            })
+        {
+            *expr = Expression::new_void_0(target.span, self.ctx);
+            return;
+        }
+        walk_mut::walk_expression(self, expr);
+    }
+
+    fn visit_function(&mut self, func: &mut Function<'a>, flags: ScopeFlags) {
+        if self.constructor_scope_id.is_some() {
+            walk_mut::walk_function(self, func, flags);
+        } else if self.scope_ids_stack.is_empty() {
+            self.reparent_scope(func.scope_id());
+        }
+    }
+
+    fn visit_class_element(&mut self, element: &mut ClassElement<'a>) {
+        // Only keys and decorators inherit the enclosing field's new.target.
+        // Constructor shadowing checks still need the entire class.
+        if self.constructor_scope_id.is_some() {
+            return walk_mut::walk_class_element(self, element);
+        }
+        match element {
+            ClassElement::PropertyDefinition(prop) => {
+                self.visit_decorators(&mut prop.decorators);
+                self.visit_property_key(&mut prop.key);
+            }
+            ClassElement::AccessorProperty(prop) => {
+                self.visit_decorators(&mut prop.decorators);
+                self.visit_property_key(&mut prop.key);
+            }
+            ClassElement::StaticBlock(_) => {}
+            _ => walk_mut::walk_class_element(self, element),
+        }
+    }
+
     #[inline]
-    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+    fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
         self.check_for_symbol_clash(ident);
     }
 }
@@ -130,12 +163,13 @@ impl<'a> InstanceInitializerVisitor<'a, '_> {
 
     /// Check if symbol referenced by `ident` is shadowed by a binding in constructor's scope.
     fn check_for_symbol_clash(&mut self, ident: &IdentifierReference<'a>) {
+        let Some(constructor_scope_id) = self.constructor_scope_id else { return };
         // TODO: It would be ideal if could get reference `&Bindings` for constructor
         // in `InstanceInitializerVisitor::new` rather than indexing into `ScopeTree::bindings`
         // with same `ScopeId` every time here, but `ScopeTree` doesn't allow that, and we also
         // take a `&mut ScopeTree` in `reparent_scope`, so borrow-checker doesn't allow that.
         let Some(constructor_symbol_id) =
-            self.ctx.scoping().get_binding(self.constructor_scope_id, ident.name)
+            self.ctx.scoping().get_binding(constructor_scope_id, ident.name)
         else {
             return;
         };

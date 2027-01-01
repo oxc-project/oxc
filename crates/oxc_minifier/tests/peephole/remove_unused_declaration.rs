@@ -7,14 +7,80 @@ use crate::{
 };
 
 #[test]
+fn unused_rest_parameter() {
+    test_smallest(
+        "export function f(a, ...rest) { return a }",
+        "export function f(a) { return a }",
+    );
+    test_smallest("use((...rest) => 42)", "use(() => 42)");
+    test_smallest("use({ f(...rest) { side() } })", "use({ f() { side() } })");
+    test_smallest("use((a, ...rest) => { rest; return a })", "use(a => a)");
+    test_same_smallest("use((...rest) => () => rest)");
+    test_same_smallest("use((...rest) => eval('rest'))");
+    test_same_smallest("use((...[a = side()]) => 42)");
+    test_same_options("use((...rest) => 42)", &crate::default_options());
+}
+
+#[test]
+fn unused_rest_parameter_sloppy_arguments() {
+    let script = SourceType::cjs().with_script(true);
+    let options = CompressOptions::smallest();
+    test_options_source_type(
+        "function f(a, ...rest) { return a }",
+        "function f(a) { return a }",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function f(...rest) { return function(a = arguments) { return arguments } }",
+        "function f() { return function(a = arguments) { return arguments } }",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function f(...rest) { return () => function() { return arguments } }",
+        "function f() { return () => function() { return arguments } }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(...rest) { return () => () => arguments }",
+        script,
+        &options,
+    );
+    test_same_options_source_type("function f(...rest) { inspect(f) }", script, &options);
+    test_same_options_source_type("function f(...rest) { return obj.value }", script, &options);
+    test_same_options_source_type(
+        "function f(...rest) { return (a = arguments) => a }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(a, ...rest) { var arguments; return arguments }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(a, ...rest) { return () => arguments }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(...rest) { return arguments.callee }",
+        script,
+        &options,
+    );
+}
+
+#[test]
 fn catch_var_preserves_enclosing_binding() {
     test_smallest(
         "function f() { try { throw 0 } catch (y) { var y = 1 } return y } use(f);",
         "use(function() { try { throw 0 } catch (y) { var y = 1 } return y });",
     );
     test_smallest(
-        "function f() { while (false) { try {} catch (y) { var y = 1 } } return y } use(f);",
-        "use(function() { var y; return y });",
+        "function f() { while (false) { try {} catch (y) { var y = 1 } } return [y] } use(f);",
+        "use(function() { var y; return [y] });",
     );
 }
 

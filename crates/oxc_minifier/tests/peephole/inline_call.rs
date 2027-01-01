@@ -8,6 +8,10 @@ use crate::{
 #[test]
 fn direct_calls() {
     test_smallest(
+        "function n(e){return void 0===e} use(n(a()),n(b()));",
+        "use(a()===void 0,b()===void 0);",
+    );
+    test_smallest(
         "function remove(x,y){return x & ~y} use(remove(a(),b()),remove(c(),d()))",
         "use(a() & ~b(),c() & ~d())",
     );
@@ -47,8 +51,9 @@ fn repeated_parameter_reads() {
     test_same_smallest("function f(x){return x*x} use(f(a.b),f(c.d))");
     test_same_smallest("function f(x){return x*x} use(f(a),f(b))");
     test_same_smallest("function f(x){return x===x} use(f({}),f({}))");
-    test_same_smallest(
+    test_smallest(
         "export function run(a,b){function f(x,y){return x*y+x}return [f(a,a=b),f(b,b=a)]}",
+        "export function run(a,b){var tmp$1=a,tmp$2=a=b;return [tmp$1*tmp$2+tmp$1,(tmp$1=b,tmp$2=b=a,tmp$1*tmp$2+tmp$1)]}",
     );
     test_same_smallest(
         "function f(x){return x+x} use(f('abcdefghijklmnop'),f('qrstuvwxyzabcdef'))",
@@ -94,6 +99,11 @@ fn unused_parameter_effects() {
 
 #[test]
 fn argument_order() {
+    let long = "a".repeat(65);
+    test_smallest(
+        &format!("function f(x,y){{return y-x}}use(f('{long}',a()),f('{long}',b()))"),
+        &format!("use(a()-'{long}',b()-'{long}')"),
+    );
     for expr in ["~x & y", "y - x", "x && y", "x.p + y", "x + x", "x + captured", "this.x + y"] {
         test_same_smallest(&format!("function f(x,y){{return {expr}}} use(f(a(),b()),f(c(),d()))"));
     }
@@ -138,13 +148,21 @@ fn reference_contexts() {
 #[test]
 fn declaration_cost() {
     test_smallest(
+        "function f(x,y){return x.length}use(f,f,f(a,'x'),f(b,'xy'))",
+        "function f(x,y){return x.length}use(f,f,f(a,'x'),b.length)",
+    );
+    test_smallest(
+        "function f(x,y){return x.length}use(f,f,f(a,log()),f(b,'unused'))",
+        "function f(x,y){return x.length}use(f,f,f(a,log()),b.length)",
+    );
+    test_smallest(
         "function f(x){return x+(12345678-12345677)} use(f(a),f(b),f(c),f(d),f(e),f(g))",
         "use(a+1,b+1,c+1,d+1,e+1,g+1)",
     );
     test_options_with_iterations(
         "function has(x){return x!=null} use(has(a),has(b),has(c),has(d))",
         "use(a!=null,b!=null,c!=null,d!=null)",
-        1,
+        2,
         &CompressOptions::smallest(),
     );
     test_same_smallest("function f(x){return x+1} use(f(a),f(b)); export {f}");
@@ -360,7 +378,7 @@ fn captured_writes() {
     );
     test_smallest(
         "export function run(a,b){let n=0;function add(x){return n+=x,n*2}return [add(a),add(b),n]}",
-        "export function run(a,b){let n=0;return n+=a,[n*2,(n+=b)*2,n]}",
+        "export function run(a,b){let n=0;return [(n+=a)*2,(n+=b)*2,n]}",
     );
     test_smallest(
         "export function run(a,b){const o={};function set(x){return o.p=x}return [set(a),set(b),o.p]}",
@@ -396,25 +414,446 @@ fn unsafe_write_targets_and_argument_order() {
     test_same_smallest(
         "export function run(a,b){const n=0;function add(x){return n+=x}return [add(a),add(b),n]}",
     );
-    test_same_smallest(
+    test_smallest(
         "export function run(a,b){let n;function set(x){return n??=x}return [set(next()),set(next()),n]}",
+        "export function run(a,b){var tmp$1;let n;return tmp$1=next(),[n??=tmp$1,(tmp$1=next(),n??=tmp$1),n]}",
     );
-    test_same_smallest(
+    test_smallest(
         "export function run(a,b){function add(x){return a+=x}return [add(a=b),add(a=b),a]}",
+        "export function run(a,b){var tmp$1=a=b;return[a+=tmp$1,(tmp$1=a=b,a+=tmp$1),a]}",
     );
     test_same_smallest(
         "export function run(a){function inc(){return ++a}return a=>[inc(),inc(),a]}",
     );
     test_same_smallest(
-        "export function run(a,b){function inc(x){return ++x}return [inc(a),inc(b)]}",
-    );
-    test_same_smallest(
         "export function run(a,b){function inc(x){return value+=x}return [inc(a),inc(b)]}",
     );
-    test_same_smallest(
+    test_smallest(
         "export function run(a,b){function inc(x){return a+=x}return [inc(a),inc(a),a]}",
+        "export function run(a,b){var tmp$1=a;return[a+=tmp$1,(tmp$1=a,a+=tmp$1),a]}",
+    );
+    test_smallest(
+        "export function run(a,b){function inc(x){return a+=x}return [inc(next()),inc(next()),a]}",
+        "export function run(a,b){var tmp$1=next();return[a+=tmp$1,(tmp$1=next(),a+=tmp$1),a]}",
+    );
+}
+
+#[test]
+fn evaluate_multi_use_arguments_once() {
+    test_smallest(
+        "export function run(){function f(x,y){return x+x}return [f(a(),b()),f(c(),d())]}",
+        "export function run(){var tmp$1=a();return b(),[tmp$1+tmp$1,(tmp$1=c(),d(),tmp$1+tmp$1)]}",
+    );
+    test_smallest(
+        "export function run(){function f(tmp$1,width){return width*width}return [f(a(),b()),f(c(),d())]}",
+        "export function run(){var tmp$$1;return a(),[(tmp$$1=b())*tmp$$1,(c(),(tmp$$1=d())*tmp$$1)]}",
+    );
+    test_smallest(
+        "export function run(){function sq(x){return x*x}return [sq(a()),sq(b())]}",
+        "export function run(){var tmp$1;return [(tmp$1=a())*tmp$1,(tmp$1=b())*tmp$1]}",
+    );
+    test_smallest(
+        "export function run(){function sub(x,y){return y-x}return [sub(a(),b()),sub(c(),d())]}",
+        "export function run(){var tmp$1=a();return [b()-tmp$1,(tmp$1=c(),d()-tmp$1)]}",
+    );
+    test_smallest(
+        "export function run(o){function sq(x){return x*x}return [sq(o.a),sq(o.b)]}",
+        "export function run(o){var tmp$1;return [(tmp$1=o.a)*tmp$1,(tmp$1=o.b)*tmp$1]}",
     );
     test_same_smallest(
-        "export function run(a,b){function inc(x){return a+=x}return [inc(next()),inc(next()),a]}",
+        "export function run(){function sq(x){return x*x}return [sq(a()),sq(b()),sq]}",
+    );
+    test_same_smallest(
+        "export function run(){function sq(x){return x*x}return [sq(a()),()=>sq(b())]}",
+    );
+    test_same_smallest(
+        "export function run(){function sq(x){return x*x}return [sq(a()),sq(...b)]}",
+    );
+    test_same_smallest(
+        "export function run(){function sq(x){return x*x}return [sq(a()),sq(()=>0)]}",
+    );
+}
+
+#[test]
+fn nested_argument_temporaries() {
+    test_smallest(
+        "export function run(){function f(x,y){return x+x}function g(z){return z*z}return [f(a(),g(b())),f(c(),g(d()))]}",
+        "export function run(){var tmp$1=a(),tmp$2;return (tmp$2=b())*tmp$2,[tmp$1+tmp$1,(tmp$1=c(),(tmp$2=d())*tmp$2,tmp$1+tmp$1)]}",
+    );
+    test_same_smallest(
+        "export function run(){function f(x,y){return x+x}return f(a(),f(b(),c()))}",
+    );
+    test_smallest(
+        "export function run(){function f(x){return x+x}function g(a,b){return b-a}return [g(a(),b()),f(x()),f(y()),g]}",
+        "export function run(){var tmp$1;function g(a,b){return b-a}return [g(a(),b()),(tmp$1=x())+tmp$1,(tmp$1=y())+tmp$1,g]}",
+    );
+    test_smallest(
+        "export function run(){function f(x){return x+x}function g(a,b){return b-a}return [g(a(),f(x())),f(y()),g]}",
+        "export function run(){var tmp$1;function g(a,b){return b-a}return [g(a(),(tmp$1=x())+tmp$1),(tmp$1=y())+tmp$1,g]}",
+    );
+    test_smallest(
+        "export function run(){function sq(x){return x*x}return [sq(sq(a())),sq(b())]}",
+        "export function run(){var tmp$1;return [(tmp$1=(tmp$1=a())*tmp$1)*tmp$1,(tmp$1=b())*tmp$1]}",
+    );
+    test_smallest(
+        "export function run(){function sq(x){return x*x}function dbl(y){return y+y}return [sq(dbl(a())),dbl(sq(b()))]}",
+        "export function run(){var tmp$1;return [(tmp$1=(tmp$1=a())+tmp$1)*tmp$1,(tmp$1=(tmp$1=b())*tmp$1)+tmp$1]}",
+    );
+    test_smallest(
+        "export function run(){function sq(x){return x*x}function sub(x,y){return y-x}return [sub(a(),sq(b())),sub(c(),sq(d()))]}",
+        "export function run(){var tmp$1=a(),tmp$2;return [(tmp$2=b())*tmp$2-tmp$1,(tmp$1=c(),(tmp$2=d())*tmp$2-tmp$1)]}",
+    );
+    test_same_smallest(
+        "export function run(){function sub(x,y){return y-x}return sub(a(),sub(b(),c()))}",
+    );
+}
+
+#[test]
+fn standalone_throw_guards() {
+    test_smallest(
+        "export function run(a,b){function h(x){if(!x)throw x}h(a);a=b;h(a)}",
+        "export function run(a,b){if(!a||!(a=b))throw a}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){if(!x)throw 1}h(a);a=b;h(a)}",
+        "export function run(a,b){function h(x){if(!x)throw 1}h(a),a=b,h(a)}",
+    );
+    test_smallest(
+        "export function run(a,b){function check(x){if(!x)throw x}check(a);check(b);return b}",
+        "export function run(a,b){if(!a)throw a;if(!b)throw b;return b}",
+    );
+    test_smallest(
+        "export function run(a,b){check(a);function check(x){if(x)throw x}return b}",
+        "export function run(a,b){if(a)throw a;return b}",
+    );
+    test_smallest(
+        "export function run(a,b){function check(x){if(x)throw x}check(a);check(b);return check}",
+        "export function run(a,b){function check(x){if(x)throw x}return check(a),check(b),check}",
+    );
+    test_smallest(
+        "export function run(a,b){function check(x){if(x)throw x}check(a);check(b);check(a);check(b)}",
+        "export function run(a,b){function check(x){if(x)throw x}check(a),check(b),check(a),check(b)}",
+    );
+    test_smallest(
+        "export function run(a){function check(x){if(x)throw x}check(a);check(read())}",
+        "export function run(a){function check(x){if(x)throw x}check(a),check(read())}",
+    );
+}
+
+#[test]
+fn repeated_statement_helpers() {
+    test_smallest(
+        "export function run(a,b,record){function check(x){if(!x)throw x;record(x)}check(a);check(b)}",
+        "export function run(a,b,record){if(!a)throw a;if(record(a),!b)throw b;record(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){h(a);function h(x){if(x<0)throw x;log(x)}h(b)}",
+        "export function run(a,b){if(a<0)throw a;if(log(a),b<0)throw b;log(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){log(x);save(x)}h(a);h(b)}",
+        "export function run(a,b){log(a),save(a),log(b),save(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){let c=0;function h(x){c+=x;log(c)}h(a);h(b);return c}",
+        "export function run(a,b){let c=0;return c+=a,log(c),c+=b,log(c),c}",
+    );
+    test_smallest(
+        "export function run(a,b,log){function h(x){a=b;log(x)}h(a);h(b)}",
+        "export function run(a,b,log){function h(x){a=b,log(x)}h(a),h(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){log(x);save(x)}h(a);h(read())}",
+        "export function run(a,b){function h(x){log(x),save(x)}h(a),h(read())}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){log(x);save(x)}h(a);h(b);return h}",
+        "export function run(a,b){function h(x){log(x),save(x)}return h(a),h(b),h}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){if(x<0)throw Error();record(x)}h(a);h(b)}",
+        "export function run(a,b){function h(x){if(x<0)throw Error();record(x)}h(a),h(b)}",
+    );
+}
+
+#[test]
+fn multi_parameter_statement_helpers() {
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(!x)throw y;log(x)}h(a,\"missing\");h(b,\"invalid\")}",
+        "export function run(a,b){if(!a)throw \"missing\";if(log(a),!b)throw \"invalid\";log(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y,z){if(x)throw y;log(z)}h(a,b,0);h(b,a,1)}",
+        "export function run(a,b){if(a)throw b;if(log(0),b)throw a;log(1)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw x;if(y)throw y}h(a,b);h(b,a)}",
+        "export function run(a,b){if(a)throw a;if(b)throw b;if(a)throw a}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)log(y);if(y)throw x}h(a,b);h(b,a)}",
+        "export function run(a,b){if(a&&log(b),b)throw a;if(b&&log(a),a)throw b}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)log(y);else say(x)}h(a,b);h(b,a)}",
+        "export function run(a,b){a?log(b):say(a),b?log(a):say(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y;else log(x)}h(a,b);h(b,a)}",
+        "export function run(a,b){if(a)throw b;if(log(a),b)throw a;log(b)}",
+    );
+}
+
+#[test]
+fn preserve_statement_helper_calls() {
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,read());h(b,a)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,read()),h(b,a)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);a=b;h(b,a)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b),a=b,h(b,a)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);h(b)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b),h(b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);h(...b)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b),h(...b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);h(b,a);return h}",
+        "export function run(a,b){function h(x,y){if(x)throw y}return h(a,b),h(b,a),h}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b);h(b,a);h(a,b);h(b,a);h(a,b)}",
+        "export function run(a,b){function h(x,y){if(x)throw y}h(a,b),h(b,a),h(a,b),h(b,a),h(a,b)}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){log(y,y)}h(a,\"this is very long\");h(b,\"this is very long\")}",
+        "export function run(a,b){function h(x,y){log(y,y)}h(a,\"this is very long\"),h(b,\"this is very long\")}",
+    );
+}
+
+#[test]
+fn missing_arguments() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x===undefined?0:x}return [h(),h(b)]}",
+        "export function run(a,b){return [0,b===void 0?0:b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x,y){return x+y}return [h(effect(a)),h(a,b)]}",
+        "export function run(a,b){return [effect(a)+void 0,a+b]}",
+    );
+    test_smallest(
+        "export function run(a){function h(x){return x}return [h(),h(a)]}",
+        "export function run(a){return [void 0,a]}",
+    );
+}
+
+#[test]
+fn extra_arguments() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h(a,effect(b)),h(b,effect(a))]}",
+        "export function run(a,b){return effect(b),[a+1,(effect(a),b+1)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h(effect(a),effect(b)),h(b,effect(a))]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x}return [h(a,a=b),h(b,a=b)]}",
+        "export function run(a,b){return [function(x){return x}(a,a=b),(a=b,b)]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x}return [h(a,...b),h(b,1)]}",
+        "export function run(a,b){return [function(x){return x}(a,...b),b]}",
+    );
+}
+
+#[test]
+fn modified_parameters() {
+    test_smallest(
+        "export function run(a,b){function inc(x){return ++x}return [inc(a),inc(b)]}",
+        "export function run(a,b){var tmp$1=a;return [++tmp$1,(tmp$1=b,++tmp$1)]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return ++x}return [h(effect(a)),h(effect(b)),a,b]}",
+        "export function run(a,b){var tmp$1=effect(a);return [++tmp$1,(tmp$1=effect(b),++tmp$1),a,b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x++ + x}return [h(a),h(b),a,b]}",
+        "export function run(a,b){var tmp$1=a;return [tmp$1++ + tmp$1,(tmp$1=b,tmp$1++ + tmp$1),a,b]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x+=1}return [h(a),h(b)]}",
+        "export function run(a,b){return [a+1,b+1]}",
+    );
+    test_same_smallest("export function run(a,b){function h(x){return ++x}return [h(a),h(b),h]}");
+}
+
+#[test]
+fn optional_calls() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x*x}return [h?.(a),h?.(b)]}",
+        "export function run(a,b){return [a*a,b*b]}",
+    );
+    test_smallest(
+        "export function run(a){function h(x){return unknown(x)}return [h,h?.(a)?.p,h?.name]}",
+        "export function run(a){function h(x){return unknown(x)}return [h,h(a)?.p,h.name]}",
+    );
+    test_same_smallest(
+        "export function run(a){function h(x){return x}return a&&(h=null),h?.(effect())}",
+    );
+    test_same_smallest("export function run(s){function h(){}return eval(s),h?.(effect())}");
+}
+
+#[test]
+fn temporary_calls_in_loop() {
+    test_smallest(
+        "export function run(n){function sq(x){return x*x}let s=0;for(let i=0;i<n;i++)s+=sq(f(i))+sq(g(i));return s}",
+        "export function run(n){var tmp$1;let s=0;for(let i=0;i<n;i++)s+=(tmp$1=f(i))*tmp$1+(tmp$1=g(i))*tmp$1;return s}",
+    );
+    test_same_smallest(
+        "export function run(n){function sq(x){return x*x}for(let i=0;i<n;i++)use(sq(f(i)),()=>sq(g(i)))}",
+    );
+}
+
+#[test]
+fn last_call_after_direct_substitution() {
+    test_smallest(
+        "export function run(a,b){function h(x,y){return x.p+y}return [h(null,effect(a)),h({p:a},b)]}",
+        "export function run(a,b){var tmp$2=effect(a);return [null.p+tmp$2,a+b]}",
+    );
+    test_smallest(
+        "export function run(a){function h(x){return x*x}let s=0;for(let i=0;i<3;i++)s+=h(effect(i));return s+h(a)}",
+        "export function run(a){var tmp$1;let s=0;for(let i=0;i<3;i++)s+=(tmp$1=effect(i))*tmp$1;return s+a*a}",
+    );
+}
+
+#[test]
+fn array_results() {
+    test_smallest(
+        "export function run(){function pair(x){return [x,x]}return [pair({}),pair({})]}",
+        "export function run(){var tmp$1={};return [[tmp$1,tmp$1],(tmp$1={},[tmp$1,tmp$1])]}",
+    );
+    test_smallest(
+        "function h(x,y){return [x,y]}use(h(a(),b()),h(c(),d()))",
+        "use([a(),b()],[c(),d()])",
+    );
+    test_same_smallest("function h(x){return [...x,x]}use(h(a()),h(b()))");
+    test_same_smallest("function h(x){return [x,,x]}use(h(a()),h(b()))");
+}
+
+#[test]
+fn optional_calls_on_lexical_bindings() {
+    test_smallest(
+        "export function run(a,b){const h=function(x){return x*x};return [h?.(a),h?.(b)]}",
+        "export function run(a,b){return [a*a,b*b]}",
+    );
+    test_smallest(
+        "export function run(a,b){const h=x=>x*x;return [h?.(a),h?.(b)]}",
+        "export function run(a,b){return [a*a,b*b]}",
+    );
+    test_smallest(
+        "export function run(){const f=function(x){return unknown(x)},g=x=>unknown(x);return [f,g,f?.(first())?.p,g?.(second())?.[key()]]}",
+        "export function run(){let f=function(x){return unknown(x)},g=x=>unknown(x);return [f,g,f(first())?.p,g(second())?.[key()]]}",
+    );
+    test_same_smallest(
+        "export function run(a){let h=x=>x*x;return [h,/* @__NOINLINE__ */ h?.(a)]}",
+    );
+    test_same_smallest("export function run(a){let h=x=>x;return a&&(h=null),h?.(effect())}");
+    test_same_smallest("export function run(s){let h=x=>x;return eval(s),h?.(effect())}");
+    test_same_smallest(
+        "export function run(){let a=read();var h=()=>42;function read(){return h?.(effect())}return [a,read()]}",
+    );
+    test_smallest(
+        "export function run(){const h=x=>x;return [h,h?.name,h=>h?.(effect())]}",
+        "export function run(){let h=x=>x;return [h,h.name,h=>h?.(effect())]}",
+    );
+}
+
+#[test]
+fn captured_property_write_after_arguments() {
+    test_smallest(
+        "export function run(a,b){let old={},o=old;function h(x){return o.p=x}return [h(a),h((o={},b)),old.p,o.p]}",
+        "export function run(a,b){var tmp$1;let old={},o=old;return tmp$1=a,[o.p=tmp$1,(tmp$1=(o={},b),o.p=tmp$1),old.p,o.p]}",
+    );
+    test_same_smallest(
+        "export function run(o){function h(x){return o.p=x}return [h(first()),o=>h(second())]}",
+    );
+    test_same_smallest(
+        "export function run(o){function h(x){return o.p=x}return [h(first()),h(second()),h]}",
+    );
+}
+
+#[test]
+fn detached_parameter_calls() {
+    test_smallest(
+        "export function run(a,b){let o={p:a,m(){return this===o}};function h(x){return x()}return [h(o.m),h(o.m)]}",
+        "export function run(a,b){let o={p:a,m(){return this===o}};return [(0,o.m)(),(0,o.m)()]}",
+    );
+    test_smallest(
+        "export function run(o,k){function invoke(f){return f()}return [invoke(o[k]),invoke(o?.m),invoke(eval)]}",
+        "export function run(o,k){return [(0,o[k])(),(0,o?.m)(),(0,eval)()]}",
+    );
+}
+
+#[test]
+fn explicit_call_without_receiver_reads() {
+    test_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h.call(null,a),h.call(null,b)]}",
+        "export function run(a,b){return [a+1,b+1]}",
+    );
+    test_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h.call(effect(),a),h.call(effect(),b)]}",
+        "export function run(a,b){return effect(),[a+1,(effect(),b+1)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return x+1}return h.call=(_,x)=>x-1,[h.call(null,a),h.call(null,b)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return x+1}return expose(h),[h.call(null,a),h.call(null,b)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return x+1}return [h.call(null,...a),h.call(null,...b)]}",
+    );
+}
+
+#[test]
+fn explicit_receiver_reads() {
+    test_smallest(
+        "export function run(a,b){function h(x){return this.p+x}return [h.call({p:a},b),h.call({p:b},a)]}",
+        "export function run(a,b){return [a+b,b+a]}",
+    );
+    test_smallest(
+        "export function run(){function h(){return this}return [h.call(null),h.call(0),h.call()]}",
+        "export function run(){return [null,0,void 0]}",
+    );
+    test_smallest(
+        "export function run(o){function h(){return this}return [h.call(o.m)(),h.call(o.n)()]}",
+        "export function run(o){return [(0,o.m)(),(0,o.n)()]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(x){return this.p+x}return [h.call(obj(),effect(a)),h.call(obj(),effect(b))]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){function h(){return this===this}return [h.call(effect(a)),h.call(effect(b))]}",
+    );
+    test_same_smallest(
+        "export function run(){function h(){return typeof this}return [h.call(missing),h.call(other)]}",
+    );
+    test_same_options_source_type(
+        "function h(){return this}use(h.call(null),h.call(0))",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
+fn snapshot_before_captured_assignment() {
+    test_smallest(
+        "export function run(a,b){let n=b;function h(x){return n+=x}return b&&h(effect(a))}",
+        "export function run(a,b){var x$1;let n=b;return b&&(x$1=effect(a),n+=x$1)}",
     );
 }

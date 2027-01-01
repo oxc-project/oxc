@@ -859,6 +859,14 @@ impl<'a> Codegen<'a> {
         self.restricted_argument = previous;
     }
 
+    // An annotation is still trivia. A later comment can introduce a line break
+    // before the first token of the restricted argument.
+    fn advance_restricted_argument_start(&mut self, previous: usize) {
+        if self.restricted_argument.at_start(previous) {
+            self.restricted_argument = RestrictedArgument::Unwrapped(self.code_len());
+        }
+    }
+
     fn wrap_restricted_argument(&mut self) {
         self.print_ascii_byte(b'(');
         self.restricted_argument = RestrictedArgument::Wrapped;
@@ -1027,11 +1035,19 @@ impl<'a> Codegen<'a> {
     }
 
     fn print_stmts(&mut self, stmts: &[Statement<'_>], ctx: Context) {
-        for (i, stmt) in stmts.iter().enumerate() {
+        if let Some((first, rest)) = stmts.split_first() {
             self.print_semicolon_if_needed();
-            stmt.gen_statement(self, ctx);
-            self.print_newline_before(stmts.get(i + 1).map(GetNodeId::node_id));
+            first.gen_statement(self, ctx);
+            self.print_remaining_stmts(rest, ctx);
         }
+    }
+
+    fn print_remaining_stmts(&mut self, stmts: &[Statement<'_>], ctx: Context) {
+        for stmt in stmts {
+            self.print_semicolon_if_needed();
+            self.print_statement(stmt, ctx, true);
+        }
+        self.print_statement_newline();
     }
 
     fn print_directives_and_statements(
@@ -1086,8 +1102,7 @@ impl<'a> Codegen<'a> {
             first.gen_statement(self, ctx);
         }
 
-        self.print_newline_before(rest.first().map(GetNodeId::node_id));
-        self.print_stmts(rest, ctx);
+        self.print_remaining_stmts(rest, ctx);
     }
 
     fn print_non_directive_string(

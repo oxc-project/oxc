@@ -9,7 +9,7 @@ use oxc_syntax::{
 };
 
 use super::{
-    ArgumentOrder, MAX_NODES, Operand, Source,
+    ArgumentMask, ArgumentOrder, MAX_NODES, Operand, Source,
     cost::{Adjacent, binary_operands, literal_cost, logical_left, parens, precedence},
     preserve_annotated_call,
 };
@@ -18,19 +18,44 @@ use crate::TraverseCtx;
 pub(super) struct Analysis<'b, 'a> {
     pub(super) operands: [Operand<'a>; MAX_NODES],
     pub(super) arguments: usize,
-    pub(super) function: SymbolId,
+    pub(super) function: Option<SymbolId>,
     pub(super) reads: usize,
     pub(super) nodes: usize,
     pub(super) strict: bool,
+    pub(super) explicit_receiver: bool,
     pub(super) syntax: usize,
     pub(super) eager: usize,
     pub(super) params: &'b FormalParameters<'a>,
 }
 
-impl<'a> Analysis<'_, 'a> {
+impl<'b, 'a> Analysis<'b, 'a> {
+    pub(super) fn new(
+        symbol: Option<SymbolId>,
+        params: &'b FormalParameters<'a>,
+        strict: bool,
+    ) -> Self {
+        Self {
+            operands: [Operand {
+                source: Source::Argument(0),
+                copy: false,
+                parent: Precedence::Lowest,
+                adjacent: Adjacent::None,
+            }; MAX_NODES],
+            reads: 0,
+            arguments: 0,
+            function: symbol,
+            nodes: 0,
+            syntax: 0,
+            eager: MAX_NODES,
+            params,
+            strict,
+            explicit_receiver: false,
+        }
+    }
+
     pub(super) fn argument_order(&self) -> ArgumentOrder {
         let operands = &self.operands[..self.reads];
-        if self.reads == self.params.items.len()
+        if self.reads == self.params.items.len() + usize::from(self.explicit_receiver)
             && self.reads <= self.eager
             && operands.iter().enumerate().all(
                 |(i, op)| matches!(op.source, Source::Argument(index) if usize::from(index) == i),
@@ -38,11 +63,34 @@ impl<'a> Analysis<'_, 'a> {
         {
             return ArgumentOrder::Direct;
         }
-        let used = operands.iter().fold(0, |mask, op| match op.source {
-            Source::Argument(index) => mask | (1 << index),
-            _ => mask,
-        });
+        let mut used = ArgumentMask::default();
+        let mut writes = false;
+        for operand in operands {
+            let index = match operand.source {
+                Source::Argument(index) => index,
+                Source::ParameterWrite(index, _) => {
+                    writes = true;
+                    index
+                }
+                _ => continue,
+            };
+            used.insert(usize::from(index));
+        }
+        if writes {
+            return ArgumentOrder::NeedsStorage { used };
+        }
         ArgumentOrder::Check { used, eager: u8::try_from(self.eager).unwrap() }
+    }
+
+    fn argument(&mut self, index: usize) -> Source<'a> {
+        let source = Source::Argument(u8::try_from(index).unwrap());
+        if let Some(previous) =
+            self.operands[..self.reads].iter_mut().rfind(|op| op.source == source)
+        {
+            previous.copy = true;
+        }
+        self.arguments += 1;
+        source
     }
 
     fn identifier(
@@ -63,16 +111,11 @@ impl<'a> Analysis<'_, 'a> {
                 };
                 binding.symbol_id() == symbol
             }) {
-                let source = Source::Argument(u8::try_from(index).unwrap());
-                if let Some(previous) =
-                    self.operands[..self.reads].iter_mut().rfind(|op| op.source == source)
-                {
-                    previous.copy = true;
-                }
-                self.arguments += 1;
-                return Some(source);
+                // The receiver is evaluated first, even if the body never reads it.
+                let index = index + usize::from(self.explicit_receiver);
+                return Some(self.argument(index));
             }
-            if symbol == self.function
+            if Some(symbol) == self.function
                 || !scoping.symbol_flags(symbol).is_variable()
                 || scoping.symbol_scope_id(symbol) != ctx.current_scope_id()
             {
@@ -109,16 +152,19 @@ impl<'a> Analysis<'_, 'a> {
         if self.nodes > MAX_NODES {
             return None;
         }
-        // Writing a parameter would change the caller's binding. A const
-        // capture can be the base of a property write, but cannot be rebound.
-        let source @ Source::Capture(symbol, _) = self.identifier(id, ctx)? else {
-            return None;
+        let rebind = matches!(target, SimpleAssignmentTarget::AssignmentTargetIdentifier(_));
+        let source = match self.identifier(id, ctx)? {
+            Source::Argument(index) if rebind => {
+                let flags = ctx.scoping().get_reference(id.reference_id()).flags();
+                Source::ParameterWrite(index, flags)
+            }
+            source @ Source::Capture(symbol, _)
+                if !rebind || !ctx.scoping().symbol_flags(symbol).is_const_variable() =>
+            {
+                source
+            }
+            _ => return None,
         };
-        if matches!(target, SimpleAssignmentTarget::AssignmentTargetIdentifier(_))
-            && ctx.scoping().symbol_flags(symbol).is_const_variable()
-        {
-            return None;
-        }
         self.operands[self.reads] =
             Operand { source, copy: false, parent: Precedence::Lowest, adjacent: Adjacent::None };
         self.reads += 1;
@@ -145,14 +191,18 @@ impl<'a> Analysis<'_, 'a> {
             return None;
         }
         self.nodes += 1;
+        let source = match expr {
+            Expression::Identifier(id) => Some(self.identifier(id, ctx)?),
+            Expression::ThisExpression(_) if self.explicit_receiver => Some(self.argument(0)),
+            _ => None,
+        };
+        if let Some(source) = source {
+            self.operands[self.reads] = Operand { source, copy: false, parent, adjacent };
+            self.reads += 1;
+            return Some(());
+        }
         // In sloppy code user-defined coercions and getters can inspect Function.caller.
         match expr {
-            Expression::Identifier(id) => {
-                let source = self.identifier(id, ctx)?;
-                self.operands[self.reads] = Operand { source, copy: false, parent, adjacent };
-                self.reads += 1;
-                return Some(());
-            }
             Expression::AssignmentExpression(e) if self.strict => {
                 self.write_target(e.left.as_simple_assignment_target()?, ctx)?;
                 self.record(&e.right, Precedence::Comma, ctx)?;
@@ -161,6 +211,12 @@ impl<'a> Analysis<'_, 'a> {
             Expression::UpdateExpression(e) if self.strict => {
                 self.write_target(&e.argument, ctx)?;
                 self.syntax += 2;
+            }
+            Expression::ArrayExpression(e) if self.nodes == 1 => {
+                for element in &e.elements {
+                    self.record(element.as_expression()?, Precedence::Comma, ctx)?;
+                }
+                self.syntax += 2 + e.elements.len().saturating_sub(1);
             }
             Expression::SequenceExpression(e) => {
                 for item in &e.expressions {
@@ -175,7 +231,12 @@ impl<'a> Analysis<'_, 'a> {
             {
                 // Substituting an unresolved name directly into typeof would
                 // suppress the ReferenceError from evaluating the argument.
-                if e.operator.is_typeof() && e.argument.is_identifier_reference() {
+                if e.operator.is_typeof()
+                    && matches!(
+                        e.argument,
+                        Expression::Identifier(_) | Expression::ThisExpression(_)
+                    )
+                {
                     self.eager = self.eager.min(self.reads);
                 }
                 self.record_operand(
@@ -233,9 +294,10 @@ impl<'a> Analysis<'_, 'a> {
                 }
                 let reads = self.reads;
                 let arguments = self.arguments;
-                self.record(&e.callee, Precedence::Postfix, ctx)?;
-                // Substituting a member for a parameter callee could bind a receiver.
-                if self.reads == reads || self.arguments != arguments {
+                self.record_operand(&e.callee, Precedence::Postfix, Adjacent::Call, ctx)?;
+                if self.reads == reads
+                    || (self.arguments != arguments && !e.callee.is_identifier_reference())
+                {
                     return None;
                 }
                 for arg in &e.arguments {
@@ -261,7 +323,7 @@ impl<'a> Analysis<'_, 'a> {
         }
         // A coercion or exception here must not precede a later argument.
         // For example, a & ~b consumes both arguments before ~, but ~a & b does not.
-        if !expr.is_literal() {
+        if !expr.is_literal() && !expr.is_void_0() {
             self.eager = self.eager.min(self.reads);
         }
         self.syntax += parens(precedence(expr), parent) + adjacent.space(expr);

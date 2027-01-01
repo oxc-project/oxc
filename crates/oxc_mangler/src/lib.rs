@@ -383,7 +383,7 @@ impl<'t> Mangler<'t> {
     /// ```
     /// - **assign slots**: `C`,`log` untouched (root binding / global); `n`→slot 1; `i`→slot 2;
     ///   `j`→slot 3 (each its own slot — same-scope bindings never share today).
-    /// - **tally**: count references per slot.
+    /// - **tally**: count bindings and references per slot.
     /// - **generate names**: `e, t, n, r, …` (base54), skipping any that collide with a keyword,
     ///   a global like `log`, an export, a kept name, or an eval-visible name.
     /// - **apply names**: shortest-*length* names to the hottest slots; within one length, in
@@ -410,7 +410,7 @@ impl<'t> Mangler<'t> {
             Constraints::collect(allocator, scoping, ast_nodes, program, &self.options, CAPACITY);
         // ── Phase 2: assign slots — give bindings that can share a name the same slot. ──
         let slots = SlotAssignment::compute(allocator, scoping, ast_nodes, &constraints);
-        // ── Phase 3: tally references per slot. ──
+        // ── Phase 3: tally bindings and references per slot. ──
         let ranking = SlotRanking::tally(allocator, scoping, &slots);
         // ── Phase 4: generate that many short, collision-free names. ──
         let names = NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, |n| {
@@ -493,7 +493,7 @@ fn is_commonjs_wrapper_name(name: &str) -> bool {
 #[derive(Debug, Default, Clone)]
 struct SlotFrequency {
     pub slot: Slot,
-    pub frequency: usize,
+    pub occurrences: usize,
     pub symbols: Range<usize>,
 }
 
@@ -503,8 +503,7 @@ impl SlotFrequency {
         if self.symbols.len() == 1 && other.symbols.len() == 1 {
             return true;
         }
-        let occurrences = |slot: &Self| slot.frequency + slot.symbols.len();
-        name_len == 1 && occurrences(self).max(occurrences(other)) <= MAX_SHARED_OCCURRENCES
+        name_len == 1 && self.occurrences.max(other.occurrences) <= MAX_SHARED_OCCURRENCES
     }
 }
 
@@ -543,7 +542,7 @@ struct SlotAssignment<'a> {
     eval_reserved_names: ArenaIdentHashSet<'a>,
 }
 
-/// Phase 3 output — reference counts in slot order.
+/// Phase 3 output — occurrence counts in slot order.
 struct SlotRanking<'a> {
     frequencies: ArenaVec<'a, SlotFrequency>,
     symbol_ids: ArenaVec<'a, SymbolId>,
@@ -902,7 +901,7 @@ impl<'a> SlotAssignment<'a> {
 }
 
 impl<'a> SlotRanking<'a> {
-    /// Phase 3: count references per candidate slot.
+    /// Phase 3: count bindings and references per candidate slot.
     fn tally(allocator: &'a Allocator, scoping: &Scoping, slots: &SlotAssignment) -> Self {
         let mut frequencies = ArenaVec::from_iter_in(
             iter::repeat_n(SlotFrequency::default(), slots.total_slots),
@@ -915,7 +914,7 @@ impl<'a> SlotRanking<'a> {
             }
             let entry = &mut frequencies[slot as usize];
             entry.slot = slot;
-            entry.frequency += references.len();
+            entry.occurrences += references.len() + 1;
             entry.symbols.end += 1;
         }
 
@@ -1001,7 +1000,7 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
         let multiple_lengths = first.len() != self.names.last().unwrap().len();
         let mut remaining = ranking.frequencies.as_mut_slice();
         if multiple_lengths {
-            remaining.sort_unstable_by_key(|slot| std::cmp::Reverse(slot.frequency));
+            remaining.sort_unstable_by_key(|slot| std::cmp::Reverse(slot.occurrences));
         }
         for names in self.names.chunk_by_mut(|left, right| left.len() == right.len()) {
             // Take the N hottest remaining slots to receive the N names of this length...

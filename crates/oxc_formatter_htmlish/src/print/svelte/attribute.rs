@@ -70,7 +70,7 @@ pub fn write_attribute<'a>(
             if braced.kind == SvelteBracedKind::Shorthand {
                 write!(f, text(braced.code.slice(source)));
             } else {
-                write_code(t, braced.code, JsInSvelte::Attribute { quoted: false }, f);
+                write_code(t, braced.code, JsInSvelte::Attribute { tailwind_classes: false }, f);
             }
             write!(f, "}");
         }
@@ -120,7 +120,9 @@ pub fn write_attribute<'a>(
                 let part = if binding {
                     JsInSvelte::Binding
                 } else {
-                    JsInSvelte::Attribute { quoted: false }
+                    let tailwind_classes =
+                        t.tailwind().is_some_and(|tailwind| tailwind.binds(name));
+                    JsInSvelte::Attribute { tailwind_classes }
                 };
                 write_code(t, expression.code, part, f);
                 write!(f, "}");
@@ -139,7 +141,7 @@ pub fn write_attribute<'a>(
                 for expression in expressions {
                     let piece = Span::new(at, expression.span.start).slice(source);
                     write!(f, [text(quoted_piece(piece, f)), "{"]);
-                    write_code(t, expression.code, JsInSvelte::Attribute { quoted: true }, f);
+                    write_code(t, expression.code, JsInSvelte::ValueInterpolation, f);
                     write!(f, "}");
                     at = expression.span.end;
                 }

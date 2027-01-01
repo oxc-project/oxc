@@ -789,6 +789,9 @@ fn test_object_expression() {
     test("({...{}})", false);
     test("({...{a: 1}})", false);
     test("({...{a: foo()}})", true);
+    test("({...{...a}})", true);
+    test("({...{...{get a() {}}}})", true);
+    test("({...{...{a: 1}}})", false);
     test("({...{[foo()]: 1}})", true);
     // Getters are invoked when spreading
     test("({...{get a() {}}})", true);
@@ -1662,6 +1665,13 @@ fn test_throwing_global_calls() {
     test("URL.canParse()", true);
     test("URL.canParse('x')", false); // a string argument is fine
     test("URL.canParse(x)", false);
+    test("URL.canParse(...'')", true);
+    test("URL.canParse(...[], ...'')", true);
+    test("URL.canParse(...[...[]])", true);
+    test("URL.canParse(...['x'])", false);
+    test("URL.canParse(...[...['x']])", false);
+    test("URL.canParse(...'x')", false);
+    test("URL.canParse(...'', 'x')", false);
 
     // Tier 2: `String.fromCodePoint(cp)` throws RangeError unless every `cp` is an
     // integer in [0, 0x10FFFF]. `fromCharCode` truncates via ToUint16 and never
@@ -1676,6 +1686,14 @@ fn test_throwing_global_calls() {
     test("String.fromCodePoint(65)", false);
     test("String.fromCodePoint(0, 0x10FFFF)", false);
     test("String.fromCodePoint(0, -1)", true);
+    test("String.fromCodePoint(...'1a')", true);
+    test("String.fromCodePoint?.(65, ...'1.2')", true);
+    test(r"String.fromCodePoint(...'\uD800')", true);
+    test(r"String.fromCodePoint(...'4\n\uFEFF2')", false);
+    test("String.fromCodePoint(...'')", false);
+    test("String.fromCodePoint(typeof x)", true);
+    test("String.fromCodePoint(function() {})", true);
+    test("String.fromCodePoint(() => 1)", true);
     test("String.fromCodePoint(x)", false); // undetermined -> stay droppable
     test("String.fromCharCode(-1)", false);
     test("String.fromCharCode(1.5)", false);
@@ -1691,6 +1709,13 @@ fn test_throwing_global_calls() {
     test("String.fromCodePoint(10n)", true);
     test("isNaN(10n)", true);
     test("isFinite(10n)", true);
+    test("parseInt('1', 1n)", true);
+    test("Number.parseInt('1', 1n)", true);
+    test("parseInt(...'', '1', 1n)", true);
+    test("Number.parseInt('1', ...'', 1n)", true);
+    test("parseInt(...['1', 1n])", true);
+    test("parseInt(10n, 10)", false);
+    test("Number.parseInt('1', 10, 1n)", false);
     // Non-BigInt arguments remain pure/droppable.
     test("Math.abs(1)", false);
     test("Math.floor(1.5)", false);

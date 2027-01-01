@@ -7,7 +7,7 @@ use oxc_ecmascript::{
     side_effects::MayHaveSideEffects,
 };
 use oxc_span::{ContentEq, GetSpan};
-use oxc_syntax::precedence::Precedence;
+use oxc_syntax::{precedence::Precedence, symbol::SymbolFlags};
 
 use super::{FindVarOrTaggedTemplate, PeepholeOptimizations};
 
@@ -65,6 +65,7 @@ impl<'a> PeepholeOptimizations {
                 // "a ? a : b" => "a || b"
                 if let Expression::Identifier(id2) = &expr.consequent
                     && id.name == id2.name
+                    && !id.may_have_side_effects(ctx)
                 {
                     ctx.replace_conditional_with(slot, |cond, ctx| {
                         ctx.drop_expression(&cond.consequent);
@@ -81,6 +82,7 @@ impl<'a> PeepholeOptimizations {
                 // "a ? b : a" => "a && b"
                 if let Expression::Identifier(id2) = &expr.alternate
                     && id.name == id2.name
+                    && !id.may_have_side_effects(ctx)
                 {
                     ctx.replace_conditional_with(slot, |cond, ctx| {
                         ctx.drop_expression(&cond.alternate);
@@ -243,10 +245,14 @@ impl<'a> PeepholeOptimizations {
             && let Expression::BinaryExpression(test_binary) = &mut expr.test
             && test_binary.operator == BinaryOperator::Equality
             && let Some(value_expr) = Self::extract_null_comparison_operand(test_binary)
-            && let Some(target_id_name) = Self::extract_id_or_assign_to_id(value_expr)
-                .filter(|id| !ctx.is_global_reference(id))
-                .map(|id| id.name)
+            && let Some(id) = Self::extract_id_or_assign_to_id(value_expr)
+            && let Some(symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+            // In sloppy mode, assigning to a named function expression's inner
+            // binding yields the RHS but leaves the binding unchanged.
+            && !(matches!(value_expr, Expression::AssignmentExpression(_))
+                && ctx.scoping().symbol_flags(symbol).contains(SymbolFlags::FunctionExpression))
         {
+            let target_id_name = id.name;
             if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator)
                 && expr.alternate.is_specific_id(target_id_name)
             {

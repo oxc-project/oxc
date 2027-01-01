@@ -3,7 +3,7 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 
-use crate::{AstNode, context::LintContext, rule::Rule};
+use crate::{AstNode, context::LintContext, rule::Rule, utils::call_uses_optional_chain};
 
 fn throw_new_error_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Require `new` when throwing an error.")
@@ -65,17 +65,22 @@ impl Rule for ThrowNewError {
             return;
         }
 
-        if is_data_tagged_error(call_expr.callee.without_parentheses()) {
+        let callee = call_expr.callee.without_parentheses();
+        if is_data_tagged_error(callee) {
             return;
         }
 
-        let name = match call_expr.callee.without_parentheses() {
+        let name = match callee {
             Expression::Identifier(v) => v.name,
             Expression::StaticMemberExpression(v) => v.property.name,
             _ => return,
         };
 
         if name.len() >= 5 && name.as_bytes()[0].is_ascii_uppercase() && name.ends_with("Error") {
+            if call_uses_optional_chain(call_expr) || is_non_constructible_function(callee, ctx) {
+                return;
+            }
+
             if matches!(parent_kind, AstKind::Class(_)) {
                 ctx.diagnostic(throw_new_error_diagnostic(call_expr.span));
                 return;
@@ -86,6 +91,40 @@ impl Rule for ThrowNewError {
             });
         }
     }
+}
+
+fn is_non_constructible_function(callee: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
+    let Expression::Identifier(ident) = callee else {
+        return false;
+    };
+    let scoping = ctx.scoping();
+    let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id() else {
+        return false;
+    };
+    if scoping.symbol_is_mutated(symbol_id) {
+        return false;
+    }
+
+    // Ignore TypeScript overload signatures when looking for a single implementation.
+    let mut declarations = scoping
+        .symbol_declarations(symbol_id)
+        .map(|id| ctx.nodes().kind(id))
+        .filter(|kind| !matches!(kind, AstKind::Function(func) if func.body.is_none()));
+    let (Some(declaration), None) = (declarations.next(), declarations.next()) else {
+        return false;
+    };
+    let function = match declaration {
+        AstKind::Function(func) => func,
+        AstKind::VariableDeclarator(decl) if decl.id.is_binding_identifier() => {
+            match decl.init.as_ref().map(Expression::get_inner_expression) {
+                Some(Expression::ArrowFunctionExpression(_)) => return true,
+                Some(Expression::FunctionExpression(func)) => func,
+                _ => return false,
+            }
+        }
+        _ => return false,
+    };
+    function.r#async || function.generator
 }
 
 fn is_data_tagged_error(callee: &Expression<'_>) -> bool {
@@ -118,6 +157,15 @@ fn test() {
         "function RegisterServiceError() {\n    return function <T extends new (...arguments_: any[]) => Error>(constructor: T) {\n        return constructor;\n    };\n}\n\n@RegisterServiceError()\nexport class SomeError extends Error {}",
         "@decorators.RegisterServiceError()\nexport class SomeError extends Error {}",
         "class Service {\n    @OnQueueError()\n    handle() {}\n}",
+        "const EmptyError = text => new Error(text); throw EmptyError('No name');",
+        "async function CustomError() {} throw CustomError();",
+        "function* CustomError() {} throw CustomError();",
+        "const CustomError = function* () {}; throw CustomError();",
+        "throw Error?.()",
+        "throw errors?.EmptyError('No name')",
+        "throw lib?.mod.Error()",
+        "throw getGlobalThis?.().Error()",
+        "function CustomError(): Promise<Error>; async function CustomError() { return new Error(); } throw CustomError();",
     ];
 
     let fail = vec![
@@ -169,6 +217,14 @@ fn test() {
         (
             "@Decorator(Error())\nexport class SomeError extends Error {}",
             "@Decorator(new Error())\nexport class SomeError extends Error {}",
+        ),
+        (
+            "function CustomError() {} throw CustomError()",
+            "function CustomError() {} throw new CustomError()",
+        ),
+        (
+            "let CustomError = () => {}; CustomError = Error; throw CustomError()",
+            "let CustomError = () => {}; CustomError = Error; throw new CustomError()",
         ),
     ];
 

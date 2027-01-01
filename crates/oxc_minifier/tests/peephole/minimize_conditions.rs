@@ -421,7 +421,7 @@ fn test_dangling_else() {
 
 #[test]
 fn test_minimize_hook() {
-    test("x ? x : y", "x || y");
+    test_same("x ? x : y");
     test_same("x.y ? x.y : x.z");
     test_same("x?.y ? x?.y : x.z");
     test_same("x?.y ? x?.y : x?.z");
@@ -1348,11 +1348,27 @@ fn test_derived_constructor_this_in_nested_class_computed_key() {
 
 #[test]
 fn test_fold_is_null_or_undefined() {
-    test("v = foo === null || foo === undefined", "v = foo == null");
-    test("v = foo === undefined || foo === null", "v = foo == null");
-    test("v = foo === null || foo === void 0", "v = foo == null");
-    test("v = foo === null || foo === void 0 || foo === 1", "v = foo == null || foo === 1");
-    test("v = foo === 1 || foo === null || foo === void 0", "v = foo === 1 || foo == null");
+    test_same("v = foo === null || foo === void 0");
+    test_same("v = foo !== void 0 && foo !== null");
+    test_same("v = (foo = get()) === null || foo === void 0");
+    test_options_source_type(
+        "var foo; v = foo === null || foo === void 0",
+        "var foo; v = foo == null",
+        SourceType::script(),
+        &default_options(),
+    );
+
+    let test_local = |source: &str, expected: &str| {
+        test(
+            &format!("function f(foo, _foo) {{ {source} }}"),
+            &format!("function f(foo, _foo) {{ {expected} }}"),
+        );
+    };
+    test_local("v = foo === null || foo === undefined", "v = foo == null");
+    test_local("v = foo === undefined || foo === null", "v = foo == null");
+    test_local("v = foo === null || foo === void 0", "v = foo == null");
+    test_local("v = foo === null || foo === void 0 || foo === 1", "v = foo == null || foo === 1");
+    test_local("v = foo === 1 || foo === null || foo === void 0", "v = foo === 1 || foo == null");
     test_same("v = foo === void 0 || bar === null");
     test(
         "var undefined = 1; v = foo === null || foo === undefined",
@@ -1361,25 +1377,28 @@ fn test_fold_is_null_or_undefined() {
     test_same("v = foo !== 1 && foo === void 0 || foo === null");
     test_same("v = foo.a === void 0 || foo.a === null"); // cannot be folded because accessing foo.a might have a side effect
 
-    test("v = foo !== null && foo !== undefined", "v = foo != null");
-    test("v = foo !== undefined && foo !== null", "v = foo != null");
-    test("v = foo !== null && foo !== void 0", "v = foo != null");
-    test("v = foo !== null && foo !== void 0 && foo !== 1", "v = foo != null && foo !== 1");
-    test("v = foo !== 1 && foo !== null && foo !== void 0", "v = foo !== 1 && foo != null");
-    test("v = foo !== 1 || foo !== void 0 && foo !== null", "v = foo !== 1 || foo != null");
+    test_local("v = foo !== null && foo !== undefined", "v = foo != null");
+    test_local("v = foo !== undefined && foo !== null", "v = foo != null");
+    test_local("v = foo !== null && foo !== void 0", "v = foo != null");
+    test_local("v = foo !== null && foo !== void 0 && foo !== 1", "v = foo != null && foo !== 1");
+    test_local("v = foo !== 1 && foo !== null && foo !== void 0", "v = foo !== 1 && foo != null");
+    test_local("v = foo !== 1 || foo !== void 0 && foo !== null", "v = foo !== 1 || foo != null");
     test_same("v = foo !== void 0 && bar !== null");
 
-    test("v = (_foo = foo) === null || _foo === undefined", "v = (_foo = foo) == null");
-    test("v = (_foo = foo) === null || _foo === void 0", "v = (_foo = foo) == null");
-    test("v = (_foo = foo.bar) === null || _foo === undefined", "v = (_foo = foo.bar) == null");
-    test("v = (_foo = foo) !== null && _foo !== undefined", "v = (_foo = foo) != null");
-    test("v = (_foo = foo) === undefined || _foo === null", "v = (_foo = foo) == null");
-    test("v = (_foo = foo) === void 0 || _foo === null", "v = (_foo = foo) == null");
-    test(
+    test_local("v = (_foo = foo) === null || _foo === undefined", "v = (_foo = foo) == null");
+    test_local("v = (_foo = foo) === null || _foo === void 0", "v = (_foo = foo) == null");
+    test_local(
+        "v = (_foo = foo.bar) === null || _foo === undefined",
+        "v = (_foo = foo.bar) == null",
+    );
+    test_local("v = (_foo = foo) !== null && _foo !== undefined", "v = (_foo = foo) != null");
+    test_local("v = (_foo = foo) === undefined || _foo === null", "v = (_foo = foo) == null");
+    test_local("v = (_foo = foo) === void 0 || _foo === null", "v = (_foo = foo) == null");
+    test_local(
         "v = (_foo = foo) === null || _foo === void 0 || _foo === 1",
         "v = (_foo = foo) == null || _foo === 1",
     );
-    test(
+    test_local(
         "v = _foo === 1 || (_foo = foo) === null || _foo === void 0",
         "v = _foo === 1 || (_foo = foo) == null",
     );

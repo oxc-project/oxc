@@ -293,6 +293,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
                     self.enter_simple_assignment_target(target, ctx);
                 }
             }
+            Expression::UpdateExpression(update) => {
+                self.enter_simple_assignment_target(&mut update.argument, ctx);
+            }
             Expression::ChainExpression(chain) => {
                 // Other transforms inspect the chain before traversal reaches `enter_chain_element`.
                 self.enter_chain_element(&mut chain.expression, ctx);

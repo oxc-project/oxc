@@ -7,7 +7,7 @@ use oxc_ast::{
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_span::{GetSpan, Span};
+use oxc_span::Span;
 use oxc_str::JSStr;
 
 use crate::{AstNode, context::LintContext, fixer::Fix, rule::Rule, utils::is_same_expression};
@@ -56,7 +56,7 @@ declare_oxc_lint!(
     unicorn,
     style,
     recommended,
-    fix,
+    fix_or_suggestion,
     version = "0.13.2",
     short_description = "Prefer using a negative index over `.length - index` when possible.",
 );
@@ -112,7 +112,24 @@ impl Rule for PreferNegativeIndex {
             _ => return,
         };
 
-        let mut member_exprs: Vec<&StaticMemberExpression> = Vec::new();
+        let mut spans = Vec::new();
+        let mut fix_kind = FixKind::SafeFix;
+        let mut check_index = |binary_expr: &BinaryExpression| {
+            let Some(member_expr) = get_binary_left_expr(binary_expr) else {
+                return;
+            };
+            if !is_same_node(identifier_expr, &member_expr.object, ctx) {
+                return;
+            }
+
+            // Only a direct `length - 1` agrees with the negative index for every length.
+            if !matches!(binary_expr.left, Expression::StaticMemberExpression(_))
+                || !matches!(&binary_expr.right, Expression::NumericLiteral(n) if matches!(n.value, 1.0))
+            {
+                fix_kind = FixKind::Suggestion;
+            }
+            spans.push(member_expr.span);
+        };
         let range_increment = if matches!(callee_name, "slice" | "subarray") { 2 } else { 1 };
         let arg_range_start = usize::from(is_prototype);
         let arg_range_end = if is_prototype_apply {
@@ -131,28 +148,14 @@ impl Rule for PreferNegativeIndex {
             };
 
             match arg_expr {
-                Expression::BinaryExpression(binary_expr) => {
-                    let Some(member_expr) = get_binary_left_expr(binary_expr) else {
-                        continue;
-                    };
-
-                    if is_same_node(identifier_expr, &member_expr.object, ctx) {
-                        member_exprs.push(member_expr);
-                    }
-                }
+                Expression::BinaryExpression(binary_expr) => check_index(binary_expr),
                 Expression::ArrayExpression(array_expr) => {
                     for (j, element) in array_expr.elements.iter().enumerate() {
                         if j >= range_increment {
                             break;
                         }
                         if let ArrayExpressionElement::BinaryExpression(binary_expr) = element {
-                            let Some(el_member_expr) = get_binary_left_expr(binary_expr) else {
-                                continue;
-                            };
-
-                            if is_same_node(identifier_expr, &el_member_expr.object, ctx) {
-                                member_exprs.push(el_member_expr);
-                            }
+                            check_index(binary_expr);
                         }
                     }
                 }
@@ -160,24 +163,16 @@ impl Rule for PreferNegativeIndex {
             }
         }
 
-        if !member_exprs.is_empty() {
-            ctx.diagnostic_with_fix(prefer_negative_index_diagnostic(call_expr.span), |fixer| {
-                let mut fixes = fixer.new_fix_with_capacity(member_exprs.len());
-
-                for member_expr in member_exprs {
-                    let member_expr_span = member_expr.span();
-                    let next_text = &ctx.source_text()[member_expr_span.end as usize..];
-
-                    if next_text.starts_with(' ') {
-                        fixes.push(Fix::delete(Span::new(
-                            member_expr_span.start,
-                            member_expr_span.end + 1,
-                        )));
-                    } else {
-                        fixes.push(Fix::delete(member_expr_span));
+        if !spans.is_empty() {
+            let diagnostic = prefer_negative_index_diagnostic(call_expr.span);
+            ctx.diagnostic_with_fix_of_kind(diagnostic, fix_kind, |fixer| {
+                let mut fixes = fixer.new_fix_with_capacity(spans.len());
+                for mut span in spans {
+                    if ctx.source_text()[span.end as usize..].starts_with(' ') {
+                        span.end += 1;
                     }
+                    fixes.push(Fix::delete(span));
                 }
-
                 fixes.with_message("Replace length expression with negative index")
             });
         }
@@ -282,7 +277,7 @@ fn get_binary_left_expr<'a>(
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
+    use crate::tester::{ExpectFixTestCase, Tester};
 
     let pass = vec![
         "foo.slice(-2, -1)",
@@ -659,6 +654,34 @@ fn test() {
                                 ", None),
         ("foo.slice(foo.length\u{a0}- 1);", "foo.slice(\u{a0}- 1);", None),
     ];
+    let mut fix: Vec<ExpectFixTestCase> = fix.into_iter().map(Into::into).collect();
+    fix.extend(
+        [
+            ("names.slice(names.length - 5)", "names.slice(names.length - 5)", None, FixKind::Fix),
+            ("names.slice(names.length - 5)", "names.slice(- 5)", None, FixKind::Suggestion),
+            ("names.slice(names.length - 1)", "names.slice(- 1)", None, FixKind::Fix),
+            ("foo.at(foo.length - 1 - 1)", "foo.at(- 1 - 1)", None, FixKind::Suggestion),
+            (
+                "foo.slice(foo.length - 1, foo.length - 2)",
+                "foo.slice(- 1, - 2)",
+                None,
+                FixKind::Suggestion,
+            ),
+            (
+                "[].slice.apply(foo, [foo.length - 2, foo.length - 1])",
+                "[].slice.apply(foo, [- 2, - 1])",
+                None,
+                FixKind::Suggestion,
+            ),
+            (
+                "foo.at(foo.length - 0.9999999999999999)",
+                "foo.at(- 0.9999999999999999)",
+                None,
+                FixKind::Suggestion,
+            ),
+        ]
+        .map(ExpectFixTestCase::from),
+    );
     Tester::new(PreferNegativeIndex::NAME, PreferNegativeIndex::PLUGIN, pass, fail)
         .expect_fix(fix)
         .test_and_snapshot();

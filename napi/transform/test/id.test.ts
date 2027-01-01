@@ -87,4 +87,21 @@ export declare let state: Internal;`,
         + "}\n",
     );
   });
+
+  it.each([
+    ["export function (): void {}", "export declare function(): void;\n"],
+    [
+      "export function (a: string): void;\nexport function (a: string) {}",
+      "export declare function(a: string): void;\n",
+    ],
+    [
+      "namespace N { export function (): void {} }\nexport { N };",
+      "declare namespace N {\n\tfunction(): void;\n}\nexport { N };\n",
+    ],
+  ])("does not panic on a function with a missing name: %j", (source, expected) => {
+    const { code, errors } = isolatedDeclarationSync("test.ts", source);
+
+    expect(errors).not.toEqual([]);
+    expect(code).toBe(expected);
+  });
 });

@@ -287,6 +287,28 @@ color   :   red;
 A declaration swallowed by a `;`-less css-in-js placeholder is parsed structurally and FORMATTED (spacing/hex/number normalization);
 Prettier keeps it verbatim because postcss swallows the run as an opaque prelude string it can't format.
 
+## placeholder-semicolon-after-line-comment
+
+- Why: semantics (Prettier's `;` lands inside the `//` comment, so the next declaration joins this one)
+- Pin: `tests/fixtures/embedded/scss/placeholder-semicolon-after-line-comment.scss`
+
+```scss
+/* input (css-in-js: ${m} is a template placeholder) */
+${m} // c
+;
+x: 1;
+
+/* ours */
+${m}; // c
+x: 1;
+
+/* prettier */
+${m}// c;
+x: 1;
+```
+
+A `//` before the `;` rides past it, as after any other declaration.
+
 ## placeholder-property-name
 
 - Why: uniform-rule (same construct, same output: `${a}-${b}: 1rem`)
