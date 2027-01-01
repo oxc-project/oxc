@@ -173,38 +173,21 @@ fn test() {
     ];
 
     let fix = vec![
-        // Note: couldn't  fixed, because the fixer doesn't support to set the options for the fix cases.
-        // Todo: this need to fixer support option configuration.
-        // ("test(\"shows error\", () => {});", "it(\"shows error\", () => {});"),
-        // ("test.skip(\"shows error\");", "it.skip(\"shows error\");"),
-        // ("test.only('shows error');", "it.only('shows error');"),
-        // (
-        //     "describe('foo', () => { it('bar', () => {}); });",
-        //     "describe('foo', () => { test('bar', () => {}); });"
-        // ),
-        // (
-        //     "import { test } from \"vitest\"\ntest(\"shows error\", () => {});",
-        //     "import { it } from \"vitest\"\nit(\"shows error\", () => {});",
-        // ),
-        // ("describe(\"suite\", () => { it(\"foo\") })", "describe(\"suite\", () => { test(\"foo\") })"),
-        // ("test(\"foo\")", "it(\"foo\")"),
-        // ("describe(\"suite\", () => { it(\"foo\") })", "describe(\"suite\", () => { test(\"foo\") })"),
-        //
-        ("it(\"shows error\", () => {});", "test(\"shows error\", () => {});"),
+        ("it(\"shows error\", () => {});", "test(\"shows error\", () => {});", None),
         (
             "describe(\"suite\", () => { test(\"foo\") })",
             "describe(\"suite\", () => { it(\"foo\") })",
+            None,
         ),
+        ("it(\"foo\")", "test(\"foo\")", None),
+        ("test(\"foo\")", "it(\"foo\")", Some(serde_json::json!([{ "fn": "it" }]))),
+        ("test.skip(\"foo\")", "it.skip(\"foo\")", Some(serde_json::json!([{ "fn": "it" }]))),
+        ("test.only(\"foo\")", "it.only(\"foo\")", Some(serde_json::json!([{ "fn": "it" }]))),
         (
-            "describe(\"suite\", () => { test(\"foo\") })",
             "describe(\"suite\", () => { it(\"foo\") })",
-        ),
-        ("it(\"foo\")", "test(\"foo\")"),
-        (
             "describe(\"suite\", () => { test(\"foo\") })",
-            "describe(\"suite\", () => { it(\"foo\") })",
+            Some(serde_json::json!([{ "fn": "it", "withinDescribe": "test" }])),
         ),
-        ("it(\"foo\")", "test(\"foo\")"),
         // Todo: need to be fixed
         // (
         //     "import { it } from \"vitest\"\nit(\"foo\")",

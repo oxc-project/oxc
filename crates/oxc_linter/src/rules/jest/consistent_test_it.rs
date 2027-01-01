@@ -301,8 +301,7 @@ fn test() {
     ];
 
     let fix = vec![
-        // consistent-test-it with fn=test
-        ("it(\"foo\")", "test(\"foo\")"),
+        ("it(\"foo\")", "test(\"foo\")", None),
         (
             "
                 import { it } from '@jest/globals';
@@ -312,6 +311,7 @@ fn test() {
                 import { it } from '@jest/globals';
                 test(\"foo\")
             ",
+            None,
         ),
         (
             "
@@ -322,23 +322,19 @@ fn test() {
                 import { it as testThisThing } from '@jest/globals';
                 test(\"foo\")
             ",
+            None,
         ),
-        ("xit(\"foo\")", "xtest(\"foo\")"),
-        ("fit(\"foo\")", "test.only(\"foo\")"),
-        ("it.skip(\"foo\")", "test.skip(\"foo\")"),
-        ("it.concurrent(\"foo\")", "test.concurrent(\"foo\")"),
-        ("it.only(\"foo\")", "test.only(\"foo\")"),
-        ("it.each([])(\"foo\")", "test.each([])(\"foo\")"),
-        ("it.each``(\"foo\")", "test.each``(\"foo\")"),
-        // Note: couldn't fix
-        // Todo: this need to fixer support option configuration.
-        // (
-        //     "describe.each``(\"foo\", () => { it.each``(\"bar\") })",
-        //     "describe.each``(\"foo\", () => { test.each``(\"bar\") })",
-        // ),
+        ("xit(\"foo\")", "xtest(\"foo\")", None),
+        ("fit(\"foo\")", "test.only(\"foo\")", None),
+        ("it.skip(\"foo\")", "test.skip(\"foo\")", None),
+        ("it.concurrent(\"foo\")", "test.concurrent(\"foo\")", None),
+        ("it.only(\"foo\")", "test.only(\"foo\")", None),
+        ("it.each([])(\"foo\")", "test.each([])(\"foo\")", None),
+        ("it.each``(\"foo\")", "test.each``(\"foo\")", None),
         (
             "describe.each``(\"foo\", () => { test.each``(\"bar\") })",
             "describe.each``(\"foo\", () => { it.each``(\"bar\") })",
+            None,
         ),
         (
             "
@@ -353,6 +349,7 @@ fn test() {
                     it(\"is not valid, but should be\", () => {});
                 });
             ",
+            None,
         ),
         (
             "
@@ -367,145 +364,74 @@ fn test() {
                     it(\"is not valid, but should be\", () => {});
                 });
             ",
+            None,
         ),
-        // Note: couldn't fix, because the fixer couldn't be set option `fn=it`
-        // (
-        //     "describe(\"suite\", () => { it(\"foo\") })",
-        //     "describe(\"suite\", () => { test(\"foo\") })",
-        // ),
-        // consistent-test-it with fn=it
-        // ("test(\"foo\")", "it(\"foo\")"),
-        // ("xtest(\"foo\")", "xit(\"foo\")"),
-        // ("test.skip(\"foo\")", "it.skip(\"foo\")"),
-        // ("test.concurrent(\"foo\")", "it.concurrent(\"foo\")"),
-        // ("test.only(\"foo\")", "it.only(\"foo\")"),
-        // ("test.each([])(\"foo\")", "it.each([])(\"foo\")"),
-        // ("test.each``(\"foo\")", "it.each``(\"foo\")"),
         (
-            "describe.each``(\"foo\", () => { test.each``(\"bar\") })",
+            "describe(\"suite\", () => { test(\"foo\") })",
+            "describe(\"suite\", () => { it(\"foo\") })",
+            None,
+        ),
+        (
+            "describe(\"suite\", () => { test.only(\"foo\") })",
+            "describe(\"suite\", () => { it.only(\"foo\") })",
+            None,
+        ),
+        (
+            "describe(\"suite\", () => { xtest(\"foo\") })",
+            "describe(\"suite\", () => { xit(\"foo\") })",
+            None,
+        ),
+        (
+            "
+                import { xtest as dontTestThis } from '@jest/globals';
+                describe(\"suite\", () => { dontTestThis(\"foo\") });
+            ",
+            "
+                import { xtest as dontTestThis } from '@jest/globals';
+                describe(\"suite\", () => { xit(\"foo\") });
+            ",
+            None,
+        ),
+        (
+            "
+                import { describe as context, xtest as dontTestThis } from '@jest/globals';
+                context(\"suite\", () => { dontTestThis(\"foo\") });
+            ",
+            "
+                import { describe as context, xtest as dontTestThis } from '@jest/globals';
+                context(\"suite\", () => { xit(\"foo\") });
+            ",
+            None,
+        ),
+        (
+            "describe(\"suite\", () => { test.skip(\"foo\") })",
+            "describe(\"suite\", () => { it.skip(\"foo\") })",
+            None,
+        ),
+        (
+            "describe(\"suite\", () => { test.concurrent(\"foo\") })",
+            "describe(\"suite\", () => { it.concurrent(\"foo\") })",
+            None,
+        ),
+        ("test(\"foo\")", "it(\"foo\")", Some(serde_json::json!([{ "fn": "it" }]))),
+        ("test.skip(\"foo\")", "it.skip(\"foo\")", Some(serde_json::json!([{ "fn": "it" }]))),
+        ("test.only(\"foo\")", "it.only(\"foo\")", Some(serde_json::json!([{ "fn": "it" }]))),
+        (
+            "describe(\"suite\", () => { it(\"foo\") })",
+            "describe(\"suite\", () => { test(\"foo\") })",
+            Some(serde_json::json!([{ "fn": "it", "withinDescribe": "test" }])),
+        ),
+        ("xtest(\"foo\")", "xit(\"foo\")", Some(serde_json::json!([{ "fn": "it" }]))),
+        (
+            "test.each([])(\"foo\")",
+            "it.each([])(\"foo\")",
+            Some(serde_json::json!([{ "fn": "it" }])),
+        ),
+        (
             "describe.each``(\"foo\", () => { it.each``(\"bar\") })",
+            "describe.each``(\"foo\", () => { test.each``(\"bar\") })",
+            Some(serde_json::json!([{ "withinDescribe": "test" }])),
         ),
-        (
-            "describe(\"suite\", () => { test(\"foo\") })",
-            "describe(\"suite\", () => { it(\"foo\") })",
-        ),
-        //
-        // consistent-test-it with fn=test and withinDescribe=it
-        (
-            "describe(\"suite\", () => { test(\"foo\") })",
-            "describe(\"suite\", () => { it(\"foo\") })",
-        ),
-        (
-            "describe(\"suite\", () => { test.only(\"foo\") })",
-            "describe(\"suite\", () => { it.only(\"foo\") })",
-        ),
-        (
-            "describe(\"suite\", () => { xtest(\"foo\") })",
-            "describe(\"suite\", () => { xit(\"foo\") })",
-        ),
-        (
-            "
-                import { xtest as dontTestThis } from '@jest/globals';
-                describe(\"suite\", () => { dontTestThis(\"foo\") });
-            ",
-            "
-                import { xtest as dontTestThis } from '@jest/globals';
-                describe(\"suite\", () => { xit(\"foo\") });
-            ",
-        ),
-        (
-            "
-                import { describe as context, xtest as dontTestThis } from '@jest/globals';
-                context(\"suite\", () => { dontTestThis(\"foo\") });
-            ",
-            "
-                import { describe as context, xtest as dontTestThis } from '@jest/globals';
-                context(\"suite\", () => { xit(\"foo\") });
-            ",
-        ),
-        (
-            "describe(\"suite\", () => { test.skip(\"foo\") })",
-            "describe(\"suite\", () => { it.skip(\"foo\") })",
-        ),
-        (
-            "describe(\"suite\", () => { test.concurrent(\"foo\") })",
-            "describe(\"suite\", () => { it.concurrent(\"foo\") })",
-        ),
-        // consistent-test-it with fn=it and withinDescribe=test
-        (
-            "describe(\"suite\", () => { test(\"foo\") })",
-            "describe(\"suite\", () => { it(\"foo\") })",
-        ),
-        (
-            "describe(\"suite\", () => { test.only(\"foo\") })",
-            "describe(\"suite\", () => { it.only(\"foo\") })",
-        ),
-        (
-            "describe(\"suite\", () => { xtest(\"foo\") })",
-            "describe(\"suite\", () => { xit(\"foo\") })",
-        ),
-        (
-            "
-                import { xtest as dontTestThis } from '@jest/globals';
-                describe(\"suite\", () => { dontTestThis(\"foo\") });
-            ",
-            "
-                import { xtest as dontTestThis } from '@jest/globals';
-                describe(\"suite\", () => { xit(\"foo\") });
-            ",
-        ),
-        (
-            "
-                import { describe as context, xtest as dontTestThis } from '@jest/globals';
-                context(\"suite\", () => { dontTestThis(\"foo\") });
-            ",
-            "
-                import { describe as context, xtest as dontTestThis } from '@jest/globals';
-                context(\"suite\", () => { xit(\"foo\") });
-            ",
-        ),
-        (
-            "describe(\"suite\", () => { test.skip(\"foo\") })",
-            "describe(\"suite\", () => { it.skip(\"foo\") })",
-        ),
-        (
-            "describe(\"suite\", () => { test.concurrent(\"foo\") })",
-            "describe(\"suite\", () => { it.concurrent(\"foo\") })",
-        ),
-        // Note: couldn't fix
-        // Todo: this need to fixer support option configuration.
-        // consistent-test-it with fn=test and withinDescribe=test
-        // (
-        //     "describe(\"suite\", () => { it(\"foo\") })",
-        //     "describe(\"suite\", () => { test(\"foo\") })",
-        // ),
-        // ("it(\"foo\")", "test(\"foo\")"),
-        //
-        // consistent-test-it with fn=it and withinDescribe=it
-        (
-            "describe(\"suite\", () => { test(\"foo\") })",
-            "describe(\"suite\", () => { it(\"foo\") })",
-        ),
-        // ("test(\"foo\")", "it(\"foo\")"),
-        // consistent-test-it defaults without config object
-        (
-            "describe(\"suite\", () => { test(\"foo\") })",
-            "describe(\"suite\", () => { it(\"foo\") })",
-        ),
-        // consistent-test-it with withinDescribe=it
-        ("it(\"foo\")", "test(\"foo\")"),
-        (
-            "describe(\"suite\", () => { test(\"foo\") })",
-            "describe(\"suite\", () => { it(\"foo\") })",
-        ),
-        // consistent-test-it with withinDescribe=test
-        ("it(\"foo\")", "test(\"foo\")"),
-        // Note: couldn't fixed
-        // Todo: this need to fixer support option configuration.
-        // (
-        //     "describe(\"suite\", () => { it(\"foo\") })",
-        //     "describe(\"suite\", () => { test(\"foo\") })",
-        // ),
     ];
 
     Tester::new(ConsistentTestIt::NAME, ConsistentTestIt::PLUGIN, pass, fail)
