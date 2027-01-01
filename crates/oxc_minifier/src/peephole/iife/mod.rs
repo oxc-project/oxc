@@ -24,7 +24,7 @@ use super::{PeepholeOptimizations, inline_call::InlineCost};
 
 mod exits;
 
-use exits::BlockResult;
+use exits::{BlockResult, Initializer};
 
 impl<'a> PeepholeOptimizations {
     /// Seed parameter constants before traversing an immediately invoked function.
@@ -1641,9 +1641,51 @@ impl<'a> PeepholeOptimizations {
         Self::take_call_block(expr, BlockResult::Return, destination, ctx)
     }
 
+    pub(super) fn inline_iife_initializer(
+        decl: &mut VariableDeclarator<'a>,
+        kind: VariableDeclarationKind,
+        output: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Statement<'a>> {
+        let init = decl.init.as_mut()?;
+        let Expression::CallExpression(call) = init else { return None };
+        if !matches!(
+            call.callee,
+            Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+        ) || ctx.is_tree_shake_only()
+            || !ctx.current_scope_flags().is_strict_mode()
+            || ctx.current_scope_flags().contains_direct_eval()
+            || !ctx.current_scope_flags().is_function()
+            || !ctx.supports_feature(ESFeature::ES2015BlockScoping)
+            || !ctx.options().treeshake.manual_pure_functions.is_empty()
+        {
+            return None;
+        }
+        let destination = ctx.current_scope_id();
+        if kind == VariableDeclarationKind::Let
+            && let BindingPattern::BindingIdentifier(id) = &decl.id
+        {
+            let block = Self::take_call_block(
+                init,
+                BlockResult::Initialize(Initializer::Binding(id.name, id.symbol_id())),
+                destination,
+                ctx,
+            )?;
+            ctx.drop_expression(init);
+            decl.init = None;
+            return Some(block);
+        }
+        Self::take_call_block(
+            init,
+            BlockResult::Initialize(Initializer::Temporary(output)),
+            destination,
+            ctx,
+        )
+    }
+
     fn take_call_block(
         expr: &mut Expression<'a>,
-        result: BlockResult,
+        result: BlockResult<'a, '_>,
         destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
@@ -1675,11 +1717,12 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
         let (last, preceding) = body.statements.split_last()?;
-        let rewrite = result.plan(last, preceding, ctx)?;
+        let allow_returns = !matches!(result, BlockResult::Discard);
+        let rewrite = result.plan(last, preceding, scope_id, ctx)?;
         let mut check = IifeScopeCheck {
             is_arrow: flags.is_arrow(),
             check_statements: true,
-            allow_returns: matches!(result, BlockResult::Return),
+            allow_returns,
             ..IifeScopeCheck::default()
         };
         for stmt in preceding {
@@ -1702,7 +1745,7 @@ impl<'a> PeepholeOptimizations {
         } else {
             Self::bind_iife_parameters(params, &call.arguments, body, scope_id, destination, ctx)?
         };
-        rewrite.apply(body, ctx);
+        let read = rewrite.apply(body, scope_id, call.span, destination, ctx);
         let mut statements = body.statements.take_in(ctx);
         ctx.dissolve_iife_scope(scope_id);
         let block = |statements, scope| {
@@ -1750,7 +1793,11 @@ impl<'a> PeepholeOptimizations {
                 statements.insert(0, declaration);
             }
         }
-        Some(block(statements, parameter_scope))
+        let block = block(statements, parameter_scope);
+        if let Some(read) = read {
+            ctx.replace_expression(expr, read);
+        }
+        Some(block)
     }
 
     fn bind_iife_parameters(

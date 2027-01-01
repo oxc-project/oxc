@@ -1421,6 +1421,62 @@ fn share_declaration_for_repeated_arrow_arguments() {
 }
 
 #[test]
+fn statement_iife_initializers() {
+    test_smallest(
+        "export function f(n) { let v = (function(x) { if (!x) throw Error(); let v = read(x); return v })(n); use(v); return v }",
+        "export function f(n) { let v; if (!n) throw Error(); return v = read(n), use(v), v }",
+    );
+    test_smallest(
+        "export function f(n) { let v = (function(x) { if (!x) throw Error(); return x.value })(n), b = next(v); return [v, b] }",
+        "export function f(n) { let v; if (!n) throw Error(); v = n.value; let b = next(v); return [v, b] }",
+    );
+    test_smallest(
+        "export function f(n) { var v = (function(x) { if (!x) throw Error(); return x.value })(n); return [v] }",
+        "export function f(n) { let t$1; if (!n) throw Error(); return t$1 = n.value, [t$1] }",
+    );
+    for (body, expected) in [
+        (
+            "let a = first(x), b = second(x); return [b, a]",
+            "let v; { let a = first(n); v = [second(n), a] } return [v]",
+        ),
+        (
+            "if (!x) throw Error(); return x.value",
+            "let v; if (!n) throw Error(); return v = n.value, [v]",
+        ),
+        (
+            "let a = read(x); if (a.ok) return a.value",
+            "let v; { let a = read(n); a.ok && (v = a.value) } return [v]",
+        ),
+    ] {
+        test_smallest(
+            &format!(
+                "export function f(n) {{ const v = (function(x) {{ {body} }})(n); return [v] }}"
+            ),
+            &format!("export function f(n) {{ {expected} }}"),
+        );
+    }
+}
+
+#[test]
+fn preserve_initializer_exits() {
+    for body in [
+        "let v = read(x); if (v.ok) return v.value",
+        "if (x) return x; if (stop) throw Error(); return fallback()",
+        "if (!x) throw Error(); return function() {}",
+        "if (!x) throw Error(); return this.value",
+    ] {
+        test_smallest(
+            &format!(
+                "export function f(n) {{ const v = (function(x) {{ {body} }})(n); use(v); return v }}"
+            ),
+            &format!(
+                "export function f(n) {{ let v = (function(x) {{ {body} }})(n); return use(v), v }}"
+            ),
+        );
+    }
+}
+
+#[test]
 fn guarded_iife_initializers() {
     test_smallest(
         "export function f(n) { const v = (function(x) { if (x.types.length === 1) return x.types[0] })(n); return [v] }",
