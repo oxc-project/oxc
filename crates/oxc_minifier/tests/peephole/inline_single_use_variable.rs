@@ -28,6 +28,21 @@ fn test_keep_names(source_text: &str, expected: &str) {
 }
 
 #[test]
+fn test_inline_into_string_literal_method_argument() {
+    test(
+        "function f() { let x = read(); return 'abc'.includes(x) }",
+        "function f() { return 'abc'.includes(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return 'abc'.replace('a', x) }",
+        "function f() { return 'abc'.replace('a', read()) }",
+    );
+    test_same("function f() { let x = read(); return 'abc'.replace(other(), x) }");
+    test_same("function f() { let x = read(); return 'abc'.custom(x) }");
+    test_same("function f(s) { let x = read(); return s.includes(x) }");
+}
+
+#[test]
 fn test_inline_into_static_builtin_method_argument() {
     test(
         "function f() { let x = read(); return JSON.parse(x) }",

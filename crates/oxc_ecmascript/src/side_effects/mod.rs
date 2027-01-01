@@ -7,7 +7,8 @@ mod statements;
 pub use context::{MayHaveSideEffectsContext, PropertyReadSideEffects};
 pub use known_globals::{
     is_error_constructor, is_pure_global_constructor, is_regexp_syntax_supported,
-    is_stable_builtin_property, is_typed_array_constructor, is_valid_regexp,
+    is_stable_builtin_property, is_string_prototype_property, is_typed_array_constructor,
+    is_valid_regexp,
 };
 pub use pure_function::is_pure_function;
 

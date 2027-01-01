@@ -596,6 +596,21 @@ fn is_function_prototype_property(property: &str) -> bool {
         || is_object_prototype_property(property)
 }
 
+/// Whether a string literal exposes this property without running a getter.
+#[rustfmt::skip]
+pub fn is_string_prototype_property(property: &str) -> bool {
+    is_object_prototype_property(property) || matches!(property,
+        "anchor" | "at" | "big" | "blink" | "bold" | "charAt" | "charCodeAt" | "codePointAt"
+        | "concat" | "endsWith" | "fixed" | "fontcolor" | "fontsize" | "includes" | "indexOf"
+        | "isWellFormed" | "italics" | "lastIndexOf" | "length" | "link" | "localeCompare"
+        | "match" | "matchAll" | "normalize" | "padEnd" | "padStart" | "repeat" | "replace"
+        | "replaceAll" | "search" | "slice" | "small" | "split" | "startsWith" | "strike"
+        | "sub" | "substr" | "substring" | "sup" | "toLocaleLowerCase" | "toLocaleUpperCase"
+        | "toLowerCase" | "toUpperCase" | "toWellFormed" | "trim" | "trimEnd" | "trimLeft"
+        | "trimRight" | "trimStart"
+    )
+}
+
 /// Whether a property read is stable assuming ECMAScript built-ins are not patched.
 /// Host APIs such as `console` may be safe to read without being stable.
 pub fn is_stable_builtin_property(global: &str, property: &str) -> bool {
@@ -769,16 +784,7 @@ pub(super) fn is_known_global_property_deep(global: &str, middle: &str, property
             | "intersection" | "isDisjointFrom" | "isSubsetOf" | "isSupersetOf" | "keys"
             | "symmetricDifference" | "union" | "values"
         ),
-        "String" => is_object_prototype_property(property) || matches!(property,
-            "anchor" | "at" | "big" | "blink" | "bold" | "charAt" | "charCodeAt" | "codePointAt"
-            | "concat" | "endsWith" | "fixed" | "fontcolor" | "fontsize" | "includes" | "indexOf"
-            | "isWellFormed" | "italics" | "lastIndexOf" | "length" | "link" | "localeCompare"
-            | "match" | "matchAll" | "normalize" | "padEnd" | "padStart" | "repeat" | "replace"
-            | "replaceAll" | "search" | "slice" | "small" | "split" | "startsWith" | "strike"
-            | "sub" | "substr" | "substring" | "sup" | "toLocaleLowerCase" | "toLocaleUpperCase"
-            | "toLowerCase" | "toUpperCase" | "toWellFormed" | "trim" | "trimEnd" | "trimLeft"
-            | "trimRight" | "trimStart"
-        ),
+        "String" => is_string_prototype_property(property),
         // Excludes URL prototype getters (`href`, `origin`, etc.), which throw `TypeError`.
         "URL" => is_object_prototype_property(property) || property == "toJSON",
         // Excludes `size` (throws `TypeError` on `URLSearchParams.prototype`).
