@@ -1582,7 +1582,7 @@ impl<'a> PeepholeOptimizations {
         let span = exit.span();
         let scope = ctx.current_scope_id();
         ctx.set_current_scope_id(try_scope);
-        exits::store_return(exit, name, symbol, ctx);
+        exits::store_return(exit, name, symbol, exits::ExitAction::Store, ctx);
         ctx.set_current_scope_id(body_scope);
         let read = ctx.new_read_identifier(span, name, Some(symbol));
         ctx.set_current_scope_id(scope);
@@ -1716,9 +1716,9 @@ impl<'a> PeepholeOptimizations {
         {
             return None;
         }
-        let (last, preceding) = body.statements.split_last()?;
         let allow_returns = !matches!(result, BlockResult::Discard);
-        let rewrite = result.plan(last, preceding, scope_id, ctx)?;
+        let rewrite = result.plan(&mut body.statements, scope_id, ctx)?;
+        let (last, preceding) = body.statements.split_last()?;
         let mut check = IifeScopeCheck {
             is_arrow: flags.is_arrow(),
             check_statements: true,

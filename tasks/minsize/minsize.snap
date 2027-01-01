@@ -12,7 +12,7 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 555.77 kB   | 259,783 B   | 86,506 B    | 72,988 B    |           3 | d3.js
 
-1.01 MB     | 434,945 B   | 121,350 B   | 105,271 B   |           2 | bundle.min.js
+1.01 MB     | 434,937 B   | 121,357 B   | 105,225 B   |           2 | bundle.min.js
 
 1.25 MB     | 631,566 B   | 156,547 B   | 127,552 B   |           3 | three.js
 
@@ -22,5 +22,5 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 6.69 MB     | 2,115,869 B | 451,034 B   | 354,692 B   |           3 | antd.js
 
-10.95 MB    | 3,274,481 B | 836,425 B   | 626,712 B   |           5 | typescript.js
+10.95 MB    | 3,274,448 B | 836,456 B   | 626,720 B   |           5 | typescript.js
 

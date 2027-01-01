@@ -1434,6 +1434,14 @@ fn statement_iife_initializers() {
         "export function f(n) { var v = (function(x) { if (!x) throw Error(); return x.value })(n); return [v] }",
         "export function f(n) { let t$1; if (!n) throw Error(); return t$1 = n.value, [t$1] }",
     );
+    test_smallest(
+        "export function f(n) { let v = (function(x) { for (let t of x) if (t.ok) return t })(n), b = next(v); return [v, b] }",
+        "export function f(n) { let v; for (let t of n) if (t.ok) { v = t; break } let b = next(v); return [v, b] }",
+    );
+    test_smallest(
+        "export function f(n) { var v = (function(x) { try { return x() } catch { return null } })(n); return [v] }",
+        "export function f(n) { let t$1; try { t$1 = n() } catch { t$1 = null } return [t$1] }",
+    );
     for (body, expected) in [
         (
             "let a = first(x), b = second(x); return [b, a]",
@@ -1446,6 +1454,26 @@ fn statement_iife_initializers() {
         (
             "let a = read(x); if (a.ok) return a.value",
             "let v; { let a = read(n); a.ok && (v = a.value) } return [v]",
+        ),
+        (
+            "for (let t of x) if (t.ok) return t",
+            "let v; for (let t of n) if (t.ok) { v = t; break } return [v]",
+        ),
+        (
+            "let a = 0; for (let t of x) a += t; return a",
+            "let v; { let a = 0; for (let t of n) a += t; v = a } return [v]",
+        ),
+        (
+            "try { return x.read() } catch { return null }",
+            "let v; try { v = n.read() } catch { v = null } return [v]",
+        ),
+        (
+            "try { return x() } finally { done() }",
+            "let v; try { v = n() } finally { done() } return [v]",
+        ),
+        (
+            "switch (x) { case 1: case 2: return a(); case 3: return b(); case 4: return c(); default: return d() }",
+            "let v; switch (n) { case 1: case 2: v = a(); break; case 3: v = b(); break; case 4: v = c(); break; default: v = d() } return [v]",
         ),
     ] {
         test_smallest(
@@ -1462,6 +1490,12 @@ fn preserve_initializer_exits() {
     for body in [
         "let v = read(x); if (v.ok) return v.value",
         "if (x) return x; if (stop) throw Error(); return fallback()",
+        "for (let i of x) if (i) return i; return fallback()",
+        "try { return x() } finally { if (stop) return other() }",
+        "for (let i of x) try { return i } finally { if (skip()) continue }",
+        "try { for (let i of x) return i } catch {}",
+        "for (let v of x) if (v.ok) return v",
+        "try { try { return x() } finally { cleanup() } } catch {}",
         "if (!x) throw Error(); return function() {}",
         "if (!x) throw Error(); return this.value",
     ] {
