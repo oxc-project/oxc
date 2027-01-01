@@ -5,11 +5,9 @@ use oxc_str::Ident;
 use oxc_traverse::BoundIdentifier;
 
 use crate::{
-    common::{
-        class_transform::ClassTransform,
-        helper_loader::{Helper, helper_call},
-    },
+    common::helper_loader::{Helper, helper_call},
     context::TraverseCtx,
+    state::LoweredConstructorInitsLocation,
 };
 
 use super::TypeScript;
@@ -45,38 +43,74 @@ impl<'a> TypeScript<'a> {
 
         let class_transform = ctx.state.class_transform;
         let use_set = self.uses_set_for_lowered_fields(class_transform);
-        let declare_then_assign =
-            !use_set && matches!(class_transform, ClassTransform::StandardDecorators { .. });
+        let declare_then_assign = self.declares_lowered_parameter_properties(class_transform);
         let use_define_property = !use_set && !declare_then_assign;
 
-        let statements = if use_define_property {
-            Self::convert_constructor_params_define(params, ctx).collect::<Vec<_>>()
+        let exprs = if use_define_property {
+            Self::convert_constructor_params_define_exprs(params, ctx).collect::<Vec<_>>()
         } else {
-            Self::convert_constructor_params(params, ctx).collect::<Vec<_>>()
+            Self::convert_constructor_params_exprs(params, ctx).collect::<Vec<_>>()
         };
 
         let constructor_body_statements = &mut constructor.value.body.as_mut().unwrap().statements;
-        let insert_position = match inits {
-            Some(inits) if declare_then_assign => inits.after_all_inits,
-            Some(inits) => inits.after_method_inits,
-            None => Self::get_super_call_position(constructor_body_statements),
-        };
-
-        constructor_body_statements.splice(insert_position..insert_position, statements);
+        if let Some(inits) = inits {
+            let insert_position =
+                if declare_then_assign { inits.after_all_inits } else { inits.after_method_inits };
+            match inits.location {
+                LoweredConstructorInitsLocation::ConstructorBody => {
+                    let ast = &ctx.ast;
+                    let statements = exprs
+                        .into_iter()
+                        .map(|expr| Statement::new_expression_statement(SPAN, expr, ast));
+                    constructor_body_statements
+                        .splice(insert_position..insert_position, statements);
+                }
+                LoweredConstructorInitsLocation::SuperFnInsideConstructor => {
+                    let Statement::VariableDeclaration(var_decl) =
+                        &mut constructor_body_statements[0]
+                    else {
+                        unreachable!(
+                            "SuperFnInsideConstructor inserts `var _super = ...` at index 0"
+                        );
+                    };
+                    let Some(Expression::ArrowFunctionExpression(arrow)) =
+                        &mut var_decl.declarations[0].init
+                    else {
+                        unreachable!("SuperFnInsideConstructor initializes `_super` as arrow fn");
+                    };
+                    let ArrowFunctionBody::SequenceExpression(seq) = &mut arrow.body else {
+                        unreachable!(
+                            "SuperFnInsideConstructor arrow body is a sequence expression"
+                        );
+                    };
+                    seq.expressions.splice(insert_position..insert_position, exprs);
+                }
+            }
+        } else {
+            // No initializers were inserted into the constructor body or an in-constructor `_super`
+            // helper (either the class had no lowered instance initializers, or `super()` appeared
+            // in constructor params and `_super` was emitted outside the constructor's scope).
+            let insert_position = Self::get_super_call_position(constructor_body_statements);
+            let ast = &ctx.ast;
+            let statements =
+                exprs.into_iter().map(|expr| Statement::new_expression_statement(SPAN, expr, ast));
+            constructor_body_statements.splice(insert_position..insert_position, statements);
+        }
     }
 
-    /// Convert constructor parameter properties to `_defineProperty(this, "x", x)` statements.
-    fn convert_constructor_params_define(
+    /// Convert constructor parameter properties to `_defineProperty(this, "x", x)` expressions.
+    fn convert_constructor_params_define_exprs(
         params: &ArenaVec<'a, FormalParameter<'a>>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> impl Iterator<Item = Statement<'a>> {
+    ) -> impl Iterator<Item = Expression<'a>> {
         let source_text = ctx.state.source_text;
         params
             .iter()
             .filter(|param| param.has_modifier())
             .filter_map(|param| param.pattern.get_binding_identifier())
             .map(|id| {
-                // `id.name` may be renamed by clash detection; use span to recover the original source name.
+                // `id.name` may have been renamed during scope/clash renaming, whereas the
+                // emitted property key must preserve the original source identifier name.
                 let prop_name = Ident::from(id.span.source_text(source_text));
                 let this = Expression::new_this_expression(SPAN, ctx);
                 let key = Expression::new_string_literal(id.span, prop_name, None, ctx);
@@ -87,7 +121,7 @@ impl<'a> TypeScript<'a> {
                 );
                 let mut call = helper_call(Helper::DefineProperty, arguments, ctx);
                 call.span = id.span;
-                Statement::new_expression_statement(SPAN, Expression::CallExpression(call), ctx)
+                Expression::CallExpression(call)
             })
     }
 }

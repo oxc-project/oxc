@@ -343,11 +343,15 @@ impl<'a> Traverse<'a, TransformState<'a>> for ClassProperties<'a> {
 
     #[expect(clippy::inline_always)]
     #[inline(always)] // Because this is a no-op in release mode
-    fn exit_program(&mut self, _program: &mut Program<'a>, _ctx: &mut TraverseCtx<'a>) {
+    fn exit_program(&mut self, _program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         debug_assert_eq!(self.private_field_count, 0);
         debug_assert!(
             !self.decorator_state.has_leftover_class_entries(),
             "per-class decorator data outlived its class"
+        );
+        debug_assert!(
+            ctx.state.has_no_lowered_constructor_inits(),
+            "lowered constructor inits outlived their constructor"
         );
     }
 

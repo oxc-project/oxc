@@ -108,12 +108,23 @@ impl<'a> TypeScript<'a> {
 
     /// Whether a class whose fields are lowered uses assignment semantics (`this.x = x`)
     /// instead of define semantics (`_defineProperty(this, "x", x)`).
-    fn uses_set_for_lowered_fields(&self, class_transform: ClassTransform) -> bool {
+    pub(super) fn uses_set_for_lowered_fields(&self, class_transform: ClassTransform) -> bool {
         self.set_public_class_fields
             || matches!(
                 class_transform,
                 ClassTransform::ClassProperties { options, .. } if options.loose
             )
+    }
+
+    /// Whether lowered parameter properties should be declared as uninitialized fields on class
+    /// entry and assigned after all lowered field initializers (ES2022+ standard decorators under
+    /// define semantics).
+    pub(super) fn declares_lowered_parameter_properties(
+        &self,
+        class_transform: ClassTransform,
+    ) -> bool {
+        !self.uses_set_for_lowered_fields(class_transform)
+            && matches!(class_transform, ClassTransform::StandardDecorators { .. })
     }
 }
 
@@ -182,8 +193,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
             // standard decorators. Declare parameter properties as uninitialized fields so
             // class-properties lowers them before other fields, matching native ES2022 `tsc`.
             if !class.declare
-                && !self.set_public_class_fields
-                && matches!(ctx.state.class_transform, ClassTransform::StandardDecorators { .. })
+                && self.declares_lowered_parameter_properties(ctx.state.class_transform)
             {
                 let start = self.parameter_properties.len();
                 Self::collect_parameter_properties(class, &mut self.parameter_properties);

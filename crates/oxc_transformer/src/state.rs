@@ -22,15 +22,27 @@ use crate::{
     },
 };
 
-/// Statement indices recorded by `ClassProperties` when it inserts instance initializers directly
-/// into an existing constructor body, so the TypeScript transform can place constructor parameter
-/// property initializations in the right position relative to them.
+/// Where `ClassProperties` placed instance initializers for an existing constructor.
+#[derive(Clone, Copy, Debug)]
+pub enum LoweredConstructorInitsLocation {
+    /// Inserted directly as statements in `constructor.body.statements`.
+    ConstructorBody,
+    /// Inserted inside the `var _super = (..._args) => (super(..._args), <inits...>, this);`
+    /// sequence expression at `constructor.body.statements[0]`.
+    SuperFnInsideConstructor,
+}
+
+/// Initializer positions recorded by `ClassProperties` when it inserts instance initializers for
+/// an existing constructor, so the TypeScript transform can place constructor parameter property
+/// initializations in the right position relative to them.
 #[derive(Clone, Copy, Debug)]
 pub struct LoweredConstructorInits {
-    /// Statement index right after private method installation and decorator `addInitializer`
-    /// callbacks, and before other instance field initializers.
+    /// Where the instance initializers were inserted.
+    pub location: LoweredConstructorInitsLocation,
+    /// Index right after private method installation and decorator `addInitializer` callbacks,
+    /// and before other instance field initializers.
     pub after_method_inits: usize,
-    /// Statement index right after all inserted instance initializers (including field initializers).
+    /// Index right after all inserted instance initializers (including field initializers).
     pub after_all_inits: usize,
 }
 
@@ -162,6 +174,11 @@ impl<'a> TransformState<'a> {
         constructor_scope_id: ScopeId,
     ) -> Option<LoweredConstructorInits> {
         self.lowered_constructor_inits.remove(&constructor_scope_id)
+    }
+
+    /// Whether all recorded constructor initializer entries have been consumed.
+    pub fn has_no_lowered_constructor_inits(&self) -> bool {
+        self.lowered_constructor_inits.is_empty()
     }
 
     pub fn take_errors(&mut self) -> Vec<OxcDiagnostic> {

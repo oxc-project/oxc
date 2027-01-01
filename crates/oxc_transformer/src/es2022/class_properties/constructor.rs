@@ -116,7 +116,7 @@ use oxc_traverse::BoundIdentifier;
 use crate::{
     common::var_declarations::VarDeclarationsStore,
     context::TraverseCtx,
-    state::LoweredConstructorInits,
+    state::{LoweredConstructorInits, LoweredConstructorInitsLocation},
     utils::ast_builder::{
         create_assignment, create_class_constructor_with_params, create_super_call,
     },
@@ -231,6 +231,7 @@ impl<'a> ClassProperties<'a> {
         // Create a constructor if there isn't one.
         match instance_inits_insert_location {
             InstanceInitsInsertLocation::NewConstructor => {
+                // No existing constructor, so there are no constructor parameter properties.
                 Self::insert_constructor(
                     body,
                     instance_inits,
@@ -254,6 +255,7 @@ impl<'a> ClassProperties<'a> {
                     ctx.state.record_lowered_constructor_inits(
                         constructor.scope_id(),
                         LoweredConstructorInits {
+                            location: LoweredConstructorInitsLocation::ConstructorBody,
                             after_method_inits: stmt_index + method_init_count,
                             after_all_inits: stmt_index + total_init_count,
                         },
@@ -261,15 +263,33 @@ impl<'a> ClassProperties<'a> {
                 }
             }
             InstanceInitsInsertLocation::SuperFnInsideConstructor(super_binding) => {
+                let constructor = constructor.as_mut().unwrap();
+                let total_init_count = instance_inits.len();
                 self.create_super_function_inside_constructor(
-                    constructor.as_mut().unwrap(),
+                    constructor,
                     instance_inits,
                     &super_binding,
                     instance_inits_scope_id,
                     ctx,
                 );
+                if ctx.state.source_type.is_typescript()
+                    && constructor.params.items.iter().any(FormalParameter::has_modifier)
+                {
+                    ctx.state.record_lowered_constructor_inits(
+                        constructor.scope_id(),
+                        LoweredConstructorInits {
+                            location: LoweredConstructorInitsLocation::SuperFnInsideConstructor,
+                            // Element 0 in `_super`'s sequence expression is `super(..._args)`.
+                            after_method_inits: 1 + method_init_count,
+                            after_all_inits: 1 + total_init_count,
+                        },
+                    );
+                }
             }
             InstanceInitsInsertLocation::SuperFnOutsideClass(super_binding) => {
+                // `_super` is emitted outside the constructor's scope and cannot read constructor
+                // parameters; TypeScript falls back to inserting parameter property inits at the
+                // start of the constructor body (after parameter `super()` evaluation).
                 self.create_super_function_outside_constructor(
                     instance_inits,
                     &super_binding,

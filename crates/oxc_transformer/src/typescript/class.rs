@@ -1003,6 +1003,33 @@ impl<'a> TypeScript<'a> {
             .clone()
     }
 
+    /// Build `this.<prop> = <param>` expression for a parameter property binding identifier.
+    fn convert_constructor_param_expr(
+        id: &BindingIdentifier<'a>,
+        source_text: &'a str,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Expression<'a> {
+        // `id.name` may have been renamed during scope/clash renaming, whereas the
+        // emitted property key must preserve the original source identifier name.
+        let prop_name = Ident::from(id.span.source_text(source_text));
+        let target = create_this_property_assignment(id.span, prop_name, ctx);
+        let value = BoundIdentifier::from_binding_ident(id).create_read_expression(ctx);
+        Expression::new_assignment_expression(SPAN, AssignmentOperator::Assign, target, value, ctx)
+    }
+
+    /// Convert constructor parameters that include modifier to `this.x = x` expressions.
+    pub(super) fn convert_constructor_params_exprs(
+        params: &ArenaVec<'a, FormalParameter<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> impl Iterator<Item = Expression<'a>> {
+        let source_text = ctx.state.source_text;
+        params
+            .iter()
+            .filter(|param| param.has_modifier())
+            .filter_map(|param| param.pattern.get_binding_identifier())
+            .map(move |id| Self::convert_constructor_param_expr(id, source_text, ctx))
+    }
+
     /// Convert constructor parameters that include modifier to `this` assignments
     pub(super) fn convert_constructor_params(
         params: &ArenaVec<'a, FormalParameter<'a>>,
@@ -1013,12 +1040,9 @@ impl<'a> TypeScript<'a> {
             .iter()
             .filter(|param| param.has_modifier())
             .filter_map(|param| param.pattern.get_binding_identifier())
-            .map(|id| {
-                // `id.name` may be renamed by clash detection; use span to recover the original source name.
-                let prop_name = Ident::from(id.span.source_text(source_text));
-                let target = create_this_property_assignment(id.span, prop_name, ctx);
-                let value = BoundIdentifier::from_binding_ident(id).create_read_expression(ctx);
-                Self::create_assignment(target, value, ctx)
+            .map(move |id| {
+                let expr = Self::convert_constructor_param_expr(id, source_text, ctx);
+                Statement::new_expression_statement(SPAN, expr, ctx)
             })
     }
 
