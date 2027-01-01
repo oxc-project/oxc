@@ -1658,3 +1658,14 @@ fn inline_result_after_finally() {
         "export function run(a){return [(function(x){try{return effect(()=>x)}finally{cleanup()}})(a)]}",
     );
 }
+
+#[test]
+fn inline_stable_loop_arguments() {
+    test_smallest(
+        "export function run(a,b){function h(m,k){const v=m.get(k);if(v)return v;return 0}const m=new Map([[0,a],[1,b]]);for(let i=0;i<2;i++){const r=h(m,i);if(r)return r}return 0}",
+        "export function run(a,b){let m=/* @__PURE__ */ new Map([[0,a],[1,b]]);for(let i=0;i<2;i++){let r=m.get(i)||0;if(r)return r}return 0}",
+    );
+    test_same(
+        "export function run(m){for(let i=0;i<2;i++)use((function(o,k){return o.get(k)})(m,i)),use(()=>i++)}",
+    );
+}
