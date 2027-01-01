@@ -1009,3 +1009,12 @@ fn inline_anonymous_class_heritage() {
         "export function run(){return class extends class extends class extends Array{}{}{}}",
     );
 }
+
+#[test]
+fn inline_past_shadowed_var_initializer() {
+    test_smallest(
+        "export function run(a,b){var mod=effect;const c=function(){mod(a)};const g=function(){for(;;){c();break}};return function(){var mod=effect(mod);g()}()}",
+        "export function run(a,b){var mod=effect;effect(void 0),mod(a)}",
+    );
+    test_same("export function run(x){var x=effect(x);return x}");
+}

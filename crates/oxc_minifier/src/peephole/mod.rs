@@ -412,9 +412,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
         let mut frame = BodyFrame::new(ctx.current_scope_id());
         // A single-use initializer can disappear before declarations are joined.
-        if let Some(Statement::VariableDeclaration(decl)) = body.statements.first()
+        if let Some(Statement::VariableDeclaration(decl)) = body.statements.first_mut()
             && decl.kind.is_var()
         {
+            Self::fold_initial_var_read(decl, ctx);
             frame.can_share_var = decl.declarations.iter().any(|d| {
                 d.id.get_binding_identifier().is_some_and(|id| {
                     ctx.state.symbols.usage(id.symbol_id()).has_multiple_reads()
