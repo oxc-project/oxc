@@ -105,6 +105,10 @@ fn returned<'b, 'a>(body: &'b FunctionBody<'a>) -> Option<&'b Expression<'a>> {
 type Callers<'a> = ArenaHashMap<'a, SymbolId, ArenaVec<'a, (SymbolId, usize)>>;
 
 impl<'a> InlineFunction<'a> {
+    pub(super) fn inline_all_calls(&self) -> bool {
+        self.sites.inline_all
+    }
+
     pub(super) fn explicit_call_target<'b>(
         call: &'b CallExpression<'a>,
     ) -> Option<&'b IdentifierReference<'a>> {
