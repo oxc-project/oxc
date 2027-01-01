@@ -7,8 +7,8 @@ use oxc_ecmascript::{
     BoundNames,
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
     side_effects::{
-        MayHaveSideEffects, is_stable_builtin_callee, is_stable_builtin_property,
-        is_string_prototype_property,
+        MayHaveSideEffects, is_number_prototype_property, is_stable_builtin_callee,
+        is_stable_builtin_property, is_string_prototype_property,
     },
 };
 use oxc_semantic::{ScopeFlags, SymbolId};
@@ -2382,6 +2382,7 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                     self.ctx.is_global_reference(id)
                         && is_stable_builtin_property(id.name.as_str(), property)
                 }
+                Expression::NumericLiteral(_) => is_number_prototype_property(property),
                 Expression::StringLiteral(_) => is_string_prototype_property(property),
                 _ => false,
             };
