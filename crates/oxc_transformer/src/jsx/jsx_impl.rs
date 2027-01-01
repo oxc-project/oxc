@@ -1156,9 +1156,8 @@ fn get_read_identifier_reference<'a>(
     ctx: &mut TraverseCtx<'a>,
 ) -> Expression<'a> {
     let name = Ident::from(name);
-    let reference_id = ctx.create_reference_in_current_scope(name, ReferenceFlags::Read);
-    let ident = IdentifierReference::boxed_with_reference_id(span, name, reference_id, ctx);
-    Expression::Identifier(ident)
+    let symbol_id = ctx.scoping().find_binding(ctx.current_scope_id(), name);
+    ctx.create_ident_expr(span, name, symbol_id, ReferenceFlags::Read)
 }
 
 fn create_static_member_expression<'a>(
