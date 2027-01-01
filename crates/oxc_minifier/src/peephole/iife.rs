@@ -536,6 +536,36 @@ impl<'a> PeepholeOptimizations {
                 .all(|&id| id == index.reference_id() || !scoping.get_reference(id).is_write())
     }
 
+    fn stable_repeated_argument(
+        argument: &Argument<'a>,
+        multiple: bool,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<(Ident<'a>, SymbolId)> {
+        if multiple && let Some(binding) = Self::stable_block_argument(argument, true, ctx) {
+            return Some(binding);
+        }
+        let Argument::Identifier(id) = argument else { return None };
+        let scoping = ctx.scoping();
+        let symbol = scoping.get_reference(id.reference_id()).symbol_id()?;
+        if !Self::is_stable_binding(symbol, ctx) {
+            return None;
+        }
+        // An enclosing parameter is initialized before its body runs. A captured
+        // var shares its symbol flags but can still change at its initializer.
+        (Self::is_initialized_local(symbol, ctx)
+            || (scoping.symbol_flags(symbol).is_function_scoped_declaration()
+                && ctx
+                    .ancestors()
+                    .filter_map(|ancestor| match ancestor {
+                        Ancestor::FunctionBody(f) => Some(f.params()),
+                        Ancestor::ArrowFunctionExpressionBody(f) => Some(f.params()),
+                        _ => None,
+                    })
+                    .flat_map(|params| params.iter_bindings())
+                    .any(|p| p.any_binding_identifiers(&mut |id| id.symbol_id() == symbol))))
+        .then_some((id.name, symbol))
+    }
+
     fn stable_block_argument(
         argument: &Argument<'a>,
         multiple: bool,
@@ -944,13 +974,16 @@ impl<'a> PeepholeOptimizations {
             }
             // Stable bindings can be read after the other arguments have run.
             // Leave unused arguments in place for prepend_iife_argument_effects.
-            if (multiple || ids.len() == 1)
-                && let Some(argument @ Argument::Identifier(_)) = argument
+            if let Some(argument @ Argument::Identifier(_)) = argument
                 && flags.is_strict_mode()
                 && !is_pure
                 && ctx.options().treeshake.manual_pure_functions.is_empty()
                 && !scoping.scope_flags(ctx.current_scope_id()).contains_direct_eval()
-                && let Some((name, binding)) = Self::stable_block_argument(argument, multiple, ctx)
+                && let Some((name, binding)) = (if ids.len() > 1 {
+                    Self::stable_repeated_argument(argument, multiple, ctx)
+                } else {
+                    Self::stable_block_argument(argument, multiple, ctx)
+                })
                 && (ids.len() == 1 || !Self::keep_single_use_initializer(binding, ctx))
                 && scoping.get_resolved_references(symbol_id).all(|reference| {
                     reference.is_read()

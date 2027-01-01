@@ -838,6 +838,21 @@ fn reuse_stable_iife_arguments() {
 }
 
 #[test]
+fn reuse_captured_iife_arguments() {
+    test_smallest(
+        "export function wrap(cb) { return value => (function(f, x) { return typeof f === 'function' ? f(x) : f })(cb, value) }",
+        "export function wrap(cb) { return value => typeof cb == 'function' ? cb(value) : cb }",
+    );
+    test(
+        "function f(x) { return () => (a => a && a.id)(x) }",
+        "function f(x) { return () => x && x.id }",
+    );
+    test_same("function f(x) { return () => (a => [a, x++, a])(x) }");
+    test_same("function f(x) { return () => (a => [a, () => a])(x) }");
+    test_same("function f() { return () => (a => a && a.id)(x); var x }");
+}
+
+#[test]
 fn reuse_consecutive_iife_operands() {
     for op in [
         "+",
