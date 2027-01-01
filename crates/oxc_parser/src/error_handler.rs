@@ -98,7 +98,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     pub(crate) fn has_fatal_error(&self) -> bool {
-        matches!(self.cur_kind(), Kind::Eof | Kind::Undetermined) || self.fatal_error.is_some()
+        matches!(self.cur_kind(), Kind::Eof | Kind::Undetermined)
+            || self.fatal_error.is_some()
+            || self.state.rewind_limit_exceeded.is_some()
     }
 }
 

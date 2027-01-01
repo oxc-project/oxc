@@ -1145,6 +1145,9 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         // Initialize by moving onto the first token
         parser.token = parser.lexer.first_token_without_hashbang();
         let expr = parser.parse_expr();
+        if let Some(span) = parser.state.rewind_limit_exceeded {
+            return Err(diagnostics::rewind_limit_exceeded(span).into_diagnostic().into());
+        }
         if !parser.at(Kind::Eof) {
             parser.set_unexpected();
         }
@@ -2438,6 +2441,19 @@ mod test {
             ret.diagnostics
         );
         assert_eq!(ret.diagnostics.len(), 1, "{:?}", ret.diagnostics);
+    }
+
+    #[test]
+    fn rewind_limit_applies_to_expression_parser() {
+        let allocator = Allocator::default();
+        let nested = nested_type_source();
+        let rhs = nested.strip_prefix("type Z=").unwrap();
+        let source_text = format!("x as ({rhs})");
+        let errors = Source::from_str(&source_text, SourceType::ts(), &allocator)
+            .parse_expression_with_options(ParseOptions::default())
+            .expect_err("expected rewind limit error");
+
+        assert!(errors.iter().any(|d| d.to_string().contains("rewind limit")), "{errors:?}");
     }
 
     #[test]
