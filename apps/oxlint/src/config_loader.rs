@@ -824,24 +824,14 @@ mod test {
         let mut external_plugin_store = ExternalPluginStore::new(false);
         let loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
 
-        // Test case 1: Invalid path that should fail
-        let invalid_config = PathBuf::from("child/../../fixtures/cli/linter/eslintrc.json");
-        let result = loader.load_root_config(&cwd, Some(&invalid_config));
-        assert!(result.is_err(), "Expected config lookup to fail with invalid path");
+        let invalid = PathBuf::from("child/../../fixtures/cli/linter/eslintrc.json");
+        assert!(loader.load_root_config(&cwd, Some(&invalid)).is_err());
 
-        // Test case 2: Valid path that should pass
-        let valid_config = PathBuf::from("fixtures/cli/linter/eslintrc.json");
-        let result = loader.load_root_config(&cwd, Some(&valid_config));
-        assert!(result.is_ok(), "Expected config lookup to succeed with valid path");
-
-        // Test case 3: Valid path using parent directory (..) syntax that should pass
-        let valid_parent_config = PathBuf::from("fixtures/cli/linter/../linter/eslintrc.json");
-        let result = loader.load_root_config(&cwd, Some(&valid_parent_config));
-        assert!(result.is_ok(), "Expected config lookup to succeed with parent directory syntax");
-
-        // Verify the resolved path is normalized, without `.`/`..` components
-        if let Ok(config) = result {
-            assert_eq!(config.path, cwd.join("fixtures/cli/linter/eslintrc.json"));
+        for path in
+            ["fixtures/cli/linter/eslintrc.json", "fixtures/cli/linter/../linter/eslintrc.json"]
+        {
+            let config = loader.load_root_config(&cwd, Some(&PathBuf::from(path))).unwrap();
+            assert_eq!(config.path, cwd.join("fixtures/cli/linter/eslintrc.json"), "{path}");
         }
     }
 
@@ -851,111 +841,66 @@ mod test {
         let mut external_plugin_store = ExternalPluginStore::new(false);
         let loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
 
-        // Test case 1: Search from nested directory should find config in parent
-        // Uses fixture: ancestor_search/apps/app1 -> should find ancestor_search/.oxlintrc.json
-        let nested_dir = cwd.join("apps/oxlint/fixtures/cli/ancestor_search/apps/app1");
-        if nested_dir.exists() {
-            let result = loader.load_root_config(&nested_dir, None);
-            assert!(result.is_ok(), "Expected ancestor search to find config or return default");
+        let root = cwd.join("fixtures/cli/ancestor_search");
+        let nested = root.join("apps/app1");
+        assert!(nested.is_dir());
+        let config = loader.load_root_config(&nested, None).unwrap();
+        assert_eq!(config.path, root.join(".oxlintrc.json"));
 
-            // Verify the config was actually found (not just default)
-            if let Ok(config) = result {
-                // The fixture has a .oxlintrc.json with no-console rule
-                assert!(
-                    config.path.ends_with(".oxlintrc.json") || config.path.as_os_str().is_empty(),
-                    "Expected to find .oxlintrc.json or default config"
-                );
-            }
+        let explicit = cwd.join("fixtures/cli/ancestor_search_explicit_config/.oxlintrc.json");
+        let config = loader.load_root_config(&nested, Some(&explicit)).unwrap();
+        assert_eq!(config.path, explicit);
+
+        let empty = tempfile::tempdir().unwrap();
+        let config = loader.load_root_config(empty.path(), None).unwrap();
+        assert!(config.path.as_os_str().is_empty(), "{:?}", config.path);
+    }
+
+    fn root_only_options() -> [(&'static str, serde_json::Value); 7] {
+        [
+            ("typeAware", true.into()),
+            ("typeAware", false.into()),
+            ("typeCheck", false.into()),
+            ("denyWarnings", true.into()),
+            ("maxWarnings", 0.into()),
+            ("reportUnusedDisableDirectives", "warn".into()),
+            ("respectEslintDisableDirectives", false.into()),
+        ]
+    }
+
+    fn assert_nested_option_rejected(
+        loader: &mut ConfigLoader<'_>,
+        root: &std::path::Path,
+        file: DiscoveredConfigFile,
+        option: &str,
+    ) {
+        let (configs, errors) = loader.load_discovered_with_root_dir(root, [file]);
+        assert!(configs.is_empty(), "{option}");
+        let [ConfigLoadError::Diagnostic(error)] = errors.as_slice() else {
+            panic!("expected one diagnostic for {option}, got {errors:?}");
+        };
+        let message = error.to_string();
+        assert!(message.contains(&format!("`options.{option}`")), "{message}");
+    }
+
+    #[test]
+    fn test_nested_json_config_rejects_root_only_options() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("nested/.oxlintrc.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+        for (option, value) in root_only_options() {
+            let config = serde_json::json!({ "options": { (option): value } });
+            std::fs::write(&path, config.to_string()).unwrap();
+            let mut store = ExternalPluginStore::new(false);
+            let mut loader = ConfigLoader::new(None, &mut store, &[], None);
+            assert_nested_option_rejected(
+                &mut loader,
+                root.path(),
+                DiscoveredConfigFile::Json(path.clone()),
+                option,
+            );
         }
-
-        // Test case 2: Explicit config path should still work
-        // Uses dedicated fixture with .oxlintrc.json
-        let valid_config =
-            PathBuf::from("fixtures/cli/ancestor_search_explicit_config/.oxlintrc.json");
-        let result = loader.load_root_config(&cwd, Some(&valid_config));
-        assert!(result.is_ok(), "Expected config lookup to succeed with explicit path");
-
-        // Test case 3: When no config exists in any ancestor, should return default
-        let temp_dir = std::env::temp_dir().join("oxc_test_no_config");
-        std::fs::create_dir_all(&temp_dir).expect("Failed to create temporary test directory");
-        let result = loader.load_root_config(&temp_dir, None);
-        assert!(result.is_ok(), "Expected default config when no config found");
-        std::fs::remove_dir_all(&temp_dir).expect("Failed to cleanup temporary test directory");
-    }
-
-    #[test]
-    fn test_nested_json_config_rejects_type_aware() {
-        let root_dir = tempfile::tempdir().unwrap();
-        let nested_path = root_dir.path().join("nested/.oxlintrc.json");
-        std::fs::create_dir_all(nested_path.parent().unwrap()).unwrap();
-        std::fs::write(&nested_path, r#"{ "options": { "typeAware": true } }"#).unwrap();
-
-        let mut external_plugin_store = ExternalPluginStore::new(false);
-        let mut loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
-        let (_configs, errors) = loader.load_discovered_with_root_dir(
-            root_dir.path(),
-            [DiscoveredConfigFile::Json(nested_path)],
-        );
-        assert_eq!(errors.len(), 1);
-        assert!(matches!(errors[0], ConfigLoadError::Diagnostic(_)));
-    }
-
-    #[test]
-    fn test_nested_json_config_rejects_deny_warnings() {
-        let root_dir = tempfile::tempdir().unwrap();
-        let nested_path = root_dir.path().join("nested/.oxlintrc.json");
-        std::fs::create_dir_all(nested_path.parent().unwrap()).unwrap();
-        std::fs::write(&nested_path, r#"{ "options": { "denyWarnings": true } }"#).unwrap();
-        let mut external_plugin_store = ExternalPluginStore::new(false);
-        let mut loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
-        let (_configs, errors) = loader.load_discovered_with_root_dir(
-            root_dir.path(),
-            [DiscoveredConfigFile::Json(nested_path)],
-        );
-        assert_eq!(errors.len(), 1);
-        assert!(matches!(errors[0], ConfigLoadError::Diagnostic(_)));
-    }
-
-    #[test]
-    fn test_nested_json_config_rejects_report_unused_disable_directives() {
-        let root_dir = tempfile::tempdir().unwrap();
-        let nested_path = root_dir.path().join("nested/.oxlintrc.json");
-        std::fs::create_dir_all(nested_path.parent().unwrap()).unwrap();
-        std::fs::write(
-            &nested_path,
-            r#"{ "options": { "reportUnusedDisableDirectives": "warn" } }"#,
-        )
-        .unwrap();
-
-        let mut external_plugin_store = ExternalPluginStore::new(false);
-        let mut loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
-        let (_configs, errors) = loader.load_discovered_with_root_dir(
-            root_dir.path(),
-            [DiscoveredConfigFile::Json(nested_path)],
-        );
-        assert_eq!(errors.len(), 1);
-        assert!(matches!(errors[0], ConfigLoadError::Diagnostic(_)));
-    }
-
-    #[test]
-    fn test_nested_json_config_rejects_respect_eslint_disable_directives() {
-        let root_dir = tempfile::tempdir().unwrap();
-        let nested_path = root_dir.path().join("nested/.oxlintrc.json");
-        std::fs::create_dir_all(nested_path.parent().unwrap()).unwrap();
-        std::fs::write(
-            &nested_path,
-            r#"{ "options": { "respectEslintDisableDirectives": false } }"#,
-        )
-        .unwrap();
-
-        let mut external_plugin_store = ExternalPluginStore::new(false);
-        let mut loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
-        let (_configs, errors) = loader.load_discovered_with_root_dir(
-            root_dir.path(),
-            [DiscoveredConfigFile::Json(nested_path)],
-        );
-        assert_eq!(errors.len(), 1);
-        assert!(matches!(errors[0], ConfigLoadError::Diagnostic(_)));
     }
 
     #[test]
@@ -1059,88 +1004,35 @@ mod test {
 
     #[cfg(feature = "napi")]
     #[test]
-    fn test_nested_oxlint_config_ts_rejects_type_aware() {
-        let root_dir = tempfile::tempdir().unwrap();
-        let nested_path = root_dir.path().join("nested/oxlint.config.ts");
-        std::fs::create_dir_all(nested_path.parent().unwrap()).unwrap();
-        std::fs::write(&nested_path, "export default {};").unwrap();
+    fn test_nested_oxlint_config_ts_rejects_root_only_options() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("nested/oxlint.config.ts");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "export default {};").unwrap();
 
-        let mut external_plugin_store = ExternalPluginStore::new(false);
-        let mut loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
-
-        let js_loader = make_js_loader(move |paths| {
-            Ok(paths
-                .into_iter()
-                .map(|path| make_js_config(PathBuf::from(path), Some(false), None))
-                .collect())
-        });
-        loader = loader.with_js_config_loader(Some(&js_loader));
-
-        let (_configs, errors) = loader.load_discovered_with_root_dir(
-            root_dir.path(),
-            [DiscoveredConfigFile::Js(nested_path)],
-        );
-        assert_eq!(errors.len(), 1);
-        assert!(matches!(errors[0], ConfigLoadError::Diagnostic(_)));
-    }
-
-    #[cfg(feature = "napi")]
-    #[test]
-    fn test_nested_oxlint_config_ts_rejects_type_check() {
-        let root_dir = tempfile::tempdir().unwrap();
-        let nested_path = root_dir.path().join("nested/oxlint.config.ts");
-        std::fs::create_dir_all(nested_path.parent().unwrap()).unwrap();
-        std::fs::write(&nested_path, "export default {};").unwrap();
-
-        let mut external_plugin_store = ExternalPluginStore::new(false);
-        let mut loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
-
-        let js_loader = make_js_loader(move |paths| {
-            Ok(paths
-                .into_iter()
-                .map(|path| make_js_config(PathBuf::from(path), None, Some(false)))
-                .collect())
-        });
-        loader = loader.with_js_config_loader(Some(&js_loader));
-
-        let (_configs, errors) = loader.load_discovered_with_root_dir(
-            root_dir.path(),
-            [DiscoveredConfigFile::Js(nested_path)],
-        );
-        assert_eq!(errors.len(), 1);
-        assert!(matches!(errors[0], ConfigLoadError::Diagnostic(_)));
-    }
-
-    #[cfg(feature = "napi")]
-    #[test]
-    fn test_nested_oxlint_config_ts_rejects_deny_warnings() {
-        let root_dir = tempfile::tempdir().unwrap();
-        let nested_path = root_dir.path().join("nested/oxlint.config.ts");
-        std::fs::create_dir_all(nested_path.parent().unwrap()).unwrap();
-        std::fs::write(&nested_path, "export default {};").unwrap();
-
-        let mut external_plugin_store = ExternalPluginStore::new(false);
-        let mut loader = ConfigLoader::new(None, &mut external_plugin_store, &[], None);
-
-        let js_loader = make_js_loader(move |paths| {
-            Ok(paths
-                .into_iter()
-                .map(|path| {
-                    let path = PathBuf::from(path);
-                    let mut config = make_js_config(path.clone(), None, None).config.unwrap();
-                    config.options.deny_warnings = Some(true);
-                    JsConfigResult { path, config: Some(config) }
-                })
-                .collect())
-        });
-        loader = loader.with_js_config_loader(Some(&js_loader));
-
-        let (_configs, errors) = loader.load_discovered_with_root_dir(
-            root_dir.path(),
-            [DiscoveredConfigFile::Js(nested_path)],
-        );
-        assert_eq!(errors.len(), 1);
-        assert!(matches!(errors[0], ConfigLoadError::Diagnostic(_)));
+        for (option, value) in root_only_options() {
+            let js_loader = make_js_loader(move |paths| {
+                Ok(paths
+                    .into_iter()
+                    .map(|path| {
+                        let path = PathBuf::from(path);
+                        let mut config = make_js_config(path.clone(), None, None).config.unwrap();
+                        config.options =
+                            serde_json::from_value(serde_json::json!({ (option): value })).unwrap();
+                        JsConfigResult { path, config: Some(config) }
+                    })
+                    .collect())
+            });
+            let mut store = ExternalPluginStore::new(false);
+            let mut loader = ConfigLoader::new(None, &mut store, &[], None)
+                .with_js_config_loader(Some(&js_loader));
+            assert_nested_option_rejected(
+                &mut loader,
+                root.path(),
+                DiscoveredConfigFile::Js(path.clone()),
+                option,
+            );
+        }
     }
 
     #[cfg(feature = "napi")]
