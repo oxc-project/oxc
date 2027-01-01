@@ -6,7 +6,10 @@ use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::{
     BoundNames,
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
-    side_effects::{MayHaveSideEffects, is_stable_builtin_property, is_string_prototype_property},
+    side_effects::{
+        MayHaveSideEffects, is_stable_builtin_callee, is_stable_builtin_property,
+        is_string_prototype_property,
+    },
 };
 use oxc_semantic::{ScopeFlags, SymbolId};
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, SPAN};
@@ -2255,7 +2258,9 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 }
             }
             Expression::NewExpression(new_expr) => {
-                self.visit_expr(&mut new_expr.callee)?;
+                if !self.is_stable_builtin_callee(&new_expr.callee) {
+                    self.visit_expr(&mut new_expr.callee)?;
+                }
                 self.visit_arguments(&mut new_expr.arguments)?;
             }
             Expression::ArrayExpression(array_expr) => {
@@ -2357,11 +2362,19 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
         ControlFlow::Break(false)
     }
 
+    fn is_stable_builtin_callee(&self, callee: &Expression<'a>) -> bool {
+        matches!(callee, Expression::Identifier(id)
+            if self.ctx.is_global_reference(id) && is_stable_builtin_callee(id.name.as_str()))
+    }
+
     fn visit_callee(
         &mut self,
         callee: &mut Expression<'a>,
         can_be_direct_eval: bool,
     ) -> ControlFlow<bool> {
+        if self.is_stable_builtin_callee(callee) {
+            return ControlFlow::Continue(());
+        }
         if let Expression::StaticMemberExpression(member) = callee {
             let property = member.property.name.as_str();
             let stable = match &member.object {

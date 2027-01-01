@@ -1201,8 +1201,9 @@ fn test_rewrite_arguments_copy_loop() {
     test_same(
         "function _() { for (var e = arguments.length, r = Array(e), a = 0; a < e; r++) r[a] = arguments[a]; }",
     );
-    test_same(
+    test(
         "function _() { for (var e = arguments.length, r = Array(e), a = 0; a < r; r++) r[a] = arguments[a]; }",
+        "function _() { for (var r = Array(arguments.length), a = 0; a < r; r++) r[a] = arguments[a]; }",
     );
     test(
         "function _() { var arguments; for (var r = [], a = 0; a < arguments.length; a++) r[a] = arguments[a]; }",
