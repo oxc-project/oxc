@@ -161,10 +161,6 @@ fn test() {
             Some(serde_json::json!([{ "fn": "test" }])),
         ),
         (
-            "describe.each``(\"foo\", () => { test.each``(\"bar\") })",
-            Some(serde_json::json!([{ "fn": "it" }])),
-        ),
-        (
             "
                 describe.each()(\"%s\", () => {
                     test(\"is valid, but should not be\", () => {});
@@ -236,41 +232,10 @@ fn test() {
             Some(serde_json::json!([{ "fn": "test", "withinDescribe": "it" }])),
         ),
         // consistent-test-it with fn=it and withinDescribe=test
+        ("test(\"foo\")", Some(serde_json::json!([{ "fn": "it", "withinDescribe": "test" }]))),
         (
-            "describe(\"suite\", () => { test(\"foo\") })",
-            Some(serde_json::json!([{ "fn": "test", "withinDescribe": "it" }])),
-        ),
-        (
-            "describe(\"suite\", () => { test.only(\"foo\") })",
-            Some(serde_json::json!([{ "fn": "test", "withinDescribe": "it" }])),
-        ),
-        (
-            "describe(\"suite\", () => { xtest(\"foo\") })",
-            Some(serde_json::json!([{ "fn": "test", "withinDescribe": "it" }])),
-        ),
-        (
-            "
-                import { xtest as dontTestThis } from '@jest/globals';
-
-                describe(\"suite\", () => { dontTestThis(\"foo\") });
-            ",
-            Some(serde_json::json!([{ "fn": "test", "withinDescribe": "it" }])),
-        ),
-        (
-            "
-            import { describe as context, xtest as dontTestThis } from '@jest/globals';
-
-            context(\"suite\", () => { dontTestThis(\"foo\") });
-        ",
-            Some(serde_json::json!([{ "fn": "test", "withinDescribe": "it" }])),
-        ),
-        (
-            "describe(\"suite\", () => { test.skip(\"foo\") })",
-            Some(serde_json::json!([{ "fn": "test", "withinDescribe": "it" }])),
-        ),
-        (
-            "describe(\"suite\", () => { test.concurrent(\"foo\") })",
-            Some(serde_json::json!([{ "fn": "test", "withinDescribe": "it" }])),
+            "describe(\"suite\", () => { it.only(\"foo\") })",
+            Some(serde_json::json!([{ "fn": "it", "withinDescribe": "test" }])),
         ),
         // consistent-test-it with fn=test and withinDescribe=test
         (

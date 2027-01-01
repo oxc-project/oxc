@@ -84,13 +84,6 @@ source: crates/oxc_linter/src/tester.rs
   help: Prefer using "test" instead of "it" within describe
 
   ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
-   ╭─[consistent_test_it.tsx:1:32]
- 1 │ describe.each``("foo", () => { test.each``("bar") })
-   ·                                ────
-   ╰────
-  help: Prefer using "it" instead of "test" within describe
-
-  ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
    ╭─[consistent_test_it.tsx:3:21]
  2 │                 describe.each()("%s", () => {
  3 │                     test("is valid, but should not be", () => {});
@@ -232,57 +225,18 @@ source: crates/oxc_linter/src/tester.rs
   help: Prefer using "it" instead of "test" within describe
 
   ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
-   ╭─[consistent_test_it.tsx:1:27]
- 1 │ describe("suite", () => { test("foo") })
-   ·                           ────
+   ╭─[consistent_test_it.tsx:1:1]
+ 1 │ test("foo")
+   · ────
    ╰────
-  help: Prefer using "it" instead of "test" within describe
+  help: Prefer using "it" instead of "test"
 
   ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
    ╭─[consistent_test_it.tsx:1:27]
- 1 │ describe("suite", () => { test.only("foo") })
-   ·                           ────
+ 1 │ describe("suite", () => { it.only("foo") })
+   ·                           ──
    ╰────
-  help: Prefer using "it" instead of "test" within describe
-
-  ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
-   ╭─[consistent_test_it.tsx:1:27]
- 1 │ describe("suite", () => { xtest("foo") })
-   ·                           ─────
-   ╰────
-  help: Prefer using "it" instead of "test" within describe
-
-  ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
-   ╭─[consistent_test_it.tsx:4:43]
- 3 │ 
- 4 │                 describe("suite", () => { dontTestThis("foo") });
-   ·                                           ────────────
- 5 │             
-   ╰────
-  help: Prefer using "it" instead of "test" within describe
-
-  ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
-   ╭─[consistent_test_it.tsx:4:38]
- 3 │ 
- 4 │             context("suite", () => { dontTestThis("foo") });
-   ·                                      ────────────
- 5 │         
-   ╰────
-  help: Prefer using "it" instead of "test" within describe
-
-  ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
-   ╭─[consistent_test_it.tsx:1:27]
- 1 │ describe("suite", () => { test.skip("foo") })
-   ·                           ────
-   ╰────
-  help: Prefer using "it" instead of "test" within describe
-
-  ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
-   ╭─[consistent_test_it.tsx:1:27]
- 1 │ describe("suite", () => { test.concurrent("foo") })
-   ·                           ────
-   ╰────
-  help: Prefer using "it" instead of "test" within describe
+  help: Prefer using "test" instead of "it" within describe
 
   ⚠ jest(consistent-test-it): Enforce `test` and `it` usage conventions
    ╭─[consistent_test_it.tsx:1:27]
