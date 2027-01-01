@@ -632,20 +632,23 @@ impl<'a> DeclarationInliner<'a, '_> {
         };
         if self.destination != self.ctx.current_scope_id() {
             let Statement::FunctionDeclaration(func) = slot else { unreachable!() };
-            if self.in_loop
-                && (!can_repeat_creation(func)
-                    || !func.body.as_ref().is_some_and(|body| {
-                        matches!(
-                            body.statements.as_slice(),
-                            [Statement::ReturnStatement(_)]
-                                | [
-                                    Statement::VariableDeclaration(_),
-                                    Statement::ReturnStatement(_)
-                                ]
-                        )
-                    }))
-            {
-                return None;
+            if self.in_loop {
+                let (Statement::ReturnStatement(_), prefix) =
+                    func.body.as_ref()?.statements.split_last()?
+                else {
+                    return None;
+                };
+                if !can_repeat_creation(func)
+                    || !prefix.iter().all(|stmt| {
+                        stmt.is_iteration_statement()
+                            || matches!(
+                                stmt,
+                                Statement::VariableDeclaration(_) | Statement::IfStatement(_)
+                            )
+                    })
+                {
+                    return None;
+                }
             }
             if let Some(name) = PlacementCheck::check(
                 func,

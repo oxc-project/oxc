@@ -6,21 +6,21 @@ Original    | Minified    | Gzip        | Brotli      | Iterations  | File
 
 287.63 kB   | 88,801 B    | 30,685 B    | 27,895 B    |           2 | jquery.js
 
-342.15 kB   | 113,382 B   | 41,636 B    | 37,092 B    |           3 | vue.js
+342.15 kB   | 113,367 B   | 41,645 B    | 37,170 B    |           3 | vue.js
 
 544.10 kB   | 68,363 B    | 24,339 B    | 21,700 B    |           3 | lodash.js
 
-555.77 kB   | 259,823 B   | 86,494 B    | 73,064 B    |           3 | d3.js
+555.77 kB   | 259,818 B   | 86,477 B    | 72,967 B    |           3 | d3.js
 
-1.01 MB     | 434,960 B   | 121,366 B   | 105,217 B   |           2 | bundle.min.js
+1.01 MB     | 434,957 B   | 121,358 B   | 105,253 B   |           2 | bundle.min.js
 
-1.25 MB     | 631,643 B   | 156,597 B   | 127,515 B   |           3 | three.js
+1.25 MB     | 631,618 B   | 156,580 B   | 127,649 B   |           3 | three.js
 
-2.14 MB     | 700,867 B   | 156,510 B   | 122,078 B   |           3 | victory.js
+2.14 MB     | 700,863 B   | 156,512 B   | 122,038 B   |           3 | victory.js
 
-3.20 MB     | 950,710 B   | 313,736 B   | 254,744 B   |           4 | echarts.js
+3.20 MB     | 950,675 B   | 313,749 B   | 254,759 B   |           4 | echarts.js
 
 6.69 MB     | 2,116,055 B | 451,119 B   | 354,084 B   |           3 | antd.js
 
-10.95 MB    | 3,276,011 B | 836,727 B   | 627,009 B   |           5 | typescript.js
+10.95 MB    | 3,275,868 B | 836,723 B   | 627,076 B   |           5 | typescript.js
 

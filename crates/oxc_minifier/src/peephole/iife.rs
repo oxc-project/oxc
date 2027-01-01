@@ -1108,22 +1108,71 @@ impl<'a> PeepholeOptimizations {
                 ctx,
             ));
         }
-        if returned
-            && matches!(expr, Expression::ArrayExpression(_) | Expression::BinaryExpression(_))
+        if (returned
+            && matches!(expr, Expression::ArrayExpression(_) | Expression::BinaryExpression(_)))
+            || (!returned && matches!(expr, Expression::AssignmentExpression(_)))
         {
-            return Self::take_wrapped_return(expr, destination, ctx);
+            return Self::take_wrapped_result(expr, destination, ctx);
         }
         Self::take_call_block(expr, returned, destination, ctx)
     }
 
+    fn delayed_assignment_value<'b>(
+        assign: &'b mut AssignmentExpression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<&'b mut Expression<'a>> {
+        let Expression::CallExpression(call) = &assign.right else { return None };
+        let Expression::FunctionExpression(function) = &call.callee else { return None };
+        let AssignmentTarget::ComputedMemberExpression(member) = &assign.left else {
+            return None;
+        };
+        let (Expression::Identifier(base), Expression::Identifier(key)) =
+            (&member.object, &member.expression)
+        else {
+            return None;
+        };
+        let Ancestor::ForStatementBody(parent) = ctx.parent() else { return None };
+        let Some(Expression::UpdateExpression(update)) = parent.update() else {
+            return None;
+        };
+        let SimpleAssignmentTarget::AssignmentTargetIdentifier(index) = &update.argument else {
+            return None;
+        };
+        let scoping = ctx.scoping();
+        let array = scoping.get_reference(base.reference_id()).symbol_id()?;
+        let counter = scoping.get_reference(key.reference_id()).symbol_id()?;
+        // Delay the reference only when both reads are inert and stable.
+        // The update runs after the assignment on every iteration.
+        if !ctx.current_scope_flags().is_strict_mode()
+            || ctx.current_scope_flags().contains_direct_eval()
+            || !Self::is_stable_binding(array, ctx)
+            || !Self::is_initialized_local(array, ctx)
+            || scoping.symbol_scope_id(counter) != ctx.current_scope_id()
+            || scoping.get_reference(index.reference_id()).symbol_id() != Some(counter)
+            || scoping
+                .get_resolved_reference_ids(counter)
+                .iter()
+                .any(|&id| id != index.reference_id() && scoping.get_reference(id).is_write())
+            || scoping.get_binding(function.scope_id(), base.name).is_some()
+            || scoping.get_binding(function.scope_id(), key.name).is_some()
+        {
+            return None;
+        }
+        Some(&mut assign.right)
+    }
+
     // A context evaluated entirely after the call can travel with the final
     // return. Reject early exits: they would bypass the surrounding expression.
-    fn take_wrapped_return(
+    fn take_wrapped_result(
         expr: &mut Expression<'a>,
         destination: ScopeId,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
+        let returned = !matches!(expr, Expression::AssignmentExpression(_));
         let (slot, right) = match expr {
+            Expression::AssignmentExpression(assign) if assign.operator.is_assign() => {
+                (Self::delayed_assignment_value(assign, ctx)?, None)
+            }
             Expression::ArrayExpression(array) => {
                 let [item] = array.elements.as_mut_slice() else { return None };
                 (item.as_expression_mut()?, None)
@@ -1169,7 +1218,11 @@ impl<'a> PeepholeOptimizations {
         let Statement::ExpressionStatement(value) = last else { unreachable!() };
         let result = value.expression.take_in(ctx);
         ctx.replace_expression(slot, result);
-        *last = Statement::new_return_statement(expr.span(), Some(expr.take_in(ctx)), ctx);
+        if returned {
+            *last = Statement::new_return_statement(expr.span(), Some(expr.take_in(ctx)), ctx);
+        } else {
+            value.expression = expr.take_in(ctx);
+        }
         Some(block)
     }
 

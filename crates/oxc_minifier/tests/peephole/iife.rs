@@ -1613,3 +1613,17 @@ fn inline_wrapped_statement_result() {
         "export function run(a){return [(function(x){for(;x;)if(check(x))return 1;return 2})(a)]}",
     );
 }
+
+#[test]
+fn inline_loop_assignment_result() {
+    test_smallest(
+        "export function run(a){function h(x){if(x<0)throw x;return x+1}let r=[];for(let i=0;i<2;i++)r[i]=h(effect(a));return r}",
+        "export function run(a){let r=[];for(let i=0;i<2;i++){let x=effect(a);if(x<0)throw x;r[i]=x+1}return r}",
+    );
+    test_same(
+        "export function run(a){let r=[];for(let i=0;i<2;i++)r[i]=(function(x){if(x<0)throw x;return x+1})(i++);return r}",
+    );
+    test_same(
+        "export function run(a){let r=[];for(let i=0;i<2;i++)r[i]=(function(i){if(i<0)throw i;return i+1})(a);return r}",
+    );
+}
