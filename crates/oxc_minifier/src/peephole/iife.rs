@@ -995,6 +995,18 @@ impl<'a> PeepholeOptimizations {
     ) -> Option<&'b mut Expression<'a>> {
         loop {
             expr = match expr {
+                Expression::ClassExpression(class)
+                    if class.id.is_none()
+                        && class.decorators.is_empty()
+                        && class.body.body.is_empty()
+                        && ctx.current_scope_flags().is_strict_mode()
+                        && class
+                            .heritage
+                            .as_ref()
+                            .is_some_and(|h| h.expression.is_identifier_reference()) =>
+                {
+                    &mut class.heritage.as_mut()?.expression
+                }
                 Expression::BinaryExpression(binary) => &mut binary.left,
                 Expression::LogicalExpression(logical) => &mut logical.left,
                 Expression::ConditionalExpression(conditional) => &mut conditional.test,

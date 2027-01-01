@@ -993,3 +993,19 @@ fn no_inline_annotation() {
     );
     test_same_smallest("function f() { work() } // @__NOINLINE__\nf()");
 }
+
+#[test]
+fn inline_call_with_block_result_shadowing_capture() {
+    test_smallest(
+        "export function run(a,b){let x=a;function h(){return x}if(!b){const x=h();return effect(x)}return b}",
+        "export function run(a,b){return b||effect(a)}",
+    );
+}
+
+#[test]
+fn inline_anonymous_class_heritage() {
+    test_smallest(
+        "export function run(){function f(x){return class extends x{}}function g(x){return class extends x{}}return class extends f(g(Array)){}}",
+        "export function run(){return class extends class extends class extends Array{}{}{}}",
+    );
+}
