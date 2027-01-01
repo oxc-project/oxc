@@ -570,6 +570,23 @@ fn unwrap_iife_with_first_argument_read() {
 }
 
 #[test]
+fn unwrap_iife_with_call_arguments() {
+    test_smallest(
+        "export function f(obj) { if (obj.ok) { var n = read(); return [obj.right, (x => list.includes(x))(n)] } }",
+        "export function f(obj) { if (obj.ok) { var n = read(); return [obj.right, list.includes(n)] } }",
+    );
+    test_same("function f(n) { return (x => list.includes(x))(n = read()) }");
+    test_smallest(
+        "export function f() { let n = read(); return (x => list.includes(x))(n) }",
+        "export function f() { let n = read(); return list.includes(n) }",
+    );
+    test("function f(cb) { return (x => cb(x))(read()) }", "function f(cb) { return cb(read()) }");
+    test_same("function f(cb) { return (x => cb(x))(cb = read()) }");
+    test_same("function f(cb) { return (x => cb?.(x))(read()) }");
+    test_same("function f(obj) { return (x => obj.method(x))(read()) }");
+}
+
+#[test]
 fn unwrap_iife_with_first_read_in_object() {
     test("use((function(x) { return { current: x } })([]))", "use({ current: [] })");
     test(

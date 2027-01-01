@@ -366,7 +366,7 @@ fn inline_into_nested_blocks() {
     );
     test_smallest(
         "function helper(x) { return log(x); } if (cond) { let item = getItem(); use(helper(item)); }",
-        "if (cond) { let item = getItem(); use(function(x) { return log(x); }(item)); }",
+        "if (cond) { let item = getItem(); use(log(item)); }",
     );
     test_smallest(
         "{ let item = getItem(); use({ helper }, item); } function helper(item) { return log(item); }",
