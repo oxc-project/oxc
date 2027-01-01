@@ -177,3 +177,15 @@ fn test_merge_identical_switch_cases() {
         &default_options(),
     );
 }
+
+#[test]
+fn fold_switch_returns() {
+    test(
+        "function f(x){switch(x){case 1:return a();case 2:return b();default:return c()}}",
+        "function f(x){return x===1?a():x===2?b():c()}",
+    );
+    test_same(
+        "function f(x){switch(x){case next():return a();case 2:return b();default:return c()}}",
+    );
+    test_same("function f(x){switch(x.y){case 1:return a();case 2:return b();default:return c()}}");
+}
