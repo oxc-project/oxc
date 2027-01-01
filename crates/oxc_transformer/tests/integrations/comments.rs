@@ -96,3 +96,10 @@ fn lowered_jsx_keeps_comments_on_elements_and_fragments() {
 ";
     assert_eq!(output, expected);
 }
+
+#[test]
+fn logical_assignment_keeps_property_comment_on_read() {
+    let options = TransformOptions::from_target("es2020").unwrap();
+    let output = test("function f(obj) { obj./* key */x ||= 1; }", &options).unwrap();
+    assert_eq!(output, "function f(obj) {\n\tobj./* key */ x || (obj.x = 1);\n}\n");
+}

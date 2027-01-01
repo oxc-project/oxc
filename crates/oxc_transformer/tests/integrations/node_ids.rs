@@ -239,3 +239,18 @@ fn transformer_removed_ts_import_leaves_no_dangling_comment_owners() {
     let keep_owner_after = keep_comment_after.node_id.get().expect("keep comment should survive");
     assert_eq!(dense_nodes[&keep_owner_after], keep_identity);
 }
+
+#[test]
+fn logical_assignment_uses_distinct_property_node_ids() {
+    let allocator = Allocator::default();
+    let source = "function f(obj) { obj.x ||= 1; }";
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+    let options = TransformOptions::from_target("es2020").unwrap();
+    let ret = Transformer::new(&allocator, Path::new("input.mjs"), &options)
+        .build_with_scoping(scoping, &mut program);
+    assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
+
+    let nodes = assert_all_non_dummy_unique_in_bounds(&program);
+    assert_eq!(nodes.values().filter(|(ty, _)| *ty == AstType::IdentifierName).count(), 2);
+}
