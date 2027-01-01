@@ -28,6 +28,21 @@ fn test_keep_names(source_text: &str, expected: &str) {
 }
 
 #[test]
+fn test_inline_into_regexp_method_argument() {
+    test(
+        r"function f(node) { let selector = getStaticStringValue(node.arguments[0]); if (/^#[\-A-Z_a-z][\w\-]*$/v.test(selector)) return node }",
+        r"function f(node) { if (/^#[\-A-Z_a-z][\w\-]*$/v.test(getStaticStringValue(node.arguments[0]))) return node }",
+    );
+    test(
+        "function f() { let x = read(); return /a/g.exec(x) }",
+        "function f() { return /a/g.exec(read()) }",
+    );
+    test_same("function f(re) { let x = read(); return re.test(x) }");
+    test_same("function f() { let x = read(); return /a/.custom(x) }");
+    test_same("function f() { let x = read(); return /a/.test(other(), x) }");
+}
+
+#[test]
 fn test_inline_single_use_variable() {
     test_same("function wrapper(arg0, arg1) {using x = foo; return x}");
     test_same("async function wrapper(arg0, arg1) { await using x = foo; return x}");
