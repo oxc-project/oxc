@@ -467,10 +467,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn resume(&mut self, checkpoint: &ParserCheckpoint<'a>) {
         debug_assert!(!checkpoint.has_fatal_error);
         debug_assert_eq!(self.state.cover_parenthesized.len(), checkpoint.cover_parenthesized_len);
+        // `resume` normally moves forward, but unambiguous-mode reparse can resume at an
+        // earlier statement after parsing ahead. Charge only backward moves.
+        let backward =
+            self.fatal_position().saturating_sub(self.lexer.checkpoint_offset(&checkpoint.lexer));
         self.lexer.resume(&checkpoint.lexer);
         self.token = checkpoint.cur_token;
         self.prev_token_end = checkpoint.prev_token_end;
         self.resume_comments();
+        self.account_rewind(backward);
     }
 
     pub(crate) fn lookahead<U>(&mut self, predicate: impl Fn(&mut ParserImpl<'a, C>) -> U) -> U {
