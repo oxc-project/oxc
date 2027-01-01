@@ -227,53 +227,27 @@ fn generated_block_closing_braces_are_unmapped() {
 /// See: https://github.com/rolldown/rolldown/pull/6750
 #[test]
 fn no_invalid_tokens_beyond_source() {
-    let test_cases = vec![
-        // Export statement without trailing semicolon
+    for source_text in [
         "export default { foo }",
-        // Variable declaration without trailing semicolon
         "const a = 1",
-        // Function without trailing semicolon
         "function foo() { return 42 }",
-        // Object with shorthand property
         "const obj = { foo }",
-    ];
-
-    for source_text in test_cases {
-        let allocator = Allocator::default();
-        let source_type = SourceType::mjs();
-        let ret = Source::from_str(source_text, source_type, &allocator).parse();
-        assert!(ret.diagnostics.is_empty());
-
-        let result = Codegen::new()
-            .with_options(CodegenOptions {
-                source_map_path: Some(PathBuf::from("test.js")),
-                ..Default::default()
-            })
-            .build(&ret.program);
-
-        let map = result.map.unwrap();
-        // Verify all tokens have source positions within bounds
-        for token in map.get_tokens() {
-            if let Some(source_id) = token.get_source_id()
-                && let Some(content) = map.get_source_content(source_id)
-            {
-                let src_line = token.get_src_line() as usize;
-                let src_col = token.get_src_col() as usize;
-
-                let lines: Vec<&str> = content.split('\n').collect();
-                assert!(
-                    src_line < lines.len(),
-                    "Invalid token: line {src_line} is beyond source line count {} for source '{source_text}'",
-                    lines.len(),
-                );
-
-                let line_content = lines[src_line];
-                let line_len_utf16: usize = line_content.chars().map(char::len_utf16).sum();
-                assert!(
-                    src_col < line_len_utf16,
-                    "Invalid token: column {src_col} is beyond line length {line_len_utf16} for line '{line_content}' in source '{source_text}'",
-                );
-            }
+        "const emoji = '😀'; foo(emoji)\nbar(emoji)",
+    ] {
+        let tokens = sourcemap_tokens(source_text, SourceType::mjs());
+        assert!(!tokens.is_empty(), "no mappings for {source_text:?}");
+        let line_lengths: Vec<_> =
+            source_text.split('\n').map(|line| line.encode_utf16().count()).collect();
+        for Mapping { src, .. } in tokens {
+            let line_len = line_lengths
+                .get(src.line as usize)
+                .unwrap_or_else(|| panic!("mapped line {} is outside {source_text:?}", src.line));
+            assert!(
+                (src.col as usize) < *line_len,
+                "mapped column {} is outside line {} of {source_text:?}",
+                src.col,
+                src.line,
+            );
         }
     }
 }
