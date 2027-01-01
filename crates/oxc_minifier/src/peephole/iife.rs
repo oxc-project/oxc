@@ -217,7 +217,7 @@ impl<'a> PeepholeOptimizations {
             } else if !ctx.state.body_frames.last().can_share_var
                 && ctx.state.body_frames.last().iife_vars.is_none()
             {
-                let Some(slot) = Self::unused_parameter(ctx) else { return };
+                let Some(slot) = Self::scratch_parameter(None, ctx) else { return };
                 if slot.0.len() > id.name.len() {
                     return;
                 }
@@ -319,9 +319,12 @@ impl<'a> PeepholeOptimizations {
         ctx.replace_expression(expr, replacement);
     }
 
-    // Strict functions have no mapped arguments object. An unreferenced parameter
-    // is private to this invocation, even when evaluating the argument re-enters it.
-    fn unused_parameter(ctx: &TraverseCtx<'a>) -> Option<(Ident<'a>, SymbolId)> {
+    // Strict functions have no mapped arguments object. A parameter is private
+    // scratch after its sole read, even if the invocation is re-entered.
+    fn scratch_parameter(
+        consumed: Option<ReferenceId>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<(Ident<'a>, SymbolId)> {
         let params = ctx.ancestors().find_map(|ancestor| match ancestor {
             Ancestor::FunctionBody(function) => Some(function.params()),
             Ancestor::ArrowFunctionExpressionBody(arrow) => Some(arrow.params()),
@@ -336,7 +339,9 @@ impl<'a> PeepholeOptimizations {
             let symbol = id.symbol_id();
             (scoping.symbol_scope_id(symbol) == ctx.current_scope_id()
                 && scoping.symbol_redeclarations(symbol).is_empty()
-                && scoping.get_resolved_reference_ids(symbol).is_empty()
+                && (scoping.get_resolved_reference_ids(symbol).is_empty()
+                    || consumed
+                        .is_some_and(|id| scoping.get_resolved_reference_ids(symbol) == [id]))
                 && !ctx.state.symbols.is_implicitly_observable(symbol))
             .then_some((id.name, symbol))
         })
@@ -1169,6 +1174,7 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
         let returned = !matches!(expr, Expression::AssignmentExpression(_));
+        let mut save = None;
         let (slot, right) = match expr {
             Expression::AssignmentExpression(assign) if assign.operator.is_assign() => {
                 (Self::delayed_assignment_value(assign, ctx)?, None)
@@ -1179,7 +1185,28 @@ impl<'a> PeepholeOptimizations {
             }
             Expression::BinaryExpression(binary) => {
                 let binary = &mut **binary;
-                (&mut binary.left, Some(&binary.right))
+                if matches!(&binary.right, Expression::CallExpression(call) if matches!(call.callee, Expression::FunctionExpression(_)))
+                    && ctx.parent().is_function_body()
+                    && !ctx.current_scope_flags().contains_direct_eval()
+                    && !binary.left.is_anonymous_function_definition()
+                {
+                    // A direct argument read is complete once the prefix call returns.
+                    let consumed = match &binary.left {
+                        Expression::CallExpression(call) => call.arguments.iter().find_map(|arg| {
+                            if let Argument::Identifier(id) = arg {
+                                Some(id.reference_id())
+                            } else {
+                                None
+                            }
+                        }),
+                        _ => None,
+                    };
+                    let (name, symbol) = Self::scratch_parameter(consumed, ctx)?;
+                    save = Some((&mut binary.left, name, symbol));
+                    (&mut binary.right, None)
+                } else {
+                    (&mut binary.left, Some(&binary.right))
+                }
             }
             _ => return None,
         };
@@ -1209,6 +1236,11 @@ impl<'a> PeepholeOptimizations {
                 return None;
             }
         }
+        if let Some((_, name, _)) = &save
+            && ctx.scoping().get_binding(function.scope_id(), *name).is_some()
+        {
+            return None;
+        }
         let mut block = Self::take_call_block(slot, false, destination, ctx)?;
         let Statement::BlockStatement(outer) = &mut block else { unreachable!() };
         let mut last = outer.body.last_mut().unwrap();
@@ -1218,10 +1250,23 @@ impl<'a> PeepholeOptimizations {
         let Statement::ExpressionStatement(value) = last else { unreachable!() };
         let result = value.expression.take_in(ctx);
         ctx.replace_expression(slot, result);
+        let before = save.map(|(left, name, symbol)| {
+            let span = left.span();
+            let value = left.take_in(ctx);
+            *left = ctx.new_read_identifier(span, name, Some(symbol));
+            let store = ctx.new_local_assignment(span, name, symbol, value);
+            Statement::new_expression_statement(span, store, ctx)
+        });
         if returned {
             *last = Statement::new_return_statement(expr.span(), Some(expr.take_in(ctx)), ctx);
         } else {
             value.expression = expr.take_in(ctx);
+        }
+        if let Some(before) = before {
+            let span = block.span();
+            let stmts = ArenaVec::from_array_in([before, block], ctx);
+            let scope = ctx.insert_scope_below_statements(&stmts, ScopeFlags::empty());
+            return Some(Statement::new_block_statement_with_scope_id(span, stmts, scope, ctx));
         }
         Some(block)
     }
