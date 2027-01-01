@@ -9,7 +9,7 @@ use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::{GetSpan, SourceType, Span};
 use oxc_syntax::node::NodeId;
-use oxc_transformer::{TransformOptions, Transformer};
+use oxc_transformer::{ReactRefreshOptions, TransformOptions, Transformer};
 
 fn parse<'a>(allocator: &'a Allocator, source: &'a str, source_type: SourceType) -> Program<'a> {
     let parsed = Source::from_str(source, source_type, allocator).parse();
@@ -116,6 +116,25 @@ fn assert_distinct_ids(source: &str, options: &TransformOptions, kind: AstType, 
     let nodes = nodes(&program);
     assert_eq!(nodes.missing, 0, "{source}");
     assert_eq!(nodes.assigned.values().filter(|(ty, _)| *ty == kind).count(), expected, "{source}");
+}
+
+#[test]
+fn react_refresh_cloned_signatures_have_unique_node_ids() {
+    let allocator = Allocator::default();
+    let source =
+        "import * as hooks from './hooks'; const App = memo(() => hooks./* keep */useCustom());";
+    let mut program = parse(&allocator, source, SourceType::jsx());
+    let mut options = TransformOptions::default();
+    options.jsx.refresh = Some(ReactRefreshOptions::default());
+    transform(&allocator, &mut program, &options);
+
+    let nodes = nodes(&program);
+    assert_eq!(nodes.missing, 0);
+    assert_eq!(nodes.assigned.values().filter(|(ty, _)| *ty == AstType::Function).count(), 2);
+
+    let output = oxc_codegen::Codegen::new().build(&program).code;
+    assert!(output.contains("hooks./* keep */ useCustom()"), "{output}");
+    assert_eq!(output.matches("/* keep */").count(), 1);
 }
 
 #[test]
