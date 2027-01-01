@@ -9,14 +9,14 @@ use oxc_syntax::{
 };
 
 use super::{
-    ArgumentMask, ArgumentOrder, MAX_NODES, Operand, Source,
+    ArgumentMask, ArgumentOrder, MAX_NODES, MAX_OPERANDS, Operand, Source,
     cost::{Adjacent, binary_operands, literal_cost, logical_left, parens, precedence},
     preserve_annotated_call,
 };
 use crate::TraverseCtx;
 
 pub(super) struct Analysis<'b, 'a> {
-    pub(super) operands: [Operand<'a>; MAX_NODES],
+    pub(super) operands: [Operand<'a>; MAX_OPERANDS],
     pub(super) arguments: usize,
     pub(super) function: Option<SymbolId>,
     pub(super) reads: usize,
@@ -40,7 +40,7 @@ impl<'b, 'a> Analysis<'b, 'a> {
                 copy: false,
                 parent: Precedence::Lowest,
                 adjacent: Adjacent::None,
-            }; MAX_NODES],
+            }; MAX_OPERANDS],
             reads: 0,
             arguments: 0,
             function: symbol,
@@ -149,7 +149,7 @@ impl<'b, 'a> Analysis<'b, 'a> {
             _ => return None,
         };
         self.nodes += nodes;
-        if self.nodes > MAX_NODES {
+        if self.nodes > MAX_NODES || self.reads == MAX_OPERANDS {
             return None;
         }
         let rebind = matches!(target, SimpleAssignmentTarget::AssignmentTargetIdentifier(_));
@@ -187,7 +187,7 @@ impl<'b, 'a> Analysis<'b, 'a> {
         adjacent: Adjacent,
         ctx: &TraverseCtx<'a>,
     ) -> Option<()> {
-        if self.nodes == MAX_NODES {
+        if self.nodes == MAX_NODES || self.reads == MAX_OPERANDS {
             return None;
         }
         self.nodes += 1;

@@ -90,6 +90,7 @@ impl InlineCost {
 
 pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
     match expr {
+        Expression::NumericLiteral(n) if n.value.is_nan() => Some("NaN".len()),
         Expression::NumericLiteral(n) => literal_size::finite_number(n.value),
         Expression::StringLiteral(s) if s.value.len() <= 64 => {
             literal_size::constant_upper_bound(&ConstantValue::String(s.value))

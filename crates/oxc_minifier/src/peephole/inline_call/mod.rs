@@ -33,7 +33,8 @@ fn preserve_annotated_call(span: Span, pure: bool, ctx: &TraverseCtx<'_>) -> boo
 }
 
 // Bound both the analysis of a rejected body and the depth of the recursive expansion.
-const MAX_NODES: usize = 16;
+const MAX_NODES: usize = 24;
+const MAX_OPERANDS: usize = 16;
 
 #[derive(Clone, Copy)]
 enum ArgumentOrder {
@@ -201,7 +202,7 @@ impl<'a> InlineFunction<'a> {
             && ctx.scoping().symbol_scope_id(symbol) == ctx.current_scope_id()
             && ctx.scoping().symbol_redeclarations(symbol).is_empty()
             && params.is_simple_parameter_list()
-            && params.items.len() <= MAX_NODES
+            && params.items.len() <= MAX_OPERANDS
     }
 
     fn register(
@@ -227,7 +228,7 @@ impl<'a> InlineFunction<'a> {
         let explicit_receiver =
             !initializer && ctx.state.symbols.explicit_receivers.contains_key(&symbol);
         if explicit_receiver
-            && (params.items.len() == MAX_NODES
+            && (params.items.len() == MAX_OPERANDS
                 || !PeepholeOptimizations::is_stable_binding(symbol, ctx))
         {
             return;
@@ -445,7 +446,7 @@ impl<'a> InlineFunction<'a> {
             || plan.identity == Identity::Preserve
             || plan.availability != Availability::Ready
             || call.optional
-            || call.arguments.len() > MAX_NODES
+            || call.arguments.len() > MAX_OPERANDS
             || call.arguments.iter().any(Argument::is_spread)
             || preserve_annotated_call(call.span, call.pure, ctx)
             || (!ctx.source_type().is_module()

@@ -875,3 +875,11 @@ fn inline_unexposed_object_method() {
     );
     test_same_smallest("export function run(a,b){let o={m(x){return x*x}};return [o.m(a),o.n(b)]}");
 }
+
+#[test]
+fn inline_comparison_chain() {
+    test_smallest(
+        "export function run(a,b){function cmp(x,y){return x<y?-1:x>y?1:x>=y?0:NaN}return [cmp(a,b),cmp(b,a)]}",
+        "export function run(a,b){return [a<b?-1:a>b?1:a>=b?0:NaN,b<a?-1:b>a?1:b>=a?0:NaN]}",
+    );
+}

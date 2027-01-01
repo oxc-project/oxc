@@ -5,14 +5,14 @@ use oxc_ast::ast::*;
 use oxc_str::Ident;
 use oxc_syntax::{precedence::Precedence, symbol::SymbolId};
 
-use super::{Analysis, ArgumentOrder, MAX_NODES, Operand, PeepholeOptimizations, Source};
+use super::{Analysis, ArgumentOrder, MAX_OPERANDS, Operand, PeepholeOptimizations, Source};
 use crate::TraverseCtx;
 
 /// A set of zero-based argument positions in a bounded helper call.
 #[derive(Clone, Copy, Default)]
 pub(super) struct ArgumentMask(u16);
 
-const _: () = assert!(MAX_NODES <= u16::BITS as usize);
+const _: () = assert!(MAX_OPERANDS <= u16::BITS as usize);
 
 impl ArgumentMask {
     pub(super) fn insert(&mut self, index: usize) {
@@ -86,7 +86,7 @@ impl<'a> PeepholeOptimizations {
         body: &Expression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
-        if params.items.len() != arguments.len() || arguments.len() > MAX_NODES {
+        if params.items.len() != arguments.len() || arguments.len() > MAX_OPERANDS {
             return false;
         }
         let mut analysis = Analysis::new(None, params, true);
