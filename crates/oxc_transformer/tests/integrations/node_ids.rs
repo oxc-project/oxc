@@ -3,13 +3,16 @@ use std::path::Path;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::Allocator;
-use oxc_ast::{AstKind, AstType, ast::Program};
+use oxc_ast::{
+    AstKind, AstType,
+    ast::{Expression, Program, Statement},
+};
 use oxc_ast_visit::Visit;
 use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::{GetSpan, SourceType, Span};
 use oxc_syntax::node::NodeId;
-use oxc_transformer::{TransformOptions, Transformer};
+use oxc_transformer::{JsxRuntime, TransformOptions, Transformer};
 
 struct NodeIdentityCollector {
     nodes: FxHashMap<NodeId, (AstType, Span)>,
@@ -238,4 +241,26 @@ fn transformer_removed_ts_import_leaves_no_dangling_comment_owners() {
         program.comments.iter().find(|comment| comment_text(source, comment) == "keep").unwrap();
     let keep_owner_after = keep_comment_after.node_id.get().expect("keep comment should survive");
     assert_eq!(dense_nodes[&keep_owner_after], keep_identity);
+}
+
+#[test]
+fn classic_jsx_factory_reference_points_to_its_identifier() {
+    for source in ["<div />;", "import React from 'react'; <div />;"] {
+        let allocator = Allocator::default();
+        let mut program = Source::from_str(source, SourceType::jsx(), &allocator).parse().program;
+        let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+        let mut options = TransformOptions::default();
+        options.jsx.runtime = JsxRuntime::Classic;
+        let ret = Transformer::new(&allocator, Path::new("view.jsx"), &options)
+            .build_with_scoping(scoping, &mut program);
+        assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
+
+        let Some(Statement::ExpressionStatement(stmt)) = program.body.last() else { panic!() };
+        let Expression::CallExpression(call) = &stmt.expression else { panic!() };
+        let Expression::StaticMemberExpression(factory) = &call.callee else { panic!() };
+        let Expression::Identifier(react) = &factory.object else { panic!() };
+        let reference = ret.scoping.get_reference(react.reference_id());
+        assert_eq!(reference.node_id(), react.node_id(), "{source}");
+        assert_eq!(reference.symbol_id(), ret.scoping.get_root_binding(react.name));
+    }
 }
