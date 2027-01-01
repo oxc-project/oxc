@@ -91,7 +91,7 @@ use compact_str::CompactString;
 use indexmap::IndexMap;
 use rustc_hash::{FxBuildHasher, FxHashSet};
 
-use oxc_allocator::{ArenaBox, ArenaVec, ReplaceWith, TakeIn};
+use oxc_allocator::{ArenaBox, ArenaVec, CloneIn, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut::walk_expression};
 use oxc_data_structures::stack::{NonEmptyStack, SparseStack};
@@ -102,12 +102,19 @@ use oxc_syntax::{
     scope::{ScopeFlags, ScopeId},
     symbol::SymbolFlags,
 };
-use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, Traverse, ast_operations::get_var_name_from_node};
 
 use crate::{
     EnvOptions,
+    common::{
+        duplicate::duplicate_expression,
+        helper_loader::{Helper, helper_call_expr},
+        optional_chain::bind_call_receiver,
+        var_declarations::VarDeclarationsStore,
+    },
     utils::ast_builder::{
-        arrow_function_body_as_function_body_mut, wrap_expression_in_arrow_function_iife,
+        arrow_function_body_as_function_body_mut, create_assignment,
+        wrap_expression_in_arrow_function_iife,
     },
 };
 use crate::{context::TraverseCtx, state::TransformState};
@@ -426,6 +433,13 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
             Expression::AssignmentExpression(assignment) => {
                 self.transform_assignment_expression_for_super(assignment, ctx)
             }
+            Expression::UpdateExpression(update) => {
+                self.transform_update_expression_for_super(update, ctx)
+            }
+            Expression::TaggedTemplateExpression(template) => {
+                self.transform_tagged_template_for_super(template, ctx);
+                return;
+            }
             match_member_expression!(Expression) => {
                 self.transform_member_expression_for_super(expr, None, ctx)
             }
@@ -456,6 +470,27 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
 
         if let Some(new_expr) = new_expr {
             *expr = new_expr;
+        }
+    }
+
+    /// Transform a `super` member expression which is a destructuring target,
+    /// or the target of a `for` loop.
+    ///
+    /// Targets of assignment expressions were replaced in [`Self::enter_expression`].
+    ///
+    /// * `[super.prop] = value` -> `[_toSetter(_superprop_setProp)._] = value`
+    /// * `[super[prop]] = value` -> `[_toSetter(_superprop_set, [prop])._] = value`
+    #[inline]
+    fn enter_assignment_target(
+        &mut self,
+        target: &mut AssignmentTarget<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if *self.super_needs_transform_stack.last()
+            && target.as_member_expression().is_some_and(|member| member.object().is_super())
+            && self.is_super_moved(ctx)
+        {
+            self.transform_assignment_target_for_super(target, ctx);
         }
     }
 
@@ -727,6 +762,49 @@ impl<'a> ArrowFunctionConverter<'a> {
         }
     }
 
+    /// Check whether `super` at the current position is moved into a generator function.
+    ///
+    /// [`Self::super_needs_transform_stack`] also covers classes and objects nested in an async
+    /// function. Their field initializers, static blocks and accessors have their own `super`,
+    /// and stay where they are.
+    ///
+    /// ```js
+    /// async function f() {
+    ///   class C extends D {
+    ///     static prop = super.prop;
+    ///   }
+    ///   return { get prop() { return super.prop; } };
+    /// }
+    /// ```
+    fn is_super_moved(&self, ctx: &TraverseCtx<'a>) -> bool {
+        for ancestor in ctx.ancestors() {
+            match ancestor {
+                Ancestor::ArrowFunctionExpressionParams(arrow) => {
+                    if self.will_transform_async_function(*arrow.r#async(), false) {
+                        return true;
+                    }
+                }
+                Ancestor::ArrowFunctionExpressionBody(arrow) => {
+                    if self.will_transform_async_function(*arrow.r#async(), false) {
+                        return true;
+                    }
+                }
+                Ancestor::FunctionParams(func) => {
+                    return self.will_transform_async_function(*func.r#async(), *func.generator());
+                }
+                Ancestor::FunctionBody(func) => {
+                    return self.will_transform_async_function(*func.r#async(), *func.generator());
+                }
+                Ancestor::PropertyDefinitionValue(_)
+                | Ancestor::AccessorPropertyValue(_)
+                | Ancestor::StaticBlockBody(_)
+                | Ancestor::ProgramBody(_) => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// Check whether currently in a class property initializer.
     /// e.g. `x` in `class C { prop = [foo(x)]; }`
     fn in_class_property_definition_value(ctx: &TraverseCtx<'a>) -> bool {
@@ -783,6 +861,39 @@ impl<'a> ArrowFunctionConverter<'a> {
             return None;
         }
 
+        if !expr.as_member_expression().is_some_and(|member| member.object().is_super())
+            || !self.is_super_moved(ctx)
+        {
+            return None;
+        }
+
+        let (callee, property) = self.get_super_method(expr, assign_value.is_some(), ctx)?;
+        let mut arguments = ArenaVec::with_capacity_in(
+            usize::from(assign_value.is_some()) + usize::from(property.is_some()),
+            ctx,
+        );
+        // _prop
+        if let Some(property) = property {
+            arguments.push(Argument::from(property));
+        }
+        // _value
+        if let Some(assign_value) = assign_value {
+            arguments.push(Argument::from(assign_value.take_in(ctx)));
+        }
+        let call =
+            Expression::new_call_expression(expr.span(), callee, None, arguments, false, ctx);
+        Some(call)
+    }
+
+    /// Get the method which reads or writes a `super` member expression, creating it if needed.
+    ///
+    /// Returns a reference to the method, and the property to pass to it if it's computed.
+    fn get_super_method(
+        &mut self,
+        expr: &mut Expression<'a>,
+        is_assignment: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<(Expression<'a>, Option<Expression<'a>>)> {
         let super_methods = self.super_methods_stack.last_mut();
 
         let mut argument = None;
@@ -813,7 +924,6 @@ impl<'a> ArrowFunctionConverter<'a> {
             }
         };
 
-        let is_assignment = assign_value.is_some();
         let key = SuperMethodKey { is_assignment, property };
         let super_info = super_methods.entry(key).or_insert_with(|| {
             let binding_name = Self::generate_super_binding_name(is_assignment, property);
@@ -822,22 +932,7 @@ impl<'a> ArrowFunctionConverter<'a> {
             SuperMethodInfo { binding, super_expr: init, is_computed: argument.is_some() }
         });
 
-        let callee = super_info.binding.create_read_expression(ctx);
-        let mut arguments = ArenaVec::with_capacity_in(
-            usize::from(assign_value.is_some()) + usize::from(argument.is_some()),
-            ctx,
-        );
-        // _prop
-        if let Some(argument) = argument {
-            arguments.push(Argument::from(argument));
-        }
-        // _value
-        if let Some(assign_value) = assign_value {
-            arguments.push(Argument::from(assign_value.take_in(ctx)));
-        }
-        let call =
-            Expression::new_call_expression(expr.span(), callee, None, arguments, false, ctx);
-        Some(call)
+        Some((super_info.binding.create_read_expression(ctx), argument))
     }
 
     /// Transform a `CallExpression` whose callee is a `super` member expression.
@@ -863,11 +958,12 @@ impl<'a> ArrowFunctionConverter<'a> {
         call: &mut CallExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        if !*self.super_needs_transform_stack.last() || !call.callee.is_member_expression() {
+        if !*self.super_needs_transform_stack.last() {
             return None;
         }
-
-        let object = self.transform_member_expression_for_super(&mut call.callee, None, ctx)?;
+        // Parentheses and type assertions don't change the receiver: `(super.method)()`.
+        let callee = call.callee.get_inner_expression_mut();
+        let object = self.transform_member_expression_for_super(callee, None, ctx)?;
         // Add `this` as the first argument and original arguments as the rest.
         let mut arguments = ArenaVec::with_capacity_in(call.arguments.len() + 1, ctx);
         arguments.push(Argument::new_this_expression(SPAN, ctx));
@@ -880,6 +976,37 @@ impl<'a> ArrowFunctionConverter<'a> {
         Some(Expression::new_call_expression(call.span, callee, None, arguments, false, ctx))
     }
 
+    /// Transform a `TaggedTemplateExpression` whose tag is a `super` member expression.
+    ///
+    /// The template must stay a tagged template, so bind `this` instead of using `call`.
+    ///
+    /// ## Example
+    ///
+    /// Before:
+    /// ```js
+    /// super.method`text`;
+    /// ```
+    ///
+    /// After:
+    /// ```js
+    /// var _superprop_getMethod = () => super.method;
+    /// (() => {}).call.bind(_superprop_getMethod(), this)`text`;
+    /// ```
+    fn transform_tagged_template_for_super(
+        &mut self,
+        template: &mut TaggedTemplateExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if !*self.super_needs_transform_stack.last() {
+            return;
+        }
+        let tag = template.tag.get_inner_expression_mut();
+        if let Some(method) = self.transform_member_expression_for_super(tag, None, ctx) {
+            let this = Expression::new_this_expression(SPAN, ctx);
+            template.tag = bind_call_receiver(method, this, ctx.current_scope_id(), ctx);
+        }
+    }
+
     /// Transform an `AssignmentExpression` whose assignment target is a `super` member expression.
     ///
     /// In this function, we replace assignments to call a new arrow function whose body includes
@@ -890,32 +1017,196 @@ impl<'a> ArrowFunctionConverter<'a> {
     /// Before:
     /// ```js
     /// super.value = true;
+    /// super.value += 1;
+    /// super.value ??= 1;
     /// ```
     ///
     /// After:
     /// ```js
-    /// var _superprop_setValue = (_value) => super.value = _value;
+    /// var _superprop_setValue = (_value) => super.value = _value,
+    ///   _superprop_getValue = () => super.value;
     /// _superprop_setValue(true);
+    /// _superprop_setValue(_superprop_getValue() + 1);
+    /// _superprop_getValue() ?? _superprop_setValue(1);
     /// ```
     fn transform_assignment_expression_for_super(
         &mut self,
         assignment: &mut AssignmentExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        // Check if the left of the assignment is a `super` member expression.
-        if !*self.super_needs_transform_stack.last()
-            || !assignment.left.as_member_expression().is_some_and(|m| m.object().is_super())
-        {
+        if !*self.super_needs_transform_stack.last() {
+            return None;
+        }
+        let target = assignment.left.as_simple_assignment_target_mut()?;
+        let mut target = self.take_super_member_expression(target, ctx)?;
+        let value = &mut assignment.right;
+        if assignment.operator == AssignmentOperator::Assign {
+            return self.transform_member_expression_for_super(&mut target, Some(value), ctx);
+        }
+
+        if let Some(operator) = assignment.operator.to_logical_operator() {
+            // Logical assignments evaluate the getter before preparing the setter.
+            // The getter can reassign the binding used as the computed key.
+            let (mut get, mut set) = Self::duplicate_super_member_expression(target, true, ctx);
+            let get = self.transform_member_expression_for_super(&mut get, None, ctx)?;
+            let set = self.transform_member_expression_for_super(&mut set, Some(value), ctx)?;
+            Some(Expression::new_logical_expression(assignment.span, get, operator, set, ctx))
+        } else {
+            let operator = assignment.operator.to_binary_operator()?;
+            let (mut set, mut get) = Self::duplicate_super_member_expression(target, false, ctx);
+            let get = self.transform_member_expression_for_super(&mut get, None, ctx)?;
+            let mut value =
+                Expression::new_binary_expression(SPAN, get, operator, value.take_in(ctx), ctx);
+            self.transform_member_expression_for_super(&mut set, Some(&mut value), ctx)
+        }
+    }
+
+    /// Transform an `UpdateExpression` whose argument is a `super` member expression.
+    ///
+    /// ## Example
+    ///
+    /// Before:
+    /// ```js
+    /// ++super.value;
+    /// super.value--;
+    /// ```
+    ///
+    /// After:
+    /// ```js
+    /// var _superprop_setValue = (_value) => super.value = _value,
+    ///   _superprop_getValue = () => super.value;
+    /// _superprop_setValue((_super$value = _superprop_getValue(), ++_super$value));
+    /// _superprop_setValue((
+    ///   _super$value2 = _superprop_getValue(),
+    ///   _super$value3 = _super$value2--,
+    ///   _super$value2
+    /// )), _super$value3;
+    /// ```
+    fn transform_update_expression_for_super(
+        &mut self,
+        update: &mut UpdateExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        if !*self.super_needs_transform_stack.last() {
+            return None;
+        }
+        let target = self.take_super_member_expression(&mut update.argument, ctx)?;
+        let temp_var_name = get_var_name_from_node(&target);
+        let (mut set, mut get) = Self::duplicate_super_member_expression(target, false, ctx);
+
+        // `_super$value = _superprop_getValue()`
+        let get = self.transform_member_expression_for_super(&mut get, None, ctx)?;
+        let temp_binding = VarDeclarationsStore::create_uid_var(&temp_var_name, ctx);
+        let assignment = create_assignment(&temp_binding, get, SPAN, ctx);
+
+        // `++_super$value` or `_super$value++`
+        let updated = Expression::new_update_expression(
+            SPAN,
+            update.operator,
+            update.prefix,
+            temp_binding.create_read_write_simple_target(ctx),
+            ctx,
+        );
+
+        if update.prefix {
+            let mut value = Expression::new_sequence_expression(SPAN, [assignment, updated], ctx);
+            return self.transform_member_expression_for_super(&mut set, Some(&mut value), ctx);
+        }
+
+        // The value before the update is the result of the whole expression.
+        let result_binding = VarDeclarationsStore::create_uid_var(&temp_var_name, ctx);
+        let result_assignment = create_assignment(&result_binding, updated, SPAN, ctx);
+        let mut value = Expression::new_sequence_expression(
+            SPAN,
+            [assignment, result_assignment, temp_binding.create_read_expression(ctx)],
+            ctx,
+        );
+        let set = self.transform_member_expression_for_super(&mut set, Some(&mut value), ctx)?;
+        Some(Expression::new_sequence_expression(
+            update.span,
+            [set, result_binding.create_read_expression(ctx)],
+            ctx,
+        ))
+    }
+
+    /// Replace a `super` member expression with a property whose setter calls the super method.
+    fn transform_assignment_target_for_super(
+        &mut self,
+        target: &mut AssignmentTarget<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let span = target.span();
+        let mut member = Expression::from(target.take_in(ctx).into_member_expression());
+        let Some((setter, property)) = self.get_super_method(&mut member, true, ctx) else {
+            return;
+        };
+
+        // `_toSetter(_superprop_setProp)` or `_toSetter(_superprop_set, [prop])`
+        let mut arguments = ArenaVec::with_capacity_in(1 + usize::from(property.is_some()), ctx);
+        arguments.push(Argument::from(setter));
+        if let Some(property) = property {
+            let property = ArrayExpressionElement::from(property);
+            arguments.push(Argument::from(Expression::new_array_expression(SPAN, [property], ctx)));
+        }
+        let object = helper_call_expr(Helper::ToSetter, arguments, ctx);
+
+        let property = IdentifierName::new(SPAN, "_", ctx);
+        *target = AssignmentTarget::from(MemberExpression::new_static_member_expression(
+            span, object, property, false, ctx,
+        ));
+    }
+
+    /// Take a `super` member expression out of an assignment target, if it needs to be transformed.
+    ///
+    /// The target may still have type assertions: `super.prop! += value`.
+    fn take_super_member_expression(
+        &self,
+        target: &mut SimpleAssignmentTarget<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let member = match target.get_expression() {
+            Some(expr) => expr.get_inner_expression().as_member_expression(),
+            None => target.as_member_expression(),
+        };
+        if !member.is_some_and(|member| member.object().is_super()) || !self.is_super_moved(ctx) {
             return None;
         }
 
-        let assignment_target = assignment.left.take_in(ctx);
-        let mut assignment_expr = Expression::from(assignment_target.into_member_expression());
-        self.transform_member_expression_for_super(
-            &mut assignment_expr,
-            Some(&mut assignment.right),
+        Some(match target.get_expression_mut() {
+            Some(expr) => expr.get_inner_expression_mut().take_in(ctx),
+            None => Expression::from(target.take_in(ctx).into_member_expression()),
+        })
+    }
+
+    /// Duplicate a `super` member expression, so it can be both read and written.
+    ///
+    /// * `super.prop` -> `super.prop`, `super.prop`
+    /// * `super[prop()]` -> `super[_prop = prop()]`, `super[_prop]`
+    ///
+    /// The first must be evaluated first.
+    fn duplicate_super_member_expression(
+        member: Expression<'a>,
+        mutated_symbol_needs_temp_var: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> (Expression<'a>, Expression<'a>) {
+        let Expression::ComputedMemberExpression(mut member) = member else {
+            // The only parts are `super` and the property name.
+            let duplicate = member.clone_in(ctx.allocator());
+            return (member, duplicate);
+        };
+
+        let property = member.expression.get_inner_expression_mut().take_in(ctx);
+        let (property1, property2) =
+            duplicate_expression(property, mutated_symbol_needs_temp_var, ctx);
+        member.expression = property1;
+        let duplicate = Expression::new_computed_member_expression(
+            member.span,
+            Expression::new_super(SPAN, ctx),
+            property2,
+            false,
             ctx,
-        )
+        );
+        (Expression::ComputedMemberExpression(member), duplicate)
     }
 
     /// Adjust the scope of the binding.
