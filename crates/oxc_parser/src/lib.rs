@@ -2439,4 +2439,22 @@ mod test {
         );
         assert_eq!(ret.diagnostics.len(), 1, "{:?}", ret.diagnostics);
     }
+
+    #[test]
+    fn rewind_limit_can_be_tightened_or_disabled() {
+        let allocator = Allocator::default();
+        let source_text = "static\n".repeat(1000);
+
+        let default_ret = Source::from_str(&source_text, SourceType::ts(), &allocator)
+            .parse_with_options(ParseOptions::default());
+        assert!(default_ret.fatal_error);
+
+        let zero_ret = Source::from_str(&source_text, SourceType::ts(), &allocator)
+            .parse_with_options(ParseOptions { rewind_limit: 0, ..ParseOptions::default() });
+        assert!(zero_ret.fatal_error);
+
+        let unlimited_ret = Source::from_str(&source_text, SourceType::ts(), &allocator)
+            .parse_with_options(ParseOptions { rewind_limit: u64::MAX, ..ParseOptions::default() });
+        assert!(!unlimited_ret.fatal_error);
+    }
 }
