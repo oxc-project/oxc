@@ -45,7 +45,7 @@ use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, Traverse};
 
 use crate::{
     common::{
-        duplicate::duplicate_expression,
+        duplicate::{duplicate_expression, duplicate_no_substitution_template},
         helper_loader::{Helper, helper_call, helper_call_expr, helper_load},
     },
     context::TraverseCtx,
@@ -1214,9 +1214,7 @@ impl<'a> ObjectRestSpread<'a> {
             }
             // `let { [`a`], ... rest }`
             PropertyKey::TemplateLiteral(lit) if lit.is_no_substitution_template() => {
-                let quasis = ArenaVec::from_value_in(lit.quasis[0].clone(), ctx);
-                let expr = Expression::new_template_literal(lit.span, quasis, [], ctx);
-                Some(ArrayExpressionElement::from(expr))
+                Some(ArrayExpressionElement::from(duplicate_no_substitution_template(lit, ctx)))
             }
             // `let { 1: a, ... rest }`
             PropertyKey::StaticNumericLiteral(lit) => {

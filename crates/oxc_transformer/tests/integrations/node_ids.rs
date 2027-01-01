@@ -254,3 +254,22 @@ fn logical_assignment_uses_distinct_property_node_ids() {
     let nodes = assert_all_non_dummy_unique_in_bounds(&program);
     assert_eq!(nodes.values().filter(|(ty, _)| *ty == AstType::IdentifierName).count(), 2);
 }
+
+#[test]
+fn duplicated_template_keys_have_unique_node_ids() {
+    let options = TransformOptions::from_target("es2017").unwrap();
+    for source in [
+        "function f(obj) { obj[`key`] ||= 1; }",
+        "function f(obj) { const { [`key`]: value, ...rest } = obj; }",
+    ] {
+        let allocator = Allocator::default();
+        let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+        let ret = Transformer::new(&allocator, Path::new("input.mjs"), &options)
+            .build_with_scoping(scoping, &mut program);
+        assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
+
+        let nodes = assert_all_non_dummy_unique_in_bounds(&program);
+        assert_eq!(nodes.values().filter(|(ty, _)| *ty == AstType::TemplateElement).count(), 2);
+    }
+}
