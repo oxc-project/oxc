@@ -1,4 +1,4 @@
-mod accessor;
+pub mod accessor;
 mod legacy;
 mod options;
 pub mod standard;

@@ -1,20 +1,39 @@
-// Auto-accessors are kept, other fields use assignment semantics.
+// Static auto-accessors are kept, other fields use assignment semantics.
 class StaticAccessor {
   static accessor a = b;
   static c: number = d;
 }
 
+// Instance auto-accessors are lowered when a field initializer moves into the constructor.
 class InstanceAccessor {
   accessor a = b;
   c: number = d;
   static e = f;
 }
 
-// Fields before a kept initializer stay, so initializers keep their order.
 class FieldBeforeAccessor {
   c = d;
   accessor a = this.c;
   e = f;
+  static accessor g = h;
+}
+
+// No field initializer moves, so the auto-accessor is kept.
+class AccessorWithoutMovedField {
+  #a = b;
+  accessor c = this.#a;
+  d: number;
+  static e = f;
+  constructor(public p: number) {}
+}
+
+// Fields before a kept initializer stay, so initializers keep their order.
+class FieldBeforeDecoratedAccessor {
+  a = b;
+  accessor c = this.a;
+  @dec accessor d = this.c;
+  e = f;
+  accessor g = this.e;
 }
 
 // Class decorators are kept, fields use assignment semantics.

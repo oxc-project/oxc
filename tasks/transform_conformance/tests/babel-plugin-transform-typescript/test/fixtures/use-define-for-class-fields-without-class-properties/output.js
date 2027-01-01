@@ -1,4 +1,5 @@
-let _y, _y2, _a, _c;
+var _e;
+let _y, _y2, _a, _c, _y3, _a2, _c2;
 
 class Cls {
   y = 1;
@@ -36,26 +37,34 @@ class StaticCls {
 }
 
 class ClsWithComputedKeyMethods {
+  constructor() {
+    this[_y2] = 1;
+    this[_a] = 2;
+    this[_c] = 3;
+    this.#_0_accessor_storage = 4;
+  }
   [x()]() {}
-  [y()] = 1;
-  [z()]() {}
-  [a()] = 2;
-  [b()];
-  [c()] = 3;
-  accessor [e()] = 4;
+  [(_y2 = y(), z())]() {}
+  #_0_accessor_storage;
+  get [(_a = a(), b(), _c = c(), _e = e())]() {
+    return this.#_0_accessor_storage;
+  }
+  set [_e](value) {
+    this.#_0_accessor_storage = value;
+  }
 }
 
 class StaticClsWithComputedKeyMethods {
   static [x()]() {}
   static {
-    this[_y2] = 1;
+    this[_y3] = 1;
   }
-  static [(_y2 = y(), z())]() {}
+  static [(_y3 = y(), z())]() {}
   static {
-    this[_a] = 2;
+    this[_a2] = 2;
   }
   static {
-    this[_c] = 3;
+    this[_c2] = 3;
   }
-  static accessor [(_a = a(), b(), _c = c(), e())] = 4;
+  static accessor [(_a2 = a(), b(), _c2 = c(), e())] = 4;
 }

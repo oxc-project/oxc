@@ -1,6 +1,6 @@
 commit: 47844bcd
 
-Passed: 496/541
+Passed: 498/543
 
 # All Passed:
 * babel-plugin-transform-explicit-resource-management
@@ -35,7 +35,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (87/90)
+# babel-plugin-transform-typescript (88/91)
 * computed-constant-value/input.ts
 x Output mismatch
 
