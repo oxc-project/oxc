@@ -1330,12 +1330,10 @@ fn test_used_declarations() {
         "export const Foo = class Bar {}",
         "export const Foo = @SomeDecorator() class Foo {}",
     ];
-    let fail = vec![];
 
-    Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)
+    Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, vec![])
         .intentionally_allow_no_fix_tests()
-        .with_snapshot_suffix("oxc-used-declarations")
-        .test_and_snapshot();
+        .test();
 }
 
 #[test]
