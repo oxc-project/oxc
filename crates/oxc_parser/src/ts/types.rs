@@ -103,7 +103,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn is_start_of_function_type_or_constructor_type(&mut self) -> bool {
         match self.cur_kind() {
             Kind::LAngle | Kind::New => true,
-            Kind::Abstract => self.lexer.peek_token().kind() == Kind::New,
+            Kind::Abstract => self.peek_token().kind() == Kind::New,
             Kind::LParen => {
                 // Ordinary parameter names need only token lookahead. Patterns and modifiers
                 // still use the parser below, including its error checks.
@@ -123,7 +123,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 } else {
                     None
                 };
-                self.lexer.rewind(checkpoint);
+                self.rewind_lexer(checkpoint);
                 if let Some(is_function) = simple {
                     return is_function;
                 }
@@ -329,7 +329,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if !matches!(token.kind(), Kind::KeyOf | Kind::Unique | Kind::Readonly | Kind::Infer)
             // Escaped keywords are valid identifiers in qualified type names, and `bump_any()`
             // would report an escaped-keyword error while `token_source()` returns raw text.
-            || (token.escaped() && self.lexer.peek_token().kind() == Kind::Dot)
+            || (token.escaped() && self.peek_token().kind() == Kind::Dot)
         {
             return self.context_remove(
                 Context::DisallowConditionalTypes,
@@ -577,7 +577,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let token = self.cur_token();
         // Escaped keywords are allowed as the first part of a qualified type name,
         // but not as keyword types. Keep lookahead only for this uncommon case.
-        if token.escaped() && self.lexer.peek_token().kind() == Kind::Dot {
+        if token.escaped() && self.peek_token().kind() == Kind::Dot {
             return self.parse_type_reference();
         }
         self.bump_any();
@@ -650,7 +650,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             | Kind::Await
             | Kind::Yield
             | Kind::Function => true,
-            Kind::Minus => self.lexer.peek_token().kind().is_number(),
+            Kind::Minus => self.peek_token().kind().is_number(),
             Kind::LParen => self.lookahead(Self::is_start_of_parenthesized_or_function_type),
             kind => kind.is_identifier(),
         }
@@ -658,20 +658,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn is_start_of_mapped_type(&mut self) -> bool {
         match self.cur_kind() {
-            Kind::Plus | Kind::Minus => self.lexer.peek_token().kind() == Kind::Readonly,
+            Kind::Plus | Kind::Minus => self.peek_token().kind() == Kind::Readonly,
             Kind::Readonly => {
                 let checkpoint = self.lexer.checkpoint();
                 let is_mapped = self.lexer.next_token().kind() == Kind::LBrack
                     && self.lexer.next_token().kind().is_binding_identifier()
                     && self.lexer.next_token().kind() == Kind::In;
-                self.lexer.rewind(checkpoint);
+                self.rewind_lexer(checkpoint);
                 is_mapped
             }
             Kind::LBrack => {
                 let checkpoint = self.lexer.checkpoint();
                 let is_mapped = self.lexer.next_token().kind().is_binding_identifier()
                     && self.lexer.next_token().kind() == Kind::In;
-                self.lexer.rewind(checkpoint);
+                self.rewind_lexer(checkpoint);
                 is_mapped
             }
             _ => false,
@@ -1175,7 +1175,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             self.can_start_type_argument_after(first)
         };
-        self.lexer.rewind(checkpoint);
+        self.rewind_lexer(checkpoint);
         can_start
     }
 
@@ -1452,7 +1452,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let next = self.lexer.next_token().kind();
         let is_colon = next == Kind::Colon
             || (next == Kind::Question && self.lexer.next_token().kind() == Kind::Colon);
-        self.lexer.rewind(checkpoint);
+        self.rewind_lexer(checkpoint);
         is_colon
     }
 
@@ -1781,7 +1781,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if !self.cur_kind().is_identifier_name() {
             return None;
         }
-        let next = self.lexer.peek_token();
+        let next = self.peek_token();
         if next.kind() != Kind::Is || next.is_on_new_line() {
             return None;
         }
@@ -2113,7 +2113,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             | Kind::Slash
             | Kind::SlashEq => true,
             Kind::Import => {
-                matches!(self.lexer.peek_token().kind(), Kind::LParen | Kind::LAngle | Kind::Dot)
+                matches!(self.peek_token().kind(), Kind::LParen | Kind::LAngle | Kind::Dot)
             }
             kind => kind.is_identifier_reference(self.ctx.has_yield(), self.ctx.has_await()),
         }

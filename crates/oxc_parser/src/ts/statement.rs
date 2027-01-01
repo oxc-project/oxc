@@ -475,7 +475,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let checkpoint = self.lexer.checkpoint();
         let is_index = self.is_unambiguously_index_signature();
-        self.lexer.rewind(checkpoint);
+        self.rewind_lexer(checkpoint);
         is_index
     }
 
@@ -1114,7 +1114,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 _ => break false,
             }
         };
-        self.lexer.rewind(checkpoint);
+        self.rewind_lexer(checkpoint);
         result
     }
 }

@@ -37,7 +37,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             (binding.kind().is_binding_identifier() || binding.kind() == Kind::LCurly)
                 && !binding.is_on_new_line()
         };
-        self.lexer.rewind(checkpoint);
+        self.rewind_lexer(checkpoint);
         is_using
     }
 

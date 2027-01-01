@@ -226,7 +226,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             // It is a Syntax Error if this production has a [Yield] parameter.
             Kind::Yield if ctx.has_yield() => {
-                let next_token = self.lexer.peek_token();
+                let next_token = self.peek_token();
                 let looks_like_yield_expression =
                     !next_token.is_on_new_line() && next_token.kind().is_after_await_or_yield();
                 self.error(diagnostics::identifier_generator(
@@ -362,7 +362,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.at(Kind::LParen)
             || (self.at(Kind::QuestionDot)
                 && matches!(
-                    self.lexer.peek_token().kind(),
+                    self.peek_token().kind(),
                     Kind::LParen | Kind::LAngle | Kind::ShiftLeft
                 ))
         {
@@ -2079,7 +2079,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// - Next token is `/` (division or regex literal)
     /// - Next token cannot start an expression (`)`, `}`, `;`, etc.)
     fn is_unambiguous_await(&mut self) -> bool {
-        let token = self.lexer.peek_token();
+        let token = self.peek_token();
 
         // Line break after await makes it ambiguous (could be ASI)
         if token.is_on_new_line() {
@@ -2289,7 +2289,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // Outside a generator, `yield` is an identifier, but parse a `YieldExpression` anyway
             // when an operand follows on the same line, to report it. In a `for` head, where `in`
             // is not an operator, `of` is the delimiter of `for (yield of xs)` instead.
-            let token = self.lexer.peek_token();
+            let token = self.peek_token();
             let kind = token.kind();
             return !token.is_on_new_line()
                 && kind.is_after_await_or_yield()

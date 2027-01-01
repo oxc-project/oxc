@@ -189,11 +189,46 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let checkpoint = self.lexer.checkpoint();
         let next = self.lexer.next_token();
         if !accept(next) {
-            self.lexer.rewind(checkpoint);
+            self.rewind_lexer(checkpoint);
             return false;
         }
         self.advance_to(next);
         true
+    }
+
+    /// Account for a rewind in the rewind budget. Once exceeded, parsing ends with a
+    /// sticky fatal error that survives further rewinds and unambiguous-mode fallback.
+    fn account_rewind(&mut self, bytes: u32) {
+        self.state.rewound_bytes = self.state.rewound_bytes.saturating_add(u64::from(bytes));
+        if self.state.rewound_bytes > self.rewind_limit && self.fatal_error.is_none() {
+            let span = self.state.rewind_limit_exceeded.unwrap_or_else(|| self.cur_token().span());
+            if self.state.rewind_limit_exceeded.is_none() {
+                self.state.rewind_limit_exceeded = Some(span);
+            }
+            self.set_fatal_error(diagnostics::rewind_limit_exceeded(span));
+        }
+    }
+
+    /// Rewind the lexer directly, accounting for the bytes rewound.
+    pub(crate) fn rewind_lexer(&mut self, checkpoint: LexerCheckpoint<'a>) {
+        let current_position = self.fatal_position();
+        let rewound = current_position.saturating_sub(self.lexer.checkpoint_offset(&checkpoint));
+        self.lexer.rewind(checkpoint);
+        self.account_rewind(rewound);
+    }
+
+    /// Peek the next token, accounting for the bytes lexed and rewound.
+    pub(crate) fn peek_token(&mut self) -> Token {
+        let checkpoint = self.lexer.checkpoint();
+        let token = self.lexer.next_token();
+        let rewound = self.lexer.rewind_distance(&checkpoint);
+        self.lexer.rewind(checkpoint);
+        self.account_rewind(rewound);
+        token
+    }
+
+    fn fatal_position(&self) -> u32 {
+        self.fatal_error.as_ref().map_or_else(|| self.lexer.offset(), |error| error.position)
     }
 
     /// Move to `next`, the token after the current one, which the lexer has already read.
@@ -380,9 +415,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     pub(crate) fn rewind(&mut self, checkpoint: ParserCheckpoint<'a>) {
-        let rewound = u64::from(self.cur_token().start())
-            .saturating_sub(u64::from(checkpoint.cur_token.start()));
-        self.state.rewound_bytes = self.state.rewound_bytes.saturating_add(rewound);
+        // If a fatal error was set after the checkpoint, `set_fatal_error` has already jumped
+        // the lexer to EOF. Use the position recorded before that jump so a failed speculative
+        // attempt is charged for what it actually scanned, not the whole remaining suffix.
+        let current_position =
+            if checkpoint.has_fatal_error { self.lexer.offset() } else { self.fatal_position() };
+        let rewound =
+            current_position.saturating_sub(self.lexer.checkpoint_offset(&checkpoint.lexer));
         let ParserCheckpoint {
             lexer,
             cur_token,
@@ -416,13 +455,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.module_record_builder
             .truncate_expression_records(dynamic_imports_len, import_metas_len);
 
-        // Rewinding over too much source in total means speculation repeats work on this input.
-        // Parsing cannot finish within a bounded time or memory use, so stop with a fatal error.
-        // The error is re-armed here after every rewind, so a rewinding speculation cannot
-        // discard it and carry on. `set_fatal_error` does nothing if one is already present.
-        if self.state.rewound_bytes > self.rewind_limit {
-            self.set_fatal_error(diagnostics::rewind_limit_exceeded(cur_token.span()));
-        }
+        self.account_rewind(rewound);
     }
 
     /// Continue parsing from `checkpoint`, keeping all output.

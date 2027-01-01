@@ -969,10 +969,21 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         let mut program = parser.parse_program();
         let mut has_fatal_error = false;
 
+        // Unambiguous-mode module fallback restores the first parse's fatal error. Re-arm a
+        // rewind-limit failure from parser state so it survives that fallback.
+        if let Some(span) = parser.state.rewind_limit_exceeded
+            && parser.fatal_error.is_none()
+        {
+            parser.set_fatal_error(diagnostics::rewind_limit_exceeded(span));
+        }
+
         if let Some(fatal_error) = parser.fatal_error.take() {
             has_fatal_error = true;
             parser.errors.truncate(fatal_error.errors_len);
-            if !parser.lexer.errors.is_empty() && parser.cur_kind().is_eof() {
+            if !parser.lexer.errors.is_empty()
+                && parser.cur_kind().is_eof()
+                && parser.state.rewind_limit_exceeded.is_none()
+            {
                 // Noop
             } else {
                 parser.error(fatal_error.error);
@@ -2352,5 +2363,57 @@ mod test {
 
         assert!(ret.fatal_error);
         assert!(ret.tokens.is_empty());
+    }
+
+    fn nested_type_source() -> String {
+        format!("type Z={}1{}", "([a=0 as ".repeat(20), "]) => 0".repeat(20))
+    }
+
+    #[test]
+    fn rewind_limit_stops_pathological_nested_types() {
+        let allocator = Allocator::default();
+        let source_text = nested_type_source();
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(ret.fatal_error);
+        assert!(
+            ret.diagnostics.iter().any(|d| d.to_string().contains("rewind limit")),
+            "{:?}",
+            ret.diagnostics
+        );
+    }
+
+    #[test]
+    fn rewind_limit_does_not_charge_comparisons_for_fatal_eof_jump() {
+        let allocator = Allocator::default();
+        let source_text = "a < (b);\n".repeat(1000);
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(!ret.fatal_error);
+        assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
+    }
+
+    #[test]
+    fn rewind_limit_charges_lexer_only_rescans() {
+        let allocator = Allocator::default();
+        let source_text = "static\n".repeat(2000);
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(ret.fatal_error);
+        assert!(ret.diagnostics.iter().any(|d| d.to_string().contains("rewind limit")));
+    }
+
+    #[test]
+    fn rewind_limit_diagnostic_survives_lexer_error() {
+        let allocator = Allocator::default();
+        let source_text = format!("'\\u{{zz}}';\n{}", nested_type_source());
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(ret.fatal_error);
+        assert!(
+            ret.diagnostics.iter().any(|d| d.to_string().contains("rewind limit")),
+            "{:?}",
+            ret.diagnostics
+        );
     }
 }

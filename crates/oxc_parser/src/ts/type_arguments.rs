@@ -230,7 +230,7 @@ impl<C: Config> ParserImpl<'_, C> {
         if !can_close {
             cache.unclosed.extend(angles);
         }
-        self.lexer.rewind(checkpoint);
+        self.rewind_lexer(checkpoint);
         can_close
     }
 }

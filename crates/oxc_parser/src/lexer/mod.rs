@@ -236,6 +236,16 @@ impl<'a, C: Config> Lexer<'a, C> {
         self.source.remaining()
     }
 
+    /// Source offset of the position stored in `checkpoint`.
+    pub(crate) fn checkpoint_offset(&self, checkpoint: &LexerCheckpoint<'a>) -> u32 {
+        self.source.offset_of(checkpoint.source_position)
+    }
+
+    /// Number of source bytes between `checkpoint` and the current lexer position.
+    pub(crate) fn rewind_distance(&self, checkpoint: &LexerCheckpoint<'a>) -> u32 {
+        self.offset().saturating_sub(self.checkpoint_offset(checkpoint))
+    }
+
     /// Creates a checkpoint storing the current lexer state.
     /// Use `rewind` to restore the lexer to the state stored in the checkpoint.
     pub fn checkpoint(&self) -> LexerCheckpoint<'a> {
@@ -605,7 +615,7 @@ impl<'a, C: Config> Lexer<'a, C> {
 
     /// Get the length offset from the source, in UTF-8 bytes
     #[inline]
-    fn offset(&self) -> u32 {
+    pub(crate) fn offset(&self) -> u32 {
         self.source.offset()
     }
 

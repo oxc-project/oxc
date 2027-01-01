@@ -500,7 +500,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         kind.is_binding_identifier()
                     }
                 };
-                self.lexer.rewind(checkpoint);
+                self.rewind_lexer(checkpoint);
                 if is_using {
                     return self.parse_using_declaration_for_statement(
                         for_start,
@@ -584,7 +584,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     pub(crate) fn is_using_declaration(&mut self) -> bool {
-        let token = self.lexer.peek_token();
+        let token = self.peek_token();
         let kind = token.kind();
         (kind.is_binding_identifier() || kind == Kind::LCurly) && !token.is_on_new_line()
     }
@@ -973,7 +973,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let checkpoint = self.lexer.checkpoint();
         let next = self.lexer.next_token();
         if matches!(next.kind(), Kind::Dot | Kind::LParen) {
-            self.lexer.rewind(checkpoint);
+            self.rewind_lexer(checkpoint);
             // Parse the whole expression `import.meta.url`.
             self.parse_expression_or_labeled_statement()
         } else {
