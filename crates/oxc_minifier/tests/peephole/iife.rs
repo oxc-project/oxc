@@ -1753,3 +1753,11 @@ fn inline_nested_argument_after_callee_and_first_argument() {
         "export function run(a,b){return obj.method(effect(b),(function(x){if(x<0)throw x;return x+1})(effect(a)),effect(a))}",
     );
 }
+
+#[test]
+fn drop_shadowing_binding_after_inlining_declaration() {
+    test_smallest(
+        "export function f(n) { let v = read(n); return (function(x) { if (!x) throw Error(); let v = read(x); return v })(v) }",
+        "export function f(n) { let v = read(n); if (!v) throw Error(); return read(v) }",
+    );
+}
