@@ -1634,8 +1634,9 @@ fn inline_after_binary_prefix() {
         "export function run(a,b){function h(x){if(x<0)throw x;return x+1}return effect(b)+h(effect(a))}",
         "export function run(a,b){b=effect(b);{let x=effect(a);if(x<0)throw x;return b+(x+1)}}",
     );
-    test_same(
+    test_smallest(
         "export function run(a,b){return effect(b)+(function(x){if(x<0)throw x;return x+b})(a)}",
+        "export function run(a,b){{let t$1=effect(b);if(a<0)throw a;return t$1+(a+b)}}",
     );
     test_same(
         "export function run(a,b){return effect(b)+(function(b){if(b<0)throw b;return b+1})(a)}",
@@ -1667,5 +1668,19 @@ fn inline_stable_loop_arguments() {
     );
     test_same(
         "export function run(m){for(let i=0;i<2;i++)use((function(o,k){return o.get(k)})(m,i)),use(()=>i++)}",
+    );
+}
+
+#[test]
+fn inline_nested_argument_after_callee_and_first_argument() {
+    test_smallest(
+        "export function run(a,b){return effect(effect(b),(function(x){if(x<0)throw x;return x+1})(effect(a)),effect(a))}",
+        "export function run(a,b){{let t$1=effect,t$2=effect(b),x=effect(a);if(x<0)throw x;return t$1(t$2,x+1,effect(a))}}",
+    );
+    test_same(
+        "export function run(a,b){return effect(effect(b),(function(x){if(x<0)throw x;return x+1})(effect(a)),effect(x))}",
+    );
+    test_same(
+        "export function run(a,b){return obj.method(effect(b),(function(x){if(x<0)throw x;return x+1})(effect(a)),effect(a))}",
     );
 }

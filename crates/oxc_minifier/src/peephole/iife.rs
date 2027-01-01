@@ -1158,6 +1158,11 @@ impl<'a> PeepholeOptimizations {
                 ctx,
             ));
         }
+        if returned
+            && matches!(expr, Expression::CallExpression(call) if call.callee.is_identifier_reference())
+        {
+            return Self::take_wrapped_result(expr, destination, ctx);
+        }
         if (returned
             && matches!(expr, Expression::ArrayExpression(_) | Expression::BinaryExpression(_)))
             || (!returned && matches!(expr, Expression::AssignmentExpression(_)))
@@ -1200,6 +1205,35 @@ impl<'a> PeepholeOptimizations {
         Some(&mut assign.right)
     }
 
+    fn can_move_into_helper(expr: &Expression<'a>, scope: ScopeId, ctx: &TraverseCtx<'a>) -> bool {
+        let simple = |expr: &Expression<'a>| match expr {
+            Expression::Identifier(id) => !ctx.scoping().scope_has_binding(scope, id.name),
+            Expression::NumericLiteral(n) if n.value.is_nan() => false,
+            _ => expr.is_literal(),
+        };
+        if let Expression::CallExpression(call) = expr {
+            call.callee.is_identifier_reference()
+                && simple(&call.callee)
+                && call.arguments.iter().all(|arg| arg.as_expression().is_some_and(simple))
+        } else {
+            simple(expr)
+        }
+    }
+
+    fn save_operand(
+        expr: &mut Expression<'a>,
+        scope: ScopeId,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> VariableDeclarator<'a> {
+        let span = expr.span();
+        let (name, symbol) = ctx.new_block_temporary(span, scope);
+        let value = expr.take_in(ctx);
+        *expr = ctx.new_read_identifier(span, name, Some(symbol));
+        let binding =
+            BindingPattern::new_binding_identifier_with_symbol_id(span, name, symbol, ctx);
+        VariableDeclarator::new(span, binding, None, Some(value), false, ctx)
+    }
+
     // A context evaluated entirely after the call can travel with the final
     // return. Reject early exits: they would bypass the surrounding expression.
     fn take_wrapped_result(
@@ -1208,8 +1242,40 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Statement<'a>> {
         let returned = !matches!(expr, Expression::AssignmentExpression(_));
+        let mut saved_prefix = None;
         let mut save = None;
         let (slot, right) = match expr {
+            Expression::CallExpression(call) => {
+                let call = &mut **call;
+                let Expression::Identifier(callee) = &call.callee else { return None };
+                if call.optional
+                    || callee.name == "eval"
+                    || (call.pure && ctx.annotations())
+                    || ctx.state.is_no_inline(call.span)
+                    || !ctx.current_scope_flags().is_strict_mode()
+                    || ctx.current_scope_flags().contains_direct_eval()
+                {
+                    return None;
+                }
+                let [first, Argument::CallExpression(inner), tail @ ..] = call.arguments.as_slice()
+                else {
+                    return None;
+                };
+                let Expression::FunctionExpression(helper) = &inner.callee else { return None };
+                let scope = helper.scope_id();
+                if !Self::can_move_into_helper(&call.callee, scope, ctx)
+                    || !Self::can_move_into_helper(first.as_expression()?, scope, ctx)
+                    || tail.iter().any(|arg| {
+                        !arg.as_expression()
+                            .is_some_and(|e| Self::can_move_into_helper(e, scope, ctx))
+                    })
+                {
+                    return None;
+                }
+                let (first, rest) = call.arguments.split_first_mut()?;
+                saved_prefix = Some((&mut call.callee, Some(first.to_expression_mut())));
+                (rest[0].to_expression_mut(), None)
+            }
             Expression::AssignmentExpression(assign) if assign.operator.is_assign() => {
                 (Self::delayed_assignment_value(assign, ctx)?, None)
             }
@@ -1235,8 +1301,22 @@ impl<'a> PeepholeOptimizations {
                         }),
                         _ => None,
                     };
-                    let (name, symbol) = Self::scratch_parameter(consumed, ctx)?;
-                    save = Some((&mut binary.left, name, symbol));
+                    if let Some((name, symbol)) = Self::scratch_parameter(consumed, ctx) {
+                        save = Some((&mut binary.left, name, symbol));
+                    } else {
+                        let Expression::CallExpression(call) = &binary.right else {
+                            unreachable!()
+                        };
+                        let Expression::FunctionExpression(helper) = &call.callee else {
+                            unreachable!()
+                        };
+                        if !ctx.current_scope_flags().is_strict_mode()
+                            || !Self::can_move_into_helper(&binary.left, helper.scope_id(), ctx)
+                        {
+                            return None;
+                        }
+                        saved_prefix = Some((&mut binary.left, None));
+                    }
                     (&mut binary.right, None)
                 } else {
                     (&mut binary.left, Some(&binary.right))
@@ -1246,6 +1326,12 @@ impl<'a> PeepholeOptimizations {
         };
         let Expression::CallExpression(call) = slot else { return None };
         let Expression::FunctionExpression(function) = &call.callee else { return None };
+        if saved_prefix.is_some()
+            && (!ctx.supports_feature(ESFeature::ES2015BlockScoping)
+                || !ctx.options().treeshake.manual_pure_functions.is_empty())
+        {
+            return None;
+        }
         let (last_stmt, prefix) = function.body.as_ref()?.statements.split_last()?;
         let saved_result = match last_stmt {
             Statement::TryStatement(stmt) if prefix.is_empty() => {
@@ -1277,6 +1363,7 @@ impl<'a> PeepholeOptimizations {
         }
         let mut block = Self::take_call_block(slot, saved_result.is_some(), destination, ctx)?;
         let Statement::BlockStatement(outer) = &mut block else { unreachable!() };
+        let parameter_scope = outer.scope_id();
         let mut body = &mut **outer;
         if matches!(body.body.last(), Some(Statement::BlockStatement(_))) {
             let Some(Statement::BlockStatement(inner)) = body.body.last_mut() else {
@@ -1293,6 +1380,19 @@ impl<'a> PeepholeOptimizations {
             value.expression.take_in(ctx)
         };
         ctx.replace_expression(slot, result);
+        // Snapshot the callee before the first argument, even for a global
+        // identifier. Either argument can replace it before the final call.
+        let declarations = saved_prefix.map(|(first, second)| {
+            let old = ctx.current_scope_id();
+            ctx.set_current_scope_id(body_scope);
+            let mut vars = ArenaVec::with_capacity_in(1 + usize::from(second.is_some()), ctx);
+            vars.push(Self::save_operand(first, parameter_scope, ctx));
+            if let Some(second) = second {
+                vars.push(Self::save_operand(second, parameter_scope, ctx));
+            }
+            ctx.set_current_scope_id(old);
+            vars
+        });
         let before = save.map(|(left, name, symbol)| {
             let span = left.span();
             let value = left.take_in(ctx);
@@ -1304,6 +1404,16 @@ impl<'a> PeepholeOptimizations {
             *last = Statement::new_return_statement(expr.span(), Some(expr.take_in(ctx)), ctx);
         } else {
             *last = Statement::new_expression_statement(expr.span(), expr.take_in(ctx), ctx);
+        }
+        if let Some(vars) = declarations {
+            let decl = Statement::new_variable_declaration(
+                outer.span,
+                VariableDeclarationKind::Let,
+                vars,
+                false,
+                ctx,
+            );
+            outer.body.insert(0, decl);
         }
         if let Some(before) = before {
             let span = block.span();

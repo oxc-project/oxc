@@ -643,6 +643,26 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         reference_id
     }
 
+    pub(crate) fn new_block_temporary(
+        &mut self,
+        span: Span,
+        scope: ScopeId,
+    ) -> (Ident<'a>, SymbolId) {
+        let allocator = self.ast.allocator();
+        let name = self.scoping.generate_uid_name("t", allocator);
+        let scoping = self.scoping.scoping_mut();
+        let symbol = scoping.create_symbol(
+            span,
+            name,
+            SymbolFlags::BlockScopedVariable,
+            scope,
+            NodeId::DUMMY,
+        );
+        scoping.add_binding(scope, name, symbol);
+        self.state.symbols.add_temporary(symbol, allocator);
+        (name, symbol)
+    }
+
     pub(crate) fn make_iife_parameter_lexical(&mut self, symbol_id: SymbolId, scope_id: ScopeId) {
         let scoping = self.scoping.scoping_mut();
         let from = scoping.symbol_scope_id(symbol_id);
