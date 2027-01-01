@@ -1,0 +1,108 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import { stuff } from 'starwars'
+   · ────────────────────────────────
+ 2 │ module.exports = thing
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import * as allThings from 'starwars'
+   · ─────────────────────────────────────
+ 2 │ exports.bar = thing
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import thing from 'starwars'
+   · ────────────────────────────
+ 2 │ const baz = module.exports = thing
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import foo from 'bar'
+   · ─────────────────────
+ 2 │ exports.default = foo
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import foo from 'bar'
+   · ─────────────────────
+ 2 │ module.exports.foo = foo
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import foo from 'bar'
+   · ─────────────────────
+ 2 │ module['exports'] = foo
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import foo from 'bar'
+   · ─────────────────────
+ 2 │ console.log(module.id)
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:2:1]
+ 1 │ module.exports = foo
+ 2 │ import foo from 'bar'
+   · ─────────────────────
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import a from 'a'
+   · ─────────────────
+ 2 │ import b from 'b'
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:2:1]
+ 1 │ import a from 'a'
+ 2 │ import b from 'b'
+   · ─────────────────
+ 3 │ module.exports = c
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import a from 'a'
+   · ─────────────────
+ 2 │ function f() { exports.x = a }
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import '../x'
+   · ─────────────
+ 2 │ module.exports = 1
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`
+
+  ⚠ import(no-import-module-exports): Do not use `import` in a module that exports with CommonJS
+   ╭─[importer.ts:1:1]
+ 1 │ import foo from 'path'
+   · ──────────────────────
+ 2 │ module.exports = foo
+   ╰────
+  help: Use ESM `export` instead of `module.exports` or `exports`

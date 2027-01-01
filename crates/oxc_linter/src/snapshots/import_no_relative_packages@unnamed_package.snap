@@ -1,0 +1,10 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[named-parent/unnamed/importer.ts:1:17]
+ 1 │ import foo from '../../package-named'
+   ·                 ─────────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../../package-named`

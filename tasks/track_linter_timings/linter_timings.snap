@@ -201,6 +201,7 @@ import/no-default-export                                |      7
 import/no-duplicates                                    |      7
 import/no-dynamic-require                               |  62623
 import/no-empty-named-blocks                            |    103
+import/no-import-module-exports                         |      7
 import/no-mutable-exports                               |     64
 import/no-named-as-default                              |      7
 import/no-named-as-default-member                       |      7
@@ -208,6 +209,7 @@ import/no-named-default                                 |    103
 import/no-named-export                                  |     68
 import/no-namespace                                     |      7
 import/no-nodejs-modules                                |  62734
+import/no-relative-packages                             |    126
 import/no-relative-parent-imports                       |  62732
 import/no-self-import                                   |      7
 import/no-unassigned-import                             |  24905

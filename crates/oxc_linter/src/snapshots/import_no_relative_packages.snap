@@ -1,0 +1,96 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:20]
+ 1 │ const bar = import('../package-named')
+   ·                    ──────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:20]
+ 1 │ const bar = import('../package-named/index')
+   ·                    ────────────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named/index`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:18]
+ 1 │ import data from '../package-named/package.json'
+   ·                  ───────────────────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named/package.json`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:8]
+ 1 │ import '../package-named/style.css'
+   ·        ────────────────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named/style.css`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:17]
+ 1 │ import bom from '../bom-package'
+   ·                 ────────────────
+   ╰────
+  help: Import from package `bom-package` by name instead of `../bom-package`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:26]
+ 1 │ import { type Foo } from '../package-named'
+   ·                          ──────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:17]
+ 1 │ import foo from '../package-named'
+   ·                 ──────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:17]
+ 1 │ import foo from '../package-named/index.js'
+   ·                 ───────────────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named/index.js`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:8]
+ 1 │ import '../package-named'
+   ·        ──────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:21]
+ 1 │ export { foo } from '../package-named'
+   ·                     ──────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:15]
+ 1 │ export * from '../package-named'
+   ·               ──────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:1:15]
+ 1 │ import a from '../package-named'
+   ·               ──────────────────
+ 2 │ import b from '../package-named'
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named`
+
+  ⚠ import(no-relative-packages): Relative import from another package is not allowed
+   ╭─[package-scoped/importer.ts:2:15]
+ 1 │ import a from '../package-named'
+ 2 │ import b from '../package-named'
+   ·               ──────────────────
+   ╰────
+  help: Import from package `package-named` by name instead of `../package-named`
