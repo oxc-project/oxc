@@ -614,6 +614,12 @@ fn is_function_prototype_property(property: &str) -> bool {
         || is_object_prototype_property(property)
 }
 
+/// Whether a numeric literal exposes this property without running a getter.
+pub fn is_number_prototype_property(property: &str) -> bool {
+    is_object_prototype_property(property)
+        || matches!(property, "toExponential" | "toFixed" | "toPrecision")
+}
+
 /// Whether a string literal exposes this property without running a getter.
 #[rustfmt::skip]
 pub fn is_string_prototype_property(property: &str) -> bool {
@@ -786,9 +792,7 @@ pub(super) fn is_known_global_property_deep(global: &str, middle: &str, property
             "clear" | "delete" | "entries" | "forEach" | "get" | "getOrInsert"
             | "getOrInsertComputed" | "has" | "keys" | "set" | "values"
         ),
-        "Number" => is_object_prototype_property(property) || matches!(property,
-            "toExponential" | "toFixed" | "toPrecision"
-        ),
+        "Number" => is_number_prototype_property(property),
         "Promise" => is_object_prototype_property(property) || matches!(property,
             "catch" | "finally" | "then"
         ),

@@ -55,6 +55,21 @@ fn test_inline_into_builtin_call_and_constructor() {
 }
 
 #[test]
+fn test_inline_into_numeric_literal_method_argument() {
+    test(
+        "function f() { let x = read(); return (123).toString(x) }",
+        "function f() { return (123).toString(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return (1.25).toFixed(x) }",
+        "function f() { return (1.25).toFixed(read()) }",
+    );
+    test_same("function f() { let x = read(); return (123).toString(other(), x) }");
+    test_same("function f() { let x = read(); return (123).custom(x) }");
+    test_same("function f(n) { let x = read(); return n.toFixed(x) }");
+}
+
+#[test]
 fn test_inline_into_string_literal_method_argument() {
     test(
         "function f() { let x = read(); return 'abc'.includes(x) }",
