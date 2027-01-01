@@ -594,7 +594,6 @@ fn test_fold_string_char_code_at() {
     test("x = 'abcde'.charCodeAt(-1)", "x = NaN");
     test_same("x = 'abcde'.charCodeAt(...foo)");
     test_same("x = 'abcde'.charCodeAt(y)");
-    test("x = 'abcde'.charCodeAt()", "x = 97");
     test_same("x = 'abcde'.charCodeAt(0, ++z)");
     test_same("x = 'abcde'.charCodeAt(0, f())");
     test("x = 'abcde'.charCodeAt(null)", "x = 97");
@@ -1073,7 +1072,6 @@ fn test_fold_parse_numbers() {
     test("x = parseFloat(`1.23`)", "x = 1.23");
     test_same("x = parseFloat(`1.${a}`)");
 
-    test("x = parseInt('123')", "x = 123");
     test("x = parseInt(' 123')", "x = 123");
     test("x = parseInt('123', 10)", "x = 123");
     test("x = parseInt('0xA')", "x = 10");
@@ -1083,7 +1081,6 @@ fn test_fold_parse_numbers() {
     test("x = parseInt('0')", "x = 0");
     test("x = parseInt('-0')", "x = -0");
     test("x = parseFloat('0')", "x = 0");
-    test("x = parseFloat('1.23')", "x = 1.23");
     test("x = parseFloat('-1.23')", "x = -1.23");
     test("x = parseFloat('1.2300')", "x = 1.23");
     test("x = parseFloat(' 0.3333')", "x = 0.3333");
@@ -1356,7 +1353,6 @@ fn test_array_of_spread() {
     test("x = Array.of(...['a', 'b', 'c'])", "x = ['a', 'b', 'c']");
     test("x = Array.of(...['a', 'b', 'c',])", "x = ['a', 'b', 'c']");
     test("x = Array.of(...['a'], ...['b', 'c'])", "x = ['a', 'b', 'c']");
-    test("x = Array.of('a', ...['b', 'c'])", "x = ['a', 'b', 'c']");
     test("x = Array.of('a', ...['b', 'c'])", "x = ['a', 'b', 'c']");
 }
 

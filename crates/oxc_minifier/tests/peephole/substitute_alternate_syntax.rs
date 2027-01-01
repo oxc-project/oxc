@@ -240,7 +240,7 @@ fn test_fold_literal_array_constructors() {
         "x = [{}, [\"abc\", {}, [[]]]]",
     );
     test(
-        "x = new Array(Object(), Array(\"abc\", Object(), Array(Array())))",
+        "x = Array(Object(), Array(\"abc\", Object(), Array(Array())))",
         "x = [{}, [\"abc\", {}, [[]]]]",
     );
 }
