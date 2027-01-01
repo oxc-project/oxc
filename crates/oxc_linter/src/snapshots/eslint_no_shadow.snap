@@ -438,13 +438,6 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Consider renaming 'Object' to avoid shadowing the global variable.
 
-  ⚠ eslint(no-shadow): 'top' is already a global variable.
-   ╭─[no_shadow.tsx:1:5]
- 1 │ var top = 0;
-   ·     ───
-   ╰────
-  help: Consider renaming 'top' to avoid shadowing the global variable.
-
   ⚠ eslint(no-shadow): 'cb' is already declared in the upper scope.
    ╭─[no_shadow.tsx:1:14]
  1 │ function foo(cb) { (function (cb) { cb(42); })(cb); }

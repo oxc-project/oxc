@@ -532,7 +532,6 @@ fn test() {
         (r"<small onClick={() => {}} />;", None),
         (r"<source onClick={() => {}} />;", None),
         (r"<spacer onClick={() => {}} />;", None),
-        (r"<span onClick={() => {}} />;", None),
         (r"<strike onClick={() => {}} />;", None),
         (r"<style onClick={() => {}} />;", None),
         (r"<title onClick={() => {}} />;", None),

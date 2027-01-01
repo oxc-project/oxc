@@ -162,12 +162,6 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ unicorn(prefer-native-coercion-functions): The arrow function in the callback of the array is equivalent to `Boolean`. Replace the callback with `Boolean`.
    ╭─[prefer_native_coercion_functions.tsx:1:12]
- 1 │ array.some(v => v)
-   ·            ──────
-   ╰────
-
-  ⚠ unicorn(prefer-native-coercion-functions): The arrow function in the callback of the array is equivalent to `Boolean`. Replace the callback with `Boolean`.
-   ╭─[prefer_native_coercion_functions.tsx:1:12]
  1 │ ╭─▶ array.some(v => {
  2 │ │                   return v;
  3 │ ╰─▶             })

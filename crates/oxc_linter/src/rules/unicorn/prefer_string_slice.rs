@@ -150,13 +150,10 @@ fn test() {
         r#""foo".substr(0, "foo".length)"#,
         r#"const length = 123;
             "foo".substr(1, length - 4)"#,
-        r#""foo".substr(1, length)"#,
         "const uri = 'foo';
             ((uri || '')).substr(1)",
         "foo.substr(start)",
-        r#""foo".substr(1)"#,
         "foo.substr(start, length)",
-        r#""foo".substr(1, 2)"#,
         "foo.substr(1, 2, 3)",
         r#""Sample".substr(0, "Sample".lastIndexOf("/"))"#,
         "foo.substring()",
@@ -171,7 +168,6 @@ fn test() {
         r#""foo".substring(0, length)"#,
         r#""foo".substring(length, 0)"#,
         "foo.substring(start)",
-        r#""foo".substring(1)"#,
         "foo.substring(start, end)",
         r#""foo".substring(1, 3)"#,
         "foo.substring(1, 2, 3)",

@@ -83,7 +83,6 @@ fn test() {
     let fail = vec![
         ("// fdescribe('foo', function () {})", None),
         ("// describe['skip']('foo', function () {})", None),
-        ("// describe['skip']('foo', function () {})", None),
         ("// it.skip('foo', function () {})", None),
         ("// it.only('foo', function () {})", None),
         ("// it.concurrent('foo', function () {})", None),

@@ -186,14 +186,6 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[no_namespace.tsx:1:1]
  1 │ namespace A {
    · ─────────
- 2 │                export declare namespace B {
-   ╰────
-  help: Replace the namespace with an ES2015 module or use `declare module`
-
-  ⚠ typescript(no-namespace): ES2015 module syntax is preferred over namespaces.
-   ╭─[no_namespace.tsx:1:1]
- 1 │ namespace A {
-   · ─────────
  2 │                declare namespace B {
    ╰────
   help: Replace the namespace with an ES2015 module or use `declare module`
@@ -254,14 +246,6 @@ source: crates/oxc_linter/src/tester.rs
  1 │ export namespace A {
    ·        ─────────
  2 │                declare namespace B {
-   ╰────
-  help: Replace the namespace with an ES2015 module or use `declare module`
-
-  ⚠ typescript(no-namespace): ES2015 module syntax is preferred over namespaces.
-   ╭─[no_namespace.tsx:1:8]
- 1 │ export namespace A {
-   ·        ─────────
- 2 │                export declare namespace B {
    ╰────
   help: Replace the namespace with an ES2015 module or use `declare module`
 

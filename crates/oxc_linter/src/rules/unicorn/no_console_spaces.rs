@@ -208,7 +208,6 @@ fn test() {
         "console.error('abc ', \"def\");",
         "console.error(`abc `, \"def\");",
         "console.log(`abc ${1 + 2} `, \"def\");",
-        "console.log(\"abc\", \" def \", \"ghi\");",
         "console.log(\"_\", \" leading\", \"_\")",
         "console.log(\"_\", \"trailing \", \"_\")",
         "console.log(\"_\", \" leading and trailing \", \"_\")",

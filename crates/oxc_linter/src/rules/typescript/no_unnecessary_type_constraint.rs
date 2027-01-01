@@ -187,7 +187,6 @@ fn test() {
         "const data = <T extends any = unknown>() => {};",
         "const data = <T extends any, U extends any>() => {};",
         "function data<T extends unknown>() {}",
-        "const data = <T extends any>() => {};",
         "const data = <T extends unknown>() => {};",
         "class Data<T extends unknown> {}",
         "const Data = class<T extends unknown> {};",

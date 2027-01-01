@@ -74,27 +74,6 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ unicorn(no-single-promise-in-promise-methods): Wrapping single-element array with `Promise.race()` is unnecessary.
    ╭─[no_single_promise_in_promise_methods.mts:1:15]
- 1 │ await Promise.race([x ??= y,],)
-   ·               ────
-   ╰────
-  help: Either use the value directly, or switch to `Promise.resolve(…)`.
-
-  ⚠ unicorn(no-single-promise-in-promise-methods): Wrapping single-element array with `Promise.race()` is unnecessary.
-   ╭─[no_single_promise_in_promise_methods.mts:1:15]
- 1 │ await Promise.race([x ||= y,],)
-   ·               ────
-   ╰────
-  help: Either use the value directly, or switch to `Promise.resolve(…)`.
-
-  ⚠ unicorn(no-single-promise-in-promise-methods): Wrapping single-element array with `Promise.race()` is unnecessary.
-   ╭─[no_single_promise_in_promise_methods.mts:1:15]
- 1 │ await Promise.race([x &&= y,],)
-   ·               ────
-   ╰────
-  help: Either use the value directly, or switch to `Promise.resolve(…)`.
-
-  ⚠ unicorn(no-single-promise-in-promise-methods): Wrapping single-element array with `Promise.race()` is unnecessary.
-   ╭─[no_single_promise_in_promise_methods.mts:1:15]
  1 │ await Promise.race([x | y,],)
    ·               ────
    ╰────

@@ -792,15 +792,6 @@ fn test() {
                 if (event.keyCode === 222) {
                 }
             });",
-        "window.addEventListener('click', ({which, another}) => {
-                if (which === 23) {
-                    console.log('Wrong!')
-                }
-            })",
-        "foo123.addEventListener('click', event => {
-                if (event.keyCode === 27) {
-                }
-            });",
     ];
 
     let fix = vec![

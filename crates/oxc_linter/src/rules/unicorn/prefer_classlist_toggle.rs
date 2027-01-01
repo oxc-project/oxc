@@ -552,11 +552,6 @@ fn test() {
             else
                 element?.classList.remove('className');",
         "if (condition) {
-                element.classList.add('className');
-            } else {
-                element.classList.remove('className');
-            }",
-        "if (condition) {
                 element.classList.remove('className');
             } else {
                 element.classList.add('className');

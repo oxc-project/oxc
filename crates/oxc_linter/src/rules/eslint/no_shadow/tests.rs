@@ -1591,12 +1591,6 @@ fn test_eslint() {
             None,
         ),
         ("var Object = 0;", Some(serde_json::json!([{ "builtinGlobals": true }])), None, None), // { "parserOptions": { "ecmaFeatures": { "globalReturn": true } }, },
-        (
-            "var top = 0;",
-            Some(serde_json::json!([{ "builtinGlobals": true }])),
-            Some(serde_json::json!({ "env": { "browser": true } })),
-            None,
-        ),
         ("function foo(cb) { (function (cb) { cb(42); })(cb); }", None, None, None),
         ("class C { static { let a; { let a; } } }", None, None, None), // { "ecmaVersion": 2022 },
         ("class C { static { var C; } }", None, None, None),            // { "ecmaVersion": 2022 },

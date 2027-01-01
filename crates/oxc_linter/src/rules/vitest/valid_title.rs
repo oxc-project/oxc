@@ -505,12 +505,6 @@ fn test() {
             ])),
         ),
         (
-            "describe('the test', () => {});",
-            Some(serde_json::json!([
-              { "mustMatch": { "describe": "#(?:unit|integration|e2e)" } },
-            ])),
-        ),
-        (
             "describe.skip('the test', () => {});",
             Some(serde_json::json!([
               { "mustMatch": { "describe": "#(?:unit|integration|e2e)" } },
@@ -532,7 +526,6 @@ fn test() {
             "describe(myFunction, () => 1);",
             Some(serde_json::json!([{ "ignoreTypeOfDescribeName": false }])),
         ),
-        ("describe(myFunction, () => {});", None),
         ("describe(myFunction, () => {});", None),
         ("describe(6, function () {})", None),
         ("describe.skip(123, () => {});", None),
@@ -559,12 +552,8 @@ fn test() {
         ("describe.only.each()(' foo', function () {})", None),
         ("describe(' foo foe fum', function () {})", None),
         ("describe('foo foe fum ', function () {})", None),
-        ("describe(' foo', function () {})", None),
-        ("describe(' foo', function () {})", None),
-        ("describe(' foo', function () {})", None),
         ("it(' foo', function () {})", None),
         ("it.concurrent(' foo', function () {})", None),
-        ("it(' foo', function () {})", None),
         ("it.skip(' foo', function () {})", None),
         ("it('foo ', function () {})", None),
         ("it.skip('foo ', function () {})", None),
@@ -576,7 +565,6 @@ fn test() {
             ",
             None,
         ),
-        ("it(' foo', function () {})", None),
         ("test(' foo', function () {})", None),
         ("test.concurrent(' foo', function () {})", None),
         ("test(` foo`, function () {})", None),
@@ -585,7 +573,6 @@ fn test() {
         ("test.concurrent(` foo bar bang`, function () {})", None),
         ("test(` foo bar bang  `, function () {})", None),
         ("test.concurrent(` foo bar bang  `, function () {})", None),
-        ("test(' foo', function () {})", None),
         ("test(' foo  ', function () {})", None),
         (
             "
@@ -604,16 +591,10 @@ fn test() {
             None,
         ),
         ("describe('describe foo', function () {})", None),
-        ("describe('describe foo', function () {})", None),
-        ("describe('describe foo', function () {})", None),
-        ("describe('describe foo', function () {})", None),
         ("describe(`describe foo`, function () {})", None),
-        ("test('test foo', function () {})", None),
         ("test('test foo', function () {})", None),
         ("test(`test foo`, function () {})", None),
         ("test(`test foo test`, function () {})", None),
-        ("it('it foo', function () {})", None),
-        ("it('it foo', function () {})", None),
         ("it('it foo', function () {})", None),
         ("it('it foos it correctly', function () {})", None),
         (

@@ -317,7 +317,6 @@ fn test() {
         "const re = /a/; if ((foo).match(re)) {}",
         "const re = /a/; if ((foo).match((re))) {}",
         "if (foo.match(/re/)) {}",
-        "const re = /a/; if (foo.match(re)) {}",
         "const bar = {bar: /a/}; if (foo.match(bar.baz)) {}",
         "if (foo.match(bar.baz())) {}",
         r#"if (foo.match(new RegExp("re", "g"))) {}"#,

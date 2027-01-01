@@ -328,12 +328,6 @@ fn test() {
             None,
             None,
         ),
-        (
-            r#"const {a   :foo, b:   bar, default   :   baz} = (( require("foo") ));"#,
-            None,
-            None,
-            None,
-        ),
         (r#"const {} = require("foo");"#, None, None, None),
         (r#"const{   }=require("foo");"#, None, None, None),
         (

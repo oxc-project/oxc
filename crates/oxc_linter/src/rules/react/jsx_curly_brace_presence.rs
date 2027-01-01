@@ -1113,10 +1113,6 @@ fn test() {
             r#"<MyComponent prop='foo "bar"'>foo</MyComponent>"#,
             Some(json!([{ "props": "always" }])),
         ),
-        (
-            r#"<MyComponent prop="foo 'bar'">foo</MyComponent>"#,
-            Some(json!([{ "props": "always" }])),
-        ),
         ("<MyComponent>foo bar </MyComponent>", Some(json!([{ "children": "always" }]))),
         (
             r#"<MyComponent prop="foo 'bar' \n ">foo</MyComponent>"#,

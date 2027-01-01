@@ -232,7 +232,6 @@ fn test() {
         ),
         ("test('valid-expect', () => { expect(Promise.resolve(2)).resolves.toBeDefined(); });", None),
         ("test('valid-expect', () => { expect(Promise.resolve(2)).toResolve(); });", None),
-        ("test('valid-expect', () => { expect(Promise.resolve(2)).toResolve(); });", None),
         ("test('valid-expect', () => { expect(Promise.resolve(2)).toReject(); });", None),
         ("test('valid-expect', () => { expect(Promise.resolve(2)).not.toReject(); });", None),
         ("test('valid-expect', () => { expect(Promise.resolve(2)).resolves.not.toBeDefined(); });", None),

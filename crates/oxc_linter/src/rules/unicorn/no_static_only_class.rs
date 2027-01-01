@@ -316,7 +316,6 @@ fn test() {
             }
             /* */",
         "class A {static [this.a] = 1}",
-        "class A { static a() {} }",
     ];
 
     let fix = vec![

@@ -169,14 +169,6 @@ source: crates/oxc_linter/src/tester.rs
   help: Wrap this value in curly braces
 
   ⚠ react(jsx-curly-brace-presence): Curly braces are required here.
-   ╭─[jsx_curly_brace_presence.tsx:1:19]
- 1 │ <MyComponent prop="foo 'bar'">foo</MyComponent>
-   ·                   ─────┬─────
-   ·                        ╰── Wrap this value in curly braces
-   ╰────
-  help: Wrap this value in curly braces
-
-  ⚠ react(jsx-curly-brace-presence): Curly braces are required here.
    ╭─[jsx_curly_brace_presence.tsx:1:14]
  1 │ <MyComponent>foo bar </MyComponent>
    ·              ────┬───

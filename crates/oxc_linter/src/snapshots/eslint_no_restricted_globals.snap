@@ -528,9 +528,16 @@ source: crates/oxc_linter/src/tester.rs
   help: Use a local variable or function parameter instead of the restricted global.
 
   ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo
-   · ───
+   ╭─[no_restricted_globals.tsx:1:23]
+ 1 │ function fn(): void { foo; }
+   ·                       ───
+   ╰────
+  help: Use a local variable or function parameter instead of the restricted global.
+
+  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
+   ╭─[no_restricted_globals.tsx:1:23]
+ 1 │ function fn(): void { foo; }
+   ·                       ───
    ╰────
   help: Use a local variable or function parameter instead of the restricted global.
 
@@ -548,90 +555,6 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Use a local variable or function parameter instead of the restricted global.
 
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'event'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ event
-   · ─────
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo()
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo.bar()
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:23]
- 1 │ function fn(): void { foo; }
-   ·                       ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:23]
- 1 │ function fn(): void { foo; }
-   ·                       ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'event'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ event
-   · ─────
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo()
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo.bar()
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'. Use bar instead.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
   ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'. Use bar instead.
    ╭─[no_restricted_globals.tsx:1:23]
  1 │ function fn(): void { foo; }
@@ -643,34 +566,6 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[no_restricted_globals.tsx:1:23]
  1 │ function fn(): void { foo; }
    ·                       ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'event'. Use local event parameter.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ event
-   · ─────
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'. Use bar instead.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'. Use bar instead.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo()
-   · ───
-   ╰────
-  help: Use a local variable or function parameter instead of the restricted global.
-
-  ⚠ eslint(no-restricted-globals): Unexpected use of 'foo'. Use bar instead.
-   ╭─[no_restricted_globals.tsx:1:1]
- 1 │ foo.bar()
-   · ───
    ╰────
   help: Use a local variable or function parameter instead of the restricted global.
 

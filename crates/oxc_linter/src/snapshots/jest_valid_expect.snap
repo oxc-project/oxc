@@ -213,13 +213,6 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ jest(valid-expect): Async assertions must be awaited.
    ╭─[valid_expect.tsx:1:30]
- 1 │ test('valid-expect', () => { expect(Promise.resolve(2)).toResolve(); });
-   ·                              ──────────────────────────────────────
-   ╰────
-  help: Add `await` to your assertion.
-
-  ⚠ jest(valid-expect): Async assertions must be awaited.
-   ╭─[valid_expect.tsx:1:30]
  1 │ test('valid-expect', () => { expect(Promise.resolve(2)).toReject(); });
    ·                              ─────────────────────────────────────
    ╰────

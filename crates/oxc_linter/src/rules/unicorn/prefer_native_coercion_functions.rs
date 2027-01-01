@@ -395,7 +395,6 @@ fn test() {
         "array.some(v => v)",
         "array.findIndex(v => v)",
         "array.findLastIndex(v => v)",
-        "array.some(v => v)",
         "array.some(v => {
                 return v;
             })",

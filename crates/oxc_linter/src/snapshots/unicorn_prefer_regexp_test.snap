@@ -136,13 +136,6 @@ source: crates/oxc_linter/src/tester.rs
   help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
 
   ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
-   ╭─[prefer_regexp_test.tsx:1:25]
- 1 │ const re = /a/; if (foo.match(re)) {}
-   ·                         ─────
-   ╰────
-  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
-
-  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
    ╭─[prefer_regexp_test.tsx:1:33]
  1 │ const bar = {bar: /a/}; if (foo.match(bar.baz)) {}
    ·                                 ─────

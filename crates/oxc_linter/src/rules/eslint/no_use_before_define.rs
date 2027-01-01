@@ -1338,7 +1338,6 @@ fn test() {
     let fail = vec![
         ("a++; var a=19;", None), // { "ecmaVersion": 6, "sourceType": "module" },
         ("a++; var a=19;", None), // { "ecmaVersion": 6 },
-        ("a++; var a=19;", None),
         ("a(); var a=function() {};", None),
         ("alert(a[1]); var a=[1,3];", None),
         ("a(); function a() { alert(b); var b=10; a(); }", None),
@@ -1556,13 +1555,6 @@ fn test() {
         ), // { parserOptions },
         (
             "
-                a++;
-                var a = 19;
-                      ",
-            None,
-        ),
-        (
-            "
                 a();
                 var a = function () {};
                       ",
@@ -1732,7 +1724,6 @@ fn test() {
                       ",
             Some(serde_json::json!([{ "classes": false }])),
         ), // { parserOptions },
-        ("var a = a;", None),
         ("let a = a + b;", None),         // { parserOptions },
         ("const a = foo(a);", None),      // { parserOptions },
         ("function foo(a = a) {}", None), // { parserOptions },
@@ -2642,13 +2633,6 @@ fn test_typescript_eslint() {
                   ",
             None,
         ), // { parserOptions },
-        (
-            "
-            a++;
-            var a = 19;
-                  ",
-            None,
-        ),
         (
             "
             a();

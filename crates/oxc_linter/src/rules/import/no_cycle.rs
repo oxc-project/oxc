@@ -427,7 +427,6 @@ fn test() {
         (r#"import { two } from "./es6/depth-three-star""#, None),
         (r#"import one, { two, three } from "./es6/depth-three-star""#, None),
         (r#"import { bar } from "./es6/depth-three-indirect""#, None),
-        (r#"import { bar } from "./es6/depth-three-indirect""#, None),
         // effectively unlimited:
         (r#"import { foo } from "./es6/depth-two""#, None),
         // Use default value, effectively unlimited:
@@ -478,10 +477,6 @@ fn test() {
         ),
         (
             r#"import one, { two, three } from "./es6/depth-three-star""#,
-            Some(json!([{"allowUnsafeDynamicCyclicDependency":true}])),
-        ),
-        (
-            r#"import { bar } from "./es6/depth-three-indirect""#,
             Some(json!([{"allowUnsafeDynamicCyclicDependency":true}])),
         ),
         (

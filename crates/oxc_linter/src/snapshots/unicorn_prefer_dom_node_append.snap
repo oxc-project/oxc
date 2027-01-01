@@ -66,13 +66,6 @@ source: crates/oxc_linter/src/tester.rs
   help: Replace `Node#appendChild()` with `Node#append()`.
 
   ⚠ unicorn(prefer-dom-node-append): Prefer `Node#append()` over `Node#appendChild()` for DOM nodes.
-   ╭─[prefer_dom_node_append.tsx:1:6]
- 1 │ node.appendChild(child) + 0;
-   ·      ───────────
-   ╰────
-  help: Replace `Node#appendChild()` with `Node#append()`.
-
-  ⚠ unicorn(prefer-dom-node-append): Prefer `Node#append()` over `Node#appendChild()` for DOM nodes.
    ╭─[prefer_dom_node_append.tsx:1:7]
  1 │ +node.appendChild(child);
    ·       ───────────

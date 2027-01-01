@@ -244,31 +244,3 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Insert `const { describe, expect, jest, test } = require('@jest/globals');
         `
-
-  ⚠ jest(prefer-importing-jest-globals): Import the following Jest functions from `@jest/globals`: describe, expect, jest, test
-   ╭─[prefer_importing_jest_globals.tsx:3:13]
- 2 │             const onClick = jest.fn();
- 3 │             describe("suite", () => {
-   ·             ────────
- 4 │               test("foo");
-   ╰────
-  help: Insert `const { describe, expect, jest, test } = require('@jest/globals');
-        `
-
-  ⚠ jest(prefer-importing-jest-globals): Import the following Jest functions from `@jest/globals`: describe, expect, test
-   ╭─[prefer_importing_jest_globals.tsx:2:13]
- 1 │ import describe from '@jest/globals';
- 2 │             describe("suite", () => {
-   ·             ────────
- 3 │               test("foo");
-   ╰────
-  help: Replace `import describe from '@jest/globals';` with `import { describe, expect, test } from '@jest/globals';`.
-
-  ⚠ jest(prefer-importing-jest-globals): Import the following Jest functions from `@jest/globals`: expect, test
-   ╭─[prefer_importing_jest_globals.tsx:3:15]
- 2 │             describe("suite", () => {
- 3 │               test("foo");
-   ·               ────
- 4 │               expect(true).toBeDefined();
-   ╰────
-  help: Replace `const {describe} = require('@jest/globals');` with `const { describe, expect, test } = require('@jest/globals');`.

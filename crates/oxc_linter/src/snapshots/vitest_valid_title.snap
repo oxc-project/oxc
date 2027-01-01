@@ -199,13 +199,6 @@ source: crates/oxc_linter/src/tester.rs
   help: Make sure the title matches the `mustMatch` of your config file
 
   ⚠ vitest(valid-title): describe should match (?u)#(?:unit|integration|e2e)
-   ╭─[valid_title.tsx:1:10]
- 1 │ describe('the test', () => {});
-   ·          ──────────
-   ╰────
-  help: Make sure the title matches the `mustMatch` of your config file
-
-  ⚠ vitest(valid-title): describe should match (?u)#(?:unit|integration|e2e)
    ╭─[valid_title.tsx:1:15]
  1 │ describe.skip('the test', () => {});
    ·               ──────────
@@ -278,13 +271,6 @@ source: crates/oxc_linter/src/tester.rs
   ⚠ vitest(valid-title): Title must be a string
    ╭─[valid_title.tsx:1:10]
  1 │ describe(myFunction, () => 1);
-   ·          ──────────
-   ╰────
-  help: Replace your title with a string
-
-  ⚠ vitest(valid-title): Title must be a string
-   ╭─[valid_title.tsx:1:10]
- 1 │ describe(myFunction, () => {});
    ·          ──────────
    ╰────
   help: Replace your title with a string
@@ -425,27 +411,6 @@ source: crates/oxc_linter/src/tester.rs
   help: Remove the leading or trailing spaces
 
   ⚠ vitest(valid-title): Should not have leading or trailing spaces
-   ╭─[valid_title.tsx:1:10]
- 1 │ describe(' foo', function () {})
-   ·          ──────
-   ╰────
-  help: Remove the leading or trailing spaces
-
-  ⚠ vitest(valid-title): Should not have leading or trailing spaces
-   ╭─[valid_title.tsx:1:10]
- 1 │ describe(' foo', function () {})
-   ·          ──────
-   ╰────
-  help: Remove the leading or trailing spaces
-
-  ⚠ vitest(valid-title): Should not have leading or trailing spaces
-   ╭─[valid_title.tsx:1:10]
- 1 │ describe(' foo', function () {})
-   ·          ──────
-   ╰────
-  help: Remove the leading or trailing spaces
-
-  ⚠ vitest(valid-title): Should not have leading or trailing spaces
    ╭─[valid_title.tsx:1:4]
  1 │ it(' foo', function () {})
    ·    ──────
@@ -456,13 +421,6 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[valid_title.tsx:1:15]
  1 │ it.concurrent(' foo', function () {})
    ·               ──────
-   ╰────
-  help: Remove the leading or trailing spaces
-
-  ⚠ vitest(valid-title): Should not have leading or trailing spaces
-   ╭─[valid_title.tsx:1:4]
- 1 │ it(' foo', function () {})
-   ·    ──────
    ╰────
   help: Remove the leading or trailing spaces
 
@@ -493,13 +451,6 @@ source: crates/oxc_linter/src/tester.rs
  4 │                 testThat('foo works ', () => {});
    ·                          ────────────
  5 │             
-   ╰────
-  help: Remove the leading or trailing spaces
-
-  ⚠ vitest(valid-title): Should not have leading or trailing spaces
-   ╭─[valid_title.tsx:1:4]
- 1 │ it(' foo', function () {})
-   ·    ──────
    ╰────
   help: Remove the leading or trailing spaces
 
@@ -561,13 +512,6 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ vitest(valid-title): Should not have leading or trailing spaces
    ╭─[valid_title.tsx:1:6]
- 1 │ test(' foo', function () {})
-   ·      ──────
-   ╰────
-  help: Remove the leading or trailing spaces
-
-  ⚠ vitest(valid-title): Should not have leading or trailing spaces
-   ╭─[valid_title.tsx:1:6]
  1 │ test(' foo  ', function () {})
    ·      ────────
    ╰────
@@ -600,36 +544,8 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ vitest(valid-title): Should not have duplicate prefix
    ╭─[valid_title.tsx:1:10]
- 1 │ describe('describe foo', function () {})
-   ·          ──────────────
-   ╰────
-  help: The function name already has the prefix, try to remove the duplicate prefix
-
-  ⚠ vitest(valid-title): Should not have duplicate prefix
-   ╭─[valid_title.tsx:1:10]
- 1 │ describe('describe foo', function () {})
-   ·          ──────────────
-   ╰────
-  help: The function name already has the prefix, try to remove the duplicate prefix
-
-  ⚠ vitest(valid-title): Should not have duplicate prefix
-   ╭─[valid_title.tsx:1:10]
- 1 │ describe('describe foo', function () {})
-   ·          ──────────────
-   ╰────
-  help: The function name already has the prefix, try to remove the duplicate prefix
-
-  ⚠ vitest(valid-title): Should not have duplicate prefix
-   ╭─[valid_title.tsx:1:10]
  1 │ describe(`describe foo`, function () {})
    ·          ──────────────
-   ╰────
-  help: The function name already has the prefix, try to remove the duplicate prefix
-
-  ⚠ vitest(valid-title): Should not have duplicate prefix
-   ╭─[valid_title.tsx:1:6]
- 1 │ test('test foo', function () {})
-   ·      ──────────
    ╰────
   help: The function name already has the prefix, try to remove the duplicate prefix
 
@@ -651,20 +567,6 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[valid_title.tsx:1:6]
  1 │ test(`test foo test`, function () {})
    ·      ───────────────
-   ╰────
-  help: The function name already has the prefix, try to remove the duplicate prefix
-
-  ⚠ vitest(valid-title): Should not have duplicate prefix
-   ╭─[valid_title.tsx:1:4]
- 1 │ it('it foo', function () {})
-   ·    ────────
-   ╰────
-  help: The function name already has the prefix, try to remove the duplicate prefix
-
-  ⚠ vitest(valid-title): Should not have duplicate prefix
-   ╭─[valid_title.tsx:1:4]
- 1 │ it('it foo', function () {})
-   ·    ────────
    ╰────
   help: The function name already has the prefix, try to remove the duplicate prefix
 

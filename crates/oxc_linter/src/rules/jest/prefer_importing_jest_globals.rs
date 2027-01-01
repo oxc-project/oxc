@@ -639,31 +639,6 @@ fn test() {
             })"#,
             None,
         ),
-        (
-            r#"console.log('hello');
-            const onClick = jest.fn();
-            describe("suite", () => {
-              test("foo");
-              expect(onClick).toHaveBeenCalled();
-            })"#,
-            None,
-        ),
-        (
-            r#"import describe from '@jest/globals';
-            describe("suite", () => {
-              test("foo");
-              expect(true).toBeDefined();
-            })"#,
-            None,
-        ),
-        (
-            r#"const {describe} = require('@jest/globals');
-            describe("suite", () => {
-              test("foo");
-              expect(true).toBeDefined();
-            })"#,
-            None,
-        ),
     ];
 
     let fix = vec![

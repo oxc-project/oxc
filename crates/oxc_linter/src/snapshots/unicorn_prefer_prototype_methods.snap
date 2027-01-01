@@ -135,13 +135,6 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Replace `[]` with `Array.prototype`.
 
-  ⚠ unicorn(prefer-prototype-methods): Prefer using method from `Object.prototype`.
-   ╭─[prefer_prototype_methods.tsx:1:15]
- 1 │ Reflect.apply({}[Symbol("symbol description")], baz, [])
-   ·               ────────────────────────────────
-   ╰────
-  help: Replace `{}` with `Object.prototype`.
-
   ⚠ unicorn(prefer-prototype-methods): Prefer using method from `Array.prototype`.
    ╭─[prefer_prototype_methods.tsx:1:1]
  1 │ [][Symbol.iterator].call(foo)

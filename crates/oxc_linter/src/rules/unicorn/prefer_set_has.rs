@@ -640,12 +640,6 @@ fn test() {
         ",
         "
             const foo = [1, 2, 3];
-            function unicorn() {
-                return foo.includes(1);
-            }
-        ",
-        "
-            const foo = [1, 2, 3];
             function * unicorn() {
                 return foo.includes(1);
             }

@@ -697,23 +697,9 @@ source: crates/oxc_linter/src/tester.rs
   help: The spread operator (`...`) is more concise and readable.
 
   ⚠ unicorn(prefer-spread): Prefer the spread operator (`...`) over array.concat()
-   ╭─[prefer_spread.tsx:1:19]
- 1 │ if (test) {} else foo.concat(1)
-   ·                   ─────────────
-   ╰────
-  help: The spread operator (`...`) is more concise and readable.
-
-  ⚠ unicorn(prefer-spread): Prefer the spread operator (`...`) over array.concat()
    ╭─[prefer_spread.tsx:1:10]
  1 │ for (;;) foo.concat(1)
    ·          ─────────────
-   ╰────
-  help: The spread operator (`...`) is more concise and readable.
-
-  ⚠ unicorn(prefer-spread): Prefer the spread operator (`...`) over array.concat()
-   ╭─[prefer_spread.tsx:1:14]
- 1 │ for (a in b) foo.concat(1)
-   ·              ─────────────
    ╰────
   help: The spread operator (`...`) is more concise and readable.
 

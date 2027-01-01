@@ -205,22 +205,6 @@ fn test() {
             );
         }
         ",
-        r"
-        async function foo () {
-            const array = []
-            parentNode.removeChild(
-                (0, childNode)
-            );
-        }
-        ",
-        r"
-        async function foo () {
-            const array = []
-            parentNode.removeChild(
-                (0, childNode)
-            );
-        }
-        ",
         "if (parentNode.removeChild(foo)) {}",
         "var removed = parentNode.removeChild(child);",
         "const foo = parentNode.removeChild(child);",

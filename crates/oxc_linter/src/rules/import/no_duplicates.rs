@@ -871,12 +871,6 @@ import { compile as compileNoMacro } from "../src/macro.ts";"#,
             None,
         ),
         (r"import {a} from './foo'; import { a/*,b*/ } from './foo'", None),
-        (r"import {a} from './foo'; import { a } from './foo'", None),
-        (
-            r"import {a,b} from './foo'; import { b, c } from './foo'; import {b,c,d} from './foo'",
-            None,
-        ),
-        (r"import {a} from './foo'; import { a/*,b*/ } from './foo'", None),
         (
             r"import {x} from './foo'; import {} from './foo'; import {/*c*/} from './foo'; import {y} from './foo'",
             None,

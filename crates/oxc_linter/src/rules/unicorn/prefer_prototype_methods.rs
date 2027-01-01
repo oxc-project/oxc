@@ -295,7 +295,6 @@ fn test() {
         "Reflect.apply({}[Symbol()], baz, [])",
         r#"Reflect.apply({}[Symbol("symbol description")], baz, [])"#,
         "Reflect.apply([][Symbol()], baz, [])",
-        r#"Reflect.apply({}[Symbol("symbol description")], baz, [])"#,
         "[][Symbol.iterator].call(foo)", // TODO: Improve error message for this case.
         "const foo = [].at.call(bar)",
         "const foo = [].findLast.call(bar)",

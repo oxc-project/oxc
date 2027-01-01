@@ -810,7 +810,6 @@ fn test() {
             Some(serde_json::json!([{ "binary": { "onlyIfContainsSeparator": true, }, }])),
         ),
         ("console.log(0XdeEdBeeFn)", None),
-        ("const foo = 12345678..toString()", None),
     ];
 
     let fix = vec![

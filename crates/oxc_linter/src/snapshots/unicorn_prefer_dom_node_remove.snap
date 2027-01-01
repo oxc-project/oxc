@@ -125,26 +125,6 @@ source: crates/oxc_linter/src/tester.rs
   note: https://developer.mozilla.org/en-US/docs/Web/API/Element/remove
 
   ⚠ unicorn(prefer-dom-node-remove): Prefer `childNode.remove()` over `parentNode.removeChild(childNode)`.
-   ╭─[prefer_dom_node_remove.tsx:4:24]
- 3 │             const array = []
- 4 │             parentNode.removeChild(
-   ·                        ───────────
- 5 │                 (0, childNode)
-   ╰────
-  help: Replace `parentNode.removeChild(childNode)` with `childNode.remove()`.
-  note: https://developer.mozilla.org/en-US/docs/Web/API/Element/remove
-
-  ⚠ unicorn(prefer-dom-node-remove): Prefer `childNode.remove()` over `parentNode.removeChild(childNode)`.
-   ╭─[prefer_dom_node_remove.tsx:4:24]
- 3 │             const array = []
- 4 │             parentNode.removeChild(
-   ·                        ───────────
- 5 │                 (0, childNode)
-   ╰────
-  help: Replace `parentNode.removeChild(childNode)` with `childNode.remove()`.
-  note: https://developer.mozilla.org/en-US/docs/Web/API/Element/remove
-
-  ⚠ unicorn(prefer-dom-node-remove): Prefer `childNode.remove()` over `parentNode.removeChild(childNode)`.
    ╭─[prefer_dom_node_remove.tsx:1:16]
  1 │ if (parentNode.removeChild(foo)) {}
    ·                ───────────

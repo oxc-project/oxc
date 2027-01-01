@@ -53,16 +53,6 @@ source: crates/oxc_linter/src/tester.rs
   ⚠ unicorn(prefer-classlist-toggle): Prefer `classList.toggle()` over `classList.add()` and `classList.remove()`
    ╭─[prefer_classlist_toggle.tsx:1:1]
  1 │ ╭─▶ if (condition) {
- 2 │ │                   element.classList.add('className');
- 3 │ │               } else {
- 4 │ │                   element.classList.remove('className');
- 5 │ ╰─▶             }
-   ╰────
-  help: Use `classList.toggle()` instead
-
-  ⚠ unicorn(prefer-classlist-toggle): Prefer `classList.toggle()` over `classList.add()` and `classList.remove()`
-   ╭─[prefer_classlist_toggle.tsx:1:1]
- 1 │ ╭─▶ if (condition) {
  2 │ │                   element.classList.remove('className');
  3 │ │               } else {
  4 │ │                   element.classList.add('className');

@@ -183,10 +183,3 @@ source: crates/oxc_linter/src/tester.rs
    · ─────────────────────────────
    ╰────
   help: Convert to an object instead of a class with only static members.
-
-  ⚠ unicorn(no-static-only-class): Use an object instead of a `class` with only `static` members.
-   ╭─[no_static_only_class.tsx:1:1]
- 1 │ class A { static a() {} }
-   · ─────────────────────────
-   ╰────
-  help: Convert to an object instead of a class with only static members.

@@ -107,7 +107,6 @@ fn test() {
         "node.appendChild(child).appendChild(grandchild);",
         r#"node.appendChild(child) || "foo";"#,
         "node.appendChild(child) + 0;",
-        "node.appendChild(child) + 0;",
         "+node.appendChild(child);",
         r#"node.appendChild(child) ? "foo" : "bar";"#,
         "if (node.appendChild(child)) {}",

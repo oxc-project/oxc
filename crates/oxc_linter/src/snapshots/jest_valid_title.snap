@@ -440,13 +440,6 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ jest(valid-title): Should not have leading or trailing spaces
    ╭─[valid_title.tsx:1:11]
- 1 │ fdescribe(' foo', function () {})
-   ·           ──────
-   ╰────
-  help: Remove the leading or trailing spaces
-
-  ⚠ jest(valid-title): Should not have leading or trailing spaces
-   ╭─[valid_title.tsx:1:11]
  1 │ xdescribe(' foo', function () {})
    ·           ──────
    ╰────
@@ -616,13 +609,6 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[valid_title.tsx:1:11]
  1 │ xdescribe('describe foo', function () {})
    ·           ──────────────
-   ╰────
-  help: The function name already has the prefix, try to remove the duplicate prefix
-
-  ⚠ jest(valid-title): Should not have duplicate prefix
-   ╭─[valid_title.tsx:1:10]
- 1 │ describe('describe foo', function () {})
-   ·          ──────────────
    ╰────
   help: The function name already has the prefix, try to remove the duplicate prefix
 

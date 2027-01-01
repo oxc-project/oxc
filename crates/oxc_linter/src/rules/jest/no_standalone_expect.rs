@@ -203,15 +203,6 @@ fn test() {
         ),
         (
             "
-                describe('scenario', () => {
-                    const t = Math.random() ? it.only : it;
-                    t('testing', () => expect(true).toBe(false));
-                });
-            ",
-            None,
-        ),
-        (
-            "
                 each([
                     [1, 1, 2],
                     [1, 2, 3],

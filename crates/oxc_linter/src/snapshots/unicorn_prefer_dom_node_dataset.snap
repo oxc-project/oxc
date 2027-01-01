@@ -183,13 +183,6 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ unicorn(prefer-dom-node-dataset): Prefer using `dataset` over `removeAttribute`.
    ╭─[prefer_dom_node_dataset.mjs:1:25]
- 1 │ element.removeAttribute("data-foo:bar");
-   ·                         ──────────────
-   ╰────
-  help: Replace `element.removeAttribute("data-foo:bar")` with `delete element.dataset["foo:bar"]`.
-
-  ⚠ unicorn(prefer-dom-node-dataset): Prefer using `dataset` over `removeAttribute`.
-   ╭─[prefer_dom_node_dataset.mjs:1:25]
  1 │ element.removeAttribute("data-foo.bar");
    ·                         ──────────────
    ╰────
@@ -301,13 +294,6 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ unicorn(prefer-dom-node-dataset): Prefer using `dataset` over `hasAttribute`.
    ╭─[prefer_dom_node_dataset.mjs:1:9]
- 1 │ element.hasAttribute("data-foo:bar");
-   ·         ────────────
-   ╰────
-  help: Replace `element.hasAttribute("data-foo:bar")` with `Object.hasOwn(element.dataset, "foo:bar")`.
-
-  ⚠ unicorn(prefer-dom-node-dataset): Prefer using `dataset` over `hasAttribute`.
-   ╭─[prefer_dom_node_dataset.mjs:1:9]
  1 │ element.hasAttribute("data-foo.bar");
    ·         ────────────
    ╰────
@@ -401,13 +387,6 @@ source: crates/oxc_linter/src/tester.rs
    ·         ────────────
    ╰────
   help: Replace `element.getAttribute("data-foo2")` with `element.dataset.foo2`.
-
-  ⚠ unicorn(prefer-dom-node-dataset): Prefer using `dataset` over `getAttribute`.
-   ╭─[prefer_dom_node_dataset.mjs:1:9]
- 1 │ element.getAttribute("data-foo:bar");
-   ·         ────────────
-   ╰────
-  help: Replace `element.getAttribute("data-foo:bar")` with `element.dataset["foo:bar"]`.
 
   ⚠ unicorn(prefer-dom-node-dataset): Prefer using `dataset` over `getAttribute`.
    ╭─[prefer_dom_node_dataset.mjs:1:9]

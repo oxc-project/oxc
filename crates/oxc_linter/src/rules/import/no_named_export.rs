@@ -106,7 +106,6 @@ fn test() {
             export const foo = 'foo';
             export function bar() {};
         ",
-        "export const foo = 'foo';",
         "
             const foo = 'foo';
             export { foo };

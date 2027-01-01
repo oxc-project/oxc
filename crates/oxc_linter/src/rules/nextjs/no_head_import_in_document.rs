@@ -269,31 +269,6 @@ fn test() {
             None,
             Some(PathBuf::from("pages/_document/index.tsx")),
         ),
-        (
-            r"
-			      import Document, { Html, Main, NextScript } from 'next/document'
-			      import Head from 'next/head'
-
-			      class MyDocument extends Document {
-			        render() {
-			          return (
-			            <Html>
-			              <Head />
-			              <body>
-			                <Main />
-			                <NextScript />
-			              </body>
-			            </Html>
-			          )
-			        }
-			      }
-
-			      export default MyDocument
-			      ",
-            None,
-            None,
-            Some(PathBuf::from("pages/_document/index.tsx")),
-        ),
     ];
 
     Tester::new(NoHeadImportInDocument::NAME, NoHeadImportInDocument::PLUGIN, pass, fail)

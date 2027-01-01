@@ -839,22 +839,12 @@ fn test() {
             ),
             Some(json!({"globals": { "myGlobal": "readonly" }})),
         ),
-        ("foo", Some(serde_json::json!(["foo"])), None),
         ("function fn(): void { foo; }", Some(serde_json::json!(["foo"])), None),
         (
             "function fn(): void { foo; }",
             Some(serde_json::json!(["foo"])),
             Some(json!({"globals": { "foo": "readonly" }})),
         ),
-        (
-            "event",
-            Some(serde_json::json!(["foo", "event"])),
-            Some(json!({"env": { "browser": true}})),
-        ),
-        ("foo", Some(serde_json::json!(["foo"])), Some(json!({"globals": { "foo": "readonly" }}))),
-        ("foo()", Some(serde_json::json!(["foo"])), None),
-        ("foo.bar()", Some(serde_json::json!(["foo"])), None),
-        ("foo", Some(serde_json::json!([{ "name": "foo" }])), None),
         ("function fn(): void { foo; }", Some(serde_json::json!([{ "name": "foo" }])), None),
         (
             "function fn(): void { foo; }",
@@ -862,19 +852,6 @@ fn test() {
             Some(json!({"globals": { "foo": "readonly" }})),
         ),
         (
-            "event",
-            Some(serde_json::json!(["foo", { "name": "event" }])),
-            Some(json!({"env": { "browser": true}})),
-        ),
-        (
-            "foo",
-            Some(serde_json::json!([{ "name": "foo" }])),
-            Some(json!({"globals": { "foo": "readonly" }})),
-        ),
-        ("foo()", Some(serde_json::json!([{ "name": "foo" }])), None),
-        ("foo.bar()", Some(serde_json::json!([{ "name": "foo" }])), None),
-        ("foo", Some(serde_json::json!([{ "name": "foo", "message": CUSTOM_MESSAGE }])), None),
-        (
             "function fn(): void { foo; }",
             Some(serde_json::json!([{ "name": "foo", "message": CUSTOM_MESSAGE }])),
             None,
@@ -883,24 +860,6 @@ fn test() {
             "function fn(): void { foo; }",
             Some(serde_json::json!([{ "name": "foo", "message": CUSTOM_MESSAGE }])),
             Some(json!({"globals": { "foo": "readonly" }})),
-        ),
-        (
-            "event",
-            Some(
-                serde_json::json!([ "foo", { "name": "event", "message": "Use local event parameter." }, ]),
-            ),
-            Some(json!({"env": { "browser": true}})),
-        ),
-        (
-            "foo",
-            Some(serde_json::json!([{ "name": "foo", "message": CUSTOM_MESSAGE }])),
-            Some(json!({"globals": { "foo": "readonly" }})),
-        ),
-        ("foo()", Some(serde_json::json!([{ "name": "foo", "message": CUSTOM_MESSAGE }])), None),
-        (
-            "foo.bar()",
-            Some(serde_json::json!([{ "name": "foo", "message": CUSTOM_MESSAGE }])),
-            None,
         ),
         (
             "const foo = obj => hasOwnProperty(obj, 'name');",

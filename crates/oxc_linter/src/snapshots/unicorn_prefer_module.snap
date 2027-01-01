@@ -343,13 +343,6 @@ source: crates/oxc_linter/src/tester.rs
   help: Prefer ES modules over CommonJS globals.
 
   ⚠ unicorn(prefer-module): Do not use "require".
-   ╭─[prefer_module.tsx:1:52]
- 1 │ const {a   :foo, b:   bar, default   :   baz} = (( require("foo") ));
-   ·                                                    ───────
-   ╰────
-  help: Prefer ES modules over CommonJS globals.
-
-  ⚠ unicorn(prefer-module): Do not use "require".
    ╭─[prefer_module.tsx:1:12]
  1 │ const {} = require("foo");
    ·            ───────

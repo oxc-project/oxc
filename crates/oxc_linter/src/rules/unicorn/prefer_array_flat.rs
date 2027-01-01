@@ -839,7 +839,6 @@ fn test() {
         "Array.prototype.concat.call([], ...[foo])",
         "Array.prototype.concat.call([], ...[[foo]])",
         "/**/[].concat.apply([], array)",
-        "Array.prototype.concat.apply([], array)",
         "_.flatten(array)",
         "lodash.flatten(array)",
         "underscore.flatten(array)",

@@ -350,16 +350,6 @@ fn test() {
         (
             "namespace A {
                export declare namespace B {
-                 namespace C {}
-               }
-             }",
-            Some(serde_json::json!([{ "allowDeclarations": true }])),
-            None,
-            None,
-        ),
-        (
-            "namespace A {
-               export declare namespace B {
                  export namespace C {}
                }
              }",
@@ -413,16 +403,6 @@ fn test() {
                  namespace C {}
                }
               }",
-            Some(serde_json::json!([{ "allowDeclarations": true }])),
-            None,
-            None,
-        ),
-        (
-            "export namespace A {
-               export declare namespace B {
-                 namespace C {}
-               }
-             }",
             Some(serde_json::json!([{ "allowDeclarations": true }])),
             None,
             None,

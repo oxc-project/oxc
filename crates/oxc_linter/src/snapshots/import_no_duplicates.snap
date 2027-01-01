@@ -133,46 +133,6 @@ source: crates/oxc_linter/src/tester.rs
    ·         ╰── `a` has already been declared here
    ╰────
 
-  × Identifier `a` has already been declared
-   ╭─[index.ts:1:9]
- 1 │ import {a} from './foo'; import { a } from './foo'
-   ·         ┬                         ┬
-   ·         │                         ╰── It can not be redeclared here
-   ·         ╰── `a` has already been declared here
-   ╰────
-
-  × Identifier `b` has already been declared
-   ╭─[index.ts:1:11]
- 1 │ import {a,b} from './foo'; import { b, c } from './foo'; import {b,c,d} from './foo'
-   ·           ┬                         ┬
-   ·           │                         ╰── It can not be redeclared here
-   ·           ╰── `b` has already been declared here
-   ╰────
-
-  × Identifier `b` has already been declared
-   ╭─[index.ts:1:11]
- 1 │ import {a,b} from './foo'; import { b, c } from './foo'; import {b,c,d} from './foo'
-   ·           ┬                                                      ┬
-   ·           │                                                      ╰── It can not be redeclared here
-   ·           ╰── `b` has already been declared here
-   ╰────
-
-  × Identifier `c` has already been declared
-   ╭─[index.ts:1:40]
- 1 │ import {a,b} from './foo'; import { b, c } from './foo'; import {b,c,d} from './foo'
-   ·                                        ┬                           ┬
-   ·                                        │                           ╰── It can not be redeclared here
-   ·                                        ╰── `c` has already been declared here
-   ╰────
-
-  × Identifier `a` has already been declared
-   ╭─[index.ts:1:9]
- 1 │ import {a} from './foo'; import { a/*,b*/ } from './foo'
-   ·         ┬                         ┬
-   ·         │                         ╰── It can not be redeclared here
-   ·         ╰── `a` has already been declared here
-   ╰────
-
   ⚠ import(no-duplicates): Module './foo' is imported more than once in this file
    ╭─[index.ts:1:17]
  1 │ import {x} from './foo'; import {} from './foo'; import {/*c*/} from './foo'; import {y} from './foo'
