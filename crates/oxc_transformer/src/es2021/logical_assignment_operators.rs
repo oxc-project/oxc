@@ -211,11 +211,13 @@ impl<'a> LogicalAssignmentOperators {
     ) -> (Expression<'a>, AssignmentTarget<'a>) {
         let object = static_expr.object.take_in(ctx);
         let (object, object_ref) = duplicate_expression(object, true, ctx);
+        let property = static_expr.property.take_in(ctx);
+        let property_ref = IdentifierName::new(property.span, property.name, ctx);
 
         let left_expr = Expression::new_static_member_expression(
             static_expr.span,
             object,
-            static_expr.property.clone(),
+            property,
             false,
             ctx,
         );
@@ -223,7 +225,7 @@ impl<'a> LogicalAssignmentOperators {
         let assign_expr = MemberExpression::new_static_member_expression(
             static_expr.span,
             object_ref,
-            static_expr.property.clone(),
+            property_ref,
             false,
             ctx,
         );
