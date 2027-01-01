@@ -72,6 +72,7 @@ pub struct InlineFunction<'a> {
     order: ArgumentOrder,
     captures: bool,
     explicit_receiver: bool,
+    method: Option<Ident<'a>>,
     syntax: usize,
     declaration_cost: usize,
     sites: CallSites,
@@ -133,7 +134,7 @@ impl<'a> InlineFunction<'a> {
                     if let Some(id) = &f.id
                         && let Some(value) = f.body.as_deref().and_then(returned)
                     {
-                        Self::register(id, &f.params, value, false, &mut callers, ctx);
+                        Self::register(id, &f.params, value, false, None, &mut callers, ctx);
                     } else if let Some((symbol, helper)) = statements::candidate(index, f, ctx) {
                         helpers.insert(symbol, helper);
                     }
@@ -141,6 +142,28 @@ impl<'a> InlineFunction<'a> {
                 Statement::VariableDeclaration(decl) if !decl.kind.is_using() => {
                     for d in &decl.declarations {
                         let BindingPattern::BindingIdentifier(id) = &d.id else { continue };
+                        if let Some(Expression::ObjectExpression(object)) = &d.init {
+                            if let [ObjectPropertyKind::MethodProperty(method)] =
+                                object.properties.as_slice()
+                                && method.kind == ObjectMethodKind::Method
+                                && let PropertyKey::StaticIdentifier(key) = &method.key
+                                && !method.value.r#async
+                                && !method.value.generator
+                                && let Some(value) = method.value.body.as_deref().and_then(returned)
+                                && PeepholeOptimizations::is_stable_binding(id.symbol_id(), ctx)
+                            {
+                                Self::register(
+                                    id,
+                                    &method.value.params,
+                                    value,
+                                    true,
+                                    Some(key.name),
+                                    &mut callers,
+                                    ctx,
+                                );
+                            }
+                            continue;
+                        }
                         let (params, value) = match &d.init {
                             Some(Expression::ArrowFunctionExpression(f)) if !f.r#async => (
                                 &f.params,
@@ -155,7 +178,7 @@ impl<'a> InlineFunction<'a> {
                             _ => continue,
                         };
                         if let Some(value) = value {
-                            Self::register(id, params, value, true, &mut callers, ctx);
+                            Self::register(id, params, value, true, None, &mut callers, ctx);
                         }
                     }
                 }
@@ -186,6 +209,7 @@ impl<'a> InlineFunction<'a> {
         params: &FormalParameters<'a>,
         value: &Expression<'a>,
         initializer: bool,
+        method: Option<Ident<'a>>,
         callers: &mut Callers<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
@@ -262,6 +286,7 @@ impl<'a> InlineFunction<'a> {
             body: ctx.allocator().alloc(value.clone_in(ctx.allocator())),
             operands: ctx.allocator().alloc_slice_copy(operands),
             explicit_receiver,
+            method,
             captures: analysis.arguments != analysis.reads,
             arity: u8::try_from(params.items.len()).unwrap(),
             order: analysis.argument_order(),
@@ -339,6 +364,7 @@ impl<'a> InlineFunction<'a> {
                             order,
                             captures: false,
                             explicit_receiver: false,
+                            method: None,
                             declaration_cost: declaration_cost(
                                 params,
                                 params,
@@ -400,13 +426,22 @@ impl<'a> InlineFunction<'a> {
         if ctx.state.symbols.inline_functions.is_empty() {
             return None;
         }
-        let (id, explicit_receiver) = match &call.callee {
-            Expression::Identifier(id) => (&**id, false),
-            _ => (Self::explicit_call_target(call)?, true),
+        let (id, property) = match &call.callee {
+            Expression::Identifier(id) => (&**id, None),
+            Expression::StaticMemberExpression(member) if !member.optional => {
+                let Expression::Identifier(id) = &member.object else { return None };
+                (&**id, Some(member.property.name))
+            }
+            _ => return None,
         };
         let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
         let plan = ctx.state.symbols.inline_functions.get(&symbol)?;
-        if plan.explicit_receiver != explicit_receiver
+        let matches_target = if plan.explicit_receiver {
+            property.is_some_and(|name| name == "call")
+        } else {
+            plan.method == property
+        };
+        if !matches_target
             || plan.identity == Identity::Preserve
             || plan.availability != Availability::Ready
             || call.optional
@@ -447,11 +482,14 @@ impl<'a> InlineFunction<'a> {
         let result = CallPlan { body: plan.body, operands: plan.operands, arguments };
         let copies = plan.copy_cost(call)?;
         if !plan.sites.inline_all {
+            let method = plan.method.is_some();
             let site = plan.site_cost(call, arguments, copies, ctx);
             if ctx.options().unused != CompressOptionsUnused::Keep {
                 ctx.state.symbols.inline_functions.get_mut(&symbol).unwrap().sites.record(site);
             }
-            if !site.shrinks() {
+            // An escape could replace the method. Wait for a pass in which
+            // every use was priced as a direct call to this exact property.
+            if method || !site.shrinks() {
                 return None;
             }
         }

@@ -81,7 +81,11 @@ impl<'a> PeepholeOptimizations {
         if is_body_statement
             && matches!(
                 init,
-                Some(Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_))
+                Some(
+                    Expression::ArrowFunctionExpression(_)
+                        | Expression::FunctionExpression(_)
+                        | Expression::ObjectExpression(_)
+                )
             )
         {
             InlineFunction::initialize(ident, ctx);

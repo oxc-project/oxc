@@ -857,3 +857,21 @@ fn snapshot_before_captured_assignment() {
         "export function run(a,b){var x$1;let n=b;return b&&(x$1=effect(a),n+=x$1)}",
     );
 }
+
+#[test]
+fn inline_unexposed_object_method() {
+    test_smallest(
+        "export function run(a,b){const o={m(x){return x*x}};return [o.m(a),o.m(b)]}",
+        "export function run(a,b){return [a*a,b*b]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){let o={m(x){return this+x}};return [o.m(a),o.m(b)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){let o={m(x){return x*x}};return [o.m(a),change(o),o.m(b)]}",
+    );
+    test_same_smallest(
+        "export function run(a,b){let o={m(x){return x*x}};return [o.m(a),o.m=next(),o.m(b)]}",
+    );
+    test_same_smallest("export function run(a,b){let o={m(x){return x*x}};return [o.m(a),o.n(b)]}");
+}
