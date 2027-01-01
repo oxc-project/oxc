@@ -585,10 +585,15 @@ impl<'a> ContextHost<'a> {
     #[cfg(not(test))]
     fn sniff_for_frameworks(mut self) -> Self {
         if self.plugins().has_test() {
-            let vitest_like =
-                is_vitestlike_file(&self.file_path) || has_vitest_imports(self.module_record());
-            let jest_like =
-                is_jestlike_file(&self.file_path) || has_jest_imports(self.module_record());
+            let is_test_file = is_jestlike_file(&self.file_path);
+            let has_vitest_import = has_vitest_imports(self.module_record());
+            let has_jest_import = has_jest_imports(self.module_record());
+
+            let vitest_like = is_vitestlike_file(&self.file_path)
+                || has_vitest_import
+                || (self.plugins().has_vitest() && is_test_file && !has_jest_import);
+            let jest_like = has_jest_import
+                || (self.plugins().has_jest() && is_test_file && !has_vitest_import);
 
             self.frameworks.set(FrameworkFlags::Vitest, vitest_like);
             self.frameworks.set(FrameworkFlags::Jest, jest_like);

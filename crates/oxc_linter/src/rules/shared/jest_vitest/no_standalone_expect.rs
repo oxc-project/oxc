@@ -5,7 +5,7 @@ use serde::Deserialize;
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_semantic::NodeId;
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 use oxc_str::CompactStr;
 
 use crate::{
@@ -216,7 +216,9 @@ fn is_var_declarator_or_test_block<'a>(
             }
 
             let parent = ctx.nodes().parent_node(node.id());
-            if matches!(parent.kind(), AstKind::CallExpression(_)) {
+            if let AstKind::CallExpression(parent_call) = parent.kind()
+                && parent_call.callee.span() != call_expr.span
+            {
                 return is_var_declarator_or_test_block(
                     parent,
                     additional_test_block_functions,

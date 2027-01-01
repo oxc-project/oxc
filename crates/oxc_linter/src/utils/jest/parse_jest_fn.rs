@@ -82,8 +82,12 @@ pub fn parse_jest_fn_call<'a>(
         });
 
     if let Some(last) = chain.last() {
-        // If we're an `each()`, ensure we're the outer CallExpression (i.e `.each()()`)
-        if last.is_name_equal("each")
+        // Ensure curried modifiers (`each`, `for`, `runIf`, `skipIf`) are parsed at the outer
+        // CallExpression (e.g. `.each()()`, `.for()()`, `.runIf()()`, `.skipIf()()`).
+        let is_each_or_for = last.is_name_equal("each") || last.is_name_equal("for");
+        let is_curried_modifier =
+            is_each_or_for || last.is_name_equal("runIf") || last.is_name_equal("skipIf");
+        if is_curried_modifier
             && !matches!(
                 callee,
                 Expression::CallExpression(_) | Expression::TaggedTemplateExpression(_)
@@ -92,8 +96,7 @@ pub fn parse_jest_fn_call<'a>(
             return None;
         }
 
-        if matches!(callee, Expression::TaggedTemplateExpression(_)) && last.is_name_unequal("each")
-        {
+        if matches!(callee, Expression::TaggedTemplateExpression(_)) && !is_each_or_for {
             return None;
         }
 

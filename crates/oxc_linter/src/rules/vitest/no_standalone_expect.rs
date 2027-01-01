@@ -265,6 +265,17 @@ fn test() {
             });",
             None,
         ),
+        (r#"test.runIf(true)("foobar", () => { expect(true).toEqual(false); });"#, None),
+        (r#"test.skipIf(false)("foobar", () => { expect(true).toEqual(false); });"#, None),
+        (r#"test.for([1, 2])("foobar", () => { expect(true).toEqual(false); });"#, None),
+        (
+            r#"test.for`
+                a | b
+                ${1} | ${2}
+            `("foobar", () => { expect(true).toEqual(false); });"#,
+            None,
+        ),
+        (r#"it.concurrent.runIf(true)("foobar", () => { expect(true).toEqual(false); });"#, None),
     ];
 
     let fail = vec![
@@ -431,6 +442,11 @@ fn test() {
             first('foo', () => expect('foo').toBe('foo'));",
             None,
         ),
+        (r#"test.runIf(() => { expect(1).toBe(1); })("foobar", () => {});"#, None),
+        ("test.runIf(() => { expect(1).toBe(1); });", None),
+        (r#"describe.runIf(true)("suite", () => { expect(1).toBe(1); });"#, None),
+        (r#"describe.skipIf(false)("suite", () => { expect(1).toBe(1); });"#, None),
+        (r#"describe.for([1, 2])("suite", () => { expect(1).toBe(1); });"#, None),
     ];
 
     Tester::new(NoStandaloneExpect::NAME, NoStandaloneExpect::PLUGIN, pass, fail)
