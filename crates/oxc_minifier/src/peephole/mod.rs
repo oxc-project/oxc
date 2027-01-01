@@ -23,6 +23,7 @@ mod remove_unused_declaration;
 mod remove_unused_expression;
 mod remove_unused_private_members;
 mod replace_known_methods;
+mod string_unlock;
 mod substitute_alternate_syntax;
 
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
