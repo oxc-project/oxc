@@ -9674,6 +9674,9 @@
         "unicorn/prefer-global-this": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "unicorn/prefer-identifier-import-export-specifiers": {
+          "$ref": "#/definitions/RuleNoConfig"
+        },
         "unicorn/prefer-import-meta-properties": {
           "$ref": "#/definitions/RuleNoConfig"
         },

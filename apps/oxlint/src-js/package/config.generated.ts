@@ -1671,6 +1671,7 @@ export interface DummyRuleMap {
   "unicorn/prefer-event-target"?: RuleNoConfig;
   "unicorn/prefer-export-from"?: RuleNoConfig | [AllowWarnDeny, PreferExportFrom];
   "unicorn/prefer-global-this"?: RuleNoConfig;
+  "unicorn/prefer-identifier-import-export-specifiers"?: RuleNoConfig;
   "unicorn/prefer-import-meta-properties"?: RuleNoConfig;
   "unicorn/prefer-includes"?: RuleNoConfig;
   "unicorn/prefer-keyboard-event-key"?: RuleNoConfig;
