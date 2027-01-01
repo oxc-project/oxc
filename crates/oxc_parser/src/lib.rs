@@ -969,12 +969,20 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         let mut program = parser.parse_program();
         let mut has_fatal_error = false;
 
-        // Unambiguous-mode module fallback restores the first parse's fatal error. Re-arm a
-        // rewind-limit failure from parser state so it survives that fallback.
-        if let Some(span) = parser.state.rewind_limit_exceeded
-            && parser.fatal_error.is_none()
-        {
-            parser.set_fatal_error(diagnostics::rewind_limit_exceeded(span));
+        // Unambiguous-mode module fallback restores the first parse's fatal error. A
+        // rewind-limit failure is sticky and must replace that restored error, while preserving
+        // the restored error's `errors_len` so the prefix diagnostics stay unchanged.
+        if let Some(span) = parser.state.rewind_limit_exceeded {
+            let (errors_len, position) = parser.fatal_error.as_ref().map_or_else(
+                || (parser.errors.len(), parser.lexer.offset()),
+                |fatal_error| (fatal_error.errors_len, fatal_error.position),
+            );
+            parser.fatal_error = Some(FatalError {
+                error: diagnostics::rewind_limit_exceeded(span),
+                errors_len,
+                position,
+            });
+            parser.lexer.advance_to_end();
         }
 
         if let Some(fatal_error) = parser.fatal_error.take() {
@@ -2415,5 +2423,20 @@ mod test {
             "{:?}",
             ret.diagnostics
         );
+    }
+
+    #[test]
+    fn rewind_limit_replaces_restored_script_fatal_error() {
+        let allocator = Allocator::default();
+        let source_text = format!("await x;\n{}\n", nested_type_source());
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(ret.fatal_error);
+        assert!(
+            ret.diagnostics.iter().any(|d| d.to_string().contains("rewind limit")),
+            "{:?}",
+            ret.diagnostics
+        );
+        assert_eq!(ret.diagnostics.len(), 1, "{:?}", ret.diagnostics);
     }
 }
