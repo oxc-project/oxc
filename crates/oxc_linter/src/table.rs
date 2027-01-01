@@ -251,33 +251,36 @@ mod test {
     }
 
     #[test]
-    fn test_table_no_links() {
+    fn test_documentation_table() {
         let options = Options::gfm();
         for section in &table().sections {
-            let rendered_table = section.render_markdown_table();
-            assert_ne!(rendered_table, "");
-            assert_eq!(rendered_table.split('\n').count(), 5 + section.rows.len());
-
-            let html = to_html_with_options(&rendered_table, &options).unwrap();
-            assert_ne!(html, "");
+            let rendered = section.render_markdown_table();
+            assert!(!rendered.contains("Enabled?"));
+            let html = to_html_with_options(&rendered, &options).unwrap();
             assert!(html.contains("<table>"));
+            assert!(!html.contains("<a "));
+            assert_eq!(html.matches("<tr>").count(), section.rows.len() + 1);
         }
     }
 
     #[test]
     fn test_table_cli_enabled_column() {
         for section in &table().sections {
-            // enable the first rule in the section for the CLI view
+            let first = &section.rows[0];
             let mut enabled = FxHashSet::default();
-            if let Some(first) = section.rows.first() {
-                enabled.insert((first.plugin.as_str(), first.name));
-            }
+            enabled.insert((first.plugin.as_str(), first.name));
 
-            let rendered_table = section.render_markdown_table_cli(&enabled);
-            assert_ne!(rendered_table, "");
-            // same number of lines as other renderer (header + desc + separator + rows + trailing newline)
-            assert_eq!(rendered_table.split('\n').count(), 5 + section.rows.len());
-            assert!(rendered_table.contains("Enabled?"));
+            let rendered = section.render_markdown_table_cli(&enabled);
+            let mut lines = rendered.lines();
+            let header = lines.nth(2).unwrap();
+            let column = header.split('|').position(|cell| cell.trim() == "Enabled?").unwrap();
+            let mut rows = lines.skip(1);
+            for (index, rule) in section.rows.iter().enumerate() {
+                let row = rows.next().unwrap();
+                let mark = row.split('|').nth(column).unwrap().trim();
+                assert_eq!(mark, if index == 0 { "✅" } else { "" }, "{}", rule.name);
+            }
+            assert!(rows.next().is_none());
         }
     }
 }
