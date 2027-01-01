@@ -609,20 +609,38 @@ impl<'a> PeepholeOptimizations {
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        let kind = var_decl.kind;
         if let Some(first_decl) = var_decl.declarations.first_mut()
             && let Some(first_decl_init) = first_decl.init.as_mut()
         {
             Self::substitute_single_use_symbol_in_statement(first_decl_init, result, ctx, false);
             // "var a; var b = (a = 1, c);" => "var a = 1; var b = c;"
             Self::merge_leading_assignments_to_declaration(first_decl_init, false, result, ctx);
+            if let Some(block) = Self::inline_iife_initializer(first_decl, kind, result, ctx) {
+                if first_decl.init.is_none() {
+                    if var_decl.declarations.len() == 1 {
+                        result.push(Statement::VariableDeclaration(var_decl));
+                        result.push(block);
+                        return;
+                    }
+                    let first = var_decl.declarations.remove(0);
+                    result.push(Statement::new_variable_declaration(
+                        first.span,
+                        kind,
+                        [first],
+                        false,
+                        ctx,
+                    ));
+                }
+                result.push(block);
+            }
         }
         Self::substitute_single_use_symbol_within_declaration(
-            var_decl.kind,
+            kind,
             &mut var_decl.declarations,
             ctx,
         );
 
-        let kind = var_decl.kind;
         if var_decl
             .declarations
             .iter()
