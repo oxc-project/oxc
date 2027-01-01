@@ -448,9 +448,10 @@ impl<'a> TypeScriptNamespace<'a> {
                     ctx,
                 ));
 
-            let strict_mode = (ctx.scoping().scope_flags(scope_id) | ctx.current_scope_flags())
-                & ScopeFlags::StrictMode;
-            *ctx.scoping_mut().scope_flags_mut(scope_id) = ScopeFlags::Function | strict_mode;
+            let flags = ctx.scoping().scope_flags(scope_id);
+            let strict_mode = (flags | ctx.current_scope_flags()) & ScopeFlags::StrictMode;
+            *ctx.scoping_mut().scope_flags_mut(scope_id) =
+                ScopeFlags::Function | strict_mode | (flags & ScopeFlags::DirectEval);
             Expression::new_parenthesized_expression(span, function_expr, ctx)
         };
 
