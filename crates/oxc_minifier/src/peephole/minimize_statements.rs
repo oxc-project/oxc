@@ -2106,6 +2106,12 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 }
             }
             Expression::StaticMemberExpression(member_expr) => {
+                // Reading a built-in method on a fresh RegExp cannot invoke a user getter.
+                if matches!(member_expr.object, Expression::RegExpLiteral(_))
+                    && matches!(member_expr.property.name.as_str(), "test" | "exec")
+                {
+                    return ControlFlow::Continue(());
+                }
                 self.visit_expr(&mut member_expr.object)?;
             }
             Expression::BinaryExpression(binary_expr) => {
