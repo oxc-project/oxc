@@ -2,8 +2,8 @@
 
 use std::array;
 
-use oxc_allocator::{ArenaVec, CloneIn, GetAllocator};
-use oxc_ast::ast::{AssignmentOperator, Expression};
+use oxc_allocator::{CloneIn, GetAllocator};
+use oxc_ast::ast::{AssignmentOperator, Expression, TemplateElement, TemplateLiteral};
 use oxc_span::SPAN;
 use oxc_syntax::reference::ReferenceFlags;
 use oxc_traverse::BoundIdentifier;
@@ -119,14 +119,9 @@ pub fn duplicate_expression_multiple<'a, const N: usize>(
                 let binding = BoundIdentifier::new(ident.name, symbol_id);
                 array::from_fn(|_| binding.create_spanned_read_expression(ident.span, ctx))
             }
-            Expression::TemplateLiteral(lit) => array::from_fn(|_| {
-                Expression::new_template_literal(
-                    lit.span,
-                    ArenaVec::from_iter_in(lit.quasis.iter().cloned(), ctx),
-                    [],
-                    ctx,
-                )
-            }),
+            Expression::TemplateLiteral(lit) => {
+                array::from_fn(|_| duplicate_no_substitution_template(lit, ctx))
+            }
             _ => array::from_fn(|_| expr.clone_in(ctx.allocator())),
         };
         return (expr, references);
@@ -150,4 +145,14 @@ pub fn duplicate_expression_multiple<'a, const N: usize>(
     let references = array::from_fn(|_| temp_var_binding.create_read_expression(ctx));
 
     (assignment, references)
+}
+
+pub fn duplicate_no_substitution_template<'a>(
+    lit: &TemplateLiteral<'a>,
+    ctx: &TraverseCtx<'a>,
+) -> Expression<'a> {
+    debug_assert!(lit.is_no_substitution_template());
+    let quasi = &lit.quasis[0];
+    let element = TemplateElement::new(quasi.span, quasi.value.clone(), quasi.tail, ctx);
+    Expression::new_template_literal(lit.span, [element], [], ctx)
 }
