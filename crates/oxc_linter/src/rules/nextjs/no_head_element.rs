@@ -156,23 +156,6 @@ fn test() {
             None,
             Some(PathBuf::from("./app/layout.js")),
         ),
-        (
-            r"
-                  export default function Layout({ children }) {
-                    return (
-                      <html>
-                        <head>
-                          <title>layout</title>
-                        </head>
-                        <body>{children}</body>
-                      </html>
-                    );
-                  }
-            ",
-            None,
-            None,
-            Some(PathBuf::from("./app/layout.js")),
-        ),
     ];
 
     let fail = vec![

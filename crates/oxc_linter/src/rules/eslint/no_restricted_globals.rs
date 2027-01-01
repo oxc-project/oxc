@@ -471,15 +471,9 @@ fn test() {
             ),
             Some(json!({"globals": { "myGlobal": "readonly" }})),
         ),
-        ("foo", None, None),
-        ("foo", Some(serde_json::json!(["bar"])), None),
         ("const foo: number = 1;", Some(serde_json::json!(["foo"])), None),
-        ("event", Some(serde_json::json!(["bar"])), Some(json!({"env": { "browser": true}}))),
-        ("import foo from 'bar';", Some(serde_json::json!(["foo"])), None),
         ("function foo(): void {}", Some(serde_json::json!(["foo"])), None),
         ("function fn(): void { let foo; }", Some(serde_json::json!(["foo"])), None),
-        ("foo.bar", Some(serde_json::json!(["bar"])), None),
-        ("foo", Some(serde_json::json!([{ "name": "bar", "message": "Use baz instead." }])), None),
         (
             "
                         export default class Test {
@@ -511,7 +505,6 @@ fn test() {
         ("let value: Type<Test>", Some(serde_json::json!(["Type", "Test"])), None),
         ("type Intersection = Test<any>", Some(serde_json::json!(["Test", "any"])), None),
         ("type Intersection = Test<A, B>", Some(serde_json::json!(["Test", "A", "B"])), None),
-        ("foo.bar", Some(serde_json::json!(["bar"])), None),
         ("foo.globalThis.bar", Some(serde_json::json!(["bar"])), None),
         ("foo.globalThis.bar()", Some(serde_json::json!(["bar"])), None),
         (

@@ -214,8 +214,6 @@ fn test() {
         "new Set(0)",
         "new ([])(Set)",
         "new globalThis.Set([])",
-        "new Set(foo || [])",
-        "new Set(foo && [])",
         "new Not_Set(foo ?? [])",
         "Set(foo ?? [])",
         "new Set(foo ?? [], extraArgument)",

@@ -249,7 +249,6 @@ fn test() {
         "class A2 { static #a = 1; }",
         "const A2 = class { static #a() {}; }",
         "const A2 = class { static #a = 1; }",
-        "class A2 { static {}; }",
         "class X { static foo = 2; accessor y: string = 'hello'; }",
         "class X { static foo = 2; static { } }",
     ];

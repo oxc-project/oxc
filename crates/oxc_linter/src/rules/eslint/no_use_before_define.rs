@@ -761,7 +761,6 @@ fn test() {
                     ",
             None,
         ),
-        ("Object.hasOwnProperty.call(a);", None),
         (
             "
                 function a() {
@@ -2220,15 +2219,6 @@ fn test_typescript_eslint() {
                   ",
             None,
         ), // { parserOptions },
-        (
-            "
-            a();
-            function a() {
-              alert(arguments);
-            }
-                  ",
-            Some(serde_json::json!([{ "functions": false }])),
-        ),
         (
             "
             'use strict';

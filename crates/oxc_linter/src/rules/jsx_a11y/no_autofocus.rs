@@ -195,7 +195,6 @@ fn test() {
         (r#"<div autoFocus={("false")} />"#, None, None),
         ("<div autoFocus={(`false`)} />", None, None),
         (r#"<div autoFocus="false" />"#, None, None),
-        ("<Foo autoFocus />", Some(ignore_non_dom_schema()), None),
         ("<div><div autofocus /></div>", Some(ignore_non_dom_schema()), None),
         ("<Button />", None, Some(components_settings())),
         ("<Button />", Some(ignore_non_dom_schema()), Some(components_settings())),

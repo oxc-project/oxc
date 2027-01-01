@@ -326,7 +326,6 @@ fn test() {
         "Math.log() / Math.LN10",
         "Math.log(x, extraArgument) / Math.LN10",
         "Math.log(...x) / Math.LN10",
-        "Math.log(x) * Math.log(x)",
         // Prefer `Math.log2(x)`
         "Math.LOG2E * Math.LOG2E",
         "Math.log(x) * Math[LOG2E]",
@@ -350,7 +349,6 @@ fn test() {
         "Math[log](x) / Math.LN2",
         "foo.Math.log(x) / Math.LN2",
         "Math.log(x) / foo.Math.LN2",
-        "Math.log(x) / Math.log(x)",
         "Math.log(x) / Math.NOT_LN2",
         "Math.log(x) / Math?.LN2",
         "Math?.log(x) / Math.LN2",

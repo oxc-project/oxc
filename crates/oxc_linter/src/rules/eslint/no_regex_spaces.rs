@@ -215,7 +215,6 @@ fn test() {
         "var foo = /  */;",
         "var foo = /  {2}/;",
         "var foo = /  {2}/v;",
-        "var foo = / /;",
         r"var foo = /bar \\ baz/;",
         r"var foo = /bar\\ \\ baz/;",
         r"var foo = /bar \\u0020 baz/;",

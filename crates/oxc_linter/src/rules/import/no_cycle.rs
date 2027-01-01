@@ -354,7 +354,6 @@ fn test() {
         (r#"var foo = require("@scope/foo")"#, None),
         (r#"var bar = require("./bar/index")"#, None),
         (r#"var bar = require("./bar")"#, None),
-        (r#"var bar = require("./bar")"#, None),
         // TODO: settings 'import/external-module-folders': ['cycles/external'],
         // (r#"import { foo } from "./external-depth-two""#, Some(json!([[{"ignoreExternal":true}]))),
         // (

@@ -594,22 +594,6 @@ fn test() {
                ));
             ",
         ),
-        (
-            r"const index = foo.indexOf('bar'); if (index >= 0) {}",
-            r"const index = foo.indexOf('bar'); if (index !== -1) {}",
-        ),
-        (
-            r"const index = foo.lastIndexOf('bar'); if (index >= 0) {}",
-            r"const index = foo.lastIndexOf('bar'); if (index !== -1) {}",
-        ),
-        (
-            r"const index = foo.findIndex('bar'); if (index >= 0) {}",
-            r"const index = foo.findIndex('bar'); if (index !== -1) {}",
-        ),
-        (
-            r"const index = foo.findLastIndex('bar'); if (index >= 0) {}",
-            r"const index = foo.findLastIndex('bar'); if (index !== -1) {}",
-        ),
     ];
 
     Tester::new(

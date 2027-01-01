@@ -195,13 +195,8 @@ fn test() {
         ("class C { static { let a; { let a; } } }", None),
         ("class C { static { { let a; } { let a; } } }", None),
         ("var Object = 0;", Some(serde_json::json!([{ "builtinGlobals": false }]))),
-        ("var Object = 0;", Some(serde_json::json!([{ "builtinGlobals": false }]))),
-        ("var Object = 0;", Some(serde_json::json!([{ "builtinGlobals": false }]))),
-        ("var top = 0;", Some(serde_json::json!([{ "builtinGlobals": false }]))),
-        ("var top = 0;", Some(serde_json::json!([{ "builtinGlobals": false }]))),
         ("var top = 0;", Some(serde_json::json!([{ "builtinGlobals": false }]))),
         ("var self = 1", Some(serde_json::json!([{ "builtinGlobals": false }]))),
-        ("var globalThis = foo", Some(serde_json::json!([{ "builtinGlobals": false }]))),
         ("var globalThis = foo", Some(serde_json::json!([{ "builtinGlobals": false }]))),
         // Issue: <https://github.com/oxc-project/oxc/issues/10396>
         ("export function foo(): void; export function foo() { }", None),

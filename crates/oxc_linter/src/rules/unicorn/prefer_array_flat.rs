@@ -701,7 +701,6 @@ fn test() {
         "[].notConcat(...array)",
         "[,].concat(...array)",
         "({}).concat(...array)",
-        "[].concat()",
         "[].concat(...array, EXTRA_ARGUMENT)",
         "[]?.concat(...array)",
         "[].concat?.(...array)",

@@ -291,10 +291,6 @@ fn test() {
                 export namespace Foo { }
             "),
             (r#"export * from "./file1.ts""#),
-            ("
-                export * as A from './named-export-collision/a';
-                export * as B from './named-export-collision/b';
-            "),
             (r#"
                 declare module "a" {
                     const Foo = 1;

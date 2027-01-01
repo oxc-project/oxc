@@ -1411,11 +1411,6 @@ fn test() {
             r"promise.then(() => {}, async () => { throw bar; })",
             None,
         ),
-        (
-            r"promise.then(() => {}, async () => { return Promise.reject(bar); })",
-            r"promise.then(() => {}, async () => { throw bar; })",
-            None,
-        ),
     ];
 
     Tester::new(

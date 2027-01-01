@@ -431,7 +431,6 @@ fn test() {
         r#"(( (( (( "string" )).split ))( (("")) ) ))"#,
         r#"bar()
             foo.split("")"#,
-        r#"unknown.split("")"#,
         r#""🦄".split("")"#,
         r#"const {length} = "🦄".split("")"#,
         r#""foo bar baz".split("")"#,

@@ -557,7 +557,6 @@ fn test() {
         (r#"<Image {...this.props} alt="foo" />"#, Some(config()), None),
         (r"<image />", Some(config()), None),
         (r"<Image alt={function(e) {} } />", Some(config()), None),
-        (r"<div alt={function(e) {} } />", Some(config()), None),
         (r"<Image alt={() => void 0} />", Some(config()), None),
         (r"<IMAGE />", Some(config()), None),
         (r#"<Image alt={alt || "foo" } />"#, Some(config()), None),

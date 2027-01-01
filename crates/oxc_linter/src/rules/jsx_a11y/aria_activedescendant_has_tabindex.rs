@@ -149,7 +149,6 @@ fn test() {
         (r"<input aria-activedescendant={someID} tabIndex={-1} />;", None, None),
         (r"<div aria-activedescendant={someID} tabIndex={-1} />;", None, None),
         (r"<div aria-activedescendant={someID} tabIndex='-1' />;", None, None),
-        (r"<input aria-activedescendant={someID} tabIndex={-1} />;", None, None),
     ];
 
     let fail = vec![

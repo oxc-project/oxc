@@ -155,10 +155,6 @@ fn test() {
         (r#"vi.doMock(import("foo"))"#, None),
         (r#"vi.doMock(import("node:fs/promises"))"#, None),
         (r#"vi.doMock(import("./foo.js"), () => ({ Foo: vi.fn() }))"#, None),
-        (r#"vi.mock(import("foo"))"#, None),
-        (r#"vi.mock(import("node:fs/promises"))"#, None),
-        (r#"vi.mock(import("./foo.js"), () => ({ Foo: vi.fn() }))"#, None),
-        (r#"vi.mock(import("./foo.js"), { spy: true });"#, None),
     ];
 
     let fail = vec![

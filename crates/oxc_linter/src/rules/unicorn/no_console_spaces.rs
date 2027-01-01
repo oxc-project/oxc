@@ -150,7 +150,6 @@ fn test() {
         "console.log(\"abc\", \"def\");",
         "console.log('abc', \"def\");",
         "console.log(`abc`, \"def\");",
-        "console.log(\"abc\", \"def\");",
         "console.log(\"abc\\t\", \"def\");",
         "console.log(\"abc\\n\", \"def\");",
         "console.log(\"  abc\", \"def\");",

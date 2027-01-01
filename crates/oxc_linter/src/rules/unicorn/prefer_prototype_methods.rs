@@ -381,10 +381,6 @@ fn test() {
             "Reflect.apply([][Symbol()], baz, [])",
             "Reflect.apply(Array.prototype[Symbol()], baz, [])",
         ),
-        (
-            r#"Reflect.apply({}[Symbol("symbol description")], baz, [])"#,
-            r#"Reflect.apply(Object.prototype[Symbol("symbol description")], baz, [])"#,
-        ),
         ("[][Symbol.iterator].call(foo)", "Array.prototype[Symbol.iterator].call(foo)"),
         ("const foo = [].at.call(bar)", "const foo = Array.prototype.at.call(bar)"),
         ("const foo = [].findLast.call(bar)", "const foo = Array.prototype.findLast.call(bar)"),

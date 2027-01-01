@@ -889,12 +889,6 @@ fn test_eslint() {
             None,
         ),
         (
-            "function func(a = [].find(a => true)) {}",
-            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
-            None,
-            None,
-        ),
-        (
             "
               for (const a in [].find(a => true)) {
               }
@@ -930,42 +924,12 @@ fn test_eslint() {
             None,
         ),
         (
-            "const { a } = (({ a }) => ({ a }))();",
-            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
-            None,
-            None,
-        ),
-        (
             "
               const person = people.find(item => {
                 const person = item.name;
                 return person === 'foo';
               });
                     ",
-            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
-            None,
-            None,
-        ),
-        (
-            "var y = bar || foo(y => y);",
-            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
-            None,
-            None,
-        ),
-        (
-            "var y = bar && foo(y => y);",
-            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
-            None,
-            None,
-        ),
-        (
-            "var z = bar(foo(z => z));",
-            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
-            None,
-            None,
-        ),
-        (
-            "var z = boo(bar(foo(z => z)));",
             Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
             None,
             None,
@@ -1023,24 +987,6 @@ fn test_eslint() {
         ),
         (
             "const x = (x => x)();",
-            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
-            None,
-            None,
-        ),
-        (
-            "var y = bar || (y => y)();",
-            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
-            None,
-            None,
-        ),
-        (
-            "var y = bar && (y => y)();",
-            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
-            None,
-            None,
-        ),
-        (
-            "var x = (x => x)((y => y)());",
             Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
             None,
             None,

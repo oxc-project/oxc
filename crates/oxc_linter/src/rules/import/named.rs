@@ -242,7 +242,6 @@ fn test() {
         // "export type { MissingType } from './flowtypes'",
         // "export type { MyOpaqueType } from './flowtypes'",
         "/*jsnext*/ import { createStore } from 'redux'",
-        "/*jsnext*/ import { createStore } from 'redux'",
         "import { foo } from 'es6-module'",
         "import { me, soGreat } from './narcissist'",
         "import { foo, bar, baz } from './re-export-default'",

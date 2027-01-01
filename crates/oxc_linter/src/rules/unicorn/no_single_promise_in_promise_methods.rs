@@ -216,7 +216,6 @@ fn test() {
         "Promise.race(notArrayLiteral)",
         "Promise.race([...promises])",
         "Promise.any([promise, anotherPromise])",
-        "Promise.race([promise, anotherPromise])",
         "Promise.notListedMethod([promise])",
         "Promise[race]([promise])",
         "Promise.race([,])",

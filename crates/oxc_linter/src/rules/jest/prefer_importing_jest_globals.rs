@@ -1034,34 +1034,6 @@ fn test() {
             Some(PathBuf::from("test.mjs")),
         ),
         (
-            r#"import describe from '@jest/globals';
-            describe("suite", () => {
-              test("foo");
-              expect(true).toBeDefined();
-            })"#,
-            r#"import { describe, expect, test } from '@jest/globals';
-            describe("suite", () => {
-              test("foo");
-              expect(true).toBeDefined();
-            })"#,
-            None,
-            None,
-        ),
-        (
-            r#"const {describe} = require('@jest/globals');
-            describe("suite", () => {
-              test("foo");
-              expect(true).toBeDefined();
-            })"#,
-            r#"const { describe, expect, test } = require('@jest/globals');
-            describe("suite", () => {
-              test("foo");
-              expect(true).toBeDefined();
-            })"#,
-            None,
-            None,
-        ),
-        (
             r#"import source wasm from '@jest/globals';
             describe("suite", () => {
               test("foo");

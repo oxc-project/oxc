@@ -65,8 +65,6 @@ fn test() {
             ])),
         ),
         ("it('correctly sets the value', () => {});", Some(serde_json::json!([]))),
-        ("describe('the correct way to properly handle all the things', () => {});", None),
-        ("test('that all is as it should be', () => {});", None),
         (
             "it('correctly sets the value', () => {});",
             Some(serde_json::json!([{ "mustMatch": {} }])),
@@ -153,19 +151,10 @@ fn test() {
         ("xtest('foo', function () {})", None),
         ("it()", None),
         ("it.concurrent()", None),
-        ("describe()", None),
         ("it.each()()", None),
-        ("describe('foo', function () {})", None),
         ("fdescribe('foo', function () {})", None),
-        ("xdescribe('foo', function () {})", None),
-        ("it('foo', function () {})", None),
-        ("it.concurrent('foo', function () {})", None),
         ("fit('foo', function () {})", None),
         ("fit.concurrent('foo', function () {})", None),
-        ("xit('foo', function () {})", None),
-        ("test('foo', function () {})", None),
-        ("test.concurrent('foo', function () {})", None),
-        ("xtest('foo', function () {})", None),
         ("xtest(`foo`, function () {})", None),
         ("someFn('foo', function () {})", None),
         (
@@ -181,29 +170,11 @@ fn test() {
             `, () => {});",
             Some(serde_json::json!([{ "ignoreSpaces": true }])),
         ),
-        ("describe('foo', function () {})", None),
-        ("fdescribe('foo', function () {})", None),
-        ("xdescribe('foo', function () {})", None),
         ("xdescribe(`foo`, function () {})", None),
-        ("test('foo', function () {})", None),
-        ("test('foo', function () {})", None),
-        ("xtest('foo', function () {})", None),
-        ("xtest(`foo`, function () {})", None),
         ("test('foo test', function () {})", None),
         ("xtest('foo test', function () {})", None),
-        ("it('foo', function () {})", None),
-        ("fit('foo', function () {})", None),
-        ("xit('foo', function () {})", None),
         ("xit(`foo`, function () {})", None),
         ("it('foos it correctly', function () {})", None),
-        (
-            "
-                describe('foo', () => {
-                it('bar', () => {})
-                })
-            ",
-            None,
-        ),
         (
             "
                 describe('foo', () => {
@@ -679,7 +650,6 @@ fn test() {
         ("describe(' foo foe fum', function () {})", "describe('foo foe fum', function () {})"),
         ("describe('foo foe fum ', function () {})", "describe('foo foe fum', function () {})"),
         ("fdescribe(' foo', function () {})", "fdescribe('foo', function () {})"),
-        ("fdescribe(' foo', function () {})", "fdescribe('foo', function () {})"),
         ("xdescribe(' foo', function () {})", "xdescribe('foo', function () {})"),
         ("it(' foo', function () {})", "it('foo', function () {})"),
         ("it.concurrent(' foo', function () {})", "it.concurrent('foo', function () {})"),
@@ -743,7 +713,6 @@ fn test() {
         ("describe('describe foo', function () {})", "describe('foo', function () {})"),
         ("fdescribe('describe foo', function () {})", "fdescribe('foo', function () {})"),
         ("xdescribe('describe foo', function () {})", "xdescribe('foo', function () {})"),
-        ("describe('describe foo', function () {})", "describe('foo', function () {})"),
         ("fdescribe(`describe foo`, function () {})", "fdescribe(`foo`, function () {})"),
         ("test('test foo', function () {})", "test('foo', function () {})"),
         ("xtest('test foo', function () {})", "xtest('foo', function () {})"),
