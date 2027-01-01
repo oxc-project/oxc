@@ -507,7 +507,8 @@ impl<'a> InlineFunction<'a> {
         let Expression::CallExpression(call) = expr else { return };
         let Some(plan) = Self::plan_call(call, ctx) else { return };
         let span = call.span;
-        let result = plan.expand(call, &[], ctx);
+        let mut result = plan.expand(call, &[], ctx);
+        PeepholeOptimizations::minimize_binary(&mut result, ctx);
         let result = PeepholeOptimizations::preserve_indirect_access_if_needed(span, result, ctx);
         ctx.replace_expression(expr, result);
     }

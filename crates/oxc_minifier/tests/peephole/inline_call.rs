@@ -322,6 +322,12 @@ fn print_cost() {
 
 #[test]
 fn captured_and_global_reads() {
+    test_options_with_iterations(
+        "export function parse(flags){function has(mask){return (flags&mask)!==0}return [has(8192),has(131072)]}",
+        "export function parse(flags){return [!!(flags&8192),!!(flags&131072)]}",
+        2,
+        &CompressOptions::default(),
+    );
     test_smallest(
         "export function distances(a,b,origin){function distance(x){return Math.abs(x-origin)}return [distance(a),distance(b)]}",
         "export function distances(a,b,origin){return [Math.abs(a-origin),Math.abs(b-origin)]}",
