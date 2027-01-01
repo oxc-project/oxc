@@ -402,7 +402,7 @@ fn preserve_iife_statement_scope() {
 fn iife_scope_is_dissolved_in_the_same_pass() {
     let source = "function f() { log() } (function() { f() })()";
     let options = CompressOptions::smallest();
-    test_options_with_iterations(source, "log()", 3, &options);
+    test_options_with_iterations(source, "log()", 2, &options);
     test_options_with_iterations("(x => (() => log(x))())(1)", "log(1)", 1, &options);
 
     let first_pass = CompressOptions { max_iterations: Some(0), ..options };

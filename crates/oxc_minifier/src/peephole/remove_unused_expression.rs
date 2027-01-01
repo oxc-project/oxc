@@ -108,6 +108,11 @@ impl<'a> PeepholeOptimizations {
                 true
             }
         });
+        if sequence_expr.expressions.len() == 1 {
+            let single = sequence_expr.expressions.pop().unwrap();
+            ctx.replace_expression(e, single);
+            return false;
+        }
         sequence_expr.expressions.is_empty()
     }
 
