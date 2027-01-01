@@ -206,3 +206,17 @@ source: crates/oxc_linter/src/tester.rs
    ·                            ───────────────
    ╰────
   help: Prefer "mockRejectedValue"
+
+  ⚠ jest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:11]
+ 1 │ aVariable.mockImplementation(() => Promise.resolve(Response.json({})))
+   ·           ──────────────────
+   ╰────
+  help: Prefer "mockResolvedValue"
+
+  ⚠ jest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:11]
+ 1 │ aVariable.mockImplementation(() => Promise.reject(new Error('oh noes!')))
+   ·           ──────────────────
+   ╰────
+  help: Prefer "mockRejectedValue"

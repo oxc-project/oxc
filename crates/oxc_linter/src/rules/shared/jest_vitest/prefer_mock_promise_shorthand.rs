@@ -2,10 +2,14 @@ use oxc_ast::{
     AstKind,
     ast::{Argument, CallExpression, Expression, Statement},
 };
+use oxc_ast_visit::VisitJs;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_span::Span;
 use oxc_str::Str;
 
+use super::mock_shorthand_guards::{
+    IdentifierCollectorVisitor, contains_call_like_expression, is_mutable,
+};
 use crate::{context::LintContext, fixer::RuleFixer, utils::get_node_name};
 
 fn use_mock_shorthand(preferred_name: &str, span: Span) -> OxcDiagnostic {
@@ -77,22 +81,41 @@ pub fn run<'a>(node: &oxc_semantic::AstNode<'a>, ctx: &LintContext<'a>) {
     let is_once = property_name.ends_with("Once");
 
     if property_name.eq("mockReturnValue") || property_name.eq("mockReturnValueOnce") {
-        report(is_once, property_span, None, expr, ctx);
+        report(is_once, false, false, property_span, None, expr, ctx);
     } else if property_name.eq("mockImplementation") || property_name.eq("mockImplementationOnce") {
+        // `mockImplementation` runs its implementation on every call, so hoisting the
+        // `Promise.resolve` argument out of the closure changes how often it evaluates.
+        let is_lazy = !is_once;
         match expr {
             Expression::ArrowFunctionExpression(arrow_func) => {
                 if !arrow_func.params.is_empty() {
                     return;
                 }
                 if let Some(expr) = arrow_func.get_expression() {
-                    report(is_once, property_span, Some(arrow_func.span), expr, ctx);
+                    report(
+                        is_once,
+                        is_lazy,
+                        false,
+                        property_span,
+                        Some(arrow_func.span),
+                        expr,
+                        ctx,
+                    );
                 } else if let Some(Statement::ReturnStatement(return_stmt)) =
                     arrow_func.get_function_body().unwrap().statements.first()
                 {
                     let Some(arg_expr) = &return_stmt.argument else {
                         return;
                     };
-                    report(is_once, property_span, Some(arrow_func.span), arg_expr, ctx);
+                    report(
+                        is_once,
+                        is_lazy,
+                        false,
+                        property_span,
+                        Some(arrow_func.span),
+                        arg_expr,
+                        ctx,
+                    );
                 }
             }
             Expression::FunctionExpression(func_expr) => {
@@ -111,7 +134,7 @@ pub fn run<'a>(node: &oxc_semantic::AstNode<'a>, ctx: &LintContext<'a>) {
                 let Some(arg_expr) = &return_stmt.argument else {
                     return;
                 };
-                report(is_once, property_span, Some(func_expr.span), arg_expr, ctx);
+                report(is_once, is_lazy, true, property_span, Some(func_expr.span), arg_expr, ctx);
             }
             _ => (),
         }
@@ -120,6 +143,8 @@ pub fn run<'a>(node: &oxc_semantic::AstNode<'a>, ctx: &LintContext<'a>) {
 
 fn report<'a>(
     is_once: bool,
+    is_lazy: bool,
+    is_function_expression: bool,
     property_span: Span,
     arg_span: Option<Span>,
     arg_expr: &'a Expression<'a>,
@@ -139,6 +164,33 @@ fn report<'a>(
     let prefer_name: &'static str =
         if arg_name.ends_with("reject") { mock_promise_reject } else { mock_promise_resolve };
     let fix_span = arg_span.unwrap_or(call_expr.span);
+
+    if is_lazy {
+        // `mockResolvedValue`/`mockRejectedValue` evaluate their argument once at
+        // setup, so the fix is only safe when the argument keeps the same value
+        // across evaluations.
+        if let Some(hoisted_expr) = call_expr.arguments.first().and_then(Argument::as_expression) {
+            let mut visitor = IdentifierCollectorVisitor::new();
+            visitor.visit_expression(hoisted_expr);
+
+            if visitor.has_mutation || is_function_expression && visitor.has_this_expression {
+                return;
+            }
+
+            for reference_id in visitor.references {
+                if let Some(symbol_id) = ctx.scoping().get_reference(reference_id).symbol_id()
+                    && is_mutable(symbol_id, ctx)
+                {
+                    return;
+                }
+            }
+
+            if contains_call_like_expression(hoisted_expr) {
+                ctx.diagnostic(use_mock_shorthand(Str::from(prefer_name).as_str(), property_span));
+                return;
+            }
+        }
+    }
 
     if call_expr.arguments.len() <= 1 {
         ctx.diagnostic_with_fix(
