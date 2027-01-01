@@ -6,7 +6,7 @@ use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::{
     BoundNames,
     constant_evaluation::{ConstantEvaluation, DetermineValueType, IsLiteralValue, ValueType},
-    side_effects::{MayHaveSideEffects, is_stable_builtin_property},
+    side_effects::{MayHaveSideEffects, is_stable_builtin_property, is_string_prototype_property},
 };
 use oxc_semantic::{ScopeFlags, SymbolId};
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, SPAN};
@@ -2362,12 +2362,19 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
         callee: &mut Expression<'a>,
         can_be_direct_eval: bool,
     ) -> ControlFlow<bool> {
-        if let Expression::StaticMemberExpression(member) = callee
-            && let Expression::Identifier(id) = &member.object
-            && self.ctx.is_global_reference(id)
-            && is_stable_builtin_property(id.name.as_str(), member.property.name.as_str())
-        {
-            return ControlFlow::Continue(());
+        if let Expression::StaticMemberExpression(member) = callee {
+            let property = member.property.name.as_str();
+            let stable = match &member.object {
+                Expression::Identifier(id) => {
+                    self.ctx.is_global_reference(id)
+                        && is_stable_builtin_property(id.name.as_str(), property)
+                }
+                Expression::StringLiteral(_) => is_string_prototype_property(property),
+                _ => false,
+            };
+            if stable {
+                return ControlFlow::Continue(());
+            }
         }
 
         let is_target = callee.is_specific_id(self.search_for);
