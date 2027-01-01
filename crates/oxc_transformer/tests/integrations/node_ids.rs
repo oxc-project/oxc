@@ -142,3 +142,22 @@ fn duplicated_template_keys_have_unique_node_ids() {
         assert_distinct_ids(source, &options, AstType::TemplateElement, 2);
     }
 }
+
+#[test]
+fn react_refresh_helper_calls_have_unique_node_ids() {
+    let source = "function Foo() {} function Bar() {}";
+    for helper in ["reg", "window.reg", "import.meta.reg"] {
+        let allocator = Allocator::default();
+        let mut program = parse(&allocator, source, SourceType::jsx());
+        let mut options = TransformOptions::default();
+        options.jsx.refresh = Some(oxc_transformer::ReactRefreshOptions {
+            refresh_reg: helper.into(),
+            ..Default::default()
+        });
+        transform(&allocator, &mut program, &options);
+
+        assert_eq!(nodes(&program).missing, 0, "{helper}");
+        let output = oxc_codegen::Codegen::new().build(&program).code;
+        assert_eq!(output.matches(&format!("{helper}(")).count(), 2, "{output}");
+    }
+}
