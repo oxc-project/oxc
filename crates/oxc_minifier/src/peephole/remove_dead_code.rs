@@ -200,7 +200,7 @@ impl<'a> PeepholeOptimizations {
             && exit.label.is_none()
             && prefix.iter().all(|s| matches!(s, Statement::ExpressionStatement(_)))
         {
-            block.body.pop();
+            ctx.drop_statement(&block.body.pop().unwrap());
             let body = for_stmt.body.take_in(ctx);
             ctx.replace_statement(stmt, body);
             return;
