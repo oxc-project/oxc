@@ -28,6 +28,33 @@ fn test_keep_names(source_text: &str, expected: &str) {
 }
 
 #[test]
+fn test_inline_into_builtin_call_and_constructor() {
+    test(
+        "function f() { let x = read(); return parseInt(x, 10) }",
+        "function f() { return parseInt(read(), 10) }",
+    );
+    test(
+        "function f() { let x = read(); return Math.max(0, Number(x)) }",
+        "function f() { return Math.max(0, Number(read())) }",
+    );
+    test(
+        "function f() { let x = read(); return new Set(x) }",
+        "function f() { return new Set(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return new RegExp(x, 'g') }",
+        "function f() { return new RegExp(read(), 'g') }",
+    );
+    test_same("function f() { let x = read(); return parseInt(other(), x) }");
+    test_same("function f() { let x = read(); return new RegExp(other(), x) }");
+    test_same("function f() { let x = read(); return new Iterator(x) }");
+    test_same("function f() { let x = read(); return fetch(x) }");
+    test_same("function f() { let x = read(); return Number?.(x) }");
+    test_same("function f(Number) { let x = Number = read(); return Number(x) }");
+    test_same("function f(Set) { let x = Set = read(); return new Set(x) }");
+}
+
+#[test]
 fn test_inline_into_string_literal_method_argument() {
     test(
         "function f() { let x = read(); return 'abc'.includes(x) }",

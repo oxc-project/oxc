@@ -332,6 +332,24 @@ fn is_pure_collection_constructor<'a>(
     }
 }
 
+/// Whether an unshadowed built-in callee can be read before evaluating an initializer.
+/// Some constructors are absent from the globals assumed to exist on all targets.
+pub fn is_stable_builtin_callee(name: &str) -> bool {
+    (is_known_global_constructor(name)
+        || matches!(
+            name,
+            "decodeURI"
+                | "decodeURIComponent"
+                | "encodeURI"
+                | "encodeURIComponent"
+                | "isFinite"
+                | "isNaN"
+                | "parseFloat"
+                | "parseInt"
+        ))
+        && is_known_global_identifier(name)
+}
+
 /// Whether the name matches any known global constructors.
 ///
 /// <https://tc39.es/ecma262/multipage/global-object.html#sec-constructor-properties-of-the-global-object>
