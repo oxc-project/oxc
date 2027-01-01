@@ -472,103 +472,31 @@ mod tests {
     }
 
     #[test]
-    fn disable_for_section_js_file() {
-        let source = "console.log('hello');";
-        let fix = super::disable_for_this_section("no-console", 0, source);
+    fn disable_for_section_inserts_after_preamble() {
+        for prefix in ["", "#!/usr/bin/env node\n", "#!/usr/bin/env node\r\n"] {
+            let source = format!("{prefix}console.log('hello');");
+            let fix = super::disable_for_this_section("no-console", 0, &source);
 
-        assert_eq!(fix.content, "// oxlint-disable no-console\n");
-        assert_eq!(fix.span, Span::empty(0));
+            assert_eq!(fix.content, "// oxlint-disable no-console\n", "{source:?}");
+            assert_eq!(fix.span, Span::empty(prefix.len() as u32), "{source:?}");
+        }
     }
 
     #[test]
-    fn disable_for_section_after_lf() {
-        let source = "<script>\nconsole.log('hello');";
-        let section_offset = 8;
-        let section_source_text = &source[8..];
-        let fix =
-            super::disable_for_this_section("no-console", section_offset, section_source_text);
+    fn disable_for_section_in_embedded_script() {
+        for (leading, expected) in [
+            ("", "\n// oxlint-disable no-unused-vars\n"),
+            ("\n", "// oxlint-disable no-unused-vars\n"),
+            ("\r\n", "// oxlint-disable no-unused-vars\n"),
+        ] {
+            let prefix = "<template><div /></template>\n<script setup>";
+            let section = format!("{leading}const x = 1;\n</script>");
+            let fix =
+                super::disable_for_this_section("no-unused-vars", prefix.len() as u32, &section);
 
-        assert_eq!(fix.content, "// oxlint-disable no-console\n");
-        assert_eq!(fix.span, Span::empty(1));
-    }
-
-    #[test]
-    fn disable_for_section_after_crlf() {
-        let source = "<script>\r\nconsole.log('hello');";
-        let section_offset = 8;
-        let section_source_text = &source[8..];
-        let fix =
-            super::disable_for_this_section("no-console", section_offset, section_source_text);
-
-        assert_eq!(fix.content, "// oxlint-disable no-console\n");
-        assert_eq!(fix.span, Span::empty(2));
-    }
-
-    #[test]
-    fn disable_for_section_with_shebang() {
-        let source = "#!/usr/bin/env node\nconsole.log('hello');";
-        let fix = super::disable_for_this_section("no-console", 0, source);
-
-        assert_eq!(fix.content, "// oxlint-disable no-console\n");
-        assert_eq!(fix.span, Span::empty(20));
-    }
-
-    #[test]
-    fn disable_for_section_with_shebang_crlf() {
-        let source = "#!/usr/bin/env node\r\nconsole.log('hello');";
-        let fix = super::disable_for_this_section("no-console", 0, source);
-
-        assert_eq!(fix.content, "// oxlint-disable no-console\n");
-        assert_eq!(fix.span, Span::empty(21));
-    }
-
-    #[test]
-    fn disable_for_section_mid_line() {
-        let source = "const x = 5;";
-        let section_offset = 6;
-        let section_source_text = &source[6..];
-        let fix =
-            super::disable_for_this_section("no-unused-vars", section_offset, section_source_text);
-
-        assert_eq!(fix.content, "\n// oxlint-disable no-unused-vars\n");
-        assert_eq!(fix.span, Span::empty(0));
-    }
-
-    #[test]
-    fn disable_for_section_vue_script_block_after_template() {
-        let source =
-            "<template>\n  <div />\n</template>\n<script>\nconsole.log('hello');\n</script>";
-        let section_offset = source.find("<script>").unwrap() as u32 + "<script>".len() as u32;
-        let section_source_text = &source[section_offset as usize..];
-        let fix =
-            super::disable_for_this_section("no-console", section_offset, section_source_text);
-
-        assert_eq!(fix.content, "// oxlint-disable no-console\n");
-        assert_eq!(fix.span, Span::empty(1));
-    }
-
-    #[test]
-    fn disable_for_section_vue_script_block_after_template_crlf() {
-        let source = "<template>\r\n  <div />\r\n</template>\r\n<script>\r\nconsole.log('hello');\r\n</script>";
-        let section_offset = source.find("<script>").unwrap() as u32 + "<script>".len() as u32;
-        let section_source_text = &source[section_offset as usize..];
-        let fix =
-            super::disable_for_this_section("no-console", section_offset, section_source_text);
-
-        assert_eq!(fix.content, "// oxlint-disable no-console\n");
-        assert_eq!(fix.span, Span::empty(2));
-    }
-
-    #[test]
-    fn disable_for_section_vue_script_setup_mid_line() {
-        let source = "<template><div /></template>\n<script setup>const x = 1;\n</script>";
-        let section_offset = source.find("const x").unwrap() as u32;
-        let section_source_text = &source[section_offset as usize..];
-        let fix =
-            super::disable_for_this_section("no-unused-vars", section_offset, section_source_text);
-
-        assert_eq!(fix.content, "\n// oxlint-disable no-unused-vars\n");
-        assert_eq!(fix.span, Span::empty(0));
+            assert_eq!(fix.content, expected, "{section:?}");
+            assert_eq!(fix.span, Span::empty(leading.len() as u32), "{section:?}");
+        }
     }
 
     #[test]
@@ -588,171 +516,52 @@ mod tests {
     }
 
     #[test]
-    fn disable_for_this_line_single_line() {
-        let source = "console.log('hello');";
-        let fix = super::disable_for_this_line("no-console", 0, 0, source);
+    fn disable_for_this_line_preserves_leading_whitespace() {
+        for (prefix, indent) in [
+            ("", ""),
+            ("", "  "),
+            ("", "\t\t"),
+            ("", "\t  \t"),
+            ("function test() {\n", ""),
+            ("function test() {\n", "\t"),
+            ("function test() {\n", "    "),
+            ("function test() {\n", "\t  \t  "),
+            ("function test() {\r\n", "\t"),
+            ("if (true) {\n\t\tif (nested) {\n", "\t\t\t"),
+        ] {
+            let source = format!("{prefix}{indent}console.log(  'hello'  );");
+            let error = source.find("log").unwrap() as u32;
+            let fix = super::disable_for_this_line("no-console", error, 0, &source);
 
-        assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(0));
+            assert_eq!(
+                fix.content,
+                format!("{indent}// oxlint-disable-next-line no-console\n"),
+                "{source:?}"
+            );
+            assert_eq!(fix.span, Span::empty(prefix.len() as u32), "{source:?}");
+        }
     }
 
     #[test]
-    fn disable_for_this_line_with_spaces() {
-        let source = "  console.log('hello');";
-        let fix = super::disable_for_this_line("no-console", 10, 0, source);
+    fn disable_for_this_line_in_embedded_script() {
+        for (leading, expected, offset) in [
+            ("", "\n// oxlint-disable-next-line no-console\n", 0),
+            ("\n", "// oxlint-disable-next-line no-console\n", 1),
+            ("\n  ", "  // oxlint-disable-next-line no-console\n", 1),
+            ("\r\n\t", "\t// oxlint-disable-next-line no-console\n", 2),
+        ] {
+            let section = format!("{leading}console.log('hello');\n</script>");
+            let error = section.find("console").unwrap() as u32;
+            let fix = super::disable_for_this_line(
+                "no-console",
+                error,
+                "<script>".len() as u32,
+                &section,
+            );
 
-        assert_eq!(fix.content, "  // oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(0));
-    }
-
-    #[test]
-    fn disable_for_this_line_with_tabs() {
-        let source = "\t\tconsole.log('hello');";
-        let fix = super::disable_for_this_line("no-console", 10, 0, source);
-
-        assert_eq!(fix.content, "\t\t// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(0));
-    }
-
-    #[test]
-    fn disable_for_this_line_mixed_tabs_spaces() {
-        let source = "\t  \tconsole.log('hello');";
-        let fix = super::disable_for_this_line("no-console", 12, 0, source);
-
-        assert_eq!(fix.content, "\t  \t// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(0));
-    }
-
-    #[test]
-    fn disable_for_this_line_multiline_with_tabs() {
-        let source = "function test() {\n\tconsole.log('hello');\n}";
-        let fix = super::disable_for_this_line("no-console", 27, 0, source);
-
-        assert_eq!(fix.content, "\t// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(18));
-    }
-
-    #[test]
-    fn disable_for_this_line_multiline_with_spaces() {
-        let source = "function test() {\n    console.log('hello');\n}";
-        let fix = super::disable_for_this_line("no-console", 30, 0, source);
-
-        assert_eq!(fix.content, "    // oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(18));
-    }
-
-    #[test]
-    fn disable_for_this_line_complex_indentation() {
-        let source = "function test() {\n\t  \t  console.log('hello');\n}";
-        let fix = super::disable_for_this_line("no-console", 33, 0, source);
-
-        assert_eq!(fix.content, "\t  \t  // oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(18));
-    }
-
-    #[test]
-    fn disable_for_this_line_no_indentation() {
-        let source = "function test() {\nconsole.log('hello');\n}";
-        let fix = super::disable_for_this_line("no-console", 26, 0, source);
-
-        assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(18));
-    }
-
-    #[test]
-    fn disable_for_this_line_crlf_with_tabs() {
-        let source = "function test() {\r\n\tconsole.log('hello');\r\n}";
-        let fix = super::disable_for_this_line("no-console", 28, 0, source);
-
-        assert_eq!(fix.content, "\t// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(19));
-    }
-
-    #[test]
-    fn disable_for_this_line_deeply_nested() {
-        let source = "if (true) {\n\t\tif (nested) {\n\t\t\tconsole.log('deep');\n\t\t}\n}";
-        let fix = super::disable_for_this_line("no-console", 40, 0, source);
-
-        assert_eq!(fix.content, "\t\t\t// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(28));
-    }
-
-    #[test]
-    fn disable_for_this_line_at_start_of_file() {
-        let source = "console.log('hello');";
-        let fix = super::disable_for_this_line("no-console", 0, 0, source);
-
-        assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(0));
-    }
-
-    #[test]
-    fn disable_for_this_line_whitespace_only_continuous() {
-        // Test that only continuous whitespace from line start is captured
-        let source = "function test() {\n  \tcode  \there\n}";
-        // Error at position of 'code' (after "  \t")
-        let fix = super::disable_for_this_line("no-console", 21, 0, source);
-
-        // Should only capture "  \t" at the beginning, not the spaces around "here"
-        assert_eq!(fix.content, "  \t// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(18));
-    }
-
-    #[test]
-    fn disable_for_this_line_with_section_offset() {
-        // Test framework file with section offset (like Vue/Svelte)
-        let source = "<script>\nconsole.log('hello');\n</script>";
-        let section_offset = 8; // At the \n after "<script>"
-        let error_offset = 17; // At 'console'
-        let section_source_text = &source[section_offset as usize..];
-        let error_offset_in_section = error_offset - section_offset;
-        let fix = super::disable_for_this_line(
-            "no-console",
-            error_offset_in_section,
-            section_offset,
-            section_source_text,
-        );
-
-        assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(1));
-    }
-
-    #[test]
-    fn disable_for_this_line_section_offset_mid_line() {
-        // Test framework file where section starts mid-line
-        let source = "<script>console.log('hello');\n</script>";
-        let section_offset = 8; // After "<script>"
-        let error_offset = 16; // At 'console'
-        let section_source_text = &source[section_offset as usize..];
-        let error_offset_in_section = error_offset - section_offset;
-        let fix = super::disable_for_this_line(
-            "no-console",
-            error_offset_in_section,
-            section_offset,
-            section_source_text,
-        );
-
-        assert_eq!(fix.content, "\n// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(0));
-    }
-
-    #[test]
-    fn disable_for_this_line_section_offset_with_indentation() {
-        // Test framework file with indented code
-        let source = "<template>\n</template>\n<script>\n  console.log('hello');\n</script>";
-        let section_offset = 31; // At \n after "<script>"
-        let error_offset = 36; // At 'console' (after "  ")
-        let section_source_text = &source[section_offset as usize..];
-        let error_offset_in_section = error_offset - section_offset;
-        let fix = super::disable_for_this_line(
-            "no-console",
-            error_offset_in_section,
-            section_offset,
-            section_source_text,
-        );
-
-        assert_eq!(fix.content, "  // oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(1));
+            assert_eq!(fix.content, expected, "{section:?}");
+            assert_eq!(fix.span, Span::empty(offset), "{section:?}");
+        }
     }
 
     #[test]
@@ -776,32 +585,13 @@ mod tests {
 
     #[test]
     fn disable_for_this_line_with_shebang() {
-        let source = "#!/usr/bin/env node\nconsole.log('hello');";
-        let fix = super::disable_for_this_line("no-console", 0, 0, source);
+        for prefix in ["#!/usr/bin/env node\n", "#!/usr/bin/env node\r\n"] {
+            let source = format!("{prefix}console.log('hello');");
+            let fix = super::disable_for_this_line("no-console", 0, 0, &source);
 
-        assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(20));
-    }
-
-    #[test]
-    fn disable_for_this_line_with_shebang_crlf() {
-        let source = "#!/usr/bin/env node\r\nconsole.log('hello');";
-        let fix = super::disable_for_this_line("no-console", 0, 0, source);
-
-        assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n");
-        assert_eq!(fix.span, Span::empty(21));
-    }
-
-    #[test]
-    fn disable_for_this_line_merges_with_existing_ignore_comment_above() {
-        let existing = "// oxlint-disable-next-line no-alert";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let error_offset = source.find("console").unwrap() as u32;
-
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(36));
+            assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n", "{source:?}");
+            assert_eq!(fix.span, Span::empty(prefix.len() as u32), "{source:?}");
+        }
     }
 
     #[test]
@@ -831,110 +621,54 @@ mod tests {
     }
 
     #[test]
-    fn disable_for_this_line_merges_before_description_suffix() {
-        let existing = "// oxlint-disable-next-line no-alert -- description";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let error_offset = source.find("console").unwrap() as u32;
+    fn disable_for_this_line_merges_before_description() {
+        for (directive, suffix) in [
+            ("// oxlint-disable-next-line no-alert", ""),
+            ("// eslint-disable-next-line no-alert", ""),
+            ("// oxlint-disable-next-line no-alert ", "-- description"),
+            ("// oxlint-disable-next-line no-alert\t", "-\treason"),
+            ("// oxlint-disable-next-line no-alert", "-- reason"),
+        ] {
+            let source = format!("{directive}{suffix}\nconsole.log('hello');");
+            let error = source.find("console").unwrap() as u32;
+            let fix = super::disable_for_this_line("no-console", error, 0, &source);
 
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(37));
+            assert_eq!(fix.content, " no-console", "{source:?}");
+            assert_eq!(fix.span, Span::empty(directive.len() as u32), "{source:?}");
+        }
     }
 
     #[test]
-    fn disable_for_this_line_merges_before_single_dash_description_suffix() {
-        let existing = "// oxlint-disable-next-line no-alert\t-\treason";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let error_offset = source.find("console").unwrap() as u32;
+    fn disable_for_this_section_merges_existing_directive() {
+        for directive in ["// oxlint-disable no-alert", "// eslint-disable no-alert"] {
+            let source = format!("{directive}\nconsole.log('hello');");
+            let fix = super::disable_for_this_section("no-console", 0, &source);
 
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(37));
+            assert_eq!(fix.content, " no-console", "{source:?}");
+            assert_eq!(fix.span, Span::empty(directive.len() as u32), "{source:?}");
+        }
     }
 
     #[test]
-    fn disable_for_this_line_merges_before_double_dash_without_leading_space() {
-        let existing = "// oxlint-disable-next-line no-alert-- reason";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let error_offset = source.find("console").unwrap() as u32;
+    fn disable_for_this_line_does_not_merge_unrelated_comments() {
+        for comment in
+            ["// this is not a disable comment", "// oxlint-disable-next-line-foo no-alert"]
+        {
+            let source = format!("{comment}\nconsole.log('hello');");
+            let error = source.find("console").unwrap() as u32;
+            let fix = super::disable_for_this_line("no-console", error, 0, &source);
 
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(36));
+            assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n", "{source:?}");
+            assert_eq!(fix.span, Span::empty(error), "{source:?}");
+        }
     }
 
     #[test]
-    fn disable_for_this_line_merges_with_eslint_disable_comment_above() {
-        let existing = "// eslint-disable-next-line no-alert";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let error_offset = source.find("console").unwrap() as u32;
-
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, &source);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(36));
-    }
-
-    #[test]
-    fn disable_for_this_section_merges_with_existing_ignore_comment_above() {
-        let existing = "// oxlint-disable no-alert";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let section_offset = source.find(existing).unwrap() as u32;
-        let section_source_text = &source[section_offset as usize..];
-
-        let fix =
-            super::disable_for_this_section("no-console", section_offset, section_source_text);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(26));
-    }
-
-    #[test]
-    fn disable_for_this_section_merges_with_eslint_disable_comment_above() {
-        let existing = "// eslint-disable no-alert";
-        let source = format!("{existing}\nconsole.log('hello');");
-        let section_offset = source.find(existing).unwrap() as u32;
-        let section_source_text = &source[section_offset as usize..];
-
-        let fix =
-            super::disable_for_this_section("no-console", section_offset, section_source_text);
-
-        assert_eq!(fix.content, " no-console");
-        assert_eq!(fix.span, Span::empty(26));
-    }
-
-    #[test]
-    fn disable_for_this_line_does_not_merge_with_non_disable_comment_above() {
-        let source = "// this is not a disable comment\nconsole.log('hello');";
-        let error_offset = source.find("console").unwrap() as u32;
-
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, source);
-
-        assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n");
-    }
-
-    #[test]
-    fn disable_for_this_line_does_not_merge_with_lookalike_comment_above() {
-        let source = "// oxlint-disable-next-line-foo no-alert\nconsole.log('hello');";
-        let error_offset = source.find("console").unwrap() as u32;
-
-        let fix = super::disable_for_this_line("no-console", error_offset, 0, source);
-
-        assert_eq!(fix.content, "// oxlint-disable-next-line no-console\n");
-    }
-
-    #[test]
-    fn disable_for_this_section_does_not_merge_with_non_disable_comment_above() {
+    fn disable_for_this_section_does_not_merge_unrelated_comment() {
         let source = "// tslint:disable no-alert\nconsole.log('hello');";
-        let section_offset = source.find("console").unwrap() as u32;
-        let section_source_text = &source[section_offset as usize..];
+        let fix = super::disable_for_this_section("no-console", 0, source);
 
-        let fix =
-            super::disable_for_this_section("no-console", section_offset, section_source_text);
-
-        assert_eq!(fix.content, "\n// oxlint-disable no-console\n");
+        assert_eq!(fix.content, "// oxlint-disable no-console\n");
+        assert_eq!(fix.span, Span::empty(0));
     }
 }
