@@ -609,6 +609,7 @@ unicorn/prefer-dom-node-text-content                    |  77232
 unicorn/prefer-event-target                             |   1721
 unicorn/prefer-export-from                              |    103
 unicorn/prefer-global-this                              | 209565
+unicorn/prefer-identifier-import-export-specifiers      |    114
 unicorn/prefer-import-meta-properties                   |      3
 unicorn/prefer-includes                                 |  83210
 unicorn/prefer-keyboard-event-key                       |  77225
