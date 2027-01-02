@@ -5,9 +5,9 @@ use std::{
     mem,
 };
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::{Address, ArenaVec};
+use oxc_allocator::{Address, ArenaVec, GetAddress};
 use oxc_ast::{AstKind, ast::*};
 use oxc_ast_visit::Visit;
 #[cfg(feature = "cfg")]
@@ -16,7 +16,7 @@ use oxc_cfg::{
     IterationInstructionKind, ReturnInstructionKind,
 };
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
-use oxc_ecmascript::IsSimpleParameterList;
+use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
 use oxc_span::{SourceType, Span};
 use oxc_str::Ident;
 #[cfg(doc)]
@@ -93,6 +93,8 @@ pub struct SemanticBuilder<'a> {
     /// declarations in that scope can still detect redeclarations via `check_redeclaration`.
     /// A single flat map avoids allocating a per-scope inner map for every hoisting scope.
     pub(crate) hoisting_variables: FxHashMap<(ScopeId, Ident<'a>), SymbolId>,
+    /// Lexical names that prevent Annex B hoisting, collected lazily per statement list.
+    annex_b_lexical_names: FxHashMap<Address, FxHashSet<Ident<'a>>>,
     /// Scope of the innermost catch clause body being visited, if any. It stays set while
     /// visiting blocks and functions nested in that body; only declarations whose scope equals
     /// it (i.e. directly in the catch body) are checked against the catch parameters, which are
@@ -165,6 +167,7 @@ impl<'a> SemanticBuilder<'a> {
             module_instance_state_cache: FxHashMap::default(),
             node_store,
             hoisting_variables: FxHashMap::default(),
+            annex_b_lexical_names: FxHashMap::default(),
             catch_body_scope_id: None,
             scoping,
             unresolved_references: UnresolvedReferences::new(),
@@ -557,6 +560,69 @@ impl<'a> SemanticBuilder<'a> {
             scope_id,
             self.node_store.current_node_id(),
         )
+    }
+
+    /// Annex B.3.2 only hoists a block function if replacing it with a `var`
+    /// would be legal. Later lexical declarations count too, even though the
+    /// binder has not visited them yet.
+    pub(crate) fn annex_b_hoist_blocked(&mut self, name: Ident<'a>) -> bool {
+        fn collect_names<'a>(names: &mut FxHashSet<Ident<'a>>, statements: &[Statement<'a>]) {
+            for statement in statements {
+                match statement {
+                    Statement::VariableDeclaration(decl) if decl.kind.is_lexical() => {
+                        decl.bound_names(&mut |id| {
+                            names.insert(id.name);
+                        });
+                    }
+                    Statement::ClassDeclaration(class) => {
+                        if let Some(id) = &class.id {
+                            names.insert(id.name);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // A lexical name in the declaration's own block is a redeclaration
+        // error, handled during binding. Only enclosing lists can block hoisting.
+        let mut skip_own_block = !matches!(self.ancestry().parent_kind(), AstKind::IfStatement(_));
+        for ancestor in self.node_store.ancestry().ancestor_kinds() {
+            let outermost = match ancestor {
+                AstKind::Program(_) | AstKind::FunctionBody(_) => true,
+                AstKind::BlockStatement(_) | AstKind::SwitchStatement(_) => {
+                    if skip_own_block {
+                        skip_own_block = false;
+                        continue;
+                    }
+                    false
+                }
+
+                _ => continue,
+            };
+            let names = self.annex_b_lexical_names.entry(ancestor.address()).or_insert_with(|| {
+                let mut names = FxHashSet::default();
+                match ancestor {
+                    AstKind::Program(program) => collect_names(&mut names, &program.body),
+                    AstKind::FunctionBody(body) => collect_names(&mut names, &body.statements),
+                    AstKind::BlockStatement(block) => collect_names(&mut names, &block.body),
+                    AstKind::SwitchStatement(switch) => {
+                        for case in &switch.cases {
+                            collect_names(&mut names, &case.consequent);
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+                names
+            });
+            if names.contains(&name) {
+                return true;
+            }
+            if outermost {
+                break;
+            }
+        }
+        false
     }
 
     /// A function at the top of a script, function body or static block shares the var
