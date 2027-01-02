@@ -110,6 +110,11 @@ impl<'a> PeepholeOptimizations {
         if let Some(dead) = dead.as_deref_mut() {
             let mut keep_var = KeepVar::new();
             keep_var.visit_statement(dead);
+            if live_cares_about_scope {
+                // A `var` would keep the `if` around the live function, unlike others of its
+                // name, which changes the one that wins. A label is even invalid there.
+                keep_var.ignore_functions();
+            }
             var_stmt = keep_var
                 .get_variable_declaration_statement(ctx)
                 .and_then(|stmt| Self::remove_unused_variable_declaration(stmt, ctx));
