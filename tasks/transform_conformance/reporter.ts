@@ -1,13 +1,27 @@
 // oxlint-disable no-console
 
 import { join as pathJoin } from "path";
-import type { Reporter, TestModule } from "vitest/node";
+import type { Reporter, SerializedError, TestModule, TestRunEndReason } from "vitest/node";
 
 const currentDir = pathJoin(import.meta.dirname, "./"),
   rootDir = pathJoin(currentDir, "../../");
 
 export default class CustomReporter implements Reporter {
-  onTestRunEnd(testModules: ReadonlyArray<TestModule>): void {
+  onTestRunEnd(
+    testModules: ReadonlyArray<TestModule>,
+    unhandledErrors: readonly SerializedError[],
+    reason: TestRunEndReason,
+  ): void {
+    if (reason === "interrupted") throw new Error("Vitest was interrupted");
+    for (const error of unhandledErrors) {
+      // A synchronous assertion may fail before the fixture awaits a rejected promise.
+      const owner = testModules.find((module) => module.moduleId === error.VITEST_TEST_PATH);
+      if (owner?.state() !== "failed") {
+        throw new Error("Unhandled error outside a failed fixture", { cause: error });
+      }
+      console.error(formatMessage(error.stack ?? error.message));
+    }
+    console.log(`node: ${process.version}`);
     const numTotalTestSuites = testModules.length;
     const numPassedTestSuites = testModules.filter(
       (testModule) => testModule.state() === "passed",
@@ -16,13 +30,13 @@ export default class CustomReporter implements Reporter {
     const percentPassed = ((numPassedTestSuites * 100) / numTotalTestSuites).toFixed(2);
     console.log(`\nPassed: ${numPassedTestSuites} of ${numTotalTestSuites} (${percentPassed}%)`);
 
-    if (numPassedTestSuites === numTotalTestSuites) return;
+    const failed = testModules.filter((module) => module.state() === "failed");
+    if (numPassedTestSuites + failed.length !== numTotalTestSuites) {
+      throw new Error("Vitest skipped execution fixtures");
+    }
+    if (failed.length) console.log("\nFailures:");
 
-    console.log("\nFailures:");
-
-    for (const testModule of testModules) {
-      if (testModule.state() !== "failed") continue;
-
+    for (const testModule of failed) {
       const name = testModule.moduleId.replace(currentDir, "./");
       const moduleErrors = testModule.errors();
       const message =
@@ -36,6 +50,7 @@ export default class CustomReporter implements Reporter {
       console.log(name);
       console.log(message);
     }
+    console.log(`OXC_EXEC_END ${numTotalTestSuites} ${failed.length ? 1 : 0}`);
   }
 }
 

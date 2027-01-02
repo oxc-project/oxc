@@ -91,8 +91,10 @@ impl TestRunner {
             let exec_snapshot = format!("{name}_exec.snap.md");
             let fixture_root = fixture_root().join(name);
             if self.options.exec {
-                let _ = fs::remove_dir_all(&fixture_root);
-                let _ = fs::create_dir_all(&fixture_root);
+                if fixture_root.try_exists().unwrap() {
+                    fs::remove_dir_all(&fixture_root).unwrap();
+                }
+                fs::create_dir_all(&fixture_root).unwrap();
             }
             let transform_paths = Self::generate_test_cases(root, &self.options);
             self.generate_snapshot(root, &snap_root().join(snapshot), transform_paths);
