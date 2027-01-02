@@ -25,11 +25,12 @@ use crate::ast::comment::*;
 ///
 /// # Examples
 ///
-/// ```ignore
-/// let comments_in_range = comments_range(&all_comments, 10..50);
-/// for comment in comments_in_range {
-///     // Process comments starting between positions 10 and 50
-/// }
+/// ```
+/// use oxc_ast::{ast::{Comment, CommentKind}, comments_range};
+///
+/// let comments = [Comment::new(10, 20, CommentKind::Line)];
+/// assert_eq!(comments_range(&comments, 0..10).next(), None);
+/// assert_eq!(comments_range(&comments, 0..=10).next(), Some(&comments[0]));
 /// ```
 pub fn comments_range<R>(comments: &[Comment], range: R) -> CommentsRange<'_>
 where
@@ -49,10 +50,13 @@ where
 ///
 /// # Examples
 ///
-/// ```ignore
-/// if has_comments_between(&comments, node.span) {
-///     // Handle nodes that have comments within their span
-/// }
+/// ```
+/// use oxc_ast::{ast::{Comment, CommentKind}, has_comments_between};
+/// use oxc_span::Span;
+///
+/// let comments = [Comment::new(10, 20, CommentKind::Line)];
+/// assert!(has_comments_between(&comments, Span::new(10, 15)));
+/// assert!(!has_comments_between(&comments, Span::new(11, 20)));
 /// ```
 pub fn has_comments_between(comments: &[Comment], span: Span) -> bool {
     comments_range(comments, span.start..span.end).count() > 0
@@ -72,10 +76,12 @@ pub fn has_comments_between(comments: &[Comment], span: Span) -> bool {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// // Comment spans from position 10 to 20
-/// assert!(is_inside_comment(&comments, 15));  // Inside comment
-/// assert!(!is_inside_comment(&comments, 25)); // Outside comment
+/// ```
+/// use oxc_ast::{ast::{Comment, CommentKind}, is_inside_comment};
+///
+/// let comments = [Comment::new(10, 20, CommentKind::Line)];
+/// assert!(is_inside_comment(&comments, 10));
+/// assert!(!is_inside_comment(&comments, 20));
 /// ```
 pub fn is_inside_comment(comments: &[Comment], pos: u32) -> bool {
     get_comment_at(comments, pos).is_some()
@@ -95,12 +101,12 @@ pub fn is_inside_comment(comments: &[Comment], pos: u32) -> bool {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// // Comment spans from position 10 to 20
-/// if let Some(comment) = get_comment_at(&comments, 15) {
-///     // Position is inside this comment
-///     println!("Comment spans {:?}", comment.span);
-/// }
+/// ```
+/// use oxc_ast::{ast::{Comment, CommentKind}, get_comment_at};
+///
+/// let comments = [Comment::new(10, 20, CommentKind::Line)];
+/// assert_eq!(get_comment_at(&comments, 15), Some(&comments[0]));
+/// assert_eq!(get_comment_at(&comments, 25), None);
 /// ```
 pub fn get_comment_at(comments: &[Comment], pos: u32) -> Option<&Comment> {
     comments
@@ -208,67 +214,41 @@ mod test {
 
     #[test]
     fn test_comments_range() {
-        let comments = vec![
+        let comments = [
             Comment::new(0, 4, CommentKind::Line),
             Comment::new(5, 9, CommentKind::Line),
             Comment::new(10, 13, CommentKind::Line),
             Comment::new(14, 17, CommentKind::Line),
             Comment::new(18, 23, CommentKind::Line),
-        ]
-        .into_boxed_slice();
-        let full_len = comments.len();
-        assert_eq!(comments_range(&comments, ..).count(), full_len);
-        assert_eq!(comments_range(&comments, 1..).count(), full_len.saturating_sub(1));
-        assert_eq!(comments_range(&comments, ..18).count(), full_len.saturating_sub(1));
-        assert_eq!(comments_range(&comments, ..=18).count(), full_len);
+        ];
+        assert!(comments_range(&comments, ..).eq(&comments));
+        assert!(comments_range(&comments, 1..).eq(&comments[1..]));
+        assert!(comments_range(&comments, ..18).eq(&comments[..4]));
+        assert!(comments_range(&comments, ..=18).eq(&comments));
+        assert_eq!(comments_range(&comments, ..0).next(), None);
+
+        let mut range = comments_range(&comments, (Bound::Excluded(0), Bound::Excluded(18)));
+        assert_eq!(range.next_back(), Some(&comments[3]));
+        assert_eq!(range.next(), Some(&comments[1]));
+        assert_eq!(range.next_back(), Some(&comments[2]));
+        assert_eq!(range.next(), None);
+        assert_eq!(range.next_back(), None);
     }
 
     #[test]
-    fn test_is_inside_comment() {
-        let comments = vec![
+    fn comment_at_position() {
+        let comments = [
             Comment::new(0, 4, CommentKind::Line),
             Comment::new(10, 20, CommentKind::SingleLineBlock),
-        ]
-        .into_boxed_slice();
-
-        assert!(is_inside_comment(&comments, 2));
-        assert!(!is_inside_comment(&comments, 5));
-        assert!(is_inside_comment(&comments, 15));
-        assert!(!is_inside_comment(&comments, 21));
-    }
-
-    #[test]
-    fn test_get_comment_at() {
-        let comments = vec![
-            Comment::new(0, 4, CommentKind::Line),
-            Comment::new(10, 20, CommentKind::SingleLineBlock),
-        ]
-        .into_boxed_slice();
-
-        // Inside first comment
-        let comment = get_comment_at(&comments, 2);
-        let comment = comment.expect("Expected a comment at position 2");
-        assert_eq!(comment.span.start, 0);
-        assert_eq!(comment.span.end, 4);
-
-        // Between comments
-        assert!(get_comment_at(&comments, 5).is_none());
-
-        // Inside second comment
-        let comment = get_comment_at(&comments, 15);
-        let comment = comment.expect("Expected a comment at position 15");
-        assert_eq!(comment.span.start, 10);
-        assert_eq!(comment.span.end, 20);
-
-        // After all comments
-        assert!(get_comment_at(&comments, 21).is_none());
-
-        // Boundary cases: start positions are included
-        assert!(get_comment_at(&comments, 0).is_some()); // Start of first comment
-        assert!(get_comment_at(&comments, 10).is_some()); // Start of second comment
-
-        // Boundary cases: end positions are excluded
-        assert!(get_comment_at(&comments, 4).is_none()); // End of first comment
-        assert!(get_comment_at(&comments, 20).is_none()); // End of second comment
+        ];
+        for pos in 0..=21 {
+            let expected = match pos {
+                0..4 => Some(&comments[0]),
+                10..20 => Some(&comments[1]),
+                _ => None,
+            };
+            assert_eq!(get_comment_at(&comments, pos), expected, "position {pos}");
+            assert_eq!(is_inside_comment(&comments, pos), expected.is_some(), "position {pos}");
+        }
     }
 }
