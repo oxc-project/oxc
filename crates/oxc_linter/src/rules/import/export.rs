@@ -151,12 +151,6 @@ fn walk_exported_recursive(
     visited: &mut FxHashSet<PathBuf>,
 ) {
     let path = &module_record.resolved_absolute_path;
-    if path.components().any(|c| match c {
-        std::path::Component::Normal(p) => p == std::ffi::OsStr::new("node_modules"),
-        _ => false,
-    }) {
-        return;
-    }
     if !visited.insert(path.clone()) {
         return;
     }
@@ -315,6 +309,7 @@ fn test() {
             "#),
             "export type * from './export-props.js'",
             "export const foo = 1;\nimport { foo } from 'mod';",
+            "export * from 'es6-module'",
         ];
         let fail = vec![
             (r#"let foo; export { foo }; export * from "./export-all""#),
@@ -392,6 +387,7 @@ fn test() {
             ("export const foo = function () {};\nfunction bar() {}\nexport { bar as foo };"),
             ("export const foo = 1;\nexport /* comment */ { foo };"),
             ("export const value = 1;\nexport { value };"),
+            (r#"export * from "default-only-package""#),
         ];
 
         Tester::new(Export::NAME, Export::PLUGIN, pass, fail)
