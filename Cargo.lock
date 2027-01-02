@@ -2444,7 +2444,6 @@ dependencies = [
  "bitflags",
  "cow-utils",
  "insta",
- "memchr",
  "num-bigint",
  "num-traits",
  "oxc_allocator",

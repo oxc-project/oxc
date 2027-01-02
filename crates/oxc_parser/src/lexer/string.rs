@@ -1,12 +1,15 @@
 use std::cmp::max;
 
+use oxc_data_structures::branch_hints::unlikely;
 use oxc_str::{JSStr, JSStrBuilder};
 
 use crate::{config::LexerConfig as Config, diagnostics};
 
 use super::{
-    FinishTokenMode, Kind, Lexer, SourcePosition, Span, Token, cold_branch,
-    search::{SafeByteMatchTable, matches_any, prefix_len, safe_byte_match_table},
+    FinishTokenMode, Kind, Lexer, SourcePosition, Span, Token,
+    chunk::{BASELINE, ChunkMatcher, find_first},
+    cold_branch,
+    search::{SafeByteMatchTable, safe_byte_match_table},
 };
 
 const MIN_ESCAPED_STR_LEN: usize = 16;
@@ -17,29 +20,43 @@ static DOUBLE_QUOTE_STRING_END_TABLE: SafeByteMatchTable =
 static SINGLE_QUOTE_STRING_END_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| matches!(b, b'\'' | b'\r' | b'\n' | b'\\'));
 
-/// Find the next quote, escape, or line break after an escape sequence.
+/// Find the next quote, escape, or line break. Only CR and LF end a string
+/// literal here. U+2028 and U+2029 are valid unescaped string characters.
+#[expect(clippy::inline_always, reason = "keep the plain string token handlers free of calls")]
 #[inline(always)]
-fn find_string_chunk_end<const DELIMITER: u8>(
+fn find_string_chunk_end<const DELIMITER: u8, const AFTER_ESCAPE: bool>(
     bytes: &[u8],
     table: &SafeByteMatchTable,
-) -> Option<usize> {
-    const PREFIX_LEN: usize = 16;
-    // Handle short chunks inline before paying for the two bulk searches.
-    let Some(prefix) = bytes.get(..PREFIX_LEN) else {
-        return bytes.iter().position(|&byte| table.matches(byte));
-    };
-    for (index, &byte) in prefix.iter().enumerate() {
-        if table.matches(byte) {
-            return Some(index);
+) -> Option<(usize, u8)> {
+    let mut remaining = bytes;
+    // Short runs ending in another escape or the closing quote are common
+    // after an escape. Check those before starting a wide search.
+    if AFTER_ESCAPE && let Some((prefix, rest)) = remaining.split_first_chunk::<16>() {
+        for (index, &byte) in prefix.iter().enumerate() {
+            if unlikely(table.matches(byte)) {
+                return Some((index, byte));
+            }
         }
+        remaining = rest;
     }
 
-    let remaining = &bytes[PREFIX_LEN..];
-    let end = memchr::memchr3(DELIMITER, b'\\', b'\n', remaining);
-    // A carriage return before the other delimiters ends the chunk first.
-    memchr::memchr(b'\r', &remaining[..end.unwrap_or(remaining.len())])
-        .or(end)
-        .map(|index| PREFIX_LEN + index)
+    // Most strings end in the first chunk. Find the quote in parallel with
+    // any escape or line break, so the common path can use the quote's
+    // position directly without loading the matched byte again.
+    if !AFTER_ESCAPE && let Some((chunk, rest)) = bytes.split_first_chunk() {
+        let quotes = BASELINE.find(chunk, [DELIMITER]);
+        let mut special = BASELINE.find(chunk, [b'\\', b'\n', b'\r']);
+        if let Some(index) = quotes.first_before(&special) {
+            return Some((index, DELIMITER));
+        }
+        if let Some(index) = special.next() {
+            return Some((index, chunk[index]));
+        }
+        remaining = rest;
+    }
+
+    let (index, byte) = find_first(remaining, [DELIMITER, b'\\', b'\n', b'\r'])?;
+    Some((bytes.len() - remaining.len() + index, byte))
 }
 
 /// Macro to handle a string literal.
@@ -52,7 +69,7 @@ fn find_string_chunk_end<const DELIMITER: u8>(
 macro_rules! handle_string_literal {
     ($lexer:ident, $delimiter:literal, $table:ident) => {{
         let pos = $lexer.source.position();
-        match handle_plain_string_literal!($lexer, pos, $delimiter) {
+        match handle_plain_string_literal!($lexer, pos, $delimiter, $table) {
             Ok(_) => Kind::Str,
             // An escape, or an unterminated string, which is invalid JS. Either way, a cold path.
             // Building the diagnostic out-of-line keeps the `OxcDiagnostic` return buffer out of
@@ -77,28 +94,33 @@ macro_rules! handle_string_literal {
 /// # SAFETY
 /// `$delimiter` must be an ASCII byte.
 /// `$pos` must be the position of a `$delimiter` byte.
+/// `$table` must be a `SafeByteMatchTable`.
+/// `$table` must only match `$delimiter`, '\', '\r' or '\n'.
 macro_rules! handle_plain_string_literal {
-    ($lexer:ident, $pos:ident, $delimiter:literal) => {{
+    ($lexer:ident, $pos:ident, $delimiter:literal, $table:ident) => {{
         debug_assert!($delimiter.is_ascii());
 
+        // Skip opening quote.
         // SAFETY: Caller guarantees byte at `$pos` is ASCII, so safe to advance past it.
         let after_opening_quote = $pos.add(1);
 
         let bytes = $lexer.source.str_from_pos_to_end(after_opening_quote).as_bytes();
-        let len = prefix_len(bytes, |b| !matches_any(b, [$delimiter, b'\\', b'\n', b'\r']));
-        // SAFETY: `len` stays within `bytes` and stops at an ASCII delimiter or EOF,
-        // both of which are UTF-8 boundaries.
-        $lexer.source.set_position(after_opening_quote.add(len));
-        let next_byte = bytes.get(len).copied().unwrap_or(0);
-
-        if next_byte == $delimiter {
-            // SAFETY: Macro user guarantees delimiter is ASCII, so consuming it cannot move
-            // `lexer.source` off a UTF-8 character boundary.
-            let end = $lexer.source.position().add(1);
-            $lexer.source.set_position(end);
-            Ok(end)
-        } else {
-            Err(next_byte)
+        match find_string_chunk_end::<$delimiter, false>(bytes, &$table) {
+            Some((index, $delimiter)) => {
+                // SAFETY: The closing quote is an in-bounds ASCII byte.
+                let end = after_opening_quote.add(index + 1);
+                $lexer.source.set_position(end);
+                Ok(end)
+            }
+            Some((index, byte)) => {
+                // SAFETY: The match is an in-bounds ASCII byte and thus a UTF-8 boundary.
+                $lexer.source.set_position(after_opening_quote.add(index));
+                Err(byte)
+            }
+            None => {
+                $lexer.source.advance_to_end();
+                Err(0)
+            }
         }
     }};
 }
@@ -109,8 +131,7 @@ macro_rules! handle_plain_string_literal {
 /// Evaluates to the `Kind` of the token. May also return it from the enclosing function.
 ///
 /// # SAFETY
-/// As for `handle_plain_string_literal!`. The table must match only the delimiter,
-/// a backslash, a carriage return or a line feed.
+/// As for `handle_plain_string_literal!`.
 /// Position of `lexer.source` must be where `handle_plain_string_literal!` left it.
 macro_rules! handle_string_literal_rest {
     ($lexer:ident, $pos:ident, $delimiter:literal, $table:ident, $next_byte:ident) => {{
@@ -157,12 +178,13 @@ macro_rules! handle_string_literal_escape {
 
         let chunk_start = $lexer.source.position();
         let remaining = $lexer.source.remaining().as_bytes();
-        let Some(end) = find_string_chunk_end::<$delimiter>(remaining, &$table) else {
+        let Some((end, b)) =
+            find_string_chunk_end::<$delimiter, true>(remaining, &$table)
+        else {
             $lexer.source.advance_to_end();
             $lexer.error(diagnostics::unterminated_string($lexer.unterminated_range()));
             return Kind::Undetermined;
         };
-        let b = remaining[end];
         // SAFETY: The match is an in-bounds ASCII byte, hence a UTF-8 character boundary.
         $lexer.source.set_position(chunk_start.add(end));
         let chunk = $lexer.source.str_from_pos_to_current(chunk_start);
@@ -235,15 +257,27 @@ macro_rules! handle_string_literal_escape {
                 $lexer.error(diagnostics::invalid_escape_sequence(range));
             }
 
+            // An adjacent escape or closing quote leaves no text to scan or append.
+            match $lexer.peek_byte() {
+                Some(b'\\') => continue,
+                Some($delimiter) => {
+                    // SAFETY: The closing quote is ASCII.
+                    $lexer.source.next_byte_unchecked();
+                    break;
+                }
+                _ => {}
+            }
+
             // Consume bytes until reach end of string, line break, or another escape
             let chunk_start = $lexer.source.position();
             let remaining = $lexer.source.remaining().as_bytes();
-            let Some(end) = find_string_chunk_end::<$delimiter>(remaining, &$table) else {
+            let Some((end, b)) =
+                find_string_chunk_end::<$delimiter, true>(remaining, &$table)
+            else {
                 $lexer.source.advance_to_end();
                 $lexer.error(diagnostics::unterminated_string($lexer.unterminated_range()));
                 return Kind::Undetermined;
             };
-            let b = remaining[end];
             // SAFETY: The match is an in-bounds ASCII byte, hence a UTF-8 character boundary.
             $lexer.source.set_position(chunk_start.add(end));
             match b {
@@ -355,7 +389,8 @@ impl<'a, C: Config> Lexer<'a, C> {
         pos: SourcePosition<'a>,
     ) -> Result<SourcePosition<'a>, u8> {
         // SAFETY: Caller guarantees byte at `pos` is `"`, which is ASCII.
-        unsafe { handle_plain_string_literal!(self, pos, b'"') }
+        // `DOUBLE_QUOTE_STRING_END_TABLE` is a `SafeByteMatchTable`.
+        unsafe { handle_plain_string_literal!(self, pos, b'"', DOUBLE_QUOTE_STRING_END_TABLE) }
     }
 
     /// Read string literal delimited with `'`, up to its closing quote, or to the first thing in it
@@ -375,7 +410,8 @@ impl<'a, C: Config> Lexer<'a, C> {
         pos: SourcePosition<'a>,
     ) -> Result<SourcePosition<'a>, u8> {
         // SAFETY: Caller guarantees byte at `pos` is `'`, which is ASCII.
-        unsafe { handle_plain_string_literal!(self, pos, b'\'') }
+        // `SINGLE_QUOTE_STRING_END_TABLE` is a `SafeByteMatchTable`.
+        unsafe { handle_plain_string_literal!(self, pos, b'\'', SINGLE_QUOTE_STRING_END_TABLE) }
     }
 
     /// Read the rest of the string literal whose opening `"` is at `pos`, and finish the token,

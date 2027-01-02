@@ -1,5 +1,3 @@
-use memchr::memchr;
-
 use oxc_data_structures::branch_hints::cold_path;
 use oxc_span::Span;
 use oxc_syntax::identifier::is_identifier_part;
@@ -7,15 +5,14 @@ use oxc_syntax::identifier::is_identifier_part;
 use crate::{config::LexerConfig as Config, diagnostics};
 
 use super::{
-    Kind, Lexer, Token, cold_branch,
+    Kind, Lexer, Token,
+    chunk::find_first,
+    cold_branch,
     search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
 };
 
 static NOT_ASCII_JSX_ID_CONTINUE_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| !(b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$' | b'-')));
-
-static JSX_CHILD_END_TABLE: SafeByteMatchTable =
-    safe_byte_match_table!(|b| b == b'{' || b == b'}' || b == b'>' || b == b'<');
 
 /// `JSXDoubleStringCharacters` ::
 ///   `JSXDoubleStringCharacter` `JSXDoubleStringCharactersopt`
@@ -40,8 +37,7 @@ impl<C: Config> Lexer<'_, C> {
         let after_opening_quote = unsafe { self.source.position().add(1) };
         let remaining = self.source.str_from_pos_to_end(after_opening_quote);
 
-        let len = memchr(delimiter, remaining.as_bytes());
-        if let Some(len) = len {
+        if let Some((len, _)) = find_first(remaining.as_bytes(), [delimiter]) {
             // SAFETY: `after_opening_quote` + `len` is position of delimiter.
             // Caller guarantees delimiter is ASCII, so 1 byte after it is a UTF-8 char boundary.
             let after_closing_quote = unsafe { after_opening_quote.add(len + 1) };
@@ -77,13 +73,14 @@ impl<C: Config> Lexer<'_, C> {
                 Kind::LCurly
             }
             Some(_) => {
-                let next_byte = byte_search! {
-                    lexer: self,
-                    table: JSX_CHILD_END_TABLE,
-                    handle_eof: {
-                        return Kind::Eof;
-                    },
+                let start = self.source.position();
+                let bytes = self.source.remaining().as_bytes();
+                let Some((index, next_byte)) = find_first(bytes, [b'{', b'}', b'<', b'>']) else {
+                    self.source.advance_to_end();
+                    return Kind::Eof;
                 };
+                // SAFETY: All matches are ASCII bytes within the source.
+                self.source.set_position(unsafe { start.add(index) });
 
                 if matches!(next_byte, b'<' | b'{') {
                     Kind::JSXText
