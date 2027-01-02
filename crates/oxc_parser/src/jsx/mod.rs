@@ -574,10 +574,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_jsx_attribute_value(&mut self) -> JSXAttributeValue<'a> {
         match self.cur_kind() {
-            Kind::Str => {
-                let str_lit = self.parse_known_literal_string();
-                JSXAttributeValue::StringLiteral(self.alloc(str_lit))
-            }
+            Kind::Str => JSXAttributeValue::StringLiteral(self.parse_boxed_literal_string()),
             Kind::LCurly => {
                 let start = self.cur_start();
                 self.bump_any(); // bump `{`
