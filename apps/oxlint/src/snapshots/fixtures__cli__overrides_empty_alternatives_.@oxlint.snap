@@ -1,0 +1,27 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: .
+working directory: fixtures/cli/overrides_empty_alternatives
+----------
+
+  x eslint(no-debugger): `debugger` statement is not allowed
+   ,-[foo.js:1:1]
+ 1 | debugger;
+   : ^^^^^^^^^
+   `----
+  help: Remove the debugger statement
+
+  x eslint(no-debugger): `debugger` statement is not allowed
+   ,-[foo.jsx:1:1]
+ 1 | debugger;
+   : ^^^^^^^^^
+   `----
+  help: Remove the debugger statement
+
+Found 0 warnings and 2 errors.
+Finished in <variable>ms on 2 files with 96 rules using 1 threads.
+----------
+CLI result: LintFoundErrors
+----------
