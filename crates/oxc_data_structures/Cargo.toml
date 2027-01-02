@@ -33,8 +33,10 @@ all = [
   "brands",
   "buffered_vec",
   "code_buffer",
+  "elias_fano",
   "fieldless_enum",
   "inline_string",
+  "non_ascii_index",
   "non_null",
   "rope",
   "slice_iter",
@@ -49,8 +51,10 @@ branch_hints = []
 brands = []
 buffered_vec = []
 code_buffer = ["assert_unchecked"]
+elias_fano = []
 fieldless_enum = []
 inline_string = ["assert_unchecked"]
+non_ascii_index = ["elias_fano"]
 non_null = []
 rope = ["dep:ropey"]
 slice_iter = ["assert_unchecked"]
