@@ -88,8 +88,8 @@ fn test_ts(source_text: &str, expected: bool) {
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
-    let Some(Statement::ExpressionStatement(stmt)) = &ret.program.body.first() else {
-        panic!("should have a expression statement body: {source_text}");
+    let [Statement::ExpressionStatement(stmt)] = ret.program.body.as_slice() else {
+        panic!("expected exactly one expression statement: {source_text}");
     };
     assert_eq!(stmt.expression.may_have_side_effects(&ctx), expected, "{source_text}");
 }
@@ -141,8 +141,8 @@ fn test_with_ctx_and_parse_options(
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
-    let Some(Statement::ExpressionStatement(stmt)) = &ret.program.body.first() else {
-        panic!("should have a expression statement body: {source_text}");
+    let [Statement::ExpressionStatement(stmt)] = ret.program.body.as_slice() else {
+        panic!("expected exactly one expression statement: {source_text}");
     };
     assert_eq!(stmt.expression.may_have_side_effects(ctx), expected, "{source_text}");
 }
@@ -155,13 +155,13 @@ fn test_in_function(source_text: &str, expected: bool) {
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
-    let Some(Statement::FunctionDeclaration(stmt)) = &ret.program.body.first() else {
+    let [Statement::FunctionDeclaration(stmt)] = ret.program.body.as_slice() else {
         panic!("should have a function declaration: {source_text}");
     };
-    let Some(Statement::ExpressionStatement(stmt)) =
-        &stmt.body.as_ref().expect("should have a body").statements.first()
+    let [Statement::ExpressionStatement(stmt)] =
+        stmt.body.as_ref().expect("should have a body").statements.as_slice()
     else {
-        panic!("should have a expression statement body: {source_text}");
+        panic!("expected exactly one expression statement: {source_text}");
     };
 
     assert_eq!(stmt.expression.may_have_side_effects(&ctx), expected, "{source_text}");
@@ -187,8 +187,8 @@ fn test_assign_target_with_global_variables(
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
-    let Some(Statement::ExpressionStatement(stmt)) = &ret.program.body.first() else {
-        panic!("should have a expression statement body: {source_text}");
+    let [Statement::ExpressionStatement(stmt)] = ret.program.body.as_slice() else {
+        panic!("expected exactly one expression statement: {source_text}");
     };
     let Expression::AssignmentExpression(assign_expr) = &stmt.expression.without_parentheses()
     else {
@@ -219,7 +219,6 @@ fn closure_compiler_tests() {
     test("a ?? b++", true);
     test("a + c++", true);
     test("a + c - d()", true);
-    test("a + c - d()", true);
     // test("function foo() {}", true);
     // test("class Foo {}", true);
     // test("while(true);", true);
@@ -240,7 +239,6 @@ fn closure_compiler_tests() {
     test("[b, c, [d, [e]]]", false);
     test("({a: x, b: y, c: z})", false);
     test("({a, b, c})", false);
-    test("/abc/gi", false);
     test("('a')", false); // wrapped with parentheses to avoid treated as a directive
     test("0", false);
     test("a + c", true);
@@ -298,7 +296,6 @@ fn closure_compiler_tests() {
     // test("new Array", false);
     // test("new Array(4)", false);
     // test("new Array('a', 'b', 'c')", false);
-    test("new SomeClassINeverHeardOf()", true);
     test("new SomeClassINeverHeardOf()", true);
     // test("({}).foo = 4", false);
     // test("([]).foo = 4", false);
@@ -775,7 +772,6 @@ fn test_object_expression() {
     test("({[{ [s]() { console.log('sideeffect') } }]: 1})", false); // assuming s is Symbol.toPrimitive
     test("({[foo]: 1})", false);
     test("({[foo()]: 1 })", true);
-    test("({a: foo()})", true);
     test("({...a})", true);
     test("({...[]})", false);
     test("({...[...a]})", true);
@@ -1246,7 +1242,6 @@ fn test_new_expressions() {
     test("new AggregateError([])", false);
     test("new AggregateError('errors')", false);
     test("new AggregateError(new Date())", true);
-    test("new DataView", true);
     test("new DataView(new ArrayBuffer(8))", false);
     test("new DataView(new ArrayBuffer(-1))", true);
     test("new DataView(new Set())", true);
@@ -1837,7 +1832,6 @@ fn test_property_read_side_effects_support() {
     test_with_ctx("foo.bar", &none_ctx, false);
     test_with_ctx("foo[0]", &none_ctx, false);
     test_with_ctx("foo[0n]", &none_ctx, false);
-    test_with_ctx("foo[bar()]", &none_ctx, true);
     // Non-literal keys: when property_read_side_effects is None,
     // only the key expression and object are checked for side effects
     test_with_ctx("foo[bar]", &all_ctx, true);

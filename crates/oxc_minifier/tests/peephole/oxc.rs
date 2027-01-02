@@ -131,7 +131,6 @@ fn eval() {
     test_same("eval(x, y)");
     test_same("eval(x,y)");
     test_same("eval?.(x)");
-    test_same("eval?.(x)");
     test_same("eval?.(x, y)");
     test_same("eval?.(x,y)");
 }

@@ -201,22 +201,20 @@ fn test_null_comparison1() {
     fold("true > null", "!0");
     fold("'hi' < null", "!1");
     fold("'hi' >= null", "!1");
-    fold("null <= null", "!0");
+    fold("0 <= null", "!0");
 
     fold("null < 0", "!1");
     fold("null < 0n", "!1");
     fold("null > true", "!1");
     fold("null < 'hi'", "!1");
     fold("null >= 'hi'", "!1");
-    fold("null <= null", "!0");
+    fold("null <= 0", "!0");
 
-    fold("null == null", "!0");
     fold("0 == null", "!1");
     fold("1 == null", "!1");
     fold("'hi' == null", "!1");
     fold("true == null", "!1");
     fold("false == null", "!1");
-    fold("null === null", "!0");
     fold("void 0 === null", "!1");
 
     fold("null == NaN", "!1");
@@ -251,9 +249,6 @@ fn test_null_comparison1() {
 
     fold_same("({a:f()})==null");
     fold_same("[f()]==null");
-
-    fold_same("this==null");
-    fold_same("x==null");
 }
 
 #[test]
@@ -608,8 +603,6 @@ fn test_fold_logical_op() {
     fold("x = foo() && false || bar()", "x = (foo(), bar())");
     fold("x = foo() || false || bar()", "x = foo() || bar()");
     fold("x = foo() && true && bar()", "x = foo() && bar()");
-    fold("x = foo() || true || bar()", "x = foo() || !0");
-    fold("x = foo() && false && bar()", "x = foo() && !1");
     fold("x = foo() && 0 && bar()", "x = foo() && 0");
     fold("x = foo() && 1 && bar()", "x = foo() && bar()");
     fold("x = foo() || 0 || bar()", "x = foo() || bar()");
@@ -1006,7 +999,6 @@ fn test_string_add() {
     fold("x = true + '' + false", "x = 'truefalse'");
     fold("x = '' + []", "x = ''");
     fold("x = foo() + 'a' + 1 + 1", "x = foo() + 'a11'");
-    fold("x = 1 + 1 + 'a'", "x = '2a'");
     fold("x = 1 + 1 + 'a'", "x = '2a'");
     fold("x = 'a' + (1 + 1)", "x = 'a2'");
     fold("x = '_' + p1 + '_' + ('' + p2)", "x = '_' + p1 + '_' + p2");
