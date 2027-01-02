@@ -35,6 +35,7 @@ pub struct FormatCommand {
     /// Single file, path or list of paths.
     /// Glob patterns are also supported.
     /// (Be sure to quote them, otherwise your shell may expand them before passing.)
+    /// Extglobs like `@(a|b)` are not supported, use `{a,b}` instead.
     /// Exclude patterns with `!` prefix like `'!**/fixtures/*.js'` are also supported.
     /// If not provided, current working directory is used.
     // `bpaf(fallback)` seems to have issues with `many` or `positional`,

@@ -22,5 +22,7 @@
   { "args": ["--check", "src", "lib/*.js"] },
   { "args": ["--check", "**/*.js", "src"] },
   { "args": ["--check", ".", "<fixtures>/src/*.js"] },
-  { "args": ["--check", ".", "src"] }
+  { "args": ["--check", ".", "src"] },
+  { "args": ["--check", "./*.js", "./src/*.js"] },
+  { "args": ["--check", "./!src/*.js"] }
 ]

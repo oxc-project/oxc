@@ -45,7 +45,6 @@ oxc_napi = { workspace = true }
 bpaf = { workspace = true, features = ["autocomplete", "bright-color", "derive"] }
 cow-utils = { workspace = true }
 editorconfig-parser = { workspace = true }
-fast-glob = { workspace = true }
 ignore = { workspace = true, features = ["simd-accel"] }
 json-strip-comments = { workspace = true }
 phf = { workspace = true, features = ["macros"] }
