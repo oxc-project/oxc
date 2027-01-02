@@ -145,3 +145,15 @@ source: crates/oxc_linter/src/tester.rs
  1 │ promiseReference.finally(() => {}, () => {})
    · ────────────────────────────────────────────
    ╰────
+
+  ⚠ promise(valid-params): `Promise.catch()` requires 1 argument, but received 2.
+   ╭─[valid_params.tsx:1:34]
+ 1 │ import defaultExport from "mod"; defaultExport.catch(a, b)
+   ·                                  ─────────────────────────
+   ╰────
+
+  ⚠ promise(valid-params): `Promise.then()` requires 1 or 2 arguments, but received 3.
+   ╭─[valid_params.tsx:1:30]
+ 1 │ import { named } from "mod"; named.then(a, b, c)
+   ·                              ───────────────────
+   ╰────
