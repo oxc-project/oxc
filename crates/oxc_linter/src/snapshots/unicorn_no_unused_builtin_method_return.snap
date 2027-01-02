@@ -1,0 +1,514 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:13]
+ 1 │ Array.of(1).map(fn);
+   ·             ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `join()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:20]
+ 1 │ Array.from(source).join(',');
+   ·                    ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `keys()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:9]
+ 1 │ Array().keys();
+   ·         ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `entries()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:13]
+ 1 │ new Array().entries();
+   ·             ───────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:31]
+ 1 │ const a = []; const b = a; b?.map?.(fn);
+   ·                               ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:30]
+ 1 │ const a=[]; const k='map'; a[k](fn);
+   ·                              ─
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:15]
+ 1 │ const a=[]; a['map'](fn);
+   ·               ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `slice()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:26]
+ 1 │ const a=[]; const x = (a.slice(), work());
+   ·                          ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `filter()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:41]
+ 1 │ async function f(a: number[]) { await a.filter(fn); }
+   ·                                         ──────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:35]
+ 1 │ function f(a: Array<string>) { (a.map(fn) as unknown); }
+   ·                                   ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `includes()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:43]
+ 1 │ declare const a: ReadonlyArray<number>; a.includes(1);
+   ·                                           ────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `at()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:32]
+ 1 │ function f(a:[string]) { for(a.at(0); ; a.join()) {} }
+   ·                                ──
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `join()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:43]
+ 1 │ function f(a:[string]) { for(a.at(0); ; a.join()) {} }
+   ·                                           ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `has()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:39]
+ 1 │ function f(s: ReadonlySet<string>) {s.has(k)}
+   ·                                       ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `add()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:47]
+ 1 │ const date = Temporal.PlainDate.from(d); date.add(days);
+   ·                                               ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `round()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:26]
+ 1 │ new Temporal.Instant(0n).round('second');
+   ·                          ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `subtract()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:37]
+ 1 │ function f(t:Temporal.Duration) { t.subtract(d) }
+   ·                                     ────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `toSorted()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:38]
+ 1 │ const a = flag ? [] : Array.of(1); a.toSorted()
+   ·                                      ────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:15]
+ 1 │ let a = []; a.map(fn);
+   ·               ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `union()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:22]
+ 1 │ let a = new Set(); a.union(b);
+   ·                      ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:16]
+ 1 │ ([1] as const).map(fn);
+   ·                ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `filter()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:25]
+ 1 │ (bar as readonly Foo[]).filter(fn);
+   ·                         ──────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `filter()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:36]
+ 1 │ (bar as readonly [number, string]).filter(fn);
+   ·                                    ──────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `filter()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:39]
+ 1 │ type Items = string[]; (bar as Items).filter();
+   ·                                       ──────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `add()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:74]
+ 1 │ function run(value: Temporal.PlainDate | Temporal.PlainDateTime) { value.add({days: 1}); }
+   ·                                                                          ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `subtract()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:69]
+ 1 │ function run(value: Temporal.PlainDate | Temporal.Duration) { value.subtract({days: 1}); }
+   ·                                                                     ────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `with()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:74]
+ 1 │ function run(value: Temporal.PlainDate | Temporal.PlainMonthDay) { value.with({day: 1}); }
+   ·                                                                          ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `round()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:74]
+ 1 │ function run(value: Temporal.PlainDateTime | Temporal.PlainTime) { value.round(unit); }
+   ·                                                                          ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `add()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:84]
+ 1 │ type DateValue = Temporal.PlainDate | Temporal.PlainDateTime; (value as DateValue).add({days: 1});
+   ·                                                                                    ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `add()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:45]
+ 1 │ (Temporal.PlainDate.from(input) as unknown).add({days: 1});
+   ·                                             ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `with()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:17]
+ 1 │ ([] as unknown).with(0, 1);
+   ·                 ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `add()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:119]
+ 1 │ type Receiver = Temporal.PlainDate; type Alias = Receiver; function run(value: Alias) { type Receiver = Custom; value.add({days: 1}); }
+   ·                                                                                                                       ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `add()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:137]
+ 1 │ type Receiver = Temporal.PlainDate; type Alias = Receiver; function run() { type Receiver = Alias; const value: Receiver = input; value.add({days: 1}); }
+   ·                                                                                                                                         ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `has()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:79]
+ 1 │ type Keys = Set<string> | ReadonlySet<string>; declare const keys: Keys; keys.has(key);
+   ·                                                                               ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:74]
+ 1 │ type Rows = number[] | readonly string[]; declare const rows: Rows; rows.map(fn);
+   ·                                                                          ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `has()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:22]
+ 1 │ (<unknown>new Set()).has(key);
+   ·                      ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `union()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:26]
+ 1 │ let set = new Set(); set.union(other); set = custom;
+   ·                          ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `add()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:49]
+ 1 │ let date = Temporal.PlainDate.from(input); date.add({days: 1}); date = custom;
+   ·                                                 ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `union()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:61]
+ 1 │ let set = new Set(); const alias = set; set = custom; alias.union(other);
+   ·                                                             ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `add()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:85]
+ 1 │ let date = Temporal.PlainDate.from(input); const alias = date; date = custom; alias.add({days: 1});
+   ·                                                                                     ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:30]
+ 1 │ function f(){let xs = []; xs.map(fn); xs = custom;}
+   ·                              ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `at()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].at(fn);
+   ·     ──
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `concat()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].concat(fn);
+   ·     ──────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `entries()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].entries(fn);
+   ·     ───────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `every()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].every(fn);
+   ·     ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `filter()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].filter(fn);
+   ·     ──────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `find()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].find(fn);
+   ·     ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `findIndex()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].findIndex(fn);
+   ·     ─────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `findLast()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].findLast(fn);
+   ·     ────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `findLastIndex()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].findLastIndex(fn);
+   ·     ─────────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `flat()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].flat(fn);
+   ·     ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `flatMap()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].flatMap(fn);
+   ·     ───────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `includes()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].includes(fn);
+   ·     ────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `indexOf()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].indexOf(fn);
+   ·     ───────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `join()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].join(fn);
+   ·     ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `keys()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].keys(fn);
+   ·     ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `lastIndexOf()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].lastIndexOf(fn);
+   ·     ───────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `map()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].map(fn);
+   ·     ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `some()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].some(fn);
+   ·     ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `slice()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].slice(fn);
+   ·     ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `toReversed()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].toReversed(fn);
+   ·     ──────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `toSorted()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].toSorted(fn);
+   ·     ────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `toSpliced()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].toSpliced(fn);
+   ·     ─────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `values()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].values(fn);
+   ·     ──────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `with()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:5]
+ 1 │ [1].with(fn);
+   ·     ────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `has()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:11]
+ 1 │ new Set().has(other);
+   ·           ───
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `union()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:11]
+ 1 │ new Set().union(other);
+   ·           ─────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `intersection()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:11]
+ 1 │ new Set().intersection(other);
+   ·           ────────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `difference()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:11]
+ 1 │ new Set().difference(other);
+   ·           ──────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `symmetricDifference()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:11]
+ 1 │ new Set().symmetricDifference(other);
+   ·           ───────────────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `isSubsetOf()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:11]
+ 1 │ new Set().isSubsetOf(other);
+   ·           ──────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `isSupersetOf()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:11]
+ 1 │ new Set().isSupersetOf(other);
+   ·           ────────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
+
+  ⚠ unicorn(no-unused-builtin-method-return): The return value of `isDisjointFrom()` is ignored.
+   ╭─[no_unused_builtin_method_return.ts:1:11]
+ 1 │ new Set().isDisjointFrom(other);
+   ·           ──────────────
+   ╰────
+  help: Use the result or explicitly discard it with `void`.
