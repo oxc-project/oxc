@@ -159,6 +159,11 @@ pub struct ArrowFunctionConverter<'a> {
 }
 
 impl ArrowFunctionConverter<'_> {
+    #[inline]
+    pub fn needs_arguments_transform(&self) -> bool {
+        *self.arguments_needs_transform_stack.last()
+    }
+
     pub fn new(env: &EnvOptions) -> Self {
         let async_to_generator_enabled = env.es2017.async_to_generator;
         let async_generator_functions_enabled = env.es2018.async_generator_functions;

@@ -62,6 +62,7 @@ pub(super) struct TraverseTraitConfig {
     pub trait_generics: TokenStream,
     pub ctx_ty: TokenStream,
     pub ctx_use: TokenStream,
+    pub has_state: bool,
 }
 
 impl TraverseTraitConfig {
@@ -71,6 +72,7 @@ impl TraverseTraitConfig {
             trait_generics: quote! { <'a, State> },
             ctx_ty: quote! { TraverseCtx<'a, State> },
             ctx_use: quote! { use crate::TraverseCtx; },
+            has_state: true,
         }
     }
 
@@ -79,6 +81,7 @@ impl TraverseTraitConfig {
             trait_ident: quote::format_ident!("Traverse"),
             trait_generics: quote! { <'a> },
             ctx_ty: quote! { TraverseCtx<'a> },
+            has_state: false,
             ctx_use: quote! { use crate::TraverseCtx; },
         }
     }
@@ -115,6 +118,15 @@ pub(super) fn generate_traverse_trait(
             fn #enter_ident(&mut self, node: &mut #ty, ctx: &mut #ctx_ty) {}
             #[inline]
             fn #exit_ident(&mut self, node: &mut #ty, ctx: &mut #ctx_ty) {}
+        });
+    }
+
+    if config.has_state {
+        methods.extend(quote! {
+            ///@@line_break
+            /// Return true to skip both callbacks and the children of this expression.
+            #[inline]
+            fn skip_expression(&self, node: &Expression<'a>) -> bool { false }
         });
     }
 

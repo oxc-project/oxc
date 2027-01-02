@@ -27,6 +27,11 @@ pub struct Common<'a> {
 }
 
 impl Common<'_> {
+    #[inline]
+    pub fn needs_arguments_transform(&self) -> bool {
+        self.arrow_function_converter.needs_arguments_transform()
+    }
+
     pub fn new(options: &EnvOptions) -> Self {
         Self { arrow_function_converter: ArrowFunctionConverter::new(options) }
     }

@@ -578,7 +578,28 @@ fn generate_walk_for_enum(enum_def: &EnumDef, schema: &Schema, config: &WalkConf
         });
     }
 
+    // Inline the skip check at recursive call sites without duplicating dispatch.
+    let mut wrapper = quote!();
+    let mut walk_fn_name = walk_fn_name;
+    if config.has_state && snake_name == "expression" {
+        wrapper = quote! {
+            ///@@line_break
+            #[inline]
+            unsafe fn walk_expression<#walk_generics>(
+                traverser: &mut Tr,
+                node: *mut #enum_ty,
+                ctx: &mut #ctx_ty,
+            ) {
+                if !traverser.skip_expression(&*node) {
+                    walk_expression_impl(traverser, node, ctx);
+                }
+            }
+        };
+        walk_fn_name = format_ident!("walk_expression_impl");
+    }
+
     quote! {
+        #wrapper
         ///@@line_break
         unsafe fn #walk_fn_name<#walk_generics>(
             traverser: &mut Tr,
