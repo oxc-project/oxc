@@ -64,20 +64,10 @@ pub(crate) fn test_options_with_iterations(
     expected_iterations: u8,
     options: &CompressOptions,
 ) {
-    let (first, iterations) =
-        run_with_iterations(source_text, SourceType::mjs(), Some(options.clone()));
-    let expected = run(expected, SourceType::mjs(), None);
-    assert_eq!(first, expected, "\nfor source\n{source_text}\nexpect\n{expected}\ngot\n{first}");
-    assert_eq!(
-        iterations, expected_iterations,
-        "\niteration count for source\n{source_text}\nexpect\n{expected_iterations}\ngot\n{iterations}"
-    );
-
-    let second = run(&first, SourceType::mjs(), Some(options.clone()));
-    assert_eq!(
-        first, second,
-        "\nidempotency for source\n{source_text}\ngot\n{first}\nthen\n{second}"
-    );
+    let source_type = SourceType::mjs();
+    let expected = run(expected, source_type, None);
+    let iterations = check_idempotent(source_text, &expected, source_type, options, true);
+    assert_eq!(iterations, expected_iterations, "iteration count for source\n{source_text}");
 }
 
 /// Assert one capped compression run and its iteration count without an
@@ -92,11 +82,8 @@ pub(crate) fn test_options_once_with_iterations(
     let (actual, iterations) =
         run_with_iterations(source_text, SourceType::mjs(), Some(options.clone()));
     let expected = run(expected, SourceType::mjs(), None);
-    assert_eq!(actual, expected, "\nfor source\n{source_text}\nexpect\n{expected}\ngot\n{actual}");
-    assert_eq!(
-        iterations, expected_iterations,
-        "\niteration count for source\n{source_text}\nexpect\n{expected_iterations}\ngot\n{iterations}"
-    );
+    assert_eq!(actual, expected, "for source\n{source_text}");
+    assert_eq!(iterations, expected_iterations, "iteration count for source\n{source_text}");
 }
 
 #[track_caller]
@@ -111,15 +98,11 @@ pub(crate) fn test_options_with_and_without_parens(
     expected: &str,
     options: &CompressOptions,
 ) {
-    test_options(source_text, expected, options);
     let source_type = SourceType::mjs();
-    let first =
-        run_with_parse_options(source_text, source_type, Some(options.clone()), false, false).0;
     let expected = run(expected, source_type, None);
-    assert_eq!(
-        first, expected,
-        "\nwithout parens for source\n{source_text}\nexpect\n{expected}\ngot\n{first}"
-    );
+    for preserve_parens in [true, false] {
+        check_idempotent(source_text, &expected, source_type, options, preserve_parens);
+    }
 }
 
 #[track_caller]
@@ -139,16 +122,29 @@ pub(crate) fn test_options_source_type(
     source_type: SourceType,
     options: &CompressOptions,
 ) {
-    let first = run(source_text, source_type, Some(options.clone()));
     let expected = run(expected, source_type, None);
-    assert_eq!(first, expected, "\nfor source\n{source_text}\nexpect\n{expected}\ngot\n{first}");
+    check_idempotent(source_text, &expected, source_type, options, true);
+}
 
-    // Check idempotency
-    let second = run(&first, source_type, Some(options.clone()));
+#[track_caller]
+fn check_idempotent(
+    source_text: &str,
+    expected: &str,
+    source_type: SourceType,
+    options: &CompressOptions,
+    preserve_parens: bool,
+) -> u8 {
+    let compress = |text: &str| {
+        run_with_parse_options(text, source_type, Some(options.clone()), false, preserve_parens)
+    };
+    let (first, iterations) = compress(source_text);
+    assert_eq!(first, expected, "preserve_parens={preserve_parens} for source\n{source_text}");
+    let (second, _) = compress(&first);
     assert_eq!(
-        first, second,
-        "\nidempotency for source\n{source_text}\ngot\n{first}\nthen\n{second}"
+        second, first,
+        "idempotency with preserve_parens={preserve_parens} for source\n{source_text}"
     );
+    iterations
 }
 
 #[track_caller]
@@ -189,6 +185,7 @@ pub(crate) fn test_unspanned_bindings(source_text: &str, expected: &str) {
     assert_eq!(output, run(expected, SourceType::mjs(), None), "for source\n{source_text}");
 }
 
+#[track_caller]
 fn run_with_parse_options(
     source_text: &str,
     source_type: SourceType,
@@ -204,7 +201,7 @@ fn run_with_parse_options(
         ..Default::default()
     });
     assert!(!ret.fatal_error, "{source_text}");
-    assert!(ret.diagnostics.is_empty(), "{source_text}");
+    assert!(ret.diagnostics.is_empty(), "{source_text}\n{:?}", ret.diagnostics);
     let mut program = ret.program;
     if unspanned {
         struct UnspanBindings;
