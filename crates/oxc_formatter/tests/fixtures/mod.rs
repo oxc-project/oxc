@@ -3,7 +3,7 @@ use std::path::Path;
 use oxc_allocator::Allocator;
 use oxc_formatter::{
     BracketSpacing, JsFormatOptions, JsdocOptions, ObjectWrap, OperatorPosition, QuoteProperties,
-    QuoteStyle, Semicolons, TrailingCommas, detect_code_removal,
+    QuoteStyle, Semicolons, TrailingCommas, WrapClassNamesOptions, detect_code_removal,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 use oxc_parser::Source;
@@ -85,6 +85,25 @@ impl FixtureFormatter for JsHarness {
                     options.jsdoc = Some(JsdocOptions::default());
                 }
             }
+            "wrapClassNames" => {
+                let parse_list = |v: Option<&OptionValue>| {
+                    v.and_then(|v| v.as_array()).map_or_else(Vec::new, |a| {
+                        a.iter().filter_map(|s| s.as_str().map(ToString::to_string)).collect()
+                    })
+                };
+                if value.as_bool() == Some(true) {
+                    options.wrap_class_names = Some(WrapClassNamesOptions::default());
+                } else if let Some(obj) = value.as_object() {
+                    options.wrap_class_names = Some(WrapClassNamesOptions {
+                        attributes: parse_list(obj.get("attributes")),
+                        functions: parse_list(obj.get("functions")),
+                        syntax_transformation: obj
+                            .get("syntaxTransformation")
+                            .and_then(OptionValue::as_bool)
+                            .unwrap_or(false),
+                    });
+                }
+            }
             _ => return false,
         }
         true
@@ -103,7 +122,13 @@ impl FixtureFormatter for JsHarness {
         )
         .result?;
         let code = formatted.print()?.into_code();
-        if let Some(diff) = detect_code_removal(source, &code, source_type) {
+        // Wrapping class names changes tokens by design, which the check counts as a change:
+        // a class string becomes a template literal where it wraps (and back where it fits),
+        // a JSX attribute string an expression container (`syntaxTransformation`),
+        // and the whitespace around its classes collapses. The snapshot pins that output instead.
+        if options.wrap_class_names.is_none()
+            && let Some(diff) = detect_code_removal(source, &code, source_type)
+        {
             panic!("{} loses or changes something:\n{diff}\n  output:\n{code}", path.display());
         }
         Ok(code)

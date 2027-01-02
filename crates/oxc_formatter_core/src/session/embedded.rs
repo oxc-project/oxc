@@ -246,6 +246,13 @@ pub struct NextText<'s, 'a> {
     rest: &'s [FormatElement<'a>],
 }
 
+impl NextText<'_, '_> {
+    /// Nothing prints right after the text: for a text outside an IR (a class string the session holds).
+    pub fn end() -> Self {
+        Self { rest: &[] }
+    }
+}
+
 impl<'a> NextText<'_, 'a> {
     /// The first non-empty `Text` or `Token` after the run in its slice with only tags in between,
     /// which print nothing: `None` for anything else in between (a line, a space, interned content) or the slice's end.
@@ -290,6 +297,34 @@ pub fn any_text_in_ir(ir: &[FormatElement<'_>], predicate: &mut impl FnMut(&str)
         })
     }
     walk(ir, predicate, &mut FxHashSet::default())
+}
+
+/// Calls `visit` with the index of every class string registered with the session that the IR refers to.
+///
+/// Registered by `FormatSession::add_tailwind_class` or `add_unsorted_class`; descending into BestFitting variants and interned content (a shared `Interned` subtree once).
+/// An index can be visited more than once (both forms of a `BestFitting` refer to the same string).
+pub fn for_each_class_index_in_ir(ir: &[FormatElement<'_>], visit: &mut impl FnMut(usize)) {
+    fn walk<'a>(
+        ir: &[FormatElement<'a>],
+        visit: &mut impl FnMut(usize),
+        visited: &mut FxHashSet<Interned<'a>>,
+    ) {
+        for element in ir {
+            match element {
+                FormatElement::TailwindClass { index, .. } => visit(*index),
+                FormatElement::BestFitting(best_fitting) => {
+                    for variant in best_fitting.variants() {
+                        walk(variant, visit, visited);
+                    }
+                }
+                FormatElement::Interned(interned) if visited.insert(interned.clone()) => {
+                    walk(interned, visit, visited);
+                }
+                _ => {}
+            }
+        }
+    }
+    walk(ir, visit, &mut FxHashSet::default());
 }
 
 /// Returns `None` if no element changed.
