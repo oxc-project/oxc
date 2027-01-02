@@ -140,13 +140,6 @@ test("arrow_unused", () => {
   run(code, expected);
 });
 
-test.skip("async_identifiers", () => {
-  const code =
-    'var async=function(x){console.log("async",x)};var await=function(x){console.log("await",x)};async(1);await(2);';
-  const expected = ["async 1", "await 2"];
-  run(code, expected);
-});
-
 test("issue_2105_1", () => {
   const code =
     '!function(factory){factory()}((function(){return function(fn){fn()().prop()}((function(){function bar(){var quux=function(){console.log("PASS")},foo=function(){console.log;quux()};return{prop:foo}}return bar}))}));';
@@ -214,14 +207,14 @@ test("async_inline", () => {
   run(code, expected);
 });
 
-test.skip("async_identifiers", () => {
+test("async_identifiers", () => {
   const code =
     'var async=function(x){console.log("async",x)};var await=function(x){console.log("await",x)};async(1);await(2);';
   const expected = ["async 1", "await 2"];
   run(code, expected);
 });
 
-test.skip("async_shorthand_property", () => {
+test("async_shorthand_property", () => {
   const code =
     'function print(o){console.log(o.async+" "+o.await)}var async="Async",await="Await";print({async:async});print({await:await});print({async:async,await:await});print({await:await,async:async});print({async:async});print({await:await});print({async:async,await:await});print({await:await,async:async});';
   const expected = [
@@ -715,7 +708,7 @@ test("return_4", () => {
   run(code, expected);
 });
 
-test.skip("issue_2858", () => {
+test("issue_2858", () => {
   const code =
     "var b;(function(){function f(){a++}f();var c=f();var a=void 0;c||(b=a)})();console.log(b);";
   const expected = ["undefined"];
@@ -1027,7 +1020,7 @@ test("issue_2994", () => {
   run(code, expected);
 });
 
-test.skip("try_catch_finally", () => {
+test("try_catch_finally", () => {
   const code =
     'var a=1;!function(){try{if(false)throw x}catch(a){var a=2;console.log("FAIL")}finally{a=3;console.log("PASS")}}();try{console.log(a)}finally{}';
   const expected = ["PASS", "1"];
@@ -1078,7 +1071,7 @@ test("return_assignment", () => {
   run(code, expected);
 });
 
-test.skip("throw_assignment", () => {
+test("throw_assignment", () => {
   const code =
     'function f1(){throw a=x()}function f2(a){throw a=x()}function f3(){var a;throw a=x()}function f4(){try{throw a=x()}catch(b){console.log(a)}}function f5(a){try{throw a=x()}catch(b){console.log(a)}}function f6(){var a;try{throw a=x()}catch(b){console.log(a)}}function f7(){try{throw a=x()}finally{console.log(a)}}function f8(a){try{throw a=x()}finally{console.log(a)}}function f9(){var a;try{throw a=x()}finally{console.log(a)}}function test(inc){var counter=0;x=function(){counter+=inc;if(inc<0)throw counter;return counter};[f1,f2,f3,f4,f5,f6,f7,f8,f9].forEach((function(f,i){a=null;try{f(10*(1+i))}catch(x){console.log("caught "+x)}if(null!==a)console.log("a: "+a)}))}var x,a;test(1);test(-1);';
   const expected = [
@@ -1531,14 +1524,14 @@ test("issue_2995", () => {
   run(code, expected);
 });
 
-test.skip("issue_3146_1", () => {
+test("issue_3146_1", () => {
   const code =
     '(function(f){f("g()")})((function(a){eval(a);function g(b){if(!b)b="PASS";console.log(b)}}));';
   const expected = ["PASS"];
   run(code, expected);
 });
 
-test.skip("issue_3146_2", () => {
+test("issue_3146_2", () => {
   const code =
     '(function(f){f("g()")})((function(a){eval(a);function g(b){if(!b)b="PASS";console.log(b)}}));';
   const expected = ["PASS"];
@@ -1552,7 +1545,7 @@ test("issue_3146_3", () => {
   run(code, expected);
 });
 
-test.skip("issue_3192", () => {
+test("issue_3192", () => {
   const code =
     '(function(a){console.log(a="foo",arguments[0])})("bar");(function(a){"use strict";console.log(a="foo",arguments[0])})("bar");';
   const expected = ["foo foo", "foo bar"];
@@ -1828,7 +1821,7 @@ test("function_returning_constant_literal", () => {
   run(code, expected);
 });
 
-test.skip("hoist_funs", () => {
+test("hoist_funs", () => {
   const code =
     "console.log(typeof f,typeof g,1);if(console.log(typeof f,typeof g,2))console.log(typeof f,typeof g,3);else{console.log(typeof f,typeof g,4);function f(){}console.log(typeof f,typeof g,5)}function g(){}console.log(typeof f,typeof g,6);";
   const expected = [
@@ -2549,25 +2542,26 @@ test("contains_this_3", () => {
   run(code, expected);
 });
 
-test.skip("hoist_class", () => {
-  const code =
-    "function run(c,v){return new c(v).value}var o={p:class Foo{constructor(value){this.value=value*10}},x:1,y:2};console.log(o.p.name,o.p===o.p,run(o.p,o.x),run(o.p,o.y));";
-  const expected = ["Foo true 10 20"];
-  run(code, expected);
-});
-
-test.skip("hoist_class_with_new", () => {
-  const code =
-    "var o={p:class Foo{constructor(value){this.value=value*10}},x:1,y:2};console.log(o.p.name,o.p===o.p,new o.p(o.x).value,new o.p(o.y).value);";
-  const expected = ["Foo true 10 20"];
-  run(code, expected);
-});
-
-test.skip("hoist_function_with_call", () => {
-  const code =
-    "var o={p:function Foo(value){return 10*value},x:1,y:2};console.log(o.p.name,o.p===o.p,o.p(o.x),o.p(o.y));";
-  const expected = ["Foo true 10 20"];
-  run(code, expected);
+test.each([
+  [
+    "hoist_class",
+    "function run(c,v){return new c(v).value}var o={p:class Foo{constructor(value){this.value=value*10}},x:1,y:2};console.log(o.p.name,o.p===o.p,run(o.p,o.x),run(o.p,o.y));",
+  ],
+  [
+    "hoist_class_with_new",
+    "var o={p:class Foo{constructor(value){this.value=value*10}},x:1,y:2};console.log(o.p.name,o.p===o.p,new o.p(o.x).value,new o.p(o.y).value);",
+  ],
+  [
+    "hoist_function_with_call",
+    "var o={p:function Foo(value){return 10*value},x:1,y:2};console.log(o.p.name,o.p===o.p,o.p(o.x),o.p(o.y));",
+  ],
+])("%s preserves observable names with keepNames", (_, code) => {
+  const result = minifySync("test.cjs", code, {
+    compress: { keepNames: { class: true, function: true } },
+    mangle: { toplevel: false, keepNames: true },
+  });
+  expect(result.errors).toEqual([]);
+  expect(run_code(result.code)).toStrictEqual([["Foo", true, 10, 20]]);
 });
 
 test("new_this", () => {
@@ -3733,10 +3727,10 @@ test("collapse_rhs_lhs", () => {
 
 // Oxc follows Rollup/Rolldown behavior: `window` is a known global,
 // so accessing it is side-effect-free.
-test.skip("window_access_is_impure", () => {
-  const code = 'try{window}catch(e){console.log("PASS")}';
-  const expected = ["PASS"];
-  run(code, expected);
+test("unused window access is removed", () => {
+  const result = minifySync("test.cjs", 'try{window}catch(e){console.log("PASS")}');
+  expect(result.errors).toEqual([]);
+  expect(result.code).toBe("");
 });
 
 test("modified_local_variables", () => {
@@ -3943,8 +3937,7 @@ test("issue_1922_1", () => {
   run(code, expected);
 });
 
-// TODO: mangler does not support eval yet
-test("issue_1922_2", { todo: true }, () => {
+test("issue_1922_2", () => {
   const code = 'console.log(function(){var a;eval("a = 1");return a}(1));';
   const expected = ["1"];
   run(code, expected);
