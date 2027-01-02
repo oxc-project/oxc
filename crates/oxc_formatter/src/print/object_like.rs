@@ -123,6 +123,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ObjectLike<'a, '_> {
             if should_hug {
                 write!(f, inner);
             } else {
+                f.context_mut().preserved_objects += u32::from(should_expand);
                 write!(f, [group(&inner).should_expand(should_expand)]);
             }
         }

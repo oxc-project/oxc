@@ -102,6 +102,9 @@ pub struct JsFormatContext<'ast> {
     /// - `None` hides the context below it, inside a nested non-Tailwind call
     tailwind_context_stack: Vec<Option<TailwindContextEntry>>,
 
+    /// The objects printed so far that are broken as in the source (`objectWrap: preserve`)
+    pub(crate) preserved_objects: u32,
+
     embedding: embedding::Embedding<'ast>,
 }
 
@@ -149,6 +152,7 @@ impl<'ast> JsFormatContext<'ast> {
             arrow_assignment_layout: None,
             quote_needed_stack: Vec::new(),
             tailwind_context_stack: Vec::new(),
+            preserved_objects: 0,
             embedding: embedding::Embedding::default(),
         }
     }

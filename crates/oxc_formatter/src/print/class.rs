@@ -19,7 +19,7 @@ use crate::{
     print::{
         block_statement::is_empty_block,
         function::{
-            function_content_end, function_signature_end, should_group_function_parameters,
+            function_content_end, function_signature_end, write_parameters_and_return_type,
         },
         semicolon::{
             OptionalSemicolon, right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
@@ -742,38 +742,27 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
     write!(f, type_parameters.as_ref().map(FormatNodeWithoutTrailingComments));
 
     group(&format_with(|f| {
-        let format_parameters = params.memoized();
-        let format_return_type = return_type
-            .as_ref()
-            .map(|return_type| {
-                // The ones behind it are for the body
-                format_with(|f| {
-                    format_content_hiding_comments_after(return_type, return_type.span.end, f);
-                })
+        let format_return_type = return_type.as_ref().map(|return_type| {
+            // The ones behind it are for the body
+            format_with(|f| {
+                format_content_hiding_comments_after(return_type, return_type.span.end, f);
             })
-            .memoized();
+        });
 
-        // Inspect early, in case the `return_type` is formatted before `parameters`
-        // in `should_group_function_parameters`.
-        format_parameters.inspect(f);
-
-        let should_break_parameters = should_break_function_parameters(params);
-        let should_group_parameters = should_break_parameters
-            || should_group_function_parameters(
-                type_parameters.as_ref().map(AsRef::as_ref),
-                params.parameters_count() + usize::from(this_param.is_some()),
-                return_type.as_ref().map(AsRef::as_ref),
-                &format_return_type,
-                f,
-            );
-
-        if should_group_parameters {
-            write!(f, [group(&format_parameters).should_expand(should_break_parameters)]);
-        } else {
-            write!(f, [format_parameters]);
+        if should_break_function_parameters(params) {
+            write!(f, [group(params).should_expand(true), format_return_type]);
+            return;
         }
 
-        write!(f, [format_return_type]);
+        write_parameters_and_return_type(
+            type_parameters.as_ref().map(AsRef::as_ref),
+            params.parameters_count() + usize::from(this_param.is_some()),
+            params.span.start,
+            return_type.as_ref().map(AsRef::as_ref),
+            params,
+            &format_return_type,
+            f,
+        );
     }))
     .fmt(f);
 }
