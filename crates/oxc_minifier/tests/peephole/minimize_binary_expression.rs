@@ -36,7 +36,7 @@ fn minimize_bitwise_binary_expr() {
     fold("((1 | a) | 0) >>> b", "(a | 1) >>> b");
     fold("a >>> ((1 | b) | 0)", "a >>> (b | 1)");
     fold("((1 | a) | 0) | b", "(a | 1) | b");
-    fold("a | ((1 | b) | 0)", "a | b | 1");
+    fold("a | ((1 | b) | 0)", "a | (b | 1)");
     fold("((1 | a) | 0) ^ b", "(a | 1) ^ b");
     fold("a ^ ((1 | b) | 0)", "a ^ (b | 1)");
     fold("((1 | a) | 0) & b", "(a | 1) & b");
@@ -49,7 +49,7 @@ fn minimize_bitwise_binary_expr() {
     fold_same("(a | 0) >>> b");
     fold_same("a >>> (b | 0)");
     fold_same("(a | 0) | b");
-    fold("a | (b | 0)", "a | b | 0");
+    fold_same("a | (b | 0)");
     fold_same("(a | 0) ^ b");
     fold_same("a ^ (b | 0)");
     fold_same("(a | 0) & b");

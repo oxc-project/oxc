@@ -428,7 +428,13 @@ impl<'a> PeepholeOptimizations {
             && match e.operator {
                 BinaryOperator::BitwiseOR
                 | BinaryOperator::BitwiseAnd
-                | BinaryOperator::BitwiseXOR => !right.right.may_have_side_effects(ctx),
+                | BinaryOperator::BitwiseXOR => {
+                    // Rotation performs the first two conversions before evaluating
+                    // the third operand. Neither conversion nor their combination
+                    // may run user code or throw a mixed BigInt/Number error.
+                    let left = e.left.value_type(ctx);
+                    (left.is_number() || left.is_bigint()) && right.left.value_type(ctx) == left
+                }
                 BinaryOperator::Addition => {
                     // Rotation coerces the left operand before the last operand is evaluated.
                     right.left.value_type(ctx).is_string() && e.left.value_type(ctx).is_string()
@@ -461,8 +467,12 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
 
-            // Don't swap if any of the value may have side effects as they may update the other values
-            if !e.left.may_have_side_effects(ctx)
+            // Converting either operand of the inner operation can change the
+            // value read on the left, even if evaluating the operands is pure.
+            if (e.left.is_literal()
+                || (right.left.value_type(ctx).is_number()
+                    && right.right.value_type(ctx).is_number()))
+                && !e.left.may_have_side_effects(ctx)
                 && !right.left.may_have_side_effects(ctx)
                 && !right.right.may_have_side_effects(ctx)
             {
