@@ -260,7 +260,12 @@ impl<'a> PeepholeOptimizations {
                 for specifier in &mut export.specifiers {
                     let (_, position) = binding(specifier, ctx).unwrap();
                     specifier.local = match &specifiers[position] {
-                        ImportSpecifier(named) => named.imported.clone_in(ctx.allocator()),
+                        ImportSpecifier(named) => {
+                            // Several exports can share an import, so each gets its own node.
+                            let imported = named.imported.clone_in(ctx.allocator());
+                            imported.set_node_id(ctx.ast.counter().next_id());
+                            imported
+                        }
                         ImportDefaultSpecifier(default) => ModuleExportName::IdentifierName(
                             IdentifierName::new(default.span, "default", ctx),
                         ),

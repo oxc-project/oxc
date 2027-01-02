@@ -4,6 +4,7 @@ mod ecmascript;
 mod mangler;
 mod node_ids;
 mod peephole;
+mod returned_scoping;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::BindingIdentifier;

@@ -15,6 +15,7 @@ mod ancestry;
 mod dropped_subtree_collector;
 mod ecma_context;
 mod pass_flush;
+mod prune_scoping;
 mod reusable;
 mod scopes_collector;
 mod scoping;

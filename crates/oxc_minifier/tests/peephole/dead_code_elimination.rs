@@ -8,6 +8,8 @@ use oxc_minifier::{CompressOptions, Compressor, TreeShakeOptions};
 use oxc_parser::Source;
 use oxc_span::SourceType;
 
+use crate::returned_scoping::assert_returned_scoping;
+
 #[track_caller]
 fn run(source_text: &str, source_type: SourceType, options: Option<CompressOptions>) -> String {
     run_with_iterations(source_text, source_type, options).0
@@ -24,8 +26,14 @@ fn run_with_iterations(
     assert!(ret.diagnostics.is_empty(), "Parser errors: {:?}", ret.diagnostics);
     let program = &mut ret.program;
     let iterations = options
+        .clone()
         .map_or(0, |options| Compressor::new(&allocator).dead_code_elimination(program, options));
-    (Codegen::new().build(program).code, iterations)
+    let code = Codegen::new().build(program).code;
+    if let Some(options) = options {
+        // Every input also checks the `Scoping` that the run can return.
+        assert_eq!(assert_returned_scoping(source_text, source_type, &options), code);
+    }
+    (code, iterations)
 }
 
 #[track_caller]
