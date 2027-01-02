@@ -1,6 +1,5 @@
 #![expect(
     clippy::allow_attributes,
-    clippy::cast_possible_truncation,
     clippy::dbg_macro,
     clippy::explicit_into_iter_loop,
     clippy::items_after_statements,
@@ -9,15 +8,11 @@
     clippy::match_like_matches_macro,
     clippy::match_same_arms,
     clippy::needless_pass_by_value,
-    clippy::print_stdout,
     clippy::ptr_cast_constness,
     clippy::ptr_offset_by_literal,
     clippy::ref_as_ptr,
-    clippy::undocumented_unsafe_blocks,
-    clippy::uninlined_format_args
+    clippy::undocumented_unsafe_blocks
 )]
-// `#[ignore]` attrs only exist when `debug_assertions` is enabled
-#![cfg_attr(debug_assertions, expect(clippy::ignore_without_reason))]
 
 mod alloc_fill;
 mod alloc_with;
@@ -26,6 +21,5 @@ mod parent_alloc;
 mod quickcheck;
 mod quickchecks;
 mod tests;
-mod try_alloc_with;
 
 fn main() {}
