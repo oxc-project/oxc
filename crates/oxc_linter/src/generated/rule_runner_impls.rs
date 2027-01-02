@@ -5718,8 +5718,12 @@ impl RuleRunner for crate::rules::vue::no_watch_after_await::NoWatchAfterAwait {
 }
 
 impl RuleRunner for crate::rules::vue::prefer_import_from_vue::PreferImportFromVue {
-    const NODE_TYPES: Option<&AstTypesBitset> = None;
-    const RUN_FUNCTIONS: RuleRunFunctionsImplemented = RuleRunFunctionsImplemented::RunOnce;
+    const NODE_TYPES: Option<&AstTypesBitset> = Some(&AstTypesBitset::from_types(&[
+        AstType::ExportAllDeclaration,
+        AstType::ExportFromDeclaration,
+        AstType::ImportDeclaration,
+    ]));
+    const RUN_FUNCTIONS: RuleRunFunctionsImplemented = RuleRunFunctionsImplemented::Run;
 }
 
 impl RuleRunner for crate::rules::vue::prop_name_casing::PropNameCasing {
