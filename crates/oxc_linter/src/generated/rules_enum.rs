@@ -322,6 +322,7 @@ pub use crate::rules::jsdoc::require_throws_type::RequireThrowsType as JsdocRequ
 pub use crate::rules::jsdoc::require_yields::RequireYields as JsdocRequireYields;
 pub use crate::rules::jsdoc::require_yields_description::RequireYieldsDescription as JsdocRequireYieldsDescription;
 pub use crate::rules::jsdoc::require_yields_type::RequireYieldsType as JsdocRequireYieldsType;
+pub use crate::rules::jsdoc::tag_lines::TagLines as JsdocTagLines;
 pub use crate::rules::jsx_a11y::alt_text::AltText as JsxA11YAltText;
 pub use crate::rules::jsx_a11y::anchor_ambiguous_text::AnchorAmbiguousText as JsxA11YAnchorAmbiguousText;
 pub use crate::rules::jsx_a11y::anchor_has_content::AnchorHasContent as JsxA11YAnchorHasContent;
@@ -1653,6 +1654,7 @@ pub enum RuleEnum {
     JsdocRequireYields(JsdocRequireYields),
     JsdocRequireYieldsDescription(JsdocRequireYieldsDescription),
     JsdocRequireYieldsType(JsdocRequireYieldsType),
+    JsdocTagLines(JsdocTagLines),
     PromiseAlwaysReturn(PromiseAlwaysReturn),
     PromiseAvoidNew(PromiseAvoidNew),
     PromiseCatchOrReturn(PromiseCatchOrReturn),
@@ -2545,159 +2547,160 @@ const JSDOC_REQUIRE_THROWS_TYPE_ID: usize = 733usize;
 const JSDOC_REQUIRE_YIELDS_ID: usize = 734usize;
 const JSDOC_REQUIRE_YIELDS_DESCRIPTION_ID: usize = 735usize;
 const JSDOC_REQUIRE_YIELDS_TYPE_ID: usize = 736usize;
-const PROMISE_ALWAYS_RETURN_ID: usize = 737usize;
-const PROMISE_AVOID_NEW_ID: usize = 738usize;
-const PROMISE_CATCH_OR_RETURN_ID: usize = 739usize;
-const PROMISE_NO_CALLBACK_IN_PROMISE_ID: usize = 740usize;
-const PROMISE_NO_MULTIPLE_RESOLVED_ID: usize = 741usize;
-const PROMISE_NO_NESTING_ID: usize = 742usize;
-const PROMISE_NO_NEW_STATICS_ID: usize = 743usize;
-const PROMISE_NO_PROMISE_IN_CALLBACK_ID: usize = 744usize;
-const PROMISE_NO_RETURN_IN_FINALLY_ID: usize = 745usize;
-const PROMISE_NO_RETURN_WRAP_ID: usize = 746usize;
-const PROMISE_PARAM_NAMES_ID: usize = 747usize;
-const PROMISE_PREFER_AWAIT_TO_CALLBACKS_ID: usize = 748usize;
-const PROMISE_PREFER_AWAIT_TO_THEN_ID: usize = 749usize;
-const PROMISE_PREFER_CATCH_ID: usize = 750usize;
-const PROMISE_SPEC_ONLY_ID: usize = 751usize;
-const PROMISE_VALID_PARAMS_ID: usize = 752usize;
-const VITEST_CONSISTENT_EACH_FOR_ID: usize = 753usize;
-const VITEST_CONSISTENT_TEST_FILENAME_ID: usize = 754usize;
-const VITEST_CONSISTENT_TEST_IT_ID: usize = 755usize;
-const VITEST_CONSISTENT_VITEST_VI_ID: usize = 756usize;
-const VITEST_EXPECT_EXPECT_ID: usize = 757usize;
-const VITEST_HOISTED_APIS_ON_TOP_ID: usize = 758usize;
-const VITEST_MAX_EXPECTS_ID: usize = 759usize;
-const VITEST_MAX_NESTED_DESCRIBE_ID: usize = 760usize;
-const VITEST_NO_ALIAS_METHODS_ID: usize = 761usize;
-const VITEST_NO_COMMENTED_OUT_TESTS_ID: usize = 762usize;
-const VITEST_NO_CONDITIONAL_EXPECT_ID: usize = 763usize;
-const VITEST_NO_CONDITIONAL_IN_TEST_ID: usize = 764usize;
-const VITEST_NO_CONDITIONAL_TESTS_ID: usize = 765usize;
-const VITEST_NO_DISABLED_TESTS_ID: usize = 766usize;
-const VITEST_NO_DUPLICATE_HOOKS_ID: usize = 767usize;
-const VITEST_NO_FOCUSED_TESTS_ID: usize = 768usize;
-const VITEST_NO_HOOKS_ID: usize = 769usize;
-const VITEST_NO_IDENTICAL_TITLE_ID: usize = 770usize;
-const VITEST_NO_IMPORT_NODE_TEST_ID: usize = 771usize;
-const VITEST_NO_IMPORTING_VITEST_GLOBALS_ID: usize = 772usize;
-const VITEST_NO_INTERPOLATION_IN_SNAPSHOTS_ID: usize = 773usize;
-const VITEST_NO_LARGE_SNAPSHOTS_ID: usize = 774usize;
-const VITEST_NO_MOCKS_IMPORT_ID: usize = 775usize;
-const VITEST_NO_RESTRICTED_MATCHERS_ID: usize = 776usize;
-const VITEST_NO_RESTRICTED_VI_METHODS_ID: usize = 777usize;
-const VITEST_NO_STANDALONE_EXPECT_ID: usize = 778usize;
-const VITEST_NO_TEST_PREFIXES_ID: usize = 779usize;
-const VITEST_NO_TEST_RETURN_STATEMENT_ID: usize = 780usize;
-const VITEST_NO_UNNEEDED_ASYNC_EXPECT_FUNCTION_ID: usize = 781usize;
-const VITEST_PADDING_AROUND_AFTER_ALL_BLOCKS_ID: usize = 782usize;
-const VITEST_PADDING_AROUND_AFTER_EACH_BLOCKS_ID: usize = 783usize;
-const VITEST_PADDING_AROUND_ALL_ID: usize = 784usize;
-const VITEST_PADDING_AROUND_BEFORE_ALL_BLOCKS_ID: usize = 785usize;
-const VITEST_PADDING_AROUND_BEFORE_EACH_BLOCKS_ID: usize = 786usize;
-const VITEST_PADDING_AROUND_DESCRIBE_BLOCKS_ID: usize = 787usize;
-const VITEST_PADDING_AROUND_EXPECT_GROUPS_ID: usize = 788usize;
-const VITEST_PADDING_AROUND_TEST_BLOCKS_ID: usize = 789usize;
-const VITEST_PREFER_CALLED_EXACTLY_ONCE_WITH_ID: usize = 790usize;
-const VITEST_PREFER_CALLED_ONCE_ID: usize = 791usize;
-const VITEST_PREFER_CALLED_TIMES_ID: usize = 792usize;
-const VITEST_PREFER_CALLED_WITH_ID: usize = 793usize;
-const VITEST_PREFER_COMPARISON_MATCHER_ID: usize = 794usize;
-const VITEST_PREFER_DESCRIBE_FUNCTION_TITLE_ID: usize = 795usize;
-const VITEST_PREFER_EACH_ID: usize = 796usize;
-const VITEST_PREFER_EQUALITY_MATCHER_ID: usize = 797usize;
-const VITEST_PREFER_EXPECT_ASSERTIONS_ID: usize = 798usize;
-const VITEST_PREFER_EXPECT_RESOLVES_ID: usize = 799usize;
-const VITEST_PREFER_EXPECT_TYPE_OF_ID: usize = 800usize;
-const VITEST_PREFER_HOOKS_IN_ORDER_ID: usize = 801usize;
-const VITEST_PREFER_HOOKS_ON_TOP_ID: usize = 802usize;
-const VITEST_PREFER_IMPORT_IN_MOCK_ID: usize = 803usize;
-const VITEST_PREFER_IMPORTING_VITEST_GLOBALS_ID: usize = 804usize;
-const VITEST_PREFER_LOWERCASE_TITLE_ID: usize = 805usize;
-const VITEST_PREFER_MOCK_PROMISE_SHORTHAND_ID: usize = 806usize;
-const VITEST_PREFER_MOCK_RETURN_SHORTHAND_ID: usize = 807usize;
-const VITEST_PREFER_SNAPSHOT_HINT_ID: usize = 808usize;
-const VITEST_PREFER_SPY_ON_ID: usize = 809usize;
-const VITEST_PREFER_STRICT_BOOLEAN_MATCHERS_ID: usize = 810usize;
-const VITEST_PREFER_STRICT_EQUAL_ID: usize = 811usize;
-const VITEST_PREFER_TO_BE_ID: usize = 812usize;
-const VITEST_PREFER_TO_BE_FALSY_ID: usize = 813usize;
-const VITEST_PREFER_TO_BE_OBJECT_ID: usize = 814usize;
-const VITEST_PREFER_TO_BE_TRUTHY_ID: usize = 815usize;
-const VITEST_PREFER_TO_CONTAIN_ID: usize = 816usize;
-const VITEST_PREFER_TO_HAVE_BEEN_CALLED_TIMES_ID: usize = 817usize;
-const VITEST_PREFER_TO_HAVE_LENGTH_ID: usize = 818usize;
-const VITEST_PREFER_TODO_ID: usize = 819usize;
-const VITEST_REQUIRE_AWAITED_EXPECT_POLL_ID: usize = 820usize;
-const VITEST_REQUIRE_HOOK_ID: usize = 821usize;
-const VITEST_REQUIRE_LOCAL_TEST_CONTEXT_FOR_CONCURRENT_SNAPSHOTS_ID: usize = 822usize;
-const VITEST_REQUIRE_MOCK_TYPE_PARAMETERS_ID: usize = 823usize;
-const VITEST_REQUIRE_TEST_TIMEOUT_ID: usize = 824usize;
-const VITEST_REQUIRE_TO_THROW_MESSAGE_ID: usize = 825usize;
-const VITEST_REQUIRE_TOP_LEVEL_DESCRIBE_ID: usize = 826usize;
-const VITEST_VALID_DESCRIBE_CALLBACK_ID: usize = 827usize;
-const VITEST_VALID_EXPECT_ID: usize = 828usize;
-const VITEST_VALID_EXPECT_IN_PROMISE_ID: usize = 829usize;
-const VITEST_VALID_TITLE_ID: usize = 830usize;
-const VITEST_WARN_TODO_ID: usize = 831usize;
-const NODE_CALLBACK_RETURN_ID: usize = 832usize;
-const NODE_EXPORTS_STYLE_ID: usize = 833usize;
-const NODE_GLOBAL_REQUIRE_ID: usize = 834usize;
-const NODE_HANDLE_CALLBACK_ERR_ID: usize = 835usize;
-const NODE_NO_EXPORTS_ASSIGN_ID: usize = 836usize;
-const NODE_NO_MIXED_REQUIRES_ID: usize = 837usize;
-const NODE_NO_NEW_REQUIRE_ID: usize = 838usize;
-const NODE_NO_PATH_CONCAT_ID: usize = 839usize;
-const NODE_NO_PROCESS_ENV_ID: usize = 840usize;
-const NODE_NO_SYNC_ID: usize = 841usize;
-const NODE_NO_TOP_LEVEL_AWAIT_ID: usize = 842usize;
-const VUE_COMPONENT_DEFINITION_NAME_CASING_ID: usize = 843usize;
-const VUE_DEFINE_EMITS_DECLARATION_ID: usize = 844usize;
-const VUE_DEFINE_PROPS_DECLARATION_ID: usize = 845usize;
-const VUE_DEFINE_PROPS_DESTRUCTURING_ID: usize = 846usize;
-const VUE_MAX_PROPS_ID: usize = 847usize;
-const VUE_NEXT_TICK_STYLE_ID: usize = 848usize;
-const VUE_NO_ARROW_FUNCTIONS_IN_WATCH_ID: usize = 849usize;
-const VUE_NO_ASYNC_IN_COMPUTED_PROPERTIES_ID: usize = 850usize;
-const VUE_NO_COMPUTED_PROPERTIES_IN_DATA_ID: usize = 851usize;
-const VUE_NO_DEPRECATED_DATA_OBJECT_DECLARATION_ID: usize = 852usize;
-const VUE_NO_DEPRECATED_DELETE_SET_ID: usize = 853usize;
-const VUE_NO_DEPRECATED_DESTROYED_LIFECYCLE_ID: usize = 854usize;
-const VUE_NO_DEPRECATED_EVENTS_API_ID: usize = 855usize;
-const VUE_NO_DEPRECATED_MODEL_DEFINITION_ID: usize = 856usize;
-const VUE_NO_DEPRECATED_PROPS_DEFAULT_THIS_ID: usize = 857usize;
-const VUE_NO_DEPRECATED_VUE_CONFIG_KEYCODES_ID: usize = 858usize;
-const VUE_NO_DUPE_KEYS_ID: usize = 859usize;
-const VUE_NO_EXPORT_IN_SCRIPT_SETUP_ID: usize = 860usize;
-const VUE_NO_EXPOSE_AFTER_AWAIT_ID: usize = 861usize;
-const VUE_NO_IMPORT_COMPILER_MACROS_ID: usize = 862usize;
-const VUE_NO_LIFECYCLE_AFTER_AWAIT_ID: usize = 863usize;
-const VUE_NO_MULTIPLE_SLOT_ARGS_ID: usize = 864usize;
-const VUE_NO_REQUIRED_PROP_WITH_DEFAULT_ID: usize = 865usize;
-const VUE_NO_RESERVED_COMPONENT_NAMES_ID: usize = 866usize;
-const VUE_NO_RESERVED_KEYS_ID: usize = 867usize;
-const VUE_NO_RESERVED_PROPS_ID: usize = 868usize;
-const VUE_NO_SHARED_COMPONENT_DATA_ID: usize = 869usize;
-const VUE_NO_SIDE_EFFECTS_IN_COMPUTED_PROPERTIES_ID: usize = 870usize;
-const VUE_NO_THIS_IN_BEFORE_ROUTE_ENTER_ID: usize = 871usize;
-const VUE_NO_WATCH_AFTER_AWAIT_ID: usize = 872usize;
-const VUE_PREFER_IMPORT_FROM_VUE_ID: usize = 873usize;
-const VUE_PROP_NAME_CASING_ID: usize = 874usize;
-const VUE_REQUIRE_DEFAULT_EXPORT_ID: usize = 875usize;
-const VUE_REQUIRE_DEFAULT_PROP_ID: usize = 876usize;
-const VUE_REQUIRE_DIRECT_EXPORT_ID: usize = 877usize;
-const VUE_REQUIRE_PROP_TYPE_CONSTRUCTOR_ID: usize = 878usize;
-const VUE_REQUIRE_PROP_TYPES_ID: usize = 879usize;
-const VUE_REQUIRE_RENDER_RETURN_ID: usize = 880usize;
-const VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID: usize = 881usize;
-const VUE_REQUIRE_TYPED_REF_ID: usize = 882usize;
-const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 883usize;
-const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 884usize;
-const VUE_VALID_DEFINE_EMITS_ID: usize = 885usize;
-const VUE_VALID_DEFINE_OPTIONS_ID: usize = 886usize;
-const VUE_VALID_DEFINE_PROPS_ID: usize = 887usize;
-const VUE_VALID_NEXT_TICK_ID: usize = 888usize;
-static RULE_NAMES: [&str; 889usize] = [
+const JSDOC_TAG_LINES_ID: usize = 737usize;
+const PROMISE_ALWAYS_RETURN_ID: usize = 738usize;
+const PROMISE_AVOID_NEW_ID: usize = 739usize;
+const PROMISE_CATCH_OR_RETURN_ID: usize = 740usize;
+const PROMISE_NO_CALLBACK_IN_PROMISE_ID: usize = 741usize;
+const PROMISE_NO_MULTIPLE_RESOLVED_ID: usize = 742usize;
+const PROMISE_NO_NESTING_ID: usize = 743usize;
+const PROMISE_NO_NEW_STATICS_ID: usize = 744usize;
+const PROMISE_NO_PROMISE_IN_CALLBACK_ID: usize = 745usize;
+const PROMISE_NO_RETURN_IN_FINALLY_ID: usize = 746usize;
+const PROMISE_NO_RETURN_WRAP_ID: usize = 747usize;
+const PROMISE_PARAM_NAMES_ID: usize = 748usize;
+const PROMISE_PREFER_AWAIT_TO_CALLBACKS_ID: usize = 749usize;
+const PROMISE_PREFER_AWAIT_TO_THEN_ID: usize = 750usize;
+const PROMISE_PREFER_CATCH_ID: usize = 751usize;
+const PROMISE_SPEC_ONLY_ID: usize = 752usize;
+const PROMISE_VALID_PARAMS_ID: usize = 753usize;
+const VITEST_CONSISTENT_EACH_FOR_ID: usize = 754usize;
+const VITEST_CONSISTENT_TEST_FILENAME_ID: usize = 755usize;
+const VITEST_CONSISTENT_TEST_IT_ID: usize = 756usize;
+const VITEST_CONSISTENT_VITEST_VI_ID: usize = 757usize;
+const VITEST_EXPECT_EXPECT_ID: usize = 758usize;
+const VITEST_HOISTED_APIS_ON_TOP_ID: usize = 759usize;
+const VITEST_MAX_EXPECTS_ID: usize = 760usize;
+const VITEST_MAX_NESTED_DESCRIBE_ID: usize = 761usize;
+const VITEST_NO_ALIAS_METHODS_ID: usize = 762usize;
+const VITEST_NO_COMMENTED_OUT_TESTS_ID: usize = 763usize;
+const VITEST_NO_CONDITIONAL_EXPECT_ID: usize = 764usize;
+const VITEST_NO_CONDITIONAL_IN_TEST_ID: usize = 765usize;
+const VITEST_NO_CONDITIONAL_TESTS_ID: usize = 766usize;
+const VITEST_NO_DISABLED_TESTS_ID: usize = 767usize;
+const VITEST_NO_DUPLICATE_HOOKS_ID: usize = 768usize;
+const VITEST_NO_FOCUSED_TESTS_ID: usize = 769usize;
+const VITEST_NO_HOOKS_ID: usize = 770usize;
+const VITEST_NO_IDENTICAL_TITLE_ID: usize = 771usize;
+const VITEST_NO_IMPORT_NODE_TEST_ID: usize = 772usize;
+const VITEST_NO_IMPORTING_VITEST_GLOBALS_ID: usize = 773usize;
+const VITEST_NO_INTERPOLATION_IN_SNAPSHOTS_ID: usize = 774usize;
+const VITEST_NO_LARGE_SNAPSHOTS_ID: usize = 775usize;
+const VITEST_NO_MOCKS_IMPORT_ID: usize = 776usize;
+const VITEST_NO_RESTRICTED_MATCHERS_ID: usize = 777usize;
+const VITEST_NO_RESTRICTED_VI_METHODS_ID: usize = 778usize;
+const VITEST_NO_STANDALONE_EXPECT_ID: usize = 779usize;
+const VITEST_NO_TEST_PREFIXES_ID: usize = 780usize;
+const VITEST_NO_TEST_RETURN_STATEMENT_ID: usize = 781usize;
+const VITEST_NO_UNNEEDED_ASYNC_EXPECT_FUNCTION_ID: usize = 782usize;
+const VITEST_PADDING_AROUND_AFTER_ALL_BLOCKS_ID: usize = 783usize;
+const VITEST_PADDING_AROUND_AFTER_EACH_BLOCKS_ID: usize = 784usize;
+const VITEST_PADDING_AROUND_ALL_ID: usize = 785usize;
+const VITEST_PADDING_AROUND_BEFORE_ALL_BLOCKS_ID: usize = 786usize;
+const VITEST_PADDING_AROUND_BEFORE_EACH_BLOCKS_ID: usize = 787usize;
+const VITEST_PADDING_AROUND_DESCRIBE_BLOCKS_ID: usize = 788usize;
+const VITEST_PADDING_AROUND_EXPECT_GROUPS_ID: usize = 789usize;
+const VITEST_PADDING_AROUND_TEST_BLOCKS_ID: usize = 790usize;
+const VITEST_PREFER_CALLED_EXACTLY_ONCE_WITH_ID: usize = 791usize;
+const VITEST_PREFER_CALLED_ONCE_ID: usize = 792usize;
+const VITEST_PREFER_CALLED_TIMES_ID: usize = 793usize;
+const VITEST_PREFER_CALLED_WITH_ID: usize = 794usize;
+const VITEST_PREFER_COMPARISON_MATCHER_ID: usize = 795usize;
+const VITEST_PREFER_DESCRIBE_FUNCTION_TITLE_ID: usize = 796usize;
+const VITEST_PREFER_EACH_ID: usize = 797usize;
+const VITEST_PREFER_EQUALITY_MATCHER_ID: usize = 798usize;
+const VITEST_PREFER_EXPECT_ASSERTIONS_ID: usize = 799usize;
+const VITEST_PREFER_EXPECT_RESOLVES_ID: usize = 800usize;
+const VITEST_PREFER_EXPECT_TYPE_OF_ID: usize = 801usize;
+const VITEST_PREFER_HOOKS_IN_ORDER_ID: usize = 802usize;
+const VITEST_PREFER_HOOKS_ON_TOP_ID: usize = 803usize;
+const VITEST_PREFER_IMPORT_IN_MOCK_ID: usize = 804usize;
+const VITEST_PREFER_IMPORTING_VITEST_GLOBALS_ID: usize = 805usize;
+const VITEST_PREFER_LOWERCASE_TITLE_ID: usize = 806usize;
+const VITEST_PREFER_MOCK_PROMISE_SHORTHAND_ID: usize = 807usize;
+const VITEST_PREFER_MOCK_RETURN_SHORTHAND_ID: usize = 808usize;
+const VITEST_PREFER_SNAPSHOT_HINT_ID: usize = 809usize;
+const VITEST_PREFER_SPY_ON_ID: usize = 810usize;
+const VITEST_PREFER_STRICT_BOOLEAN_MATCHERS_ID: usize = 811usize;
+const VITEST_PREFER_STRICT_EQUAL_ID: usize = 812usize;
+const VITEST_PREFER_TO_BE_ID: usize = 813usize;
+const VITEST_PREFER_TO_BE_FALSY_ID: usize = 814usize;
+const VITEST_PREFER_TO_BE_OBJECT_ID: usize = 815usize;
+const VITEST_PREFER_TO_BE_TRUTHY_ID: usize = 816usize;
+const VITEST_PREFER_TO_CONTAIN_ID: usize = 817usize;
+const VITEST_PREFER_TO_HAVE_BEEN_CALLED_TIMES_ID: usize = 818usize;
+const VITEST_PREFER_TO_HAVE_LENGTH_ID: usize = 819usize;
+const VITEST_PREFER_TODO_ID: usize = 820usize;
+const VITEST_REQUIRE_AWAITED_EXPECT_POLL_ID: usize = 821usize;
+const VITEST_REQUIRE_HOOK_ID: usize = 822usize;
+const VITEST_REQUIRE_LOCAL_TEST_CONTEXT_FOR_CONCURRENT_SNAPSHOTS_ID: usize = 823usize;
+const VITEST_REQUIRE_MOCK_TYPE_PARAMETERS_ID: usize = 824usize;
+const VITEST_REQUIRE_TEST_TIMEOUT_ID: usize = 825usize;
+const VITEST_REQUIRE_TO_THROW_MESSAGE_ID: usize = 826usize;
+const VITEST_REQUIRE_TOP_LEVEL_DESCRIBE_ID: usize = 827usize;
+const VITEST_VALID_DESCRIBE_CALLBACK_ID: usize = 828usize;
+const VITEST_VALID_EXPECT_ID: usize = 829usize;
+const VITEST_VALID_EXPECT_IN_PROMISE_ID: usize = 830usize;
+const VITEST_VALID_TITLE_ID: usize = 831usize;
+const VITEST_WARN_TODO_ID: usize = 832usize;
+const NODE_CALLBACK_RETURN_ID: usize = 833usize;
+const NODE_EXPORTS_STYLE_ID: usize = 834usize;
+const NODE_GLOBAL_REQUIRE_ID: usize = 835usize;
+const NODE_HANDLE_CALLBACK_ERR_ID: usize = 836usize;
+const NODE_NO_EXPORTS_ASSIGN_ID: usize = 837usize;
+const NODE_NO_MIXED_REQUIRES_ID: usize = 838usize;
+const NODE_NO_NEW_REQUIRE_ID: usize = 839usize;
+const NODE_NO_PATH_CONCAT_ID: usize = 840usize;
+const NODE_NO_PROCESS_ENV_ID: usize = 841usize;
+const NODE_NO_SYNC_ID: usize = 842usize;
+const NODE_NO_TOP_LEVEL_AWAIT_ID: usize = 843usize;
+const VUE_COMPONENT_DEFINITION_NAME_CASING_ID: usize = 844usize;
+const VUE_DEFINE_EMITS_DECLARATION_ID: usize = 845usize;
+const VUE_DEFINE_PROPS_DECLARATION_ID: usize = 846usize;
+const VUE_DEFINE_PROPS_DESTRUCTURING_ID: usize = 847usize;
+const VUE_MAX_PROPS_ID: usize = 848usize;
+const VUE_NEXT_TICK_STYLE_ID: usize = 849usize;
+const VUE_NO_ARROW_FUNCTIONS_IN_WATCH_ID: usize = 850usize;
+const VUE_NO_ASYNC_IN_COMPUTED_PROPERTIES_ID: usize = 851usize;
+const VUE_NO_COMPUTED_PROPERTIES_IN_DATA_ID: usize = 852usize;
+const VUE_NO_DEPRECATED_DATA_OBJECT_DECLARATION_ID: usize = 853usize;
+const VUE_NO_DEPRECATED_DELETE_SET_ID: usize = 854usize;
+const VUE_NO_DEPRECATED_DESTROYED_LIFECYCLE_ID: usize = 855usize;
+const VUE_NO_DEPRECATED_EVENTS_API_ID: usize = 856usize;
+const VUE_NO_DEPRECATED_MODEL_DEFINITION_ID: usize = 857usize;
+const VUE_NO_DEPRECATED_PROPS_DEFAULT_THIS_ID: usize = 858usize;
+const VUE_NO_DEPRECATED_VUE_CONFIG_KEYCODES_ID: usize = 859usize;
+const VUE_NO_DUPE_KEYS_ID: usize = 860usize;
+const VUE_NO_EXPORT_IN_SCRIPT_SETUP_ID: usize = 861usize;
+const VUE_NO_EXPOSE_AFTER_AWAIT_ID: usize = 862usize;
+const VUE_NO_IMPORT_COMPILER_MACROS_ID: usize = 863usize;
+const VUE_NO_LIFECYCLE_AFTER_AWAIT_ID: usize = 864usize;
+const VUE_NO_MULTIPLE_SLOT_ARGS_ID: usize = 865usize;
+const VUE_NO_REQUIRED_PROP_WITH_DEFAULT_ID: usize = 866usize;
+const VUE_NO_RESERVED_COMPONENT_NAMES_ID: usize = 867usize;
+const VUE_NO_RESERVED_KEYS_ID: usize = 868usize;
+const VUE_NO_RESERVED_PROPS_ID: usize = 869usize;
+const VUE_NO_SHARED_COMPONENT_DATA_ID: usize = 870usize;
+const VUE_NO_SIDE_EFFECTS_IN_COMPUTED_PROPERTIES_ID: usize = 871usize;
+const VUE_NO_THIS_IN_BEFORE_ROUTE_ENTER_ID: usize = 872usize;
+const VUE_NO_WATCH_AFTER_AWAIT_ID: usize = 873usize;
+const VUE_PREFER_IMPORT_FROM_VUE_ID: usize = 874usize;
+const VUE_PROP_NAME_CASING_ID: usize = 875usize;
+const VUE_REQUIRE_DEFAULT_EXPORT_ID: usize = 876usize;
+const VUE_REQUIRE_DEFAULT_PROP_ID: usize = 877usize;
+const VUE_REQUIRE_DIRECT_EXPORT_ID: usize = 878usize;
+const VUE_REQUIRE_PROP_TYPE_CONSTRUCTOR_ID: usize = 879usize;
+const VUE_REQUIRE_PROP_TYPES_ID: usize = 880usize;
+const VUE_REQUIRE_RENDER_RETURN_ID: usize = 881usize;
+const VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID: usize = 882usize;
+const VUE_REQUIRE_TYPED_REF_ID: usize = 883usize;
+const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 884usize;
+const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 885usize;
+const VUE_VALID_DEFINE_EMITS_ID: usize = 886usize;
+const VUE_VALID_DEFINE_OPTIONS_ID: usize = 887usize;
+const VUE_VALID_DEFINE_PROPS_ID: usize = 888usize;
+const VUE_VALID_NEXT_TICK_ID: usize = 889usize;
+static RULE_NAMES: [&str; 890usize] = [
     ImportConsistentTypeSpecifierStyle::NAME,
     ImportDefault::NAME,
     ImportExport::NAME,
@@ -3435,6 +3438,7 @@ static RULE_NAMES: [&str; 889usize] = [
     JsdocRequireYields::NAME,
     JsdocRequireYieldsDescription::NAME,
     JsdocRequireYieldsType::NAME,
+    JsdocTagLines::NAME,
     PromiseAlwaysReturn::NAME,
     PromiseAvoidNew::NAME,
     PromiseCatchOrReturn::NAME,
@@ -4452,6 +4456,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(_) => JSDOC_REQUIRE_YIELDS_ID,
             Self::JsdocRequireYieldsDescription(_) => JSDOC_REQUIRE_YIELDS_DESCRIPTION_ID,
             Self::JsdocRequireYieldsType(_) => JSDOC_REQUIRE_YIELDS_TYPE_ID,
+            Self::JsdocTagLines(_) => JSDOC_TAG_LINES_ID,
             Self::PromiseAlwaysReturn(_) => PROMISE_ALWAYS_RETURN_ID,
             Self::PromiseAvoidNew(_) => PROMISE_AVOID_NEW_ID,
             Self::PromiseCatchOrReturn(_) => PROMISE_CATCH_OR_RETURN_ID,
@@ -5526,6 +5531,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(_) => JsdocRequireYields::CATEGORY,
             Self::JsdocRequireYieldsDescription(_) => JsdocRequireYieldsDescription::CATEGORY,
             Self::JsdocRequireYieldsType(_) => JsdocRequireYieldsType::CATEGORY,
+            Self::JsdocTagLines(_) => JsdocTagLines::CATEGORY,
             Self::PromiseAlwaysReturn(_) => PromiseAlwaysReturn::CATEGORY,
             Self::PromiseAvoidNew(_) => PromiseAvoidNew::CATEGORY,
             Self::PromiseCatchOrReturn(_) => PromiseCatchOrReturn::CATEGORY,
@@ -6562,6 +6568,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(_) => JsdocRequireYields::FIX,
             Self::JsdocRequireYieldsDescription(_) => JsdocRequireYieldsDescription::FIX,
             Self::JsdocRequireYieldsType(_) => JsdocRequireYieldsType::FIX,
+            Self::JsdocTagLines(_) => JsdocTagLines::FIX,
             Self::PromiseAlwaysReturn(_) => PromiseAlwaysReturn::FIX,
             Self::PromiseAvoidNew(_) => PromiseAvoidNew::FIX,
             Self::PromiseCatchOrReturn(_) => PromiseCatchOrReturn::FIX,
@@ -7818,6 +7825,7 @@ impl RuleEnum {
                 JsdocRequireYieldsDescription::documentation()
             }
             Self::JsdocRequireYieldsType(_) => JsdocRequireYieldsType::documentation(),
+            Self::JsdocTagLines(_) => JsdocTagLines::documentation(),
             Self::PromiseAlwaysReturn(_) => PromiseAlwaysReturn::documentation(),
             Self::PromiseAvoidNew(_) => PromiseAvoidNew::documentation(),
             Self::PromiseCatchOrReturn(_) => PromiseCatchOrReturn::documentation(),
@@ -10173,6 +10181,9 @@ impl RuleEnum {
             }
             Self::JsdocRequireYieldsType(_) => JsdocRequireYieldsType::config_schema(generator)
                 .or_else(|| JsdocRequireYieldsType::schema(generator)),
+            Self::JsdocTagLines(_) => {
+                JsdocTagLines::config_schema(generator).or_else(|| JsdocTagLines::schema(generator))
+            }
             Self::PromiseAlwaysReturn(_) => PromiseAlwaysReturn::config_schema(generator)
                 .or_else(|| PromiseAlwaysReturn::schema(generator)),
             Self::PromiseAvoidNew(_) => PromiseAvoidNew::config_schema(generator)
@@ -11346,6 +11357,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(_) => "jsdoc",
             Self::JsdocRequireYieldsDescription(_) => "jsdoc",
             Self::JsdocRequireYieldsType(_) => "jsdoc",
+            Self::JsdocTagLines(_) => "jsdoc",
             Self::PromiseAlwaysReturn(_) => "promise",
             Self::PromiseAvoidNew(_) => "promise",
             Self::PromiseCatchOrReturn(_) => "promise",
@@ -12461,6 +12473,9 @@ impl RuleEnum {
             Self::JsdocRequireYields(_) => {
                 Ok(Self::JsdocRequireYields(JsdocRequireYields::from_configuration(value)?))
             }
+            Self::JsdocTagLines(_) => {
+                Ok(Self::JsdocTagLines(JsdocTagLines::from_configuration(value)?))
+            }
             Self::PromiseAlwaysReturn(_) => {
                 Ok(Self::PromiseAlwaysReturn(PromiseAlwaysReturn::from_configuration(value)?))
             }
@@ -13394,6 +13409,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(rule) => rule.run(node, ctx),
             Self::JsdocRequireYieldsDescription(rule) => rule.run(node, ctx),
             Self::JsdocRequireYieldsType(rule) => rule.run(node, ctx),
+            Self::JsdocTagLines(rule) => rule.run(node, ctx),
             Self::PromiseAlwaysReturn(rule) => rule.run(node, ctx),
             Self::PromiseAvoidNew(rule) => rule.run(node, ctx),
             Self::PromiseCatchOrReturn(rule) => rule.run(node, ctx),
@@ -14300,6 +14316,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(rule) => rule.run_once(ctx),
             Self::JsdocRequireYieldsDescription(rule) => rule.run_once(ctx),
             Self::JsdocRequireYieldsType(rule) => rule.run_once(ctx),
+            Self::JsdocTagLines(rule) => rule.run_once(ctx),
             Self::PromiseAlwaysReturn(rule) => rule.run_once(ctx),
             Self::PromiseAvoidNew(rule) => rule.run_once(ctx),
             Self::PromiseCatchOrReturn(rule) => rule.run_once(ctx),
@@ -15204,6 +15221,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(rule) => rule.should_run(ctx),
             Self::JsdocRequireYieldsDescription(rule) => rule.should_run(ctx),
             Self::JsdocRequireYieldsType(rule) => rule.should_run(ctx),
+            Self::JsdocTagLines(rule) => rule.should_run(ctx),
             Self::PromiseAlwaysReturn(rule) => rule.should_run(ctx),
             Self::PromiseAvoidNew(rule) => rule.should_run(ctx),
             Self::PromiseCatchOrReturn(rule) => rule.should_run(ctx),
@@ -16228,6 +16246,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(_) => JsdocRequireYields::FLAGS,
             Self::JsdocRequireYieldsDescription(_) => JsdocRequireYieldsDescription::FLAGS,
             Self::JsdocRequireYieldsType(_) => JsdocRequireYieldsType::FLAGS,
+            Self::JsdocTagLines(_) => JsdocTagLines::FLAGS,
             Self::PromiseAlwaysReturn(_) => PromiseAlwaysReturn::FLAGS,
             Self::PromiseAvoidNew(_) => PromiseAvoidNew::FLAGS,
             Self::PromiseCatchOrReturn(_) => PromiseCatchOrReturn::FLAGS,
@@ -17306,6 +17325,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(_) => JsdocRequireYields::VERSION,
             Self::JsdocRequireYieldsDescription(_) => JsdocRequireYieldsDescription::VERSION,
             Self::JsdocRequireYieldsType(_) => JsdocRequireYieldsType::VERSION,
+            Self::JsdocTagLines(_) => JsdocTagLines::VERSION,
             Self::PromiseAlwaysReturn(_) => PromiseAlwaysReturn::VERSION,
             Self::PromiseAvoidNew(_) => PromiseAvoidNew::VERSION,
             Self::PromiseCatchOrReturn(_) => PromiseCatchOrReturn::VERSION,
@@ -18347,6 +18367,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(_) => JsdocRequireYields::INFO,
             Self::JsdocRequireYieldsDescription(_) => JsdocRequireYieldsDescription::INFO,
             Self::JsdocRequireYieldsType(_) => JsdocRequireYieldsType::INFO,
+            Self::JsdocTagLines(_) => JsdocTagLines::INFO,
             Self::PromiseAlwaysReturn(_) => PromiseAlwaysReturn::INFO,
             Self::PromiseAvoidNew(_) => PromiseAvoidNew::INFO,
             Self::PromiseCatchOrReturn(_) => PromiseCatchOrReturn::INFO,
@@ -19255,6 +19276,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(rule) => rule.types_info(),
             Self::JsdocRequireYieldsDescription(rule) => rule.types_info(),
             Self::JsdocRequireYieldsType(rule) => rule.types_info(),
+            Self::JsdocTagLines(rule) => rule.types_info(),
             Self::PromiseAlwaysReturn(rule) => rule.types_info(),
             Self::PromiseAvoidNew(rule) => rule.types_info(),
             Self::PromiseCatchOrReturn(rule) => rule.types_info(),
@@ -20148,6 +20170,7 @@ impl RuleEnum {
             Self::JsdocRequireYields(rule) => rule.run_info(),
             Self::JsdocRequireYieldsDescription(rule) => rule.run_info(),
             Self::JsdocRequireYieldsType(rule) => rule.run_info(),
+            Self::JsdocTagLines(rule) => rule.run_info(),
             Self::PromiseAlwaysReturn(rule) => rule.run_info(),
             Self::PromiseAvoidNew(rule) => rule.run_info(),
             Self::PromiseCatchOrReturn(rule) => rule.run_info(),
@@ -21175,6 +21198,7 @@ pub static RULES: std::sync::LazyLock<Vec<RuleEnum>> = std::sync::LazyLock::new(
         RuleEnum::JsdocRequireYields(JsdocRequireYields::default()),
         RuleEnum::JsdocRequireYieldsDescription(JsdocRequireYieldsDescription::default()),
         RuleEnum::JsdocRequireYieldsType(JsdocRequireYieldsType::default()),
+        RuleEnum::JsdocTagLines(JsdocTagLines::default()),
         RuleEnum::PromiseAlwaysReturn(PromiseAlwaysReturn::default()),
         RuleEnum::PromiseAvoidNew(PromiseAvoidNew::default()),
         RuleEnum::PromiseCatchOrReturn(PromiseCatchOrReturn::default()),
