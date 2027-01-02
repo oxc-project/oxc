@@ -1325,6 +1325,55 @@ mod test {
             .test_and_snapshot_multiple(&[args_1, args_2]);
     }
 
+    // Import requests resolve to real paths, so a module reached through a symlink must be
+    // identified by its real path too, or `import/no-cycle` cannot walk back to it.
+    // https://github.com/oxc-project/oxc/issues/32470
+    #[cfg(unix)]
+    #[test]
+    fn test_import_no_cycle_through_symlinked_files() {
+        use std::os::unix::fs::symlink;
+
+        use crate::cli::CliRunResult;
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        let real = temp_dir.path().join("real");
+        let linked = temp_dir.path().join("linked");
+        fs::create_dir(&real).unwrap();
+        fs::create_dir(&linked).unwrap();
+        fs::write(real.join("a.ts"), "import { b } from './b.ts'; export const a = () => b;\n")
+            .unwrap();
+        fs::write(real.join("b.ts"), "import { a } from './a.ts'; export const b = () => a;\n")
+            .unwrap();
+        symlink(real.join("a.ts"), linked.join("a.ts")).unwrap();
+        symlink(real.join("b.ts"), linked.join("b.ts")).unwrap();
+
+        let run = |path: &str| {
+            Tester::new().with_cwd(temp_dir.path().to_path_buf()).test_output(&[
+                "--import-plugin",
+                "-D",
+                "no-cycle",
+                path,
+            ])
+        };
+
+        // The cycle is reported for the real files,
+        let (stdout, result) = run("real");
+        assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
+        // and for the symlinks to them.
+        let (stdout, result) = run("linked");
+        assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
+
+        // Diagnosed on the symlink paths, with the rule that found the cycle.
+        let verbose = Tester::new().with_cwd(temp_dir.path().to_path_buf()).test_output_verbose(&[
+            "--import-plugin",
+            "-D",
+            "no-cycle",
+            "linked",
+        ]);
+        assert!(verbose.contains("import(no-cycle)"), "{verbose}");
+        assert!(verbose.contains("linked/a.ts"), "{verbose}");
+    }
+
     #[test]
     fn test_fix_no_new_wrappers() {
         let tester = Tester::new().with_cwd("fixtures/cli/fix_argument".into());

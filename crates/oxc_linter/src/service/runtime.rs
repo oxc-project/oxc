@@ -240,6 +240,51 @@ impl<'alloc_pool> ModuleGroups<'alloc_pool> {
     }
 }
 
+/// The file's real path, with every symlink in `path` resolved.
+///
+/// The `\\?\` verbatim prefix [`std::fs::canonicalize`] adds on Windows is stripped, so real paths
+/// match the ones [`oxc_resolver`] resolves module requests to. If `path` cannot be canonicalized,
+/// e.g. it does not exist, it is returned unchanged.
+fn canonicalize(path: &Path) -> PathBuf {
+    let canonicalized = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    #[cfg(target_os = "windows")]
+    {
+        strip_windows_verbatim_prefix(canonicalized)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        canonicalized
+    }
+}
+
+/// Strips the `\\?\` (or `\\?\UNC\`) prefix [`std::fs::canonicalize`] results carry on Windows.
+/// Paths that cannot be spelled without it, e.g. volume GUIDs, are returned unchanged.
+#[cfg(target_os = "windows")]
+fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
+    use std::ffi::{OsStr, OsString};
+
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let (bytes, unc) = if let Some(rest) = bytes.strip_prefix(br"\\?\UNC\") {
+        (rest, true)
+    } else if let Some(rest) = bytes.strip_prefix(br"\\?\") {
+        (rest, false)
+    } else {
+        return path;
+    };
+    // Only "C:\..." drive paths keep their meaning without the prefix.
+    if bytes.get(1) != Some(&b':') {
+        return path;
+    }
+    let mut stripped = OsString::new();
+    if unc {
+        stripped.push(r"\\");
+    }
+    // SAFETY: `OsStr::as_encoded_bytes` returns this path's underlying bytes, which
+    // `OsStr::from_encoded_bytes_unchecked` accepts, so this reconstructs them losslessly.
+    stripped.push(unsafe { OsStr::from_encoded_bytes_unchecked(bytes) });
+    PathBuf::from(stripped)
+}
+
 /// Writes `loaded_modules` for the records of a finished group.
 ///
 /// With `import_graph`, it also labels every file of the group with its strongly connected
@@ -261,10 +306,26 @@ fn link_group(
         .collect();
     let import_graph = import_graph.filter(|state| state.run.valid.load(Ordering::Acquire));
     let mut edges = import_graph.map(|_| vec![Vec::new(); nodes.len()]);
-    let indices: FxHashMap<&OsStr, usize> = if edges.is_some() {
-        nodes.iter().enumerate().map(|(index, (path, _, _))| ((*path).as_ref(), index)).collect()
+    // The graph is keyed by real paths: `modules_by_path` can hold two keys for one file, its
+    // linted path and its real path (a linted symlink's dependencies resolve to the latter), but
+    // one file must be one node or its SCCs are split. `resolved_absolute_path` is a real path.
+    let (indices, node_of) = if edges.is_some() {
+        let mut indices = FxHashMap::default();
+        let node_of = nodes
+            .iter()
+            .enumerate()
+            .map(|(index, (_, records, _))| {
+                let Some(record) = records.last() else { return index };
+                if let Some(&representative) = indices.get(&record.resolved_absolute_path) {
+                    return representative;
+                }
+                indices.insert(record.resolved_absolute_path.clone(), index);
+                index
+            })
+            .collect::<Vec<_>>();
+        (indices, node_of)
     } else {
-        FxHashMap::default()
+        (FxHashMap::default(), Vec::new())
     };
 
     for (index, (_, records, sections)) in nodes.iter_mut().enumerate() {
@@ -282,9 +343,9 @@ fn link_group(
                     continue;
                 };
                 if let Some(edges) = &mut edges
-                    && let Some(&dependency) = indices.get(request.resolved_requested_path.as_ref())
+                    && let Some(&dependency) = indices.get(&target.resolved_absolute_path)
                 {
-                    edges[index].push(dependency);
+                    edges[node_of[index]].push(dependency);
                 }
                 loaded_modules.insert(request.specifier, Arc::downgrade(target));
             }
@@ -298,7 +359,7 @@ fn link_group(
     let group = Arc::new(ImportGraphGroup { run: Arc::clone(&import_graph.run), components });
     for (index, (_, records, _)) in nodes.into_iter().enumerate() {
         for record in records {
-            record.set_import_graph_component(Arc::clone(&group), index);
+            record.set_import_graph_component(Arc::clone(&group), node_of[index]);
         }
     }
 }
@@ -1402,11 +1463,18 @@ impl Runtime {
         // Only linted files need their semantics.
         let is_linted = out_sections.is_some();
 
+        // Import requests are resolved to real paths (`oxc_resolver` canonicalizes
+        // symlinks), so module records must also carry their file's real path.
+        // Otherwise, cross-module rules comparing a module with its importers, such
+        // as `import/no-cycle`, never match a file reached through a symlink.
+        let resolved_path = canonicalize(path);
+
         // Sections must be parsed in the order they appear in the file, and must not overlap.
         // `Source::parse_section` panics otherwise. Partial loaders return them in that order.
         for section_source in section_sources {
             match self.process_source_section(
                 path,
+                &resolved_path,
                 source,
                 section_source,
                 check_syntax_errors,
@@ -1456,6 +1524,9 @@ impl Runtime {
     fn process_source_section<'a>(
         &self,
         path: &Path,
+        // The file's real path, for `ModuleRecord::resolved_absolute_path`: import
+        // requests resolve to real paths, so a module's own path must match them.
+        resolved_path: &Path,
         source: &mut Source<'a>,
         section_source: JavaScriptSource,
         check_syntax_errors: bool,
@@ -1495,8 +1566,11 @@ impl Runtime {
         let mut semantic = semantic_ret.semantic;
         semantic.set_irregular_whitespaces(ret.irregular_whitespaces);
 
-        let module_record =
-            Arc::new(ModuleRecord::new(path, ret.module_record.as_ref().unwrap(), &semantic));
+        let module_record = Arc::new(ModuleRecord::new(
+            resolved_path,
+            ret.module_record.as_ref().unwrap(),
+            &semantic,
+        ));
 
         let tokens = ret.tokens.into_boxed_slice();
 
