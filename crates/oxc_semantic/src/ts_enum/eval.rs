@@ -1,3 +1,5 @@
+use rustc_hash::FxHashMap;
+
 use oxc_ast::ast::{
     BinaryExpression, Expression, IdentifierReference, TSEnumDeclaration, UnaryExpression,
 };
@@ -18,6 +20,7 @@ struct EnumEvalCtx<'s> {
     scope_id: ScopeId,
     enum_symbol_id: Option<SymbolId>,
     scoping: &'s Scoping,
+    const_string_values: &'s FxHashMap<SymbolId, CompactStr>,
 }
 
 enum SiblingLookup {
@@ -46,6 +49,7 @@ enum SiblingLookup {
 pub fn evaluate_enum_members(
     decl: &TSEnumDeclaration<'_>,
     is_ambient: bool,
+    const_string_values: &FxHashMap<SymbolId, CompactStr>,
     scoping: &mut Scoping,
 ) {
     let Some(scope_id) = decl.body.scope_id.get() else { return };
@@ -64,7 +68,7 @@ pub fn evaluate_enum_members(
 
     for member in &decl.body.members {
         let value = if let Some(init) = &member.initializer {
-            let ctx = EnumEvalCtx { scope_id, enum_symbol_id, scoping };
+            let ctx = EnumEvalCtx { scope_id, enum_symbol_id, scoping, const_string_values };
             evaluate_expression(init, &ctx)
         } else if auto_increment {
             match &prev_value {
@@ -81,7 +85,10 @@ pub fn evaluate_enum_members(
         let is_string = matches!(value, Some(ConstantValue::String(_)))
             || (value.is_none()
                 && member.initializer.as_ref().is_some_and(|init| {
-                    is_string_expression(init, &EnumEvalCtx { scope_id, enum_symbol_id, scoping })
+                    is_string_expression(
+                        init,
+                        &EnumEvalCtx { scope_id, enum_symbol_id, scoping, const_string_values },
+                    )
                 }));
         if let Some(ref value) = value
             && let Some(symbol_id) = member_symbol
@@ -208,7 +215,9 @@ fn evaluate_ref(expr: &Expression<'_>, ctx: &EnumEvalCtx<'_>) -> Option<Constant
             }
 
             if let Some(symbol_id) = resolve_identifier_symbol(ident, ctx) {
-                return ctx.scoping.get_enum_member_value(symbol_id).cloned();
+                return ctx.scoping.get_enum_member_value(symbol_id).cloned().or_else(|| {
+                    ctx.const_string_values.get(&symbol_id).cloned().map(ConstantValue::String)
+                });
             }
 
             match ident.name.as_str() {
