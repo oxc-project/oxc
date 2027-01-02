@@ -462,7 +462,7 @@ export function markMapAtStartOffset(
  * @param end - `node`'s end offset
  * @param node - Node whose last source character the mapping points at. Read only by debug asserts.
  */
-function markMapEnd(state: State, start: number, end: number, node: MappableNode): void {
+export function markMapEnd(state: State, start: number, end: number, node: MappableNode): void {
   if (!SOURCEMAPS) return;
 
   debugAssertSpanMatches(node, start, end);

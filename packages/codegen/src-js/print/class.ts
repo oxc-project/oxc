@@ -1,10 +1,20 @@
 // Classes.
 
+import { printIdentifier } from "./identifier.ts";
+import {
+  containsLineBreak,
+  printBeforeToken,
+  endsWithLine,
+  printTrailing,
+  printLeading,
+  printDangling,
+  printStatementLeading,
+  printStandalone,
+} from "./comments.ts";
 import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { printPropertyKey } from "./binding_pattern.ts";
 import {
   CAT_CLOSE_BRACKET,
-  CAT_IDENT,
   CAT_OP_UN_NOT,
   CAT_OTHER,
   CAT_QUESTION,
@@ -18,7 +28,6 @@ import {
   writeNoLast,
   writeWithMap,
   writeWithMapEnd,
-  writeWithMapNamed,
   writeWithMapNoLast,
 } from "./write.ts";
 import { printExpression } from "./expression.ts";
@@ -28,7 +37,7 @@ import { printSpaceBeforeIdentifier } from "./space.ts";
 import { printIndent } from "./indent.ts";
 import { CTX_NONE } from "./operators.ts";
 import { PREC_CALL, PREC_COMMA, PREC_LOWEST, PREC_POSTFIX } from "./precedence.ts";
-import { printStatement } from "./statement.ts";
+import { finishStatement, printStatement } from "./statement.ts";
 import {
   printTSIndexSignature,
   printTypeAnnotation,
@@ -37,6 +46,7 @@ import {
 } from "./typescript.ts";
 import { throwUnknownNode } from "./types.ts";
 
+import type { StatementEnd } from "./comments.ts";
 import type { State } from "../state.ts";
 import type {
   AccessorPropertyNode,
@@ -68,34 +78,36 @@ export function printClass(node: ESTree.Class, state: State): void {
 
   printSpaceBeforeIdentifier(state);
 
-  const declare = TS && node.declare;
-  const abstract = TS && node.abstract;
-
-  // The node's mapping goes on whichever of these is written first
-  if (declare) writeWithMap(state, "declare ", CAT_OTHER, node.start, node.end, node);
-  if (abstract) {
-    if (declare) {
-      write(state, "abstract ", CAT_OTHER);
-    } else {
-      writeWithMap(state, "abstract ", CAT_OTHER, node.start, node.end, node);
-    }
-  }
-  if (declare || abstract) {
-    writeIdent(state, "class");
-  } else {
-    writeWithMap(state, "class", CAT_IDENT, node.start, node.end, node);
-  }
+  markMapStart(state, node.start, node.end, node);
+  if (TS && node.declare) write(state, "declare ", CAT_OTHER);
+  if (TS && node.abstract) write(state, "abstract ", CAT_OTHER);
+  if (COMMENTS && node.comment) printBeforeToken(node.comment.dangling, state);
+  writeIdent(state, "class");
 
   if (node.id != null) {
     write(state, " ", CAT_OTHER);
-    writeWithMapNamed(state, node.id.name, node.id.start, node.id.end, node.id);
+    printIdentifier(node.id, state);
   }
 
   if (TS) printTypeParameters(node.typeParameters, state);
 
   if (node.superClass != null) {
-    write(state, " extends ", CAT_OTHER);
-    printExpression(node.superClass, state, PREC_POSTFIX, CTX_NONE);
+    write(
+      state,
+      COMMENTS && endsWithLine(node.id?.comment?.trailing) ? "extends " : " extends ",
+      CAT_OTHER,
+    );
+    const base = node.superClass;
+    if (
+      COMMENTS
+      && base.type === "ParenthesizedExpression"
+      && base.expression.type === "Identifier"
+      && base.expression.comment
+    ) {
+      if (base.comment) printLeading(base.comment, state);
+      printExpression(base.expression, state, PREC_POSTFIX, CTX_NONE);
+      if (base.comment) printTrailing(base.comment.trailing, state);
+    } else printExpression(base, state, PREC_POSTFIX, CTX_NONE);
     if (TS) printTypeArguments(node.superTypeArguments, state);
   }
 
@@ -107,13 +119,15 @@ export function printClass(node: ESTree.Class, state: State): void {
     for (let i = 0; i < length; i++) {
       if (i > 0) write(state, ", ", CAT_OTHER);
       const clause = implementsClauses[i];
+      if (COMMENTS && clause.comment) printLeading(clause.comment, state);
       printExpression(clause.expression, state, PREC_CALL, CTX_NONE);
       printTypeArguments(clause.typeArguments, state);
+      if (COMMENTS && clause.comment) printTrailing(clause.comment.trailing, state);
     }
   }
 
-  write(state, " ", CAT_OTHER);
-
+  if (!COMMENTS || !endsWithLine(node.superClass?.comment?.trailing)) write(state, " ", CAT_OTHER);
+  if (COMMENTS && node.body.comment) printLeading(node.body.comment, state);
   printClassBody(node.body, state);
 
   if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
@@ -130,13 +144,18 @@ export function printDecorators(decorators: ESTree.Decorator[], state: State): v
   for (let i = 0; i < length; i++) {
     const decorator = decorators[i];
 
+    if (COMMENTS && decorator.comment) printLeading(decorator.comment, state);
     writeWithMap(state, "@", CAT_OTHER, decorator.start, decorator.end, decorator);
 
     const { expression } = decorator;
     const wrap = decoratorNeedsWrap(expression);
     if (wrap) write(state, "(", CAT_OTHER);
     printExpression(expression, state, PREC_LOWEST, CTX_NONE);
-    write(state, wrap ? ") " : " ", CAT_OTHER);
+    if (COMMENTS && decorator.comment?.trailing.length) {
+      if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
+      printTrailing(decorator.comment.trailing, state);
+      if (!endsWithLine(decorator.comment.trailing)) write(state, " ", CAT_OTHER);
+    } else write(state, wrap ? ") " : " ", CAT_OTHER);
   }
 }
 
@@ -189,6 +208,7 @@ function printClassBody(node: ESTree.ClassBody, state: State): void {
   const { length } = body;
   if (length === 0) {
     writeWithMapNoLast(state, "{", node.start, node.end, node);
+    if (COMMENTS && node.comment) printDangling(node.comment.dangling, state, false, false);
     writeWithMapEnd(state, "}", CAT_OTHER, node.start, node.end, node);
     return;
   }
@@ -198,45 +218,53 @@ function printClassBody(node: ESTree.ClassBody, state: State): void {
   state.indentLevel++;
 
   for (let i = 0; i < length; i++) {
-    printIndent(state);
-
     const element = body[i];
+    if (COMMENTS && element.comment) {
+      const beforeKey =
+        element.type !== "StaticBlock" && element.comment.dangling.some(containsLineBreak);
+      if (beforeKey) {
+        printStandalone(element.comment.leading, state);
+        printStandalone(element.comment.dangling, state);
+      } else printStatementLeading(element.comment, state);
+    }
+    printIndent(state);
+    let end: StatementEnd = "\n";
     switch (element.type) {
       case "MethodDefinition":
       /* IF TS */
       case "TSAbstractMethodDefinition":
         /* END_IF */
         printMethodDefinition(element, state);
-        write(state, "\n", CAT_OTHER);
         break;
       case "PropertyDefinition":
       /* IF TS */
       case "TSAbstractPropertyDefinition":
         /* END_IF */
         printPropertyDefinition(element, state);
-        write(state, ";\n", CAT_OTHER);
+        end = ";\n";
         break;
       case "StaticBlock":
         printStaticBlock(element, state);
-        write(state, "\n", CAT_OTHER);
         break;
       case "AccessorProperty":
       /* IF TS */
       case "TSAbstractAccessorProperty":
         /* END_IF */
         printAccessorProperty(element, state);
-        write(state, ";\n", CAT_OTHER);
+        end = ";\n";
         break;
       /* IF TS */
       case "TSIndexSignature":
         printTSIndexSignature(element, state);
-        write(state, ";\n", CAT_OTHER);
+        end = ";\n";
         break;
       /* END_IF */
       default:
         throwUnknownNode(element, "class element");
     }
+    finishStatement(element, state, end);
   }
+  if (COMMENTS && node.comment) printStandalone(node.comment.dangling, state);
 
   state.indentLevel--;
 
@@ -290,7 +318,12 @@ function printMethodDefinition(node: MethodDefinitionNode, state: State): void {
     printSpaceBeforeIdentifier(state);
     write(state, "async ", CAT_OTHER);
   }
-  if (func.generator) write(state, "*", CAT_OTHER);
+  if (COMMENTS && node.comment) printBeforeToken(node.comment.dangling, state);
+  if (func.generator) {
+    write(state, "*", CAT_OTHER);
+    const first = COMMENTS && node.key.comment?.leading[0];
+    if (!node.computed && first && first.type !== "Line") write(state, " ", CAT_OTHER);
+  }
 
   if (node.computed) {
     write(state, "[", CAT_OTHER);
@@ -298,14 +331,15 @@ function printMethodDefinition(node: MethodDefinitionNode, state: State): void {
     printExpression(node.key, state, PREC_COMMA, CTX_NONE);
     write(state, "]", CAT_CLOSE_BRACKET);
   } else {
-    printPropertyKey(node.key, state);
+    printPropertyKey(node.key, state, true);
   }
 
   if (TS && node.optional) write(state, "?", CAT_QUESTION);
 
   if (TS) printTypeParameters(func.typeParameters, state);
 
-  printParenParams(func.params, state);
+  if (COMMENTS && func.comment) printTrailing(func.comment.leading, state);
+  printParenParams(func.params, state, COMMENTS ? func.comment : undefined);
 
   if (TS && func.returnType != null) {
     printTypeAnnotation(func.returnType, state);
@@ -371,6 +405,7 @@ function printPropertyDefinition(node: PropertyDefinitionNode, state: State): vo
 
   if (TS && node.optional) write(state, "?", CAT_QUESTION);
   if (TS && node.definite) write(state, "!", CAT_OP_UN_NOT);
+  if (COMMENTS && node.comment) printTrailing(node.comment.dangling, state);
 
   if (TS && node.typeAnnotation != null) printTypeAnnotation(node.typeAnnotation, state);
 
@@ -396,7 +431,7 @@ function printStaticBlock(node: ESTree.StaticBlock, state: State): void {
 
   const { body } = node;
   const { length } = body;
-  if (length === 0) {
+  if (length === 0 && (!COMMENTS || !node.comment?.dangling.length)) {
     writeWithMapNoLast(state, "{", node.start, node.end, node);
     writeWithMapEnd(state, "}", CAT_OTHER, node.start, node.end, node);
     return;
@@ -409,6 +444,7 @@ function printStaticBlock(node: ESTree.StaticBlock, state: State): void {
   for (let i = 0; i < length; i++) {
     printStatement(body[i], state);
   }
+  if (COMMENTS && node.comment) printStandalone(node.comment.dangling, state);
 
   state.indentLevel--;
 

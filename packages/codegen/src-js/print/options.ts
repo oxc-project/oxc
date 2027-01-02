@@ -44,6 +44,12 @@ export interface Options {
   ts?: boolean;
 
   /**
+   * Print attached comments. Defaults to whether the root has a defined `comment`
+   * field (including `null`). Set this to `true` for a tree with comments only on descendants.
+   */
+  comments?: boolean;
+
+  /**
    * Generate and return a source map in `CodegenResult.map`.
    */
   sourcemap?: boolean;
