@@ -7,70 +7,56 @@ use oxc_syntax::{
 
 use crate::lexer::Kind;
 
-static PRECEDENCE_TABLE: [Option<Precedence>; 256] = {
-    let mut table = [None; 256];
-    table[Kind::Question2 as usize] = Some(Precedence::NullishCoalescing);
-    table[Kind::Pipe2 as usize] = Some(Precedence::LogicalOr);
-    table[Kind::Amp2 as usize] = Some(Precedence::LogicalAnd);
-    table[Kind::Pipe as usize] = Some(Precedence::BitwiseOr);
-    table[Kind::Caret as usize] = Some(Precedence::BitwiseXor);
-    table[Kind::Amp as usize] = Some(Precedence::BitwiseAnd);
-    table[Kind::Eq2 as usize] = Some(Precedence::Equals);
-    table[Kind::Eq3 as usize] = Some(Precedence::Equals);
-    table[Kind::Neq as usize] = Some(Precedence::Equals);
-    table[Kind::Neq2 as usize] = Some(Precedence::Equals);
-    table[Kind::LAngle as usize] = Some(Precedence::Compare);
-    table[Kind::RAngle as usize] = Some(Precedence::Compare);
-    table[Kind::LtEq as usize] = Some(Precedence::Compare);
-    table[Kind::GtEq as usize] = Some(Precedence::Compare);
-    table[Kind::Instanceof as usize] = Some(Precedence::Compare);
-    table[Kind::In as usize] = Some(Precedence::Compare);
-    table[Kind::ShiftLeft as usize] = Some(Precedence::Shift);
-    table[Kind::ShiftRight as usize] = Some(Precedence::Shift);
-    table[Kind::ShiftRight3 as usize] = Some(Precedence::Shift);
-    table[Kind::Plus as usize] = Some(Precedence::Add);
-    table[Kind::Minus as usize] = Some(Precedence::Add);
-    table[Kind::Star as usize] = Some(Precedence::Multiply);
-    table[Kind::Slash as usize] = Some(Precedence::Multiply);
-    table[Kind::Percent as usize] = Some(Precedence::Multiply);
-    table[Kind::Star2 as usize] = Some(Precedence::Exponentiation);
-    table[Kind::As as usize] = Some(Precedence::Compare);
-    table[Kind::Satisfies as usize] = Some(Precedence::Compare);
+// The precedence lookup also identifies the AST operator. Logical operators
+// and TypeScript assertions have precedence, but use different AST nodes.
+static INFIX_OPERATORS: [(Option<Precedence>, Option<BinaryOperator>); 256] = {
+    const fn binary(
+        precedence: Precedence,
+        operator: BinaryOperator,
+    ) -> (Option<Precedence>, Option<BinaryOperator>) {
+        (Some(precedence), Some(operator))
+    }
+
+    let mut table = [(None, None); 256];
+    table[Kind::Question2 as usize] = (Some(Precedence::NullishCoalescing), None);
+    table[Kind::Pipe2 as usize] = (Some(Precedence::LogicalOr), None);
+    table[Kind::Amp2 as usize] = (Some(Precedence::LogicalAnd), None);
+    table[Kind::Pipe as usize] = binary(Precedence::BitwiseOr, BinaryOperator::BitwiseOR);
+    table[Kind::Caret as usize] = binary(Precedence::BitwiseXor, BinaryOperator::BitwiseXOR);
+    table[Kind::Amp as usize] = binary(Precedence::BitwiseAnd, BinaryOperator::BitwiseAnd);
+    table[Kind::Eq2 as usize] = binary(Precedence::Equals, BinaryOperator::Equality);
+    table[Kind::Eq3 as usize] = binary(Precedence::Equals, BinaryOperator::StrictEquality);
+    table[Kind::Neq as usize] = binary(Precedence::Equals, BinaryOperator::Inequality);
+    table[Kind::Neq2 as usize] = binary(Precedence::Equals, BinaryOperator::StrictInequality);
+    table[Kind::LAngle as usize] = binary(Precedence::Compare, BinaryOperator::LessThan);
+    table[Kind::RAngle as usize] = binary(Precedence::Compare, BinaryOperator::GreaterThan);
+    table[Kind::LtEq as usize] = binary(Precedence::Compare, BinaryOperator::LessEqualThan);
+    table[Kind::GtEq as usize] = binary(Precedence::Compare, BinaryOperator::GreaterEqualThan);
+    table[Kind::Instanceof as usize] = binary(Precedence::Compare, BinaryOperator::Instanceof);
+    table[Kind::In as usize] = binary(Precedence::Compare, BinaryOperator::In);
+    table[Kind::ShiftLeft as usize] = binary(Precedence::Shift, BinaryOperator::ShiftLeft);
+    table[Kind::ShiftRight as usize] = binary(Precedence::Shift, BinaryOperator::ShiftRight);
+    table[Kind::ShiftRight3 as usize] =
+        binary(Precedence::Shift, BinaryOperator::ShiftRightZeroFill);
+    table[Kind::Plus as usize] = binary(Precedence::Add, BinaryOperator::Addition);
+    table[Kind::Minus as usize] = binary(Precedence::Add, BinaryOperator::Subtraction);
+    table[Kind::Star as usize] = binary(Precedence::Multiply, BinaryOperator::Multiplication);
+    table[Kind::Slash as usize] = binary(Precedence::Multiply, BinaryOperator::Division);
+    table[Kind::Percent as usize] = binary(Precedence::Multiply, BinaryOperator::Remainder);
+    table[Kind::Star2 as usize] = binary(Precedence::Exponentiation, BinaryOperator::Exponential);
+    table[Kind::As as usize] = (Some(Precedence::Compare), None);
+    table[Kind::Satisfies as usize] = (Some(Precedence::Compare), None);
     table
 };
 
 #[inline]
 pub fn kind_to_precedence(kind: Kind) -> Option<Precedence> {
-    PRECEDENCE_TABLE[kind as usize]
+    INFIX_OPERATORS[kind as usize].0
 }
 
 #[inline]
-pub fn map_binary_operator(kind: Kind) -> BinaryOperator {
-    match kind {
-        Kind::Eq2 => BinaryOperator::Equality,
-        Kind::Neq => BinaryOperator::Inequality,
-        Kind::Eq3 => BinaryOperator::StrictEquality,
-        Kind::Neq2 => BinaryOperator::StrictInequality,
-        Kind::LAngle => BinaryOperator::LessThan,
-        Kind::LtEq => BinaryOperator::LessEqualThan,
-        Kind::RAngle => BinaryOperator::GreaterThan,
-        Kind::GtEq => BinaryOperator::GreaterEqualThan,
-        Kind::ShiftLeft => BinaryOperator::ShiftLeft,
-        Kind::ShiftRight => BinaryOperator::ShiftRight,
-        Kind::ShiftRight3 => BinaryOperator::ShiftRightZeroFill,
-        Kind::Plus => BinaryOperator::Addition,
-        Kind::Minus => BinaryOperator::Subtraction,
-        Kind::Star => BinaryOperator::Multiplication,
-        Kind::Slash => BinaryOperator::Division,
-        Kind::Percent => BinaryOperator::Remainder,
-        Kind::Pipe => BinaryOperator::BitwiseOR,
-        Kind::Caret => BinaryOperator::BitwiseXOR,
-        Kind::Amp => BinaryOperator::BitwiseAnd,
-        Kind::In => BinaryOperator::In,
-        Kind::Instanceof => BinaryOperator::Instanceof,
-        Kind::Star2 => BinaryOperator::Exponential,
-        _ => unreachable!("Binary Operator: {kind:?}"),
-    }
+pub fn infix_operator(kind: Kind) -> (Option<Precedence>, Option<BinaryOperator>) {
+    INFIX_OPERATORS[kind as usize]
 }
 
 #[inline]
@@ -106,25 +92,31 @@ pub fn map_update_operator(kind: Kind) -> UpdateOperator {
     }
 }
 
+// One lookup both recognizes the token and supplies the AST operator.
+static ASSIGNMENT_OPERATOR_TABLE: [Option<AssignmentOperator>; 256] = {
+    let mut table = [None; 256];
+    table[Kind::Eq as usize] = Some(AssignmentOperator::Assign);
+    table[Kind::PlusEq as usize] = Some(AssignmentOperator::Addition);
+    table[Kind::MinusEq as usize] = Some(AssignmentOperator::Subtraction);
+    table[Kind::StarEq as usize] = Some(AssignmentOperator::Multiplication);
+    table[Kind::SlashEq as usize] = Some(AssignmentOperator::Division);
+    table[Kind::PercentEq as usize] = Some(AssignmentOperator::Remainder);
+    table[Kind::ShiftLeftEq as usize] = Some(AssignmentOperator::ShiftLeft);
+    table[Kind::ShiftRightEq as usize] = Some(AssignmentOperator::ShiftRight);
+    table[Kind::ShiftRight3Eq as usize] = Some(AssignmentOperator::ShiftRightZeroFill);
+    table[Kind::PipeEq as usize] = Some(AssignmentOperator::BitwiseOR);
+    table[Kind::CaretEq as usize] = Some(AssignmentOperator::BitwiseXOR);
+    table[Kind::AmpEq as usize] = Some(AssignmentOperator::BitwiseAnd);
+    table[Kind::Amp2Eq as usize] = Some(AssignmentOperator::LogicalAnd);
+    table[Kind::Pipe2Eq as usize] = Some(AssignmentOperator::LogicalOr);
+    table[Kind::Question2Eq as usize] = Some(AssignmentOperator::LogicalNullish);
+    table[Kind::Star2Eq as usize] = Some(AssignmentOperator::Exponential);
+    table
+};
+
 #[inline]
-pub fn map_assignment_operator(kind: Kind) -> AssignmentOperator {
-    match kind {
-        Kind::Eq => AssignmentOperator::Assign,
-        Kind::PlusEq => AssignmentOperator::Addition,
-        Kind::MinusEq => AssignmentOperator::Subtraction,
-        Kind::StarEq => AssignmentOperator::Multiplication,
-        Kind::SlashEq => AssignmentOperator::Division,
-        Kind::PercentEq => AssignmentOperator::Remainder,
-        Kind::ShiftLeftEq => AssignmentOperator::ShiftLeft,
-        Kind::ShiftRightEq => AssignmentOperator::ShiftRight,
-        Kind::ShiftRight3Eq => AssignmentOperator::ShiftRightZeroFill,
-        Kind::PipeEq => AssignmentOperator::BitwiseOR,
-        Kind::CaretEq => AssignmentOperator::BitwiseXOR,
-        Kind::AmpEq => AssignmentOperator::BitwiseAnd,
-        Kind::Amp2Eq => AssignmentOperator::LogicalAnd,
-        Kind::Pipe2Eq => AssignmentOperator::LogicalOr,
-        Kind::Question2Eq => AssignmentOperator::LogicalNullish,
-        Kind::Star2Eq => AssignmentOperator::Exponential,
-        _ => unreachable!("Assignment Operator: {kind:?}"),
-    }
+pub fn map_assignment_operator(kind: Kind) -> Option<AssignmentOperator> {
+    let operator = ASSIGNMENT_OPERATOR_TABLE[kind as usize];
+    debug_assert_eq!(operator.is_some(), kind.is_assignment_operator());
+    operator
 }
