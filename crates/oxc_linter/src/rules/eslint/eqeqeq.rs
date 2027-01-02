@@ -238,7 +238,9 @@ impl Rule for Eqeqeq {
 
         let operator_span = get_operator_span(binary_expr, operator, ctx);
 
-        let fix_kind = if is_typeof_check || is_same_type_literals {
+        let fix_kind = if (is_string_type(&binary_expr.left) && is_string_type(&binary_expr.right))
+            || is_same_type_literals
+        {
             FixKind::SafeFix
         } else {
             FixKind::DangerousFix
@@ -276,6 +278,14 @@ fn is_type_of(expr: &Expression) -> bool {
 /// Checks if either operand of a binary expression is a `typeof` operation.
 fn is_type_of_binary(binary_expr: &BinaryExpression) -> bool {
     is_type_of(&binary_expr.left) || is_type_of(&binary_expr.right)
+}
+
+/// Checks if an expression is a `typeof` operation, a string literal or a static template literal.
+/// `==` and `===` give the same result when both operands are strings.
+fn is_string_type(expr: &Expression) -> bool {
+    is_type_of(expr)
+        || matches!(expr, Expression::StringLiteral(_))
+        || expr.is_no_substitution_template()
 }
 
 /// Checks if operands are literals of the same type
@@ -357,13 +367,24 @@ fn test() {
     ];
 
     let fix = vec![
-        ("null==null", "null===null", None),
-        ("'foo'=='foo'", "'foo'==='foo'", None),
-        ("typeof a == b", "typeof a === b", None),
-        ("1000  !=  1000", "1000  !==  1000", None),
-        ("const same = 1 /* units */ == 1;", "const same = 1 /* units */ === 1;", None),
-        ("(1000 + 1) != 1000", "(1000 + 1) !== 1000", None),
-        ("a == b", "a === b", None),
+        ("null==null", "null===null", None, FixKind::SafeFix),
+        ("'foo'=='foo'", "'foo'==='foo'", None, FixKind::SafeFix),
+        ("typeof a == b", "typeof a === b", None, FixKind::DangerousFix),
+        ("1000  !=  1000", "1000  !==  1000", None, FixKind::SafeFix),
+        (
+            "const same = 1 /* units */ == 1;",
+            "const same = 1 /* units */ === 1;",
+            None,
+            FixKind::SafeFix,
+        ),
+        ("(1000 + 1) != 1000", "(1000 + 1) !== 1000", None, FixKind::DangerousFix),
+        ("a == b", "a === b", None, FixKind::DangerousFix),
+        ("typeof a == 'number'", "typeof a === 'number'", None, FixKind::SafeFix),
+        ("typeof a == `number`", "typeof a === `number`", None, FixKind::SafeFix),
+        ("typeof a == typeof b", "typeof a === typeof b", None, FixKind::SafeFix),
+        ("typeof a == b", "typeof a == b", None, FixKind::SafeFix),
+        ("b != typeof a", "b != typeof a", None, FixKind::SafeFix),
+        ("b != typeof a", "b !== typeof a", None, FixKind::DangerousFix),
     ];
 
     Tester::new(Eqeqeq::NAME, Eqeqeq::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();
