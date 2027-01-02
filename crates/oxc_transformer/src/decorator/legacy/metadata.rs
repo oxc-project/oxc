@@ -1,82 +1,83 @@
-/// Emitting decorator metadata.
-///
-/// This plugin is used to emit decorator metadata for legacy decorators by
-/// the `__metadata` helper.
-///
-/// ## Example
-///
-/// Input:
-/// ```ts
-/// class Demo {
-///   @LogMethod
-///   public foo(bar: number) {}
-///
-///   @Prop
-///   prop: string = "hello";
-/// }
-/// ```
-///
-/// Output:
-/// ```js
-/// class Demo {
-///   foo(bar) {}
-///   prop = "hello";
-/// }
-/// babelHelpers.decorate([
-///   LogMethod,
-///   babelHelpers.decorateParam(0, babelHelpers.decorateMetadata("design:type", Function)),
-///   babelHelpers.decorateParam(0, babelHelpers.decorateMetadata("design:paramtypes", [Number])),
-///   babelHelpers.decorateParam(0, babelHelpers.decorateMetadata("design:returntype", void 0))
-/// ], Demo.prototype, "foo", null);
-/// babelHelpers.decorate([Prop, babelHelpers.decorateMetadata("design:type", String)], Demo.prototype, "prop", void 0);
-/// ```
-///
-/// ## Implementation
-///
-/// Implementation based on https://github.com/microsoft/TypeScript/blob/d85767abfd83880cea17cea70f9913e9c4496dcc/src/compiler/transformers/ts.ts#L1119-L1136
-///
-/// ## Limitations
-///
-/// ### Compared to TypeScript
-///
-/// We do not have TypeScript's type-checker, so we cannot statically classify a
-/// cross-file reference (`String` / `Number` / `Object`) the way tsc does.
-/// Instead we emit the `typeof X === "undefined" ? Object : X` guard used by
-/// SWC and Babel — matching the established ecosystem default.
-///
-/// For example:
-///
-/// Input:
-/// ```ts
-/// import { Foo } from "./mod";
-/// class Cls {
-///   @dec
-///   p: Foo = ""
-/// }
-/// ```
-///
-/// TypeScript Output:
-/// ```js
-/// __decorate([
-///   dec,
-///   __metadata("design:type", typeof (_a = typeof Foo !== "undefined" && Foo) === "function" ? _a : Object)
-/// ], Cls.prototype, "p", void 0);
-/// ```
-///
-/// OXC Output:
-/// ```js
-/// babelHelpers.decorate([
-///   dec,
-///   babelHelpers.decorateMetadata("design:type", typeof Foo === "undefined" ? Object : Foo)
-/// ], Cls.prototype, "p", void 0);
-/// ```
-///
-/// The OXC form returns the actual binding (including enum objects) when
-/// defined — see [#14740](https://github.com/oxc-project/oxc/issues/14740) for
-/// the design rationale.
-///
-/// ## References
-/// * TypeScript's [emitDecoratorMetadata](https://www.typescriptlang.org/tsconfig#emitDecoratorMetadata)
+//! Emitting decorator metadata.
+//!
+//! This plugin is used to emit decorator metadata for legacy decorators by
+//! the `__metadata` helper.
+//!
+//! ## Example
+//!
+//! Input:
+//! ```ts
+//! class Demo {
+//!   @LogMethod
+//!   public foo(bar: number) {}
+//!
+//!   @Prop
+//!   prop: string = "hello";
+//! }
+//! ```
+//!
+//! Output:
+//! ```js
+//! class Demo {
+//!   foo(bar) {}
+//!   prop = "hello";
+//! }
+//! babelHelpers.decorate([
+//!   LogMethod,
+//!   babelHelpers.decorateParam(0, babelHelpers.decorateMetadata("design:type", Function)),
+//!   babelHelpers.decorateParam(0, babelHelpers.decorateMetadata("design:paramtypes", [Number])),
+//!   babelHelpers.decorateParam(0, babelHelpers.decorateMetadata("design:returntype", void 0))
+//! ], Demo.prototype, "foo", null);
+//! babelHelpers.decorate([Prop, babelHelpers.decorateMetadata("design:type", String)], Demo.prototype, "prop", void 0);
+//! ```
+//!
+//! ## Implementation
+//!
+//! Implementation based on <https://github.com/microsoft/TypeScript/blob/d85767abfd83880cea17cea70f9913e9c4496dcc/src/compiler/transformers/ts.ts#L1119-L1136>
+//!
+//! ## Limitations
+//!
+//! ### Compared to TypeScript
+//!
+//! We do not have TypeScript's type-checker, so we cannot statically classify a
+//! cross-file reference (`String` / `Number` / `Object`) the way tsc does.
+//! Instead we emit the `typeof X === "undefined" ? Object : X` guard used by
+//! SWC and Babel — matching the established ecosystem default.
+//!
+//! For example:
+//!
+//! Input:
+//! ```ts
+//! import { Foo } from "./mod";
+//! class Cls {
+//!   @dec
+//!   p: Foo = ""
+//! }
+//! ```
+//!
+//! TypeScript Output:
+//! ```js
+//! __decorate([
+//!   dec,
+//!   __metadata("design:type", typeof (_a = typeof Foo !== "undefined" && Foo) === "function" ? _a : Object)
+//! ], Cls.prototype, "p", void 0);
+//! ```
+//!
+//! OXC Output:
+//! ```js
+//! babelHelpers.decorate([
+//!   dec,
+//!   babelHelpers.decorateMetadata("design:type", typeof Foo === "undefined" ? Object : Foo)
+//! ], Cls.prototype, "p", void 0);
+//! ```
+//!
+//! The OXC form returns the actual binding (including enum objects) when
+//! defined — see [#14740](https://github.com/oxc-project/oxc/issues/14740) for
+//! the design rationale.
+//!
+//! ## References
+//! * TypeScript's [emitDecoratorMetadata](https://www.typescriptlang.org/tsconfig#emitDecoratorMetadata)
+
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::stack::SparseStack;
