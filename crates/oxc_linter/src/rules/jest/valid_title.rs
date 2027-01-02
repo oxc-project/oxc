@@ -1,40 +1,97 @@
-use serde_json::Value;
+use schemars::JsonSchema;
+use serde::Deserialize;
 
 use oxc_ast::AstKind;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::AstNode;
+use oxc_str::CompactStr;
 
 use crate::{
     context::{ContextHost, LintContext},
-    rule::Rule,
-    rules::shared::valid_title as SharedValidTitle,
+    rule::{DefaultRuleConfig, Rule},
+    rules::shared::valid_title::{TitleFlags, TitleMatcher, ValidTitleConfig},
 };
 
 #[derive(Debug, Default, Clone)]
-pub struct ValidTitle(Box<SharedValidTitle::ValidTitleConfig>);
+pub struct ValidTitle(Box<ValidTitleConfig>);
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+struct JestValidTitleOptions {
+    /// When enabled, the leading and trailing spaces won't be checked.
+    ignore_spaces: bool,
+    /// When enabled, the type of the first argument to `test` blocks won't be checked.
+    ignore_type_of_test_name: bool,
+    /// When enabled, the type of the first argument to `describe` blocks won't be checked.
+    ignore_type_of_describe_name: bool,
+    /// Words that cannot appear in titles. Matches whole words regardless of case.
+    disallowed_words: Vec<CompactStr>,
+    /// Patterns that titles must match.
+    #[schemars(with = "TitleMatcher")]
+    must_match: Option<TitleMatcher>,
+    /// Patterns that titles must not match.
+    #[schemars(with = "TitleMatcher")]
+    must_not_match: Option<TitleMatcher>,
+}
 
 declare_oxc_lint!(
+    /// ### What it does
+    ///
+    /// Checks that the titles of Jest blocks are valid.
+    ///
+    /// Titles must be:
+    /// - not empty,
+    /// - strings,
+    /// - not prefixed with their block name,
+    /// - have no leading or trailing spaces.
+    ///
+    /// ### Why is this bad?
+    ///
+    /// Titles that are not valid can be misleading and make it harder to understand the purpose of the test.
+    ///
+    /// ### Examples
+    ///
+    /// Examples of **incorrect** code for this rule:
+    /// ```javascript
+    /// describe('', () => {});
+    /// it('it adds two numbers', () => {});
+    /// test(' adds two numbers ', () => {});
+    /// ```
+    ///
+    /// Examples of **correct** code for this rule:
+    /// ```javascript
+    /// describe('addition', () => {});
+    /// it('adds two numbers', () => {});
+    /// test('adds two numbers', () => {});
+    /// ```
     ValidTitle,
     jest,
     correctness,
     recommended,
     conditional_fix,
-    // TODO: Replace this with an actual config struct. This is a dummy value to
-    // indicate that this rule has configuration and avoid errors.
-    config = Value,
-    docs = SharedValidTitle::DOCUMENTATION,
+    config = JestValidTitleOptions,
     version = "0.0.14",
 );
 
 impl Rule for ValidTitle {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        SharedValidTitle::ValidTitleConfig::from_configuration(&value)
-            .map(|config| Self(Box::new(config)))
+        let options = DefaultRuleConfig::<JestValidTitleOptions>::from_value(value)?.into_inner();
+        Ok(Self(Box::new(ValidTitleConfig::new(
+            TitleFlags {
+                ignore_type_of_test_name: options.ignore_type_of_test_name,
+                ignore_type_of_describe_name: options.ignore_type_of_describe_name,
+                ignore_spaces: options.ignore_spaces,
+                ..TitleFlags::default()
+            },
+            &options.disallowed_words,
+            options.must_match,
+            options.must_not_match,
+        ))))
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::CallExpression(_) = node.kind() else { return };
-        SharedValidTitle::ValidTitleConfig::run_rule(&self.0, node, ctx);
+        ValidTitleConfig::run_rule(&self.0, node, ctx);
     }
 
     fn should_run(&self, ctx: &ContextHost) -> bool {
@@ -45,6 +102,10 @@ impl Rule for ValidTitle {
 #[test]
 fn test() {
     use crate::tester::{ExpectFixTestCase, Tester};
+
+    assert!(
+        ValidTitle::from_configuration(serde_json::json!([{ "allowArguments": true }])).is_err()
+    );
 
     let pass = vec![
         ("describe('the correct way to properly handle all the things', () => {});", None),
@@ -231,6 +292,10 @@ fn test() {
     ];
 
     let fail = vec![
+        (
+            "describe('addition', () => {});",
+            Some(serde_json::json!([{ "mustMatch": ["^GIVEN", "Start the title with GIVEN"] }])),
+        ),
         // A title with a lone surrogate matches no configured pattern.
         (r"test('\uD800 foo', () => {});", Some(serde_json::json!([{ "mustMatch": "^\\W" }]))),
         ("const String = { raw: () => 'foo' }; it(String.raw`foo`, () => {})", None),
@@ -661,8 +726,7 @@ fn test() {
             None,
         ),
         ("it(abc, function () {})", None),
-        // Vitest-specific fail test with allowArguments: false
-        ("test(bar, () => {});", Some(serde_json::json!([{ "allowArguments": false }]))),
+        ("test(bar, () => {});", None),
         (r"test(' \uD800 ', () => {});", None),
         (r"describe(`\uDC00 `, () => {});", None),
         (r"test('test \uD800', () => {});", None),
