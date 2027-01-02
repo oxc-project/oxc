@@ -6,7 +6,7 @@ use crate::{
     context::LintContext,
     rule::Rule,
     rules::shared::no_negated_condition::{
-        DOCUMENTATION, run_on_conditional_expression, run_on_if_statement,
+        UNICORN_DOCUMENTATION, run_on_conditional_expression, run_on_if_statement,
     },
 };
 
@@ -19,7 +19,7 @@ declare_oxc_lint!(
     pedantic,
     recommended,
     fix,
-    docs = DOCUMENTATION,
+    docs = UNICORN_DOCUMENTATION,
     version = "0.0.18",
     short_description = "Disallow negated conditions.",
 );
@@ -28,10 +28,10 @@ impl Rule for NoNegatedCondition {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::IfStatement(if_stmt) => {
-                run_on_if_statement(if_stmt, ctx);
+                run_on_if_statement(if_stmt, true, ctx);
             }
             AstKind::ConditionalExpression(conditional_expr) => {
-                run_on_conditional_expression(node, conditional_expr, ctx);
+                run_on_conditional_expression(node, conditional_expr, true, ctx);
             }
             _ => {}
         }
@@ -57,6 +57,18 @@ fn test() {
         r"if (a !== b) {}",
         r"if (a === b) {} else {}",
         r"a ? b : c",
+        // Logical expressions that are not wholly negated or mix operators
+        r"!a && b ? x : y",
+        r"!a || b ? x : y",
+        r"!a && (!b || !c) ? x : y",
+        r"!a || (!b && !c) ? x : y",
+        r"!a && !b || !c ? x : y",
+        r"!a ?? !b ? x : y",
+        r"if (!a && !b) {x();}",
+        r"if (!a || !b) {x();} else if (c) {y();}",
+        r"(!a as boolean) && !b ? x : y",
+        r"(!a && !b) satisfies boolean ? x : y",
+        r"(!a)! || !b ? x : y",
     ];
 
     let fail = vec![
@@ -134,6 +146,45 @@ d();
 } else {
 e();
 }",
+        // Negated logical expressions (De Morgan's law)
+        r"!a && !b ? x : y",
+        r"!a || !b ? x : y",
+        r"a != null && b != null ? x : y",
+        r"a !== b || c !== d ? x : y",
+        r"!a && b !== c && d != e ? x : y",
+        r"!a || !b || !c ? x : y",
+        r"!({}) && !b ? x : y",
+        r"const f = () => !({}) && !b ? x : y",
+        r"!{} && !b ? x : y",
+        r"!{}.value || !b ? x : y",
+        r"!function () {} || !b ? x : y",
+        r"!class {} && !b ? x : y",
+        r"!async function () {} && !b ? x : y",
+        r"const f = () => !{} && !b ? x : y",
+        r"const value = !{} && !b ? x : y",
+        r"(!{} && !b) ? x : y",
+        r"!a && (!b && !c) ? x : y",
+        r"(!a || !b) || !c ? x : y",
+        r"if (!a || !b) {x();} else {y();}",
+        r"if (!a && !b) x(); else y();",
+        r"if (a) {x();} else if (!b && !c) {y();} else {z();}",
+        r"!(a || b) && !c ? x : y",
+        r"! /* first */ a && /* operator */ !b ? x : y",
+        r"function f() {return!a && !b ? x : y;}",
+        "function f() {return !\n a && !b ? x : y;}",
+        "function f() {throw !\n a || !b ? x : y;}",
+        r"function* f() {yield!a && !b ? x : y;}",
+        "function* f() {yield (!\n a && !b ? x : y);}",
+        "function* f() {yield (!\n a) && !b ? x : y;}",
+        "function* f() {yield* !\n a && !b ? x : y;}",
+        "foo()\n![] && !b ? x : y",
+        "foo()\n!(a) || !b ? x : y",
+        r"if (!(a || b) && !c) {x();} else {y();}",
+        "if (!a\r\n    && !b) {\r\n    x();\r\n} else {\r\n    y();\r\n}",
+        r"!(a as boolean) && !b! ? x : y",
+        r"const element = <div>{!a?.b || !c ? x : y}</div>;",
+        r"!!a && !!b ? x : y",
+        r"!!a || !!b ? x : y",
     ];
 
     let fix = vec![
@@ -284,6 +335,68 @@ e();
 d();
 }",
         ),
+        (r"!a && !b ? x : y", r"a || b ? y : x"),
+        (r"!a || !b ? x : y", r"a && b ? y : x"),
+        (r"a != null && b != null ? x : y", r"a == null || b == null ? y : x"),
+        (r"a !== b || c !== d ? x : y", r"a === b && c === d ? y : x"),
+        (r"!a && b !== c && d != e ? x : y", r"a || b === c || d == e ? y : x"),
+        (r"!a || !b || !c ? x : y", r"a && b && c ? y : x"),
+        (r"!({}) && !b ? x : y", r"({}) || b ? y : x"),
+        (r"const f = () => !({}) && !b ? x : y", r"const f = () => ({}) || b ? y : x"),
+        (r"!{} && !b ? x : y", r"({}) || b ? y : x"),
+        (r"!{}.value || !b ? x : y", r"({}.value) && b ? y : x"),
+        (r"!function () {} || !b ? x : y", r"(function () {}) && b ? y : x"),
+        (r"!class {} && !b ? x : y", r"(class {}) || b ? y : x"),
+        (r"!async function () {} && !b ? x : y", r"(async function () {}) || b ? y : x"),
+        (r"const f = () => !{} && !b ? x : y", r"const f = () => ({}) || b ? y : x"),
+        (r"const value = !{} && !b ? x : y", r"const value = {} || b ? y : x"),
+        (r"(!{} && !b) ? x : y", r"({} || b) ? y : x"),
+        (r"!a && (!b && !c) ? x : y", r"a || (b || c) ? y : x"),
+        (r"(!a || !b) || !c ? x : y", r"(a && b) && c ? y : x"),
+        (r"if (!a || !b) {x();} else {y();}", r"if (a && b) {y();} else {x();}"),
+        (r"if (!a && !b) x(); else y();", r"if (a || b) {y();} else {x();}"),
+        (
+            r"if (a) {x();} else if (!b && !c) {y();} else {z();}",
+            r"if (a) {x();} else if (b || c) {z();} else {y();}",
+        ),
+        (r"!(a || b) && !c ? x : y", r"(a || b) || c ? y : x"),
+        (
+            r"! /* first */ a && /* operator */ !b ? x : y",
+            r" /* first */ a || /* operator */ b ? y : x",
+        ),
+        (r"function f() {return!a && !b ? x : y;}", r"function f() {return a || b ? y : x;}"),
+        (
+            "function f() {return !\n a && !b ? x : y;}",
+            "function f() {return (\n a || b ? y : x);}",
+        ),
+        ("function f() {throw !\n a || !b ? x : y;}", "function f() {throw (\n a && b ? y : x);}"),
+        (r"function* f() {yield!a && !b ? x : y;}", r"function* f() {yield a || b ? y : x;}"),
+        (
+            "function* f() {yield (!\n a && !b ? x : y);}",
+            "function* f() {yield (\n a || b ? y : x);}",
+        ),
+        (
+            "function* f() {yield (!\n a) && !b ? x : y;}",
+            "function* f() {yield (\n a) || b ? y : x;}",
+        ),
+        (
+            "function* f() {yield* !\n a && !b ? x : y;}",
+            "function* f() {yield* \n a || b ? y : x;}",
+        ),
+        ("foo()\n![] && !b ? x : y", "foo()\n;[] || b ? y : x"),
+        ("foo()\n!(a) || !b ? x : y", "foo()\n;(a) && b ? y : x"),
+        (r"if (!(a || b) && !c) {x();} else {y();}", r"if ((a || b) || c) {y();} else {x();}"),
+        (
+            "if (!a\r\n    && !b) {\r\n    x();\r\n} else {\r\n    y();\r\n}",
+            "if (a\r\n    || b) {\r\n    y();\r\n} else {\r\n    x();\r\n}",
+        ),
+        (r"!(a as boolean) && !b! ? x : y", r"(a as boolean) || b! ? y : x"),
+        (
+            r"const element = <div>{!a?.b || !c ? x : y}</div>;",
+            r"const element = <div>{a?.b && c ? y : x}</div>;",
+        ),
+        (r"!!a && !!b ? x : y", r"!a || !b ? y : x"),
+        (r"!!a || !!b ? x : y", r"!a && !b ? y : x"),
     ];
 
     Tester::new(NoNegatedCondition::NAME, NoNegatedCondition::PLUGIN, pass, fail)
