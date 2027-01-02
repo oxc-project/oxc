@@ -353,6 +353,7 @@ impl Rule for NoUselessAssignment {
             }
         }
 
+        Self::retain_reportable_symbols(&mut tracked_symbols, &mut cfg_ops);
         let num_tracked = tracked_symbols.len();
 
         // Early exit if no symbols to track
@@ -513,6 +514,43 @@ impl Rule for NoUselessAssignment {
 }
 
 impl NoUselessAssignment {
+    /// Drop symbols that can never be reported, and their operations. Every basic block holds
+    /// one bit per tracked symbol, so this keeps the liveness state small in large files.
+    fn retain_reportable_symbols(tracked_symbols: &mut Vec<TrackedSymbol>, cfg_ops: &mut CfgOps) {
+        const DROPPED: u32 = u32::MAX;
+
+        let mut new_indices = vec![DROPPED; tracked_symbols.len()];
+        for op in cfg_ops.iter().flatten() {
+            let tracked_symbol = &tracked_symbols[op.compact_idx as usize];
+            if op.op == Operation::Write
+                && tracked_symbol.is_used
+                && !tracked_symbol.has_captured_read
+            {
+                new_indices[op.compact_idx as usize] = 0;
+            }
+        }
+
+        let mut next_index = 0;
+        let mut old_index = 0;
+        tracked_symbols.retain(|_| {
+            let new_index = &mut new_indices[old_index];
+            old_index += 1;
+            if *new_index == DROPPED {
+                return false;
+            }
+            *new_index = next_index;
+            next_index += 1;
+            true
+        });
+
+        for ops in cfg_ops.iter_mut() {
+            ops.retain_mut(|op| {
+                op.compact_idx = new_indices[op.compact_idx as usize];
+                op.compact_idx != DROPPED
+            });
+        }
+    }
+
     fn block_id_for_node(ctx: &LintContext, graph: &Graph, node_id: NodeId) -> BasicBlockId {
         *graph.node_weight(ctx.nodes().cfg_id(node_id)).expect("expected a valid node id in graph")
     }
