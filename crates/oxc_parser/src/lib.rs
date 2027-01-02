@@ -2279,6 +2279,25 @@ mod test {
     }
 
     #[test]
+    fn unambiguous_await_reparse_drops_statements_consumed_by_regexp() {
+        let allocator = Allocator::default();
+        for source_text in [
+            "await /a(); b(); c(); d(); e(); f()/g;\nexport {}\n",
+            "before(); await /a(); b(); c()/g; after(); export {};",
+            "await /x/u; b(); export {};",
+        ] {
+            let parse =
+                |source_type| Source::from_str(source_text, source_type, &allocator).parse();
+            let unambiguous = parse(SourceType::unambiguous());
+            let module = parse(SourceType::mjs());
+            let spans = |program: &oxc_ast::ast::Program<'_>| {
+                program.body.iter().map(GetSpan::span).collect::<Vec<_>>()
+            };
+            assert_eq!(spans(&unambiguous.program), spans(&module.program), "{source_text}");
+        }
+    }
+
+    #[test]
     fn tokens_after_unambiguous_await_reparse() {
         for source_text in [
             "await /x/u; export {};",
