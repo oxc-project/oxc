@@ -186,7 +186,7 @@ jobs:
           - run: rustup target add ${{ matrix.target }}
           - name: Setup OpenHarmony SDK
             if: ${{ contains(matrix.target, 'ohos') }}
-            uses: Boshen/setup-ohos-sdk@edb865a89a712f1f15dbad932dfa9cfce849d95c # v1.0.0
+            uses: openharmony-rs/setup-ohos-sdk@b312caf8a43bb836aa24c08f65f97e1f09a89cad # v1.0.1
           - uses: goto-bus-stop/setup-zig@abea47f85e598557f500fa1fd2ab7464fcb39406 # v2.2.1
             if: ${{ contains(matrix.target, 'musl') }}
             with:
