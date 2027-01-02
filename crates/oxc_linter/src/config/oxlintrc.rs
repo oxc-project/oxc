@@ -281,6 +281,10 @@ pub struct Oxlintrc {
     /// rooted at the directory containing the configuration file.
     /// Files outside that directory cannot be matched; patterns containing `..`
     /// are rejected as a configuration error.
+    ///
+    /// For example, `dist/` ignores directories named `dist`, `coverage/**`
+    /// ignores the contents of the root `coverage` directory, and `*.log`
+    /// ignores log files at any depth.
     #[serde(rename = "ignorePatterns")]
     pub ignore_patterns: Vec<String>,
     /// Configurations that this configuration file extends (inherits from).
