@@ -10,14 +10,18 @@ import {
   addVisitorToCompiled,
   compiledVisitor,
   finalizeCompiledVisitor,
+  recordRuleVisitor,
+  recordSkippedRuleVisitor,
   resetCompiledVisitor,
+  VISITOR_CFG,
   VISITOR_EMPTY,
   VISITOR_NOT_EMPTY,
 } from "../src-js/plugins/visitor.ts";
 
 import type { Mock } from "vitest";
+import type { RuleDetails } from "../src-js/plugins/load.ts";
 import type { Node } from "../src-js/plugins/types.ts";
-import type { EnterExit, VisitFn } from "../src-js/plugins/visitor.ts";
+import type { CfgVisitFn, EnterExit, VisitFn } from "../src-js/plugins/visitor.ts";
 
 const PROGRAM_TYPE_ID = NODE_TYPE_IDS_MAP.get("Program")!,
   EMPTY_STMT_TYPE_ID = NODE_TYPE_IDS_MAP.get("EmptyStatement")!,
@@ -859,6 +863,205 @@ describe("compile visitor", () => {
       addVisitorToCompiled({});
       addVisitorToCompiled({});
       expect(finalizeCompiledVisitor()).toBe(VISITOR_EMPTY);
+    });
+  });
+
+  describe("cross-file CompiledVisitorPlan cache", () => {
+    function makeCreateRuleDetails(): RuleDetails {
+      return {
+        visitor: null,
+        lastShape: null,
+        staticShape: undefined,
+        staticFns: undefined,
+      } as unknown as RuleDetails;
+    }
+
+    function makeCreateOnceRuleDetails(
+      visitor: Record<string, (...args: any[]) => void>,
+    ): RuleDetails {
+      return {
+        visitor,
+        lastShape: null,
+        staticShape: undefined,
+        staticFns: undefined,
+      } as unknown as RuleDetails;
+    }
+
+    it("reuses compiled visitor plan across files, empty `{}` skips, and shape changes", () => {
+      const ruleA = makeCreateRuleDetails();
+      const ruleB = makeCreateRuleDetails();
+
+      const aFile1 = vi.fn();
+      const bFile1 = vi.fn();
+      recordRuleVisitor({ EmptyStatement: aFile1 }, ruleA);
+      recordRuleVisitor({ Program: bFile1, "Program:exit": bFile1 }, ruleB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      const plan1Array = compiledVisitor;
+      expect(plan1Array[EMPTY_STMT_TYPE_ID]).toBe(aFile1);
+      expect((plan1Array[PROGRAM_TYPE_ID] as EnterExit).enter).toBe(bFile1);
+      resetCompiledVisitor();
+
+      // File 2: ruleB conditionally returns `{}` — reuses the exact same `plan1Array` instance
+      const aFile2 = vi.fn();
+      recordRuleVisitor({ EmptyStatement: aFile2 }, ruleA);
+      recordRuleVisitor({}, ruleB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      expect(compiledVisitor).toBe(plan1Array);
+      expect(compiledVisitor[EMPTY_STMT_TYPE_ID]).toBe(aFile2);
+      expect((compiledVisitor[PROGRAM_TYPE_ID] as EnterExit).enter).toBeNull();
+      expect((compiledVisitor[PROGRAM_TYPE_ID] as EnterExit).exit).toBeNull();
+      resetCompiledVisitor();
+
+      // File 3: both rules return `{}` — returns `VISITOR_EMPTY` without walking AST
+      recordRuleVisitor({}, ruleA);
+      recordRuleVisitor({}, ruleB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_EMPTY);
+      resetCompiledVisitor();
+
+      // File 4: ruleB switches to a distinct non-empty visitor shape, then back
+      const aFile4 = vi.fn();
+      const bFile4 = vi.fn();
+      recordRuleVisitor({ EmptyStatement: aFile4 }, ruleA);
+      recordRuleVisitor({ Identifier: bFile4 }, ruleB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      expect(compiledVisitor).not.toBe(plan1Array);
+      expect((compiledVisitor[IDENTIFIER_TYPE_ID] as EnterExit).enter).toBe(bFile4);
+      resetCompiledVisitor();
+    });
+
+    it("reserves empty slots when `createOnce` rules are skipped by `before()` returning `false`", () => {
+      const fnA = vi.fn();
+      const fnB = vi.fn();
+      const ruleA = makeCreateOnceRuleDetails({ EmptyStatement: fnA });
+      const ruleB = makeCreateOnceRuleDetails({ Program: fnB });
+
+      // File 1: both `createOnce` rules run
+      recordRuleVisitor(ruleA.visitor!, ruleA);
+      recordRuleVisitor(ruleB.visitor!, ruleB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      const sharedArray = compiledVisitor;
+      expect(sharedArray[EMPTY_STMT_TYPE_ID]).toBe(fnA);
+      expect((sharedArray[PROGRAM_TYPE_ID] as EnterExit).enter).toBe(fnB);
+      resetCompiledVisitor();
+
+      // File 2: ruleB's `before()` returned `false`
+      recordRuleVisitor(ruleA.visitor!, ruleA);
+      recordSkippedRuleVisitor(ruleB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      expect(compiledVisitor).toBe(sharedArray);
+      expect(compiledVisitor[EMPTY_STMT_TYPE_ID]).toBe(fnA);
+      expect((compiledVisitor[PROGRAM_TYPE_ID] as EnterExit).enter).toBeNull();
+      resetCompiledVisitor();
+    });
+
+    it("handles CFG events and avoids `VISITOR_CFG` on files where CFG rules return `{}`", () => {
+      const codePathStartId = NODE_TYPE_IDS_MAP.get("onCodePathStart")!;
+      expect(() => addVisitorToCompiled({ "onCodePathStart:exit"() {} } as any)).toThrow(
+        "Invalid visitor key: `onCodePathStart:exit`",
+      );
+
+      const plainRule = makeCreateRuleDetails();
+      const cfgRule = makeCreateRuleDetails();
+
+      const plainFn1 = vi.fn();
+      const cfgFn1 = vi.fn();
+      const cfgFn2 = vi.fn();
+      recordRuleVisitor({ EmptyStatement: plainFn1 }, plainRule);
+      recordRuleVisitor({ onCodePathStart: cfgFn1 }, cfgRule);
+      addVisitorToCompiled({ onCodePathStart: cfgFn2 });
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_CFG);
+
+      const cfgHandler = compiledVisitor[codePathStartId] as CfgVisitFn;
+      const fakePath = { id: "cp1" };
+      cfgHandler(fakePath, SPAN);
+      expect(cfgFn1).toHaveBeenCalledWith(fakePath, SPAN);
+      expect(cfgFn2).toHaveBeenCalledWith(fakePath, SPAN);
+      expect(cfgFn1).toHaveBeenCalledBefore(cfgFn2);
+      resetCompiledVisitor();
+
+      // File 2: `cfgRule` returns `{}` — must downgrade to `VISITOR_NOT_EMPTY` instead of running slow CFG walk
+      const plainFn2 = vi.fn();
+      recordRuleVisitor({ EmptyStatement: plainFn2 }, plainRule);
+      recordRuleVisitor({}, cfgRule);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      expect(compiledVisitor[EMPTY_STMT_TYPE_ID]).toBe(plainFn2);
+      resetCompiledVisitor();
+    });
+
+    it("cleans up staged visitors cleanly after an error mid-compilation", () => {
+      const ruleA = makeCreateRuleDetails();
+      const ruleB = makeCreateRuleDetails();
+
+      const leakedFn = vi.fn();
+      recordRuleVisitor({ EmptyStatement: leakedFn }, ruleA);
+      expect(() => recordRuleVisitor({ Program: 123 as any }, ruleB)).toThrow(
+        "'Program' property of visitor object is not a function",
+      );
+
+      // Simulate `clearStateAfterError()`
+      resetCompiledVisitor();
+
+      // Next file must not invoke `leakedFn` from the failed file
+      const cleanFn = vi.fn();
+      recordRuleVisitor({ Program: cleanFn }, ruleB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      expect(compiledVisitor[EMPTY_STMT_TYPE_ID]).toBeNull();
+      expect((compiledVisitor[PROGRAM_TYPE_ID] as EnterExit).enter).toBe(cleanFn);
+      resetCompiledVisitor();
+    });
+
+    it("records rule timings accurately and coexists with untimed shapes", () => {
+      const ruleA = makeCreateRuleDetails();
+      const untimedFn = vi.fn();
+      recordRuleVisitor({ "Identifier[name='foo']": untimedFn }, ruleA);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+      resetCompiledVisitor();
+
+      const timingA = { ruleIndex: 0, durationMs: 0, calls: 0 };
+      const timingB = { ruleIndex: 1, durationMs: 0, calls: 0 };
+      const timedComplexFn = vi.fn();
+      const timedPlainFn = vi.fn();
+      recordRuleVisitor({ "Identifier[name='foo']": timedComplexFn }, ruleA, timingA);
+      addVisitorToCompiled({ Identifier: timedPlainFn }, timingB);
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_NOT_EMPTY);
+
+      const identEnter = (compiledVisitor[IDENTIFIER_TYPE_ID] as EnterExit).enter!;
+      const barNode = { type: "Identifier", name: "bar", ...SPAN };
+      const fooNode = { type: "Identifier", name: "foo", ...SPAN };
+
+      identEnter(barNode);
+      expect(timedPlainFn).toHaveBeenCalledTimes(1);
+      expect(timedComplexFn).not.toHaveBeenCalled();
+      // Selector check still ran inside `timingA`
+      expect(timingA.calls).toBe(1);
+      expect(timingB.calls).toBe(1);
+
+      identEnter(fooNode);
+      expect(timedPlainFn).toHaveBeenCalledTimes(2);
+      expect(timedComplexFn).toHaveBeenCalledTimes(1);
+      // Plain `Identifier` has lower specificity than `Identifier[name='foo']`
+      expect(timedPlainFn).toHaveBeenCalledBefore(timedComplexFn);
+      expect(timingA.calls).toBe(2);
+      expect(timingB.calls).toBe(2);
+      resetCompiledVisitor();
+    });
+
+    it("handles throwing visitor getters and skipped malformed `createOnce` visitors safely", () => {
+      const ruleA = makeCreateRuleDetails();
+      const throwingVisitor = {
+        Program() {},
+        get Identifier(): () => void {
+          throw new Error("getter boom");
+        },
+      };
+      expect(() => recordRuleVisitor(throwingVisitor, ruleA)).toThrow("getter boom");
+      resetCompiledVisitor();
+
+      // Malformed `createOnce` rule skipped by `before() === false` does not throw on skipped files
+      const malformedOnce = makeCreateOnceRuleDetails({ "onCodePathStart:exit": vi.fn() });
+      expect(() => recordSkippedRuleVisitor(malformedOnce)).not.toThrow();
+      expect(finalizeCompiledVisitor()).toBe(VISITOR_EMPTY);
+      resetCompiledVisitor();
     });
   });
 });

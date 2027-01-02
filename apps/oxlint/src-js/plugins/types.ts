@@ -7,10 +7,10 @@ export type { Visitor };
 
 // Hook function that runs before traversal.
 // If returns `false`, traversal is skipped for the rule.
-export type BeforeHook = () => boolean | void;
+export type BeforeHook = (this: void) => boolean | void;
 
 // Hook function that runs after traversal.
-export type AfterHook = () => void;
+export type AfterHook = (this: void) => void;
 
 // Visitor object returned by a `Rule`'s `createOnce` function.
 export type VisitorWithHooks = Visitor & {

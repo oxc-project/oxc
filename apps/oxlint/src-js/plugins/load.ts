@@ -11,6 +11,7 @@ import type { Options, SchemaValidator } from "./options.ts";
 import type { RuleMeta } from "./rule_meta.ts";
 import type { AfterHook, BeforeHook, Visitor, VisitorWithHooks } from "./types.ts";
 import type { SetNullable } from "../utils/types.ts";
+import type { ListenerFn, RuleVisitorShape } from "./visitor.ts";
 
 /**
  * Linter plugin, comprising multiple rules
@@ -63,6 +64,13 @@ interface RuleDetailsBase {
   readonly optionsSchemaValidator: SchemaValidator | false | null;
   // Updated for each file
   ruleIndex: number;
+  // Most recent non-empty visitor key shape returned by a `create` rule, used to reserve empty slots
+  // when the rule conditionally returns `{}` on later files
+  lastShape: RuleVisitorShape | null;
+  // Cached visitor key shape for a `createOnce` rule (whose visitor object is assumed immutable after `createOnce`)
+  staticShape: RuleVisitorShape | undefined;
+  // Cached listener functions for a `createOnce` rule, in the same order as `staticShape.keys`
+  staticFns: ListenerFn[] | undefined;
 }
 
 interface CreateRuleDetails extends RuleDetailsBase {
@@ -275,6 +283,9 @@ export function registerPlugin(
       defaultOptions,
       optionsSchemaValidator: schemaValidator,
       ruleIndex: 0,
+      lastShape: null,
+      staticShape: undefined,
+      staticFns: undefined,
       visitor: null,
       beforeHook: null,
       afterHook: null,
