@@ -95,6 +95,10 @@ pub fn build_translations(source_text: &str, translations: &mut Vec<Translation>
     let mut process_slice = |slice: &[u8], start_offset: usize| {
         for (index, &byte) in slice.iter().enumerate() {
             if byte >= 0xC0 {
+                if translations.is_empty() {
+                    translations.reserve(16);
+                    translations.push(Translation { utf8_offset: 0, utf16_difference: 0 });
+                }
                 let difference_for_this_byte = u32::from(byte >= 0xE0) + 1;
                 utf16_difference += difference_for_this_byte;
 

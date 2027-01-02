@@ -1,12 +1,29 @@
 use std::cmp::min;
 
-use oxc_ast::ast::Program;
+use oxc_ast::ast::Comment;
 use oxc_span::Span;
 use oxc_syntax::module_record::VisitMutModuleRecord;
 
-use crate::VisitMut;
-
 use super::Translation;
+
+/// Fast visitor for subtrees strictly after the last non-ASCII character,
+/// where every non-zero UTF-8 offset shifts by the same constant delta.
+#[derive(Clone, Copy)]
+pub struct ConstantDeltaConverter(pub u32);
+
+impl ConstantDeltaConverter {
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub fn convert_span(self, span: &mut Span) {
+        let delta = self.0;
+        if span.start != 0 {
+            span.start -= delta;
+        }
+        if span.end != 0 {
+            span.end -= delta;
+        }
+    }
+}
 
 /// Offset converter, optimized for converting a sequence of offsets in ascending order.
 ///
@@ -46,6 +63,12 @@ pub struct Utf8ToUtf16Converter<'t> {
     range_start_utf16: u32,
     /// Index of current `Translation`
     index: u32,
+    /// UTF-8 offset of first translation with non-zero delta (`translations[1].utf8_offset`).
+    first_change_utf8: u32,
+    /// UTF-8 offset of last translation (`translations.last().utf8_offset`).
+    last_utf8_offset: u32,
+    /// Constant UTF-16 delta for offsets `>= last_utf8_offset`.
+    last_utf16_diff: u32,
     /// Previous UTF-8 offset which [`Utf8ToUtf16Converter::convert_offset`] was called with.
     /// Only used in conformance tests.
     #[cfg(feature = "conformance")]
@@ -67,6 +90,8 @@ impl<'t> Utf8ToUtf16Converter<'t> {
 
         // SAFETY: Caller guarantees `translations` contains at least 2 entries
         let range_len_utf8 = unsafe { translations.get_unchecked(1) }.utf8_offset;
+        // SAFETY: Caller guarantees `translations` contains at least 2 entries
+        let last = unsafe { *translations.get_unchecked(translations.len() - 1) };
 
         Self {
             translations,
@@ -74,6 +99,9 @@ impl<'t> Utf8ToUtf16Converter<'t> {
             range_start_utf16: 0,
             range_len_utf8,
             index: 0,
+            first_change_utf8: range_len_utf8,
+            last_utf8_offset: last.utf8_offset,
+            last_utf16_diff: last.utf16_difference,
             #[cfg(feature = "conformance")]
             previous_offset_utf8: 0,
             #[cfg(feature = "conformance")]
@@ -283,10 +311,38 @@ impl<'t> Utf8ToUtf16Converter<'t> {
         (next_index, range_end_utf8)
     }
 
-    /// Convert all spans in AST to UTF-16.
-    #[inline] // Because it just delegates
-    pub fn convert_program(&mut self, program: &mut Program<'_>) {
-        self.visit_program(program);
+    #[inline]
+    pub(crate) fn can_skip_ascii(&self, span: Span) -> bool {
+        #[cfg(feature = "conformance")]
+        if self.ascending_order {
+            return false;
+        }
+        span.end != 0 && span.end < self.first_change_utf8
+    }
+
+    #[inline]
+    pub(crate) fn constant_delta_if_tail(&self, start: u32) -> Option<ConstantDeltaConverter> {
+        #[cfg(feature = "conformance")]
+        if self.ascending_order {
+            return None;
+        }
+        (start >= self.last_utf8_offset).then_some(ConstantDeltaConverter(self.last_utf16_diff))
+    }
+
+    pub(crate) fn convert_comments(&mut self, comments: &mut [Comment]) {
+        let first_change_utf8 = self.first_change_utf8;
+        let last_utf8_offset = self.last_utf8_offset;
+        let last_utf16_diff = self.last_utf16_diff;
+        for comment in comments {
+            if comment.span.end != 0 && comment.span.end < first_change_utf8 {
+                continue;
+            }
+            if comment.span.start >= last_utf8_offset {
+                ConstantDeltaConverter(last_utf16_diff).convert_span(&mut comment.span);
+            } else {
+                self.convert_span(&mut comment.span);
+            }
+        }
     }
 
     /// Convert [`Span`] from UTF-8 offsets to UTF-16 offsets.

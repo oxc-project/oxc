@@ -7,6 +7,7 @@ use oxc_syntax::module_record::{ModuleRecord, VisitMutModuleRecord};
 mod converter;
 mod translation;
 mod visit;
+pub(crate) use converter::ConstantDeltaConverter;
 pub use converter::Utf8ToUtf16Converter;
 use translation::{Translation, build_translations, first_non_ascii};
 
@@ -24,22 +25,19 @@ pub struct Utf8ToUtf16 {
 impl Utf8ToUtf16 {
     /// Create new [`Utf8ToUtf16`] conversion table from source text.
     pub fn new(source_text: &str) -> Self {
-        let mut translations = Vec::with_capacity(16);
-
-        translations.push(Translation { utf8_offset: 0, utf16_difference: 0 });
+        let mut translations = Vec::new();
 
         build_translations(source_text, &mut translations, 0);
 
-        // If no translations have been added after the first `0, 0` dummy, then source is entirely ASCII.
-        // Remove the dummy entry.
-        // Therefore, `translations` always has at least 2 entries, if it has any.
-        let (first_non_ascii_offset, last_non_ascii_char_end_offset) = if translations.len() == 1 {
+        // If no translations have been added, then source is entirely ASCII.
+        // Otherwise, `build_translations` pushed the `(0, 0)` dummy before the first entry,
+        // so `translations` always has at least 2 entries if it has any.
+        let (first_non_ascii_offset, last_non_ascii_char_end_offset) = if translations.is_empty() {
             // In conformance tests, force offset conversion to happen on all inputs,
             // even if they are pure ASCII
             if cfg!(feature = "conformance") {
+                translations.push(Translation { utf8_offset: 0, utf16_difference: 0 });
                 translations.push(Translation { utf8_offset: u32::MAX, utf16_difference: 0 });
-            } else {
-                translations.clear();
             }
 
             // Cannot truncate because source text is less than `u32::MAX` bytes long
@@ -163,10 +161,9 @@ impl Utf8ToUtf16 {
         if let Some(mut converter) = self.converter() {
             converter.convert_program(program);
 
-            converter.reset();
-
-            for comment in &mut program.comments {
-                converter.convert_span(&mut comment.span);
+            if !program.comments.is_empty() {
+                converter.reset();
+                converter.convert_comments(&mut program.comments);
             }
         }
     }
@@ -174,9 +171,7 @@ impl Utf8ToUtf16 {
     /// Convert all spans in comments to UTF-16.
     pub fn convert_comments(&self, comments: &mut [Comment]) {
         if let Some(mut converter) = self.converter() {
-            for comment in comments {
-                converter.convert_span(&mut comment.span);
-            }
+            converter.convert_comments(comments);
         }
     }
 
@@ -256,6 +251,75 @@ mod test {
         assert_eq!(convert_back(4), 6);
         assert_eq!(convert_back(9), 11);
         assert_eq!(convert_back(11), 15);
+    }
+
+    #[test]
+    fn translate_ast_prefix_tail_and_unspanned_container() {
+        let allocator = Allocator::new();
+        let ast = AstBuilder::new(&allocator);
+
+        let source = "a; '🤨'; { b; } // c1\n// c2";
+        #[expect(clippy::cast_possible_truncation)]
+        let source_len = source.len() as u32;
+        let mut program = Program::new(
+            Span::new(0, source_len),
+            SourceType::default(),
+            source,
+            [
+                Comment::new(0, 2, CommentKind::Line),
+                Comment::new(16, 21, CommentKind::Line),
+                Comment::new(22, 27, CommentKind::Line),
+            ],
+            None,
+            [],
+            [
+                Statement::new_expression_statement(
+                    Span::new(0, 2),
+                    Expression::new_identifier(Span::new(0, 1), "a", &ast),
+                    &ast,
+                ),
+                Statement::new_expression_statement(
+                    Span::new(3, 10),
+                    Expression::new_string_literal(Span::new(3, 9), "🤨", None, &ast),
+                    &ast,
+                ),
+                Statement::new_block_statement(
+                    Span::new(11, 17),
+                    [Statement::new_expression_statement(
+                        Span::new(13, 15),
+                        Expression::new_identifier(Span::new(13, 14), "b", &ast),
+                        &ast,
+                    )],
+                    &ast,
+                ),
+                Statement::new_block_statement(
+                    Span::new(0, 0),
+                    [Statement::new_expression_statement(
+                        Span::new(13, 15),
+                        Expression::new_identifier(Span::new(13, 14), "b", &ast),
+                        &ast,
+                    )],
+                    &ast,
+                ),
+            ],
+            &ast,
+        );
+
+        let span_converter = Utf8ToUtf16::new(program.source_text);
+        span_converter.convert_program_and_comments(&mut program);
+
+        assert_eq!(program.span, Span::new(0, source_len - 2));
+        assert_eq!(program.body[0].span(), Span::new(0, 2));
+        assert_eq!(program.body[1].span(), Span::new(3, 8));
+        assert_eq!(program.body[2].span(), Span::new(9, 15));
+        let Statement::BlockStatement(tail_block) = &program.body[2] else { unreachable!() };
+        assert_eq!(tail_block.body[0].span(), Span::new(11, 13));
+        let Statement::BlockStatement(unspanned_block) = &program.body[3] else { unreachable!() };
+        assert_eq!(unspanned_block.span, Span::new(0, 0));
+        assert_eq!(unspanned_block.body[0].span(), Span::new(11, 13));
+        assert_eq!(program.comments[0].span, Span::new(0, 2));
+        assert_eq!(program.comments[1].span, Span::new(14, 19));
+        assert_eq!(program.comments[2].span, Span::new(20, 25));
     }
 
     #[test]

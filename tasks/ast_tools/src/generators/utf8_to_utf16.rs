@@ -51,6 +51,15 @@ fn generate(schema: &Schema, codegen: &Codegen) -> TokenStream {
 
     // Types with custom visitors (see comment above)
     let custom_visitor_type_ids = [
+        "Program",
+        "BlockStatement",
+        "FunctionBody",
+        "ClassBody",
+        "ObjectExpression",
+        "ArrayExpression",
+        "TSInterfaceBody",
+        "TSTypeLiteral",
+        "JSXElement",
         "FormalParameters",
         "ObjectProperty",
         "BindingProperty",
@@ -63,6 +72,9 @@ fn generate(schema: &Schema, codegen: &Codegen) -> TokenStream {
         "TSGlobalDeclaration",
     ]
     .map(|type_name| schema.type_names[type_name]);
+
+    let const_custom_visitor_type_ids =
+        ["FormalParameters", "TSGlobalDeclaration"].map(|type_name| schema.type_names[type_name]);
 
     let methods = schema.structs().filter_map(|struct_def| {
         // Skip `Comment` because we handle adjusting comment spans separately
@@ -84,13 +96,27 @@ fn generate(schema: &Schema, codegen: &Codegen) -> TokenStream {
         generate_visitor(struct_def, has_custom_visitor, span_type_id, schema)
     });
 
+    let const_methods = schema.structs().filter_map(|struct_def| {
+        if struct_def.id == comment_type_id {
+            return None;
+        }
+        if !struct_def.generates_derive(estree_derive_id) {
+            return None;
+        }
+        if matches!(struct_def.file(schema).krate(), "oxc_syntax" | "napi/parser") {
+            return None;
+        }
+        let has_custom_visitor = const_custom_visitor_type_ids.contains(&struct_def.id);
+        generate_const_visitor(struct_def, has_custom_visitor, span_type_id, schema)
+    });
+
     quote! {
         use oxc_ast::ast::*;
         use oxc_syntax::scope::ScopeFlags;
 
         ///@@line_break
         use crate::{
-            utf8_to_utf16::Utf8ToUtf16Converter,
+            utf8_to_utf16::{ConstantDeltaConverter, Utf8ToUtf16Converter},
             VisitMut, walk_mut,
         };
 
@@ -98,7 +124,58 @@ fn generate(schema: &Schema, codegen: &Codegen) -> TokenStream {
         impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
             #(#methods)*
         }
+
+        ///@@line_break
+        impl<'a> VisitMut<'a> for ConstantDeltaConverter {
+            #(#const_methods)*
+        }
     }
+}
+
+fn generate_const_visitor(
+    struct_def: &StructDef,
+    has_custom_visitor: bool,
+    span_type_id: TypeId,
+    schema: &Schema,
+) -> Option<TokenStream> {
+    if !has_custom_visitor && !has_span_field(struct_def, span_type_id, schema) {
+        return None;
+    }
+
+    let ty = struct_def.ty(schema);
+    let visitor_names = struct_def.visit.visitor_names.as_ref().unwrap();
+    let visit_method_ident = visitor_names.visitor_ident();
+
+    let (extra_params, extra_args): (TokenStream, TokenStream) = struct_def
+        .visit
+        .visit_args
+        .iter()
+        .map(|(arg_name, arg_type_name)| {
+            let param_ident = create_ident(arg_name);
+            let arg_type_ident = create_ident(arg_type_name);
+            (quote!( , #param_ident: #arg_type_ident ), quote!( , #param_ident ))
+        })
+        .unzip();
+
+    let body = if has_custom_visitor {
+        let convert_method_ident = format_ident!("convert_{}", struct_def.snake_name());
+        quote! {
+            self.#convert_method_ident(it #extra_args);
+        }
+    } else {
+        let walk_fn_ident = visitor_names.walk_ident();
+        quote! {
+            self.convert_span(&mut it.span);
+            walk_mut::#walk_fn_ident(self, it #extra_args);
+        }
+    };
+
+    Some(quote! {
+        ///@@line_break
+        fn #visit_method_ident(&mut self, it: &mut #ty #extra_params) {
+            #body
+        }
+    })
 }
 
 /// Generate visitor method.

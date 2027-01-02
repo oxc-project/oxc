@@ -11,9 +11,145 @@ use oxc_span::{GetSpan, GetSpanMut};
 
 use crate::{VisitMut, walk_mut};
 
-use super::Utf8ToUtf16Converter;
+use super::{ConstantDeltaConverter, Utf8ToUtf16Converter};
+
+impl ConstantDeltaConverter {
+    pub(crate) fn convert_formal_parameters(&mut self, params: &mut FormalParameters<'_>) {
+        self.visit_formal_parameter_list(&mut params.items);
+        if let Some(rest) = &mut params.rest {
+            self.convert_span(&mut rest.span);
+            self.visit_decorators(&mut rest.decorators);
+            self.visit_binding_rest_element(&mut rest.rest);
+            if let Some(type_annotation) = &mut rest.type_annotation {
+                self.visit_ts_type_annotation(type_annotation);
+            }
+        }
+    }
+
+    pub(crate) fn convert_ts_global_declaration(&mut self, decl: &mut TSGlobalDeclaration<'_>) {
+        self.convert_span(&mut decl.span);
+        self.convert_span(&mut decl.global_span);
+        self.visit_ts_module_block(&mut decl.body);
+    }
+}
+
+#[inline]
+fn stmt_min_start(stmt: &Statement<'_>) -> u32 {
+    match stmt {
+        Statement::ExportDeclaration(decl) => {
+            if let Declaration::ClassDeclaration(class) = &decl.declaration
+                && let Some(dec) = class.decorators.first()
+            {
+                return dec.span.start.min(decl.span.start);
+            }
+            decl.span.start
+        }
+        Statement::ExportDefaultDeclaration(decl) => {
+            if let ExportDefaultDeclarationKind::ClassDeclaration(class) = &decl.declaration
+                && let Some(dec) = class.decorators.first()
+            {
+                return dec.span.start.min(decl.span.start);
+            }
+            decl.span.start
+        }
+        _ => stmt.span().start,
+    }
+}
+
+macro_rules! impl_fast_container_convert {
+    ($convert_fn:ident, $visit_fn:ident, $walk_fn:ident, $ty:ident) => {
+        pub(crate) fn $convert_fn(&mut self, it: &mut $ty<'_>) {
+            if self.can_skip_ascii(it.span) {
+                return;
+            }
+            if let Some(mut converter) = self.constant_delta_if_tail(it.span.start) {
+                converter.$visit_fn(it);
+                return;
+            }
+            self.convert_offset(&mut it.span.start);
+            walk_mut::$walk_fn(self, it);
+            self.convert_offset(&mut it.span.end);
+        }
+    };
+}
 
 impl Utf8ToUtf16Converter<'_> {
+    /// Convert all spans in AST to UTF-16.
+    pub fn convert_program(&mut self, program: &mut Program<'_>) {
+        self.convert_offset(&mut program.span.start);
+        if let Some(hashbang) = &mut program.hashbang
+            && !self.can_skip_ascii(hashbang.span)
+        {
+            self.visit_hashbang(hashbang);
+        }
+        for directive in &mut program.directives {
+            if self.can_skip_ascii(directive.span) {
+                continue;
+            }
+            if let Some(mut converter) = self.constant_delta_if_tail(directive.span.start) {
+                converter.visit_directive(directive);
+            } else {
+                self.visit_directive(directive);
+            }
+        }
+        for stmt in &mut program.body {
+            let span = stmt.span();
+            if self.can_skip_ascii(span) {
+                continue;
+            }
+            if let Some(mut converter) = self.constant_delta_if_tail(stmt_min_start(stmt)) {
+                converter.visit_statement(stmt);
+            } else {
+                self.visit_statement(stmt);
+            }
+        }
+        self.convert_offset(&mut program.span.end);
+    }
+
+    impl_fast_container_convert!(
+        convert_block_statement,
+        visit_block_statement,
+        walk_block_statement,
+        BlockStatement
+    );
+    impl_fast_container_convert!(
+        convert_function_body,
+        visit_function_body,
+        walk_function_body,
+        FunctionBody
+    );
+    impl_fast_container_convert!(convert_class_body, visit_class_body, walk_class_body, ClassBody);
+    impl_fast_container_convert!(
+        convert_object_expression,
+        visit_object_expression,
+        walk_object_expression,
+        ObjectExpression
+    );
+    impl_fast_container_convert!(
+        convert_array_expression,
+        visit_array_expression,
+        walk_array_expression,
+        ArrayExpression
+    );
+    impl_fast_container_convert!(
+        convert_ts_interface_body,
+        visit_ts_interface_body,
+        walk_ts_interface_body,
+        TSInterfaceBody
+    );
+    impl_fast_container_convert!(
+        convert_ts_type_literal,
+        visit_ts_type_literal,
+        walk_ts_type_literal,
+        TSTypeLiteral
+    );
+    impl_fast_container_convert!(
+        convert_jsx_element,
+        visit_jsx_element,
+        walk_jsx_element,
+        JSXElement
+    );
+
     pub(crate) fn convert_formal_parameters(&mut self, params: &mut FormalParameters<'_>) {
         // Span of `FormalParameters` itself does not appear in ESTree AST,
         // and its span includes `TSThisParameter` in types like `Function`,
