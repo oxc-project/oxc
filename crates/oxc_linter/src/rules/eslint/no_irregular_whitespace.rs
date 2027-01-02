@@ -12,7 +12,6 @@ use oxc_syntax::{
 };
 
 use crate::{
-    AstNode,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
 };
@@ -110,15 +109,27 @@ fn is_lint_irregular_whitespace(c: char) -> bool {
 
 /// Report irregular whitespace characters found within a span of source text.
 fn report_irregular_whitespace_in_span(ctx: &LintContext, source_text: &str, span: Span) {
-    let start = span.start as usize;
-    let slice = &source_text[start..span.end as usize];
-    for (i, c) in slice.char_indices() {
-        if is_lint_irregular_whitespace(c) {
+    let slice = &source_text[span.start as usize..span.end as usize];
+    let bytes = slice.as_bytes();
+    let mut i = 0;
+    while let Some(rel) = bytes[i..].iter().position(|&b| b >= 0x80 || b == 0x0B || b == 0x0C) {
+        i += rel;
+        if bytes[i] < 0x80 {
             #[expect(clippy::cast_possible_truncation)]
             let offset = span.start + i as u32;
-            #[expect(clippy::cast_possible_truncation)]
-            let len = c.len_utf8() as u32;
-            ctx.diagnostic(no_irregular_whitespace_diagnostic(Span::sized(offset, len)));
+            ctx.diagnostic(no_irregular_whitespace_diagnostic(Span::sized(offset, 1)));
+            i += 1;
+        } else {
+            let c = slice[i..].chars().next().unwrap();
+            let len = c.len_utf8();
+            if is_lint_irregular_whitespace(c) {
+                #[expect(clippy::cast_possible_truncation)]
+                let offset = span.start + i as u32;
+                #[expect(clippy::cast_possible_truncation)]
+                let char_len = len as u32;
+                ctx.diagnostic(no_irregular_whitespace_diagnostic(Span::sized(offset, char_len)));
+            }
+            i += len;
         }
     }
 }
@@ -148,28 +159,31 @@ impl Rule for NoIrregularWhitespace {
                 report_irregular_whitespace_in_span(ctx, source_text, comment.span);
             }
         }
-    }
 
-    fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        match node.kind() {
-            AstKind::StringLiteral(lit) if !self.skip_strings => {
-                report_irregular_whitespace_in_span(ctx, ctx.semantic().source_text(), lit.span);
-            }
-            AstKind::RegExpLiteral(lit) if !self.skip_reg_exps => {
-                report_irregular_whitespace_in_span(ctx, ctx.semantic().source_text(), lit.span);
-            }
-            AstKind::TemplateLiteral(lit) if !self.skip_templates => {
-                let source_text = ctx.semantic().source_text();
-                // Only check template element (quasis) spans, not the full template literal.
-                // Expressions inside ${...} are code context, already handled by run_once.
-                for element in &lit.quasis {
-                    report_irregular_whitespace_in_span(ctx, source_text, element.span);
+        if !self.skip_strings || !self.skip_reg_exps || !self.skip_templates || !self.skip_jsx_text
+        {
+            let source_text = ctx.semantic().source_text();
+            for node in ctx.nodes() {
+                match node.kind() {
+                    AstKind::StringLiteral(lit) if !self.skip_strings => {
+                        report_irregular_whitespace_in_span(ctx, source_text, lit.span);
+                    }
+                    AstKind::RegExpLiteral(lit) if !self.skip_reg_exps => {
+                        report_irregular_whitespace_in_span(ctx, source_text, lit.span);
+                    }
+                    AstKind::TemplateLiteral(lit) if !self.skip_templates => {
+                        // Only check template element (quasis) spans, not the full template literal.
+                        // Expressions inside ${...} are code context, already handled above.
+                        for element in &lit.quasis {
+                            report_irregular_whitespace_in_span(ctx, source_text, element.span);
+                        }
+                    }
+                    AstKind::JSXText(text) if !self.skip_jsx_text => {
+                        report_irregular_whitespace_in_span(ctx, source_text, text.span);
+                    }
+                    _ => {}
                 }
             }
-            AstKind::JSXText(text) if !self.skip_jsx_text => {
-                report_irregular_whitespace_in_span(ctx, ctx.semantic().source_text(), text.span);
-            }
-            _ => {}
         }
     }
 }
@@ -488,4 +502,47 @@ fn test() {
         ],
     )
     .test();
+
+    Tester::new(
+        NoIrregularWhitespace::NAME,
+        NoIrregularWhitespace::PLUGIN,
+        vec![
+            ("/* Copyright © 2026 — 한글 emoji 🚀 regular ascii tail */", None),
+            ("// em—dash and ellipsis … only", None),
+            (
+                "const msg = \"© 2026 — 한글 🚀\";",
+                Some(serde_json::json!([{ "skipStrings": false }])),
+            ),
+        ],
+        vec![
+            ("/* Copyright © 2026 — license text \u{000B} */", None),
+            ("/* 한글 주석 after ascii \u{000C} */", None),
+            ("// © prefix then nbsp \u{00a0} and ideographic \u{3000}", None),
+            (
+                "var a \u{00a0} = '\u{3000}'; // © \u{200b}",
+                Some(serde_json::json!([{ "skipStrings": false }])),
+            ),
+        ],
+    )
+    .test();
+}
+
+#[test]
+fn irregular_whitespace_ascii_and_runner_invariants() {
+    use crate::rule::{RuleRunFunctionsImplemented, RuleRunner};
+
+    for b in 0u8..0x80 {
+        let expected = matches!(b, 0x0B | 0x0C);
+        assert_eq!(
+            is_lint_irregular_whitespace(b as char),
+            expected,
+            "unexpected ASCII irregular whitespace classification for byte 0x{b:02X}"
+        );
+    }
+
+    assert!(<NoIrregularWhitespace as RuleRunner>::NODE_TYPES.is_none());
+    assert!(matches!(
+        <NoIrregularWhitespace as RuleRunner>::RUN_FUNCTIONS,
+        RuleRunFunctionsImplemented::RunOnce
+    ));
 }
