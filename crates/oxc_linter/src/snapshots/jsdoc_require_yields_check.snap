@@ -1,0 +1,371 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @yields
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {Promise<void>}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {Promise<void>}
+ 4 │ ╰─▶              */
+ 5 │                 async function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {Promise<void>}
+ 4 │ ╰─▶              */
+ 5 │                 const quux = async function* () {};
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {Array<() => string | undefined | number>}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {() => string | undefined}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {'a|undefined|b'}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {"a\"|undefined|\"b"}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string|number}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields Foo.
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ ╰─▶              */
+ 5 │                 function quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ ╰─▶              */
+ 5 │                 const quux = () => {};
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:3:17]
+ 2 │                 class Foo {
+ 3 │ ╭─▶                 /**
+ 4 │ │                    * @yields {string}
+ 5 │ ╰─▶                  */
+ 6 │                     *bar() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration set with "never" but yield expression is present in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {never}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): Found more than one @yields declaration.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {string}
+ 4 │ │                * @yields {number}
+ 5 │ ╰─▶              */
+ 6 │                 function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration set with "never" but yield expression is present in function.
+   ╭─[require_yields_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @yields {never}
+ 4 │ ╰─▶              */
+ 5 │                 function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration set with "never" but yield expression with return value is present in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next {never}
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration set with "never" but yield expression with return value is present in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next {never}
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @yields {string}
+ 4 │ ╰─▶                  */
+ 5 │                     const quux = () => {};
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @yields {undefined}
+ 4 │ ╰─▶                  */
+ 5 │                     const quux = () => {};
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next
+ 4 │ ╰─▶                  */
+ 5 │                     function quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next {SomeType}
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next {SomeType}
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next {string}
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next {string}
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration set with "never" but yield expression with return value is present in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next {never}
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): Found more than one @next declaration.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next {string}
+ 4 │ │                    * @next {number}
+ 5 │ ╰─▶                  */
+ 6 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @next {string}
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yield declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @yield
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yield-returns declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │     
+ 2 │ ╭─▶                 /**
+ 3 │ │                    * @yield-returns {Something}
+ 4 │ ╰─▶                  */
+ 5 │                     function* quux() {
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): Unexpected tag `@yields`.
+   ╭─[require_yields_check.tsx:3:20]
+ 2 │                 /**
+ 3 │                  * @yields
+   ·                    ───────
+ 4 │                  */
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): Unexpected tag `@next`.
+   ╭─[require_yields_check.tsx:3:20]
+ 2 │                 /**
+ 3 │                  * @next
+   ·                    ─────
+ 4 │                  */
+   ╰────
+
+  ⚠ jsdoc(require-yields-check): Do not use @yields.
+   ╭─[require_yields_check.tsx:3:20]
+ 2 │                 /**
+ 3 │                  * @yields
+   ·                    ───────
+ 4 │                  */
+   ╰────
