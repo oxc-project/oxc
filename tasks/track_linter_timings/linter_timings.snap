@@ -267,6 +267,7 @@ jsdoc/require-template-description                      |      7
 jsdoc/require-throws-description                        |      7
 jsdoc/require-throws-type                               |      7
 jsdoc/require-yields                                    |  14283
+jsdoc/require-yields-check                              |  16812
 jsdoc/require-yields-description                        |      7
 jsdoc/require-yields-type                               |      7
 jsx_a11y/alt-text                                       |    452
