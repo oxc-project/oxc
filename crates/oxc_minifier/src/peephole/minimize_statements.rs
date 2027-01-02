@@ -1827,7 +1827,8 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
         non_scoped_literal_only: bool,
     ) -> bool {
-        if Self::is_script_root_scope(ctx)
+        if !ctx.options().collapse_vars
+            || Self::is_script_root_scope(ctx)
             || ctx.current_scope_flags().contains_direct_eval()
             || expr_in_stmt.is_literal()
         {
@@ -1888,7 +1889,8 @@ impl<'a> PeepholeOptimizations {
         declarations: &mut ArenaVec<'a, VariableDeclarator<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
-        if Self::is_script_root_scope(ctx)
+        if !ctx.options().collapse_vars
+            || Self::is_script_root_scope(ctx)
             || ctx.current_scope_flags().contains_direct_eval()
             || kind.is_using()
         {
