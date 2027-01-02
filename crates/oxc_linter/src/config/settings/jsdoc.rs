@@ -143,6 +143,17 @@ impl JSDocPluginSettings {
         )
     }
 
+    /// Returns `true` when the tag is prohibited in the `tagNamePreference` setting,
+    /// i.e. configured as `false` or as a message-only object without a replacement.
+    ///
+    /// Only for `require-property` rule
+    pub fn is_tag_name_prohibited(&self, tag_name: &str) -> bool {
+        matches!(
+            self.tag_name_preference.get(tag_name),
+            Some(TagNamePreference::FalseOnly(false) | TagNamePreference::ObjectWithMessage { .. })
+        )
+    }
+
     /// Only for `check-tag-names` rule
     /// Return all user replacement tag names
     pub fn list_user_defined_tag_names(&self) -> Vec<&str> {
@@ -285,6 +296,26 @@ mod test {
         let mut preferred = settings.list_user_defined_tag_names();
         preferred.sort_unstable();
         assert_eq!(preferred, vec!["bar", "noop", "overridedefault"]);
+    }
+
+    #[test]
+    fn is_tag_name_prohibited() {
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({})).unwrap();
+        assert!(!settings.is_tag_name_prohibited("foo"));
+
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({
+            "tagNamePreference": {
+                "foo": false,
+                "bar": { "message": "do not use bar" },
+                "baz": { "message": "baz is noop now", "replacement": "noop" },
+                "qux": "quux"
+            }
+        }))
+        .unwrap();
+        assert!(settings.is_tag_name_prohibited("foo"));
+        assert!(settings.is_tag_name_prohibited("bar"));
+        assert!(!settings.is_tag_name_prohibited("baz"));
+        assert!(!settings.is_tag_name_prohibited("qux"));
     }
 
     #[test]

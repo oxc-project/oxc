@@ -2,7 +2,7 @@
 source: crates/oxc_linter/src/tester.rs
 ---
 
-  ⚠ jsdoc(require-property): The `@typedef` and `@namespace` tags must include a `@property` tag with the type Object.
+  ⚠ jsdoc(require-property): Missing JSDoc `@property`.
    ╭─[require_property.tsx:2:14]
  1 │     
  2 │ ╭─▶                       /**
@@ -12,7 +12,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Consider adding a `@property` tag or replacing it with a more specific type.
 
-  ⚠ jsdoc(require-property): The `@typedef` and `@namespace` tags must include a `@property` tag with the type Object.
+  ⚠ jsdoc(require-property): Missing JSDoc `@property`.
    ╭─[require_property.tsx:2:14]
  1 │     
  2 │ ╭─▶                       /**
@@ -24,7 +24,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Consider adding a `@property` tag or replacing it with a more specific type.
 
-  ⚠ jsdoc(require-property): The `@typedef` and `@namespace` tags must include a `@property` tag with the type Object.
+  ⚠ jsdoc(require-property): Missing JSDoc `@property`.
    ╭─[require_property.tsx:3:14]
  2 │                       class Test {
  3 │ ╭─▶                       /**
@@ -34,7 +34,7 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Consider adding a `@property` tag or replacing it with a more specific type.
 
-  ⚠ jsdoc(require-property): The `@typedef` and `@namespace` tags must include a `@property` tag with the type Object.
+  ⚠ jsdoc(require-property): Missing JSDoc `@prop`.
    ╭─[require_property.tsx:2:14]
  1 │     
  2 │ ╭─▶                       /**
@@ -42,9 +42,9 @@ source: crates/oxc_linter/src/tester.rs
  4 │ ╰─▶                        */
  5 │                       
    ╰────
-  help: Consider adding a `@property` tag or replacing it with a more specific type.
+  help: Consider adding a `@prop` tag or replacing it with a more specific type.
 
-  ⚠ jsdoc(require-property): The `@typedef` and `@namespace` tags must include a `@property` tag with the type Object.
+  ⚠ jsdoc(require-property): Missing JSDoc `@property`.
    ╭─[require_property.tsx:2:14]
  1 │     
  2 │ ╭─▶                       /**
@@ -53,3 +53,11 @@ source: crates/oxc_linter/src/tester.rs
  5 │                       
    ╰────
   help: Consider adding a `@property` tag or replacing it with a more specific type.
+
+  ⚠ jsdoc(require-property): Cannot prohibit `@property` in the `tagNamePreference` setting while using the `require-property` rule.
+   ╭─[require_property.tsx:1:1]
+ 1 │ 
+   · ▲
+ 2 │                     /**
+ 3 │                      * @typedef {{id: string}} Something
+   ╰────
