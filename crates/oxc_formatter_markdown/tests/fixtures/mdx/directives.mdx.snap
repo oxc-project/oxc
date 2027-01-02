@@ -1,0 +1,44 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+::youtube[A title]{#id .class   key="star  x"}
+
+:icon{name="star  x"} and :badge[New]{.small} and :icon {x}
+
+:::note[Title]{.a}
+<A>
+
+text
+
+</A>
+:::
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+::youtube[A title]{#id .class   key="star  x"}
+
+:icon{name="star  x"} and :badge[New]{.small} and :icon {x}
+
+:::note[Title]{.a}
+<A>
+  text
+</A>
+:::
+
+-------------------
+{ printWidth: 100 }
+-------------------
+::youtube[A title]{#id .class   key="star  x"}
+
+:icon{name="star  x"} and :badge[New]{.small} and :icon {x}
+
+:::note[Title]{.a}
+<A>
+  text
+</A>
+:::
+
+===================== End =====================

@@ -18,8 +18,10 @@ mod inline;
 mod line_shape;
 mod link;
 mod list;
+mod mdx;
 mod pairing;
 pub use code::XxxInMarkdownCodeBlock;
+pub use mdx::State as MdxState;
 pub use pairing::Mark;
 mod parts;
 mod table;
@@ -168,6 +170,12 @@ pub fn is_split_whitespace(c: char) -> bool {
 
 /// HTML whitespace: `\t\n\f\r` and space.
 pub const HTML_WHITESPACE: [char; 5] = ['\t', '\n', '\u{c}', '\r', ' '];
+
+/// `n` spaces, from a static run for every realistic length.
+pub fn spaces<'a>(n: usize, f: &MarkdownFormatter<'_, 'a>) -> &'a str {
+    const SPACES: &str = "                                ";
+    SPACES.get(..n).unwrap_or_else(|| f.allocator().alloc_str(&" ".repeat(n)))
+}
 
 /// `n` backticks or tildes (`ch`); borrowed from a static run for every realistic length.
 pub fn fence_run(ch: u8, n: usize) -> Cow<'static, str> {

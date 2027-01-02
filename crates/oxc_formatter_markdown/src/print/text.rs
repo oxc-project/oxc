@@ -61,10 +61,11 @@ pub struct TextContext<'a> {
     pub edge_next: Option<char>,
     /// The previous sibling is a soft break (the text starts a source line).
     pub after_soft_break: bool,
-    /// The whitespace follows a liquid tag: under `always` it never breaks.
+    /// The whitespace follows a liquid tag, or an MDX tag or expression with no word before it on the line:
+    /// under `always` it never breaks.
     /// With no break before a tag either (`prevents_break`), a tag never stands alone on a line,
     /// where it would be a flow tag.
-    pub after_liquid: bool,
+    pub after_tag: bool,
     /// The next sibling is a soft break (the text ends a source line).
     pub before_soft_break: bool,
     /// Nothing follows the text on its source line (the next sibling is a line break, or there is none).
@@ -183,7 +184,7 @@ fn push_words<'a>(
             let cx = TextContext {
                 next_word: next,
                 prev_word,
-                after_liquid: is_first && cx.after_liquid,
+                after_tag: is_first && cx.after_tag,
                 ..cx
             };
             // A line break right after an unescaped `\` would be a hard break
@@ -236,9 +237,9 @@ pub fn push_whitespace<'a>(
     f: &MarkdownFormatter<'_, 'a>,
 ) {
     let options = f.options();
-    // Never a break right after a liquid tag under `always` (nor before one):
+    // Never a break right after a tag under `always` (nor before one):
     // alone on a line it would be a flow tag.
-    if cx.after_liquid && options.prose_wrap == ProseWrap::Always {
+    if cx.after_tag && options.prose_wrap == ProseWrap::Always {
         parts.push_str(" ");
         return;
     }

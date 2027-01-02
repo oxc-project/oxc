@@ -1,0 +1,52 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+a < b, a < 
+
+\<A> and \{b} and \<!-- c -->
+
+[label]: /url
+- 1. rest
+
+[label2]: /url
+2. rest
+
+[link](<> "title") [[Top]](#top) [[<Badge />]]
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+a < b, a < 
+
+\<A> and \{b} and \<!-- c -->
+
+[label]: /url
+
+- 1. rest
+
+[label2]: /url
+
+2\. rest
+
+[link](<> "title") [[Top]](#top) [[<Badge />]]
+
+-------------------
+{ printWidth: 100 }
+-------------------
+a < b, a < 
+
+\<A> and \{b} and \<!-- c -->
+
+[label]: /url
+
+- 1. rest
+
+[label2]: /url
+
+2\. rest
+
+[link](<> "title") [[Top]](#top) [[<Badge />]]
+
+===================== End =====================

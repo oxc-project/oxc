@@ -14,7 +14,7 @@ use oxc_markdown_parser::{
 
 use crate::context::ListFrame;
 
-use super::{MarkdownFormatter, block, column_of, format_with, write_gap};
+use super::{MarkdownFormatter, block, column_of, format_with, mdx, write_gap};
 
 fn is_ordered(list: &List<'_>) -> bool {
     matches!(list.marker, ListMarker::Ordered { .. })
@@ -97,7 +97,7 @@ pub fn write_list<'a>(
         let body = format_with(|f| write_list_item(item, checkbox, prefix.len(), loose, f));
         // The item's content column is the root that verbatim continuation lines return to.
         // Its columns are syntax, spaces under `useTabs` too (see `space_align`).
-        write!(f, space_align(prefix.len(), &mark_as_root(&body)));
+        mdx::in_list_item(item, f, |f| write!(f, space_align(prefix.len(), &mark_as_root(&body))));
     }
 
     f.context().lists().borrow_mut().pop();
@@ -119,6 +119,11 @@ fn write_list_item<'a>(
     let parent = block::Parent::ListItem { loose, after_checkbox: false };
 
     for (i, child) in item.children.iter().enumerate() {
+        if mdx::is_ignored(&item.children, i, f) {
+            mdx::write_ignored_gap(&item.children, i, parent, f);
+            mdx::write_ignored(child, parent, f);
+            continue;
+        }
         if i > 0 {
             let blank = block::double_gap(&item.children, i, parent, f);
             // A type 7 HTML block right after a paragraph starts on a lazy line
@@ -254,7 +259,9 @@ fn is_aligned(list: &List<'_>, next: Option<&Block<'_>>, f: &MarkdownFormatter<'
 
     let source = f.context().source_text().as_str();
     let item_start = |item: &ListItem<'_>| -> Option<usize> {
-        item.children.first().map(|child| column_of(source, child.span().start))
+        let start = item.children.first()?.span().start;
+        let column = mdx::list_column(start, list.span.start, f);
+        Some(column.unwrap_or_else(|| column_of(source, start)))
     };
     let indent_width = usize::from(f.options().indent_width.value());
 

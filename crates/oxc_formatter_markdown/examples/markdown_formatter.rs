@@ -14,13 +14,13 @@
 //! cargo run -p oxc_formatter_markdown --example markdown_formatter -- --diff [filename]
 //! ```
 
-use std::fs;
+use std::{fs, path::Path};
 
 use pico_args::Arguments;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_core::LineWidth;
-use oxc_formatter_markdown::{MarkdownFormatOptions, ProseWrap};
+use oxc_formatter_markdown::{MarkdownFormatOptions, MarkdownVariant, ProseWrap};
 use oxc_tasks_common::print_diff_in_terminal;
 
 fn main() -> Result<(), String> {
@@ -43,7 +43,12 @@ fn main() -> Result<(), String> {
         Some("never") => ProseWrap::Never,
         _ => ProseWrap::Preserve,
     };
-    let options = MarkdownFormatOptions { line_width, prose_wrap, ..Default::default() };
+    let variant = if Path::new(&name).extension().is_some_and(|extension| extension == "mdx") {
+        MarkdownVariant::Mdx
+    } else {
+        MarkdownVariant::Markdown
+    };
+    let options = MarkdownFormatOptions { variant, line_width, prose_wrap, ..Default::default() };
 
     let allocator = Allocator::new();
     let formatted = match oxc_formatter_markdown::format(&allocator, &source_text, options) {

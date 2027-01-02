@@ -1,6 +1,25 @@
 use oxc_formatter_core::{
     CoreFormatOptions, FormatOptions, IndentStyle, IndentWidth, LineEnding, LineWidth,
 };
+use oxc_markdown_parser::Constructs;
+
+/// Which grammar the source is read by.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum MarkdownVariant {
+    #[default]
+    Markdown,
+    /// MDX v3 (`@mdx-js/mdx`), not the v1 Prettier has.
+    Mdx,
+}
+
+impl MarkdownVariant {
+    pub(crate) fn constructs(self) -> Constructs {
+        match self {
+            Self::Markdown => Constructs::markdown(),
+            Self::Mdx => Constructs::mdx(),
+        }
+    }
+}
 
 /// Format options for Markdown.
 ///
@@ -8,6 +27,7 @@ use oxc_formatter_core::{
 /// `proseWrap` and `singleQuote` (link / image / definition titles).
 #[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
 pub struct MarkdownFormatOptions {
+    pub variant: MarkdownVariant,
     pub indent_style: IndentStyle,
     pub indent_width: IndentWidth,
     pub line_width: LineWidth,
@@ -16,6 +36,10 @@ pub struct MarkdownFormatOptions {
     pub prose_wrap: ProseWrap,
     /// Preferred quote for re-quotable titles. Mirrors Prettier's `singleQuote`.
     pub quote_style: QuoteStyle,
+    /// The three of a JSX tag (MDX): `jsxSingleQuote`, `bracketSameLine` and `singleAttributePerLine`.
+    pub jsx_quote_style: QuoteStyle,
+    pub bracket_same_line: bool,
+    pub single_attribute_per_line: bool,
 }
 
 /// How paragraph text is re-flowed.

@@ -1,0 +1,216 @@
+---
+source: crates/oxc_formatter_markdown/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<A.B-C x:y="1"   data-a={ b } {...rest}   c / >
+
+<A x={a,b} y='it&apos;s' z='say "hi"' w="it's" />
+
+<LinkCard title="HTTP API" href="/agent-memory/api/http-api/" description="Use it from services" />
+
+<LinkCard
+  title="short"
+/>
+
+<Component title="A title that is long enough" description="A description that is long enough" hidden>child</Component>
+
+before <LinkCard title="HTTP API" href="/agent-memory/api/http-api/" description="Use it">child</LinkCard> after
+
+<Multi
+	a={{
+		b: 1,
+	}}
+	c="two
+	lines"
+>
+child
+</Multi>
+
+==================== Output ====================
+----------------------------------------
+{ jsxSingleQuote: true, printWidth: 80 }
+----------------------------------------
+<A.B-C x:y='1' data-a={ b } {...rest} c />
+
+<A x={a,b} y="it's" z='say "hi"' w="it's" />
+
+<LinkCard
+  title='HTTP API'
+  href='/agent-memory/api/http-api/'
+  description='Use it from services'
+/>
+
+<LinkCard title='short' />
+
+<Component title='A title that is long enough' description='A description that is long enough' hidden>child</Component>
+
+before <LinkCard title='HTTP API' href='/agent-memory/api/http-api/' description='Use it'>child</LinkCard> after
+
+<Multi
+  a={{
+    b: 1,
+  }}
+  c="two
+  lines"
+>
+  child
+</Multi>
+
+-----------------------------------------
+{ jsxSingleQuote: true, printWidth: 100 }
+-----------------------------------------
+<A.B-C x:y='1' data-a={ b } {...rest} c />
+
+<A x={a,b} y="it's" z='say "hi"' w="it's" />
+
+<LinkCard title='HTTP API' href='/agent-memory/api/http-api/' description='Use it from services' />
+
+<LinkCard title='short' />
+
+<Component title='A title that is long enough' description='A description that is long enough' hidden>child</Component>
+
+before <LinkCard title='HTTP API' href='/agent-memory/api/http-api/' description='Use it'>child</LinkCard> after
+
+<Multi
+  a={{
+    b: 1,
+  }}
+  c="two
+  lines"
+>
+  child
+</Multi>
+
+-----------------------------------------
+{ bracketSameLine: true, printWidth: 80 }
+-----------------------------------------
+<A.B-C x:y="1" data-a={ b } {...rest} c />
+
+<A x={a,b} y="it's" z='say "hi"' w="it's" />
+
+<LinkCard
+  title="HTTP API"
+  href="/agent-memory/api/http-api/"
+  description="Use it from services"
+/>
+
+<LinkCard title="short" />
+
+<Component title="A title that is long enough" description="A description that is long enough" hidden>child</Component>
+
+before <LinkCard title="HTTP API" href="/agent-memory/api/http-api/" description="Use it">child</LinkCard> after
+
+<Multi
+  a={{
+    b: 1,
+  }}
+  c="two
+  lines"
+>
+  child
+</Multi>
+
+------------------------------------------
+{ bracketSameLine: true, printWidth: 100 }
+------------------------------------------
+<A.B-C x:y="1" data-a={ b } {...rest} c />
+
+<A x={a,b} y="it's" z='say "hi"' w="it's" />
+
+<LinkCard title="HTTP API" href="/agent-memory/api/http-api/" description="Use it from services" />
+
+<LinkCard title="short" />
+
+<Component title="A title that is long enough" description="A description that is long enough" hidden>child</Component>
+
+before <LinkCard title="HTTP API" href="/agent-memory/api/http-api/" description="Use it">child</LinkCard> after
+
+<Multi
+  a={{
+    b: 1,
+  }}
+  c="two
+  lines"
+>
+  child
+</Multi>
+
+------------------------------------------------
+{ printWidth: 80, singleAttributePerLine: true }
+------------------------------------------------
+<A.B-C
+  x:y="1"
+  data-a={ b }
+  {...rest}
+  c
+/>
+
+<A
+  x={a,b}
+  y="it's"
+  z='say "hi"'
+  w="it's"
+/>
+
+<LinkCard
+  title="HTTP API"
+  href="/agent-memory/api/http-api/"
+  description="Use it from services"
+/>
+
+<LinkCard title="short" />
+
+<Component title="A title that is long enough" description="A description that is long enough" hidden>child</Component>
+
+before <LinkCard title="HTTP API" href="/agent-memory/api/http-api/" description="Use it">child</LinkCard> after
+
+<Multi
+  a={{
+    b: 1,
+  }}
+  c="two
+  lines"
+>
+  child
+</Multi>
+
+-------------------------------------------------
+{ printWidth: 100, singleAttributePerLine: true }
+-------------------------------------------------
+<A.B-C
+  x:y="1"
+  data-a={ b }
+  {...rest}
+  c
+/>
+
+<A
+  x={a,b}
+  y="it's"
+  z='say "hi"'
+  w="it's"
+/>
+
+<LinkCard
+  title="HTTP API"
+  href="/agent-memory/api/http-api/"
+  description="Use it from services"
+/>
+
+<LinkCard title="short" />
+
+<Component title="A title that is long enough" description="A description that is long enough" hidden>child</Component>
+
+before <LinkCard title="HTTP API" href="/agent-memory/api/http-api/" description="Use it">child</LinkCard> after
+
+<Multi
+  a={{
+    b: 1,
+  }}
+  c="two
+  lines"
+>
+  child
+</Multi>
+
+===================== End =====================
