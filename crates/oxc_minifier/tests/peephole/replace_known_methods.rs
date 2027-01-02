@@ -676,11 +676,11 @@ fn test_fold_string_split() {
     // Separator equals string
     test("x = 'aaa'.split('aaa')", "x = ['','']");
     test("x = ' '.split(' ')", "x = ['','']");
-    test_same("x = `abcdef`.split()");
 }
 
 #[test]
-fn preserve_dynamic_and_unsupported_split_arguments() {
+fn test_split_without_folding() {
+    test("x = `abcdef`.split()", "x = 'abcdef'.split()");
     test_same("x = 'abcde'.split(/ /)");
     test_same("x = 'abcde'.split(' ', -1)");
     test_same("x = `abcdef ${abc}`.split()");
