@@ -136,7 +136,12 @@ impl<'a> SourcemapBuilder<'a> {
     /// Account for the output printed after the last mapping, so the generated lines there are
     /// covered too (see [`Self::cover_line`]). Call once printing is complete.
     pub fn finalize(&mut self, output: &[u8]) {
+        let last_mapped_line = self.generated_line;
         self.update_generated_line_and_column(output);
+        // Minified output can end on a continuation line without a trailing newline.
+        if self.generated_line != last_mapped_line && self.generated_column != 0 {
+            self.cover_line();
+        }
     }
 
     pub fn into_sourcemap(self) -> oxc_sourcemap::SourceMap<'a> {

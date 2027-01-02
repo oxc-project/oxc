@@ -273,9 +273,9 @@ export function generateSourceMap(state: State, output: string, options: Options
     previousOriginalColumn = originalColumn;
   }
 
-  // Cover the lines after the last mapping, like Rust's `SourcemapBuilder::finalize`. Only a line
-  // which a line break leaves is covered, so the last line gets no segment and no `;` opens it.
-  while (nextLineStart !== Infinity) {
+  // Cover remaining lines like Rust's `SourcemapBuilder::finalize`. A trailing newline
+  // does not open another line of code.
+  while (nextLineStart < output.length) {
     if (mappingLength + MAX_MAPPING_SEGMENT_LENGTH > mappingBuffer.length) {
       mappingBuffer = growMappingBuffer(mappingBuffer, mappingLength);
     }
@@ -285,7 +285,10 @@ export function generateSourceMap(state: State, output: string, options: Options
     lineStart = nextLineStart;
     nextLineStart = findNextLineStart(output, lineStart, useOutputLineFeedFastPath);
     hasSegmentOnLine = false;
-    if (nextLineStart !== Infinity) mappingBuffer[mappingLength++] = 59; // `;`
+    mappingBuffer[mappingLength++] = 59; // `;`
+  }
+  if (!hasSegmentOnLine) {
+    mappingLength = writeCoverSegment(mappingBuffer, mappingLength);
   }
 
   return {
