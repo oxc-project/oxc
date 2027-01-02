@@ -48,18 +48,6 @@ fn iterable_to_array(span: Span, ctor_name: &str) -> OxcDiagnostic {
     .with_label(span)
 }
 
-fn iterable_to_array_in_for_of(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Using a spread operator here creates a new array unnecessarily.")
-        .with_help("`for…of` can iterate over iterable, it's unnecessary to convert to an array.")
-        .with_label(span)
-}
-
-fn iterable_to_array_in_yield_star(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Using a spread operator here creates a new array unnecessarily.")
-        .with_help("`yield*` can delegate to another iterable, so it's unnecessary to convert the iterable to an array.")
-        .with_label(span)
-}
-
 fn clone(span: Span, is_array: bool, method_name: Option<&str>) -> OxcDiagnostic {
     let noun = if is_array { "array" } else { "object" };
     OxcDiagnostic::warn(format!("Using a spread operator here creates a new {noun} unnecessarily."))
@@ -106,11 +94,10 @@ declare_oxc_lint!(
     ///   - `Promise.{all,allSettled,any,race}(…)`
     ///   - `Object.fromEntries(…)`
     ///
-    /// The `for…of` loop can iterate over any iterable object not just array,
-    /// so it's unnecessary to convert the iterable to an array.
-    ///
-    /// The `yield*` can delegate to another iterable, so it's unnecessary to
-    /// convert the iterable to an array.
+    /// Snapshots in `for…of`, `for await…of`, and `yield*` are allowed: a loop
+    /// body or a generator caller can change the collection between values.
+    /// Redundant copies of fresh arrays, such as
+    /// `[...Object.entries(object)]`, are still reported.
     ///
     /// ### Examples
     ///
@@ -119,12 +106,6 @@ declare_oxc_lint!(
     /// const array = [firstElement, ...[secondElement], thirdElement];
     ///
     /// await Promise.all([...iterable])
-    ///
-    /// for (const foo of [...set]);
-    ///
-    /// function * foo() {
-    /// 	yield * [...anotherGenerator()];
-    /// }
     ///
     /// function foo(bar) {
     /// 	return [...bar.map(x => x * 2)];
@@ -137,10 +118,9 @@ declare_oxc_lint!(
     ///
     /// await Promise.all(iterable);
     ///
-    /// for (const foo of set);
-    ///
-    /// function * foo() {
-    /// 	yield * anotherGenerator();
+    /// // Listeners added during dispatch should not receive this event.
+    /// for (const listener of [...listeners]) {
+    /// 	listener(event);
     /// }
     ///
     /// function foo(bar) {
@@ -386,24 +366,12 @@ fn check_useless_iterable_to_array<'a>(
 
     let span = Span::sized(spread_elem.span.start, 3);
 
+    // Snapshots in `for…of`, `for await…of`, and `yield*` are allowed: the loop
+    // body or the generator caller can change the collection between values, so
+    // removing the copy is not safe. Fall through to `check_useless_clone`,
+    // which still reports redundant copies of fresh arrays such as
+    // `[...Object.entries(object)]`.
     match parent.kind() {
-        AstKind::ForOfStatement(for_of_stmt) => {
-            if for_of_stmt.right.without_parentheses().span() == array_expr.span {
-                ctx.diagnostic(iterable_to_array_in_for_of(span));
-                return true;
-            }
-            false
-        }
-        AstKind::YieldExpression(yield_expr) => {
-            if yield_expr.delegate
-                && yield_expr.argument.as_ref().is_some_and(|arg| arg.span() == array_expr.span)
-            {
-                ctx.diagnostic(iterable_to_array_in_yield_star(span));
-                return true;
-            }
-            false
-        }
-
         AstKind::NewExpression(new_expr) => {
             if !((is_new_map_or_set_with_iterable(new_expr) || is_new_typed_array(new_expr))
                 && new_expr.arguments[0].span().contains_inclusive(array_expr.span))
@@ -697,6 +665,22 @@ fn test() {
         "[...new Float64Array(buf).slice(0)]",
         "[...new BigInt64Array(buf).slice(0)]",
         "[...new BigUint64Array(buf).slice(0)]",
+        // Snapshots in for-of, for await-of, and yield* are allowed
+        // https://github.com/sindresorhus/eslint-plugin-unicorn/issues/4135
+        r"for (const foo of [...iterable]);",
+        r"async () => {for await (const foo of [...iterable]);}",
+        r"for (const foo of [...(( iterable ))]);",
+        r"for (const foo of (( [...(( iterable ))] )));",
+        r"for (const foo of[...iterable]);",
+        r"function * fn() {yield* [...iterable];}",
+        r"function * fn() {yield* [...(( iterable ))];}",
+        // A snapshot can be intentional when the loop body mutates the source
+        r"
+        const listeners = getListeners();
+        for (const listener of [...listeners]) {
+            listener(event);
+        }
+        ",
     ];
 
     #[expect(clippy::literal_string_with_formatting_args)]
@@ -764,16 +748,10 @@ fn test() {
         r"const array = Array.from([...iterable])",
         r"const typed = BigUint64Array.from([...iterable])",
         r"const object = Object.fromEntries([...iterable])",
-        r"for (const foo of [...iterable]);",
-        r"async () => {for await (const foo of [...iterable]);}",
         r"const map = new Map([...iterable,])",
-        r"for (const foo of [...iterable]);",
         r"const map = new Map([...iterable,],)",
         r"const map = new Map([...(( iterable ))])",
-        r"for (const foo of [...(( iterable ))]);",
         r"const map = new Map((( [...(( iterable ))] )))",
-        r"for (const foo of (( [...(( iterable ))] )));",
-        r"for (const foo of [...iterable]);",
         r"[...foo.concat(bar)]",
         r"[...foo.copyWithin(-2)]",
         r"[...foo.filter(bar)]",
@@ -794,8 +772,6 @@ fn test() {
         r"[...Array.of()]",
         r"[...await Promise.all(foo)]",
         r"[...await Promise.allSettled(foo)]",
-        r"for (const foo of[...iterable]);",
-        r"for (const foo of[...iterable2]);",
         // https://github.com/getsentry/sentry/blob/9e4359030e7ec088aa3f47582f1afbad539a6377/static/app/views/performance/database/useAvailableDurationAggregates.tsx#L15-L17
         r"
         if (organization.features?.includes('performance-database-view-percentiles')) {
@@ -895,6 +871,12 @@ fn test() {
         (
             "function f(undefined) { const a = [...[,]]; }",
             "function f(undefined) { const a = [void 0]; }",
+        ),
+        // A fresh array is already a snapshot, so copying it again is
+        // redundant even in a for-of loop
+        (
+            "for (const [key, value] of [...Object.entries(object)]) { consume(key, value); }",
+            "for (const [key, value] of Object.entries(object)) { consume(key, value); }",
         ),
     ];
     Tester::new(NoUselessSpread::NAME, NoUselessSpread::PLUGIN, pass, fail)
