@@ -1635,6 +1635,7 @@ export interface DummyRuleMap {
   "unicorn/no-unnecessary-array-flat-depth"?: RuleNoConfig;
   "unicorn/no-unnecessary-array-splice-count"?: RuleNoConfig;
   "unicorn/no-unnecessary-await"?: RuleNoConfig;
+  "unicorn/no-unnecessary-fetch-options"?: RuleNoConfig;
   "unicorn/no-unnecessary-slice-end"?: RuleNoConfig;
   "unicorn/no-unreadable-array-destructuring"?: RuleNoConfig;
   "unicorn/no-unreadable-iife"?: RuleNoConfig;

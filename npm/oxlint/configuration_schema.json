@@ -9481,6 +9481,9 @@
         "unicorn/no-unnecessary-await": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "unicorn/no-unnecessary-fetch-options": {
+          "$ref": "#/definitions/RuleNoConfig"
+        },
         "unicorn/no-unnecessary-slice-end": {
           "$ref": "#/definitions/RuleNoConfig"
         },
