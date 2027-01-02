@@ -1,46 +1,22 @@
 use oxc_allocator::Allocator;
-use oxc_ast::ast::{IdentifierReference, Statement};
-use oxc_ecmascript::{
-    GlobalContext,
-    constant_evaluation::{DetermineValueType, ValueType},
-};
-use oxc_parser::Source;
-use oxc_span::SourceType;
+use oxc_ecmascript::constant_evaluation::{DetermineValueType, ValueType};
 
-struct GlobalReferenceChecker {
-    global_variable_names: Vec<String>,
-}
+use super::Globals;
 
-impl<'a> GlobalContext<'a> for GlobalReferenceChecker {
-    fn is_global_reference(&self, ident: &IdentifierReference<'a>) -> bool {
-        self.global_variable_names.iter().any(|name| name == ident.name.as_str())
-    }
-}
-
+#[track_caller]
 fn test(source_text: &str, expected: ValueType) {
-    test_with_global_variables(
-        source_text,
-        vec!["undefined".to_string(), "NaN".to_string(), "Infinity".to_string()],
-        expected,
-    );
+    test_with_global_variables(source_text, &["undefined", "NaN", "Infinity"], expected);
 }
 
+#[track_caller]
 fn test_with_global_variables(
     source_text: &str,
-    global_variable_names: Vec<String>,
+    global_variable_names: &[&str],
     expected: ValueType,
 ) {
     let allocator = Allocator::default();
-    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
-    assert!(!ret.fatal_error, "{source_text}");
-    assert!(ret.diagnostics.is_empty(), "{source_text}");
-
-    let global_reference_checker = GlobalReferenceChecker { global_variable_names };
-
-    let Some(Statement::ExpressionStatement(stmt)) = &ret.program.body.first() else {
-        panic!("should have a expression statement body: {source_text}");
-    };
-    let result = stmt.expression.value_type(&global_reference_checker);
+    let expression = super::parse_expression(&allocator, source_text);
+    let result = expression.value_type(&Globals(global_variable_names));
     assert_eq!(result, expected, "{source_text}");
 }
 
@@ -66,11 +42,11 @@ fn literal_tests() {
 #[test]
 fn identifier_tests() {
     test("undefined", ValueType::Undefined);
-    test_with_global_variables("undefined", vec![], ValueType::Undetermined);
+    test_with_global_variables("undefined", &[], ValueType::Undetermined);
     test("NaN", ValueType::Number);
-    test_with_global_variables("NaN", vec![], ValueType::Undetermined);
+    test_with_global_variables("NaN", &[], ValueType::Undetermined);
     test("Infinity", ValueType::Number);
-    test_with_global_variables("Infinity", vec![], ValueType::Undetermined);
+    test_with_global_variables("Infinity", &[], ValueType::Undetermined);
     test("foo", ValueType::Undetermined);
 }
 
