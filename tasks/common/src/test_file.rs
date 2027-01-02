@@ -99,6 +99,19 @@ impl TestFiles {
             ].into_iter().map(TestFile::new).collect(),
         }
     }
+
+    pub fn non_ascii() -> Self {
+        Self {
+            files: [
+                // Non-ASCII text including various scripts (e.g. Arabic, Cyrillic, CJK) (444KB, 13%
+                // non-ASCII bytes)
+                "https://cdn.jsdelivr.net/npm/moment@2.29.1/min/locales.js",
+            ]
+            .into_iter()
+            .map(TestFile::new)
+            .collect(),
+        }
+    }
 }
 
 pub struct TestFile {

@@ -42,7 +42,9 @@ fn bench_parser(criterion: &mut Criterion) {
 fn bench_estree(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("estree");
 
-    for file in TestFiles::complicated().files().iter().take(1) {
+    for file in
+        TestFiles::complicated().files().iter().take(1).chain(TestFiles::non_ascii().files())
+    {
         let id = BenchmarkId::from_parameter(&file.file_name);
         let source_text = &file.source_text;
         let source_type = file.source_type;
@@ -77,7 +79,9 @@ fn bench_estree(criterion: &mut Criterion) {
 fn bench_estree_tokens(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("estree_tokens");
 
-    for file in TestFiles::complicated().files().iter().take(1) {
+    for file in
+        TestFiles::complicated().files().iter().take(1).chain(TestFiles::non_ascii().files())
+    {
         let id = BenchmarkId::from_parameter(&file.file_name);
         let source_text = &file.source_text;
         let source_type = file.source_type;
