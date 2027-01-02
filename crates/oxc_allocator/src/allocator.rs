@@ -171,8 +171,8 @@ use oxc_data_structures::assert_unchecked;
 /// [`HashMap::new_in`], and all other methods which store data in the arena will refuse to compile
 /// if called with a [`Drop`] type.
 ///
-/// ```compile_fail
-/// use oxc_allocator::{Allocator, Box};
+/// ```compile_fail,E0080
+/// use oxc_allocator::Allocator;
 /// let allocator = Allocator::new();
 ///
 /// struct Foo {
@@ -184,12 +184,12 @@ use oxc_data_structures::assert_unchecked;
 /// }
 ///
 /// // This will fail to compile because `Foo` implements `Drop`
-/// let foo = Box::new_in(Foo { a: 0 }, &allocator);
+/// let foo = allocator.alloc(Foo { a: 0 });
 /// ```
 ///
-/// ```compile_fail
+/// ```compile_fail,E0080
 /// use oxc_allocator::{Allocator, Box};
-/// let allocator = Allocator::new();
+/// let allocator = &Allocator::new();
 ///
 /// struct Bar {
 ///     v: std::vec::Vec<u8>,

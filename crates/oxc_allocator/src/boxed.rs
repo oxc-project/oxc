@@ -80,7 +80,7 @@ impl<'alloc, T> Box<'alloc, T> {
     ///
     /// The `Box` cannot outlive the `Allocator`. This fails to compile:
     ///
-    /// ```compile_fail
+    /// ```compile_fail,E0597
     /// use oxc_allocator::{Allocator, Box};
     ///
     /// let boxed = {
