@@ -1,0 +1,388 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"foo" as foo} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `default` over string literal `"default"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"default" as defaultExport} from "foo";
+   ·         ─────────
+   ╰────
+  help: Replace `"default"` with `default`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"foo" as foo, "bar" as bar} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"bar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:23]
+ 1 │ import {"foo" as foo, "bar" as bar} from "foo";
+   ·                       ─────
+   ╰────
+  help: Replace `"bar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"foo" as foo} from "foo" with {type: "json"};
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"foo"as foo} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"\u0066oo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"\u0066oo" as foo} from "foo";
+   ·         ──────────
+   ╰────
+  help: Replace `"\u0066oo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"bar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:2:16]
+ 1 │ const foo = 1;
+ 2 │ export {foo as "bar"};
+   ·                ─────
+   ╰────
+  help: Replace `"bar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `default` over string literal `"default"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:2:16]
+ 1 │ const foo = 1;
+ 2 │ export {foo as "default"};
+   ·                ─────────
+   ╰────
+  help: Replace `"default"` with `default`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"bar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:2:16]
+ 1 │ const foo = 1, baz = 2;
+ 2 │ export {foo as "bar", baz as "qux"};
+   ·                ─────
+   ╰────
+  help: Replace `"bar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `qux` over string literal `"qux"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:2:30]
+ 1 │ const foo = 1, baz = 2;
+ 2 │ export {foo as "bar", baz as "qux"};
+   ·                              ─────
+   ╰────
+  help: Replace `"qux"` with `qux`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"bar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:2:15]
+ 1 │ const foo = 1;
+ 2 │ export {foo as"bar"};
+   ·               ─────
+   ╰────
+  help: Replace `"bar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"\u0062ar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:2:16]
+ 1 │ const foo = 1;
+ 2 │ export {foo as "\u0062ar"};
+   ·                ──────────
+   ╰────
+  help: Replace `"\u0062ar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"foo" as bar} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `default` over string literal `"default"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"default" as defaultExport} from "foo";
+   ·         ─────────
+   ╰────
+  help: Replace `"default"` with `default`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"foo" as bar, "baz" as qux} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `baz` over string literal `"baz"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:23]
+ 1 │ export {"foo" as bar, "baz" as qux} from "foo";
+   ·                       ─────
+   ╰────
+  help: Replace `"baz"` with `baz`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"foo"} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"foo" as "bar"} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"bar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:18]
+ 1 │ export {"foo" as "bar"} from "foo";
+   ·                  ─────
+   ╰────
+  help: Replace `"bar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"foo"as bar} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"foo"as"bar"} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"bar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:16]
+ 1 │ export {"foo"as"bar"} from "foo";
+   ·                ─────
+   ╰────
+  help: Replace `"bar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:14]
+ 1 │ import type {"foo" as Foo} from "foo";
+   ·              ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:14]
+ 1 │ export type {"foo" as Foo} from "foo";
+   ·              ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:13]
+ 1 │ export * as "foo" from "foo";
+   ·             ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:12]
+ 1 │ export * as"foo" from "foo";
+   ·            ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `type` over string literal `"type"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:29]
+ 1 │ import foo from "foo" with {"type": "json"};
+   ·                             ──────
+   ╰────
+  help: Replace `"type"` with `type`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `type` over string literal `"type"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:31]
+ 1 │ export {foo} from "foo" with {"type": "json"};
+   ·                               ──────
+   ╰────
+  help: Replace `"type"` with `type`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `type` over string literal `"type"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:28]
+ 1 │ import foo from "foo" with{"type":"json"};
+   ·                            ──────
+   ╰────
+  help: Replace `"type"` with `type`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `type` over string literal `"type"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:29]
+ 1 │ import foo from "foo" with {"type": "json", "other": "x"};
+   ·                             ──────
+   ╰────
+  help: Replace `"type"` with `type`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `other` over string literal `"other"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:45]
+ 1 │ import foo from "foo" with {"type": "json", "other": "x"};
+   ·                                             ───────
+   ╰────
+  help: Replace `"other"` with `other`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `if` over string literal `"if"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"if" as foo} from "foo";
+   ·         ────
+   ╰────
+  help: Replace `"if"` with `if`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `yield` over string literal `"yield"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"yield" as foo} from "foo";
+   ·         ───────
+   ╰────
+  help: Replace `"yield"` with `yield`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `default` over string literal `"default"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:29]
+ 1 │ import foo from "foo" with {"default": "json"};
+   ·                             ─────────
+   ╰────
+  help: Replace `"default"` with `default`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"foo" as "foo"} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:18]
+ 1 │ export {"foo" as "foo"} from "foo";
+   ·                  ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `entryPoint` over string literal `"entryPoint"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"entryPoint"} from "./module.js";
+   ·         ────────────
+   ╰────
+  help: Replace `"entryPoint"` with `entryPoint`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:12]
+ 1 │ export * as"foo"from"foo";
+   ·            ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:13]
+ 1 │ export * as "foo" from "foo" with {"type": "json"};
+   ·             ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `type` over string literal `"type"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:36]
+ 1 │ export * as "foo" from "foo" with {"type": "json"};
+   ·                                    ──────
+   ╰────
+  help: Replace `"type"` with `type`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:13]
+ 1 │ import {type"foo" as Foo} from "foo";
+   ·             ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:13]
+ 1 │ export {type"foo"as"bar"} from "foo";
+   ·             ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"bar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:20]
+ 1 │ export {type"foo"as"bar"} from "foo";
+   ·                    ─────
+   ╰────
+  help: Replace `"bar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"foo"/*comment*/as foo} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"bar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:2:26]
+ 1 │ const foo = 1;
+ 2 │ export {foo as/*comment*/"bar"};
+   ·                          ─────
+   ╰────
+  help: Replace `"bar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `café` over string literal `"café"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"café" as cafe, "$" as dollar, "_" as underscore} from "foo";
+   ·         ──────
+   ╰────
+  help: Replace `"café"` with `café`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `$` over string literal `"$"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:26]
+ 1 │ import {"café" as cafe, "$" as dollar, "_" as underscore} from "foo";
+   ·                         ───
+   ╰────
+  help: Replace `"$"` with `$`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `_` over string literal `"_"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:41]
+ 1 │ import {"café" as cafe, "$" as dollar, "_" as underscore} from "foo";
+   ·                                        ───
+   ╰────
+  help: Replace `"_"` with `_`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `bar` over string literal `"bar"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:23]
+ 1 │ export {"a string" as "bar"} from "foo";
+   ·                       ─────
+   ╰────
+  help: Replace `"bar"` with `bar`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `foo` over string literal `"foo"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"foo" as "a string"} from "foo";
+   ·         ─────
+   ╰────
+  help: Replace `"foo"` with `foo`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `type` over string literal `"type"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ export {"type"} from "foo";
+   ·         ──────
+   ╰────
+  help: Replace `"type"` with `type`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `type` over string literal `"type"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:9]
+ 1 │ import {"type" as t} from "foo";
+   ·         ──────
+   ╰────
+  help: Replace `"type"` with `type`.
+
+  ⚠ unicorn(prefer-identifier-import-export-specifiers): Prefer identifier `type` over string literal `"type"`.
+   ╭─[prefer_identifier_import_export_specifiers.tsx:1:28]
+ 1 │ declare module "foo" with {"type": "json"} {}
+   ·                            ──────
+   ╰────
+  help: Replace `"type"` with `type`.

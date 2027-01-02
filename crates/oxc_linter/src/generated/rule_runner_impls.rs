@@ -3853,6 +3853,11 @@ impl RuleRunner for crate::rules::unicorn::prefer_global_this::PreferGlobalThis 
     const RUN_FUNCTIONS: RuleRunFunctionsImplemented = RuleRunFunctionsImplemented::Run;
 }
 
+impl RuleRunner for crate::rules::unicorn::prefer_identifier_import_export_specifiers::PreferIdentifierImportExportSpecifiers {
+    const NODE_TYPES: Option<&AstTypesBitset> = Some(&AstTypesBitset::from_types(&[AstType::ExportAllDeclaration, AstType::ExportFromDeclaration, AstType::ExportNamedDeclaration, AstType::ImportDeclaration, AstType::WithClause]));
+    const RUN_FUNCTIONS: RuleRunFunctionsImplemented = RuleRunFunctionsImplemented::Run;
+}
+
 impl RuleRunner
     for crate::rules::unicorn::prefer_import_meta_properties::PreferImportMetaProperties
 {
