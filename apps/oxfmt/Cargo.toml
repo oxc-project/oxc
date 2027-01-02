@@ -78,12 +78,14 @@ mimalloc-safe = { workspace = true, optional = true, features = ["skip_collect_o
 mimalloc-safe = { workspace = true, optional = true, features = [
   "skip_collect_on_exit",
   "local_dynamic_tls",
+  "no_thp", # Huge pages roughly double peak memory for almost no speedup
 ] }
 
 [target.'cfg(all(target_os = "linux", target_arch = "aarch64"))'.dependencies]
 mimalloc-safe = { workspace = true, optional = true, features = [
   "skip_collect_on_exit",
   "local_dynamic_tls",
+  "no_thp", # Huge pages roughly double peak memory for almost no speedup
   "no_opt_arch",
 ] }
 
