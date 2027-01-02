@@ -311,7 +311,7 @@ fn binary_operation_evaluate_value_to<'a>(
             };
             // For now, ignore the result if it large or has a decimal part
             // so that the output does not become bigger than the input.
-            if result.is_finite() && (result.fract() != 0.0 || result.log10() > 4.0) {
+            if result.is_finite() && (result.fract() != 0.0 || result.abs().log10() > 4.0) {
                 return None;
             }
             Some(ConstantValue::Number(result))
@@ -818,5 +818,38 @@ pub(super) mod tests {
         let result = single.evaluate_value(&ctx).unwrap().into_string().unwrap();
         assert_eq!(allocator.used_bytes() - before, 0);
         assert_eq!(result.as_str(), Some(chunk.as_str()));
+    }
+
+    #[test]
+    fn large_negative_exponential_is_not_folded() {
+        let allocator = Allocator::new();
+        let ctx = TestContext(DummyAstBuilder::new(&allocator));
+        let num = |n: f64| Expression::new_numeric_literal(SPAN, n, None, &ctx);
+        let neg = |n: f64| {
+            Expression::new_unary_expression(SPAN, UnaryOperator::UnaryNegation, num(n), &ctx)
+        };
+        let pow = |left, right| {
+            Expression::new_binary_expression(SPAN, left, BinaryOperator::Exponential, right, &ctx)
+        };
+
+        // Positive large results (`10 ** 5 = 100_000`) are skipped to avoid larger output.
+        assert!(pow(num(10.0), num(5.0)).evaluate_value(&ctx).is_none());
+        // Negative bases with odd exponents must follow the same magnitude limit.
+        assert!(pow(neg(10.0), num(5.0)).evaluate_value(&ctx).is_none());
+        assert!(pow(neg(2.0), num(53.0)).evaluate_value(&ctx).is_none());
+        assert!(pow(neg(10_001.0), num(1.0)).evaluate_value(&ctx).is_none());
+        // Small negative results (`(-10) ** 3 = -1000`) and boundary (`-10_000`, `10_000`) still fold.
+        assert_eq!(
+            pow(neg(10.0), num(3.0)).evaluate_value(&ctx).unwrap().into_number(),
+            Some(-1000.0)
+        );
+        assert_eq!(
+            pow(neg(10_000.0), num(1.0)).evaluate_value(&ctx).unwrap().into_number(),
+            Some(-10_000.0)
+        );
+        assert_eq!(
+            pow(neg(10.0), num(4.0)).evaluate_value(&ctx).unwrap().into_number(),
+            Some(10_000.0)
+        );
     }
 }
