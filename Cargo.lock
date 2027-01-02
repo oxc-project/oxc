@@ -2311,6 +2311,7 @@ dependencies = [
  "smallvec 2.0.0",
  "unicode-segmentation",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
