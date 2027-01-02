@@ -892,6 +892,7 @@ pub use crate::rules::vue::require_prop_types::RequirePropTypes as VueRequirePro
 pub use crate::rules::vue::require_render_return::RequireRenderReturn as VueRequireRenderReturn;
 pub use crate::rules::vue::require_slots_as_functions::RequireSlotsAsFunctions as VueRequireSlotsAsFunctions;
 pub use crate::rules::vue::require_typed_ref::RequireTypedRef as VueRequireTypedRef;
+pub use crate::rules::vue::require_valid_default_prop::RequireValidDefaultProp as VueRequireValidDefaultProp;
 pub use crate::rules::vue::return_in_computed_property::ReturnInComputedProperty as VueReturnInComputedProperty;
 pub use crate::rules::vue::return_in_emits_validator::ReturnInEmitsValidator as VueReturnInEmitsValidator;
 pub use crate::rules::vue::valid_define_emits::ValidDefineEmits as VueValidDefineEmits;
@@ -1801,6 +1802,7 @@ pub enum RuleEnum {
     VueRequireRenderReturn(VueRequireRenderReturn),
     VueRequireSlotsAsFunctions(VueRequireSlotsAsFunctions),
     VueRequireTypedRef(VueRequireTypedRef),
+    VueRequireValidDefaultProp(VueRequireValidDefaultProp),
     VueReturnInComputedProperty(VueReturnInComputedProperty),
     VueReturnInEmitsValidator(VueReturnInEmitsValidator),
     VueValidDefineEmits(VueValidDefineEmits),
@@ -2691,13 +2693,14 @@ const VUE_REQUIRE_PROP_TYPES_ID: usize = 879usize;
 const VUE_REQUIRE_RENDER_RETURN_ID: usize = 880usize;
 const VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID: usize = 881usize;
 const VUE_REQUIRE_TYPED_REF_ID: usize = 882usize;
-const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 883usize;
-const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 884usize;
-const VUE_VALID_DEFINE_EMITS_ID: usize = 885usize;
-const VUE_VALID_DEFINE_OPTIONS_ID: usize = 886usize;
-const VUE_VALID_DEFINE_PROPS_ID: usize = 887usize;
-const VUE_VALID_NEXT_TICK_ID: usize = 888usize;
-static RULE_NAMES: [&str; 889usize] = [
+const VUE_REQUIRE_VALID_DEFAULT_PROP_ID: usize = 883usize;
+const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 884usize;
+const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 885usize;
+const VUE_VALID_DEFINE_EMITS_ID: usize = 886usize;
+const VUE_VALID_DEFINE_OPTIONS_ID: usize = 887usize;
+const VUE_VALID_DEFINE_PROPS_ID: usize = 888usize;
+const VUE_VALID_NEXT_TICK_ID: usize = 889usize;
+static RULE_NAMES: [&str; 890usize] = [
     ImportConsistentTypeSpecifierStyle::NAME,
     ImportDefault::NAME,
     ImportExport::NAME,
@@ -3581,6 +3584,7 @@ static RULE_NAMES: [&str; 889usize] = [
     VueRequireRenderReturn::NAME,
     VueRequireSlotsAsFunctions::NAME,
     VueRequireTypedRef::NAME,
+    VueRequireValidDefaultProp::NAME,
     VueReturnInComputedProperty::NAME,
     VueReturnInEmitsValidator::NAME,
     VueValidDefineEmits::NAME,
@@ -4616,6 +4620,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(_) => VUE_REQUIRE_RENDER_RETURN_ID,
             Self::VueRequireSlotsAsFunctions(_) => VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID,
             Self::VueRequireTypedRef(_) => VUE_REQUIRE_TYPED_REF_ID,
+            Self::VueRequireValidDefaultProp(_) => VUE_REQUIRE_VALID_DEFAULT_PROP_ID,
             Self::VueReturnInComputedProperty(_) => VUE_RETURN_IN_COMPUTED_PROPERTY_ID,
             Self::VueReturnInEmitsValidator(_) => VUE_RETURN_IN_EMITS_VALIDATOR_ID,
             Self::VueValidDefineEmits(_) => VUE_VALID_DEFINE_EMITS_ID,
@@ -5702,6 +5707,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(_) => VueRequireRenderReturn::CATEGORY,
             Self::VueRequireSlotsAsFunctions(_) => VueRequireSlotsAsFunctions::CATEGORY,
             Self::VueRequireTypedRef(_) => VueRequireTypedRef::CATEGORY,
+            Self::VueRequireValidDefaultProp(_) => VueRequireValidDefaultProp::CATEGORY,
             Self::VueReturnInComputedProperty(_) => VueReturnInComputedProperty::CATEGORY,
             Self::VueReturnInEmitsValidator(_) => VueReturnInEmitsValidator::CATEGORY,
             Self::VueValidDefineEmits(_) => VueValidDefineEmits::CATEGORY,
@@ -6718,6 +6724,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(_) => VueRequireRenderReturn::FIX,
             Self::VueRequireSlotsAsFunctions(_) => VueRequireSlotsAsFunctions::FIX,
             Self::VueRequireTypedRef(_) => VueRequireTypedRef::FIX,
+            Self::VueRequireValidDefaultProp(_) => VueRequireValidDefaultProp::FIX,
             Self::VueReturnInComputedProperty(_) => VueReturnInComputedProperty::FIX,
             Self::VueReturnInEmitsValidator(_) => VueReturnInEmitsValidator::FIX,
             Self::VueValidDefineEmits(_) => VueValidDefineEmits::FIX,
@@ -8030,6 +8037,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(_) => VueRequireRenderReturn::documentation(),
             Self::VueRequireSlotsAsFunctions(_) => VueRequireSlotsAsFunctions::documentation(),
             Self::VueRequireTypedRef(_) => VueRequireTypedRef::documentation(),
+            Self::VueRequireValidDefaultProp(_) => VueRequireValidDefaultProp::documentation(),
             Self::VueReturnInComputedProperty(_) => VueReturnInComputedProperty::documentation(),
             Self::VueReturnInEmitsValidator(_) => VueReturnInEmitsValidator::documentation(),
             Self::VueValidDefineEmits(_) => VueValidDefineEmits::documentation(),
@@ -10589,6 +10597,10 @@ impl RuleEnum {
             }
             Self::VueRequireTypedRef(_) => VueRequireTypedRef::config_schema(generator)
                 .or_else(|| VueRequireTypedRef::schema(generator)),
+            Self::VueRequireValidDefaultProp(_) => {
+                VueRequireValidDefaultProp::config_schema(generator)
+                    .or_else(|| VueRequireValidDefaultProp::schema(generator))
+            }
             Self::VueReturnInComputedProperty(_) => {
                 VueReturnInComputedProperty::config_schema(generator)
                     .or_else(|| VueReturnInComputedProperty::schema(generator))
@@ -11492,6 +11504,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(_) => "vue",
             Self::VueRequireSlotsAsFunctions(_) => "vue",
             Self::VueRequireTypedRef(_) => "vue",
+            Self::VueRequireValidDefaultProp(_) => "vue",
             Self::VueReturnInComputedProperty(_) => "vue",
             Self::VueReturnInEmitsValidator(_) => "vue",
             Self::VueValidDefineEmits(_) => "vue",
@@ -13540,6 +13553,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(rule) => rule.run(node, ctx),
             Self::VueRequireSlotsAsFunctions(rule) => rule.run(node, ctx),
             Self::VueRequireTypedRef(rule) => rule.run(node, ctx),
+            Self::VueRequireValidDefaultProp(rule) => rule.run(node, ctx),
             Self::VueReturnInComputedProperty(rule) => rule.run(node, ctx),
             Self::VueReturnInEmitsValidator(rule) => rule.run(node, ctx),
             Self::VueValidDefineEmits(rule) => rule.run(node, ctx),
@@ -14446,6 +14460,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(rule) => rule.run_once(ctx),
             Self::VueRequireSlotsAsFunctions(rule) => rule.run_once(ctx),
             Self::VueRequireTypedRef(rule) => rule.run_once(ctx),
+            Self::VueRequireValidDefaultProp(rule) => rule.run_once(ctx),
             Self::VueReturnInComputedProperty(rule) => rule.run_once(ctx),
             Self::VueReturnInEmitsValidator(rule) => rule.run_once(ctx),
             Self::VueValidDefineEmits(rule) => rule.run_once(ctx),
@@ -15350,6 +15365,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(rule) => rule.should_run(ctx),
             Self::VueRequireSlotsAsFunctions(rule) => rule.should_run(ctx),
             Self::VueRequireTypedRef(rule) => rule.should_run(ctx),
+            Self::VueRequireValidDefaultProp(rule) => rule.should_run(ctx),
             Self::VueReturnInComputedProperty(rule) => rule.should_run(ctx),
             Self::VueReturnInEmitsValidator(rule) => rule.should_run(ctx),
             Self::VueValidDefineEmits(rule) => rule.should_run(ctx),
@@ -16390,6 +16406,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(_) => VueRequireRenderReturn::FLAGS,
             Self::VueRequireSlotsAsFunctions(_) => VueRequireSlotsAsFunctions::FLAGS,
             Self::VueRequireTypedRef(_) => VueRequireTypedRef::FLAGS,
+            Self::VueRequireValidDefaultProp(_) => VueRequireValidDefaultProp::FLAGS,
             Self::VueReturnInComputedProperty(_) => VueReturnInComputedProperty::FLAGS,
             Self::VueReturnInEmitsValidator(_) => VueReturnInEmitsValidator::FLAGS,
             Self::VueValidDefineEmits(_) => VueValidDefineEmits::FLAGS,
@@ -17482,6 +17499,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(_) => VueRequireRenderReturn::VERSION,
             Self::VueRequireSlotsAsFunctions(_) => VueRequireSlotsAsFunctions::VERSION,
             Self::VueRequireTypedRef(_) => VueRequireTypedRef::VERSION,
+            Self::VueRequireValidDefaultProp(_) => VueRequireValidDefaultProp::VERSION,
             Self::VueReturnInComputedProperty(_) => VueReturnInComputedProperty::VERSION,
             Self::VueReturnInEmitsValidator(_) => VueReturnInEmitsValidator::VERSION,
             Self::VueValidDefineEmits(_) => VueValidDefineEmits::VERSION,
@@ -18503,6 +18521,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(_) => VueRequireRenderReturn::INFO,
             Self::VueRequireSlotsAsFunctions(_) => VueRequireSlotsAsFunctions::INFO,
             Self::VueRequireTypedRef(_) => VueRequireTypedRef::INFO,
+            Self::VueRequireValidDefaultProp(_) => VueRequireValidDefaultProp::INFO,
             Self::VueReturnInComputedProperty(_) => VueReturnInComputedProperty::INFO,
             Self::VueReturnInEmitsValidator(_) => VueReturnInEmitsValidator::INFO,
             Self::VueValidDefineEmits(_) => VueValidDefineEmits::INFO,
@@ -19401,6 +19420,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(rule) => rule.types_info(),
             Self::VueRequireSlotsAsFunctions(rule) => rule.types_info(),
             Self::VueRequireTypedRef(rule) => rule.types_info(),
+            Self::VueRequireValidDefaultProp(rule) => rule.types_info(),
             Self::VueReturnInComputedProperty(rule) => rule.types_info(),
             Self::VueReturnInEmitsValidator(rule) => rule.types_info(),
             Self::VueValidDefineEmits(rule) => rule.types_info(),
@@ -20294,6 +20314,7 @@ impl RuleEnum {
             Self::VueRequireRenderReturn(rule) => rule.run_info(),
             Self::VueRequireSlotsAsFunctions(rule) => rule.run_info(),
             Self::VueRequireTypedRef(rule) => rule.run_info(),
+            Self::VueRequireValidDefaultProp(rule) => rule.run_info(),
             Self::VueReturnInComputedProperty(rule) => rule.run_info(),
             Self::VueReturnInEmitsValidator(rule) => rule.run_info(),
             Self::VueValidDefineEmits(rule) => rule.run_info(),
@@ -21331,6 +21352,7 @@ pub static RULES: std::sync::LazyLock<Vec<RuleEnum>> = std::sync::LazyLock::new(
         RuleEnum::VueRequireRenderReturn(VueRequireRenderReturn::default()),
         RuleEnum::VueRequireSlotsAsFunctions(VueRequireSlotsAsFunctions::default()),
         RuleEnum::VueRequireTypedRef(VueRequireTypedRef::default()),
+        RuleEnum::VueRequireValidDefaultProp(VueRequireValidDefaultProp::default()),
         RuleEnum::VueReturnInComputedProperty(VueReturnInComputedProperty::default()),
         RuleEnum::VueReturnInEmitsValidator(VueReturnInEmitsValidator::default()),
         RuleEnum::VueValidDefineEmits(VueValidDefineEmits::default()),
