@@ -2643,9 +2643,9 @@ dependencies = [
 
 [[package]]
 name = "oxc_sourcemap"
-version = "11.0.0"
+version = "11.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7b84f2c93265466ba1945dc76bde5b54ebd14e160a8f483a84a740b06a8397f"
+checksum = "a1e782927c757eb57d5ba4c9ba6c70c488c7f8ea9772582bd0d9bee7fde5ac2a"
 dependencies = [
  "base64-simd",
  "json-escape-simd",
