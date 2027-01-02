@@ -493,6 +493,12 @@ export interface JsdocConfig {
    */
   lineWrappingStyle?: LineWrappingStyleConfig;
   /**
+   * Print each named import on its own line when a JSDoc `@import` tag has multiple named imports.
+   *
+   * - Default: `true`
+   */
+  namedImportLineSplitting?: boolean;
+  /**
    * Use fenced code blocks (```` ``` ````) instead of 4-space indentation for code without a language tag.
    *
    * - Default: `false`

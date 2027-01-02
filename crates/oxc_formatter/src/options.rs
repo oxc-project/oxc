@@ -112,6 +112,9 @@ pub struct JsdocOptions {
     /// Add spaces inside JSDoc type braces: `{string}` → `{ string }`. Default: false.
     /// Maps to upstream's `jsdocBracketSpacing`.
     pub bracket_spacing: bool,
+    /// Print multiple named imports in an `@import` tag on separate lines. Default: true.
+    /// Maps to upstream's `jsdocNamedImportLineSplitting`.
+    pub named_import_line_splitting: bool,
     /// Add a trailing dot to the end of descriptions. Default: false.
     /// Maps to upstream's `jsdocDescriptionWithDot`.
     pub description_with_dot: bool,
@@ -140,6 +143,7 @@ impl Default for JsdocOptions {
             separate_tag_groups: false,
             separate_returns_from_param: false,
             bracket_spacing: false,
+            named_import_line_splitting: true,
             description_with_dot: false,
             add_default_to_description: true,
             prefer_code_fences: false,

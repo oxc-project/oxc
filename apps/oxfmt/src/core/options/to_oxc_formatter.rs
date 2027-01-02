@@ -300,6 +300,9 @@ pub(super) fn to_jsdoc(config: &FormatConfig) -> Option<JsdocOptions> {
     if let Some(v) = jsdoc_config.bracket_spacing {
         opts.bracket_spacing = v;
     }
+    if let Some(v) = jsdoc_config.named_import_line_splitting {
+        opts.named_import_line_splitting = v;
+    }
     if let Some(v) = jsdoc_config.description_tag {
         opts.description_tag = v;
     }
@@ -623,6 +626,16 @@ mod tests {
 
         let config: FormatConfig = serde_json::from_str(r#"{"jsdoc": false}"#).unwrap();
         assert!(build(&config).unwrap().jsdoc.is_none());
+    }
+
+    #[test]
+    fn jsdoc_named_import_line_splitting() {
+        let config: FormatConfig = serde_json::from_str(r#"{"jsdoc": true}"#).unwrap();
+        assert!(build(&config).unwrap().jsdoc.unwrap().named_import_line_splitting);
+
+        let config: FormatConfig =
+            serde_json::from_str(r#"{"jsdoc": {"namedImportLineSplitting": false}}"#).unwrap();
+        assert!(!build(&config).unwrap().jsdoc.unwrap().named_import_line_splitting);
     }
 
     #[test]

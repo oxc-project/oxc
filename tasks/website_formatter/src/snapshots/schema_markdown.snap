@@ -344,6 +344,16 @@ By default, description lines are always re-wrapped.
 - Default: `"greedy"`
 
 
+### jsdoc.namedImportLineSplitting
+
+type: `boolean`
+
+
+Print each named import on its own line when a JSDoc `@import` tag has multiple named imports.
+
+- Default: `true`
+
+
 ### jsdoc.preferCodeFences
 
 type: `boolean`
