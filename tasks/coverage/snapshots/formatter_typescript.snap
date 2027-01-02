@@ -1,8 +1,9 @@
 commit: 89f33179
 
 formatter_typescript Summary:
-AST Parsed     : 10159/10159 (100.00%)
-Positive Passed: 10155/10159 (99.96%)
+Skipped        : 7
+AST Parsed     : 10141/10141 (100.00%)
+Positive Passed: 10137/10141 (99.96%)
 Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/controlFlowAliasedDiscriminants.ts
 An implementation cannot be declared in ambient contexts.
 Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/letDeclarations-scopes2.ts

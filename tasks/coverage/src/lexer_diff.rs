@@ -129,7 +129,7 @@ fn lex_diff(code: &str, source_type: SourceType) -> TestResult {
     let Ok((old_spans, mut old_comments, mut old_ws, old_error, old_last_error_start)) =
         catch_unwind(AssertUnwindSafe(|| parser_stream(code, source_type)))
     else {
-        return TestResult::Passed;
+        return TestResult::Skipped("Reference parser panicked");
     };
 
     let tokens = match lex_with_each_cpu(code, source_type) {

@@ -1,5 +1,6 @@
 transformer_misc Summary:
 AST Parsed     : 226/226 (100.00%)
 Positive Passed: 225/226 (99.56%)
-Mismatch: tasks/coverage/misc/pass/ts-dotted-namespace-keyword-segments.ts
+Second pass Error: tasks/coverage/misc/pass/ts-dotted-namespace-keyword-segments.ts
+Identifier expected. 'class' is a reserved word that cannot be used here.
 

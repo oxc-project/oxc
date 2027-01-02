@@ -37,7 +37,7 @@ use typescript::meta::{CompilerSettings, TestUnitData};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum TestResult {
-    ToBeRun,
+    Skipped(&'static str),
     Passed,
     IncorrectlyPassed,
     Mismatch(&'static str, String, String),
@@ -136,6 +136,7 @@ impl CoverageResult {
 struct CoverageStats<'a> {
     positives: Vec<&'a CoverageResult>,
     negatives: Vec<&'a CoverageResult>,
+    skipped: usize,
     all_positives: usize,
     parsed_positives: usize,
     passed_positives: usize,
@@ -145,13 +146,17 @@ struct CoverageStats<'a> {
 
 impl<'a> CoverageStats<'a> {
     fn new(results: &'a [CoverageResult]) -> Self {
-        let (positives, negatives): (Vec<_>, Vec<_>) = results.iter().partition(|r| !r.should_fail);
+        let (positives, negatives): (Vec<_>, Vec<_>) = results
+            .iter()
+            .filter(|r| !matches!(r.result, TestResult::Skipped(_)))
+            .partition(|r| !r.should_fail);
         let all_positives = positives.len();
         let parsed_positives = positives.iter().filter(|r| r.parsed()).count();
         let passed_positives = positives.iter().filter(|r| r.passed()).count();
         let all_negatives = negatives.len();
         let passed_negatives = negatives.iter().filter(|r| r.passed()).count();
         Self {
+            skipped: results.len() - all_positives - all_negatives,
             positives,
             negatives,
             all_positives,
@@ -164,29 +169,22 @@ impl<'a> CoverageStats<'a> {
 
     #[expect(clippy::cast_precision_loss)]
     fn write_summary(&self, name: &str, out: &mut String) {
-        let parsed_pct = self.parsed_positives as f64 / self.all_positives as f64 * 100.0;
-        let positive_pct = self.passed_positives as f64 / self.all_positives as f64 * 100.0;
         writeln!(out, "{name} Summary:").unwrap();
-        writeln!(
-            out,
-            "AST Parsed     : {}/{} ({parsed_pct:.2}%)",
-            self.parsed_positives, self.all_positives
-        )
-        .unwrap();
-        writeln!(
-            out,
-            "Positive Passed: {}/{} ({positive_pct:.2}%)",
-            self.passed_positives, self.all_positives
-        )
-        .unwrap();
-        if self.all_negatives > 0 {
-            let negative_pct = self.passed_negatives as f64 / self.all_negatives as f64 * 100.0;
-            writeln!(
-                out,
-                "Negative Passed: {}/{} ({negative_pct:.2}%)",
-                self.passed_negatives, self.all_negatives
-            )
-            .unwrap();
+        if self.skipped > 0 {
+            writeln!(out, "Skipped        : {}", self.skipped).unwrap();
+        } else if self.all_positives == 0 && self.all_negatives == 0 {
+            writeln!(out, "No matching tests").unwrap();
+            return;
+        }
+        for (label, count, total) in [
+            ("AST Parsed", self.parsed_positives, self.all_positives),
+            ("Positive Passed", self.passed_positives, self.all_positives),
+            ("Negative Passed", self.passed_negatives, self.all_negatives),
+        ] {
+            if total > 0 {
+                let percentage = count as f64 / total as f64 * 100.0;
+                writeln!(out, "{label:15}: {count}/{total} ({percentage:.2}%)").unwrap();
+            }
         }
     }
 
@@ -211,6 +209,7 @@ pub fn print_coverage(name: &str, results: &[CoverageResult], detail: bool) {
 fn print_result(r: &CoverageResult) {
     let path = normalize_path(Path::new("tasks/coverage").join(&r.path));
     match &r.result {
+        TestResult::Skipped(reason) => println!("Skipped {path}: {reason}"),
         TestResult::ParseError(error, _) => {
             println!("Expect to Parse: {path}");
             println!("{error}");
@@ -357,6 +356,10 @@ impl AppArgs {
     fn report(&self, name: &str, test_root: &Path, results: &[CoverageResult]) {
         print_coverage(name, results, self.detail || self.filter.is_some());
         if self.filter.is_none() {
+            assert!(
+                results.iter().any(|r| !matches!(r.result, TestResult::Skipped(_))),
+                "No test results for {name}"
+            );
             snapshot_results(name, test_root, results);
         }
     }

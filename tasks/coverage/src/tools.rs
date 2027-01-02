@@ -12,7 +12,7 @@ use oxc::{
     diagnostics::{GraphicalReportHandler, GraphicalTheme, NamedSource, OxcDiagnostic},
     minifier::CompressOptions,
     parser::{ParseOptions, ParserReturn, Source, config::RuntimeParserConfig},
-    span::{ModuleKind, SourceType, Span},
+    span::{SourceType, Span},
     transformer::{JsxOptions, JsxRuntime, TransformOptions},
 };
 use oxc_estree_tokens::{ESTreeTokenOptions, to_estree_tokens_pretty_json};
@@ -25,8 +25,8 @@ use rayon::prelude::*;
 
 use crate::{
     AcornJsxFile, BabelFile, CoverageResult, Driver, MiscFile, Test262File, TestResult,
-    TypeScriptFile, test262::TestFlag, typescript::constants::TS_IGNORE_SUPPRESSIBLE_ERRORS,
-    workspace_root,
+    TestUnitData, TypeScriptFile, test262::TestFlag,
+    typescript::constants::TS_IGNORE_SUPPRESSIBLE_ERRORS, workspace_root,
 };
 
 // ================================
@@ -215,9 +215,45 @@ fn run_parser_typescript_unit(
     TestResult::ParseError(output, driver.fatal_error)
 }
 
+// Some content mapper fixtures contain only configuration and non-JS inputs.
+// The lexer still tests the raw file, but unit-based suites have nothing to run.
+fn typescript_cases(files: &[TypeScriptFile]) -> impl ParallelIterator<Item = &TypeScriptFile> {
+    files.par_iter().filter(|file| !file.units.is_empty())
+}
+
+fn check_typescript_units(
+    file: &TypeScriptFile,
+    check: impl Fn(&TestUnitData) -> TestResult,
+) -> CoverageResult {
+    let mut result = TestResult::Passed;
+    for unit in &file.units {
+        match check(unit) {
+            TestResult::Passed => {}
+            skipped @ TestResult::Skipped(_) => result = skipped,
+            failure => {
+                result = failure;
+                break;
+            }
+        }
+    }
+    CoverageResult { path: file.path.clone(), should_fail: false, result }
+}
+
+fn typescript_transform_options(
+    file: &TypeScriptFile,
+    unit: &TestUnitData,
+) -> (SourceType, TransformOptions) {
+    let mut options = get_default_transformer_options();
+    let mut source_type = unit.source_type;
+    if file.settings.jsx.last().is_some_and(|jsx| jsx == "react") {
+        source_type = source_type.with_module(true);
+        options.jsx.runtime = JsxRuntime::Classic;
+    }
+    (source_type, options)
+}
+
 pub fn run_parser_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
-    files
-        .par_iter()
+    typescript_cases(files)
         .map(|f| {
             // `// @alwaysStrict: true, false` can request multiple variants; run each.
             // When the directive is absent, the field is `[false]` (the default).
@@ -323,26 +359,14 @@ pub fn run_semantic_babel(files: &[BabelFile]) -> Vec<CoverageResult> {
 }
 
 pub fn run_semantic_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
-    files
-        .par_iter()
+    typescript_cases(files)
         // Skip files that have any error codes (not just the supported ones)
         .filter(|f| f.error_codes.is_empty())
         .map(|f| {
-            let mut final_result = TestResult::Passed;
-            for unit in &f.units {
-                let mut options = get_default_transformer_options();
-                let mut source_type = unit.source_type;
-                if f.settings.jsx.last().is_some_and(|jsx| jsx == "react") {
-                    source_type = source_type.with_module(true);
-                    options.jsx.runtime = JsxRuntime::Classic;
-                }
-                let result = run_semantic(&unit.content, source_type, &f.path, Some(options));
-                if result != TestResult::Passed {
-                    final_result = result;
-                    break;
-                }
-            }
-            CoverageResult { path: f.path.clone(), should_fail: false, result: final_result }
+            check_typescript_units(f, |unit| {
+                let (source_type, options) = typescript_transform_options(f, unit);
+                run_semantic(&unit.content, source_type, &f.path, Some(options))
+            })
         })
         .collect()
 }
@@ -406,20 +430,9 @@ pub fn run_codegen_babel(files: &[BabelFile]) -> Vec<CoverageResult> {
 }
 
 pub fn run_codegen_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
-    files
-        .par_iter()
+    typescript_cases(files)
         .filter(|f| !f.should_fail)
-        .map(|f| {
-            let mut final_result = TestResult::Passed;
-            for unit in &f.units {
-                let result = run_codegen(&unit.content, unit.source_type);
-                if result != TestResult::Passed {
-                    final_result = result;
-                    break;
-                }
-            }
-            CoverageResult { path: f.path.clone(), should_fail: false, result: final_result }
-        })
+        .map(|f| check_typescript_units(f, |unit| run_codegen(&unit.content, unit.source_type)))
         .collect()
 }
 
@@ -475,7 +488,7 @@ fn run_formatter(code: &str, source_type: SourceType) -> TestResult {
         let source1 = Source::from_str(code, source_type, &allocator);
         let text1 = match oxc_formatter::format(source1, options.clone()).result {
             Ok(formatted) => formatted.print().unwrap().into_code(),
-            Err(_) => return TestResult::Passed, // Skip if parse error
+            Err(_) => return TestResult::Skipped("Input did not parse"),
         };
 
         // Re-format the output: a parse error on the second pass is a real formatter bug.
@@ -523,20 +536,9 @@ pub fn run_formatter_babel(files: &[BabelFile]) -> Vec<CoverageResult> {
 }
 
 pub fn run_formatter_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
-    files
-        .par_iter()
+    typescript_cases(files)
         .filter(|f| !f.should_fail)
-        .map(|f| {
-            let mut final_result = TestResult::Passed;
-            for unit in &f.units {
-                let result = run_formatter(&unit.content, unit.source_type);
-                if result != TestResult::Passed {
-                    final_result = result;
-                    break;
-                }
-            }
-            CoverageResult { path: f.path.clone(), should_fail: false, result: final_result }
-        })
+        .map(|f| check_typescript_units(f, |unit| run_formatter(&unit.content, unit.source_type)))
         .collect()
 }
 
@@ -561,30 +563,14 @@ fn run_transformer(
     path: &Path,
     options: Option<TransformOptions>,
 ) -> TestResult {
-    let mut driver = Driver {
+    let driver = Driver {
         path: path.to_path_buf(),
         transform: Some(options.unwrap_or_else(get_default_transformer_options)),
         codegen: true,
         ..Driver::default()
     };
 
-    driver.run(code, source_type);
-    let transformed1 = std::mem::take(&mut driver.printed);
-
-    // Second pass with only JavaScript syntax
-    let second_pass_source_type = match source_type.module_kind() {
-        ModuleKind::Module => SourceType::mjs(),
-        ModuleKind::Script => SourceType::script(),
-        ModuleKind::Unambiguous => SourceType::unambiguous(),
-        ModuleKind::CommonJS => SourceType::cjs(),
-    };
-    driver.run(&transformed1, second_pass_source_type);
-
-    if transformed1 == driver.printed {
-        TestResult::Passed
-    } else {
-        TestResult::Mismatch("Mismatch", transformed1, std::mem::take(&mut driver.printed))
-    }
+    driver.idempotency("Mismatch", code, source_type)
 }
 
 pub fn run_transformer_test262(files: &[Test262File]) -> Vec<CoverageResult> {
@@ -616,25 +602,13 @@ pub fn run_transformer_babel(files: &[BabelFile]) -> Vec<CoverageResult> {
 }
 
 pub fn run_transformer_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
-    files
-        .par_iter()
+    typescript_cases(files)
         .filter(|f| !f.should_fail)
         .map(|f| {
-            let mut final_result = TestResult::Passed;
-            for unit in &f.units {
-                let mut options = get_default_transformer_options();
-                let mut source_type = unit.source_type;
-                if f.settings.jsx.last().is_some_and(|jsx| jsx == "react") {
-                    source_type = source_type.with_module(true);
-                    options.jsx.runtime = JsxRuntime::Classic;
-                }
-                let result = run_transformer(&unit.content, source_type, &f.path, Some(options));
-                if result != TestResult::Passed {
-                    final_result = result;
-                    break;
-                }
-            }
-            CoverageResult { path: f.path.clone(), should_fail: false, result: final_result }
+            check_typescript_units(f, |unit| {
+                let (source_type, options) = typescript_transform_options(f, unit);
+                run_transformer(&unit.content, source_type, &f.path, Some(options))
+            })
         })
         .collect()
 }
@@ -736,6 +710,15 @@ pub fn run_estree_test262_tokens(files: &[Test262File]) -> Vec<CoverageResult> {
     )
 }
 
+// The upstream snapshots cover only a subset of the input suites.
+fn read_estree_snapshot(path: &Path) -> Option<String> {
+    match fs::read_to_string(path) {
+        Ok(content) => Some(content),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => panic!("Cannot read {}: {err}", path.display()),
+    }
+}
+
 fn run_estree_test262_impl(
     files: &[Test262File],
     get_snapshot_path: impl Fn(&Test262File) -> PathBuf + Sync,
@@ -753,7 +736,7 @@ fn run_estree_test262_impl(
         })
         .filter_map(|test_file| {
             let snapshot_path = get_snapshot_path(test_file);
-            let expected_json = fs::read_to_string(&snapshot_path).ok()?;
+            let expected_json = read_estree_snapshot(&snapshot_path)?;
             Some((test_file, expected_json))
         })
         .map(|(test_file, expected_json)| {
@@ -937,8 +920,7 @@ fn run_estree_typescript_impl(
     parser_config: RuntimeParserConfig,
     get_json: impl for<'a> Fn(ParserReturn<'a>) -> String + Sync,
 ) -> Vec<CoverageResult> {
-    files
-        .par_iter()
+    typescript_cases(files)
         .filter_map(|test_file| {
             if test_file.should_fail {
                 return None;
@@ -952,7 +934,7 @@ fn run_estree_typescript_impl(
                 .join("estree-conformance/tests")
                 .join(&test_file.path)
                 .with_extension(format!("{ext}.md"));
-            let estree_content = fs::read_to_string(&estree_path).ok()?;
+            let estree_content = read_estree_snapshot(&estree_path)?;
             Some((test_file, estree_content))
         })
         .map(|(test_file, estree_content)| {

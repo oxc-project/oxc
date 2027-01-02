@@ -44,10 +44,23 @@ pub enum TestCaseKind {
 
 impl TestCase {
     pub fn new(cwd: &Path, path: &Path) -> Option<Self> {
+        let ext = path.extension()?.to_str()?;
+        if !VALID_EXTENSIONS.contains(&ext) {
+            return None;
+        }
+        let stem = path.file_stem()?;
+        let kind = if stem == "exec" || path.parent()?.ends_with("exec") {
+            TestCaseKind::Exec
+        } else if stem == "input" || stem == "input.d" {
+            TestCaseKind::Conformance
+        } else {
+            return None;
+        };
+
         let mut options_directory_path = path.parent().unwrap().to_path_buf();
         // Try to find the override options.json
         if let Some(path) = Self::convert_to_override_path(options_directory_path.as_path())
-            && path.join("options.json").exists()
+            && path.join("options.json").try_exists().unwrap()
         {
             options_directory_path = path;
         }
@@ -57,24 +70,6 @@ impl TestCase {
         let transform_options = TransformOptions::try_from(&options);
         let path = path.to_path_buf();
         let errors = Diagnostics::new();
-
-        // in `exec` directory
-        let kind = if path
-            .extension()
-            .is_some_and(|ext| VALID_EXTENSIONS.contains(&ext.to_str().unwrap()))
-            && (path.parent().is_some_and(|path| path.file_name().is_some_and(|n| n == "exec"))
-                || path.file_stem().is_some_and(|name| name == "exec"))
-        {
-            TestCaseKind::Exec
-        }
-        // named `input.[ext]` or `input.d.ts`
-        else if path.file_stem().is_some_and(|name| name == "input" || name == "input.d")
-            && path.extension().is_some_and(|ext| VALID_EXTENSIONS.contains(&ext.to_str().unwrap()))
-        {
-            TestCaseKind::Conformance
-        } else {
-            return None;
-        };
 
         let mut source_type = Self::source_type(&path, &options);
         // Babel's runner executes exec fixtures as sloppy-mode scripts unless they set
@@ -122,14 +117,14 @@ impl TestCase {
     fn get_output_path(&self) -> Option<PathBuf> {
         let babel_output_path =
             self.path.parent().unwrap().read_dir().unwrap().find_map(|entry| {
-                let path = entry.ok()?.path();
+                let path = entry.unwrap().path();
                 let file_stem = path.file_stem()?;
                 (file_stem == "output").then_some(path)
             })?;
 
         // Try to find the override output path
         if let Some(output_path) = Self::convert_to_override_path(&babel_output_path)
-            && output_path.exists()
+            && output_path.try_exists().unwrap()
         {
             Some(output_path)
         } else {
@@ -250,6 +245,7 @@ impl TestCase {
     /// This option is passed to parser to prevent it failing to pass those exec tests.
     fn transform(
         &self,
+        source_text: &str,
         mode: HelperLoaderMode,
         allow_return_outside_function: bool,
     ) -> Result<String, String> {
@@ -262,7 +258,6 @@ impl TestCase {
             }
         };
 
-        let source_text = fs::read_to_string(path).unwrap();
         let project_root = project_root();
         let mut options = transform_options.clone();
         options.helper_loader.mode = mode;
@@ -279,12 +274,12 @@ impl TestCase {
             !self.options.plugins.async_to_generator,
             options,
         )
-        .execute(&source_text, self.source_type, cwd_path.as_path());
+        .execute(source_text, self.source_type, cwd_path.as_path());
         let errors = driver.errors();
         if !errors.is_empty() {
             let source = NamedSource::new(
                 path.strip_prefix(project_root).unwrap().to_string_lossy(),
-                source_text.as_str(),
+                source_text,
             );
             return Err(errors
                 .into_iter()
@@ -326,7 +321,7 @@ impl TestCase {
         let mut actual_errors = None;
         let mut transform_options = None;
 
-        match self.transform(HelperLoaderMode::External, false) {
+        match self.transform(&input, HelperLoaderMode::External, false) {
             Err(error) => {
                 actual_errors.replace(get_babel_error(&error));
             }
@@ -348,9 +343,19 @@ impl TestCase {
                 })
         } else {
             // Get output.js by using our code gen so code comparison can match.
-            output = output_path.and_then(|path| fs::read_to_string(path).ok()).map_or_else(
-                String::default,
-                |output| {
+            output = output_path.map_or_else(
+                || {
+                    // Babel omits the output file for some transforms that emit no code.
+                    assert!(
+                        self.path.starts_with(packages_root()),
+                        "Missing expected output for {}",
+                        self.path.display()
+                    );
+                    String::new()
+                },
+                |path| {
+                    let output = fs::read_to_string(&path)
+                        .unwrap_or_else(|err| panic!("Cannot read {}: {err}", path.display()));
                     // Get expected code by parsing the source text, so we can get the same code generated result.
                     let source = Source::from_str(&output, self.source_type, &allocator);
                     let mut ret = source.parse_with_options(ParseOptions {
@@ -443,12 +448,13 @@ impl TestCase {
     }
 
     fn test_exec(&self, filtered: bool) {
+        let input = fs::read_to_string(&self.path).unwrap();
         if filtered {
             println!("input_path: {}", self.path.display());
-            println!("Input:\n{}\n", fs::read_to_string(&self.path).unwrap());
+            println!("Input:\n{input}\n");
         }
 
-        let result = match self.transform(HelperLoaderMode::Runtime, true) {
+        let result = match self.transform(&input, HelperLoaderMode::Runtime, true) {
             Ok(code) => code,
             Err(error) => {
                 if filtered {
