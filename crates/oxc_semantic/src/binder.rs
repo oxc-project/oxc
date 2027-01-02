@@ -34,7 +34,11 @@ impl<'a> Binder<'a> for VariableDeclarator<'a> {
                 (SymbolFlags::BlockScopedVariable, SymbolFlags::BlockScopedVariableExcludes)
             }
             VariableDeclarationKind::Var => {
-                (SymbolFlags::FunctionScopedVariable, SymbolFlags::FunctionScopedVariableExcludes)
+                let mut excludes = SymbolFlags::FunctionScopedVariableExcludes;
+                if builder.source_type.is_typescript() {
+                    excludes |= SymbolFlags::Function;
+                }
+                (SymbolFlags::FunctionScopedVariable, excludes)
             }
         };
 

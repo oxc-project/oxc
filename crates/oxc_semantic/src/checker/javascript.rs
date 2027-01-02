@@ -56,7 +56,7 @@ pub fn check_unresolved_exports(program: &Program<'_>, ctx: &SemanticBuilder<'_>
 /// also occurs in the VarDeclaredNames or LexicallyDeclaredNames of ModuleItemList.
 /// <https://tc39.es/ecma262/#sec-imports-static-semantics-early-errors>
 pub fn check_import_value_redeclarations(ctx: &SemanticBuilder<'_>) {
-    if !ctx.source_type.is_module() || ctx.source_type.is_typescript() {
+    if !ctx.source_type.is_module() {
         return;
     }
 
