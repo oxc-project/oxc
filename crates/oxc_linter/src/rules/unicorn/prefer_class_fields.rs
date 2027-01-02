@@ -139,6 +139,22 @@ impl Rule for PreferClassFields {
             return;
         };
 
+        let is_private = matches!(member, MemberExpression::PrivateFieldExpression(_));
+
+        // A getter, setter or method with the same name defines the property on the
+        // prototype, and a class field would shadow it without invoking the setter.
+        // A static member is the declaration of a private name shared by the static and
+        // instance sides of the class, so a field would duplicate it. Report only.
+        if class
+            .body
+            .body
+            .iter()
+            .any(|element| is_conflicting_member(element, property_name, is_private))
+        {
+            ctx.diagnostic(prefer_class_fields_diagnostic(assign.span));
+            return;
+        }
+
         // Check if there's an existing property definition with the same name
         let existing_property = class.body.body.iter().find(|element| {
             if let ClassElement::PropertyDefinition(prop) = element {
@@ -147,11 +163,25 @@ impl Rule for PreferClassFields {
                 }
 
                 if !prop.r#type.is_abstract() {
-                    return prop.key.name().is_some_and(|name| name == property_name);
+                    return prop.key.name().is_some_and(|name| name == property_name)
+                        && prop.key.is_private_identifier() == is_private;
                 }
             }
             false
         });
+
+        // Moving the assignment out of the constructor detaches comments attached to
+        // it, and replacing an initializer drops the comments inside it. Report only.
+        let replaced_value = existing_property.and_then(|element| match element {
+            ClassElement::PropertyDefinition(prop) => {
+                prop.value.as_ref().map(oxc_span::GetSpan::span)
+            }
+            _ => None,
+        });
+        if has_comments_affected_by_edit(ctx, expr_stmt.span, body.span, replaced_value) {
+            ctx.diagnostic(prefer_class_fields_diagnostic(assign.span));
+            return;
+        }
 
         // If there's an existing property with a value, show suggestion instead of fix
         if let Some(ClassElement::PropertyDefinition(prop)) = existing_property
@@ -191,24 +221,130 @@ impl Rule for PreferClassFields {
                     prop.type_annotation.as_ref().map_or(prop.key.span(), |ty| ty.span);
                 fix.push(fixer.insert_text_after_range(insert_span, codegen.into_source_text()));
             } else {
-                let indent =
-                    ctx.source_range(constructor.span).lines().next().map_or("\t", |line| {
-                        let leading_whitespace = line.len() - line.trim_start().len();
-                        &line[..leading_whitespace]
-                    });
+                let source = ctx.source_text();
+
+                // Whitespace directly before the constructor on its line.
+                let constructor_line_start = line_start_offset(source, constructor.span.start);
+                let constructor_offset = constructor.span.start as usize;
+                let before_constructor =
+                    &source[constructor_line_start as usize..constructor_offset];
+                let indent = &before_constructor[before_constructor.trim_end().len()..];
 
                 let mut codegen = fixer.codegen();
                 codegen.print_str(indent);
+                if is_private {
+                    codegen.print_str("#");
+                }
                 codegen.print_str(property_name);
                 codegen.print_str(" = ");
                 codegen.print_expression(&assign.right);
                 codegen.print_str(";\n");
-                fix.push(fixer.insert_text_before(&**constructor, codegen.into_source_text()));
+                let field_text = codegen.into_source_text();
+
+                // Insert the field at the end of the class body, so it can never come
+                // between the constructor and its comment.
+                let closing_brace = class.body.span.end - 1;
+                let brace_line_start = line_start_offset(source, closing_brace);
+                if source[brace_line_start as usize..closing_brace as usize].trim().is_empty() {
+                    fix.push(
+                        fixer.insert_text_before_range(Span::empty(brace_line_start), field_text),
+                    );
+                } else {
+                    let class_line_start = line_start_offset(source, class.span.start);
+                    let class_line = &source[class_line_start as usize..];
+                    let class_indent =
+                        &class_line[..class_line.len() - class_line.trim_start().len()];
+
+                    let mut text = String::with_capacity(field_text.len() + class_indent.len() + 1);
+                    text.push('\n');
+                    text.push_str(&field_text);
+                    text.push_str(class_indent);
+                    fix.push(fixer.insert_text_before_range(Span::empty(closing_brace), text));
+                }
             }
 
             fix.with_message("Replace `this` assignment with class field declaration")
         });
     }
+}
+
+/// Returns `true` when the class element conflicts with a field the fix would
+/// declare for the assignment, mirroring eslint-plugin-unicorn's
+/// `matchingMembers` check.
+fn is_conflicting_member(
+    element: &ClassElement<'_>,
+    property_name: &str,
+    is_private: bool,
+) -> bool {
+    let (is_static, key, is_method) = match element {
+        ClassElement::MethodDefinition(method) => (method.r#static, &method.key, true),
+        ClassElement::PropertyDefinition(prop) => (prop.r#static, &prop.key, false),
+        ClassElement::AccessorProperty(prop) => (prop.r#static, &prop.key, false),
+        _ => return false,
+    };
+
+    if key.is_computed() || key.is_private_identifier() != is_private {
+        return false;
+    }
+
+    if key.name().is_none_or(|name| name != property_name) {
+        return false;
+    }
+
+    if is_static {
+        is_private
+    } else {
+        // A non-static getter, setter or method would be shadowed by the field.
+        is_method
+    }
+}
+
+/// Returns `true` when a comment is attached to the edited statement, sits on
+/// the statement's line or the line above it, or lies inside an initializer that
+/// a fix would replace, mirroring eslint-plugin-unicorn's
+/// `hasCommentsAffectedByEdit`.
+fn has_comments_affected_by_edit(
+    ctx: &LintContext<'_>,
+    statement: Span,
+    constructor_body: Span,
+    replaced_value: Option<Span>,
+) -> bool {
+    let source = ctx.source_text();
+    let start = statement.start as usize;
+    let end = statement.end as usize;
+
+    // The line above the statement's first line through its last line.
+    let window_start = source[..start]
+        .rfind('\n')
+        .and_then(|newline| source[..newline].rfind('\n'))
+        .map_or(0, |newline| newline + 1);
+    let window_end = source[end..].find('\n').map_or(source.len(), |offset| end + offset);
+
+    ctx.semantic().comments().iter().any(|comment| {
+        let span = comment.span;
+        if let Some(value) = replaced_value
+            && span.start >= value.start
+            && span.end <= value.end
+        {
+            return true;
+        }
+        let span_start = span.start as usize;
+        let span_end = span.end as usize;
+        if span_end >= window_start && span_start < window_end {
+            return true;
+        }
+        // Comment attached directly before the statement inside the constructor.
+        // An empty statement is the only token that can sit in between.
+        span_start >= constructor_body.start as usize
+            && span_end <= start
+            && !source[span_end..start].contains(';')
+    })
+}
+
+/// Returns the offset of the first character on the line containing `offset`.
+#[expect(clippy::cast_possible_truncation)]
+fn line_start_offset(source: &str, offset: u32) -> u32 {
+    source[..offset as usize].rfind('\n').map_or(0, |newline| (newline + 1) as u32)
 }
 
 fn is_simple_this_assignment_with_literal(assign: &AssignmentExpression) -> bool {
@@ -386,12 +522,60 @@ fn test() {
                     this.name = "MyError";
                 }
             }"#,
+        "class Slider {
+  constructor() {
+    this.value = 5;
+  }
+  set value(next) {
+    this.width = `${next}%`;
+  }
+}",
+        "class Foo {
+  get bar() { return 1; }
+  constructor() {
+    this.bar = 1;
+  }
+}",
+        "class Foo {
+  bar() {}
+  constructor() {
+    this.bar = 1;
+  }
+}",
+        "class Foo {
+  static #bar = 0;
+  constructor() {
+    this.#bar = 1;
+  }
+}",
+        "class Foo {
+  /**
+   * Creates a plane.
+   * @param {Vector3} normal
+   */
+  constructor(normal) {
+    this.isPlane = true;
+    this.normal = normal;
+  }
+}",
+        "class Foo {
+  constructor(normal) {
+    /** Used for type testing. */
+    this.isPlane = true;
+    this.normal = normal;
+  }
+}",
     ];
 
     let fix = vec![
         (
             "class Foo { constructor() { this.bar = 1; } }",
-            "class Foo { bar = 1;\nconstructor() {  } }",
+            "class Foo { constructor() {  } \n bar = 1;\n}",
+            None,
+        ),
+        (
+            "class Foo {\n  /**\n   * Creates a plane.\n   */\n  constructor(normal) {\n    this.isPlane = true;\n    this.normal = normal;\n  }\n}",
+            "class Foo {\n  /**\n   * Creates a plane.\n   */\n  constructor(normal) {\n    \n    this.normal = normal;\n  }\n  isPlane = true;\n}",
             None,
         ),
         (

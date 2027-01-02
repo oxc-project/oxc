@@ -172,3 +172,57 @@ source: crates/oxc_linter/src/tester.rs
  5 │                 }
    ╰────
   help: Declare static values as class fields instead of assigning them to `this` in the constructor.
+
+  ⚠ unicorn(prefer-class-fields): Prefer class field declaration over `this` assignment in constructor for static values.
+   ╭─[prefer_class_fields.tsx:3:5]
+ 2 │   constructor() {
+ 3 │     this.value = 5;
+   ·     ──────────────
+ 4 │   }
+   ╰────
+  help: Declare static values as class fields instead of assigning them to `this` in the constructor.
+
+  ⚠ unicorn(prefer-class-fields): Prefer class field declaration over `this` assignment in constructor for static values.
+   ╭─[prefer_class_fields.tsx:4:5]
+ 3 │   constructor() {
+ 4 │     this.bar = 1;
+   ·     ────────────
+ 5 │   }
+   ╰────
+  help: Declare static values as class fields instead of assigning them to `this` in the constructor.
+
+  ⚠ unicorn(prefer-class-fields): Prefer class field declaration over `this` assignment in constructor for static values.
+   ╭─[prefer_class_fields.tsx:4:5]
+ 3 │   constructor() {
+ 4 │     this.bar = 1;
+   ·     ────────────
+ 5 │   }
+   ╰────
+  help: Declare static values as class fields instead of assigning them to `this` in the constructor.
+
+  ⚠ unicorn(prefer-class-fields): Prefer class field declaration over `this` assignment in constructor for static values.
+   ╭─[prefer_class_fields.tsx:4:5]
+ 3 │   constructor() {
+ 4 │     this.#bar = 1;
+   ·     ─────────────
+ 5 │   }
+   ╰────
+  help: Declare static values as class fields instead of assigning them to `this` in the constructor.
+
+  ⚠ unicorn(prefer-class-fields): Prefer class field declaration over `this` assignment in constructor for static values.
+   ╭─[prefer_class_fields.tsx:7:5]
+ 6 │   constructor(normal) {
+ 7 │     this.isPlane = true;
+   ·     ───────────────────
+ 8 │     this.normal = normal;
+   ╰────
+  help: Declare static values as class fields instead of assigning them to `this` in the constructor.
+
+  ⚠ unicorn(prefer-class-fields): Prefer class field declaration over `this` assignment in constructor for static values.
+   ╭─[prefer_class_fields.tsx:4:5]
+ 3 │     /** Used for type testing. */
+ 4 │     this.isPlane = true;
+   ·     ───────────────────
+ 5 │     this.normal = normal;
+   ╰────
+  help: Declare static values as class fields instead of assigning them to `this` in the constructor.
