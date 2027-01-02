@@ -38,6 +38,13 @@ type InnerVec<'a, T> = InnerVecGeneric<'a, T, Arena>;
 ///
 /// Static checks make this impossible to do. [`Vec::new_in`] and all other methods which create
 /// a [`Vec`] will refuse to compile if called with a [`Drop`] type.
+///
+/// ```compile_fail,E0080
+/// use oxc_allocator::{Allocator, Vec};
+///
+/// let allocator = &Allocator::default();
+/// let values = Vec::<String>::new_in(&allocator);
+/// ```
 #[derive(Eq)]
 #[repr(transparent)]
 pub struct Vec<'alloc, T>(InnerVec<'alloc, T>);
