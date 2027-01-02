@@ -9,7 +9,7 @@ pnpm --filter oxc-parser run build-test
 pnpm --filter oxc-parser test
 ```
 
-The same commands work for `oxc-minify`, `oxc-transform`, `oxc-transform-react` and `oxc-transform-relay`. Without a filter, the root `pnpm run build-test` and `pnpm test` scripts also target apps and packages outside `napi/`.
+The same commands work for `oxc-minify`, `oxc-transform` and `oxc-transform-relay`. Without a filter, the root `pnpm run build-test` and `pnpm test` scripts also target apps and packages outside `napi/`.
 
 For parser browser tests, the native build alone is insufficient. Follow the [WASI browser setup](../.github/workflows/ci.yml) for Chromium, the WASI builds and `npm-dir` before running `pnpm --filter oxc-parser run test-browser --run`.
 

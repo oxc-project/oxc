@@ -59,19 +59,16 @@ jobs:
           echo "Matrix: $MATRIX"
           echo "matrix=$MATRIX" >> $GITHUB_OUTPUT
 
-  # Instruction counts and estimated cycles from Seabed (https://github.com/oxc-project/seabed). Each
-  # benchmark runs once per process under `seabed-inscount`, then under `seabed-valgrind`, whose
-  # callgrind cache simulation replaces CodSpeed's. Seabed compares each PR with its base and comments.
+  # Instruction counts, estimated cycles, peak memory and allocations from Seabed
+  # (https://github.com/oxc-project/seabed). Each benchmark runs once per process under `seabed-inscount`,
+  # then under `seabed-valgrind`, whose callgrind cache simulation replaces CodSpeed's, then under
+  # `seabed-memory` (Valgrind DHAT). Seabed compares each PR with its base and comments.
   seabed:
     needs: determine-matrix
     # Runs on every PR, including the middle of a native GitHub stack: Seabed compares each PR with the PR below it.
-    # Fork PRs get no OIDC token to upload with, so skip them before building.
-    if: >
-      needs.determine-matrix.outputs.matrix != '[]' &&
-      (
-        github.event_name != 'pull_request' ||
-        github.event.pull_request.head.repo.full_name == github.repository
-      )
+    # Fork PRs too: they get no OIDC token, so the Seabed action saves their counts as an artifact that Seabed reads
+    # from GitHub, and reports them without ever using them as a baseline.
+    if: needs.determine-matrix.outputs.matrix != '[]'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -104,7 +101,9 @@ jobs:
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
 
       - name: Measure with Seabed
-        uses: oxc-project/seabed/actions/criterion@22c3678805c94e1cc25f24b3ecb4a8a4b5ebbe12
+        uses: oxc-project/seabed/actions/criterion@e8d7d26903d4ddd5146af05fa7adb3f4125132e8
         with:
           benchmarks: ${{ steps.build.outputs.bench }}
-          tools: inscount valgrind
+          # `memory` sees only `malloc` and friends. The benchmarks' global allocator in `tasks/benchmark/src/lib.rs`
+          # delegates to the system allocator, so DHAT sees every allocation, including `oxc_allocator`'s arena chunks.
+          tools: inscount valgrind memory size

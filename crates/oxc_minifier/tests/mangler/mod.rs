@@ -449,8 +449,30 @@ fn commonjs_wrapper_names() {
 }
 
 #[test]
-fn prefer_short_import_names_without_reusing_them() {
+fn prefer_short_module_names_without_reusing_them() {
     let options = MangleOptions::default();
+    test(
+        "const [first, second] = [1, 2]; export { first as t, second as e };",
+        "const [t, e] = [1, 2]; export { t, e };",
+        &options,
+    );
+    for alias in ["é", "do", "in", "if", r#""""#, r#""!""#, r#""t\0""#, "$", "ee"] {
+        test(
+            &format!(r"const a = 1, b = 2; export {{ a as {alias}, a as \u0074 }};"),
+            &format!("const t = 1, e = 2; export {{ t as {alias}, t }};"),
+            &options,
+        );
+    }
+    test(
+        "import { x as a } from 'lib'; const b = 2; export { a as t };",
+        "import { x as t } from 'lib'; const e = 2; export { t };",
+        &options,
+    );
+    test(
+        r#"const a = 1, b = 2; export { a as x, a as t, a as "e" };"#,
+        r#"const e = 1, t = 2; export { e as x, e as t, e as "e" };"#,
+        &options,
+    );
     test(
         "import { t as first, n as second, e as third } from 'mod'; use(first, second, third)",
         "import { t, n, e } from 'mod'; use(t, n, e)",
@@ -521,6 +543,16 @@ fn preserve_hot_shared_slots_when_matching_imports() {
             &options,
         );
     }
+}
+
+#[test]
+fn count_bindings_when_ranking_shared_slots() {
+    let globals = "a,b,c,d,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,$,_";
+    test(
+        &format!("use({globals}, (x1, x2) => x1 + x2 + x2 + x2, value => value, spare => 0)"),
+        &format!("use({globals}, (e, ee) => e + ee + ee + ee, e => e, e => 0)"),
+        &MangleOptions::default(),
+    );
 }
 
 #[test]

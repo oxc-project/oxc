@@ -610,7 +610,7 @@ unicorn/prefer-event-target                             |   1721
 unicorn/prefer-export-from                              |    103
 unicorn/prefer-global-this                              | 209565
 unicorn/prefer-import-meta-properties                   |      3
-unicorn/prefer-includes                                 |  20604
+unicorn/prefer-includes                                 |  83210
 unicorn/prefer-keyboard-event-key                       |  77225
 unicorn/prefer-logical-operator-over-ternary            |   4722
 unicorn/prefer-math-min-max                             |   4722

@@ -50,15 +50,15 @@ struct LoweringIndexVisitor<'s> {
     component_scope: ScopeId,
     index: IdentifierLocIndex,
     /// Active lexical scope stack, initialized with `component_scope`.
-    scope_stack: SmallVec<[ScopeId; 16]>,
+    scope_stack: SmallVec<ScopeId, 16>,
     /// Stack of nested function scopes currently entered via `visit_function` /
     /// `visit_arrow_function_expression` (does not include an `ObjectMethodProperty`
     /// while walking its computed key, matching `ContextIdentifierVisitor`).
-    function_stack: SmallVec<[ScopeId; 8]>,
+    function_stack: SmallVec<ScopeId, 8>,
     /// Stack of nested function scopes for capture attribution and type-reference
     /// supplement matching (widened to include `ObjectMethodProperty` computed keys,
     /// matching Babel's `ObjectMethod` extent).
-    capture_fn_stack: SmallVec<[ScopeId; 8]>,
+    capture_fn_stack: SmallVec<ScopeId, 8>,
     binding_info: FxHashMap<SymbolId, BindingInfo>,
     /// Active `JSXOpeningElement` span while recording the tag identifier.
     current_opening_element_span: Option<Span>,
@@ -91,7 +91,7 @@ impl<'s> LoweringIndexVisitor<'s> {
     }
 
     #[inline]
-    fn push_fn_scope(stack: &mut SmallVec<[ScopeId; 8]>, scope: Option<ScopeId>) -> bool {
+    fn push_fn_scope(stack: &mut SmallVec<ScopeId, 8>, scope: Option<ScopeId>) -> bool {
         if let Some(scope) = scope {
             stack.push(scope);
             true
@@ -101,7 +101,7 @@ impl<'s> LoweringIndexVisitor<'s> {
     }
 
     #[inline]
-    fn pop_fn_scope(stack: &mut SmallVec<[ScopeId; 8]>, pushed: bool) {
+    fn pop_fn_scope(stack: &mut SmallVec<ScopeId, 8>, pushed: bool) {
         if pushed {
             stack.pop();
         }

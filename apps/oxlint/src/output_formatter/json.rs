@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, fmt::Write, rc::Rc};
 
 use oxc_str::CompactStr;
 
@@ -15,7 +15,7 @@ use crate::output_formatter::InternalFormatter;
 
 #[derive(Debug, Default)]
 pub struct JsonOutputFormatter {
-    reporter: JsonReporterWrapper,
+    reporter: JsonReporter,
 }
 
 impl InternalFormatter for JsonOutputFormatter {
@@ -72,25 +72,34 @@ impl InternalFormatter for JsonOutputFormatter {
     }
 
     fn lint_command_info(&self, lint_command_info: &super::LintCommandInfo) -> Option<String> {
-        let diagnostics = self.reporter.0.borrow_mut().render();
+        let mut output = String::from(r#"{ "diagnostics": ["#);
+        let handler = JSONReportHandler::new();
+        for (index, diagnostic) in self.reporter.0.take().into_iter().enumerate() {
+            if index != 0 {
+                output.push_str(",\n");
+            }
+            handler.render_report(&mut output, diagnostic.as_ref()).unwrap();
+        }
         let number_of_rules =
             lint_command_info.number_of_rules.map_or("null".to_string(), |x| x.to_string());
         let start_time = lint_command_info.start_time.as_secs_f64();
 
-        Some(format!(
-            r#"{{ "diagnostics": {},
+        write!(
+            output,
+            r#"],
               "number_of_files": {},
               "number_of_rules": {},
               "threads_count": {},
               "start_time": {}
             }}
             "#,
-            diagnostics,
             lint_command_info.number_of_files,
             number_of_rules,
             lint_command_info.threads_count,
             start_time,
-        ))
+        )
+        .unwrap();
+        Some(output)
     }
 
     fn get_diagnostic_reporter(&self) -> Box<dyn DiagnosticReporter> {
@@ -98,57 +107,22 @@ impl InternalFormatter for JsonOutputFormatter {
     }
 }
 
-/// Renders reports as a JSON array of objects.
-///
-/// Note that, due to syntactic restrictions of JSON arrays, this reporter waits until all
-/// diagnostics have been reported before writing them to the output stream.
-#[derive(Default, Debug)]
-struct JsonReporter {
-    diagnostics: Vec<Error>,
-}
-
 #[derive(Clone, Debug, Default)]
-pub struct JsonReporterWrapper(Rc<RefCell<JsonReporter>>);
-
-impl DiagnosticReporter for JsonReporterWrapper {
-    fn finish(&mut self, _result: &DiagnosticResult) -> Option<String> {
-        None
-    }
-
-    fn render_error(&mut self, error: Error) -> Option<String> {
-        self.0.borrow_mut().render_error(error)
-    }
-}
+struct JsonReporter(Rc<RefCell<Vec<Error>>>);
 
 impl DiagnosticReporter for JsonReporter {
+    fn supports_minified_file_fallback(&self) -> bool {
+        false
+    }
+
     fn finish(&mut self, _: &DiagnosticResult) -> Option<String> {
         None
     }
 
     fn render_error(&mut self, error: Error) -> Option<String> {
-        self.diagnostics.push(error);
+        self.0.borrow_mut().push(error);
         None
     }
-}
-
-impl JsonReporter {
-    pub(super) fn render(&mut self) -> String {
-        format_json(&mut self.diagnostics)
-    }
-}
-
-/// <https://github.com/fregante/eslint-formatters/tree/ae1fd9748596447d1fd09625c33d9e7ba9a3d06d/packages/eslint-formatter-json>
-fn format_json(diagnostics: &mut Vec<Error>) -> String {
-    let handler = JSONReportHandler::new();
-    let mut output = String::from("[");
-    for (index, error) in diagnostics.drain(..).enumerate() {
-        if index > 0 {
-            output.push_str(",\n");
-        }
-        handler.render_report(&mut output, error.as_ref()).unwrap();
-    }
-    output.push(']');
-    output
 }
 
 #[cfg(test)]
@@ -173,26 +147,35 @@ mod test {
         let mut diagnostic_reporter = formatter.get_diagnostic_reporter();
         let first_result = diagnostic_reporter.render_error(error);
 
-        // reporter keeps it in memory
         assert!(first_result.is_none());
 
-        // report not gives us all diagnostics at ones
         let second_result = diagnostic_reporter.finish(&DiagnosticResult::default());
 
         assert!(second_result.is_none());
-        let output = formatter
-            .lint_command_info(&LintCommandInfo {
-                number_of_files: 0,
-                number_of_rules: Some(0),
-                start_time: Duration::new(0, 0),
-                threads_count: 1,
-                oxlint_suppression_file_action: OxlintSuppressionFileAction::None,
-                rule_timings: None,
-            })
-            .unwrap();
+        let info = LintCommandInfo {
+            number_of_files: 0,
+            number_of_rules: Some(0),
+            start_time: Duration::new(0, 0),
+            threads_count: 1,
+            oxlint_suppression_file_action: OxlintSuppressionFileAction::None,
+            rule_timings: None,
+        };
+        let output = formatter.lint_command_info(&info).unwrap();
         assert_eq!(
             &output,
             "{ \"diagnostics\": [{\"message\": \"error message\",\"severity\": \"warning\",\"filename\": \"file://test.ts\",\"labels\": [{\"span\": {\"offset\": 0,\"length\": 8,\"line\": 1,\"column\": 1}}]}],\n              \"number_of_files\": 0,\n              \"number_of_rules\": 0,\n              \"threads_count\": 1,\n              \"start_time\": 0\n            }\n            "
         );
+
+        let output = formatter.lint_command_info(&info).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(json["diagnostics"], serde_json::json!([]));
+
+        for message in ["first", "second"] {
+            diagnostic_reporter.render_error(OxcDiagnostic::warn(message).into());
+        }
+        let output = formatter.lint_command_info(&info).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(json["diagnostics"][0]["message"], "first");
+        assert_eq!(json["diagnostics"][1]["message"], "second");
     }
 }

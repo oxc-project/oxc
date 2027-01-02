@@ -89,7 +89,7 @@ impl Multiversion<'_> {
     ///         // ... original function body ...
     ///     }
     ///
-    ///     #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]
+    ///     #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt"))]
     ///     #[allow(unreachable_code)]
     ///     #[inline(never)]
     ///     unsafe fn __avx2<'a, const N: usize, T>(arr: &'a [T; N], cpu: ::oxc_simd::Avx2) -> bool {
@@ -127,7 +127,8 @@ impl Multiversion<'_> {
     ///         #[cfg(any(
     ///             all(
     ///                 target_arch = "x86_64",
-    ///                 target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
+    ///                 target_feature = "avx2", target_feature = "bmi1", target_feature = "bmi2",
+    ///                 target_feature = "lzcnt", target_feature = "popcnt"
     ///             ),
     ///             all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
     ///             all(target_arch = "wasm32", target_feature = "simd128")
@@ -192,7 +193,7 @@ impl Multiversion<'_> {
     ///     // ... original function body ...
     /// }
     ///
-    /// #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]
+    /// #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt"))]
     /// #[allow(unreachable_code)]
     /// #[inline(never)]
     /// unsafe fn __foo_avx2<'a, const N: usize, T>(&self, arr: &'a [T; N], cpu: ::oxc_simd::Avx2) -> bool {
@@ -230,7 +231,8 @@ impl Multiversion<'_> {
     ///     #[cfg(any(
     ///         all(
     ///             target_arch = "x86_64",
-    ///             target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
+    ///             target_feature = "avx2", target_feature = "bmi1", target_feature = "bmi2",
+    ///             target_feature = "lzcnt", target_feature = "popcnt"
     ///         ),
     ///         all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
     ///         all(target_arch = "wasm32", target_feature = "simd128")
@@ -381,10 +383,11 @@ impl Multiversion<'_> {
     /// - `__neon` on aarch64 with Neon disabled at compile time
     /// - `__simd128` on platforms other than wasm32, and on wasm32 without SIMD128
     /// - `__generic` where a SIMD feature set is enabled at compile time
-    ///   (Neon on little-endian aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64)
+    ///   (Neon on little-endian aarch64, SIMD128 on wasm32,
+    ///   or AVX2, BMI1, BMI2, LZCNT and POPCNT on x86_64)
     ///
     /// ```ignore
-    /// #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]
+    /// #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt"))]
     /// #[allow(unreachable_code)]
     /// #[inline(never)]
     /// unsafe fn __avx2<'a, const N: usize, T>(arr: &'a [T; N], cpu: ::oxc_simd::Avx2) -> bool {

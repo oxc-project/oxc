@@ -19,9 +19,13 @@ import {
   getTokenOrCommentBefore,
   getTokenOrCommentAfter,
 } from "../src-js/plugins/tokens_methods.ts";
+import { getCommentsBefore, getCommentsAfter } from "../src-js/plugins/comments_methods.ts";
+import { tokensAndCommentsInt32 } from "../src-js/plugins/tokens_and_comments.ts";
 import { setupFileContext, resetFileContext } from "../src-js/plugins/context.ts";
+import { allCommentsDeserialized } from "../src-js/plugins/comments.ts";
 import { buffers } from "../src-js/plugins/lint.ts";
 import {
+  SOURCE_CODE,
   initSourceText,
   resetSourceAndAst,
   setupSourceForFile,
@@ -93,6 +97,21 @@ const BinaryExpression = {
 const VariableDeclaration = { range: [5, 35] } as Node;
 const VariableDeclaratorIdentifier = { range: [9, 15] } as Node;
 const CallExpression = { range: [48, 54] } as Node;
+
+it("skips the merged token index for adjacent comment queries in comment-free files", () => {
+  const statement = { range: [0, 6] } as Node;
+  setup("foo();");
+  expect(getCommentsBefore(statement)).toEqual([]);
+  expect(getCommentsAfter(statement)).toEqual([]);
+  expect(tokensAndCommentsInt32).toBeNull();
+
+  setup("foo();/*yes*/");
+  expect(getCommentsAfter(statement)).toEqual([expect.objectContaining({ value: "yes" })]);
+
+  setup("foo();");
+  expect(getCommentsAfter(statement)).toEqual([]);
+  expect(tokensAndCommentsInt32).toBeNull();
+});
 
 // https://github.com/eslint/eslint/blob/v9.39.1/tests/lib/languages/js/source-code/token-store.js#L62-L155
 describe("when calling getTokens", () => {
@@ -213,6 +232,27 @@ describe("when calling getTokens", () => {
   it("should handle out of range nodes gracefully", () => {
     expect(getTokens({ range: [1000, 1001] } as Node).map((token) => token.value)).toEqual([]);
   });
+});
+
+it("preserves comment identity across partial and whole-file queries", () => {
+  setup("/*🐈*/foo();/*a*//*b*/bar();");
+  const { ast } = SOURCE_CODE;
+  const [first, second] = ast.body;
+  const leading = SOURCE_CODE.getCommentsBefore(first);
+  const middle = SOURCE_CODE.getCommentsAfter(first);
+  expect(leading.map((c) => c.value)).toEqual(["🐈"]);
+  expect(middle.map((c) => c.value)).toEqual(["a", "b"]);
+
+  const inside = SOURCE_CODE.getCommentsInside(ast);
+  expect(allCommentsDeserialized).toBe(true);
+  expect(inside[0]).toBe(leading[0]);
+  expect(inside[1]).toBe(middle[0]);
+  expect(inside[2]).toBe(middle[1]);
+  inside.pop();
+  leading.pop();
+  expect(SOURCE_CODE.getCommentsBefore(first)[0]).toBe(SOURCE_CODE.getAllComments()[0]);
+  expect(SOURCE_CODE.getCommentsBefore(second)).toEqual(middle);
+  expect(SOURCE_CODE.getCommentsInside(ast)).toHaveLength(3);
 });
 
 // https://github.com/eslint/eslint/blob/v9.39.1/tests/lib/languages/js/source-code/token-store.js#L157-L236
@@ -1440,6 +1480,21 @@ describe("token loc across sequential files", () => {
   // If stale `loc` leaks from file 1, the line/column values for file 2 would be wrong.
   const FILE_1 = "var x = 1;";
   const FILE_2 = "var\n  y\n  =\n  2;";
+
+  it("round-trips UTF-16 offsets across adjacent mixed line breaks", () => {
+    const text = "/*😀*/\r\n\r\r\n\n\u2028x;\u2029";
+    setup(text);
+    expect(SOURCE_CODE.lines).toEqual(["/*😀*/", "", "", "", "", "x;", ""]);
+    expect(SOURCE_CODE.lineStartIndices).toEqual([0, 8, 9, 11, 12, 13, 16]);
+    expect(SOURCE_CODE.getLocFromIndex(7)).toEqual({ line: 1, column: 7 });
+    for (let i = 0; i <= text.length; i++) {
+      expect(SOURCE_CODE.getIndexFromLoc(SOURCE_CODE.getLocFromIndex(i))).toBe(i);
+    }
+
+    setup(FILE_1);
+    expect(SOURCE_CODE.lines).toEqual([FILE_1]);
+    expect(SOURCE_CODE.lineStartIndices).toEqual([0]);
+  });
 
   it("should compute correct `token.loc` on second file after accessing `loc` on first file", () => {
     // File 1: access `loc` on all tokens to cache it

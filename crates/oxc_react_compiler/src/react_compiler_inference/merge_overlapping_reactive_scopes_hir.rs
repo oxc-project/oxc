@@ -32,7 +32,7 @@ use crate::{
 // ScopeInfo
 // =============================================================================
 
-type ScopeIdList = SmallVec<[ScopeId; 2]>;
+type ScopeIdList = SmallVec<ScopeId, 2>;
 
 struct ScopeStartEntry {
     id: EvaluationOrder,
@@ -173,10 +173,10 @@ fn visit_instruction_id(
             if let Some(idx) = idx {
                 // Detect and merge all overlapping scopes
                 if idx != state.active_scopes.len() - 1 {
-                    let mut to_union: SmallVec<[ScopeId; 4]> =
+                    let mut to_union: SmallVec<ScopeId, 4> =
                         SmallVec::with_capacity(state.active_scopes.len() - idx);
                     to_union.push(*scope);
-                    to_union.extend_from_slice(&state.active_scopes[idx + 1..]);
+                    to_union.extend(&state.active_scopes[idx + 1..]);
                     state.joined.union(&to_union);
                 }
                 state.active_scopes.remove(idx);
@@ -227,10 +227,10 @@ fn visit_place(
         if let Some(idx) = place_scope_idx
             && idx != state.active_scopes.len() - 1
         {
-            let mut to_union: SmallVec<[ScopeId; 4]> =
+            let mut to_union: SmallVec<ScopeId, 4> =
                 SmallVec::with_capacity(state.active_scopes.len() - idx);
             to_union.push(scope_id);
-            to_union.extend_from_slice(&state.active_scopes[idx + 1..]);
+            to_union.extend(&state.active_scopes[idx + 1..]);
             state.joined.union(&to_union);
         }
     }

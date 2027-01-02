@@ -17,8 +17,14 @@ impl<'a> PeepholeOptimizations {
             && let Some(binding) = Self::collapsible_local(left, ctx)
             && ctx.scoping().get_reference(right.reference_id()).symbol_id() == Some(binding)
         {
-            let value = Self::preserve_indirect_access_if_needed(e.span, e.left.take_in(ctx), ctx);
-            ctx.replace_expression(expr, value);
+            let span = e.span;
+            ctx.replace_expression_with(expr, |old, ctx| {
+                Self::preserve_indirect_access_if_needed(
+                    span,
+                    Self::take_logical_left(old, ctx),
+                    ctx,
+                )
+            });
             return;
         }
         if let Some(changed) = Self::try_compress_is_null_or_undefined(e, ctx) {
@@ -116,15 +122,21 @@ impl<'a> PeepholeOptimizations {
         } else {
             (nullish(&left.right)?, &mut left.left)
         };
-        let name = Self::extract_id_or_assign_to_id(operand)?.name;
+        let id = Self::extract_id_or_assign_to_id(operand)?;
         let (null_span, ()) = Self::commutative_pair(
             (&right.left, &right.right),
             |expr| match value {
                 Nullish::Null(span) => ctx.is_expression_undefined(expr).then_some(span),
                 Nullish::Undefined => expr.is_null().then_some(expr.span()),
             },
-            |expr| expr.is_specific_id(name).then_some(()),
+            |expr| expr.is_specific_id(id.name).then_some(()),
         )?;
+
+        // A global getter can return a different value on the second read, and
+        // assigning to a global setter need not store the assigned value.
+        if ctx.is_global_reference(id) {
+            return None;
+        }
 
         Some(Expression::new_binary_expression(
             span,
@@ -243,14 +255,18 @@ impl<'a> PeepholeOptimizations {
                     assignment_expr.unbox();
                 sequence_expr.expressions.push(assign_right);
                 Self::compact_sequence(right, ctx);
-                let right = right.take_in(ctx);
-                let new_expr = ctx.new_assignment_expression(
-                    *span,
-                    operator.to_assignment_operator(),
-                    assign_left,
-                    right,
-                );
-                ctx.replace_expression(expr, new_expr);
+                ctx.replace_expression_with(expr, |old, ctx| {
+                    let Expression::LogicalExpression(old) = old else { unreachable!() };
+                    let old = old.unbox();
+                    let value = ctx.new_assignment_expression(
+                        old.span,
+                        old.operator.to_assignment_operator(),
+                        assign_left,
+                        old.right,
+                    );
+                    ctx.drop_expression(&old.left);
+                    value
+                });
             }
             Expression::AssignmentExpression(assignment_expr) => {
                 if assignment_expr.operator != AssignmentOperator::Assign
@@ -261,8 +277,7 @@ impl<'a> PeepholeOptimizations {
 
                 assignment_expr.span = *span;
                 ctx.set_assignment_operator(assignment_expr, operator.to_assignment_operator());
-                let new_expr = right.take_in(ctx);
-                ctx.replace_expression(expr, new_expr);
+                ctx.replace_expression_with(expr, Self::take_logical_right);
             }
             _ => {}
         }

@@ -169,32 +169,22 @@ fn is_same_node(left: &Expression, right: &Expression, ctx: &LintContext) -> boo
     }
 
     match (left, right) {
-        (
-            Expression::AwaitExpression(left_await_expr),
-            Expression::AwaitExpression(right_await_expr),
-        ) => return is_same_node(&left_await_expr.argument, &right_await_expr.argument, ctx),
-        (
-            Expression::LogicalExpression(left_await_expr),
-            Expression::LogicalExpression(right_await_expr),
-        ) => {
-            return is_same_node(&left_await_expr.left, &right_await_expr.left, ctx)
-                && is_same_node(&left_await_expr.right, &right_await_expr.right, ctx);
+        (Expression::AwaitExpression(a), Expression::AwaitExpression(b)) => {
+            is_same_node(&a.argument, &b.argument, ctx)
         }
-        (
-            Expression::UnaryExpression(left_await_expr),
-            Expression::UnaryExpression(right_await_expr),
-        ) => return is_same_node(&left_await_expr.argument, &right_await_expr.argument, ctx),
-        (Expression::UpdateExpression(_), Expression::UpdateExpression(_)) => return false,
-        (Expression::ParenthesizedExpression(left_paren_expr), _) => {
-            return is_same_node(&left_paren_expr.expression, right, ctx);
+        (Expression::LogicalExpression(a), Expression::LogicalExpression(b)) => {
+            a.operator == b.operator
+                && is_same_node(&a.left, &b.left, ctx)
+                && is_same_node(&a.right, &b.right, ctx)
         }
-        (_, Expression::ParenthesizedExpression(right_paren_expr)) => {
-            return is_same_node(left, &right_paren_expr.expression, ctx);
+        (Expression::UnaryExpression(a), Expression::UnaryExpression(b)) => {
+            a.operator == b.operator && is_same_node(&a.argument, &b.argument, ctx)
         }
-        _ => {}
+        (Expression::UpdateExpression(_), Expression::UpdateExpression(_)) => false,
+        (Expression::ParenthesizedExpression(a), _) => is_same_node(&a.expression, right, ctx),
+        (_, Expression::ParenthesizedExpression(b)) => is_same_node(left, &b.expression, ctx),
+        _ => ctx.source_range(left.span()) == ctx.source_range(right.span()),
     }
-
-    left.span().source_text(ctx.source_text()) == right.span().source_text(ctx.source_text())
 }
 
 #[test]
@@ -207,6 +197,10 @@ fn test() {
         "foo.bar ? foo1.bar : foo.baz",
         "++foo ? ++foo : bar;",
         "!!bar ? foo : bar;",
+        "a || b ? a && b : c;",
+        "+n ? -n : c;",
+        "!(a || b) ? c : (a && b);",
+        "a ?? call() ? a || call() : b;",
     ];
 
     let fail = vec![

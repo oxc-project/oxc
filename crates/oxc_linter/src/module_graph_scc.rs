@@ -24,63 +24,51 @@ pub struct ImportGraphGroup {
 
 /// Returns `(component_id, is_cyclic)` for each node, in input order.
 ///
-/// Iterative Kosaraju keeps both passes linear and avoids overflowing the call stack on deep
-/// dependency chains. Identifiers are node indices, so they are smaller than `edges.len()`.
+/// Iterative Tarjan avoids building the reverse graph or recursing on deep dependency chains.
+/// Identifiers are node indices, so they are smaller than `edges.len()`.
 pub fn cyclic_components(edges: &[Vec<usize>]) -> Vec<(usize, bool)> {
-    // 1. Build reverse edges for the later walk back through the graph.
-    let mut reverse_edges = vec![Vec::new(); edges.len()];
-    for (node, dependencies) in edges.iter().enumerate() {
-        for &dependency in dependencies {
-            reverse_edges[dependency].push(node);
-        }
+    struct Frame {
+        node: usize,
+        next_edge: usize,
+        low: usize,
     }
 
-    // 2. Walk dependencies depth-first, recording nodes when their walks finish.
-    let mut visited = vec![false; edges.len()];
-    let mut finish_order = Vec::with_capacity(edges.len());
-    let mut dfs_stack = Vec::new();
-    for root in 0..edges.len() {
-        if visited[root] {
-            continue;
-        }
-        visited[root] = true;
-        dfs_stack.push((root, 0));
-        while let Some((node, next_edge)) = dfs_stack.last_mut() {
-            if let Some(&dependency) = edges[*node].get(*next_edge) {
-                *next_edge += 1;
-                if !visited[dependency] {
-                    visited[dependency] = true;
-                    dfs_stack.push((dependency, 0));
-                }
-            } else {
-                finish_order.push(*node);
-                dfs_stack.pop();
-            }
-        }
-    }
-
-    // 3. Reverse finish order keeps each backward walk inside one unassigned SCC.
+    // A node is unseen until it gets an index, then active until assigned a component.
+    // Only active nodes' indices are compared, so their stack positions suffice.
+    let mut indices = vec![usize::MAX; edges.len()];
     let mut components = vec![(usize::MAX, false); edges.len()];
-    let mut component_stack = Vec::new();
-    for &root in finish_order.iter().rev() {
-        if components[root].0 != usize::MAX {
+    let mut active = Vec::new();
+    let mut dfs = Vec::new();
+    for root in 0..edges.len() {
+        if indices[root] != usize::MAX {
             continue;
         }
-        components[root] = (root, true);
-        component_stack.push(root);
-        let mut component_size = 0;
-        while let Some(node) = component_stack.pop() {
-            component_size += 1;
-            for &dependency in &reverse_edges[node] {
-                if components[dependency].0 == usize::MAX {
-                    components[dependency] = (root, true);
-                    component_stack.push(dependency);
+        indices[root] = active.len();
+        dfs.push(Frame { node: root, next_edge: 0, low: active.len() });
+        active.push(root);
+        while let Some(frame) = dfs.last_mut() {
+            if let Some(&dependency) = edges[frame.node].get(frame.next_edge) {
+                frame.next_edge += 1;
+                if indices[dependency] == usize::MAX {
+                    indices[dependency] = active.len();
+                    dfs.push(Frame { node: dependency, next_edge: 0, low: active.len() });
+                    active.push(dependency);
+                } else if components[dependency].0 == usize::MAX {
+                    frame.low = frame.low.min(indices[dependency]);
                 }
+                continue;
             }
-        }
-        // Only singleton components can be acyclic.
-        if component_size == 1 {
-            components[root].1 = edges[root].contains(&root);
+
+            let Frame { node, low, .. } = dfs.pop().unwrap();
+            if low == indices[node] {
+                // No edge from this subtree reaches an earlier active node.
+                let cyclic = active.len() > low + 1 || edges[node].contains(&node);
+                for member in active.drain(low..) {
+                    components[member] = (node, cyclic);
+                }
+            } else if let Some(parent) = dfs.last_mut() {
+                parent.low = parent.low.min(low);
+            }
         }
     }
     components

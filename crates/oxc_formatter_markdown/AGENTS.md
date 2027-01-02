@@ -27,7 +27,7 @@ Text is printed as written. Escapes are added in these places only:
 - a lone `===` / `---` word starting a line
 - a text's last `\` ending a line or right before a closing marker (it would be a hard break, or escape the marker)
 - a paragraph's first line that opens a block (`\- x`, `1\. x`; the rest of a paragraph a definition was split from)
-- link destinations / titles / labels
+- link destinations / titles (a reference label is never decoded or escaped, DIVERGENCES.md#reference-label-as-written)
 
 `print/text.rs` pushes a text that none of them touch whole, without splitting it into words;
 a new escape on text has to be excluded there too (a debug assertion compares it with the word-by-word path).

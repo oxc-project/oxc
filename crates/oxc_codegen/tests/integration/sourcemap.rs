@@ -896,7 +896,7 @@ fn comment_lines_are_covered() {
     let (code, lines) = print_and_resolve_line_ends(source, false);
     assert_eq!(
         code,
-        "/* leading\ncomment */\nfunction f() {\n\t/* multi\n\tline */\n\treturn `a\nb`;\n}\n"
+        "/* leading\n   comment */\nfunction f() {\n\t/* multi\n     line */\n\treturn `a\nb`;\n}\n"
     );
     let body = Some((2, 13));
     let template = Some((5, 9));

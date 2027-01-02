@@ -1,6 +1,6 @@
 //! Detect decorators and auto-accessors in class syntax.
 
-use oxc_ast::ast::{Class, ClassBody, ClassElement, PrivateIdentifier};
+use oxc_ast::ast::{Class, ClassBody, ClassElement, FormalParameters, PrivateIdentifier};
 use oxc_ast_visit::VisitJs;
 use oxc_str::Str;
 use rustc_hash::FxHashSet;
@@ -67,6 +67,11 @@ pub fn class_has_decorators(class: &Class<'_>) -> bool {
             }))
 }
 
+pub fn has_parameter_decorators(params: &FormalParameters<'_>) -> bool {
+    params.items.iter().any(|param| !param.decorators.is_empty())
+        || params.rest.as_ref().is_some_and(|rest| !rest.decorators.is_empty())
+}
+
 /// Whether legacy decorators lower this class by decorating the class itself, which reassigns
 /// the class binding to the value returned by `_decorate`.
 ///
@@ -80,6 +85,6 @@ pub fn legacy_decorators_reassign_class_binding(class: &Class<'_>) -> bool {
         || class.body.body.iter().any(|element| {
             matches!(element, ClassElement::MethodDefinition(method)
                 if method.kind.is_constructor()
-                    && method.value.params.items.iter().any(|param| !param.decorators.is_empty()))
+                    && has_parameter_decorators(&method.value.params))
         })
 }

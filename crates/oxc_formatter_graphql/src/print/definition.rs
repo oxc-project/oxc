@@ -2,7 +2,7 @@
 
 use oxc_formatter_core::{
     builders::{
-        block_indent, group, hard_line_break, if_group_breaks, if_group_fits_on_line, indent,
+        align, block_indent, group, hard_line_break, if_group_breaks, indent,
         soft_line_break_or_space, space, text,
     },
     write,
@@ -18,7 +18,8 @@ use crate::comments::{flush_trailing_comment_before, flush_trailing_inside_comme
 use super::{
     GraphqlFormatter, SeparatorKind, common,
     common::DirectivesStyle,
-    flush_trailing_before_literal, flush_trailing_before_literal_break, format_with, selection,
+    flush_leading_before_literal, flush_trailing_before_literal,
+    flush_trailing_before_literal_break, format_with, selection,
     span::{Spanned, close_delim_start, to_span},
     verbatim, write_sequence,
 };
@@ -446,23 +447,23 @@ fn write_union_like<'a>(
                 // The node's span starts at the `=`
                 flush_trailing_comment_before(to_span(member_types.span).start, f);
                 write!(f, "=");
-                write!(f, if_group_fits_on_line(&space()));
                 let body = format_with(|f: &mut GraphqlFormatter<'_, 'a>| {
-                    let leader = format_with(|f: &mut GraphqlFormatter<'_, 'a>| {
-                        write!(f, [soft_line_break_or_space(), "| "]);
-                    });
-                    write!(f, if_group_breaks(&leader));
+                    // End of the token before each member's `|`: the `=`, then the previous member
+                    let mut prev_end = to_span(member_types.span).start + 1;
                     for (i, &named) in members.iter().enumerate() {
-                        if i > 0 {
-                            // `A # c` + newline + `| B`: the separator's break flushes it;
-                            // bounded at the `|` so a comment trailing it stays put.
-                            flush_trailing_before_literal_break(
-                                to_span(members[i - 1].name.span).end,
-                                f,
-                            );
-                            write!(f, [soft_line_break_or_space(), "| "]);
+                        // `A # c` + newline + `| B`: the break below flushes it;
+                        // bounded at the `|` so a comment trailing it stays put.
+                        flush_trailing_before_literal_break(prev_end, f);
+                        write!(f, soft_line_break_or_space());
+                        flush_leading_before_literal(prev_end, f);
+                        if i == 0 {
+                            write!(f, if_group_breaks(&"| "));
+                        } else {
+                            write!(f, "| ");
                         }
-                        common::write_named_type(named, f);
+                        // A comment after the `|` breaks the line: the name stays aligned with it
+                        write!(f, align(2, &format_with(|f| common::write_named_type(named, f))));
+                        prev_end = to_span(named.name.span).end;
                     }
                 });
                 write!(f, indent(&body));

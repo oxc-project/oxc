@@ -12,8 +12,9 @@ use oxc_traverse::{Ancestor, BoundIdentifier, ast_operations::get_var_name_from_
 
 use crate::{
     common::{
-        duplicate::{duplicate_expression, duplicate_expression_twice},
+        duplicate::{duplicate_expression, duplicate_expression_twice, expression_needs_temp_var},
         helper_loader::{Helper, helper_call_expr, helper_load},
+        optional_chain::{bind_member_receiver, is_chain_callee},
         var_declarations::VarDeclarationsStore,
     },
     context::TraverseCtx,
@@ -80,11 +81,9 @@ impl<'a> ClassProperties<'a> {
             match self.classes_stack.find_writable_private_prop(&field_expr.field) {
                 Some(prop) => prop,
                 _ => {
-                    // Early return for read-only error
-                    return self.create_sequence_with_read_only_error(
+                    return Self::create_read_only_target(
                         &field_expr.field.name,
                         object,
-                        None,
                         span,
                         ctx,
                     );
@@ -256,8 +255,12 @@ impl<'a> ClassProperties<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::CallExpression(call_expr) = expr else { unreachable!() };
-        if matches!(call_expr.callee.get_inner_expression(), Expression::PrivateFieldExpression(_))
-        {
+        if self.needs_local_receiver(&call_expr.callee, ctx) {
+            *expr = wrap_expression_in_arrow_function_iife(expr.take_in(ctx), ctx);
+        } else if matches!(
+            call_expr.callee.get_inner_expression(),
+            Expression::PrivateFieldExpression(_)
+        ) {
             self.transform_call_expression_impl(call_expr, ctx);
         }
     }
@@ -375,7 +378,8 @@ impl<'a> ClassProperties<'a> {
 
         let prop_ident = prop_binding.create_read_expression(ctx);
 
-        // Get replacement for callee
+        // Capture mutable receivers before an accessor runs. The getter can reassign
+        // the binding before the returned function receives its `this` argument.
 
         if uses_static_lowering {
             // `object.#prop(arg)` -> `_assertClassBrand(Class, object, _prop)._.call(object, arg)`
@@ -399,7 +403,7 @@ impl<'a> ClassProperties<'a> {
                     (prop_ident, object)
                 } else if is_accessor {
                     // `(_prop.call(object), object)`
-                    let (object1, object2) = self.duplicate_object(object, ctx);
+                    let (object1, object2) = duplicate_expression(object, is_accessor, ctx);
                     let callee = create_call_call(prop_ident, object1, span, ctx);
                     (callee, object2)
                 } else {
@@ -411,7 +415,7 @@ impl<'a> ClassProperties<'a> {
                 let class_ident = class_binding.create_read_expression(ctx);
 
                 // Make 2 copies of `object`
-                let (object1, object2) = self.duplicate_object(object, ctx);
+                let (object1, object2) = duplicate_expression(object, is_accessor, ctx);
 
                 let assert_obj = if is_method {
                     if is_accessor {
@@ -441,7 +445,7 @@ impl<'a> ClassProperties<'a> {
             let brand_ident = brand_binding.create_read_expression(ctx);
             // `object.#method(arg)` -> `_assetClassBrand(_Class_brand, _prop, object).call(object, arg)`
             // Make 2 copies of `object`
-            let (object1, object2) = self.duplicate_object(object, ctx);
+            let (object1, object2) = duplicate_expression(object, is_accessor, ctx);
 
             // `(_Class_brand, this)`
             let callee = if is_accessor {
@@ -464,6 +468,74 @@ impl<'a> ClassProperties<'a> {
         }
     }
 
+    fn in_parameter_pattern(ctx: &TraverseCtx<'a>) -> bool {
+        ctx.ancestors()
+            .take_while(|ancestor| {
+                !matches!(
+                    ancestor,
+                    Ancestor::FunctionBodyStatements(_) | Ancestor::ArrowFunctionExpressionBody(_)
+                )
+            })
+            .any(|ancestor| {
+                matches!(
+                    ancestor,
+                    Ancestor::FormalParametersItems(_) | Ancestor::FormalParametersRest(_)
+                )
+            })
+    }
+
+    // A getter may recursively evaluate the same parameter before the call
+    // consumes its saved receiver. An outer-scope temporary would be shared.
+    fn needs_local_receiver(&mut self, callee: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        if ctx.state.var_declarations.parameter_depth == 0 {
+            return false;
+        }
+        let field = match callee.get_inner_expression() {
+            Expression::PrivateFieldExpression(field) => field,
+            Expression::ChainExpression(chain) => {
+                let ChainElement::PrivateFieldExpression(field) = &chain.expression else {
+                    return self.chain_needs_local_receiver(chain, ctx);
+                };
+                field
+            }
+            _ => return false,
+        };
+        expression_needs_temp_var(field.object.get_inner_expression(), true, ctx)
+            && Self::in_parameter_pattern(ctx)
+            && self.private_field_needs_lowering(&field.field)
+            && !self.private_field_is_property(&field.field)
+            && self.classes_stack.find_private_prop(&field.field).is_accessor
+    }
+
+    fn chain_needs_local_receiver(
+        &mut self,
+        chain: &ChainExpression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let mut current = match &chain.expression {
+            ChainElement::CallExpression(call) => {
+                if self.needs_local_receiver(&call.callee, ctx) {
+                    return true;
+                }
+                &call.callee
+            }
+            ChainElement::TSNonNullExpression(non_null) => &non_null.expression,
+            member => member.to_member_expression().object(),
+        };
+        loop {
+            current = match current {
+                Expression::CallExpression(call) => {
+                    if self.needs_local_receiver(&call.callee, ctx) {
+                        return true;
+                    }
+                    &call.callee
+                }
+                match_member_expression!(Expression) => current.to_member_expression().object(),
+                _ => return false,
+            };
+        }
+    }
+
     /// Transform assignment to private field.
     ///
     /// Not loose:
@@ -483,16 +555,7 @@ impl<'a> ClassProperties<'a> {
         if let AssignmentTarget::PrivateFieldExpression(field) = &assign_expr.left {
             if assign_expr.operator.to_logical_operator().is_some()
                 && !self.private_field_is_property(&field.field)
-                && ctx
-                    .ancestors()
-                    .take_while(|ancestor| {
-                        !matches!(
-                            ancestor,
-                            Ancestor::FunctionBodyStatements(_)
-                                | Ancestor::ArrowFunctionExpressionBody(_)
-                        )
-                    })
-                    .any(|ancestor| matches!(ancestor, Ancestor::FormalParameterInitializer(_)))
+                && Self::in_parameter_pattern(ctx)
             {
                 // Keep receiver temporaries local to each parameter evaluation, including
                 // recursive calls from getters. The assignment is transformed in the IIFE.
@@ -1252,7 +1315,22 @@ impl<'a> ClassProperties<'a> {
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if let Some((result, chain_expr)) = self.transform_chain_expression_impl(expr, ctx) {
+        if ctx.state.var_declarations.parameter_depth != 0
+            && let Expression::ChainExpression(chain) = expr
+            && self.chain_needs_local_receiver(chain, ctx)
+        {
+            *expr = wrap_expression_in_arrow_function_iife(expr.take_in(ctx), ctx);
+            return;
+        }
+        if let Some((result, mut chain_expr)) = self.transform_chain_expression_impl(expr, ctx) {
+            // A conditional loses the reference needed by a parenthesized method call.
+            if matches!(
+                chain_expr,
+                Expression::StaticMemberExpression(_) | Expression::ComputedMemberExpression(_)
+            ) && is_chain_callee(ctx)
+            {
+                chain_expr = bind_member_receiver(chain_expr.into_member_expression(), ctx);
+            }
             *expr = Self::wrap_conditional_check(result, chain_expr, ctx);
         }
     }
@@ -1270,7 +1348,12 @@ impl<'a> ClassProperties<'a> {
         {
             // The PrivateFieldExpression must be transformed, so we can convert it to a normal expression here.
             let mut chain_expr = Self::convert_chain_expression_to_expression(expr, ctx);
-            let bind_context = matches!(ctx.ancestor(1), Ancestor::CallExpressionCallee(_));
+            let bind_context =
+                match ctx.ancestors().find(|ancestor| !ancestor.is_parenthesized_expression()) {
+                    Some(Ancestor::CallExpressionCallee(call)) => Some(*call.optional()),
+                    Some(Ancestor::TaggedTemplateExpressionTag(_)) => Some(false),
+                    _ => None,
+                };
             let result = self
                 .transform_private_field_expression_of_chain_expression(&mut chain_expr, bind_context, ctx)
                 .expect("The ChainExpression must contain at least one optional expression, so it can never be `None` here.");
@@ -1348,7 +1431,7 @@ impl<'a> ClassProperties<'a> {
             Expression::PrivateFieldExpression(field)
                 if self.private_field_needs_lowering(&field.field) =>
             {
-                self.transform_private_field_expression_of_chain_expression(expr, false, ctx)
+                self.transform_private_field_expression_of_chain_expression(expr, None, ctx)
             }
             match_member_expression!(Expression) => self
                 .transform_member_expression_of_chain_expression(
@@ -1440,7 +1523,7 @@ impl<'a> ClassProperties<'a> {
     fn transform_private_field_expression_of_chain_expression(
         &mut self,
         expr: &mut Expression<'a>,
-        bind_context: bool,
+        bind_context: Option<bool>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         let Expression::PrivateFieldExpression(field_expr) = expr else { unreachable!() };
@@ -1454,11 +1537,9 @@ impl<'a> ClassProperties<'a> {
             self.transform_first_optional_expression(object, ctx)
         };
 
-        if bind_context {
+        if let Some(optional) = bind_context {
             // `(Foo?.#m)();` -> `(Foo === null || Foo === void 0 ? void 0 : _m._.bind(Foo))();`
             // Only bind when the private field is the chain's result, not an intermediate object.
-            let optional =
-                matches!(ctx.ancestor(1), Ancestor::CallExpressionCallee(call) if *call.optional());
             *expr = self.transform_bindable_private_field(field_expr, optional, ctx);
         } else {
             self.transform_private_field_expression(expr, ctx);
@@ -1509,18 +1590,25 @@ impl<'a> ClassProperties<'a> {
             return result;
         }
 
-        let result = self.transform_chain_element_recursively(callee, ctx);
         if !is_optional {
-            return result;
+            return self.transform_chain_element_recursively(callee, ctx);
         }
 
-        // `o?.Foo.#self.getSelf?.()?.self.#m();`
-        //               ^^^^^^^^^^^  this is a optional function call, to make sure it has a proper context,
-        //                            we also need to assign `o?.Foo.#self` to a temp variable, and
-        //                            then use it as a first argument of `getSelf` call.
-        //
-        // TODO(improve-on-babel): Consider remove this logic, because it seems no runtime behavior change.
-        let result = result?;
+        // `(a?.#o.m)?.()` can continue the inner chain like `a?.#o.m?.()`.
+        // Keep the final member available for receiver capture below.
+        let result = if let Expression::ChainExpression(chain) = callee
+            && matches!(
+                chain.expression,
+                ChainElement::StaticMemberExpression(_) | ChainElement::ComputedMemberExpression(_)
+            ) {
+            let result = self.transform_chain_expression_element(&mut chain.expression, ctx)?;
+            *callee = Self::convert_chain_expression_to_expression(callee, ctx);
+            result
+        } else {
+            self.transform_chain_element_recursively(callee, ctx)?
+        };
+
+        // Capture the receiver before the conditional turns the member into a value.
         let object = callee.to_member_expression_mut().object_mut();
         let (assignment, context) = self.duplicate_object(object.take_in(ctx), ctx);
         *object = assignment;
@@ -1801,8 +1889,10 @@ impl<'a> ClassProperties<'a> {
         let Expression::UnaryExpression(unary_expr) = expr else { unreachable!() };
 
         if unary_expr.operator == UnaryOperator::Delete
-            && matches!(unary_expr.argument, Expression::ChainExpression(_))
+            && matches!(unary_expr.argument.get_inner_expression(), Expression::ChainExpression(_))
         {
+            // Leave any remaining optional accesses visible to the optional chaining transform.
+            unary_expr.argument = unary_expr.argument.take_in(ctx).into_inner_expression();
             self.transform_unary_expression_impl(expr, ctx);
         }
     }
@@ -1867,7 +1957,13 @@ impl<'a> ClassProperties<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let Expression::TaggedTemplateExpression(tagged_temp_expr) = expr else { unreachable!() };
-        let Expression::PrivateFieldExpression(field_expr) = &mut tagged_temp_expr.tag else {
+        if self.needs_local_receiver(&tagged_temp_expr.tag, ctx) {
+            *expr = wrap_expression_in_arrow_function_iife(expr.take_in(ctx), ctx);
+            return;
+        }
+        let Expression::PrivateFieldExpression(field_expr) =
+            tagged_temp_expr.tag.get_inner_expression_mut()
+        else {
             return;
         };
 
@@ -2165,6 +2261,27 @@ impl<'a> ClassProperties<'a> {
         )
     }
 
+    fn create_read_only_target(
+        private_name: &str,
+        object: Expression<'a>,
+        span: Span,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Expression<'a> {
+        // Evaluate the receiver now, but defer the error until destructuring
+        // writes the value, after iterator steps and default initializers.
+        let name = Str::from_strs_array_in(["#", private_name], ctx);
+        let name = Expression::new_string_literal(SPAN, name, None, ctx);
+        let args =
+            Expression::new_array_expression(SPAN, [ArrayExpressionElement::from(name)], ctx);
+        let args = ArenaVec::from_array_in(
+            [Argument::from(helper_load(Helper::ReadOnlyError, ctx)), Argument::from(args)],
+            ctx,
+        );
+        let setter = helper_call_expr(Helper::ToSetter, args, ctx);
+        let target = Expression::new_sequence_expression(SPAN, [object, setter], ctx);
+        Self::create_underscore_member_expression(target, span, ctx)
+    }
+
     /// `_toSetter(_classPrivateFieldSet2, [_prop, object])._`
     #[expect(clippy::unused_self)]
     fn create_to_setter_for_private_field_set(
@@ -2364,14 +2481,8 @@ impl<'a> ClassProperties<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let Some(prop_binding) = prop_binding else {
-            // `_writeOnlyError("#method")`
-            return self.create_sequence_with_read_only_error(
-                private_name,
-                object,
-                Some(value),
-                span,
-                ctx,
-            );
+            let error = self.create_throw_error(Helper::ReadOnlyError, private_name, ctx);
+            return Expression::new_sequence_expression(span, [object, value, error], ctx);
         };
         let prop_ident = prop_binding.create_read_expression(ctx);
         if let Some(class_binding) = class_binding {
@@ -2415,30 +2526,6 @@ impl<'a> ClassProperties<'a> {
         let message = Str::from_strs_array_in(["#", private_name], ctx);
         let message = Expression::new_string_literal(SPAN, message, None, ctx);
         helper_call_expr(helper, ArenaVec::from_value_in(Argument::from(message), ctx), ctx)
-    }
-
-    /// `object, value, _readOnlyError("#method")`
-    fn create_sequence_with_read_only_error(
-        &self,
-        private_name: &str,
-        object: Expression<'a>,
-        value: Option<Expression<'a>>,
-        span: Span,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Expression<'a> {
-        let has_value = value.is_some();
-        let error = self.create_throw_error(Helper::ReadOnlyError, private_name, ctx);
-        let expressions = if let Some(value) = value {
-            ArenaVec::from_array_in([object, value, error], ctx)
-        } else {
-            ArenaVec::from_array_in([object, error], ctx)
-        };
-        let expr = Expression::new_sequence_expression(span, expressions, ctx);
-        if has_value {
-            expr
-        } else {
-            Expression::from(Self::create_underscore_member_expr(expr, span, ctx))
-        }
     }
 
     /// `object, _writeOnlyError("#method")`

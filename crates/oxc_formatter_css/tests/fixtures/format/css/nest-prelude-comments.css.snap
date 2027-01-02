@@ -1,0 +1,97 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+/* A selector with a comment inside prints as written, the others are formatted. */
+.a {
+  @nest .b /* c */ d & {
+  }
+  @nest .b   /* c */ d   &,   .e>& {
+  }
+  @nest .e>&, .b /* c */ d & {
+  }
+  @nest :is(.b /* c */ , d) & {
+  }
+  @nest .b & /* c */, .e & {
+  }
+  @nest .b &, /* c */ .e & {
+  }
+  @nest .b &,
+    /* c */ .e & {
+  }
+  @nest .b & /* c */ {
+  }
+}
+@custom-selector :--x .b /* c */ d, .e;
+@custom-selector :--x .b /* c */, .e;
+@supports selector(.b /* c */ d) {
+}
+@supports selector(.b /* c */, d) {
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+/* A selector with a comment inside prints as written, the others are formatted. */
+.a {
+  @nest .b /* c */ d & {
+  }
+  @nest .b   /* c */ d   &, .e > & {
+  }
+  @nest .e > &, .b /* c */ d & {
+  }
+  @nest :is(.b /* c */ , d) & {
+  }
+  @nest .b & /* c */, .e & {
+  }
+  @nest .b &, /* c */ .e & {
+  }
+  @nest .b &, /* c */ .e & {
+  }
+  @nest .b & /* c */ {
+  }
+}
+@custom-selector :--x .b /* c */ d, .e;
+@custom-selector :--x .b /* c */, .e;
+@supports selector(.b /* c */ d) {
+}
+@supports selector(
+  .b /* c */,
+  d
+) {
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+/* A selector with a comment inside prints as written, the others are formatted. */
+.a {
+  @nest .b /* c */ d & {
+  }
+  @nest .b   /* c */ d   &, .e > & {
+  }
+  @nest .e > &, .b /* c */ d & {
+  }
+  @nest :is(.b /* c */ , d) & {
+  }
+  @nest .b & /* c */, .e & {
+  }
+  @nest .b &, /* c */ .e & {
+  }
+  @nest .b &, /* c */ .e & {
+  }
+  @nest .b & /* c */ {
+  }
+}
+@custom-selector :--x .b /* c */ d, .e;
+@custom-selector :--x .b /* c */, .e;
+@supports selector(.b /* c */ d) {
+}
+@supports selector(
+  .b /* c */,
+  d
+) {
+}
+
+===================== End =====================

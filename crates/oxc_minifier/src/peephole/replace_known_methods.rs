@@ -4,7 +4,7 @@ use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
-    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToUint32,
+    ArrayJoin, GlobalContext, ToBigInt, ToIntegerIndex, ToJsString, ToNumber, ToUint32,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, IsLiteralValue, ValueType,
     },
@@ -14,7 +14,7 @@ use oxc_span::{GetSpan, SPAN};
 use oxc_str::{JSChar, JSStr, JSStrBuilder};
 use rustc_hash::FxHashSet;
 
-use crate::{TraverseCtx, generated::ancestor::Ancestor};
+use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
 
 use super::PeepholeOptimizations;
 
@@ -67,6 +67,7 @@ impl<'a> PeepholeOptimizations {
             "concat" => Self::try_fold_concat(*span, arguments, callee, ctx),
             "join" => Self::try_fold_array_join(*span, arguments, object, ctx),
             "reverse" if arguments.is_empty() => Self::try_fold_array_reverse(object, ctx),
+            "slice" if arguments.len() <= 2 => Self::try_fold_array_slice(arguments, object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
             "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
             "keys" if ctx.is_global_expr("Object", object) => {
@@ -85,9 +86,7 @@ impl<'a> PeepholeOptimizations {
         fn size(e: &Expression) -> usize {
             match e {
                 Expression::StringLiteral(s) => s.value.len() + 2,
-                Expression::NumericLiteral(n) => {
-                    PeepholeOptimizations::number_literal_source_len(n.value).unwrap_or(1)
-                }
+                Expression::NumericLiteral(n) => literal_size::finite_number(n.value).unwrap_or(1),
                 Expression::Identifier(ident) => ident.name.len(),
                 Expression::StaticMemberExpression(m) => {
                     size(&m.object) + 1 + m.property.name.len()
@@ -471,7 +470,8 @@ impl<'a> PeepholeOptimizations {
     /// Each call in an array `concat` chain reads its arguments' elements before the next call
     /// evaluates its arguments. Merging the calls delays those reads, so a later argument can
     /// mutate an earlier one first: `[].concat(arr).concat(arr.pop())`.
-    /// Arguments of the same call are already evaluated together, so only later calls matter.
+    /// A getter on an earlier argument can also change a value read by a later argument,
+    /// even when that read has no side effects.
     fn array_concat_calls_can_merge<'b>(
         calls: impl Iterator<Item = &'b Arguments<'a>>,
         ctx: &TraverseCtx<'a>,
@@ -484,7 +484,11 @@ impl<'a> PeepholeOptimizations {
         for arguments in calls {
             if may_read_object
                 && arguments.iter().any(|argument| {
-                    argument.as_expression().is_none_or(|e| e.may_have_side_effects(ctx))
+                    argument.as_expression().is_none_or(|e| {
+                        e.may_have_side_effects(ctx)
+                            || (!e.is_literal_value(true, ctx)
+                                && Self::is_expression_that_reference_may_change(e, ctx))
+                    })
                 })
             {
                 return false;
@@ -515,6 +519,50 @@ impl<'a> PeepholeOptimizations {
             }
         }
         array.elements.reverse();
+        Some(object.take_in(ctx))
+    }
+
+    fn try_fold_array_slice(
+        arguments: &Arguments<'a>,
+        object: &mut Expression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<Expression<'a>> {
+        let Expression::ArrayExpression(array) = object else { return None };
+        let len = array.elements.len();
+        let index = |arg: Option<&Argument<'a>>, default| {
+            let Some(arg) = arg else { return Some(default) };
+            let expr = arg.as_expression()?;
+            if expr.may_have_side_effects(ctx) {
+                return None;
+            }
+            let value = expr.evaluate_value(ctx)?;
+            if matches!(value, ConstantValue::Undefined) {
+                return Some(default);
+            }
+            let n = value.to_number(ctx)?.trunc();
+            // Saturating casts map NaN to zero and infinite offsets beyond either end.
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let offset = n.abs() as usize;
+            Some(if n < 0.0 { len.saturating_sub(offset) } else { offset.min(len) })
+        };
+        let start = index(arguments.first(), 0)?;
+        let end = index(arguments.get(1), len)?.max(start);
+
+        for (i, element) in array.elements.iter().enumerate() {
+            if element.is_spread()
+                || (!(start..end).contains(&i) && element.may_have_side_effects(ctx))
+            {
+                return None;
+            }
+        }
+
+        for range in [end..len, 0..start] {
+            for element in array.elements.drain(range) {
+                if let Some(expr) = element.as_expression() {
+                    ctx.drop_expression(expr);
+                }
+            }
+        }
         Some(object.take_in(ctx))
     }
 

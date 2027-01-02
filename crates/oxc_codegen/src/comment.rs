@@ -12,7 +12,7 @@ use oxc_syntax::node::NodeId;
 
 use crate::{Codegen, LegalComment, options::CommentOptions};
 
-type CommentList = SmallVec<[Comment; 1]>;
+pub type CommentList = SmallVec<Comment, 1>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Slot {
@@ -38,6 +38,11 @@ fn breaks_line_between(prev: &Comment, comment: &Comment) -> bool {
 /// Whether [`Codegen::print_comments`] breaks the line after a group ending with `last`.
 fn breaks_line_after(last: &Comment) -> bool {
     last.is_line() || last.followed_by_newline()
+}
+
+fn is_inline_jsdoc(comment: &Comment) -> bool {
+    matches!(comment.content, CommentContent::Jsdoc | CommentContent::JsdocLegal)
+        && !comment.preceded_by_newline()
 }
 
 fn would_strand_comments(comments: &[Comment]) -> bool {
@@ -90,13 +95,6 @@ impl Codegen<'_> {
             return;
         }
         for comment in comments {
-            if comment.is_no_inline_annotation() {
-                if self.options.print_annotation_comment() {
-                    self.no_inline_comments.insert(comment.attached_to, comment.clone());
-                }
-                continue;
-            }
-
             let keep = if comment.is_legal() {
                 self.options.print_legal_comment()
             } else if comment.is_jsdoc() {
@@ -153,7 +151,17 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
+    pub(crate) fn has_trailing_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Trailing)
+    }
+
+    #[inline]
+    pub(crate) fn has_dangling_comments(&self, id: NodeId) -> bool {
+        self.has_comment_in_slot(id, Slot::Dangling)
+    }
+
+    #[inline]
+    fn has_comment_in_slot(&self, id: NodeId, slot: Slot) -> bool {
         self.has_any_comments_in_slot(slot)
             && self
                 .comment_slots
@@ -175,6 +183,23 @@ impl Codegen<'_> {
     #[cold]
     fn has_uncached_comment(&self, id: NodeId, slot: Slot) -> bool {
         self.comments.contains_key(&(id, slot))
+    }
+
+    // In checked JavaScript, moving JSDoc after code onto its own line can
+    // make TypeScript apply its tags to the following declaration.
+    pub(crate) fn print_newline_before(&mut self, next: Option<NodeId>) {
+        if !self.options.minify
+            && !self.source_type.is_typescript()
+            && let Some(id) = next
+            && self.has_leading_comments(id)
+            && let Some(group) = self.comments.get(&(id, Slot::Leading))
+            && is_inline_jsdoc(&group[0])
+            && self.last_byte() != Some(b'\n')
+        {
+            self.print_next_indent_as_space = true;
+        } else {
+            self.print_statement_newline();
+        }
     }
 
     pub(crate) fn print_soft_space_before_comments(&mut self, id: NodeId) {
@@ -211,17 +236,29 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn take_comments(&mut self, id: NodeId, slot: Slot) -> Option<CommentList> {
+        if self.take_comment_slot(id, slot) { self.remove_comments(id, slot) } else { None }
+    }
+
+    #[inline]
+    fn take_comment_slot(&mut self, id: NodeId, slot: Slot) -> bool {
         if !self.has_any_comments_in_slot(slot) {
-            return None;
+            return false;
         }
         if let Some(bits) = self.comment_slots.get_mut(id.index()) {
             let mask = slot.mask();
             if *bits & mask == 0 {
-                return None;
+                return false;
             }
             *bits &= !mask;
         }
-        self.remove_comments(id, slot)
+        true
+    }
+
+    #[cold]
+    fn print_removed_comments(&mut self, id: NodeId, slot: Slot, print: fn(&mut Self, &[Comment])) {
+        if let Some(comments) = self.remove_comments(id, slot) {
+            print(self, &comments);
+        }
     }
 
     #[cold]
@@ -251,8 +288,7 @@ impl Codegen<'_> {
                 && last.is_line()
             {
                 self.print_after_token(rest);
-                self.print_comma();
-                self.print_soft_space();
+                self.print_comma_and_soft_space();
                 self.print_comment(last);
                 self.print_hard_newline();
                 return;
@@ -267,7 +303,7 @@ impl Codegen<'_> {
             && let Some((last, rest)) = comments.split_last()
         {
             self.print_after_token(rest);
-            self.print_soft_space();
+            self.print_soft_space_after_comments();
             self.print_comment(last);
             if last.is_line() {
                 self.print_hard_newline();
@@ -289,9 +325,16 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn print_ts_comments_after_token(&mut self, id: NodeId, slot: Slot) {
-        if let Some(comments) = self.take_comments(id, slot) {
-            if slot == Slot::Leading && comments[0].preceded_by_newline() {
+    pub(crate) fn print_leading_comments_before_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            self.print_before_token(&comments);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn print_leading_comments_after_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Leading) {
+            if comments[0].preceded_by_newline() {
                 self.print_inline_comment_group(&comments);
             } else {
                 self.print_after_token(&comments);
@@ -299,17 +342,18 @@ impl Codegen<'_> {
         }
     }
 
-    #[cold]
-    pub(crate) fn print_no_inline_annotation(&mut self, start: u32) {
-        let Some(comment) = self.no_inline_comments.remove(&start) else { return };
-        self.separate_comment_from_division();
-        // A line break after `return` or `throw` would change the program.
-        if comment.kind == CommentKind::SingleLineBlock && self.source_text.is_some() {
-            self.print_comment(&comment);
-        } else {
-            self.print_str("/* @__NOINLINE__ */");
+    #[inline]
+    pub(crate) fn print_dangling_comments_before_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_before_token(&comments);
         }
-        self.print_soft_space();
+    }
+
+    #[inline]
+    pub(crate) fn print_dangling_comments_after_token(&mut self, id: NodeId) {
+        if let Some(comments) = self.take_comments(id, Slot::Dangling) {
+            self.print_after_token(&comments);
+        }
     }
 
     pub(crate) fn print_annotation_comment(
@@ -318,12 +362,17 @@ impl Codegen<'_> {
         kind: AnnotationKind,
         newline_after: bool,
     ) {
+        let previous = self.code_len();
         self.separate_comment_from_division();
         let Some(comments) = self.take_comments(id, Slot::Annotation) else {
             self.print_str(kind.canonical(newline_after));
+            self.advance_restricted_argument_start(previous);
             return;
         };
-        if self.restricted_start == Some(self.code_len())
+        if self.restricted_argument.is_unwrapped() && matches!(kind, AnnotationKind::Pure) {
+            self.print_inline_leading_comments(id);
+        }
+        if self.restricted_argument.at_start(self.code_len())
             && comments.iter().any(|comment| comment.is_line() || comment.is_multiline_block())
         {
             self.wrap_restricted_argument();
@@ -336,6 +385,7 @@ impl Codegen<'_> {
                 self.print_hard_space();
             }
         }
+        self.advance_restricted_argument_start(previous);
     }
 
     #[inline]
@@ -358,12 +408,18 @@ impl Codegen<'_> {
     }
 
     #[inline]
-    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>) {
+    pub(crate) fn print_statement_comments(&mut self, stmt: &Statement<'_>, newline: bool) {
         let id = stmt.node_id();
         if let Some(bits) = self.comment_slots.get(id.index())
             && bits & (Slot::Leading.mask() | Slot::Dangling.mask()) == 0
         {
+            if newline {
+                self.print_statement_newline();
+            }
             return;
+        }
+        if newline {
+            self.print_newline_before(Some(id));
         }
         let prints_dangling = match stmt {
             Statement::BlockStatement(_)
@@ -384,12 +440,31 @@ impl Codegen<'_> {
 
     #[cold]
     fn print_statement_comment_groups(&mut self, id: NodeId, prints_dangling: bool) {
-        let mut leading = self.take_comments(id, Slot::Leading);
-        if !prints_dangling && let Some(dangling) = self.take_comments(id, Slot::Dangling) {
-            leading.get_or_insert_default().extend(dangling);
-        }
+        let leading = if prints_dangling {
+            self.take_comments(id, Slot::Leading)
+        } else {
+            self.take_leading_comments_with(id, Slot::Dangling)
+        };
         if let Some(comments) = leading {
             self.print_comments(&comments);
+        }
+    }
+
+    #[inline]
+    fn take_leading_comments_with(&mut self, id: NodeId, slot: Slot) -> Option<CommentList> {
+        let Some(mut leading) = self.take_comments(id, Slot::Leading) else {
+            return self.take_comments(id, slot);
+        };
+        if let Some(comments) = self.take_comments(id, slot) {
+            leading.extend(comments);
+        }
+        Some(leading)
+    }
+
+    #[cold]
+    pub(crate) fn print_inline_leading_comments_with(&mut self, id: NodeId, slot: Slot) {
+        if let Some(comments) = self.take_leading_comments_with(id, slot) {
+            self.print_inline_comment_group(&comments);
         }
     }
 
@@ -407,6 +482,38 @@ impl Codegen<'_> {
         }
         if !trailing.is_empty() {
             self.print_standalone_comments(&trailing);
+        }
+    }
+
+    /// Keep the same-line prefix with its owner. On a separate line it would lead the
+    /// next statement on reparse and could turn into JSDoc for that statement.
+    #[inline]
+    pub(crate) fn print_statement_trailing_comments(&mut self, id: NodeId) {
+        if self.take_comment_slot(id, Slot::Trailing) {
+            self.print_removed_comments(id, Slot::Trailing, Self::print_statement_comment_group);
+        }
+    }
+
+    #[cold]
+    pub(crate) fn print_statement_comment_group(&mut self, comments: &[Comment]) {
+        self.print_semicolon_if_needed();
+        self.clear_pending_indent_space();
+        for comment in comments {
+            if comment.preceded_by_newline() && self.last_byte() != Some(b'\n') {
+                self.print_hard_newline();
+            }
+            if self.last_byte() == Some(b'\n') {
+                self.print_indent();
+            } else {
+                self.print_soft_space();
+            }
+            self.print_comment(comment);
+            if breaks_line_after(comment) {
+                self.print_hard_newline();
+            }
+        }
+        if self.last_byte() != Some(b'\n') {
+            self.print_hard_newline();
         }
     }
 
@@ -430,10 +537,14 @@ impl Codegen<'_> {
 
     #[inline]
     fn print_inline_comments(&mut self, id: NodeId, slot: Slot) {
-        if let Some(comments) = self.take_comments(id, slot) {
-            self.print_after_token(&comments);
-            self.inline_comment_end = self.code_len();
+        if self.take_comment_slot(id, slot) {
+            self.print_removed_comments(id, slot, Self::print_inline_after_token);
         }
+    }
+
+    fn print_inline_after_token(&mut self, comments: &[Comment]) {
+        self.print_after_token(comments);
+        self.inline_comment_end = self.code_len();
     }
 
     #[cold]
@@ -452,7 +563,7 @@ impl Codegen<'_> {
     #[cold]
     pub(crate) fn print_after_token(&mut self, comments: &[Comment]) {
         for comment in comments {
-            self.print_soft_space();
+            self.print_soft_space_after_comments();
             self.print_comment(comment);
             if comment.is_line() {
                 self.print_hard_newline();
@@ -471,8 +582,8 @@ impl Codegen<'_> {
 
     #[inline]
     pub(crate) fn print_inline_leading_comments(&mut self, id: NodeId) {
-        if let Some(comments) = self.take_comments(id, Slot::Leading) {
-            self.print_inline_comment_group(&comments);
+        if self.take_comment_slot(id, Slot::Leading) {
+            self.print_removed_comments(id, Slot::Leading, Self::print_inline_comment_group);
         }
     }
 
@@ -533,12 +644,16 @@ impl Codegen<'_> {
             }
             return;
         }
-        self.print_expression_comment_groups(expression, space);
+        self.print_expression_comment_groups(expression, space, CommentList::new());
     }
 
     #[cold]
-    fn print_expression_comment_groups(&mut self, mut expression: &Expression<'_>, space: bool) {
-        let mut merged = CommentList::new();
+    pub(crate) fn print_expression_comment_groups(
+        &mut self,
+        mut expression: &Expression<'_>,
+        space: bool,
+        mut merged: CommentList,
+    ) {
         while !is_pife_function(expression) {
             if let Some(group) = self.take_comments(expression.node_id(), Slot::Leading) {
                 if merged.is_empty() {
@@ -572,9 +687,18 @@ impl Codegen<'_> {
         let Some((first, rest)) = comments.split_first() else {
             return;
         };
-        self.wrap_restricted_argument();
+        if self.restricted_argument.at_start(self.code_len()) {
+            self.wrap_restricted_argument();
+        }
 
-        if first.preceded_by_newline() || would_strand_comments(comments) {
+        if first.preceded_by_newline()
+            || (would_strand_comments(comments)
+                && (self.options.minify
+                    || !self.print_next_indent_as_space
+                    || self.source_type.is_typescript()
+                    || !is_inline_jsdoc(first)))
+        {
+            self.clear_pending_indent_space();
             // Skip printing newline if this comment is already on a newline.
             if let Some(b) = self.last_byte() {
                 match b {
@@ -641,16 +765,37 @@ impl Codegen<'_> {
                 };
                 self.print_str_escaping_script_close_tag(text);
             }
-            CommentKind::MultiLineBlock => {
-                for line in LineTerminatorSplitter::new(comment_source) {
-                    if !line.starts_with("/*") {
-                        self.print_indent();
-                    }
-                    self.print_str_escaping_script_close_tag(line.trim_start());
-                    if !line.ends_with("*/") {
-                        self.print_hard_newline();
-                    }
-                }
+            CommentKind::MultiLineBlock => self.print_multiline_comment(comment_source),
+        }
+    }
+
+    fn print_multiline_comment(&mut self, source: &str) {
+        let mut lines = LineTerminatorSplitter::new(source);
+        let Some(first) = lines.next() else { return };
+        self.print_str_escaping_script_close_tag(first);
+
+        // A single unstarred line means the entire block keeps its original indentation.
+        // Cache a bounded prefix so only the tail of long starred blocks needs a second scan.
+        let mut trimmed = lines.clone().map(str::trim_start);
+        let mut prefix = [""; 32];
+        let mut count = 0;
+        let align_stars = prefix.iter_mut().zip(&mut trimmed).all(|(slot, line)| {
+            *slot = line;
+            count += 1;
+            line.starts_with('*')
+        }) && trimmed.clone().all(|line| line.starts_with('*'));
+
+        if align_stars {
+            for line in prefix[..count].iter().copied().chain(trimmed) {
+                self.print_hard_newline();
+                self.print_indent();
+                self.print_soft_space();
+                self.print_str_escaping_script_close_tag(line);
+            }
+        } else {
+            for line in lines {
+                self.print_hard_newline();
+                self.print_str_escaping_script_close_tag(line);
             }
         }
     }
@@ -675,7 +820,7 @@ impl Codegen<'_> {
             let mut text = Cow::Borrowed(comment.span.source_text(source_text));
             if comment.is_multiline_block() {
                 let mut buffer = String::with_capacity(text.len());
-                // Print block comments with our own indentation.
+                // Ignore indentation when comparing copies of the same legal notice.
                 for line in LineTerminatorSplitter::new(&text) {
                     if !line.starts_with("/*") {
                         buffer.push('\t');

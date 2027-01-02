@@ -1,9 +1,9 @@
-commit: fa381208
+commit: 89f33179
 
 parser_typescript Summary:
 AST Parsed     : 10153/10159 (99.94%)
 Positive Passed: 10141/10159 (99.82%)
-Negative Passed: 1746/2833 (61.63%)
+Negative Passed: 1759/2833 (62.09%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -346,8 +346,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/errorSupression1.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/es5-oldStyleOctalLiteralInEnums.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/es6DeclOrdering.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/es6ExportEqualsInterop.ts
@@ -357,10 +355,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/es6ImportWithoutFromClauseInEs5.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/es6ImportWithoutFromClauseNonInstantiatedModule.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports2.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/escapedIdentifiers.ts
 
@@ -570,8 +564,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/isArray.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/isLiteral1.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/isolatedModulesExportDeclarationType.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsCheckObjectDefineThisNoCrash.ts
@@ -751,8 +743,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/multipleExportAssignments.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/multipleExportAssignmentsInAmbientDeclaration.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/multipleExports.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/multivar.ts
 
@@ -1076,13 +1066,9 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncArrowFunction/asyncArrowFunction3_es5.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncDeclare_es5.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es5/functionDeclarations/asyncFunctionDeclaration3_es5.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es6/asyncArrowFunction/asyncArrowFunction3_es6.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es6/asyncDeclare_es6.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/async/es6/await_unaryExpression_es6_1.ts
 
@@ -1445,8 +1431,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/expressions/elementAccess/letIdentifierInElementAccess01.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/expressions/functionCalls/overloadResolutionClassConstructors.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/expressions/literals/literals.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/expressions/nullishCoalescingOperator/nullishCoalescingOperatorInParameterBindingPattern.2.ts
 
@@ -2028,15 +2012,7 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/salsa/typeFromPrototypeAssignment3.ts
 
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript3/scannerES3NumericLiteral2.ts
-
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerClass2.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerNumericLiteral2.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerNumericLiteral8.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerNumericLiteral9.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarationsInForOf.4.ts
 
@@ -2083,8 +2059,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conforma
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/members/duplicateStringIndexers.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/members/indexSignatures1.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/members/objectTypeWithStringNamedNumericProperty.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/types/nonPrimitive/nonPrimitiveAccessProperty.ts
 
@@ -7447,6 +7421,24 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  26 │         with (z) {
     ╰────
 
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/es5-oldStyleOctalLiteralInEnums.ts:2:8]
+ 1 │ enum E {
+ 2 │   x = -01,
+   ·        ──
+ 3 │   y = 02,
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/es5-oldStyleOctalLiteralInEnums.ts:3:7]
+ 2 │   x = -01,
+ 3 │   y = 02,
+   ·       ──
+ 4 │ }
+   ╰────
+  help: Use the '0o' prefix instead
+
   × TS(2309): An export assignment cannot be used in a module with other exported elements
    ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ExportEquals.ts:3:1]
  2 │ 
@@ -7454,6 +7446,70 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    · ───────────
    ╰────
   help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ModuleInternalNamedImports.ts:22:5]
+ 21 │     // Reexports
+ 22 │     export {M_V as v};
+    ·     ──────────────────
+ 23 │     export {M_I as i};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ModuleInternalNamedImports.ts:23:5]
+ 22 │     export {M_V as v};
+ 23 │     export {M_I as i};
+    ·     ──────────────────
+ 24 │     export {M_C as c};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ModuleInternalNamedImports.ts:24:5]
+ 23 │     export {M_I as i};
+ 24 │     export {M_C as c};
+    ·     ──────────────────
+ 25 │     export {M_M as m};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ModuleInternalNamedImports.ts:25:5]
+ 24 │     export {M_C as c};
+ 25 │     export {M_M as m};
+    ·     ──────────────────
+ 26 │     export {M_MU as mu};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ModuleInternalNamedImports.ts:26:5]
+ 25 │     export {M_M as m};
+ 26 │     export {M_MU as mu};
+    ·     ────────────────────
+ 27 │     export {M_F as f};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ModuleInternalNamedImports.ts:27:5]
+ 26 │     export {M_MU as mu};
+ 27 │     export {M_F as f};
+    ·     ──────────────────
+ 28 │     export {M_E as e};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ModuleInternalNamedImports.ts:28:5]
+ 27 │     export {M_F as f};
+ 28 │     export {M_E as e};
+    ·     ──────────────────
+ 29 │     export {M_A as a};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ModuleInternalNamedImports.ts:29:5]
+ 28 │     export {M_E as e};
+ 29 │     export {M_A as a};
+    ·     ──────────────────
+ 30 │     import * as M2 from "M2";
+    ╰────
 
   × TS(1147): Import declarations in a namespace cannot reference a module.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/es5ModuleInternalNamedImports.ts:30:5]
@@ -7698,6 +7754,134 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  1 │ export import "server";
    ·        ────────────────
    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports.ts:22:5]
+ 21 │     // Reexports
+ 22 │     export {M_V as v};
+    ·     ──────────────────
+ 23 │     export {M_I as i};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports.ts:23:5]
+ 22 │     export {M_V as v};
+ 23 │     export {M_I as i};
+    ·     ──────────────────
+ 24 │     export {M_C as c};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports.ts:24:5]
+ 23 │     export {M_I as i};
+ 24 │     export {M_C as c};
+    ·     ──────────────────
+ 25 │     export {M_M as m};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports.ts:25:5]
+ 24 │     export {M_C as c};
+ 25 │     export {M_M as m};
+    ·     ──────────────────
+ 26 │     export {M_MU as mu};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports.ts:26:5]
+ 25 │     export {M_M as m};
+ 26 │     export {M_MU as mu};
+    ·     ────────────────────
+ 27 │     export {M_F as f};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports.ts:27:5]
+ 26 │     export {M_MU as mu};
+ 27 │     export {M_F as f};
+    ·     ──────────────────
+ 28 │     export {M_E as e};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports.ts:28:5]
+ 27 │     export {M_F as f};
+ 28 │     export {M_E as e};
+    ·     ──────────────────
+ 29 │     export {M_A as a};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports.ts:29:5]
+ 28 │     export {M_E as e};
+ 29 │     export {M_A as a};
+    ·     ──────────────────
+ 30 │ }
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports2.ts:24:5]
+ 23 │     // Reexports
+ 24 │     export {M_V as v};
+    ·     ──────────────────
+ 25 │     export {M_I as i};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports2.ts:25:5]
+ 24 │     export {M_V as v};
+ 25 │     export {M_I as i};
+    ·     ──────────────────
+ 26 │     export {M_C as c};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports2.ts:26:5]
+ 25 │     export {M_I as i};
+ 26 │     export {M_C as c};
+    ·     ──────────────────
+ 27 │     export {M_M as m};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports2.ts:27:5]
+ 26 │     export {M_C as c};
+ 27 │     export {M_M as m};
+    ·     ──────────────────
+ 28 │     export {M_MU as mu};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports2.ts:28:5]
+ 27 │     export {M_M as m};
+ 28 │     export {M_MU as mu};
+    ·     ────────────────────
+ 29 │     export {M_F as f};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports2.ts:29:5]
+ 28 │     export {M_MU as mu};
+ 29 │     export {M_F as f};
+    ·     ──────────────────
+ 30 │     export {M_E as e};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports2.ts:30:5]
+ 29 │     export {M_F as f};
+ 30 │     export {M_E as e};
+    ·     ──────────────────
+ 31 │     export {M_A as a};
+    ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/es6ModuleInternalNamedImports2.ts:31:5]
+ 30 │     export {M_E as e};
+ 31 │     export {M_A as a};
+    ·     ──────────────────
+ 32 │ }
+    ╰────
 
   × A unary expression with the '-' operator cannot be used as the left operand of an exponentiation expression
    ╭─[typescript/tsc/testdata/tests/cases/compiler/exponentiationWithErasedUnaryExpression.ts:6:1]
@@ -9512,6 +9696,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ var \u0031a; // 1a is an invalid identifier
    ·           ▲
    ╰────
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/isLiteral1.ts:1:17]
+ 1 │ var x: number = 02343;
+   ·                 ─────
+   ╰────
+  help: Use the '0o' prefix instead
 
   × Expected `{` but found `class`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/jsDocAugmentsEmptyExtends.ts:5:1]
@@ -11388,6 +11579,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  5 │     public private p4;
    ╰────
 
+  × TS(1194): Export declarations are not permitted in a namespace.
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/multipleExports.ts:9:5]
+  8 │     v;
+  9 │     export {x};
+    ·     ───────────
+ 10 │ }
+    ╰────
+
   × TS(1174): Classes can only extend a single class.
     ╭─[typescript/tsc/testdata/tests/cases/compiler/multipleInheritance.ts:9:21]
   8 │ 
@@ -12042,6 +12241,726 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  118 │ `${0}\055${0}`;
      ·      ────
      ╰────
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:1:1]
+ 1 │ 00;
+   · ──
+ 2 │ 05;
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:2:1]
+ 1 │ 00;
+ 2 │ 05;
+   · ──
+ 3 │ 000;
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:3:1]
+ 2 │ 05;
+ 3 │ 000;
+   · ───
+ 4 │ 005;
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:4:1]
+ 3 │ 000;
+ 4 │ 005;
+   · ───
+ 5 │ 055;
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:5:1]
+ 4 │ 005;
+ 5 │ 055;
+   · ───
+ 6 │ `0${00}`;
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:6:5]
+ 5 │ 055;
+ 6 │ `0${00}`;
+   ·     ──
+ 7 │ `0${05}`;
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:7:5]
+ 6 │ `0${00}`;
+ 7 │ `0${05}`;
+   ·     ──
+ 8 │ `0${000}`;
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:8:5]
+ 7 │ `0${05}`;
+ 8 │ `0${000}`;
+   ·     ───
+ 9 │ `0${005}`;
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:9:5]
+  8 │ `0${000}`;
+  9 │ `0${005}`;
+    ·     ───
+ 10 │ `0${055}`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:10:5]
+  9 │ `0${005}`;
+ 10 │ `0${055}`;
+    ·     ───
+ 11 │ `${00}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:11:4]
+ 10 │ `0${055}`;
+ 11 │ `${00}0`;
+    ·    ──
+ 12 │ `${05}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:12:4]
+ 11 │ `${00}0`;
+ 12 │ `${05}0`;
+    ·    ──
+ 13 │ `${000}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:13:4]
+ 12 │ `${05}0`;
+ 13 │ `${000}0`;
+    ·    ───
+ 14 │ `${005}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:14:4]
+ 13 │ `${000}0`;
+ 14 │ `${005}0`;
+    ·    ───
+ 15 │ `${055}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:15:4]
+ 14 │ `${005}0`;
+ 15 │ `${055}0`;
+    ·    ───
+ 16 │ 
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:18:1]
+ 17 │ "\0";
+ 18 │ "\5";
+    · ────
+ 19 │ "\00";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:19:1]
+ 18 │ "\5";
+ 19 │ "\00";
+    · ─────
+ 20 │ "\05";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:20:1]
+ 19 │ "\00";
+ 20 │ "\05";
+    · ─────
+ 21 │ "\55";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:21:1]
+ 20 │ "\05";
+ 21 │ "\55";
+    · ─────
+ 22 │ "\000";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:22:1]
+ 21 │ "\55";
+ 22 │ "\000";
+    · ──────
+ 23 │ "\005";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:23:1]
+ 22 │ "\000";
+ 23 │ "\005";
+    · ──────
+ 24 │ "\055";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:24:1]
+ 23 │ "\005";
+ 24 │ "\055";
+    · ──────
+ 25 │ '\0';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:26:1]
+ 25 │ '\0';
+ 26 │ '\5';
+    · ────
+ 27 │ '\00';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:27:1]
+ 26 │ '\5';
+ 27 │ '\00';
+    · ─────
+ 28 │ '\05';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:28:1]
+ 27 │ '\00';
+ 28 │ '\05';
+    · ─────
+ 29 │ '\55';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:29:1]
+ 28 │ '\05';
+ 29 │ '\55';
+    · ─────
+ 30 │ '\000';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:30:1]
+ 29 │ '\55';
+ 30 │ '\000';
+    · ──────
+ 31 │ '\005';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:31:1]
+ 30 │ '\000';
+ 31 │ '\005';
+    · ──────
+ 32 │ '\055';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:32:1]
+ 31 │ '\005';
+ 32 │ '\055';
+    · ──────
+ 33 │ 
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:34:1]
+ 33 │ 
+ 34 │ "\1";
+    · ────
+ 35 │ "\01";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:35:1]
+ 34 │ "\1";
+ 35 │ "\01";
+    · ─────
+ 36 │ "\001";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:36:1]
+ 35 │ "\01";
+ 36 │ "\001";
+    · ──────
+ 37 │ "\17";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:37:1]
+ 36 │ "\001";
+ 37 │ "\17";
+    · ─────
+ 38 │ "\017";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:38:1]
+ 37 │ "\17";
+ 38 │ "\017";
+    · ──────
+ 39 │ "\0017";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:39:1]
+ 38 │ "\017";
+ 39 │ "\0017";
+    · ───────
+ 40 │ "\177";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:40:1]
+ 39 │ "\0017";
+ 40 │ "\177";
+    · ──────
+ 41 │ "\18";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:41:1]
+ 40 │ "\177";
+ 41 │ "\18";
+    · ─────
+ 42 │ "\018";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:42:1]
+ 41 │ "\18";
+ 42 │ "\018";
+    · ──────
+ 43 │ "\0018";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:43:1]
+ 42 │ "\018";
+ 43 │ "\0018";
+    · ───────
+ 44 │ "\4";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:44:1]
+ 43 │ "\0018";
+ 44 │ "\4";
+    · ────
+ 45 │ "\47";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:45:1]
+ 44 │ "\4";
+ 45 │ "\47";
+    · ─────
+ 46 │ "\047";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:46:1]
+ 45 │ "\47";
+ 46 │ "\047";
+    · ──────
+ 47 │ "\0047";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:47:1]
+ 46 │ "\047";
+ 47 │ "\0047";
+    · ───────
+ 48 │ "\477";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:48:1]
+ 47 │ "\0047";
+ 48 │ "\477";
+    · ──────
+ 49 │ "\48";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:49:1]
+ 48 │ "\477";
+ 49 │ "\48";
+    · ─────
+ 50 │ "\048";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:50:1]
+ 49 │ "\48";
+ 50 │ "\048";
+    · ──────
+ 51 │ "\0048";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:51:1]
+ 50 │ "\048";
+ 51 │ "\0048";
+    · ───────
+ 52 │ "\8";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1488): Escape sequences '\8' and '\9' are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:52:1]
+ 51 │ "\0048";
+ 52 │ "\8";
+    · ────
+ 53 │ "\87";
+    ╰────
+
+  × TS(1488): Escape sequences '\8' and '\9' are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:53:1]
+ 52 │ "\8";
+ 53 │ "\87";
+    · ─────
+ 54 │ "\087";
+    ╰────
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:54:1]
+ 53 │ "\87";
+ 54 │ "\087";
+    · ──────
+ 55 │ "\0087";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:55:1]
+ 54 │ "\087";
+ 55 │ "\0087";
+    · ───────
+ 56 │ "\877";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1488): Escape sequences '\8' and '\9' are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:56:1]
+ 55 │ "\0087";
+ 56 │ "\877";
+    · ──────
+ 57 │ "\88";
+    ╰────
+
+  × TS(1488): Escape sequences '\8' and '\9' are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:57:1]
+ 56 │ "\877";
+ 57 │ "\88";
+    · ─────
+ 58 │ "\088";
+    ╰────
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:58:1]
+ 57 │ "\88";
+ 58 │ "\088";
+    · ──────
+ 59 │ "\0088";
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:59:1]
+ 58 │ "\088";
+ 59 │ "\0088";
+    · ───────
+ 60 │ '\1';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:60:1]
+ 59 │ "\0088";
+ 60 │ '\1';
+    · ────
+ 61 │ '\01';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:61:1]
+ 60 │ '\1';
+ 61 │ '\01';
+    · ─────
+ 62 │ '\001';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:62:1]
+ 61 │ '\01';
+ 62 │ '\001';
+    · ──────
+ 63 │ '\17';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:63:1]
+ 62 │ '\001';
+ 63 │ '\17';
+    · ─────
+ 64 │ '\017';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:64:1]
+ 63 │ '\17';
+ 64 │ '\017';
+    · ──────
+ 65 │ '\0017';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:65:1]
+ 64 │ '\017';
+ 65 │ '\0017';
+    · ───────
+ 66 │ '\177';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:66:1]
+ 65 │ '\0017';
+ 66 │ '\177';
+    · ──────
+ 67 │ '\18';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:67:1]
+ 66 │ '\177';
+ 67 │ '\18';
+    · ─────
+ 68 │ '\018';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:68:1]
+ 67 │ '\18';
+ 68 │ '\018';
+    · ──────
+ 69 │ '\0018';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:69:1]
+ 68 │ '\018';
+ 69 │ '\0018';
+    · ───────
+ 70 │ '\4';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:70:1]
+ 69 │ '\0018';
+ 70 │ '\4';
+    · ────
+ 71 │ '\47';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:71:1]
+ 70 │ '\4';
+ 71 │ '\47';
+    · ─────
+ 72 │ '\047';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:72:1]
+ 71 │ '\47';
+ 72 │ '\047';
+    · ──────
+ 73 │ '\0047';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:73:1]
+ 72 │ '\047';
+ 73 │ '\0047';
+    · ───────
+ 74 │ '\477';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:74:1]
+ 73 │ '\0047';
+ 74 │ '\477';
+    · ──────
+ 75 │ '\48';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:75:1]
+ 74 │ '\477';
+ 75 │ '\48';
+    · ─────
+ 76 │ '\048';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:76:1]
+ 75 │ '\48';
+ 76 │ '\048';
+    · ──────
+ 77 │ '\0048';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:77:1]
+ 76 │ '\048';
+ 77 │ '\0048';
+    · ───────
+ 78 │ '\8';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1488): Escape sequences '\8' and '\9' are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:78:1]
+ 77 │ '\0048';
+ 78 │ '\8';
+    · ────
+ 79 │ '\87';
+    ╰────
+
+  × TS(1488): Escape sequences '\8' and '\9' are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:79:1]
+ 78 │ '\8';
+ 79 │ '\87';
+    · ─────
+ 80 │ '\087';
+    ╰────
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:80:1]
+ 79 │ '\87';
+ 80 │ '\087';
+    · ──────
+ 81 │ '\0087';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:81:1]
+ 80 │ '\087';
+ 81 │ '\0087';
+    · ───────
+ 82 │ '\877';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1488): Escape sequences '\8' and '\9' are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:82:1]
+ 81 │ '\0087';
+ 82 │ '\877';
+    · ──────
+ 83 │ '\88';
+    ╰────
+
+  × TS(1488): Escape sequences '\8' and '\9' are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:83:1]
+ 82 │ '\877';
+ 83 │ '\88';
+    · ─────
+ 84 │ '\088';
+    ╰────
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:84:1]
+ 83 │ '\88';
+ 84 │ '\088';
+    · ──────
+ 85 │ '\0088';
+    ╰────
+  help: Use a hexadecimal escape instead
+
+  × TS(1487): Octal escape sequences are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/octalLiteralAndEscapeSequence.ts:85:1]
+ 84 │ '\088';
+ 85 │ '\0088';
+    · ───────
+ 86 │ 
+    ╰────
+  help: Use a hexadecimal escape instead
 
   × TS(1015): A parameter cannot have a question mark and an initializer.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/optionalArgsWithDefaultValues.ts:1:25]
@@ -15976,6 +16895,96 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  42 │ `${0}\x00${0}`;
     ╰────
 
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:85:8]
+ 84 │ 
+ 85 │ tag`0${00}`;
+    ·        ──
+ 86 │ tag`0${05}`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:86:8]
+ 85 │ tag`0${00}`;
+ 86 │ tag`0${05}`;
+    ·        ──
+ 87 │ tag`0${000}`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:87:8]
+ 86 │ tag`0${05}`;
+ 87 │ tag`0${000}`;
+    ·        ───
+ 88 │ tag`0${005}`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:88:8]
+ 87 │ tag`0${000}`;
+ 88 │ tag`0${005}`;
+    ·        ───
+ 89 │ tag`0${055}`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:89:8]
+ 88 │ tag`0${005}`;
+ 89 │ tag`0${055}`;
+    ·        ───
+ 90 │ tag`${00}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:90:7]
+ 89 │ tag`0${055}`;
+ 90 │ tag`${00}0`;
+    ·       ──
+ 91 │ tag`${05}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:91:7]
+ 90 │ tag`${00}0`;
+ 91 │ tag`${05}0`;
+    ·       ──
+ 92 │ tag`${000}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:92:7]
+ 91 │ tag`${05}0`;
+ 92 │ tag`${000}0`;
+    ·       ───
+ 93 │ tag`${005}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:93:7]
+ 92 │ tag`${000}0`;
+ 93 │ tag`${005}0`;
+    ·       ───
+ 94 │ tag`${055}0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/templateLiteralEscapeSequence.ts:94:7]
+ 93 │ tag`${005}0`;
+ 94 │ tag`${055}0`;
+    ·       ───
+ 95 │ tag`\0`;
+    ╰────
+  help: Use the '0o' prefix instead
+
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[typescript/tsc/testdata/tests/cases/compiler/thisAssignmentInNamespaceDeclaration1.ts:1:10]
  1 │ namespace foo {
@@ -16905,6 +17914,12 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │   }
    ╰────
 
+  × TS(1040): 'async' modifier cannot be used in an ambient context.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncDeclare_es5.ts:1:9]
+ 1 │ declare async function foo(): Promise<void>;
+   ·         ─────
+   ╰────
+
   × 'async' modifier cannot be used here.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es5/asyncEnum_es5.ts:1:1]
  1 │ async enum E {
@@ -17041,6 +18056,12 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │   async constructor() {    
    ·         ───────────
  3 │   }
+   ╰────
+
+  × TS(1040): 'async' modifier cannot be used in an ambient context.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es6/asyncDeclare_es6.ts:1:9]
+ 1 │ declare async function foo(): Promise<void>;
+   ·         ─────
    ╰────
 
   × 'async' modifier cannot be used here.
@@ -25233,30 +26254,48 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  45 │         var p = () => this;
     ╰────
 
-  × '0'-prefixed octal literals and octal escape sequences are deprecated
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/expressions/literals/literals.ts:19:9]
+ 18 │ var n = 1e4;
+ 19 │ var n = 001; // Error in ES5
+    ·         ───
+ 20 │ var n = 0x1;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/expressions/literals/literals.ts:24:10]
+ 23 │ var n = -1e-4;
+ 24 │ var n = -003; // Error in ES5
+    ·          ───
+ 25 │ var n = -0x1;
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
    ╭─[typescript/tsc/testdata/tests/cases/conformance/expressions/literals/strictModeOctalLiterals.ts:2:14]
  1 │ export enum E {
  2 │     A = 12 + 01
    ·              ──
  3 │ }
    ╰────
-  help: for octal literals use the '0o' prefix instead
+  help: Use the '0o' prefix instead
 
-  × '0'-prefixed octal literals and octal escape sequences are deprecated
+  × TS(1121): Octal literals are not allowed
    ╭─[typescript/tsc/testdata/tests/cases/conformance/expressions/literals/strictModeOctalLiterals.ts:4:16]
  3 │ }
  4 │ const orbitol: 01 = 01
    ·                ──
    ╰────
-  help: for octal literals use the '0o' prefix instead
+  help: Use the '0o' prefix instead
 
-  × '0'-prefixed octal literals and octal escape sequences are deprecated
+  × TS(1121): Octal literals are not allowed
    ╭─[typescript/tsc/testdata/tests/cases/conformance/expressions/literals/strictModeOctalLiterals.ts:4:21]
  3 │ }
  4 │ const orbitol: 01 = 01
    ·                     ──
    ╰────
-  help: for octal literals use the '0o' prefix instead
+  help: Use the '0o' prefix instead
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
     ╭─[typescript/tsc/testdata/tests/cases/conformance/expressions/newOperator/newOperatorErrorCases.ts:26:15]
@@ -25383,6 +26422,24 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·  ─
  9 │ 8.8e5.toString();
    ╰────
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/expressions/propertyAccess/propertyAccessNumericLiterals.ts:6:1]
+ 5 │ 1e0.toString();
+ 6 │ 000.toString();
+   · ───
+ 7 │ 08.8e5.toString();
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1489): Decimals with leading zeros are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/expressions/propertyAccess/propertyAccessNumericLiterals.ts:7:1]
+ 6 │ 000.toString();
+ 7 │ 08.8e5.toString();
+   · ──────
+ 8 │ 0_8.8e5.toString();
+   ╰────
+  help: Remove the leading zero
 
   × 'super' can only be used with function calls or in property accesses
     ╭─[typescript/tsc/testdata/tests/cases/conformance/expressions/superCalls/errorSuperCalls.ts:46:9]
@@ -30777,13 +31834,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │   return;
    ╰────
 
-  × '0'-prefixed octal literals and octal escape sequences are deprecated
+  × TS(1121): Octal literals are not allowed
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/StrictMode/octalLiteralInStrictModeES3.ts:2:1]
  1 │ "use strict";
  2 │ 03;
    · ──
    ╰────
-  help: for octal literals use the '0o' prefix instead
+  help: Use the '0o' prefix instead
 
   × Cannot assign to 'eval' in strict mode
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript5/StrictMode/parserStrictMode10.ts:2:12]
@@ -31538,6 +32595,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   note: This is strict mode code
 
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript3/scannerES3NumericLiteral2.ts:1:1]
+ 1 │ 01
+   · ──
+   ╰────
+  help: Use the '0o' prefix instead
+
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript3/scannerES3NumericLiteral3.ts:1:3]
  1 │ 01.0
@@ -31563,6 +32627,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ╰────
   note: This identifier is reserved in strict mode code
 
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerNumericLiteral2.ts:1:1]
+ 1 │ 01
+   · ──
+   ╰────
+  help: Use the '0o' prefix instead
+
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerNumericLiteral3.ts:1:3]
  1 │ 01.0
@@ -31579,6 +32650,20 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerNumericLiteral6.ts:1:4]
  1 │ 1e+
    ╰────
+
+  × TS(1121): Octal literals are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerNumericLiteral8.ts:1:2]
+ 1 │ -03
+   ·  ──
+   ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1489): Decimals with leading zeros are not allowed
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerNumericLiteral9.ts:1:1]
+ 1 │ 009
+   · ───
+   ╰────
+  help: Remove the leading zero
 
   × Unterminated multiline comment
     ╭─[typescript/tsc/testdata/tests/cases/conformance/scanner/ecmascript5/scannerS7.4_A2_T2.ts:12:1]
@@ -32899,6 +33984,77 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·       ╰── It can not be redeclared here
  9 │ }
    ╰────
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/members/objectTypeWithStringNamedNumericProperty.ts:33:13]
+ 32 │ var r11 = i[-0x1]
+ 33 │ var r12 = i[01]
+    ·             ──
+ 34 │ var r13 = i[-01]
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/members/objectTypeWithStringNamedNumericProperty.ts:34:14]
+ 33 │ var r12 = i[01]
+ 34 │ var r13 = i[-01]
+    ·              ──
+ 35 │ 
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/members/objectTypeWithStringNamedNumericProperty.ts:64:13]
+ 63 │ var r11 = i[-0x1]
+ 64 │ var r12 = i[01]
+    ·             ──
+ 65 │ var r13 = i[-01]
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/members/objectTypeWithStringNamedNumericProperty.ts:65:14]
+ 64 │ var r12 = i[01]
+ 65 │ var r13 = i[-01]
+    ·              ──
+ 66 │ 
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/members/objectTypeWithStringNamedNumericProperty.ts:94:13]
+ 93 │ var r11 = i[-0x1]
+ 94 │ var r12 = i[01]
+    ·             ──
+ 95 │ var r13 = i[-01]
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/members/objectTypeWithStringNamedNumericProperty.ts:95:14]
+ 94 │ var r12 = i[01]
+ 95 │ var r13 = i[-01]
+    ·              ──
+ 96 │ 
+    ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+     ╭─[typescript/tsc/testdata/tests/cases/conformance/types/members/objectTypeWithStringNamedNumericProperty.ts:124:13]
+ 123 │ var r11 = i[-0x1]
+ 124 │ var r12 = i[01]
+     ·             ──
+ 125 │ var r13 = i[-01]
+     ╰────
+  help: Use the '0o' prefix instead
+
+  × TS(1121): Octal literals are not allowed
+     ╭─[typescript/tsc/testdata/tests/cases/conformance/types/members/objectTypeWithStringNamedNumericProperty.ts:125:14]
+ 124 │ var r12 = i[01]
+ 125 │ var r13 = i[-01]
+     ·              ──
+     ╰────
+  help: Use the '0o' prefix instead
 
   × TS(1070): 'private' modifier cannot appear on a type member.
    ╭─[typescript/tsc/testdata/tests/cases/conformance/types/namedTypes/interfaceWithPrivateMember.ts:4:5]

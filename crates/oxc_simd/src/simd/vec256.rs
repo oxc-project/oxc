@@ -149,6 +149,21 @@ impl<C: CpuSimd> Vec256<C> {
         })
     }
 
+    /// Create a [`Vec256`] by repeating `n` 16 times.
+    #[inline(always)]
+    pub fn splat_u16(n: u16, cpu: C) -> Self {
+        cpu_select!(cpu, {
+            Avx2 => {
+                // SAFETY: `Avx2` arm only runs if `cpu` is an `Avx2`, so CPU supports AVX2
+                Self::new(unsafe { _mm256_set1_epi16(n.cast_signed()) }, cpu)
+            }
+            _ => {
+                let half = Vec128::splat_u16(n, cpu);
+                Self::from_halves(half, half)
+            }
+        })
+    }
+
     /// Create a [`Vec256`] by repeating `n` 8 times.
     #[inline(always)]
     pub fn splat_u32(n: u32, cpu: C) -> Self {
@@ -175,6 +190,52 @@ impl<C: CpuSimd> Vec256<C> {
             _ => {
                 Self::from_halves(v, v)
             }
+        })
+    }
+
+    /// Create a [`Vec256`] by picking one of the 16 bytes of `v` for each byte of `control`.
+    ///
+    /// Each half of the result is what [`Vec128::shuffle_u8s`] gives for the same half of `control`.
+    #[inline(always)]
+    pub fn shuffle_v128(v: Vec128<C>, control: Self) -> Self {
+        cpu_select!(v.cpu(), {
+            Avx2 => {
+                // SAFETY: `Avx2` arm only runs if `v` is a `Vec128<Avx2>`, so CPU supports AVX2
+                let inner = unsafe {
+                    _mm256_shuffle_epi8(_mm256_broadcastsi128_si256(v.inner()), control.inner())
+                };
+                Self::new(inner, v.cpu())
+            }
+            _ => {
+                let (low, high) = control.into_halves();
+                Self::from_halves(v.shuffle_u8s(low), v.shuffle_u8s(high))
+            }
+        })
+    }
+
+    /// Create a [`Vec256`] by zero-extending the 16 bytes of `v` to 16 `u16`s.
+    #[inline(always)]
+    pub fn widen_u8_to_u16(v: Vec128<C>) -> Self {
+        cpu_select!(v.cpu(), {
+            Avx2 => {
+                // SAFETY: `Avx2` arm only runs if `v` is a `Vec128<Avx2>`, so CPU supports AVX2
+                Self::new(unsafe { _mm256_cvtepu8_epi16(v.inner()) }, v.cpu())
+            }
+            Neon => {
+                // SAFETY: `Neon` arm only runs if `v` is a `Vec128<Neon>`, so CPU supports Neon
+                let inner = unsafe {
+                    let low = vmovl_u8(vget_low_u8(v.inner()));
+                    let high = vmovl_high_u8(v.inner());
+                    uint8x16x2_t(vreinterpretq_u8_u16(low), vreinterpretq_u8_u16(high))
+                };
+                Self::new(inner, v.cpu())
+            }
+            Simd128 => {
+                let low = u16x8_extend_low_u8x16(v.inner());
+                let high = u16x8_extend_high_u8x16(v.inner());
+                Self::new([low, high], v.cpu())
+            }
+            _ => unused!(v)
         })
     }
 
@@ -572,6 +633,41 @@ impl<C: CpuSimd> Vec256<C> {
                     low.saturating_sub_u8(other_low),
                     high.saturating_sub_u8(other_high),
                 )
+            }
+        })
+    }
+
+    /// Get the larger of each byte of this [`Vec256`] and of another [`Vec256`] or a `u8`.
+    #[inline(always)]
+    pub fn max_u8(self, other: impl Operand256<u8, C>) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                let other = other.into_vec256(self.cpu());
+                // SAFETY: `Avx2` arm only runs if `self` is a `Vec256<Avx2>`, so CPU supports AVX2
+                Self::new(unsafe { _mm256_max_epu8(self.inner(), other.inner()) }, self.cpu())
+            }
+            _ => {
+                let (low, high) = self.into_halves();
+                let (other_low, other_high) = other.into_vec256(self.cpu()).into_halves();
+                Self::from_halves(low.max_u8(other_low), high.max_u8(other_high))
+            }
+        })
+    }
+
+    /// Add either another [`Vec256`] or a `u16` to every `u16` of this [`Vec256`],
+    /// wrapping on overflow.
+    #[inline(always)]
+    pub fn add_u16(self, other: impl Operand256<u16, C>) -> Self {
+        cpu_select!(self.cpu(), {
+            Avx2 => {
+                let other = other.into_vec256(self.cpu());
+                // SAFETY: `Avx2` arm only runs if `self` is a `Vec256<Avx2>`, so CPU supports AVX2
+                Self::new(unsafe { _mm256_add_epi16(self.inner(), other.inner()) }, self.cpu())
+            }
+            _ => {
+                let (low, high) = self.into_halves();
+                let (other_low, other_high) = other.into_vec256(self.cpu()).into_halves();
+                Self::from_halves(low.add_u16(other_low), high.add_u16(other_high))
             }
         })
     }

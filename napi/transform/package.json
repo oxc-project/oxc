@@ -1,6 +1,6 @@
 {
   "name": "oxc-transform",
-  "version": "0.164.0",
+  "version": "0.165.1",
   "description": "Oxc Transformer Node API",
   "keywords": [
     "babel",
@@ -84,6 +84,7 @@
       "x86_64-unknown-linux-musl"
     ],
     "wasm": {
+      "threadlessInitialMemory": 128,
       "browser": {
         "fs": false
       }

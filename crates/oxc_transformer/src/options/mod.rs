@@ -13,7 +13,7 @@ use crate::{
     es2020::ES2020Options,
     es2021::ES2021Options,
     es2022::ES2022Options,
-    es2026::ES2026Options,
+    es2027::ES2027Options,
     jsx::JsxOptions,
     plugins::{PluginsOptions, StyledComponentsOptions},
     proposals::ProposalOptions,
@@ -96,7 +96,7 @@ impl TransformOptions {
             typescript: TypeScriptOptions::default(),
             decorator: DecoratorOptions {
                 legacy: true,
-                lower: Some(true),
+                lower: None,
                 emit_decorator_metadata: true,
                 strict_null_checks: true,
             },
@@ -140,7 +140,7 @@ impl TransformOptions {
     /// may still enable available transforms, but do not guarantee fully compatible
     /// pre-ES2015 output.
     ///
-    /// `target`: `es2015` ... `es2024`, `esnext`.
+    /// `target`: `es2015` ... `es2027`, `esnext`.
     /// `environment`: `chrome`, `deno`, `edge`, `firefox`, `hermes`, `ie`, `ios`, `node`, `opera`, `rhino`, `safari`
     ///
     /// <https://esbuild.github.io/api/#target>
@@ -187,11 +187,12 @@ impl TryFrom<&BabelOptions> for TransformOptions {
             ));
         }
 
+        let legacy = options.plugins.legacy_decorator.is_some();
         let decorator = DecoratorOptions {
-            legacy: options.plugins.legacy_decorator.is_some(),
-            // Babel lowers decorators only when its plugin is listed; `preset-env` targets never
-            // enable it, so without the plugin the syntax passes through for a later tool.
-            lower: Some(options.plugins.proposal_decorators.is_some()),
+            legacy,
+            // Babel lowers standard decorators only when its plugin is listed; `preset-env` targets
+            // never enable it. Legacy decorators have their own mode and do not use `lower`.
+            lower: (!legacy).then_some(options.plugins.proposal_decorators.is_some()),
             emit_decorator_metadata: options
                 .plugins
                 .legacy_decorator
@@ -316,7 +317,7 @@ impl TryFrom<&BabelOptions> for TransformOptions {
             env: EnvOptions {
                 module,
                 standard_decorators: env.standard_decorators,
-                es2026: ES2026Options {
+                es2027: ES2027Options {
                     explicit_resource_management: options.plugins.explicit_resource_management,
                 },
                 es2022,

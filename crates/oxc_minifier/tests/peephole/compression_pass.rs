@@ -1,6 +1,6 @@
 use crate::{
-    CompressOptions, test_options, test_options_with_iterations, test_smallest,
-    test_unspanned_bindings,
+    CompressOptions, test_options, test_options_once_with_iterations, test_options_with_iterations,
+    test_smallest, test_unspanned_bindings,
 };
 
 #[test]
@@ -34,7 +34,7 @@ fn redeclarations_with_synthetic_spans() {
         "export function f(e) { var e; return e }",
     );
     test_unspanned_bindings("export function f(e) { var e }", "export function f(e) {}");
-    test_unspanned_bindings("export function f(...e) { var e }", "export function f(...e) {}");
+    test_unspanned_bindings("export function f(...e) { var e }", "export function f() {}");
     test_unspanned_bindings(
         "export function f() { return; var x; var x }",
         "export function f() {}",
@@ -52,8 +52,8 @@ fn redeclarations_with_synthetic_spans() {
         "export function f() { try { x() } catch (e) { return e } }",
     );
     test_unspanned_bindings(
-        "export function f() { try { x() } catch (e) { if (0) var e } return e }",
-        "export function f() { try { x() } catch (e) { if (0) var e } return e }",
+        "export function f() { try { x() } catch (e) { if (0) var e } return [e] }",
+        "export function f() { try { x() } catch (e) { var e } return [e] }",
     );
     test_unspanned_bindings(
         "export function f() { var x; function x() {} }",
@@ -145,17 +145,22 @@ fn iteration_counts() {
 
 #[test]
 fn inline_nested_call_in_forward_declaration_in_same_pass() {
-    test_options_with_iterations(
-        "export function create() {
-            return run;
-            function run(value) { return helper(value); }
-            function helper(value) { return transform(value); }
-        }",
+    let source = "export function create() {
+        return run;
+        function run(value) { return helper(value); }
+        function helper(value) { return transform(value); }
+    }";
+    test_options_once_with_iterations(
+        source,
         "export function create() {
             return function(value) { return function(value) { return transform(value); }(value); };
         }",
-        1,
-        &CompressOptions::smallest(),
+        0,
+        &CompressOptions { max_iterations: Some(0), ..CompressOptions::smallest() },
+    );
+    test_smallest(
+        source,
+        "export function create() { return function(value) { return transform(value); }; }",
     );
 }
 
@@ -216,9 +221,7 @@ fn dirty_declaration_worklist_shares_one_statement() {
         "var a0 = (foo(), 0), a1 = (foo(), 0), a2 = (foo(), 0);
          var b0 = a0, b1 = a1, b2 = a2;",
         "foo(); foo(); foo();",
-        // Pass 1 drops the `b` declaration and reduces the dirtied `a`
-        // initializers; pass 2 lowers the leftover declarators to statements.
-        2,
+        1,
         &options,
     );
 }

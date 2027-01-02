@@ -262,7 +262,9 @@ impl ESTree for BindingPatternKindAndTsFields<'_, '_> {
 
         if let Some(override_span) = self.override_span {
             span = override_span;
-        } else if let Some(type_annotation) = self.type_annotation {
+        } else if state.include_ts_fields()
+            && let Some(type_annotation) = self.type_annotation
+        {
             span = span.merge(type_annotation.span);
         }
 

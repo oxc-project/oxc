@@ -4,6 +4,22 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+### 🚀 Features
+
+- 506c2df span: Make Span::empty const (#32482) (sadan)
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### ⚡ Performance
+
+- a4eedb8 span: Reuse the file name when determining the source type (#32274) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES

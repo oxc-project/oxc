@@ -4,6 +4,38 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 🚀 Features
+
+- b3e0130 formatter_graphql: Format comments-only files (#32487) (Yuji Sugiura)
+- 15323fa oxfmt: List files newly formatted without plugins in `--migrate prettier` (#32477) (Yuji Sugiura)
+- 7ae9640 oxfmt: Format `.jsonld` files as JSON (#32155) (Studnicky)
+
+### 🐛 Bug Fixes
+
+- fe22095 oxfmt: Report an error when Tailwind CSS class sorting fails (#32500) (Yuji Sugiura)
+- 45329af oxfmt: Migrate global bracketSameLine in --migrate biome (#32258) (Clean)
+- e2ac7fb formatter: Break a long cast inside its parens as the callee of `new` (#32249) (Yuji Sugiura)
+- 804218c formatter: Prevent comments from breaking code or getting lost around parens, `static` and statement heads (#32248) (Yuji Sugiura)
+- d766a69 formatter: Add parens to a variable named `await` or `yield` before `as`, `in` or `of` (#32246) (Yuji Sugiura)
+- 806de83 formatter: Make comment formatting consistent and idempotent, part 6 (#32167) (Yuji Sugiura)
+- 5936a15 formatter: Make comment formatting consistent and idempotent, part 5 (#32116) (Yuji Sugiura)
+- c79ef74 formatter: Make comment formatting consistent and idempotent, part 4 (#32046) (Yuji Sugiura)
+- da2f7e6 formatter: Make comment formatting consistent and idempotent, part 2 (#31956) (Yuji Sugiura)
+- bacb478 formatter: Make comment formatting consistent and idempotent, part 1 (#31828) (Yuji Sugiura)
+- ddbc747 oxfmt: Migrate `lineEnding` in `--migrate biome` (#32236) (Thejesh)
+- 3648a70 formatter_htmlish: Keep elements in a block or an Astro expression inline in an SVG `<text>` (#32158) (Yuji Sugiura)
+- 127db77 formatter_yaml: Bump oxc-yaml-parser to 0.0.10 (#32156) (Yuji Sugiura)
+- db5ecbc oxfmt: Don't let an ignore file ignore its own directory (#31929) (Yunfei He)
+
+### 📚 Documentation
+
+- 0cbac7a oxfmt: State how to skip Svelte and Astro files in the option descriptions (#32481) (Yuji Sugiura)
+- 1280a34 formatter: Classify the JS/TS conformance differences (#32121) (Yuji Sugiura)
+- 36f13e8 oxfmt: Correct the languages each option affects (#32242) (Yuji Sugiura)
+- c47b341 oxfmt: Correct when `htmlWhitespaceSensitivity` applies to Astro (#31882) (Sonsu/이성수)
+
 ## [0.84.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES

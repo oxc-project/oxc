@@ -11,7 +11,7 @@ use oxc_formatter_core::{
     write,
 };
 use oxc_markdown_parser::{
-    Constructs, Segment,
+    Segment,
     ast::{Definition, Image, Inline, Link, LinkKind, ReferenceKind},
     decode, lexical,
 };
@@ -140,7 +140,7 @@ pub fn write_definition<'a>(definition: &'a Definition<'a>, f: &mut MarkdownForm
         .map(|cooked| print_title(&cooked, f));
     // A destination wrapped to its own line must not open a block there (`:::x`, `<div>`)
     let always = f.options().prose_wrap == ProseWrap::Always
-        && lexical::line_start(&Constructs::markdown(), url, false).is_none();
+        && lexical::line_start(f.context().constructs(), url, false).is_none();
     let line_or_space = format_with(move |f| {
         if always {
             write!(f, soft_line_break_or_space());
@@ -169,16 +169,14 @@ pub fn write_definition<'a>(definition: &'a Definition<'a>, f: &mut MarkdownForm
     );
 }
 
-/// `[label]`: the cooked label with whitespace collapsed and `\`,
-/// `[`, `]` escaped (escaping the raw text would double its escapes on every run).
+/// `[label]` as written, with whitespace collapsed.
+/// Labels match by their source text, so a decoded `&amp;` or `\*` would no longer match its reference.
 fn print_label<'a>(pieces: &[Segment], f: &MarkdownFormatter<'_, 'a>) -> &'a str {
     let raw = join_pieces(pieces, f);
-    let joined = decode::decode(raw, true);
-    // Decoding frees at least the byte each re-added escape costs, so the raw length bounds the output
     let mut out = StringBuilder::with_capacity_in(raw.len() + 2, f.allocator());
     out.push('[');
     let mut in_ws = false;
-    for c in joined.chars() {
+    for c in raw.chars() {
         if super::is_split_whitespace(c) {
             if !in_ws {
                 out.push(' ');
@@ -187,9 +185,6 @@ fn print_label<'a>(pieces: &[Segment], f: &MarkdownFormatter<'_, 'a>) -> &'a str
             continue;
         }
         in_ws = false;
-        if matches!(c, '\\' | '[' | ']') {
-            out.push('\\');
-        }
         out.push(c);
     }
     out.push(']');

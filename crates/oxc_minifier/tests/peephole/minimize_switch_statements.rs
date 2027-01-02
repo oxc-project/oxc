@@ -50,10 +50,7 @@ fn test_drop_unreachable_switch_cases_with_sequence_expressions() {
 
 #[test]
 fn test_drop_unreachable_switch_cases_with_hoisted_vars() {
-    test(
-        "switch (3) { case 1: var q = 1; break; case 2: w(); } return q;",
-        "if (0) var q; return;",
-    );
+    test("switch (3) { case 1: var q = 1; break; case 2: w(); } return q;", "var q; return;");
     test("switch (3) { case 1: var q = 1; break; default: w(); } return q;", "w(); var q; return;");
     test("switch (3) { default: w(); break; case 1: var q = 1; } return q;", "w(); var q; return;");
     test("switch (2) { case 1: var q = 1; break; case 2: w(); } return q;", "w(); var q; return;");
@@ -179,4 +176,16 @@ fn test_merge_identical_switch_cases() {
         SourceType::cjs(),
         &default_options(),
     );
+}
+
+#[test]
+fn fold_switch_returns() {
+    test(
+        "function f(x){switch(x){case 1:return a();case 2:return b();default:return c()}}",
+        "function f(x){return x===1?a():x===2?b():c()}",
+    );
+    test_same(
+        "function f(x){switch(x){case next():return a();case 2:return b();default:return c()}}",
+    );
+    test_same("function f(x){switch(x.y){case 1:return a();case 2:return b();default:return c()}}");
 }

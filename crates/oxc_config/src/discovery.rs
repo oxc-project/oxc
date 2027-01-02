@@ -113,61 +113,59 @@ impl ConfigDiscovery {
     /// Find the unique config file directly inside `dir`.
     ///
     /// Most directories have no config, so it first checks each supported name,
-    /// and lists `dir` only when one exists.
-    /// Entry names are then matched exactly,
-    /// so a differently cased name on a case-insensitive file system is not a config.
-    ///
+    /// and returns `Ok(None)` when none of them is a file.
     /// Symlinks are followed, so a symlinked config is recognized.
     /// Directories and dangling symlinks are skipped.
     ///
-    /// Returns `Ok(None)` when `dir` is unreadable;
+    /// For standalone Oxlint and Oxfmt, it then lists `dir` and matches the entry names exactly,
+    /// so a differently cased name on a case-insensitive file system is not a config.
+    /// Returns `Ok(None)` when `dir` can't be listed;
     /// the caller can decide whether that warrants a diagnostic.
     ///
+    /// In Vite+ mode (see [`ConfigDiscovery::vite_plus`]), the first name that is a file wins,
+    /// the same as in Vite, and the file system decides whether its case matters.
+    /// `dir` is not listed, so the config is found even when listing `dir` is denied.
+    /// `vp run` treats every entry of a listed directory as an input of a cached task,
+    /// so listing the workspace root to find its config would invalidate the task
+    /// whenever any file or directory is added there.
+    ///
     /// # Errors
-    /// Returns [`ConfigConflict`] when more than one supported config file is found directly inside `dir`.
-    /// In Vite+ mode (see [`ConfigDiscovery::vite_plus`]), the first one in Vite's order wins instead.
+    /// For standalone Oxlint and Oxfmt, returns [`ConfigConflict`]
+    /// when more than one supported config file is found directly inside `dir`.
+    /// Vite+ mode never returns it.
     pub fn find_unique_config(
         &self,
         dir: &Path,
     ) -> Result<Option<DiscoveredConfigFile>, ConfigConflict> {
         let mut path = dir.to_path_buf();
-        let has_candidate = self.entries.iter().any(|(name, _)| {
+        let candidate = self.entries.iter().find(|(name, _)| {
             path.push(name);
             let is_file = path.is_file();
             path.pop();
             is_file
         });
-        if !has_candidate {
+        let Some((name, discovered)) = candidate else {
             return Ok(None);
+        };
+        if self.first_wins {
+            return Ok(Some(discovered(dir.join(name))));
         }
 
         let Ok(entries) = std::fs::read_dir(dir) else {
             return Ok(None);
         };
 
-        // `(priority, config)` so Vite+ mode can pick the first entry in `entries` order.
-        let mut matches = Vec::new();
-        for entry in entries.flatten() {
-            let Some(priority) = self.priority(&entry.file_name()) else { continue };
+        // NOTE: `Path::is_file()` follows symlinks; `FileType::is_file()` does not.
+        let mut matches = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter_map(|path| self.discover_config_file(&path).filter(|_| path.is_file()))
+            .collect::<Vec<_>>();
 
-            // NOTE: `Path::is_file()` follows symlinks; `FileType::is_file()` does not.
-            if entry.path().is_file() {
-                matches.push((priority, self.entries[priority].1(entry.path())));
-            }
+        if matches.len() > 1 {
+            return Err(ConfigConflict::new(dir.to_path_buf(), matches));
         }
-
-        match matches.len() {
-            0 => Ok(None),
-            1 => Ok(matches.pop().map(|(_, config)| config)),
-            _ if self.first_wins => Ok(matches
-                .into_iter()
-                .min_by_key(|(priority, _)| *priority)
-                .map(|(_, config)| config)),
-            _ => Err(ConfigConflict::new(
-                dir.to_path_buf(),
-                matches.into_iter().map(|(_, config)| config).collect(),
-            )),
-        }
+        Ok(matches.pop())
     }
 
     /// Convert `candidate` into a discovered config file when its file name is supported.
@@ -178,11 +176,6 @@ impl ConfigDiscovery {
         let file_name = candidate.file_name()?;
         let (_, discovered) = self.entries.iter().find(|(name, _)| file_name == *name)?;
         Some(discovered(candidate.to_path_buf()))
-    }
-
-    /// Position of `file_name` in the configured entries, or `None` when it is not a config name.
-    fn priority(&self, file_name: &OsStr) -> Option<usize> {
-        self.entries.iter().position(|(name, _)| file_name == *name)
     }
 }
 
@@ -399,6 +392,26 @@ mod test {
         let found = vite_discovery().find_unique_config(temp_dir.path()).unwrap();
         assert!(
             matches!(found, Some(DiscoveredConfigFile::Vite(p)) if p.file_name().unwrap() == "vite.config.mjs")
+        );
+    }
+
+    /// Every entry of a listed directory is an input of a cached `vp run` task,
+    /// so Vite+ mode must find the config without listing its directory.
+    #[cfg(unix)]
+    #[test]
+    fn find_unique_config_vite_mode_does_not_list_dir() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        fs::write(temp_dir.path().join("vite.config.ts"), "").unwrap();
+        // Files in it can be opened, but it can't be listed (except by root).
+        fs::set_permissions(temp_dir.path(), fs::Permissions::from_mode(0o311)).unwrap();
+
+        let found = vite_discovery().find_unique_config(temp_dir.path());
+        fs::set_permissions(temp_dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(
+            matches!(found, Ok(Some(DiscoveredConfigFile::Vite(p))) if p.file_name().unwrap() == "vite.config.ts")
         );
     }
 

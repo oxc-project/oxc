@@ -48,6 +48,31 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
   &:extend(.b /* before all */ all);
   &:extend(.b /* before the paren */);
 }
+// A comment before the `;` stays before it, and one inside a selector stays in it
+.comments-around {
+  &:extend(.a) /* c */;
+  &:extend(.a) /* c */ ;
+  &:extend(.a) // c
+  ;
+  &:extend(.a); /* c */
+  &:extend(.a /* c */ .b);
+  &:extend(.a /* c */, .b);
+}
+.comments-around-comma {
+  &:extend(.a, /* c */ .b /* d */ .c all);
+  &:extend(.a, // c
+    .b);
+  &:extend(.a // c
+    , .b);
+}
+// So does one after a call printed as written
+@r: {
+  color: red;
+}
+.comments-around-call {
+  @r() /* c */;
+  f(1) /* c */;
+}
 
 ==================== Output ====================
 ------------------
@@ -108,6 +133,34 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
   &:extend(.b /* before all */ all);
   &:extend(.b /* before the paren */);
 }
+// A comment before the `;` stays before it, and one inside a selector stays in it
+.comments-around {
+  &:extend(.a) /* c */;
+  &:extend(.a) /* c */;
+  &:extend(.a); // c
+  &:extend(.a); /* c */
+  &:extend(.a /* c */ .b);
+  &:extend(.a /* c */, .b);
+}
+.comments-around-comma {
+  &:extend(.a, /* c */ .b /* d */ .c all);
+  &:extend(
+    .a, // c
+    .b
+  );
+  &:extend(
+    .a, // c
+    .b
+  );
+}
+// So does one after a call printed as written
+@r: {
+  color: red;
+};
+.comments-around-call {
+  @r() /* c */;
+  f(1) /* c */;
+}
 
 -------------------
 { printWidth: 100 }
@@ -157,6 +210,34 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 .with-comments {
   &:extend(.b /* before all */ all);
   &:extend(.b /* before the paren */);
+}
+// A comment before the `;` stays before it, and one inside a selector stays in it
+.comments-around {
+  &:extend(.a) /* c */;
+  &:extend(.a) /* c */;
+  &:extend(.a); // c
+  &:extend(.a); /* c */
+  &:extend(.a /* c */ .b);
+  &:extend(.a /* c */, .b);
+}
+.comments-around-comma {
+  &:extend(.a, /* c */ .b /* d */ .c all);
+  &:extend(
+    .a, // c
+    .b
+  );
+  &:extend(
+    .a, // c
+    .b
+  );
+}
+// So does one after a call printed as written
+@r: {
+  color: red;
+};
+.comments-around-call {
+  @r() /* c */;
+  f(1) /* c */;
 }
 
 ===================== End =====================

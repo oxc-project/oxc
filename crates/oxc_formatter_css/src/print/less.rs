@@ -19,18 +19,18 @@ use crate::{
     format::to_span,
     print::{
         CssFormatter, format_with, has_comments_between, is_glued,
-        scss::write_top_level_list_element,
+        scss::{top_level_value_breaks_hard, write_top_level_list_element, write_top_level_value},
         selector,
         statement::{write_block, write_terminator_tail_comments, write_verbatim_prelude_rule},
         value::{self, ValueContext},
     },
 };
 
-/// `@name: value`. Returns `true` when the caller should append `;`.
+/// `@name: value`, without its `;`.
 pub(super) fn write_less_variable_declaration<'a>(
     decl: &LessVariableDeclaration<'a>,
     f: &mut CssFormatter<'_, 'a>,
-) -> bool {
+) {
     let source = f.context().source_text();
     // Prettier's `shouldPrecededBySoftline` matches `css-decl` only,
     // never atrule-variables; see `ValueContext::no_leading_softline`.
@@ -38,55 +38,32 @@ pub(super) fn write_less_variable_declaration<'a>(
     write!(f, "@");
     let name_span = to_span(decl.name.name.span());
     write!(f, text(source.text_for(&name_span)));
-    let colon_end = decl.colon_span.end;
-    // Inline comments around the colon make postcss-less treat this as a plain at-rule:
-    // the raw text is kept and the block loses its `;`.
     let value_start = decl.value.span().start;
-    let inline_before_colon = f.context().comments().iter_before(colon_end).any(|c| c.inline);
-    let inline_after_colon = f
-        .context()
-        .comments()
-        .iter_before(value_start)
-        .any(|c| c.inline && c.span.start >= colon_end);
-    let indented = if inline_before_colon {
-        let _ = f.context().comments().take_before(value_start);
-        let raw = source.slice_range(name_span.end, value_start);
-        write!(f, text(raw.trim_end()));
-        if let ComponentValue::LessDetachedRuleset(ruleset) = &decl.value {
-            // Plain at-rule semantics: props are lowercased, no `;`
-            if raw.trim_end().ends_with(':') {
-                write!(f, space());
-            } else {
-                write!(f, hard_line_break());
-            }
-            write_block(&ruleset.block, f);
-            return false;
-        }
-        write!(f, space());
-        false
-    } else if inline_after_colon {
-        // Inline comment AFTER the colon only: still a variable;
-        // the comment and line structure are kept (`@var: // c\n{`),
-        // and a plain value continues one level under the name (Prettier's at-rule params indent).
-        // A detached ruleset keeps its `{` under the name.
-        value::write_colon(decl.colon_span.start, f);
-        write!(f, space());
-        !matches!(&decl.value, ComponentValue::LessDetachedRuleset(_))
-    } else {
-        value::write_colon(decl.colon_span.start, f);
-        write!(f, space());
-        false
-    };
+    if let Some(ruleset) = plain_at_rule_ruleset(decl, f) {
+        write_verbatim_prelude_rule(name_span.end, &ruleset.block, false, f);
+        return;
+    }
+    value::write_colon(decl.colon_span.start, f);
+    // Comments AFTER the colon: the comments and line structure are kept (`@var: // c\n{`),
+    // and a plain value continues one level under the name (Prettier's at-rule params indent).
+    // A detached ruleset keeps its `{` under the name, and a hard-broken comma list indents itself.
+    let inline_after_colon = f.context().comments().iter_before(value_start).any(|c| c.inline);
+    let own_line = value::has_own_line_lead(value_start, f);
+    let breaks = inline_after_colon || own_line;
+    let hard_list = breaks && top_level_value_breaks_hard(&decl.value, value_ctx, f);
+    let is_ruleset = matches!(decl.value, ComponentValue::LessDetachedRuleset(_));
+    let indented = breaks && !is_ruleset && !hard_list;
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
-        if inline_after_colon {
-            for &comment in f.context().comments().take_before(value_start) {
-                write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::HardLine));
-            }
+        if own_line {
+            write!(f, hard_line_break());
         }
+        write!(f, space());
         if decl.value_is_raw {
             // less.js `permissiveValue` text: `@{name}` substitutes these bytes as written,
             // so re-spacing would change what it compiles to (DIVERGENCES.md#substituted-raw-verbatim)
             value::write_verbatim_value(to_span(decl.value.span()), f);
+        } else if hard_list && own_line {
+            write_top_level_value(&decl.value, value_ctx, f);
         } else {
             write_top_level_list_element(&decl.value, value_ctx, f);
         }
@@ -97,8 +74,23 @@ pub(super) fn write_less_variable_declaration<'a>(
     } else {
         write!(f, body);
     }
-    write_terminator_tail_comments(decl.span.end, f);
-    true
+    write_terminator_tail_comments(f);
+}
+
+/// An inline comment before the colon makes postcss-less treat a detached ruleset as a plain at-rule:
+/// the text before the block is kept, props are lowercased, no `;`
+pub(super) fn plain_at_rule_ruleset<'b, 'a>(
+    decl: &'b LessVariableDeclaration<'a>,
+    f: &CssFormatter<'_, 'a>,
+) -> Option<&'b LessDetachedRuleset<'a>> {
+    match &decl.value {
+        ComponentValue::LessDetachedRuleset(ruleset)
+            if f.context().comments().iter_before(decl.colon_span.end).any(|c| c.inline) =>
+        {
+            Some(ruleset)
+        }
+        _ => None,
+    }
 }
 
 fn write_mixin_name<'a>(name: &LessMixinName<'a>, f: &mut CssFormatter<'_, 'a>) {
@@ -198,7 +190,7 @@ pub(super) fn write_less_mixin_call_statement<'a>(
         value::write_trailing_important(important, f);
     }
     // A comment before the `;` is outside the call's span: unclaimed, the statement would drop it
-    write_terminator_tail_comments(span.end, f);
+    write_terminator_tail_comments(f);
 }
 
 /// `.mixin(args) !important` in VALUE / namespace-callee position only
@@ -223,9 +215,12 @@ fn write_less_mixin_call<'a>(call: &LessMixinCall<'a>, f: &mut CssFormatter<'_, 
                 LessMixinArgument::Named(named) => {
                     let span = to_span(named.name.span());
                     write!(f, text(source.text_for(&span)));
-                    value::write_colon(named.colon_span.start, f);
-                    write!(f, space());
-                    value::write_component_value(&named.value, ValueContext::default(), f);
+                    value::write_key_colon_and_value(
+                        named.colon_span.start,
+                        named.value.span().start,
+                        |f| value::write_component_value(&named.value, ValueContext::default(), f),
+                        f,
+                    );
                 }
                 LessMixinArgument::Value(value) => {
                     value::write_component_value(value, ValueContext::default(), f);
@@ -338,9 +333,10 @@ pub(super) fn write_less_extend_list<'a>(
 ) {
     for (i, extend) in list.elements.iter().enumerate() {
         if i > 0 {
-            write!(f, ",");
+            value::write_group_comma(list.comma_spans.get(i - 1).map(|sp| sp.start), f);
             write!(f, soft_line_break_or_space());
         }
+        value::flush_value_comments(extend.span.start, f);
         write_less_extend(extend, f);
     }
     // The comments before the `)` trail the last selector

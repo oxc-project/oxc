@@ -1,9 +1,9 @@
-commit: 3b0ad9e9
+commit: 47844bcd
 
 parser_babel Summary:
 AST Parsed     : 2383/2386 (99.87%)
 Positive Passed: 2358/2386 (98.83%)
-Negative Passed: 1941/1958 (99.13%)
+Negative Passed: 1942/1958 (99.18%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous/input.ts
@@ -21,8 +21,6 @@ Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/ty
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/import/equals-in-script/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/import/equals-require-in-script/input.ts
-
-Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/invalid-body-export-named/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/invalid-declare-module-identifier/input.ts
 
@@ -14521,12 +14519,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Expected an identifier or a destructuring pattern.
 
-  × Decimals with leading zeros are not allowed in strict mode
+  × TS(1489): Decimals with leading zeros are not allowed
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/as-negative-legacy-octal/input.ts:1:7]
  1 │ x as -08;
    ·       ──
    ╰────
-  help: remove the leading zero
+  help: Remove the leading zero
 
   × Invalid rest element target in destructuring assignment
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/cast/destructuring-assignent-rest-invalid/input.ts:1:9]
@@ -16679,15 +16677,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  3 │ }
    ╰────
 
-  × TS(1049): A 'set' accessor must have exactly one parameter.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/get-set-invalid-reset-parameter/input.ts:2:10]
- 1 │ interface Foo {
- 2 │   set bar(...v);
-   ·          ──────
- 3 │ }
-   ╰────
-  help: Add a parameter here
-
   × TS(1095): A 'set' accessor cannot have a return type annotation.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/get-set-invalid-return-types/input.ts:2:17]
  1 │ interface Foo {
@@ -16721,13 +16710,20 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
   help: Add a parameter here
 
-  × Expected `(` but found `<`
+  × TS(1094): An accessor cannot have type parameters.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/get-set-type-parameters/input.ts:2:10]
  1 │ interface Foo {
  2 │   get foo<T>(): string;
-   ·          ┬
-   ·          ╰── `(` expected
+   ·          ───
  3 │   set bar<T>(v);
+   ╰────
+
+  × TS(1094): An accessor cannot have type parameters.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/interface/get-set-type-parameters/input.ts:3:10]
+ 2 │   get foo<T>(): string;
+ 3 │   set bar<T>(v);
+   ·          ───
+ 4 │ }
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -17054,6 +17050,14 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  3 │   export * as ns from "foo";
    ·   ──────────────────────────
  4 │ }
+   ╰────
+
+  × TS(1194): Export declarations are not permitted in a namespace.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/module-namespace/invalid-body-export-named/input.ts:4:3]
+ 3 │ namespace N {
+ 4 │   export { x };
+   ·   ─────────────
+ 5 │ }
    ╰────
 
   × TS(1147): Import declarations in a namespace cannot reference a module.
@@ -17977,12 +17981,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·          ─
    ╰────
 
-  × '0'-prefixed octal literals and octal escape sequences are deprecated
+  × TS(1121): Octal literals are not allowed
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-legacy-octal/input.ts:1:9]
  1 │ let x: -01;
    ·         ──
    ╰────
-  help: for octal literals use the '0o' prefix instead
+  help: Use the '0o' prefix instead
 
   × Unexpected token
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-negative-legacy-octal-separator/input.ts:1:8]

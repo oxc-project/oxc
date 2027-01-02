@@ -1,328 +1,271 @@
 // Raw kernels: the unsafe fn boundary is the reviewed surface, not each operation inside.
 #![allow(unsafe_op_in_unsafe_fn, clippy::missing_safety_doc, clippy::undocumented_unsafe_blocks)]
 
-use std::slice;
-
-use oxc_simd::{Cpu, cpu_multiversion, prefetch};
+use oxc_simd::{Cpu, cpu_multiversion};
 
 use crate::{error::DiagCode, token::TokenKind};
 
 use crate::pipeline::{
-    bitmap::{Bitmap, Bitmaps},
+    bitmap::Bitmaps,
     bytes::{is_digit, is_word, is_ws},
+    carve::{html_close_comment_at, html_open_comment_at},
     disambiguate::DisambiguateState,
-    kinds::Kinds,
     lanes::Lanes,
     lex::{Lex, LexState},
-    operators::{OP2_TABLE, OP3_TABLE, is_op_char, opmap_longest},
+    masks::{Batch, MaskList, nonzero_masks},
+    operators::{OPERATORS, OPERATORS_NOT_BRACKETS, opmap_longest},
     scan::scan_number,
 };
 
 mod keywords;
 
-pub use keywords::{BATCH_SLOTS, KWB};
+pub use keywords::KWB;
 use keywords::{kw_flush, kw_match_word};
 
 #[cpu_multiversion]
 #[inline(never)]
 pub fn coalesce(
     lex: Lex,
-    kw_candidates: &mut [u32; BATCH_SLOTS],
-    events: &mut [u32; BATCH_SLOTS],
     state: &mut LexState,
+    lanes: &mut Lanes,
+    batch: &mut Batch,
     cpu: impl Cpu,
 ) {
-    let Lex { src, bitmaps, kinds, options } = lex;
+    let Lex { src, bitmaps, options, .. } = lex;
     let block_count = src.block_count();
-    let Bitmaps { token_start, word, keyword_initial, op_char, digit, dot, .. } =
-        bitmaps.first(block_count + 1);
-    let kinds = kinds.first((block_count + 1) * 64);
-    if src.len() < block_count * 64 {
-        // Classify clears these already; clearing here keeps kw_match inside the padding.
-        word.clear_range(src.len(), block_count * 64 - 1, cpu);
-    }
-    let kw_candidates = kw_candidates.as_mut_ptr();
-    let events = events.as_mut_ptr();
-    let is_ts = options.ts;
     state.disambiguate.restart(cpu);
-    // Events are collected branchlessly and handled per batch.
-    let mut rare_masks = [0u64; KWB];
-    let mut event_count = 0usize;
-    let mut prev_empty = false;
-    let mut op_prev: u64 = 0;
-    let mut dot_prev: u64 = 0;
-    let mut cursor: usize = 0;
-    let mut candidate_count = 0usize;
-    for w in 0..block_count {
-        let has_next = w + 1 < block_count;
-        let masks = BlockMasks {
-            op: op_char.block(w, cpu),
-            op_next: if has_next { op_char.block(w + 1, cpu) } else { 0 },
-            digit: digit.block(w, cpu),
-            digit_next: if has_next { digit.block(w + 1, cpu) } else { 0 },
-            dot: dot.block(w, cpu),
-            token_start: token_start.block(w, cpu),
-            word: word.block(w, cpu),
-            word_next: if has_next { word.block(w + 1, cpu) } else { 0 },
-        };
-        // The whole keywords stage lives inside this walk: the candidate
-        // filter (token-start keyword-initial word char, next char also
-        // word, not right after a member `.`, length <= 10 by the word-local
-        // run filter) computes from values already in registers, candidates
-        // extract into kw_candidates, and the batch verifies every KWB words while
-        // this window's src/kind lines are still warm. The only token start
-        // minted behind the filter is glue_number's invalid adjacency, which
-        // resolves its keyword kind inline with the same inputs, so the two
-        // writes agree even when both fire.
-        let candidates = masks.keyword_candidates(keyword_initial.block(w, cpu), dot_prev);
-        dot_prev = masks.dot;
-        let op_runs = masks.operator_run_starts(op_prev);
-        let dot_digits = masks.dot_digit_starts();
-        let mut digit_runs = masks.token_start & masks.digit;
-        if digit_runs != 0 {
-            // Runs ending at a word char or dot need gluing, found by carrying back reversed
-            let glue_after = !masks.digit & (masks.digit << 1) & (masks.word | masks.dot);
-            let digits_rev = masks.digit.reverse_bits();
-            let (sum, out) = digits_rev.overflowing_add((glue_after >> 1).reverse_bits());
-            let mut glue = ((sum & !digits_rev).reverse_bits() << 1) | u64::from(out);
-            if masks.digit >> 63 != 0 {
-                let tail = (!masks.digit_next).trailing_zeros();
-                let dot_next = if has_next { dot.block(w + 1, cpu) } else { 0 };
-                if tail == 64 || ((masks.word_next | dot_next) >> tail) & 1 != 0 {
-                    glue |= 1u64 << (64 - (!masks.digit).leading_zeros());
-                }
-            }
-            digit_runs &= glue;
+    let Batch { masks: [numbers, operators, words], lists: [operator_list, word_list], .. } = batch;
+    let (mut dot_before, mut op_before) = (0, 0);
+    // Where the last number ends, which may be in the next batch.
+    let mut number_end = 0;
+    for first in (0..block_count).step_by(KWB) {
+        let count = (block_count - first).min(KWB).next_multiple_of(VECTOR_BLOCKS);
+        let (numbers, operators) = (&mut numbers[..count], &mut operators[..count]);
+        let words = &mut words[..count];
+        find_numbers_and_words(bitmaps, first, count, &mut dot_before, numbers, words, cpu);
+        word_list.fill(words, first, cpu);
+        // SAFETY: the masks only have bits inside the source, as classify clears the others, and the
+        // kinds have spare blocks.
+        unsafe { kw_flush(options.ts, src, bitmaps.word, lex.kinds, word_list, cpu) };
+        // Numbers before operators: they take their dots and signs.
+        number_end = glue_numbers(lex, lanes, numbers, first, number_end, cpu);
+        find_operators(bitmaps, first, count, &mut op_before, operators, cpu);
+        operator_list.fill(operators, first, cpu);
+        if !operator_list.is_empty() {
+            let disambiguate = &mut state.disambiguate;
+            fuse_operators(lex, disambiguate, operator_list, cpu);
         }
-        let event_bits = op_runs | digit_runs | dot_digits;
-        let rare = digit_runs | dot_digits;
-        op_prev = masks.op;
-        // Only skip within runs of empty blocks, so an isolated empty block never mispredicts
-        let empty = (candidates | event_bits) == 0;
-        if !(empty && prev_empty) {
-            let base = (w << 6) as u32;
-            prefetch(src.as_ptr().wrapping_add(base as usize), cpu);
-            prefetch(kinds.as_ptr().wrapping_add(base as usize) as *const u8, cpu);
-            rare_masks[w & (KWB - 1)] = rare;
-            // SAFETY: a batch pushes at most 64 positions a block, plus up to 8 slots past them.
-            unsafe {
-                candidate_count =
-                    push_positions::<8>(kw_candidates, candidate_count, base, candidates);
-                event_count = push_positions::<2>(events, event_count, base, event_bits);
-            }
-        }
-        prev_empty = empty;
-        if w & (KWB - 1) == KWB - 1 {
-            // SAFETY: push_positions wrote the batch's positions, all inside the source's blocks.
-            unsafe {
-                if event_count != 0 {
-                    let batch = slice::from_raw_parts(events, event_count);
-                    cursor = coalesce_events(lex, state, batch, &rare_masks, cursor, cpu);
-                    event_count = 0;
-                }
-                kw_flush(is_ts, src, word, kinds, kw_candidates, candidate_count, cpu);
-            }
-            candidate_count = 0;
-        }
-    }
-    // SAFETY: as for the batches flushed in the loop.
-    unsafe {
-        if event_count != 0 {
-            let batch = slice::from_raw_parts(events, event_count);
-            coalesce_events(lex, state, batch, &rare_masks, cursor, cpu);
-        }
-        kw_flush(is_ts, src, word, kinds, kw_candidates, candidate_count, cpu);
     }
 }
 
-/// One block's bitmap words, and the next block's where a run carries over.
-#[derive(Clone, Copy)]
-struct BlockMasks {
-    op: u64,
-    op_next: u64,
-    digit: u64,
-    digit_next: u64,
-    dot: u64,
-    token_start: u64,
-    word: u64,
-    word_next: u64,
-}
+/// LLVM vectorizes [`find_numbers_and_words`] and [`find_operators`] by this many blocks.
+pub(super) const VECTOR_BLOCKS: usize = 4;
 
-impl BlockMasks {
-    /// Token starts that can begin a keyword: a keyword initial, 2 to 10 word chars, not a member.
-    #[inline(always)]
-    fn keyword_candidates(self, keyword_initial: u64, dot_prev: u64) -> u64 {
-        let Self { token_start, word, word_next, dot, .. } = self;
-        // The first dot of each dot run, and one ending the previous block.
-        let run_dot = dot & !((dot << 1) | (dot_prev >> 63));
-        let carried_dot = ((dot_prev >> 63) & !(dot_prev >> 62)) & 1;
-        let mut candidates = token_start
-            & word
-            & keyword_initial
-            & ((word >> 1) | (word_next << 63))
-            & !((run_dot << 1) | carried_dot);
+/// Find numbers that are more than digits: a bit at the leading dot or the last leading digit.
+/// Find possible keywords as well. `before` carries dots across calls.
+#[cpu_multiversion]
+#[inline(never)]
+fn find_numbers_and_words(
+    bitmaps: &Bitmaps,
+    first: usize,
+    count: usize,
+    before: &mut u64,
+    numbers: &mut [u64],
+    candidates: &mut [u64],
+    _cpu: impl Cpu,
+) {
+    let Bitmaps { token_start, word, keyword_initial, digit_dot, .. } = *bitmaps;
+    let next = first + 1;
+    // All as long, so that there are no more bounds checks.
+    let (digit_dots, next_digit_dots) =
+        (digit_dot.blocks(first, count), digit_dot.blocks(next, count));
+    let (words, next_words) = (word.blocks(first, count), word.blocks(next, count));
+    let starts = token_start.blocks(first, count);
+    let initials = keyword_initial.blocks(first, count);
+    let (numbers, candidates) = (&mut numbers[..count], &mut candidates[..count]);
+    let mut dot_before = *before;
+    for i in 0..count {
+        let (digit_dot, word, start) = (digit_dots[i].get(), words[i].get(), starts[i].get());
+        let (next_digit_dot, next_word) = (next_digit_dots[i].get(), next_words[i].get());
+        let (digit, dot) = (digit_dot & word, digit_dot & !word);
+        let after = |here: u64, next: u64| (here >> 1) | (next << 63);
+        let digit_after = after(digit, next_digit_dot & next_word);
+        let more_after = after(word | digit_dot, next_word | next_digit_dot);
+        // Adding the start of a run of digits carries through all of the run.
+        let leading = digit & !digit.wrapping_add(digit & start);
+        let last_leading = leading & !(digit >> 1);
+        numbers[i] = (last_leading & more_after) | (start & dot & digit_after);
+
+        // A name after a single dot is a member's. This is that dot, or the previous block's last.
+        let run_dot = dot & !((dot << 1) | (dot_before >> 63));
+        let carried_dot = (dot_before & !(dot_before << 1)) >> 63;
+        dot_before = dot;
+        // No keyword has fewer than 2 or more than 10 chars.
         let r2 = word & (word >> 1);
         let r4 = r2 & (r2 >> 2);
         let r8 = r4 & (r4 >> 4);
-        // No keyword is longer than ten chars.
-        candidates &= !(r8 & (r2 >> 8) & (word >> 10));
-        candidates
+        candidates[i] = start
+            & word
+            & initials[i].get()
+            & after(word, next_word)
+            & !((run_dot << 1) | carried_dot)
+            & !(r8 & (r2 >> 8) & (word >> 10));
     }
-
-    /// Token starts that begin a run of two or more operator chars.
-    #[inline(always)]
-    fn operator_run_starts(self, op_prev: u64) -> u64 {
-        let Self { token_start, op, op_next, .. } = self;
-        op & !((op << 1) | (op_prev >> 63)) & ((op >> 1) | (op_next << 63)) & token_start
-    }
-
-    /// Token-start dots followed by a digit, the numbers like .5.
-    #[inline(always)]
-    fn dot_digit_starts(self) -> u64 {
-        self.token_start & self.dot & ((self.digit >> 1) | (self.digit_next << 63))
-    }
+    *before = dot_before;
 }
 
-/// Write mask's bit positions to out[len..], always filling N slots; returns the new len.
-#[inline(always)]
-unsafe fn push_positions<const N: usize>(
-    out: *mut u32,
-    len: usize,
-    base: u32,
-    mut mask: u64,
-) -> usize {
-    let count = mask.count_ones() as usize;
-    for j in 0..N {
-        *out.add(len + j) = base + mask.trailing_zeros();
-        mask &= mask.wrapping_sub(1);
-    }
-    if count > N {
-        let mut at = len + N;
-        while mask != 0 {
-            *out.add(at) = base + mask.trailing_zeros();
-            at += 1;
-            mask &= mask - 1;
-        }
-    }
-    len + count
-}
-
-/// Handle a batch's events in order. Rereading op_char is safe: events only clear it below cursor.
+/// Find the token starts that begin a run of two or more operator chars. `before` carries them.
 #[cpu_multiversion]
 #[inline(never)]
-fn coalesce_events(
+fn find_operators(
+    bitmaps: &Bitmaps,
+    first: usize,
+    count: usize,
+    before: &mut u64,
+    operators: &mut [u64],
+    _cpu: impl Cpu,
+) {
+    let Bitmaps { token_start, op_char, .. } = *bitmaps;
+    let (ops, next_ops) = (op_char.blocks(first, count), op_char.blocks(first + 1, count));
+    let starts = token_start.blocks(first, count);
+    let operators = &mut operators[..count];
+    let mut op_before = *before;
+    for i in 0..count {
+        let (op, op_next) = (ops[i].get(), next_ops[i].get());
+        operators[i] =
+            op & !((op << 1) | (op_before >> 63)) & ((op >> 1) | (op_next << 63)) & starts[i].get();
+        op_before = op;
+    }
+    *before = op_before;
+}
+
+/// Make a token of each number with a bit in the masks. Takes and returns the last number's end.
+#[cpu_multiversion]
+#[inline(always)]
+fn glue_numbers(
     lex: Lex,
-    state: &mut LexState,
-    events: &[u32],
-    rare_masks: &[u64; KWB],
+    lanes: &mut Lanes,
+    masks: &[u64],
+    first: usize,
     mut cursor: usize,
     cpu: impl Cpu,
 ) -> usize {
-    let Lex { src, bitmaps, kinds, options } = lex;
-    let Bitmaps { token_start, op_char, .. } = *bitmaps;
-    let LexState { lanes, disambiguate, .. } = state;
-    let is_ts = options.ts;
-    let block_count = src.block_count();
-    for &p in events {
-        let p = p as usize;
-        if p < cursor {
-            continue;
-        }
-        let (w, bit) = (p >> 6, p & 63);
-        let rare = rare_masks[w & (KWB - 1)];
-        let has_next = w + 1 < block_count;
-        if (rare >> bit) & 1 != 0 {
-            cursor = glue_number(lex, p, lanes, disambiguate, cpu);
-        } else {
-            let op = op_char.block(w, cpu);
-            let op_next = if has_next { op_char.block(w + 1, cpu) } else { 0 };
-            let y2 = (op >> bit) | ((op_next << (63 - bit)) << 1);
-            let run = (!y2).trailing_zeros() as usize;
-            let q = src.u32_at(p);
-            let b0 = q as u8;
-            let b1 = (q >> 8) as u8;
-            // In TS, `>` may close nested type args including `Foo<T>= 1`, so fusing can diverge.
-            // Cheap inline byte checks handle this
-            if b0 == b'>'
-                && is_ts
-                && (b1 == b'>' || (b1 == b'=' && p > 0 && !is_ws(src[p - 1], cpu)))
-            {
-                let kw_final = (w & !(KWB - 1)) << 6;
-                let g = disambiguate.gt_run_split(lex, kw_final, p, run, cpu);
-                if g != 0 {
-                    // Only `>`s stay split; the rest still munches, or `>>&&` would emit two `&`s.
-                    cursor = munch_walk(lex, p + g, disambiguate, cpu);
-                    continue;
-                }
-            }
-            // A << may open two lists; longer runs always reach munch_walk.
-            if b1 == b'<' && is_ts && (b0 == b'<' || (q >> 16) as u8 == b'<') {
-                cursor = munch_walk(lex, p, disambiguate, cpu);
-                continue;
-            }
-            if run == 2 {
-                cursor = fuse_pair(kinds, token_start, p, q, cpu);
-                continue;
-            }
-            if run > 3 {
-                cursor = munch_walk(lex, p, disambiguate, cpu);
-                continue;
-            }
-            cursor = fuse_triple(kinds, token_start, p, q, cpu);
+    let mut nonzero = nonzero_masks(masks, cpu);
+    while nonzero != 0 {
+        let i = nonzero.trailing_zeros() as usize;
+        nonzero &= nonzero - 1;
+        let Bitmaps { word, digit_dot, .. } = lex.bitmaps;
+        let digits = digit_dot.block(first + i, cpu) & word.block(first + i, cpu);
+        let mut mask = masks[i];
+        while mask != 0 {
+            let bit = mask.trailing_zeros();
+            mask &= mask - 1;
+            // The number starts after the last char before its digits, unless it starts with a dot.
+            let is_dot = (digits >> bit) & 1 == 0;
+            let others = !digits & (!0u64 >> (63 - bit));
+            let start = 64 - others.leading_zeros() as usize - usize::from(is_dot);
+            cursor = glue_number_at(lex, lanes, (first + i) * 64 + start, is_dot, cursor, cpu);
         }
     }
     cursor
 }
 
-/// Fuse the operator pair at p into one token if it spells one; returns the cursor.
+/// Make a token of the number at p, unless it's before the cursor. Returns the new cursor.
 #[cpu_multiversion]
 #[inline(always)]
-fn fuse_pair(kinds: Kinds, token_start: Bitmap, p: usize, q: u32, cpu: impl Cpu) -> usize {
-    let (pack, kind) = OP2_TABLE.pack(q & 0xFFFF, cpu);
-    let mut ok = pack as u16 == q as u16;
-    ok &= !((kind == TokenKind::OptionalChain) && is_digit((q >> 16) as u8, cpu));
-    kinds.set_if(p, ok, kind);
-    token_start.clear_if(p + 1, ok, cpu);
-    p + 1 + ok as usize
-}
-
-/// Fuse the 3-char operator run at p into one token, or a pair at p or p + 1; returns the cursor.
-#[cpu_multiversion]
-#[inline(always)]
-fn fuse_triple(kinds: Kinds, token_start: Bitmap, p: usize, q: u32, cpu: impl Cpu) -> usize {
-    let b2 = (q >> 16) as u8;
-    let key3 = q & 0xFF_FFFF;
-    let (p3, k3) = OP3_TABLE.pack(key3, cpu);
-    let ok3 = ((p3 ^ q) & 0xFF_FFFF) == 0;
-    let key2a = q & 0xFFFF;
-    let (pa, ka) = OP2_TABLE.pack(key2a, cpu);
-    let mut ok2a = pa as u16 == q as u16;
-    ok2a &= !((ka == TokenKind::OptionalChain) && is_digit(b2, cpu));
-    let key2b = key3 >> 8;
-    let (pb, kb) = OP2_TABLE.pack(key2b, cpu);
-    let mut ok2b = pb as u16 == key2b as u16;
-    ok2b &= !((kb == TokenKind::OptionalChain) && is_digit((q >> 24) as u8, cpu));
-    let c1 = ok3 | ok2a; // the token at p is 2 or more bytes
-    let sel2b = !c1 & ok2b; // a 2-byte token starts at p + 1
-    let c2 = ok3 | sel2b; // p + 2 is not a token start
-    kinds.set_if(p, c1, if ok3 { k3 } else { ka });
-    kinds.set_if(p + 1, sel2b, kb);
-    token_start.clear_if(p + 1, c1, cpu);
-    token_start.clear_if(p + 2, c2, cpu);
-    p + 2 + c2 as usize
-}
-
-#[cpu_multiversion]
-fn glue_number(
+fn glue_number_at(
     lex: Lex,
-    mut p: usize,
     lanes: &mut Lanes,
-    disambiguate: &mut DisambiguateState,
+    p: usize,
+    is_dot: bool,
+    cursor: usize,
     cpu: impl Cpu,
 ) -> usize {
+    let Lex { src, bitmaps, kinds, .. } = lex;
+    let Bitmaps { token_start, word, op_char, digit_dot, .. } = *bitmaps;
+    if p < cursor {
+        return cursor;
+    }
+    if is_dot && p > cursor && src[p - 1] == b'.' && !dot_starts_number(lex, cursor, p, cpu) {
+        return cursor;
+    }
+    // Nearly every such number has only digits and a dot.
+    let digits = digit_dot.get64(p, cpu) & word.get64(p, cpu) & (!0 >> 8);
+    let whole = digits.trailing_ones() as usize;
+    let dot = p + whole;
+    // Past 56 digits, this finds another digit where the dot or the end would have to be.
+    if src[dot] != b'.' {
+        // Only digits, some of them in the next block, so classify got it right.
+        return if is_word(src[dot], cpu) { glue_number(lex, p, whole, lanes, cpu) } else { dot };
+    }
+    let end = dot + 1 + ((digits >> whole) >> 1).trailing_ones() as usize;
+    // A leading zero makes it a legacy octal number, which has no fraction.
+    if !is_word(src[end], cpu) && (whole < 2 || src[p] != b'0') {
+        kinds.set(p, TokenKind::Number);
+        token_start.clear_short(p + 1, end - 1, cpu);
+        op_char.clear(dot, cpu);
+        if end < src.len() {
+            // Only missing for a hyphen in a malformed JSX tag, which carving takes for a name's.
+            token_start.set(end, cpu);
+        }
+        return end;
+    }
+    glue_number(lex, p, whole, lanes, cpu)
+}
+
+/// Does the dot at p, after a dot and before a digit, start a number? Not in `...5`.
+#[cpu_multiversion]
+#[cold]
+#[inline(never)]
+fn dot_starts_number(lex: Lex, cursor: usize, p: usize, cpu: impl Cpu) -> bool {
+    let Lex { src, bitmaps, .. } = lex;
+    let mut q = p;
+    while q > cursor && bitmaps.op_char.get(q - 1, cpu) {
+        q -= 1;
+    }
+    while q < p {
+        q += opmap_longest(src.u32_at(q).to_le_bytes(), (p + 1 - q) as u32, cpu).1 as usize;
+    }
+    q == p
+}
+
+/// Fuse the runs of operator chars at the given positions into operators.
+#[cpu_multiversion]
+#[inline(never)]
+fn fuse_operators(lex: Lex, disambiguate: &mut DisambiguateState, runs: &MaskList, cpu: impl Cpu) {
+    let Lex { src, bitmaps, kinds, options } = lex;
+    let Bitmaps { token_start, op_char, .. } = *bitmaps;
+    let operators = if options.ts { &OPERATORS_NOT_BRACKETS } else { &OPERATORS };
+    for p in runs.positions() {
+        // How many chars there are, up to 5, which no operator has. Nearly every run is one operator.
+        let len = (!op_char.get64(p, cpu) | 0x20).trailing_zeros();
+        if let Some(kind) = operators.get(src.u64_at(p), len, cpu) {
+            kinds.set(p, kind);
+            token_start.clear_len(p + 1, len as usize - 1, cpu);
+        } else {
+            munch_walk(lex, p, disambiguate, cpu);
+        }
+    }
+}
+
+/// Make tokens of the number at p and those glued to it. `whole` digits start it, 56 means more.
+#[cpu_multiversion]
+#[inline(never)]
+fn glue_number(lex: Lex, mut p: usize, whole: usize, lanes: &mut Lanes, cpu: impl Cpu) -> usize {
     let Lex { src, bitmaps, kinds, options } = lex;
     let Bitmaps { token_start, word, op_char, .. } = *bitmaps;
     let is_ts = options.ts;
+    if whole >= 56 {
+        // This may be a number of only digits too, but it's too long for glue_number_at to tell.
+        let digits = src.bytes()[p..].iter().take_while(|c| c.is_ascii_digit());
+        let digits_end = p + digits.count();
+        let next_block_end = ((p >> 6) + 2) << 6;
+        if digits_end < next_block_end && src[digits_end] != b'.' && !is_word(src[digits_end], cpu)
+        {
+            // An even longer number's end gets its token start below, as it may be a hyphen.
+            return digits_end;
+        }
+    }
     loop {
         let number_end = scan_number(src, p, cpu);
         let bigint = src[number_end - 1] == b'n';
@@ -355,9 +298,9 @@ fn glue_number(
                     p = number_end;
                     continue;
                 }
-                // This token start postdates the keyword candidates built in the word
-                // prelude, so resolve any keyword kind inline (`3in` is `3`
-                // + KW_IN). Same inputs as kw_verify_batch: length from the
+                // This word may not be among the keyword candidates, see
+                // kw_match_word, so resolve any keyword kind inline (`3in` is `3`
+                // + KW_IN). Same inputs as kw_flush: length from the
                 // word bitmap, no match right after a member `.` (a number
                 // ending in `.` is that dot-run's first dot).
                 if src[number_end - 1] != b'.' {
@@ -370,50 +313,35 @@ fn glue_number(
                 // Cold decode; flags only a real Unicode IdentifierStart.
                 lanes.push_num_end_diag_unicode(src.bytes(), number_end);
             }
-            return number_end; // token start already set at number_end
-        }
-        if number_end + 1 < src.len() && is_op_char(c, cpu) && op_char.get(number_end + 1, cpu) {
-            // A numeric literal type ends its type argument list here (`Map<A, 1.5>>`); without this the number's own munch
-            // reaches the `>` run before `coalesce` ever raises it as an event.
-            if c == b'>' && is_ts && matches!(src[number_end + 1], b'>' | b'=') {
-                let end = op_char.next0(number_end, src.len(), cpu);
-                // Keyword kinds are final only below this window's batch.
-                let kw_final = ((number_end >> 6) & !(KWB - 1)) << 6;
-                let g = disambiguate.gt_run_split(lex, kw_final, number_end, end - number_end, cpu);
-                if g != 0 {
-                    // The split `>`s stay single tokens, but whatever borders on them is still an operator run and has to be
-                    // munched, or a following `&&` / `??` / `**` is emitted a byte at a time.
-                    return munch_walk(lex, number_end + g, disambiguate, cpu);
-                }
-            }
-            let q = munch_walk(lex, number_end, disambiguate, cpu);
-            if q < src.len()
-                && src[q] == b'.'
-                && is_digit(src[q + 1], cpu)
-                && token_start.get(q, cpu)
-            {
-                p = q;
-                continue;
-            }
-            return q;
         }
         return number_end;
     }
 }
 
-/// Cold path. Kept out of line so it does not slow the coalesce loop.
+/// Fuse the operators in the run at pos, of which there is more than one, or a bracket.
 #[cpu_multiversion]
 #[inline(never)]
-fn munch_walk(
-    lex: Lex,
-    mut pos: usize,
-    disambiguate: &mut DisambiguateState,
-    cpu: impl Cpu,
-) -> usize {
+fn munch_walk(lex: Lex, mut pos: usize, disambiguate: &mut DisambiguateState, cpu: impl Cpu) {
     let Lex { src, bitmaps, kinds, options } = lex;
     let Bitmaps { token_start, op_char, .. } = *bitmaps;
     let is_ts = options.ts;
     let end = op_char.next0(pos, src.len(), cpu);
+    let next = src[pos + 1];
+    // In TS, `>` may close nested type args including `Foo<T>= 1`.
+    if is_ts
+        && src[pos] == b'>'
+        && (next == b'>' || (next == b'=' && pos > 0 && !is_ws(src[pos - 1], cpu)))
+    {
+        // Keyword kinds are final up to the end of this batch.
+        let kw_final = (((pos >> 6) & !(KWB - 1)) + KWB) << 6;
+        // Only these `>`s stay split; the rest still munches, or `>>&&` would emit two `&`s.
+        pos += disambiguate.gt_run_split(lex, kw_final, pos, end - pos, cpu);
+    }
+    if end - pos >= 3 {
+        let module = options.source_type_module;
+        disambiguate.html_comment_met |= html_close_comment_at(src, pos + 2, module, cpu)
+            || (pos..end - 2).any(|p| src[p] == b'<' && html_open_comment_at(src, p, module, cpu));
+    }
     while end - pos >= 2 {
         token_start.set(pos, cpu);
         let rem = end - pos;
@@ -439,5 +367,4 @@ fn munch_walk(
     if end - pos == 1 {
         token_start.set(pos, cpu);
     }
-    pos
 }

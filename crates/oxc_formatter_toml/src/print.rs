@@ -13,8 +13,8 @@ use oxc_formatter_core::{
 use oxc_toml::{
     SyntaxElement,
     SyntaxKind::{
-        ARRAY, BRACE_START, BRACKET_START, COMMA, COMMENT, KEY, NEWLINE, TABLE_ARRAY_HEADER,
-        TABLE_HEADER, WHITESPACE,
+        ARRAY, BRACE_START, BRACKET_START, COMMA, COMMENT, KEY, NEWLINE, STRING_LITERAL,
+        TABLE_ARRAY_HEADER, TABLE_HEADER, WHITESPACE,
     },
     SyntaxNode, TextRange,
 };
@@ -229,9 +229,20 @@ fn write_value(node: &SyntaxNode, f: &mut TomlFormatter<'_, '_>) {
                 NEWLINE | WHITESPACE => {}
                 // The trivia after a scalar is the parent's (`oxc-toml` >= 0.15.2)
                 COMMENT => debug_assert!(false, "a comment in a `VALUE` node would be dropped"),
+                STRING_LITERAL => write_literal_string(t.text(source), f),
                 _ => write_source_text(t.text(source), f),
             },
         }
+    }
+}
+
+/// Writes a `'...'` string in `"`, or as written where its content would not mean the same there.
+fn write_literal_string<'a>(raw: &'a str, f: &mut TomlFormatter<'_, 'a>) {
+    let content = &raw[1..raw.len() - 1];
+    if content.contains(['\\', '"']) {
+        write!(f, text(raw));
+    } else {
+        write!(f, [token("\""), text(content), token("\"")]);
     }
 }
 

@@ -33,6 +33,13 @@ fn preserve_throwing_from_code_point_calls() {
     test("String.fromCodePoint(undefined)", "String.fromCodePoint(void 0)");
     test_same("String.fromCodePoint(65, '0x110000')");
     test_same("String.fromCodePoint('abc')");
+    test_same("String.fromCodePoint(...'1a')");
+    test("String.fromCodePoint(...'42')", "");
+    test_same("String.fromCodePoint(typeof missing)");
+    test_same("String.fromCodePoint(65, function() {})");
+    test_same("String.fromCodePoint(() => 1)");
+    test("String.fromCharCode(() => 1)", "");
+    test("String.fromCharCode(typeof x)", "");
     test("String.fromCodePoint('65', '-0', null)", "");
     test("String.fromCharCode('3.14', undefined)", "");
 }
@@ -125,7 +132,7 @@ fn test_remove_unused_this() {
     );
 
     // Non-derived constructors always have `this` initialized — safe to drop.
-    test("export class Foo { constructor() { this; } }", "export class Foo { constructor() {} }");
+    test("export class Foo { constructor() { this; } }", "export class Foo {}");
     // Derived constructor, but `this` is after `super()` — safe to drop.
     test(
         "export class Foo extends Bar { constructor() { super(); this; } }",
@@ -163,7 +170,7 @@ fn test_remove_unused_this() {
     // belongs to the inner constructor, not the outer one.
     test(
         "export class A extends B { constructor() { class C { constructor() { this; } } super(); } }",
-        "export class A extends B { constructor() { class C { constructor() {} } super(); } }",
+        "export class A extends B { constructor() { class C {} super(); } }",
     );
 
     // A nested class's computed key uses the outer constructor's `this`, so a
@@ -449,6 +456,8 @@ fn test_fold_sequence_expr() {
 fn test_logical_expression() {
     test("v = function(a) { a != null && a.b() }", "v = function(a) { a?.b() }");
     test("v = function(a) { a == null || a.b() }", "v = function(a) { a?.b() }");
+    test_same("function f(x) { x != null && (x.y?.z)[key()] }");
+    test_same("function f(x) { x == null || (x.y?.z)(arg()) }");
     test_same("a != null && a.b()"); // a may have a getter
     test_same("a == null || a.b()"); // a may have a getter
     test("v = function(a) { null != a && a.b() }", "v = function(a) { a?.b() }");
@@ -542,6 +551,9 @@ fn test_object_literal() {
     // Object-spread may trigger getters.
     test_same("({...a})");
     test_same("({...foo()})");
+    test_same("export function f(p) { ({ ...{ ...p, set x(v) {} } }); }");
+    test_same("({...{...{get [Symbol.iterator](){throw 1}}, set x(v) {}}})");
+    test_same("export function f(p) { ({ ...{ ...p, x() { return super.x } } }); }");
     // Spreading object literals is safe if contents are safe.
     test("({...{}})", "");
     test("({...{a: 1}})", "");
@@ -621,6 +633,22 @@ fn test_remove_unused_uninitialized_module_var_expression() {
 
 #[test]
 fn test_fold_call_expression() {
+    test_same("parseInt('1', 1n)");
+    test_same("Number.parseInt('1', 1n)");
+    test_same("parseInt(...'', '1', 1n)");
+    test("Number.parseInt(10n, 10, 1n)", "");
+    test_same("URL.canParse(...'')");
+    test("URL.canParse(...'', 'x')", "");
+    test(
+        "export function f(foo) { Uint8Array.of(foo); BigInt64Array.of(foo); }",
+        "export function f(foo) {}",
+    );
+    test_same("Uint8Array.of(foo())");
+    test_same("Uint8Array.of(1n)");
+    test_same("BigInt64Array.of(1)");
+    test_same("BigUint64Array.of('invalid')");
+    test("Int32Array.of(1, 2)", "");
+    test("BigInt64Array.of(1n, '2')", "");
     test_same("foo()");
     test("/* @__PURE__ */ foo()", "");
     test("/* @__PURE__ */ foo(a)", "a");
@@ -725,6 +753,11 @@ fn no_side_effects() {
 /// <https://github.com/oxc-project/oxc/issues/29972>
 #[test]
 fn no_side_effects_reassigned() {
+    test(
+        "/* @__NO_SIDE_EFFECTS__ */ function f() {} if (false) f = other; f(); new f()",
+        "/* @__NO_SIDE_EFFECTS__ */ function f() {}",
+    );
+
     // `function` declaration (function bindings are mutable, like `var`)
     test(
         "/* @__NO_SIDE_EFFECTS__ */ function f() {} f = () => console.log('x'); f()",
@@ -826,7 +859,7 @@ fn remove_unused_assignment_expression() {
     test_options("var x = 1; x = 2;", "", &options);
     test_options("var x = 1; x = foo();", "foo()", &options);
     test_same_options("var x = 1; x = 2, eval('x')", &options);
-    test_same_options("export var foo; foo = 0;", &options);
+    test_options("export var foo; foo = 0;", "export var foo = 0;", &options);
     test_same_options("var x = 1; x = 2, foo(x)", &options);
     test_options("function foo() { return t = x(); } foo();", "t = x();", &options);
     test_options("function foo() { var t; return t = x(); } foo();", "x();", &options);
@@ -834,7 +867,7 @@ fn remove_unused_assignment_expression() {
 
     test_options("let x = 1; x = 2;", "", &options);
     test_options("let x = 1; x = foo();", "foo()", &options);
-    test_same_options("export let foo; foo = 0;", &options);
+    test_options("export let foo; foo = 0;", "export let foo = 0;", &options);
     test_same_options("let x = 1; x = 2, foo(x)", &options);
     test_options("function foo() { return t = x(); } foo();", "t = x();", &options);
     test_options("function foo() { let t; return t = x(); } foo();", "x();", &options);
@@ -889,6 +922,27 @@ fn remove_unused_assignment_expression() {
         "function foo() { bar() } foo()",
         source_type,
         &options,
+    );
+}
+
+#[test]
+fn remove_write_only_parameter_assignments() {
+    test_smallest(
+        "export function f(a,b,c){c=a();c=b();return arguments[2]}",
+        "export function f(a,b,c){return a(),b(),arguments[2]}",
+    );
+    test_smallest(
+        "export function f(a,b){return (b=a.m)()}",
+        "export function f(a,b){return (0,a.m)()}",
+    );
+    test_same_smallest("export function f(a){return (a=function(){}).name}");
+    test_same_smallest("export function f(a){return a=g(),eval('a')}");
+    test_same_smallest("export function f(a){return a=g(),()=>a}");
+    test_same_smallest("export function f(a=(b=g()),b){return a}");
+    test_same_options_source_type(
+        "function f(a){return a=g(),arguments[0]}",
+        SourceType::script(),
+        &CompressOptions::smallest(),
     );
 }
 
@@ -1066,7 +1120,7 @@ fn test_property_write_side_effects() {
     // Alias where target is exported: must preserve the property write
     test_options(
         "const a = {}; const b = a; b.add = 1; export { a };",
-        "const a = {}, b = a; b.add = 1; export { a };",
+        "const a = {}; a.add = 1; export { a };",
         &options,
     );
     test_options(
@@ -1300,6 +1354,18 @@ fn test_drop_write_only_property_assignments_by_default() {
     // Chained-write base (hazard): dropping `a.b = {}` while `a.b.c = 1`
     // survives would throw at runtime.
     test_smallest("var a = {}; a.b = {}; a.b.c = 1;", "var a = {}; a.b = {}, a.b.c = 1;");
+    for target in [
+        "o.read().y = 2",
+        "o.read().y++",
+        "(o.read?.()).y = 2",
+        "delete o?.read().y",
+        "o.read``.y = 2",
+        "(flag ? o : other).read().y = 2",
+        "(o || other).read().y = 2",
+    ] {
+        let init = "var o = { read() { return use(this.x), {} } };";
+        test_smallest(&format!("{init} o.x = 1; {target};"), &format!("{init} o.x = 1, {target};"));
+    }
 
     // `__proto__` write in a hoisted function runs before the property write —
     // the hazard scan is execution-order independent because `Normalize` seeds
@@ -1314,6 +1380,7 @@ fn test_drop_write_only_property_assignments_by_default() {
     test_smallest("var o = {}; o.x = 1; delete o.x;", "var o = {}; delete o.x;");
     // Chained delete reads the intermediate object — everything stays.
     test_smallest("var a = {}; a.b = {}; delete a.b.c;", "var a = {}; a.b = {}, delete a.b.c;");
+    test_smallest("var a = {}; a.b = {}; delete a?.b.c;", "var a = {}; a.b = {}, delete a?.b.c;");
 
     // Setter observation via the object itself: not a fresh value.
     test_same_smallest("class A { static set foo(v) { console.log(v); } } A.foo = 1;");

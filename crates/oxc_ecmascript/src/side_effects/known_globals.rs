@@ -158,10 +158,17 @@ pub(super) fn is_pure_global_function<'a>(
         "encodeURI" | "encodeURIComponent" => is_pure_uri_call(args, false, ctx),
         // ToNumber throws on a BigInt; ToString-coercing globals accept it.
         "isNaN" | "isFinite" => !any_arg_throws_to_number(args, ctx),
+        // Only the radix undergoes ToNumber. A spread can supply it or shift
+        // a later argument into its position.
+        "parseInt" => match args {
+            [Argument::SpreadElement(_), ..] | [_, Argument::SpreadElement(_), ..] => false,
+            [_, radix, ..] => !any_arg_throws_to_number(std::slice::from_ref(radix), ctx),
+            _ => true,
+        },
         "RegExp" => is_valid_regexp(args, ctx),
         // String() accepts Symbols, Date() ignores its arguments, and the other
         // coercions are pure under the existing coercion-method assumptions.
-        "Date" | "Boolean" | "Object" | "String" | "escape" | "parseFloat" | "parseInt" => true,
+        "Date" | "Boolean" | "Object" | "String" | "escape" | "parseFloat" => true,
         _ => false,
     }
 }
@@ -226,6 +233,36 @@ fn coercion_type<'a>(arg: &Argument<'a>, ctx: &impl GlobalContext<'a>) -> ToPrim
         return ToPrimitiveResult::Undetermined;
     }
     arg.as_expression().map_or(ToPrimitiveResult::Undetermined, |expr| expr.to_primitive(ctx))
+}
+
+pub(super) fn is_pure_typed_array_of<'a>(
+    name: &str,
+    args: &[Argument<'a>],
+    ctx: &impl GlobalContext<'a>,
+) -> bool {
+    let bigint = matches!(name, "BigInt64Array" | "BigUint64Array");
+    args.iter().all(|arg| match coercion_type(arg, ctx) {
+        // Unknown arguments are assumed safe, but coercing a known object can throw.
+        ToPrimitiveResult::Undetermined => {
+            let Some(expr) = arg.as_expression() else { return false };
+            if let Expression::CallExpression(call) = expr
+                && let Some(id) = call.callee.get_identifier_reference()
+                && id.name == "Symbol"
+                && ctx.is_global_reference(id)
+            {
+                return false;
+            }
+            expr.value_type(ctx).is_undetermined()
+        }
+        ToPrimitiveResult::Symbol => false,
+        ToPrimitiveResult::BigInt => bigint,
+        ToPrimitiveResult::Boolean => true,
+        ToPrimitiveResult::String if bigint => {
+            arg.as_expression().is_some_and(|expr| expr.to_big_int(ctx).is_some())
+        }
+        // ToBigInt rejects even integral Numbers.
+        _ => !bigint,
+    })
 }
 
 fn first_arg_may_be_symbol<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
@@ -293,6 +330,24 @@ fn is_pure_collection_constructor<'a>(
             ty.is_null_or_undefined() || (name == "Set" && ty.is_string())
         }
     }
+}
+
+/// Whether an unshadowed built-in callee can be read before evaluating an initializer.
+/// Some constructors are absent from the globals assumed to exist on all targets.
+pub fn is_stable_builtin_callee(name: &str) -> bool {
+    (is_known_global_constructor(name)
+        || matches!(
+            name,
+            "decodeURI"
+                | "decodeURIComponent"
+                | "encodeURI"
+                | "encodeURIComponent"
+                | "isFinite"
+                | "isNaN"
+                | "parseFloat"
+                | "parseInt"
+        ))
+        && is_known_global_identifier(name)
 }
 
 /// Whether the name matches any known global constructors.
@@ -559,6 +614,34 @@ fn is_function_prototype_property(property: &str) -> bool {
         || is_object_prototype_property(property)
 }
 
+/// Whether a numeric literal exposes this property without running a getter.
+pub fn is_number_prototype_property(property: &str) -> bool {
+    is_object_prototype_property(property)
+        || matches!(property, "toExponential" | "toFixed" | "toPrecision")
+}
+
+/// Whether a string literal exposes this property without running a getter.
+#[rustfmt::skip]
+pub fn is_string_prototype_property(property: &str) -> bool {
+    is_object_prototype_property(property) || matches!(property,
+        "anchor" | "at" | "big" | "blink" | "bold" | "charAt" | "charCodeAt" | "codePointAt"
+        | "concat" | "endsWith" | "fixed" | "fontcolor" | "fontsize" | "includes" | "indexOf"
+        | "isWellFormed" | "italics" | "lastIndexOf" | "length" | "link" | "localeCompare"
+        | "match" | "matchAll" | "normalize" | "padEnd" | "padStart" | "repeat" | "replace"
+        | "replaceAll" | "search" | "slice" | "small" | "split" | "startsWith" | "strike"
+        | "sub" | "substr" | "substring" | "sup" | "toLocaleLowerCase" | "toLocaleUpperCase"
+        | "toLowerCase" | "toUpperCase" | "toWellFormed" | "trim" | "trimEnd" | "trimLeft"
+        | "trimRight" | "trimStart"
+    )
+}
+
+/// Whether a property read is stable assuming ECMAScript built-ins are not patched.
+/// Host APIs such as `console` may be safe to read without being stable.
+pub fn is_stable_builtin_property(global: &str, property: &str) -> bool {
+    (matches!(global, "JSON" | "Math" | "Reflect" | "Intl") || is_known_global_constructor(global))
+        && is_known_global_property(global, property)
+}
+
 /// Whether the property read on a known global is side-effect-free.
 ///
 /// For example, `Math.PI`, `Array.isArray`, `console.log`, `Object.keys` are all
@@ -709,9 +792,7 @@ pub(super) fn is_known_global_property_deep(global: &str, middle: &str, property
             "clear" | "delete" | "entries" | "forEach" | "get" | "getOrInsert"
             | "getOrInsertComputed" | "has" | "keys" | "set" | "values"
         ),
-        "Number" => is_object_prototype_property(property) || matches!(property,
-            "toExponential" | "toFixed" | "toPrecision"
-        ),
+        "Number" => is_number_prototype_property(property),
         "Promise" => is_object_prototype_property(property) || matches!(property,
             "catch" | "finally" | "then"
         ),
@@ -725,16 +806,7 @@ pub(super) fn is_known_global_property_deep(global: &str, middle: &str, property
             | "intersection" | "isDisjointFrom" | "isSubsetOf" | "isSupersetOf" | "keys"
             | "symmetricDifference" | "union" | "values"
         ),
-        "String" => is_object_prototype_property(property) || matches!(property,
-            "anchor" | "at" | "big" | "blink" | "bold" | "charAt" | "charCodeAt" | "codePointAt"
-            | "concat" | "endsWith" | "fixed" | "fontcolor" | "fontsize" | "includes" | "indexOf"
-            | "isWellFormed" | "italics" | "lastIndexOf" | "length" | "link" | "localeCompare"
-            | "match" | "matchAll" | "normalize" | "padEnd" | "padStart" | "repeat" | "replace"
-            | "replaceAll" | "search" | "slice" | "small" | "split" | "startsWith" | "strike"
-            | "sub" | "substr" | "substring" | "sup" | "toLocaleLowerCase" | "toLocaleUpperCase"
-            | "toLowerCase" | "toUpperCase" | "toWellFormed" | "trim" | "trimEnd" | "trimLeft"
-            | "trimRight" | "trimStart"
-        ),
+        "String" => is_string_prototype_property(property),
         // Excludes URL prototype getters (`href`, `origin`, etc.), which throw `TypeError`.
         "URL" => is_object_prototype_property(property) || property == "toJSON",
         // Excludes `size` (throws `TypeError` on `URLSearchParams.prototype`).

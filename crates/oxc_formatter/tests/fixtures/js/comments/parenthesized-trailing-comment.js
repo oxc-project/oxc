@@ -19,15 +19,15 @@ multilineCase = (someParameter) => (
   yetAnotherVeryLongExpressionName /* abc */
 );
 
-// A plain expression statement, call arguments, and removable parens
-// don't keep the comment inside
+// Wherever the parens are kept, the comment stays inside them, unlike Prettier
+// (DIVERGENCES.md#kept-paren-comment-position); removable parens are dropped,
+// so the comment moves behind the semicolon
 (a, b, c /* stmt */);
 (foo() /* removable */);
 callee((a, b /* call arg */));
 
-// throw does not keep it either (Prettier keeps it between `)` and `;`), and
-// `export default` differs: Prettier prints `(a, b) /* c */;`,
-// we move it behind the semicolon uniformly
+// throw and `export default` too (Prettier keeps it between `)` and `;`, or
+// prints `(a, b) /* c */;`)
 function t() {
   throw (a = b /* throw assign */);
 }

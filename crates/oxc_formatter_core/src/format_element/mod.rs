@@ -52,7 +52,8 @@ pub enum FormatElement<'a> {
 
     /// Prevents that line suffixes move past this boundary. Forces the printer to print any pending
     /// line suffixes, potentially by inserting a hard line break.
-    LineSuffixBoundary,
+    /// `ends_line`: what is before it fits when a line suffix waits, except in flat mode.
+    LineSuffixBoundary { ends_line: bool },
 
     /// An interned format element. Useful when the same content must be emitted multiple times to avoid
     /// deep cloning the IR when using the `best_fitting!` macro or `if_group_fits_on_line` and `if_group_breaks`.
@@ -85,7 +86,7 @@ impl std::fmt::Debug for FormatElement<'_> {
             FormatElement::ExpandParent => fmt.write_str("ExpandParent"),
             FormatElement::Token { text } => fmt.debug_tuple("Token").field(text).finish(),
             FormatElement::Text { text, .. } => fmt.debug_tuple("Text").field(text).finish(),
-            FormatElement::LineSuffixBoundary => fmt.write_str("LineSuffixBoundary"),
+            FormatElement::LineSuffixBoundary { .. } => fmt.write_str("LineSuffixBoundary"),
             FormatElement::BestFitting(best_fitting) => {
                 fmt.debug_tuple("BestFitting").field(&best_fitting).finish()
             }
@@ -221,26 +222,7 @@ impl<'a> FormatElement<'a> {
 
 impl FormatElements for FormatElement<'_> {
     fn will_break(&self) -> bool {
-        match self {
-            FormatElement::ExpandParent => true,
-            FormatElement::Tag(Tag::StartGroup(group)) => !group.mode().is_flat(),
-            FormatElement::Line(line_mode) => line_mode.will_break(),
-            // NOTE: intentionally `propagates_expand`, not a will-break analogue:
-            // a `without_expand_parent` text's embedded newlines don't count as breaking here,
-            // while a `HardWithoutExpand` LINE does (the line above)
-            FormatElement::Text { text: _, width } => width.propagates_expand(),
-            FormatElement::Interned(interned) => interned.will_break(),
-            // Traverse into the most flat version because the content is guaranteed to expand when even
-            // the most flat version contains some content that forces a break.
-            FormatElement::BestFitting(best_fitting) => best_fitting.most_flat().will_break(),
-            // `FormatElement::Token` cannot contain line breaks
-            FormatElement::Token { .. }
-            | FormatElement::LineSuffixBoundary
-            | FormatElement::Space
-            | FormatElement::Tag(_)
-            | FormatElement::TailwindClass(_)
-            | FormatElement::EmbedPlaceholder(_) => false,
-        }
+        std::slice::from_ref(self).will_break()
     }
 
     fn may_directly_break(&self) -> bool {

@@ -12,6 +12,9 @@ use crate::core::{Language, utils};
 ///
 /// Most options are the same as Prettier's options, but not all of them.
 /// In addition, some options are our own extensions.
+///
+/// `Languages` is about the code, wherever it is written:
+/// e.g. JS includes `<script>` in Vue and code blocks in Markdown.
 #[derive(Debug, Default, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Oxfmtrc {
@@ -19,6 +22,9 @@ pub struct Oxfmtrc {
     pub format_config: FormatConfig,
     /// File-specific overrides.
     /// When a file matches multiple overrides, the later override takes precedence (array order matters).
+    ///
+    /// Embedded code uses the options of the file that contains it:
+    /// e.g. an override for `*.css` does not apply to `<style>` in Vue.
     ///
     /// - Default: `[]`
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -115,7 +121,7 @@ pub struct FormatConfig {
     ///
     /// For JSX, you can set the `jsxSingleQuote` option.
     ///
-    /// - Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro
+    /// - Languages: JS, JSX, TS, TSX, JSON5, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars
     /// - Default: `false`
     /// - Overrides `.editorconfig.quote_type`
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -130,7 +136,7 @@ pub struct FormatConfig {
     pub jsx_single_quote: Option<bool>,
     /// Change when properties in objects are quoted.
     ///
-    /// - Languages: JS, JSX, TS, TSX
+    /// - Languages: JS, JSX, TS, TSX, JSON5
     /// - Default: `"as-needed"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quote_props: Option<QuotePropsConfig>,
@@ -138,7 +144,7 @@ pub struct FormatConfig {
     ///
     /// A single-line array, for example, never gets trailing commas.
     ///
-    /// - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, CSS, Less, SCSS, YAML
+    /// - Languages: JS, JSX, TS, TSX, JSONC, JSON5, TOML, SCSS, YAML
     /// - Default: `"all"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trailing_comma: Option<TrailingCommaConfig>,
@@ -214,7 +220,7 @@ pub struct FormatConfig {
     /// For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
     /// (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
     ///
-    /// - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
+    /// - Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, MJML, Handlebars, Svelte, Astro, Markdown, MDX
     /// - Default: `"auto"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embedded_language_formatting: Option<EmbeddedLanguageFormattingConfig>,
@@ -238,7 +244,7 @@ pub struct FormatConfig {
     /// Under `"jsx"`, where whitespace with a line break renders nothing, `"ignore"` can drop a rendered space:
     /// `<p>a <i>x</i> b</p>` prints `a<i>x</i>b`.
     ///
-    /// - Languages: HTML, Angular, Vue, Handlebars, Svelte, Astro
+    /// - Languages: HTML, Angular, Vue, MJML, Handlebars, Svelte, Astro
     /// - Default: `"css"`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html_whitespace_sensitivity: Option<HtmlWhitespaceSensitivityConfig>,
@@ -309,10 +315,9 @@ pub struct FormatConfig {
     pub jsdoc: Option<JsdocUserConfig>,
 
     /// Options for Svelte files, which are always formatted.
-    /// Setting `true` resets to defaults, dropping options inherited from a parent scope.
+    /// `false` does not skip them, use `ignorePatterns` instead.
     ///
-    /// `true` or an object also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`;
-    /// `false` disables them.
+    /// An object, even an empty one, also enables ` ```svelte ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-svelte`.
     ///
     /// NOTE: For MDX, `prettier-plugin-svelte` requires the `svelte` package (`svelte/compiler`) at runtime.
     /// Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.
@@ -323,10 +328,9 @@ pub struct FormatConfig {
     pub svelte: Option<SvelteUserConfig>,
 
     /// Options for Astro files, which are always formatted.
-    /// Setting `true` resets to defaults, dropping options inherited from a parent scope.
+    /// `false` does not skip them, use `ignorePatterns` instead.
     ///
-    /// `true` or an object also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`;
-    /// `false` disables them.
+    /// An object, even an empty one, also enables ` ```astro ` code blocks in MDX, which Oxfmt formats through `prettier-plugin-astro`.
     ///
     /// NOTE: For MDX, `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.
     /// Oxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.

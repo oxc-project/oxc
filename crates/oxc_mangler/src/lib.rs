@@ -9,7 +9,7 @@ pub use base54::base54;
 use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet};
 use oxc_ast::{
     AstKind,
-    ast::{Declaration, ImportDeclarationSpecifier, Program, Statement},
+    ast::{Declaration, ImportDeclarationSpecifier, ModuleExportName, Program, Statement},
 };
 use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
@@ -383,7 +383,7 @@ impl<'t> Mangler<'t> {
     /// ```
     /// - **assign slots**: `C`,`log` untouched (root binding / global); `n`→slot 1; `i`→slot 2;
     ///   `j`→slot 3 (each its own slot — same-scope bindings never share today).
-    /// - **tally**: count references per slot.
+    /// - **tally**: count bindings and references per slot.
     /// - **generate names**: `e, t, n, r, …` (base54), skipping any that collide with a keyword,
     ///   a global like `log`, an export, a kept name, or an eval-visible name.
     /// - **apply names**: shortest-*length* names to the hottest slots; within one length, in
@@ -406,11 +406,11 @@ impl<'t> Mangler<'t> {
         let allocator = self.temp_allocator.as_ref();
 
         // ── Phase 1: collect constraints — names we must not reuse or shadow. ──
-        let constraints =
+        let (constraints, short_names) =
             Constraints::collect(allocator, scoping, ast_nodes, program, &self.options, CAPACITY);
         // ── Phase 2: assign slots — give bindings that can share a name the same slot. ──
         let slots = SlotAssignment::compute(allocator, scoping, ast_nodes, &constraints);
-        // ── Phase 3: tally references per slot. ──
+        // ── Phase 3: tally bindings and references per slot. ──
         let ranking = SlotRanking::tally(allocator, scoping, &slots);
         // ── Phase 4: generate that many short, collision-free names. ──
         let names = NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, |n| {
@@ -422,8 +422,8 @@ impl<'t> Mangler<'t> {
             generate_name(index)
         });
         // ── Phase 5: give each slot its name and rewrite every reference. ──
-        let match_imports = constraints.has_short_imports && !self.options.debug;
-        names.apply(allocator, scoping, ranking, match_imports.then_some(ast_nodes));
+        let match_names = !short_names.is_empty() && !self.options.debug;
+        names.apply(allocator, scoping, ranking, match_names.then_some((&short_names, ast_nodes)));
         // ── Phase 6: name labels by nesting depth. ──
         labels::mangle_labels(allocator, scoping, generate_name);
 
@@ -493,18 +493,17 @@ fn is_commonjs_wrapper_name(name: &str) -> bool {
 #[derive(Debug, Default, Clone)]
 struct SlotFrequency {
     pub slot: Slot,
-    pub frequency: usize,
+    pub occurrences: usize,
     pub symbols: Range<usize>,
 }
 
 impl SlotFrequency {
-    fn can_swap_for_import(&self, other: &Self, name_len: usize) -> bool {
+    fn can_swap_for_alias(&self, other: &Self, name_len: usize) -> bool {
         const MAX_SHARED_OCCURRENCES: usize = 24;
         if self.symbols.len() == 1 && other.symbols.len() == 1 {
             return true;
         }
-        let occurrences = |slot: &Self| slot.frequency + slot.symbols.len();
-        name_len == 1 && occurrences(self).max(occurrences(other)) <= MAX_SHARED_OCCURRENCES
+        name_len == 1 && self.occurrences.max(other.occurrences) <= MAX_SHARED_OCCURRENCES
     }
 }
 
@@ -525,7 +524,6 @@ struct Constraints<'a> {
     /// Names of top-level exports — kept when `top_level` so importers still resolve.
     exported_names: ArenaIdentHashSet<'a>,
     exported_symbols: Option<BitSet<'a>>,
-    has_short_imports: bool,
     /// Names preserved by the `keep_names` option (function / class names).
     keep_name_names: ArenaIdentHashSet<'a>,
     keep_name_symbols: Option<BitSet<'a>>,
@@ -544,7 +542,7 @@ struct SlotAssignment<'a> {
     eval_reserved_names: ArenaIdentHashSet<'a>,
 }
 
-/// Phase 3 output — reference counts in slot order.
+/// Phase 3 output — occurrence counts in slot order.
 struct SlotRanking<'a> {
     frequencies: ArenaVec<'a, SlotFrequency>,
     symbol_ids: ArenaVec<'a, SymbolId>,
@@ -557,20 +555,20 @@ struct NameTable<'a, const CAPACITY: usize> {
 
 impl<'a> Constraints<'a> {
     /// Phase 1: gather everything the later phases must avoid renaming or shadowing.
-    fn collect(
-        allocator: &'a Allocator,
+    fn collect<'b: 'a>(
+        allocator: &'b Allocator,
         scoping: &'a Scoping,
         ast_nodes: &AstNodes,
-        program: &'a Program<'a>,
+        program: &'b Program<'b>,
         options: &'a MangleOptions,
         name_capacity: usize,
-    ) -> Self {
+    ) -> (Self, ShortNames<'b>) {
         let top_level = options.top_level(program.source_type);
-        let (exported_names, exported_symbols, has_short_imports) =
+        let (exported_names, exported_symbols, short_names) =
             if top_level && program.source_type.is_module() {
-                collect_module_constraints(program, allocator, scoping.symbols_len())
+                collect_module_constraints(program, allocator, scoping)
             } else {
-                (ArenaIdentHashSet::new_in(allocator), None, false)
+                (ArenaIdentHashSet::new_in(allocator), None, ShortNames::new_in(allocator))
             };
         let (keep_name_names, keep_name_symbols) = collect_keep_name_symbols(
             options.keep_names,
@@ -587,16 +585,16 @@ impl<'a> Constraints<'a> {
         // `Scoping::catch_var_binding`), and a block function in that catch can assign the same
         // name (Annex B.3.3). Keep every binding with that name, as for `options.reserved`.
         reserved.extend(scoping.catch_var_bindings().map(|(catch, _)| scoping.symbol_ident(catch)));
-        Self {
+        let constraints = Self {
             top_level,
             reserved,
             exported_names,
             exported_symbols,
-            has_short_imports,
             keep_name_names,
             keep_name_symbols,
             is_commonjs: program.source_type.is_commonjs(),
-        }
+        };
+        (constraints, short_names)
     }
 
     /// Whether a binding with this name must keep it.
@@ -903,7 +901,7 @@ impl<'a> SlotAssignment<'a> {
 }
 
 impl<'a> SlotRanking<'a> {
-    /// Phase 3: count references per candidate slot.
+    /// Phase 3: count bindings and references per candidate slot.
     fn tally(allocator: &'a Allocator, scoping: &Scoping, slots: &SlotAssignment) -> Self {
         let mut frequencies = ArenaVec::from_iter_in(
             iter::repeat_n(SlotFrequency::default(), slots.total_slots),
@@ -916,7 +914,7 @@ impl<'a> SlotRanking<'a> {
             }
             let entry = &mut frequencies[slot as usize];
             entry.slot = slot;
-            entry.frequency += references.len();
+            entry.occurrences += references.len() + 1;
             entry.symbols.end += 1;
         }
 
@@ -996,13 +994,13 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
         allocator: &'a Allocator,
         scoping: &mut Scoping,
         mut ranking: SlotRanking,
-        import_nodes: Option<&AstNodes>,
+        short_names: Option<(&ShortNames, &AstNodes)>,
     ) {
         let Some(first) = self.names.first() else { return };
         let multiple_lengths = first.len() != self.names.last().unwrap().len();
         let mut remaining = ranking.frequencies.as_mut_slice();
         if multiple_lengths {
-            remaining.sort_unstable_by_key(|slot| std::cmp::Reverse(slot.frequency));
+            remaining.sort_unstable_by_key(|slot| std::cmp::Reverse(slot.occurrences));
         }
         for names in self.names.chunk_by_mut(|left, right| left.len() == right.len()) {
             // Take the N hottest remaining slots to receive the N names of this length...
@@ -1013,11 +1011,12 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
                 slots.sort_unstable_by_key(|slot| slot.slot);
             }
 
-            if let Some(nodes) = import_nodes
+            if let Some((preferred, nodes)) = short_names
                 && names[0].len() <= 2
             {
-                Self::prefer_import_names(
+                Self::prefer_module_names(
                     allocator,
+                    preferred,
                     scoping,
                     nodes,
                     slots,
@@ -1036,67 +1035,120 @@ impl<'a, const CAPACITY: usize> NameTable<'a, CAPACITY> {
         }
     }
 
-    fn prefer_import_names(
+    fn prefer_module_names(
         allocator: &Allocator,
+        preferred: &ShortNames,
         scoping: &Scoping,
         nodes: &AstNodes,
         slots: &[SlotFrequency],
         symbol_ids: &[SymbolId],
         names: &mut [InlineString<CAPACITY, u8>],
     ) {
-        let key = |name: &str| [name.as_bytes()[0], name.as_bytes().get(1).copied().unwrap_or(0)];
         let mut available = None;
         for (index, slot) in slots.iter().enumerate() {
-            let Some(&symbol) = symbol_ids[slot.symbols.clone()]
+            let Some((symbol, preference)) = symbol_ids[slot.symbols.clone()]
                 .iter()
-                .find(|&&id| scoping.symbol_flags(id).is_import())
+                .find_map(|&id| preferred.get(&id).map(|preference| (id, preference)))
             else {
                 continue;
             };
-            let AstKind::ImportSpecifier(specifier) =
-                nodes.kind(scoping.symbol_declaration(symbol))
-            else {
-                continue;
-            };
-            let imported = specifier.imported.name().as_str();
-            if imported.len() != names[index].len_usize() {
+            let current = short_key(names[index].as_str());
+            if !preference.multiple && (preference.first[1] == 0) != (current[1] == 0) {
                 continue;
             }
             let positions = available.get_or_insert_with(|| {
                 ArenaHashMap::<[u8; 2], usize>::from_iter_in(
-                    names.iter().map(|name| key(name.as_str())).zip(0..),
+                    names.iter().map(|name| short_key(name.as_str())).zip(0..),
                     allocator,
                 )
             });
-            let Some(&target) = positions.get(&key(imported)) else { continue };
-            if !slot.can_swap_for_import(&slots[target], imported.len()) {
+            let mut alias = preference.first;
+            // Prefer the current name over a swap when several aliases are available.
+            if preference.multiple && alias != current {
+                for reference in scoping.get_resolved_references(symbol) {
+                    let AstKind::ExportSpecifier(spec) = nodes.parent_kind(reference.node_id())
+                    else {
+                        continue;
+                    };
+                    let Some(key) = short_alias(spec.exported.name().as_str()) else { continue };
+                    if key == current {
+                        alias = key;
+                        break;
+                    }
+                    if !positions.contains_key(&alias) && positions.contains_key(&key) {
+                        alias = key;
+                    }
+                }
+            }
+            let Some(&target) = positions.get(&alias) else { continue };
+            if !slot.can_swap_for_alias(&slots[target], names[index].len_usize()) {
                 continue;
             }
-            positions.remove(&key(imported));
+            positions.remove(&alias);
             if target != index {
-                positions.insert(key(names[index].as_str()), target);
+                positions.insert(current, target);
                 names.swap(index, target);
             }
         }
     }
 }
 
+// Matching a local binding to its public spelling lets codegen omit the alias.
+type ShortNames<'a> = ArenaHashMap<'a, SymbolId, AliasPreference>;
+
+struct AliasPreference {
+    first: [u8; 2],
+    multiple: bool,
+}
+
+fn short_key(name: &str) -> [u8; 2] {
+    [name.as_bytes()[0], name.as_bytes().get(1).copied().unwrap_or(0)]
+}
+
+fn short_alias(name: &str) -> Option<[u8; 2]> {
+    // A non-binding export name must not displace a later usable alias.
+    (name.len() <= 2
+        && name.is_ascii()
+        && oxc_syntax::identifier::is_identifier_name(name)
+        && !oxc_syntax::keyword::is_reserved_keyword(name))
+    .then(|| short_key(name))
+}
+
 fn collect_module_constraints<'a>(
-    program: &Program<'a>,
+    program: &'a Program<'a>,
     allocator: &'a Allocator,
-    symbols_len: usize,
-) -> (ArenaIdentHashSet<'a>, Option<BitSet<'a>>, bool) {
-    let mut exported_symbols = BitSet::new_in(symbols_len, allocator);
+    scoping: &Scoping,
+) -> (ArenaIdentHashSet<'a>, Option<BitSet<'a>>, ShortNames<'a>) {
+    let mut exported_symbols = BitSet::new_in(scoping.symbols_len(), allocator);
     let mut exported_names = ArenaIdentHashSet::new_in(allocator);
-    let mut has_short_imports = false;
+    let mut short_names = ShortNames::new_in(allocator);
     for statement in &program.body {
         if let Statement::ImportDeclaration(import) = statement
-            && !has_short_imports
             && let Some(specifiers) = &import.specifiers
         {
-            has_short_imports = specifiers.iter().any(|specifier| {
-                matches!(specifier, ImportDeclarationSpecifier::ImportSpecifier(spec) if spec.imported.name().len() <= 2)
-            });
+            for spec in specifiers {
+                if let ImportDeclarationSpecifier::ImportSpecifier(spec) = spec
+                    && let Some(name) = short_alias(spec.imported.name().as_str())
+                {
+                    let preference = short_names
+                        .entry(spec.local.symbol_id())
+                        .or_insert(AliasPreference { first: name, multiple: false });
+                    preference.multiple |= preference.first != name;
+                    preference.first = name;
+                }
+            }
+        } else if let Statement::ExportNamedDeclaration(export) = statement {
+            for spec in &export.specifiers {
+                if let ModuleExportName::IdentifierReference(local) = &spec.local
+                    && let Some(name) = short_alias(spec.exported.name().as_str())
+                    && let Some(symbol) = scoping.get_reference(local.reference_id()).symbol_id()
+                {
+                    let preference = short_names
+                        .entry(symbol)
+                        .or_insert(AliasPreference { first: name, multiple: false });
+                    preference.multiple |= preference.first != name;
+                }
+            }
         }
         let Statement::ExportDeclaration(v) = statement else { continue };
         let decl = &v.declaration;
@@ -1113,7 +1165,7 @@ fn collect_module_constraints<'a>(
             exported_symbols.set_bit(id.symbol_id().index());
         }
     }
-    (exported_names, Some(exported_symbols), has_short_imports)
+    (exported_names, Some(exported_symbols), short_names)
 }
 
 fn collect_keep_name_symbols<'alloc>(

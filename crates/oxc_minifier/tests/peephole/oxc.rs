@@ -36,7 +36,7 @@ fn integration() {
           return isTimeDisabled === null || isTimeDisabled === void 0 ? void 0 : isTimeDisabled(value);
     }",
     "function foo() {
-        if (!(value === null || Array.isArray(value))) return isTimeDisabled == null ? void 0 : isTimeDisabled(value);
+        if (!(value === null || Array.isArray(value))) return isTimeDisabled === null || isTimeDisabled === void 0 ? void 0 : isTimeDisabled(value);
     }");
 
     test_same(
@@ -51,7 +51,7 @@ fn integration() {
          }
          console.log(c, d);
         ",
-        "if (console.log('effect'), 0) var c, c, d;
+        "console.log('effect'); var c, c, d;
         console.log(c, d);
         ",
     );

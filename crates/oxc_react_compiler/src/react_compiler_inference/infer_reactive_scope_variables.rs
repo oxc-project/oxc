@@ -217,7 +217,7 @@ pub(crate) fn find_disjoint_mutable_values(
 ) -> DisjointSet<IdentifierId> {
     let mut scope_identifiers = DisjointSet::<IdentifierId>::new();
     let mut declarations: FxHashMap<DeclarationId, IdentifierId> = FxHashMap::default();
-    let mut operands: SmallVec<[IdentifierId; 8]> = SmallVec::new();
+    let mut operands: SmallVec<IdentifierId, 8> = SmallVec::new();
 
     for (_block_id, block) in &func.body.blocks {
         // Handle phi nodes

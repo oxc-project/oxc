@@ -26,28 +26,34 @@ pub struct TraverseScoping {
 }
 
 struct UidGenerator {
-    underscore_count: usize,
+    dollar_count: usize,
     next_id: usize,
 }
 
 impl UidGenerator {
     fn new(scoping: &Scoping) -> Self {
-        let max_underscores = scoping
+        let max_dollars = scoping
             .symbol_names()
             .chain(scoping.root_unresolved_references().keys().map(Ident::as_str))
-            .map(|name| name.bytes().take_while(|&byte| byte == b'_').count())
+            .filter(|name| name.as_bytes().last().is_some_and(u8::is_ascii_digit))
+            .map(|name| {
+                name.bytes().rev().skip_while(u8::is_ascii_digit).take_while(|&b| b == b'$').count()
+            })
             .max()
             .unwrap_or(0);
-        Self { underscore_count: max_underscores + 1, next_id: 0 }
+        Self { dollar_count: max_dollars + 1, next_id: 1 }
     }
 
-    fn create<'a>(&mut self, allocator: &'a Allocator) -> Ident<'a> {
+    fn create<'a>(&mut self, base: &str, allocator: &'a Allocator) -> Ident<'a> {
         let mut buffer = itoa::Buffer::new();
         let digits = buffer.format(self.next_id);
         self.next_id += 1;
-        let mut name =
-            ArenaStringBuilder::with_capacity_in(self.underscore_count + digits.len(), allocator);
-        name.push_ascii_byte_repeat(b'_', self.underscore_count);
+        let mut name = ArenaStringBuilder::with_capacity_in(
+            base.len() + self.dollar_count + digits.len(),
+            allocator,
+        );
+        name.push_str(base);
+        name.push_ascii_byte_repeat(b'$', self.dollar_count);
         name.push_str(digits);
         Ident::from(name)
     }
@@ -99,8 +105,14 @@ impl TraverseScoping {
         self.scoping.scope_ancestors(self.current_scope_id)
     }
 
-    pub(super) fn generate_uid_name<'a>(&mut self, allocator: &'a Allocator) -> Ident<'a> {
-        self.uid_generator.get_or_insert_with(|| UidGenerator::new(&self.scoping)).create(allocator)
+    pub(super) fn generate_uid_name<'a>(
+        &mut self,
+        base: &str,
+        allocator: &'a Allocator,
+    ) -> Ident<'a> {
+        self.uid_generator
+            .get_or_insert_with(|| UidGenerator::new(&self.scoping))
+            .create(base, allocator)
     }
 
     /// Create new scope as child of provided scope.

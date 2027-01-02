@@ -113,6 +113,8 @@ pub struct BodyFrame<'a> {
     pub this_initialized_at: Option<u32>,
 
     pub annex_b_functions: IdentHashSet<'a>,
+    pub can_share_var: bool,
+    pub needs_inline_temps: bool,
     pub iife_vars: Option<ArenaBox<'a, VariableDeclaration<'a>>>,
 }
 
@@ -123,6 +125,8 @@ impl BodyFrame<'_> {
             hoisted_var_inlining_unsafe: false,
             this_initialized_at: None,
             annex_b_functions: IdentHashSet::default(),
+            can_share_var: false,
+            needs_inline_temps: false,
             iife_vars: None,
         }
     }
@@ -238,7 +242,12 @@ impl<'a> MinifierState<'a> {
         }
     }
 
-    pub(crate) fn apply_comment_moves(&mut self, comments: &[Comment]) {
+    pub(crate) fn apply_comment_moves(&mut self, comments: &[Comment], normalize: bool) {
+        // Only Normalize removes parentheses. NOINLINE can follow the same expression
+        // through them, but must not transfer to a different call during inlining.
+        if normalize && self.config.no_inline.is_empty() {
+            return;
+        }
         let Some(moves) = &mut self.comment_moves else { return };
         if moves.is_empty() {
             return;
@@ -246,13 +255,12 @@ impl<'a> MinifierState<'a> {
         moves.sort_unstable_by_key(|&(from, _)| from);
         debug_assert!(moves.windows(2).all(|pair| pair[0].0 != pair[1].0));
         for comment in comments {
-            // Bundler directives follow the import argument. Other annotations
-            // can change the meaning of a different call if moved.
-            if comment.is_annotation()
-                && !comment.is_vite()
-                && !comment.is_webpack()
-                && !comment.is_turbopack()
-            {
+            let follows_owner = !comment.is_annotation()
+                || comment.is_vite()
+                || comment.is_webpack()
+                || comment.is_turbopack()
+                || (normalize && comment.is_no_inline_annotation());
+            if !follows_owner {
                 continue;
             }
             let Some(mut owner) = comment.node_id.get() else { continue };
@@ -261,6 +269,7 @@ impl<'a> MinifierState<'a> {
                 comment.node_id.set(Some(owner));
             }
         }
+        moves.clear();
     }
 
     pub(crate) fn source_type(&self) -> SourceType {

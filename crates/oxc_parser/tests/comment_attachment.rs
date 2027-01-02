@@ -25,9 +25,10 @@ impl<'a> Visit<'a> for Nodes {
     }
 }
 
-fn attach(source: &str, source_type: SourceType) -> Vec<String> {
+fn attach(source: &str, source_type: SourceType, preserve_parens: bool) -> Vec<String> {
     let allocator = Allocator::default();
-    let parsed = Source::from_str(source, source_type, &allocator).parse();
+    let parsed = Source::from_str(source, source_type, &allocator)
+        .parse_with_options(ParseOptions { preserve_parens, ..Default::default() });
     let mut nodes = Nodes::default();
     nodes.visit_program(&parsed.program);
     parsed
@@ -55,6 +56,10 @@ impl Cases {
     }
 
     fn add(&mut self, source: &str, source_type: SourceType) {
+        self.add_with_parens(source, source_type, true);
+    }
+
+    fn add_with_parens(&mut self, source: &str, source_type: SourceType, preserve_parens: bool) {
         let language = match (source_type.is_typescript(), source_type.is_jsx()) {
             (true, true) => "tsx",
             (true, false) => "ts",
@@ -63,7 +68,7 @@ impl Cases {
         };
         let unambiguous = if source_type.is_unambiguous() { " (unambiguous)" } else { "" };
         writeln!(self.0, "=== {language}{unambiguous} ===\n{source}\n---").unwrap();
-        for line in attach(source, source_type) {
+        for line in attach(source, source_type, preserve_parens) {
             writeln!(self.0, "{line}").unwrap();
         }
         self.0.push('\n');
@@ -82,6 +87,24 @@ fn comment_attachment() {
     cases.add("foo(a, /* b */ b /* after b */, c)", SourceType::mjs());
     cases.add("let x = /* before */ 1 + /* mid */ 2;", SourceType::mjs());
     cases.add("`a${/* in */ b}c`", SourceType::mjs());
+    cases.add("foo + /* comment */ (foo2)", SourceType::mjs());
+
+    cases.group("stripped_parentheses");
+    for source in [
+        "foo + /* comment */ (foo2)",
+        "foo + /* outer */ ((/* inner */ x + y) /* end */)",
+        "(x) /* left */ + /* right */ (y)",
+        "tag`${/* a */ (/* b */ x /* c */) /* d */}text${// e\n(y) // f\n}`",
+        "f /* callee */ (/* a */ (x) /* b */, /* c */ (y) /* d */)",
+        "f(x, /* outer */ (/* inner */\ny))",
+        "f((x), // after comma\ny)",
+        "if /* before */ ((x)) /* after */ f()",
+        "class C { #x; f() { return #x in ((b) // c\n); } }",
+        "a + /* @__PURE__ */ (f())",
+    ] {
+        cases.add_with_parens(source, SourceType::mjs(), false);
+    }
+    cases.add_with_parens("type T = /* before */ (A | B) /* after */;", SourceType::ts(), false);
 
     cases.group("before_tokens");
     cases.add("if (/* a */ x /* b */) {} while (y /* c */\n) {}", SourceType::mjs());

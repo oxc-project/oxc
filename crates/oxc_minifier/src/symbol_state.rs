@@ -2,7 +2,7 @@
 
 use rustc_hash::FxHashMap;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet};
+use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet};
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
@@ -10,7 +10,7 @@ use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
 use crate::{
     CompressOptions,
-    peephole::ObjectReads,
+    peephole::{InlineFunction, ObjectReads},
     symbol_liveness::SymbolLiveness,
     symbol_metadata::{FunctionSummary, MemberWriteEffect, PersistentSymbolMetadata},
     symbol_value::{ReferenceCounts, SymbolValue},
@@ -37,10 +37,12 @@ pub struct SymbolState<'a> {
     usage: ArenaVec<'a, ReferenceCounts>,
     /// Per-pass scratch indexed directly by dense semantic symbol IDs.
     ///
-    /// Sized once from `Scoping::symbols_len()`; no minifier pass mints new
-    /// symbols, so indexed writes intentionally panic if that contract changes.
+    /// New block temporaries extend all three dense tables together.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
+    /// Normalize retains only functions referenced exclusively as `f.call(...)`.
+    pub(crate) explicit_receivers: ArenaHashMap<'a, SymbolId, usize>,
+    pub(crate) inline_functions: ArenaHashMap<'a, SymbolId, InlineFunction<'a>>,
     pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
     persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
@@ -70,6 +72,8 @@ impl<'a> SymbolState<'a> {
             usage,
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
+            explicit_receivers: ArenaHashMap::new_in(allocator),
+            inline_functions: ArenaHashMap::new_in(allocator),
             object_reads: FxHashMap::default(),
             persistent: ArenaVec::from_iter_in(
                 scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),
@@ -77,6 +81,24 @@ impl<'a> SymbolState<'a> {
             ),
             liveness: SymbolLiveness::new_if_enabled(source_type, options, scoping, allocator),
         }
+    }
+
+    // Synthetic lexical locals cannot be exports, implicit observations or
+    // recursive function declarations. Those sets only cover source symbols.
+    pub(crate) fn add_temporary(&mut self, symbol: SymbolId, allocator: &'a Allocator) {
+        debug_assert_eq!(symbol.index(), self.usage.len());
+        if symbol.index() == self.seen_references.capacity() {
+            let extra = (symbol.index() / 8).max(16);
+            let mut seen = BitSet::new_in(symbol.index() + extra, allocator);
+            seen.union(&self.seen_references);
+            self.seen_references = seen;
+            self.usage.reserve_exact(extra);
+            self.persistent.reserve_exact(extra);
+            self.values.raw.reserve_exact(extra);
+        }
+        self.usage.push(ReferenceCounts::default());
+        self.persistent.push(PersistentSymbolMetadata::default());
+        self.values.push(None);
     }
 
     /// Clear values without releasing the buffer so the next pass stays on

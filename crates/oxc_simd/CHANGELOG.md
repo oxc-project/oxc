@@ -4,6 +4,29 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 💥 BREAKING CHANGES
+
+- 312c920 lexer: [**BREAKING**] Match JS and TS keywords with one table (#32231) (Shanon Jackson)
+
+### ⚡ Performance
+
+- 8d777f0 lexer: Find token starts 32 at a time on AVX2 (#32256) (Shanon Jackson)
+- 95b9d84 lexer: Work out the AVX2 bitmaps 4 blocks at a time (#32232) (Shanon Jackson)
+- 257c28b lexer: Parse numbers four at a time (#32137) (Shanon Jackson)
+- b49f627 lexer: Fill the mask lists four masks at a time (#32134) (Shanon Jackson)
+- f52ce8a lexer: Write token spans with byte shuffles (#32104) (Shanon Jackson)
+- b005c09 simd: Enable BMI1 and LZCNT with AVX2 (#32094) (Shanon Jackson)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 No significant changes.

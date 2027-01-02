@@ -264,8 +264,12 @@ where
                     break;
                 }
             }
-            // Transparent nodes: skip through to find outer BinaryExpression(+)
+            // Transparent nodes: skip through to find outer BinaryExpression(+).
+            // The plugin looks through every node, but only up to the attribute or argument it sorts;
+            // `ancestors` goes on to the `Program`, so this stops at any other node.
+            // One missing here drops a space that separates two classes.
             AstNodes::ConditionalExpression(_)
+            | AstNodes::LogicalExpression(_)
             | AstNodes::ParenthesizedExpression(_)
             | AstNodes::TSAsExpression(_)
             | AstNodes::TSSatisfiesExpression(_)

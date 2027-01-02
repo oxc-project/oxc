@@ -34,7 +34,9 @@ use crate::{
     context::TraverseCtx,
     utils::{
         class_name::contextual_class_name,
-        decorated_class::{class_body_has_auto_accessors, class_has_decorators},
+        decorated_class::{
+            class_body_has_auto_accessors, class_has_decorators, has_parameter_decorators,
+        },
     },
 };
 
@@ -118,7 +120,7 @@ impl<'a> ClassProperties<'a> {
     fn class_has_decorated_parameters(class: &Class<'a>) -> bool {
         class.body.body.iter().any(|element| {
             matches!(element, ClassElement::MethodDefinition(method)
-                if method.value.params.items.iter().any(|param| !param.decorators.is_empty()))
+                if has_parameter_decorators(&method.value.params))
         })
     }
 
