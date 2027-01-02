@@ -12138,6 +12138,11 @@ impl RuleEnum {
             Self::ReactExhaustiveDeps(_) => {
                 Ok(Self::ReactExhaustiveDeps(ReactExhaustiveDeps::from_configuration(value)?))
             }
+            Self::ReactExhaustiveEffectDependencies(_) => {
+                Ok(Self::ReactExhaustiveEffectDependencies(
+                    ReactExhaustiveEffectDependencies::from_configuration(value)?,
+                ))
+            }
             Self::ReactForbidComponentProps(_) => Ok(Self::ReactForbidComponentProps(
                 ReactForbidComponentProps::from_configuration(value)?,
             )),

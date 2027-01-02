@@ -1825,6 +1825,62 @@ with the other React Compiler rules. Port of
 Missing effect dependencies capture stale values from a previous
 render; extraneous dependencies re-fire the effect needlessly.
 
+### Options
+
+#### `mode`
+
+Which half of the validation to report. Pair `"extra-only"` with
+`react-hooks/exhaustive-deps` to keep only the findings that rule does
+not cover, or `"missing-only"` for effects that use a dependency as a
+trigger on purpose.
+
+- `"all"` (default): report both missing and extraneous dependencies.
+- `"missing-only"`: report only dependencies the effect reads but does not list.
+- `"extra-only"`: report only dependencies the effect lists but does not read.
+
+```json
+{ "react/exhaustive-effect-dependencies": ["error", { "mode": "extra-only" }] }
+```
+
+
+## Configuration
+
+This rule accepts a configuration object with the following properties:
+
+### mode
+
+type: `"all" | "missing-only" | "extra-only"`
+
+
+Which half of the effect dependency validation to report. Mirrors the
+React Compiler's `ExhaustiveEffectDepsMode` values selectable through
+`validateExhaustiveEffectDependencies`, excluding `off`, which is
+expressed by turning the rule off.
+
+
+#### `"all"`
+
+
+
+Report both missing and extraneous dependencies.
+
+
+#### `"missing-only"`
+
+
+
+Report only dependencies the effect reads but does not list.
+
+
+#### `"extra-only"`
+
+
+
+Report only dependencies the effect lists but does not read.
+
+
+
+
 
 ## How to use
 <RuleHowToUse />
