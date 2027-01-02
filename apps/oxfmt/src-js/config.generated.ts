@@ -379,7 +379,10 @@ export interface Oxfmtrc {
   /**
    * Indent lines with tabs instead of spaces.
    *
-   * - Languages: All
+   * In Markdown, Oxfmt always uses spaces for nested lists, footnotes, and indented code blocks.
+   * `useTabs` still applies when formatting code inside fenced code blocks.
+   *
+   * - Languages: All except Markdown container indentation
    * - Default: `false`
    * - Overrides `.editorconfig.indent_style`
    */
@@ -771,7 +774,10 @@ export interface FormatConfig {
   /**
    * Indent lines with tabs instead of spaces.
    *
-   * - Languages: All
+   * In Markdown, Oxfmt always uses spaces for nested lists, footnotes, and indented code blocks.
+   * `useTabs` still applies when formatting code inside fenced code blocks.
+   *
+   * - Languages: All except Markdown container indentation
    * - Default: `false`
    * - Overrides `.editorconfig.indent_style`
    */
