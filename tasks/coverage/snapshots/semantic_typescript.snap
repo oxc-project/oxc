@@ -2,7 +2,7 @@ commit: 89f33179
 
 semantic_typescript Summary:
 AST Parsed     : 5891/5891 (100.00%)
-Positive Passed: 5707/5891 (96.88%)
+Positive Passed: 5714/5891 (97.00%)
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/assignmentCompatability1.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -140,9 +140,6 @@ semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/decl
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultImportPrivateClass.ts
-An export assignment cannot be used in a module with other exported elements
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDestructuringArrayPattern3.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
@@ -151,9 +148,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDestructuringPrivacyError.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitExportAssignmentWithTypeExports.ts
-An export assignment cannot be used in a module with other exported elements
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitImportInExportAssignmentModule.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
@@ -246,15 +240,6 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentError.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging1.ts
-An export assignment cannot be used in a module with other exported elements
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging2.ts
-An export assignment cannot be used in a module with other exported elements
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging8.ts
-An export assignment cannot be used in a module with other exported elements
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentWithImportStatementPrivacyError.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
@@ -280,17 +265,11 @@ Namespaces exporting non-const are not supported by Oxc. Change to const or see:
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeValueCheckOrder.ts
 Only string literals are allowed as module attribute values.
 
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importDeclWithExportModifierAndExportAssignmentInAmbientContext.ts
-An export assignment cannot be used in a module with other exported elements
-
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importInTypePosition.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importOnAliasedIdentifiers.ts
 Namespaces exporting non-const are not supported by Oxc. Change to const or see: https://oxc.rs/docs/guide/usage/transformer/typescript.html#partial-namespace-support
-
-semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/incompatibleExports2.ts
-An export assignment cannot be used in a module with other exported elements
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/indexSignatureMissingType.ts
 An index signature must have a type annotation.
