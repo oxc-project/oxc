@@ -23,7 +23,7 @@ pub struct NoBadBlocks(Box<NoBadBlocksConfig>);
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 struct NoBadBlocksConfig {
     /// Tags which exempt a block from this rule. By default TypeScript directives,
-    /// license tags, and bundler/Vite annotations are ignored.
+    /// license tags, bundler/Vite annotations, and Solid compiler markers are ignored.
     ignore: Vec<String>,
     /// Also report comments with three or more opening asterisks that contain no tags.
     prevent_all_multi_asterisk_blocks: bool,
@@ -45,6 +45,8 @@ impl Default for NoBadBlocksConfig {
                 "__PURE__",
                 "__NO_SIDE_EFFECTS__",
                 "vite-ignore",
+                "once",
+                "refresh",
             ]
             .into_iter()
             .map(String::from)
@@ -273,6 +275,22 @@ fn test() {
         ("// @param value", None),
         ("/* \u{85}@param value */", None),
         ("/** @param alreadyValid */", Some(json!([{ "preventAllMultiAsteriskBlocks": true }]))),
+        // Solid compiler markers: rewriting `/* ... */` to `/** ... */` would prepend a `*`
+        // to the comment body and break Solid's exact-match marker comparisons.
+        (
+            "
+          /* @refresh reload */
+          import { render } from \"solid-js/web\";
+
+          const App = (props) => <div class={/*@once*/ props.cls}>{/* @once */ props.name}</div>;
+
+          render(() => <App cls=\"a\" name=\"b\" />, document.body);
+      ",
+            None,
+        ),
+        ("/* @refresh reload */", None),
+        ("/*@once*/", None),
+        ("/* @once */", None),
     ];
     let fix = vec![
         (
