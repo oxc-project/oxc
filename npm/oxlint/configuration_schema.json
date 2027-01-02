@@ -7666,6 +7666,26 @@
         "react/void-use-memo": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "require-atomic-updates": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/RequireAtomicUpdates"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "require-await": {
           "$ref": "#/definitions/RuleNoConfig"
         },
@@ -18890,6 +18910,18 @@
       "maxItems": 2,
       "minItems": 2,
       "markdownDescription": "The default prefix style and optional overrides for individual tags."
+    },
+    "RequireAtomicUpdates": {
+      "type": "object",
+      "properties": {
+        "allowProperties": {
+          "description": "Ignore writes to object properties.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Ignore writes to object properties."
+        }
+      },
+      "additionalProperties": false
     },
     "RequireDescription": {
       "type": "string",

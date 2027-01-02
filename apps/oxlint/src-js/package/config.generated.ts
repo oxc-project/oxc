@@ -1455,6 +1455,7 @@ export interface DummyRuleMap {
   "react/use-memo"?: RuleNoConfig;
   "react/void-dom-elements-no-children"?: RuleNoConfig;
   "react/void-use-memo"?: RuleNoConfig;
+  "require-atomic-updates"?: RuleNoConfig | [AllowWarnDeny, RequireAtomicUpdates];
   "require-await"?: RuleNoConfig;
   "require-unicode-regexp"?: RuleNoConfig | [AllowWarnDeny, RequireUnicodeRegexpConfig];
   "require-yield"?: RuleNoConfig;
@@ -2083,6 +2084,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, PreferFunctionComponent]
     | [AllowWarnDeny, SelfClosingComp]
     | [AllowWarnDeny, StylePropObjectConfig]
+    | [AllowWarnDeny, RequireAtomicUpdates]
     | [AllowWarnDeny, RequireUnicodeRegexpConfig]
     | [AllowWarnDeny, SortImportsOptions]
     | [AllowWarnDeny, SortOrder]
@@ -5620,6 +5622,12 @@ export interface StylePropObjectConfig {
    * List of component names on which to allow `style` prop values of any type.
    */
   allow?: string[];
+}
+export interface RequireAtomicUpdates {
+  /**
+   * Ignore writes to object properties.
+   */
+  allowProperties?: boolean;
 }
 export interface RequireUnicodeRegexpConfig {
   /**
