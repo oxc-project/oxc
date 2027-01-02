@@ -47,6 +47,22 @@
    @Input() nzAutoTips: Record<string, Record<string, string>> = {};
    @Input({ transform: booleanAttribute }) nzDisableAutoTips?: boolean;
  
+@@ -261,11 +267,12 @@
+       );
+     }
+   }
+ 
+-  private getInnerTip(
+-    status: NzFormControlStatusType,
+-  ): string | TemplateRef<{ $implicit: AbstractControl | NgModel }> | null {
++  private getInnerTip(status: NzFormControlStatusType):
++    | string
++    | TemplateRef<{ $implicit: AbstractControl | NgModel }>
++    | null {
+     switch (status) {
+       case "error":
+         return (
+           (!this.disableAutoTips && this.autoErrorTip) ||
 
 `````
 
@@ -323,9 +339,10 @@ export class NzFormControlComponent
     }
   }
 
-  private getInnerTip(
-    status: NzFormControlStatusType,
-  ): string | TemplateRef<{ $implicit: AbstractControl | NgModel }> | null {
+  private getInnerTip(status: NzFormControlStatusType):
+    | string
+    | TemplateRef<{ $implicit: AbstractControl | NgModel }>
+    | null {
     switch (status) {
       case "error":
         return (
@@ -858,6 +875,22 @@ export class NzFormControlComponent
    @Input() nzWarningTip?: string | TemplateRef<{ $implicit: AbstractControl | NgModel }>;
    @Input() nzErrorTip?: string | TemplateRef<{ $implicit: AbstractControl | NgModel }>;
    @Input() nzValidatingTip?: string | TemplateRef<{ $implicit: AbstractControl | NgModel }>;
+@@ -222,11 +223,12 @@
+       );
+     }
+   }
+ 
+-  private getInnerTip(
+-    status: NzFormControlStatusType,
+-  ): string | TemplateRef<{ $implicit: AbstractControl | NgModel }> | null {
++  private getInnerTip(status: NzFormControlStatusType):
++    | string
++    | TemplateRef<{ $implicit: AbstractControl | NgModel }>
++    | null {
+     switch (status) {
+       case "error":
+         return (!this.disableAutoTips && this.autoErrorTip) || this.nzErrorTip || null;
+       case "validating":
 
 `````
 
@@ -1090,9 +1123,10 @@ export class NzFormControlComponent implements OnChanges, OnInit, AfterContentIn
     }
   }
 
-  private getInnerTip(
-    status: NzFormControlStatusType,
-  ): string | TemplateRef<{ $implicit: AbstractControl | NgModel }> | null {
+  private getInnerTip(status: NzFormControlStatusType):
+    | string
+    | TemplateRef<{ $implicit: AbstractControl | NgModel }>
+    | null {
     switch (status) {
       case "error":
         return (!this.disableAutoTips && this.autoErrorTip) || this.nzErrorTip || null;

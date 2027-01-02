@@ -2,9 +2,9 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 883/999 | 88.39% | 22 | 38 | 53 | 1 |  | 2 |
+| javascript | 882/999 | 88.29% | 22 | 38 | 53 | 1 |  | 3 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
-| typescript | 548/604 | 90.73% |  | 20 | 25 |  | 7 | 4 |
+| typescript | 547/604 | 90.56% |  | 20 | 25 |  | 7 | 5 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
 | json | 169/169 | 100.00% |  |  |  |  |  |  |
 | json5 | 172/172 | 100.00% |  |  |  |  |  |  |
@@ -24,6 +24,8 @@
 ### Differs from Prettier
 
 - externals/prettier/js/last-argument-expansion/dangling-comment-in-arrow-function.js (💥, 0.00%)
+  - ❓unclassified
+- externals/prettier/js/method-chain/d3.js (💥, 40.00%)
   - ❓unclassified
 - externals/prettier/js/test-declarations/jest-each.js (💥💥, 95.71%)
   - ❓unclassified
@@ -276,6 +278,8 @@
   - ❓unclassified
 - externals/prettier/typescript/instantiation-expression/operand.ts (💥, 95.45%)
   - ❓unclassified
+- externals/prettier/typescript/method-chain/object/issue-17239.ts (💥✨, 50.00%)
+  - ❓unclassified
 - externals/prettier/typescript/non-null/comments.ts (💥, 66.67%)
   - ❓unclassified
 - externals/prettier/typescript/arrow-function/comments/issue-11100.ts (💥, 80.85%)
@@ -387,10 +391,6 @@
 - externals/prettier/typescript/union/union-parens.ts (💥, 97.67%)
   - crates/oxc_formatter/DIVERGENCES.md#type-alias-trailing-comment-move
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
-
-### Not idempotent
-
-- externals/prettier/typescript/method-chain/object/issue-17239.ts
 
 ## css
 

@@ -102,6 +102,9 @@ pub struct JsFormatContext<'ast> {
     /// - `None` hides the context below it, inside a nested non-Tailwind call
     tailwind_context_stack: Vec<Option<TailwindContextEntry>>,
 
+    /// See [`Self::flat_objects`].
+    flat_objects: u32,
+
     embedding: embedding::Embedding<'ast>,
 }
 
@@ -149,8 +152,19 @@ impl<'ast> JsFormatContext<'ast> {
             arrow_assignment_layout: None,
             quote_needed_stack: Vec::new(),
             tailwind_context_stack: Vec::new(),
+            flat_objects: 0,
             embedding: embedding::Embedding::default(),
         }
+    }
+
+    /// The number of objects printed so far that may break and that the source does not, under `objectWrap: preserve`.
+    /// A difference tells whether what was formatted in between holds one.
+    pub(crate) fn flat_objects(&self) -> u32 {
+        self.flat_objects
+    }
+
+    pub(crate) fn set_flat_objects(&mut self, count: u32) {
+        self.flat_objects = count;
     }
 
     /// Returns a reference to the program's comments.

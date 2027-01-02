@@ -1,6 +1,6 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
-use oxc_formatter_core::{FormatElement, Tag, format_element};
+use oxc_formatter_core::{FormatElement, GroupMode, Tag, format_element};
 use oxc_span::GetSpan;
 
 use crate::{
@@ -660,6 +660,47 @@ fn can_group_arrow_function_expression_argument(
         // A cast-wrapped body has no shape (see `is_cast_target`)
         shape_can_group && !is_cast_target(expr.span(), f)
     })
+}
+
+/// `call`, a printed call, as it prints once something in its arguments has a forced break.
+/// `None` if it does not end with the arguments.
+///
+/// NOTE: Follows what the arguments print as: a group, or the variants of [`write_grouped_arguments`].
+pub fn with_broken_arguments<'a>(
+    call: &[FormatElement<'a>],
+    f: &JsFormatter<'_, 'a>,
+) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+    let (index, broken) = match call.last()? {
+        // Without the variant having all of them on one line
+        FormatElement::BestFitting(best_fitting)
+            if let [_, middle, most_expanded] = best_fitting.variants() =>
+        {
+            let variants = ArenaVec::from_array_in([*middle, *most_expanded], f);
+            // SAFETY: Two variants
+            let best_fitting =
+                unsafe { format_element::BestFittingElement::from_vec_unchecked(variants) };
+            (call.len() - 1, FormatElement::BestFitting(best_fitting))
+        }
+        FormatElement::Tag(Tag::EndGroup) => {
+            let mut depth = 0;
+            let index = call.iter().rposition(|element| {
+                match element {
+                    FormatElement::Tag(Tag::EndGroup) => depth += 1,
+                    FormatElement::Tag(Tag::StartGroup(_)) => depth -= 1,
+                    _ => {}
+                }
+                depth == 0
+            })?;
+            let FormatElement::Tag(Tag::StartGroup(group)) = &call[index] else { return None };
+            let group = group.clone().with_mode(GroupMode::Expand);
+            (index, FormatElement::Tag(Tag::StartGroup(group)))
+        }
+        _ => return None,
+    };
+
+    let mut call = ArenaVec::from_iter_in(call.iter().cloned(), f);
+    call[index] = broken;
+    Some(call)
 }
 
 fn write_grouped_arguments<'a>(

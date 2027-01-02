@@ -1,11 +1,13 @@
 ## js-in-vue
 
-### Option 1: 320/322 (99.38%)
+### Option 1: 319/322 (99.07%)
 
 ```json
 {"printWidth":80}
 ```
 
+- [externals/vue-vben-admin/effects/layouts/src/widgets/lock-screen/lock-screen-modal.vue](diffs/js-in-vue/externals__vue-vben-admin__effects__layouts__src__widgets__lock-screen__lock-screen-modal.vue.md)
+  - ❓unclassified
 - [externals/vue-vben-admin/@core/ui-kit/shadcn-ui/src/components/render-content/render-content.vue](diffs/js-in-vue/externals__vue-vben-admin__@core__ui-kit__shadcn-ui__src__components__render-content__render-content.vue.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/vue-vben-admin/effects/common-ui/src/components/api-component/api-component.vue](diffs/js-in-vue/externals__vue-vben-admin__effects__common-ui__src__components__api-component__api-component.vue.md)
@@ -117,12 +119,14 @@
 
 ## angular-in-js
 
-### Option 1: 221/240 (92.08%)
+### Option 1: 220/240 (91.67%)
 
 ```json
 {"printWidth":80}
 ```
 
+- [externals/ng-zorro-antd/components/input/input-otp.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__input__input-otp.component.ts.md)
+  - ❓unclassified
 - [externals/ng-zorro-antd/components/auto-complete/autocomplete.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__auto-complete__autocomplete.component.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#arrow-exact-fill-signature
 - [externals/ng-zorro-antd/components/button/button.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__button__button.component.ts.md)
@@ -183,12 +187,14 @@
 
 ## angular
 
-### Option 1: 791/804 (98.38%)
+### Option 1: 790/804 (98.26%)
 
 ```json
 {"printWidth":80}
 ```
 
+- [externals/angular-components/dev-app/dialog/dialog-demo.component.html](diffs/angular/externals__angular-components__dev-app__dialog__dialog-demo.component.html.md)
+  - ❓unclassified
 - [externals/angular-adev/content/examples/i18n/src/app/app.component.html](diffs/angular/externals__angular-adev__content__examples__i18n__src__app__app.component.html.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-i18n-content-as-written
 - [externals/angular-components/dev-app/input/input-demo.component.html](diffs/angular/externals__angular-components__dev-app__input__input-demo.component.html.md)
@@ -503,12 +509,14 @@
 - [externals/shadcn-svelte/textarea/textarea.svelte](diffs/svelte/externals__shadcn-svelte__textarea__textarea.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-html-tag-layout
 
-### Option 2: 1026/1138 (90.16%)
+### Option 2: 1025/1138 (90.07%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"htmlWhitespaceSensitivity":"ignore","bracketSameLine":true,"svelteIndentScriptAndStyle":true,"svelteSortOrder":"options-scripts-styles-markup","svelte":{"indentScriptAndStyle":true,"sortOrder":"options-scripts-styles-markup"}}
 ```
 
+- [externals/appwrite-console/domains/viewLogsModal.svelte](diffs/svelte/externals__appwrite-console__domains__viewLogsModal.svelte.md)
+  - ❓unclassified
 - [externals/appwrite-console/account/sendVerificationEmailModal.svelte](diffs/svelte/externals__appwrite-console__account__sendVerificationEmailModal.svelte.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-author-line-breaks
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#svelte-whitespace-ignore-as-html
@@ -778,12 +786,14 @@
 
 ## astro
 
-### Option 1: 723/751 (96.27%)
+### Option 1: 722/751 (96.14%)
 
 ```json
 {"printWidth":80,"astro":{}}
 ```
 
+- [externals/fulldev-ui/components/ui/sidebar/sidebar-provider.astro](diffs/astro/externals__fulldev-ui__components__ui__sidebar__sidebar-provider.astro.md)
+  - ❓unclassified
 - [externals/astro-examples/advanced-routing/src/layouts/Layout.astro](diffs/astro/externals__astro-examples__advanced-routing__src__layouts__Layout.astro.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#signed-value-resplit
 - [externals/astro-examples/framework-alpine/src/components/Counter.astro](diffs/astro/externals__astro-examples__framework-alpine__src__components__Counter.astro.md)
@@ -850,12 +860,14 @@
 - [externals/plugin-astro/styles/with-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-sass__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 
-### Option 2: 565/751 (75.23%)
+### Option 2: 564/751 (75.10%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"semi":false,"astroAllowShorthand":true,"astroCompressHTML":"html","astro":{"allowShorthand":true,"compressHTML":"html"}}
 ```
 
+- [externals/fulldev-ui/components/ui/sidebar/sidebar-provider.astro](diffs/astro/externals__fulldev-ui__components__ui__sidebar__sidebar-provider.astro.md)
+  - ❓unclassified
 - [externals/astro-examples/advanced-routing/src/layouts/Layout.astro](diffs/astro/externals__astro-examples__advanced-routing__src__layouts__Layout.astro.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#signed-value-resplit
 - [externals/astro-examples/basics/src/components/Welcome.astro](diffs/astro/externals__astro-examples__basics__src__components__Welcome.astro.md)

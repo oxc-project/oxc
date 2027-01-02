@@ -12,7 +12,23 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -129,9 +129,13 @@
+@@ -29,11 +29,12 @@
+     columns = writable([]),
+     analyticsSource = "",
+   }: { columns?: Writable<Column[]>; analyticsSource?: string } = $props();
+ 
+-  function parseTagParts(
+-    tagString: string,
+-  ): { text: string; operator: boolean }[] {
++  function parseTagParts(tagString: string): {
++    text: string;
++    operator: boolean;
++  }[] {
+     return tagString
+       .split(/\*\*(.*?)\*\*/)
+       .map((part, index) => {
+         // Even indices are outside bold (operators), odd indices are inside bold (values)
+@@ -129,9 +130,13 @@
                          {@const isArray = filter?.array}
                          {@const selectedArray = Array.isArray(tag.value)
                            ? tag.value
@@ -27,7 +43,7 @@
                              <ActionMenu.Item.Button
                                on:click={() => {
                                  if (isArray) {
-@@ -229,9 +233,13 @@
+@@ -229,9 +234,13 @@
              </CompoundTagChild>
            </CompoundTagRoot>
            <svelte:fragment slot="menu">
@@ -80,9 +96,10 @@
     analyticsSource = "",
   }: { columns?: Writable<Column[]>; analyticsSource?: string } = $props();
 
-  function parseTagParts(
-    tagString: string,
-  ): { text: string; operator: boolean }[] {
+  function parseTagParts(tagString: string): {
+    text: string;
+    operator: boolean;
+  }[] {
     return tagString
       .split(/\*\*(.*?)\*\*/)
       .map((part, index) => {

@@ -7,7 +7,7 @@ mod assignment_pattern_property_list;
 mod binary_like_expression;
 mod binding_property_list;
 mod block_statement;
-mod call_like_expression;
+pub mod call_like_expression;
 mod class;
 mod decorators;
 mod embedded;
