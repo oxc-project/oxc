@@ -235,6 +235,8 @@ fn test() {
         ),
         ("it('test', async () => { const array = [1]; for (const element of array) { expect(element).toBe(1); } });", None),
         (r"it('msg', async () => { const r = foo(); return expect(r).rejects.toThrow(); });", None),
+        ("it('unbraced if', () => { const x = 1; if (x) expect(x).toBe(1); });", None),
+        ("it('unbraced if+for', () => { const d = '1'; if (d) for (const z of d.split(',')) expect(z).toBe('1'); });", None),
     ];
 
     let fail = vec![
@@ -334,6 +336,7 @@ fn test() {
             "#,
             None,
         ),
+        ("it(\"should fail\", () => { const x = 1; if (x) console.log(x); });", None),
     ];
 
     Tester::new(ExpectExpect::NAME, ExpectExpect::PLUGIN, pass, fail)
