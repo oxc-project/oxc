@@ -1,12 +1,15 @@
 //! Minifier-owned symbol data, grouped by storage lifetime and density.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet};
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
-use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
+use oxc_syntax::{
+    reference::{ReferenceFlags, ReferenceId},
+    symbol::SymbolId,
+};
 
 use crate::{
     CompressOptions,
@@ -40,6 +43,7 @@ pub struct SymbolState<'a> {
     /// New block temporaries extend all three dense tables together.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
+    pub(crate) string_unlock_reads: FxHashSet<ReferenceId>,
     /// Normalize retains only functions referenced exclusively as `f.call(...)`.
     pub(crate) explicit_receivers: ArenaHashMap<'a, SymbolId, usize>,
     pub(crate) inline_functions: ArenaHashMap<'a, SymbolId, InlineFunction<'a>>,
@@ -72,6 +76,7 @@ impl<'a> SymbolState<'a> {
             usage,
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
+            string_unlock_reads: FxHashSet::default(),
             explicit_receivers: ArenaHashMap::new_in(allocator),
             inline_functions: ArenaHashMap::new_in(allocator),
             object_reads: FxHashMap::default(),

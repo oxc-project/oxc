@@ -140,6 +140,11 @@ impl ReferenceCounts {
     }
 
     #[inline]
+    pub fn read_count(self) -> usize {
+        self.reads as usize
+    }
+
+    #[inline]
     pub fn has_only_member_write_target_reads(self) -> bool {
         self.writes == 0 && self.reads == self.member_write_target_reads
     }
@@ -247,14 +252,18 @@ impl<'a> SymbolValue<'a> {
         references: ReferenceCounts,
         retained_name_len: Option<usize>,
     ) -> bool {
-        if matches!(self.origin, ValueOrigin::IifeArgument)
-            || references.has_writes()
-            || self.implicit_undefined
-        {
+        if !self.can_inline_constant_binding(references) {
             return false;
         }
         let Some(constant) = self.initialized_constant() else { return false };
         Self::can_inline_constant(constant, references, retained_name_len)
+    }
+
+    #[inline]
+    pub fn can_inline_constant_binding(&self, references: ReferenceCounts) -> bool {
+        !matches!(self.origin, ValueOrigin::IifeArgument)
+            && !references.has_writes()
+            && !self.implicit_undefined
     }
 
     pub fn can_inline_constant(

@@ -572,25 +572,34 @@ impl<'a> PeepholeOptimizations {
             Some(InitializedValue::LocalAlias(name, source)) => {
                 ctx.replace_identifier_read(ident, *name, *source);
             }
-            Some(InitializedValue::Constant(constant))
-                if symbol_value.can_inline_initialized_constant(
-                    ctx.state.symbols.references(symbol_id),
-                    // A shorthand property keeps printing the name as its key.
-                    Self::retained_name_len(symbol_id, ident.name, ctx).map(|len| {
-                        if shorthand {
-                            0
-                        } else {
-                            let needs_parens = matches!(
-                                ctx.parent(),
-                                Ancestor::BinaryExpressionLeft(parent)
-                                    if *parent.operator()
-                                        == oxc_syntax::operator::BinaryOperator::Exponential
-                            );
-                            len.saturating_sub(usize::from(needs_parens))
-                        }
-                    }),
-                ) =>
-            {
+            Some(InitializedValue::Constant(constant)) => {
+                let references = ctx.state.symbols.references(symbol_id);
+                let retained_name_len = Self::retained_name_len(symbol_id, ident.name, ctx);
+                let published = matches!(constant, ConstantValue::String(_))
+                    && retained_name_len.is_none()
+                    && ctx.state.symbols.string_unlock_reads.contains(&reference_id)
+                    && symbol_value.can_inline_constant_binding(references);
+                if !published
+                    && !symbol_value.can_inline_initialized_constant(
+                        references,
+                        // A shorthand property keeps printing the name as its key.
+                        retained_name_len.map(|len| {
+                            if shorthand {
+                                0
+                            } else {
+                                let needs_parens = matches!(
+                                    ctx.parent(),
+                                    Ancestor::BinaryExpressionLeft(parent)
+                                        if *parent.operator()
+                                            == oxc_syntax::operator::BinaryOperator::Exponential
+                                );
+                                len.saturating_sub(usize::from(needs_parens))
+                            }
+                        }),
+                    )
+                {
+                    return;
+                }
                 let new_expr = ctx.value_to_expr(ident.span, constant.clone());
                 new_expr.set_node_id(ident.node_id());
                 ctx.replace_expression(expr, new_expr);

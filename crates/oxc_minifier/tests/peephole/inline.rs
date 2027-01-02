@@ -1294,6 +1294,58 @@ fn r#const() {
     );
 }
 
+#[test]
+fn inline_multi_read_string_constants_at_unlocking_sites() {
+    test_smallest(
+        "(function () {
+            const K_ENUM = 'enumerable';
+            const K_VAL = 'value';
+            const T_STR = 'string';
+            const T_UNDEF = 'undefined';
+            function check(desc) {
+                return typeof desc[K_VAL] === T_STR && desc[K_ENUM] === true && typeof desc !== T_UNDEF;
+            }
+            function check2(desc) {
+                return typeof desc[K_VAL] === T_STR && typeof desc !== T_UNDEF;
+            }
+            function make(v) {
+                return { [K_ENUM]: true, [K_VAL]: v };
+            }
+            window.api = [check, check2, make];
+        })();",
+        "window.api = [
+            function(desc) { return typeof desc.value == 'string' && desc.enumerable === !0 && desc !== void 0 },
+            function(desc) { return typeof desc.value == 'string' && desc !== void 0 },
+            function(v) { return { enumerable: !0, value: v } }
+        ];",
+    );
+    test_smallest(
+        "const k = 'method'; use(class { [k]() {} static [k] = 1 });",
+        "use(class { method() {} static method = 1 });",
+    );
+    test_smallest("const k = 'invalid'; use(typeof a === k, k !== typeof b);", "use(!1, !0);");
+}
+
+#[test]
+fn keep_multi_read_string_constants_at_non_unlocking_sites() {
+    for source in [
+        "const k = 'value'; use(obj[k], k);",
+        "const k = 'aLongPropertyNameThatWouldIncreaseOutputSize'; use(a[k], b[k]);",
+        "const k = 'not-an-identifier'; use(a[k], b[k]);",
+        "const k = '__proto__'; use({ [k]: x }, { [k]: y });",
+        "const k = 'prototype'; use(class { static [k] = 1 }, class { static [k]() {} });",
+        "const k = 'constructor'; use(class { [k] = 1 }, class { [k]() {} });",
+        "const k = '#constructor'; use(class { [k] = 1 }, class { [k]() {} });",
+        "use(() => obj[k]); const k = 'value'; use(obj[k]);",
+    ] {
+        test_smallest(source, source);
+    }
+    test_smallest(
+        "export function f() { const key = 'value'; use(a[key], b[key]); } use(() => eval(code));",
+        "export function f() { let key = 'value'; use(a[key], b[key]); } use(() => eval(code));",
+    );
+}
+
 // Exports and Script globals keep their declarations, so inlining even a single
 // read duplicates the constant (undici's 72 kB `wasmBase64` string).
 #[test]

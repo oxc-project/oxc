@@ -164,18 +164,24 @@ impl<'a> PeepholeOptimizations {
     ) {
         if let PropertyKey::StringLiteral(str) = &*key
             && let Some(value) = str.value.as_str()
+            && Self::class_key_must_stay_computed(value, is_static, is_method)
         {
-            let keep_computed = match value {
-                "prototype" => is_static,
-                "constructor" => !is_method || !is_static,
-                "#constructor" => true,
-                _ => false,
-            };
-            if keep_computed {
-                return;
-            }
+            return;
         }
         Self::try_compress_property_key(key, ctx);
+    }
+
+    pub(super) fn class_key_must_stay_computed(
+        value: &str,
+        is_static: bool,
+        is_method: bool,
+    ) -> bool {
+        match value {
+            "prototype" => is_static,
+            "constructor" => !is_method || !is_static,
+            "#constructor" => true,
+            _ => false,
+        }
     }
 
     pub fn substitute_for_statement(stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {

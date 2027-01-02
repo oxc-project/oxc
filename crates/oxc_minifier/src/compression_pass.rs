@@ -189,7 +189,8 @@ pub fn run_peephole_pass<'a>(
     );
     debug_assert_pass_changes_clean(ctx);
 
-    PassOutcome { needs_another_pass: revisit_requested || newly_dead }
+    let string_reads_published = PeepholeOptimizations::publish_string_unlock_reads(program, ctx);
+    PassOutcome { needs_another_pass: revisit_requested || newly_dead || string_reads_published }
 }
 
 #[inline]
