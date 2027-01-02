@@ -20,6 +20,8 @@ impl Default for ImportGraphRun {
 pub struct ImportGraphGroup {
     pub run: Arc<ImportGraphRun>,
     pub components: Vec<(usize, bool)>,
+    /// Only needed if type-only requests occur within a cyclic component.
+    pub cyclic_without_types: Option<Box<[bool]>>,
 }
 
 /// Returns `(component_id, is_cyclic)` for each node, in input order.

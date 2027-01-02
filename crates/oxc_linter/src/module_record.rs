@@ -30,9 +30,14 @@ pub struct ImportGraphComponent<'a> {
     group: &'a ImportGraphGroup,
     id: usize,
     cyclic: bool,
+    cyclic_without_types: bool,
 }
 
 impl ImportGraphComponent<'_> {
+    pub(crate) fn is_cyclic_without_types(&self) -> bool {
+        self.cyclic_without_types
+    }
+
     /// Whether the file is in an import cycle: its component has several files, or it imports
     /// itself.
     pub fn is_cyclic(&self) -> bool {
@@ -574,6 +579,20 @@ impl ModuleRecord {
         self.loaded_modules.read().unwrap()
     }
 
+    /// Import and indirect export entries considered by `import/no-cycle`.
+    pub(crate) fn request_types(&self) -> impl Iterator<Item = (&CompactStr, bool)> + Clone {
+        self.import_entries.iter().map(|e| (&e.module_request.name, e.is_type)).chain(
+            self.indirect_export_entries
+                .iter()
+                .filter_map(|e| Some((&e.module_request.as_ref()?.name, e.is_type))),
+        )
+    }
+
+    pub(crate) fn is_type_only_request(&self, key: &CompactStr) -> bool {
+        let mut entries = self.request_types().filter(|(name, _)| *name == key);
+        entries.next().is_some_and(|(_, is_type)| is_type) && entries.all(|(_, is_type)| is_type)
+    }
+
     /// Returns a cached snapshot of loaded modules sorted by specifier.
     ///
     /// Stable ordering makes graph walks deterministic despite parallel insertion into the map.
@@ -624,7 +643,9 @@ impl ModuleRecord {
             return None;
         }
         let (id, cyclic) = group.components[slot.index];
-        Some(ImportGraphComponent { group, id, cyclic })
+        let cyclic_without_types =
+            group.cyclic_without_types.as_ref().map_or(cyclic, |flags| flags[slot.index]);
+        Some(ImportGraphComponent { group, id, cyclic, cyclic_without_types })
     }
 
     pub(crate) fn set_import_graph_component(&self, group: Arc<ImportGraphGroup>, index: usize) {

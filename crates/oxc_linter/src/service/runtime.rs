@@ -267,6 +267,8 @@ fn link_group(
         FxHashMap::default()
     };
 
+    let mut type_edges = Vec::new();
+    let mut types = FxHashMap::default();
     for (index, (_, records, sections)) in nodes.iter_mut().enumerate() {
         assert_eq!(
             records.len(),
@@ -275,6 +277,14 @@ fn link_group(
         );
         for (record, requests) in records.iter().zip(take(sections)) {
             let mut loaded_modules = record.write_loaded_modules();
+            // Avoid scanning every specifier for each request in wide modules.
+            let entries = record.request_types();
+            types.clear();
+            if edges.is_some() && entries.clone().any(|(_, is_type)| is_type) {
+                for (key, is_type) in entries {
+                    *types.entry(key).or_insert(true) &= is_type;
+                }
+            }
             for request in requests {
                 // TODO: revise how to store multiple sections in loaded_modules
                 let Some(target) = modules.get(&request.resolved_requested_path).unwrap().last()
@@ -284,6 +294,9 @@ fn link_group(
                 if let Some(edges) = &mut edges
                     && let Some(&dependency) = indices.get(request.resolved_requested_path.as_ref())
                 {
+                    if !types.is_empty() && types.get(&request.specifier) == Some(&true) {
+                        type_edges.push((index, edges[index].len()));
+                    }
                     edges[index].push(dependency);
                 }
                 loaded_modules.insert(request.specifier, Arc::downgrade(target));
@@ -291,11 +304,27 @@ fn link_group(
         }
     }
 
-    let (Some(import_graph), Some(edges)) = (import_graph, edges) else {
+    let (Some(import_graph), Some(mut edges)) = (import_graph, edges) else {
         return;
     };
     let components = cyclic_components(&edges);
-    let group = Arc::new(ImportGraphGroup { run: Arc::clone(&import_graph.run), components });
+    // Removing edges between distinct components cannot break a cycle. Only recompute
+    // reachability when a type-only request is internal to a component.
+    let cyclic_without_types = type_edges
+        .iter()
+        .any(|&(node, edge)| components[node].0 == components[edges[node][edge]].0)
+        .then(|| {
+            // Remove higher indices first to preserve the positions still to be removed.
+            for (node, edge) in type_edges.into_iter().rev() {
+                edges[node].swap_remove(edge);
+            }
+            cyclic_components(&edges).into_iter().map(|(_, cyclic)| cyclic).collect()
+        });
+    let group = Arc::new(ImportGraphGroup {
+        run: Arc::clone(&import_graph.run),
+        components,
+        cyclic_without_types,
+    });
     for (index, (_, records, _)) in nodes.into_iter().enumerate() {
         for record in records {
             record.set_import_graph_component(Arc::clone(&group), index);
@@ -1670,7 +1699,7 @@ mod import_graph_tests {
     use super::{
         ImportGraphState, ModuleResolvedRequests, ModulesByPath, ResolvedModuleRequest, link_group,
     };
-    use crate::module_record::ModuleRecord;
+    use crate::module_record::{ImportEntry, ImportImportName, ModuleRecord, NameSpan};
 
     type Requests = Vec<(Arc<OsStr>, ModuleResolvedRequests)>;
     /// A file's path and the imports of each of its sections.
@@ -1718,12 +1747,40 @@ mod import_graph_tests {
         let a = record(&modules, "a.vue", 0);
         let component = a.import_graph_component().unwrap();
         assert!(component.is_cyclic());
+        assert!(component.is_cyclic_without_types());
         assert!(record(&modules, "a.vue", 1).import_graph_component().unwrap().is_cyclic());
         assert!(!component.excludes_module(&record(&modules, "a.vue", 1)));
         assert!(!component.excludes_module(&record(&modules, "b.ts", 0)));
         let c = record(&modules, "c.ts", 0);
         assert!(!c.import_graph_component().unwrap().is_cyclic());
         assert!(component.excludes_module(&c));
+    }
+
+    #[test]
+    fn type_only_edges_do_not_close_a_value_cycle() {
+        for mixed in [false, true] {
+            let modules = ModulesByPath::default();
+            let requests = add(&modules, &[("a.ts", &[&["b.ts"]]), ("b.ts", &[&["a.ts"]])]);
+            let mut a = ModuleRecord::default();
+            a.resolved_absolute_path.push("a.ts");
+            for is_type in [true, !mixed] {
+                a.import_entries.push(ImportEntry {
+                    statement_span: oxc_span::SPAN,
+                    module_request: NameSpan::new("b.ts".into(), oxc_span::SPAN),
+                    import_name: ImportImportName::NamespaceObject,
+                    local_name: NameSpan::new("B".into(), oxc_span::SPAN),
+                    is_type,
+                });
+            }
+            modules.pin().insert(Arc::from(OsStr::new("a.ts")), SmallVec::from([Arc::new(a)]));
+            link_group(&modules, requests, Some(&ImportGraphState::default()));
+            for name in ["a.ts", "b.ts"] {
+                let record = record(&modules, name, 0);
+                let component = record.import_graph_component().unwrap();
+                assert!(component.is_cyclic());
+                assert_eq!(component.is_cyclic_without_types(), mixed);
+            }
+        }
     }
 
     #[test]

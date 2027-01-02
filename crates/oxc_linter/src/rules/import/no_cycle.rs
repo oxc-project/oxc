@@ -155,7 +155,12 @@ impl Rule for NoCycle {
         // Without labels, check reachability once. Under a shallow `maxDepth` the walks below are
         // cheap, and an unbounded check could cost more than it saves.
         match component {
-            Some(component) if !component.is_cyclic() => return,
+            Some(component)
+                if !component.is_cyclic()
+                    || (self.ignore_types && !component.is_cyclic_without_types()) =>
+            {
+                return;
+            }
             None if unbounded && !self.can_be_in_cycle(module_record) => return,
             _ => {}
         }
@@ -288,31 +293,8 @@ impl NoCycle {
             return false;
         }
 
-        if self.ignore_types {
-            // Equivalent to collecting both entry lists and testing `!is_empty() && all(is_type)`,
-            // without materializing either `Vec`. This runs once per graph edge considered.
-            let mut types = parent
-                .import_entries
-                .iter()
-                .filter(|entry| entry.module_request.name() == key)
-                .map(|entry| entry.is_type)
-                .chain(
-                    parent
-                        .indirect_export_entries
-                        .iter()
-                        .filter(|entry| {
-                            entry
-                                .module_request
-                                .as_ref()
-                                .is_some_and(|module_request| module_request.name() == key)
-                        })
-                        .map(|entry| entry.is_type),
-                )
-                .peekable();
-
-            if types.peek().is_some() && types.all(|is_type| is_type) {
-                return false;
-            }
+        if self.ignore_types && parent.is_type_only_request(key) {
+            return false;
         }
 
         // Allow self referencing named export.
