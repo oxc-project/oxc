@@ -1055,6 +1055,7 @@ export interface DummyRuleMap {
   "jest/valid-expect-in-promise"?: RuleNoConfig;
   "jest/valid-title"?: DummyRule;
   "jsdoc/check-access"?: RuleNoConfig;
+  "jsdoc/check-alignment"?: RuleNoConfig | [AllowWarnDeny, CheckAlignmentConfig];
   "jsdoc/check-property-names"?: RuleNoConfig;
   "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig];
   "jsdoc/empty-tags"?: RuleNoConfig | [AllowWarnDeny, EmptyTagsConfig];
@@ -1914,6 +1915,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireHookConfig]
     | [AllowWarnDeny, RequireTopLevelDescribeConfig]
     | [AllowWarnDeny, ValidExpectConfig]
+    | [AllowWarnDeny, CheckAlignmentConfig]
     | [AllowWarnDeny, CheckTagNamesConfig]
     | [AllowWarnDeny, EmptyTagsConfig]
     | [AllowWarnDeny, NoBadBlocksConfig]
@@ -2964,6 +2966,19 @@ export interface ValidExpectConfig {
    * Minimum number of arguments `expect` should be called with.
    */
   minArgs?: number;
+}
+export interface CheckAlignmentConfig {
+  /**
+   * Whether to ignore empty and whitespace-only lines (e.g., to allow a
+   * formatter to handle).
+   */
+  ignoreEmptyLines?: boolean;
+  /**
+   * Number of spaces between the column of the opening `/**` and the
+   * asterisks of the remaining lines. `0` aligns the asterisks with the
+   * `/` of `/**`.
+   */
+  innerIndent?: number;
 }
 export interface CheckTagNamesConfig {
   /**
