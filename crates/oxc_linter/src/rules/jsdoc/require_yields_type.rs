@@ -9,7 +9,7 @@ use crate::{
 };
 
 fn require_yields_type_diagnostic(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Missing JSDoc `@yields` type.")
+    OxcDiagnostic::warn("@yields should have a type")
         .with_help("Add {type} to `@yields` tag.")
         .with_label(span)
 }
