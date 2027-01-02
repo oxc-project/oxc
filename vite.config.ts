@@ -6,5 +6,7 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   staged: {
     "*": "vp fmt -c oxfmtrc.jsonc --no-error-on-unmatched-pattern",
+    // `rustfmt` does not read the edition from `Cargo.toml`
+    "*.rs": "rustfmt --edition 2024",
   },
 });
