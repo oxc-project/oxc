@@ -173,6 +173,8 @@ impl<'a> Transformer<'a> {
         }
 
         let mut transformer = TransformerImpl {
+            inline_enum_members: program.source_type.is_typescript()
+                && (self.typescript.optimize_const_enums || self.typescript.optimize_enums),
             common: Common::new(&self.env),
             decorator: Decorator::new(self.decorator, decorator_mode),
             plugins: Plugins::new(self.plugins),
@@ -233,6 +235,7 @@ struct TransformerImpl<'a> {
     x3_es2015: ES2015<'a>,
     x4_regexp: RegExp,
     common: Common<'a>,
+    inline_enum_members: bool,
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
@@ -401,6 +404,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
     fn skip_expression(&self, expr: &Expression<'a>) -> bool {
         match expr {
             Expression::Identifier(_) => !self.common.needs_arguments_transform(),
+            // For `obj.prop`, only enum inlining and rewriting `arguments` can change the tree.
+            Expression::StaticMemberExpression(member) => {
+                !self.inline_enum_members
+                    && matches!(member.object, Expression::Identifier(_))
+                    && !self.common.needs_arguments_transform()
+            }
             Expression::BooleanLiteral(_)
             | Expression::NullLiteral(_)
             | Expression::NumericLiteral(_)
