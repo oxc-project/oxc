@@ -1,0 +1,25 @@
+{
+  "setup": "set -eu\n# Rust: the toolchain rust-toolchain.toml pins, with clippy and rustfmt.\ncurl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none\nexport PATH=\"$HOME/.cargo/bin:$PATH\"\ncargo --version\nrustup component add clippy rustfmt\n# The tools oxc's AGENTS.md says are installed, as prebuilt binaries the way oxc's `just init` gets them\n# (cargo-binstall), not built from source: just, cargo-insta, cargo-shear (the version `just init` pins) and ast-grep.\ncurl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash\ncargo binstall -y just cargo-insta cargo-shear@1.13.1 ast-grep\n# The Node.js side: `just fmt` runs oxfmt, and the napi packages need the workspace's packages.\nvp install --frozen-lockfile\n# Warm target/ with the compile t01 measured: what this leaves in target/ stays in the sandbox's snapshot.\ncargo build --locked -p oxlint\ncargo test --locked --no-run -p oxc_linter\n",
+  "env": {
+    "INSTA_REQUIRE_FULL_MATCH": "1"
+  },
+  "cache_key_files": ["rust-toolchain.toml", "Cargo.toml", "package.json"],
+  "instance": "standard-4",
+  "build_timeout_ms": 1200000,
+  "labels": {
+    "priority_prefix": "- P",
+    "area_prefix": "A-"
+  },
+  "triage": {
+    "shadow": true,
+    "skill": "factory-triage"
+  },
+  "agents": {
+    "build": false,
+    "bump-deps": false,
+    "captain": false,
+    "plan": false,
+    "rebase": false,
+    "review": false
+  }
+}
