@@ -270,15 +270,85 @@ jobs:
           # `**/*.node` because in `napi/parser`, binary is in `src-js` subdirectory
           path: napi/${{ inputs.name }}/**/*.node
 
+  # Manual runs and dry runs never publish, so they keep the unsigned bindings.
+  sign-windows:
+    name: Sign ${{ matrix.target }}
+    needs: build
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      github.event_name != 'workflow_dispatch' && !inputs.dry-run
+    # The signing action does not support Windows Arm runners.
+    runs-on: windows-2025
+    # Azure accepts the OIDC token only from this repository and environment.
+    environment: windows-signing
+    permissions:
+      id-token: write # Authenticate to Azure with GitHub OIDC
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-pc-windows-msvc
+          - aarch64-pc-windows-msvc
+          - i686-pc-windows-msvc
+    steps:
+      - name: Download unsigned files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bindings-${{ matrix.target }}
+          path: artifact
+
+      - name: Log in to Azure
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign and timestamp
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}/artifact
+          files-folder-filter: node
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify signatures and timestamps
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem artifact -Recurse -File -Include '*.node')
+          if ($files.Count -eq 0) { throw 'No files to verify' }
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName -ErrorAction Stop
+            if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or !$signature.TimeStamperCertificate) {
+              throw "Expected a valid, timestamped Authenticode signature on $($file.Name). Status: $($signature.StatusMessage)"
+            }
+            Write-Output "$($file.Name): $($signature.SignerCertificate.Subject)"
+          }
+
+      - name: Replace the unsigned artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bindings-${{ matrix.target }}
+          path: artifact
+          if-no-files-found: error
+          overwrite: true
+
   publish:
     name: Publish NAPI
     needs:
       - build
       - build-freebsd
+      - sign-windows
     if: >-
       !cancelled() &&
       needs.build.result == 'success' &&
-      needs.build-freebsd.result == 'success'
+      needs.build-freebsd.result == 'success' &&
+      (needs.sign-windows.result == 'success' || github.event_name == 'workflow_dispatch' || inputs.dry-run)
     runs-on: ubuntu-latest
     permissions:
       id-token: write # for `pnpm publish --provenance`
