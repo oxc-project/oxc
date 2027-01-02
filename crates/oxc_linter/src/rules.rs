@@ -827,6 +827,7 @@ pub(crate) mod jsdoc {
     pub mod require_returns_description;
     pub mod require_returns_type;
     pub mod require_template_description;
+    pub mod require_throws;
     pub mod require_throws_description;
     pub mod require_throws_type;
     pub mod require_yields;
