@@ -234,6 +234,9 @@ const TRAVERSE_CRATE_PATH: &str = "crates/oxc_traverse";
 /// Path to `oxc_minifier` crate
 const MINIFIER_CRATE_PATH: &str = "crates/oxc_minifier";
 
+/// Path to `oxc_linter` crate
+const LINTER_CRATE_PATH: &str = "crates/oxc_linter";
+
 /// Path to `oxc_coverage` crate
 const COVERAGE_CRATE_PATH: &str = "tasks/coverage";
 

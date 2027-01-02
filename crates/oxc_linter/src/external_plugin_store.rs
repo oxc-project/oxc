@@ -98,6 +98,21 @@ impl ExternalPluginStore {
         offset: usize,
         rule_names: Vec<String>,
     ) {
+        self.register_plugin_with_masks(plugin_path, plugin_name, offset, rule_names, &[]);
+    }
+
+    /// # Panics
+    /// Panics if:
+    /// - Plugin at `plugin_path` is already registered.
+    /// - `offset` does not equal the number of registered rules.
+    pub fn register_plugin_with_masks(
+        &mut self,
+        plugin_path: PathBuf,
+        plugin_name: String,
+        offset: usize,
+        rule_names: Vec<String>,
+        rule_node_masks: &[Option<[u32; 6]>],
+    ) {
         let newly_inserted = self.registered_plugin_paths.insert(plugin_path);
         assert!(newly_inserted, "register_plugin: plugin already registered");
 
@@ -113,10 +128,24 @@ impl ExternalPluginStore {
             self.rules.len()
         );
 
-        for rule_name in rule_names {
-            let rule_id = self.rules.push(ExternalRule { name: rule_name.clone(), plugin_id });
+        for (idx, rule_name) in rule_names.into_iter().enumerate() {
+            let static_node_mask = rule_node_masks.get(idx).copied().flatten();
+            let rule_id = self.rules.push(ExternalRule {
+                name: rule_name.clone(),
+                plugin_id,
+                static_node_mask,
+            });
             self.plugins[plugin_id].rules.insert(rule_name, rule_id);
         }
+    }
+
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    #[inline]
+    pub(crate) fn rule_static_node_mask(
+        &self,
+        external_rule_id: ExternalRuleId,
+    ) -> Option<[u32; 6]> {
+        self.rules[external_rule_id].static_node_mask
     }
 
     /// # Errors
@@ -280,4 +309,6 @@ struct ExternalPlugin {
 struct ExternalRule {
     name: String,
     plugin_id: ExternalPluginId,
+    #[cfg_attr(not(all(target_pointer_width = "64", target_endian = "little")), expect(dead_code))]
+    static_node_mask: Option<[u32; 6]>,
 }

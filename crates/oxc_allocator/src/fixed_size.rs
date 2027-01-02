@@ -240,12 +240,27 @@ pub struct RawTransferMetadata {
     /// Offset of end of last non-ASCII character in source text, relative to start of source text.
     /// 0 if source text is all ASCII.
     pub last_non_ascii_char_end_offset: u32,
+    /// Word 0 (bits 0..32) of the 192-bit mask of ESTree node types present in the file.
+    /// Populated from `AstTypesBitset` in `oxc_linter`; set to `u32::MAX` elsewhere.
+    pub node_mask_0: u32,
+    /// Word 1 (bits 32..64) of the 192-bit mask of ESTree node types present in the file.
+    pub node_mask_1: u32,
+    /// Word 2 (bits 64..96) of the 192-bit mask of ESTree node types present in the file.
+    pub node_mask_2: u32,
+    /// Word 3 (bits 96..128) of the 192-bit mask of ESTree node types present in the file.
+    pub node_mask_3: u32,
+    /// Word 4 (bits 128..160) of the 192-bit mask of ESTree node types present in the file.
+    pub node_mask_4: u32,
+    /// Word 5 (bits 160..192) of the 192-bit mask of ESTree node types present in the file.
+    pub node_mask_5: u32,
     /// `true` if AST is TypeScript.
     pub is_ts: bool,
     /// `true` if AST is JSX. Only used by Oxlint. Always `false` in `napi/parser`.
     pub is_jsx: bool,
     /// `true` if source text has a BOM. Only used by Oxlint. Always `false` in `napi/parser`.
     pub has_bom: bool,
+    /// `true` if `node_mask_0..5` holds an exact per-file mask from `oxc_linter`.
+    pub has_node_mask: bool,
 }
 
 #[cfg(test)]

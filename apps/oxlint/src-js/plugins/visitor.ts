@@ -98,6 +98,15 @@ for (let i = TYPE_IDS_COUNT; i !== 0; i--) {
 // Points to `activePlan.visitorArray` after `finalizeCompiledVisitor()` and back to `EMPTY_VISITOR_ARRAY` after reset.
 export let compiledVisitor: (VisitFn | EnterExit | CfgVisitFn | null)[] = EMPTY_VISITOR_ARRAY;
 
+// Union of 192-bit ESTree node type masks for all rules active on the current file.
+// Populated by `finalizeCompiledVisitor()` and cleared by `resetCompiledVisitor()`.
+export let activeVisitorMask0 = 0;
+export let activeVisitorMask1 = 0;
+export let activeVisitorMask2 = 0;
+export let activeVisitorMask3 = 0;
+export let activeVisitorMask4 = 0;
+export let activeVisitorMask5 = 0;
+
 interface RuleVisitorKeyEntry {
   readonly selectorStr: string;
   readonly isExit: boolean;
@@ -119,6 +128,12 @@ export interface RuleVisitorShape {
   readonly keys: string[];
   readonly entries: RuleVisitorKeyEntry[];
   readonly hasCfg: boolean;
+  readonly mask0: number;
+  readonly mask1: number;
+  readonly mask2: number;
+  readonly mask3: number;
+  readonly mask4: number;
+  readonly mask5: number;
 }
 
 interface ShapeTrieNode {
@@ -156,6 +171,12 @@ const EMPTY_SHAPE: RuleVisitorShape = {
   keys: [],
   entries: [],
   hasCfg: false,
+  mask0: 0,
+  mask1: 0,
+  mask2: 0,
+  mask3: 0,
+  mask4: 0,
+  mask5: 0,
 };
 
 const EMPTY_PLAN: CompiledVisitorPlan = {
@@ -193,6 +214,12 @@ let pendingFnsLen = 0;
 
 let pendingHasActiveFn = false;
 let pendingHasActiveCfgFn = false;
+let pendingMask0 = 0;
+let pendingMask1 = 0;
+let pendingMask2 = 0;
+let pendingMask3 = 0;
+let pendingMask4 = 0;
+let pendingMask5 = 0;
 
 function getOrCreateUntimedKeyEntry(rawName: string): RuleVisitorKeyEntry {
   let entry = keyEntryCache.get(rawName);
@@ -272,9 +299,46 @@ function getOrCreateRuleShape(keys: string[], isTimed: boolean): RuleVisitorShap
 
   const entries: RuleVisitorKeyEntry[] = [];
   let hasCfg = false;
+  let m0 = 0;
+  let m1 = 0;
+  let m2 = 0;
+  let m3 = 0;
+  let m4 = 0;
+  let m5 = 0;
   for (let i = 0; i < keysLen; i++) {
     const baseEntry = getOrCreateUntimedKeyEntry(keys[i]);
-    if (baseEntry.isCfg) hasCfg = true;
+    if (baseEntry.isCfg) {
+      hasCfg = true;
+      m0 = m1 = m2 = m3 = m4 = m5 = -1;
+    } else if (baseEntry.isAllNodes) {
+      m0 = m1 = m2 = m3 = m4 = m5 = -1;
+    } else {
+      const typeIds = baseEntry.typeIds!;
+      for (let j = 0; j < typeIds.length; j++) {
+        const tid = typeIds[j];
+        const bit = 1 << (tid & 31);
+        switch (tid >> 5) {
+          case 0:
+            m0 |= bit;
+            break;
+          case 1:
+            m1 |= bit;
+            break;
+          case 2:
+            m2 |= bit;
+            break;
+          case 3:
+            m3 |= bit;
+            break;
+          case 4:
+            m4 |= bit;
+            break;
+          default:
+            m5 |= bit;
+            break;
+        }
+      }
+    }
     entries[i] =
       isTimed && baseEntry.bucketMatcher !== null
         ? { ...baseEntry, bucketMatcher: null }
@@ -304,12 +368,17 @@ function getOrCreateRuleShape(keys: string[], isTimed: boolean): RuleVisitorShap
     }
     node = next;
   }
-
   const shape: RuleVisitorShape = {
     id: nextShapeId++,
     keys,
     entries,
     hasCfg,
+    mask0: m0 >>> 0,
+    mask1: m1 >>> 0,
+    mask2: m2 >>> 0,
+    mask3: m3 >>> 0,
+    mask4: m4 >>> 0,
+    mask5: m5 >>> 0,
   };
   if (isTimed) {
     node.timedShape = shape;
@@ -407,6 +476,12 @@ export function recordRuleVisitor(
     pendingShapes[pendingShapesLen++] = shape;
     pendingHasActiveFn = true;
     if (shape.hasCfg) pendingHasActiveCfgFn = true;
+    pendingMask0 |= shape.mask0;
+    pendingMask1 |= shape.mask1;
+    pendingMask2 |= shape.mask2;
+    pendingMask3 |= shape.mask3;
+    pendingMask4 |= shape.mask4;
+    pendingMask5 |= shape.mask5;
     return;
   }
 
@@ -457,6 +532,12 @@ export function recordRuleVisitor(
         pendingShapes[pendingShapesLen++] = lastShape;
         pendingHasActiveFn = true;
         if (lastShape.hasCfg) pendingHasActiveCfgFn = true;
+        pendingMask0 |= lastShape.mask0;
+        pendingMask1 |= lastShape.mask1;
+        pendingMask2 |= lastShape.mask2;
+        pendingMask3 |= lastShape.mask3;
+        pendingMask4 |= lastShape.mask4;
+        pendingMask5 |= lastShape.mask5;
         return;
       }
     }
@@ -509,6 +590,12 @@ export function recordRuleVisitor(
   pendingShapes[pendingShapesLen++] = shape;
   pendingHasActiveFn = true;
   if (shape.hasCfg) pendingHasActiveCfgFn = true;
+  pendingMask0 |= shape.mask0;
+  pendingMask1 |= shape.mask1;
+  pendingMask2 |= shape.mask2;
+  pendingMask3 |= shape.mask3;
+  pendingMask4 |= shape.mask4;
+  pendingMask5 |= shape.mask5;
 }
 
 /**
@@ -732,6 +819,12 @@ function releaseActivePlan(): void {
     activePlan = null;
   }
   compiledVisitor = EMPTY_VISITOR_ARRAY;
+  activeVisitorMask0 = 0;
+  activeVisitorMask1 = 0;
+  activeVisitorMask2 = 0;
+  activeVisitorMask3 = 0;
+  activeVisitorMask4 = 0;
+  activeVisitorMask5 = 0;
 }
 
 /**
@@ -752,6 +845,7 @@ export function finalizeCompiledVisitor(): VisitorState {
     pendingShapesLen = 0;
     pendingHasActiveFn = false;
     pendingHasActiveCfgFn = false;
+    pendingMask0 = pendingMask1 = pendingMask2 = pendingMask3 = pendingMask4 = pendingMask5 = 0;
     return VISITOR_EMPTY;
   }
 
@@ -804,10 +898,17 @@ export function finalizeCompiledVisitor(): VisitorState {
     pendingFns[i] = null;
   }
   const hasActiveCfg = pendingHasActiveCfgFn;
+  const mask0 = pendingMask0 >>> 0;
+  const mask1 = pendingMask1 >>> 0;
+  const mask2 = pendingMask2 >>> 0;
+  const mask3 = pendingMask3 >>> 0;
+  const mask4 = pendingMask4 >>> 0;
+  const mask5 = pendingMask5 >>> 0;
   pendingFnsLen = 0;
   pendingShapesLen = 0;
   pendingHasActiveFn = false;
   pendingHasActiveCfgFn = false;
+  pendingMask0 = pendingMask1 = pendingMask2 = pendingMask3 = pendingMask4 = pendingMask5 = 0;
 
   if (plan.visitorArray === EMPTY_VISITOR_ARRAY) {
     slots.fill(null);
@@ -835,6 +936,12 @@ export function finalizeCompiledVisitor(): VisitorState {
 
   activePlan = plan;
   compiledVisitor = visitorArray;
+  activeVisitorMask0 = mask0;
+  activeVisitorMask1 = mask1;
+  activeVisitorMask2 = mask2;
+  activeVisitorMask3 = mask3;
+  activeVisitorMask4 = mask4;
+  activeVisitorMask5 = mask5;
   return hasActiveCfg ? VISITOR_CFG : VISITOR_NOT_EMPTY;
 }
 
@@ -850,5 +957,22 @@ export function resetCompiledVisitor(): void {
   pendingShapesLen = 0;
   pendingHasActiveFn = false;
   pendingHasActiveCfgFn = false;
+  pendingMask0 = pendingMask1 = pendingMask2 = pendingMask3 = pendingMask4 = pendingMask5 = 0;
   releaseActivePlan();
+}
+
+/**
+ * Precompute a static 192-bit ESTree node type mask (`6 x u32`) for a `createOnce` rule,
+ * reusing `ensureCreateOnceStaticShape` so selectors are parsed at most once.
+ *
+ * @param ruleDetails - Metadata of the `createOnce` rule
+ * @returns 6-element `u32` mask array, or `null` if the visitor is invalid and should defer errors to runtime
+ */
+export function tryComputeStaticNodeTypeMask(ruleDetails: RuleDetails): number[] | null {
+  try {
+    const shape = ensureCreateOnceStaticShape(ruleDetails);
+    return [shape.mask0, shape.mask1, shape.mask2, shape.mask3, shape.mask4, shape.mask5];
+  } catch {
+    return null;
+  }
 }

@@ -77,6 +77,8 @@ pub struct LoadPluginResult {
     pub name: String,
     pub offset: usize,
     pub rule_names: Vec<String>,
+    #[serde(default)]
+    pub rule_node_masks: Vec<Option<[u32; 6]>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

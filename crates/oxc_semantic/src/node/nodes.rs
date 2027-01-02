@@ -225,6 +225,13 @@ impl<'a> AstNodes<'a> {
         self.cfg_ids.reserve(additional);
     }
 
+    /// Returns the bitset of all [`AstType`]s present in this AST.
+    #[cfg(feature = "linter")]
+    #[inline]
+    pub fn node_kinds_set(&self) -> &AstTypesBitset {
+        &self.node_kinds_set
+    }
+
     /// Checks if the AST contains any nodes of the given types.
     ///
     /// ## Example

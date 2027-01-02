@@ -24,7 +24,7 @@ pub const BUFFER_SIZE: usize = 2147483584;
 
 /// Size of the active data region in bytes - the region where source text and AST live
 /// (`BUFFER_SIZE` minus `RawTransferMetadata`).
-pub const ACTIVE_SIZE: usize = 2147483560;
+pub const ACTIVE_SIZE: usize = 2147483536;
 
 /// Number of bytes which must be free after the source text in the buffer.
 /// Must equal `oxc_parser::Source::PADDING`.
@@ -35,7 +35,7 @@ pub const SOURCE_PADDING: usize = 64;
 pub const SOURCE_ALIGNMENT: usize = 64;
 
 /// Size of `RawTransferMetadata` in bytes.
-pub const RAW_METADATA_SIZE: usize = 24;
+pub const RAW_METADATA_SIZE: usize = 48;
 
 /// Alignment of `RawTransferMetadata`.
 pub const RAW_METADATA_ALIGN: usize = 4;

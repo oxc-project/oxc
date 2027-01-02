@@ -363,8 +363,15 @@ fn parse_source(
         tokens_len,
         first_non_ascii_offset,
         last_non_ascii_char_end_offset,
+        node_mask_0: u32::MAX,
+        node_mask_1: u32::MAX,
+        node_mask_2: u32::MAX,
+        node_mask_3: u32::MAX,
+        node_mask_4: u32::MAX,
+        node_mask_5: u32::MAX,
         is_ts,
         is_jsx: false,
         has_bom: false,
+        has_node_mask: false,
     }
 }
