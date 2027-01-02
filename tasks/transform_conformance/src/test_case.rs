@@ -1,6 +1,7 @@
 use std::{
     fmt::Write as _,
     fs,
+    io::Write as _,
     path::{Path, PathBuf},
 };
 
@@ -484,7 +485,10 @@ impl TestCase {
         } else {
             Self::exec_template(content)
         };
-        fs::write(&target_path, content).unwrap();
+        fs::File::create_new(&target_path)
+            .unwrap_or_else(|err| panic!("Cannot create {}: {err}", target_path.display()))
+            .write_all(content.as_bytes())
+            .unwrap();
     }
 
     fn exec_template(code: &str) -> String {
@@ -550,7 +554,7 @@ test("exec", () => {{
   const run = new Script(`(function (require, expect) {{\n${{code}}\n}})`, {{
     filename: import.meta.filename,
   }}).runInThisContext();
-  run.call(globalThis, require, expect);
+  return run.call(globalThis, require, expect);
 }})"#
         )
     }

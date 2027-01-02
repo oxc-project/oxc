@@ -1,15 +1,23 @@
-use std::{path::Path, process::Command};
+use std::{fs, path::Path, process::Command};
 
 use crate::{TestRunner, conformance_root};
 
 impl TestRunner {
     #[expect(clippy::print_stderr)]
     pub(crate) fn run_vitest(&self, dir: &str, dest: &Path) {
-        let version = String::from("node: ")
-            + &String::from_utf8(Command::new("node").arg("--version").output().unwrap().stdout)
-                .unwrap();
+        let root = conformance_root();
+        let expected = fs::read_dir(root.join(dir))
+            .unwrap()
+            .map(Result::unwrap)
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".test.js"))
+            .count();
+        if expected == 0 {
+            assert!(self.options.filter.is_some(), "No execution fixtures generated for {dir}");
+            return;
+        }
+
         let output = Command::new("node")
-            .current_dir(conformance_root())
+            .current_dir(root)
             .env("NO_COLOR", "1")
             .args([
                 "--run",
@@ -23,20 +31,20 @@ impl TestRunner {
             ])
             .output()
             .unwrap();
-        let content = if output.stdout.is_empty() {
-            output.stderr
-        } else {
-            if !output.stderr.is_empty() {
-                eprint!("{}", String::from_utf8_lossy(&output.stderr));
-            }
-            output.stdout
-        };
-        let output = String::from_utf8(content).unwrap();
-        let output = version + &output;
+        if !output.stderr.is_empty() {
+            eprint!("{}", String::from_utf8_lossy(&output.stderr));
+        }
+        let report = String::from_utf8(output.stdout).unwrap();
+        // Vitest exits with 1 for known fixture failures as well as startup errors.
+        let status = output.status.code().expect("Vitest terminated by signal");
+        let report =
+            report.strip_suffix(&format!("OXC_EXEC_END {expected} {status}\n")).unwrap_or_else(
+                || panic!("Incomplete Vitest run for {dir}: {}\n{report}", output.status),
+            );
         if self.options.should_update_snapshots() {
-            self.snapshot.save(dest, &output);
+            self.snapshot.save(dest, report);
         } else {
-            print!("{output}");
+            print!("{report}");
         }
     }
 }
