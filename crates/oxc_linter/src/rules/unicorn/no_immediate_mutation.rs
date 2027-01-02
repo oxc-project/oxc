@@ -1,9 +1,10 @@
 use oxc_ast::{
     AstKind,
     ast::{
-        Argument, ArrayExpressionElement, AssignmentExpression, AssignmentTarget, CallExpression,
-        Expression, Function, NewExpression, ObjectPropertyKind, SimpleAssignmentTarget, Statement,
-        VariableDeclaration, VariableDeclarator,
+        Argument, ArrayAssignmentTargetElement, ArrayExpressionElement, AssignmentExpression,
+        AssignmentTarget, CallExpression, Expression, Function, IdentifierReference, NewExpression,
+        ObjectPropertyKind, SimpleAssignmentTarget, Statement, VariableDeclaration,
+        VariableDeclarationKind, VariableDeclarator,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -13,6 +14,12 @@ use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
 
 use crate::{AstNode, context::LintContext, rule::Rule};
+
+fn initialization_diagnostic(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn("Do not assign a value immediately after declaring a variable.")
+        .with_help("Combine the initialization with the preceding declaration.")
+        .with_label(span)
+}
 
 fn array_mutation_diagnostic(span: Span, method: &str) -> OxcDiagnostic {
     OxcDiagnostic::warn(format!(
@@ -54,18 +61,22 @@ pub struct NoImmediateMutation;
 declare_oxc_lint!(
     /// ### What it does
     ///
-    /// Disallows mutating a variable immediately after initialization.
+    /// Disallows separate statements that initialize a variable immediately after its
+    /// declaration or mutate a value immediately after initialization.
     ///
     /// ### Why is this bad?
     ///
-    /// When you initialize a variable and immediately mutate it, it's cleaner to include
-    /// the mutation in the initialization. This makes the code more readable and reduces
-    /// the number of statements.
+    /// Combining a declaration with its initializer makes it easier to see the initial
+    /// value. Including immediate mutations in the initializer can also reduce the
+    /// number of statements.
     ///
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
     /// ```js
+    /// let foo;
+    /// foo = 1;
+    ///
     /// const array = [1, 2];
     /// array.push(3);
     ///
@@ -81,6 +92,8 @@ declare_oxc_lint!(
     ///
     /// Examples of **correct** code for this rule:
     /// ```js
+    /// let foo = 1;
+    ///
     /// const array = [1, 2, 3];
     ///
     /// const object = {foo: 1, bar: 2};
@@ -94,7 +107,7 @@ declare_oxc_lint!(
     pedantic,
     pending,
     version = "1.35.0",
-    short_description = "Disallows mutating a variable immediately after initialization.",
+    short_description = "Disallows assignments immediately after declaration and mutations immediately after initialization.",
 );
 
 /// The type of initialization
@@ -122,6 +135,7 @@ impl Rule for NoImmediateMutation {
             AstKind::FunctionBody(body) => &body.statements,
             AstKind::StaticBlock(block) => &block.body,
             AstKind::SwitchCase(case) => &case.consequent,
+            AstKind::TSModuleBlock(block) => &block.body,
             _ => return,
         };
 
@@ -145,14 +159,18 @@ impl Rule for NoImmediateMutation {
 
 /// Check if the expression is a mutation that matches the previous statement
 fn check_mutation<'a>(expr: &Expression<'a>, prev_stmt: &'a Statement<'a>, ctx: &LintContext<'a>) {
-    let expr = expr.get_inner_expression();
-
-    match expr {
+    match expr.get_inner_expression() {
         Expression::CallExpression(call) => {
             check_call_mutation(call, prev_stmt, ctx);
         }
-        Expression::AssignmentExpression(assign) => {
-            check_property_assignment(assign, prev_stmt, ctx);
+        Expression::AssignmentExpression(assign) if assign.operator.is_assign() => {
+            if assign.left.is_member_expression() {
+                check_property_assignment(assign, prev_stmt, ctx);
+            } else if let Statement::VariableDeclaration(decl) = prev_stmt
+                && matches!(expr.without_parentheses(), Expression::AssignmentExpression(_))
+            {
+                check_initialization(assign, decl, ctx);
+            }
         }
         _ => {}
     }
@@ -248,17 +266,58 @@ fn check_call_mutation<'a>(
     }
 }
 
+fn check_initialization(
+    assign: &AssignmentExpression<'_>,
+    decl: &VariableDeclaration<'_>,
+    ctx: &LintContext<'_>,
+) {
+    if decl.declare
+        || !matches!(decl.kind, VariableDeclarationKind::Let | VariableDeclarationKind::Var)
+        || decl.declarations.iter().any(|d| d.init.is_some() || !d.id.is_binding_identifier())
+    {
+        return;
+    }
+
+    let is_target = |id: &IdentifierReference<'_>| {
+        let scoping = ctx.scoping();
+        let reference = scoping.get_reference(id.reference_id());
+        let Some(symbol_id) = reference.symbol_id() else {
+            return false;
+        };
+        // A second reference in this assignment is either a duplicate target or a self-reference.
+        decl.span.contains_inclusive(scoping.symbol_span(symbol_id))
+            && scoping.symbol_redeclarations(symbol_id).is_empty()
+            && !ctx.symbol_references(symbol_id).any(|other| {
+                other.node_id() != reference.node_id()
+                    && assign.span.contains_inclusive(ctx.reference_span(other))
+            })
+    };
+
+    let is_initialization = match &assign.left {
+        AssignmentTarget::AssignmentTargetIdentifier(id) => is_target(id),
+        AssignmentTarget::ArrayAssignmentTarget(array) if array.rest.is_none() => {
+            array.elements.iter().any(|element| !element.is_elision())
+                && array.elements.iter().all(|element| match element {
+                    ArrayAssignmentTargetElement::Elision(_) => true,
+                    ArrayAssignmentTargetElement::AssignmentTargetIdentifier(id) => is_target(id),
+                    _ => false,
+                })
+                // Parenthesized assignment targets cannot be used as bindings.
+                && ctx.find_next_token_within(array.span.start, array.span.end, "(").is_none()
+        }
+        _ => false,
+    };
+    if is_initialization {
+        ctx.diagnostic(initialization_diagnostic(assign.span));
+    }
+}
+
 /// Check property assignments like obj.foo = bar
 fn check_property_assignment<'a>(
     assign: &AssignmentExpression<'a>,
     prev_stmt: &'a Statement<'a>,
     ctx: &LintContext<'a>,
 ) {
-    // Only check simple assignment (not +=, -=, etc.)
-    if !assign.operator.is_assign() {
-        return;
-    }
-
     // Get the member expression from the assignment target
     let member = match &assign.left {
         AssignmentTarget::StaticMemberExpression(m) => Some(m.object.get_inner_expression()),
@@ -679,12 +738,6 @@ fn test() {
         "let array;
             array ??= [1, 2];
             array.push(3, 4);",
-        "let foo;
-            foo = [1, 2];
-            bar.push(3, 4);",
-        "let foo, bar;
-            foo = bar = [1, 2];
-            bar.push(3, 4);",
         "const foo = new Foo();
             foo.bar = [1, 2];
             foo.bar.push(3, 4);",
@@ -711,12 +764,6 @@ fn test() {
         "let object;
             object ??= {foo: 1};
             object.bar = 2;",
-        "let foo;
-            foo = {foo: 1};
-            bar.bar = 2;",
-        "let foo, bar;
-            foo = bar = {foo: 1};
-            bar.bar = 2;",
         "const foo = new Foo();
             foo.bar = {foo: 1};
             foo.bar.bar = 2;",
@@ -755,12 +802,6 @@ fn test() {
         "let object;
             object ??= {foo: 1};
             Object.assign(object, bar);",
-        "let foo;
-            foo = {foo: 1};
-            bar.assign(object, baz);",
-        "let foo, bar;
-            foo = bar = {foo: 1};
-            Object.assign(bar, baz);",
         "const foo = new Foo();
             foo.bar = {foo: 1};
             Object.assign(foo.bar, baz);",
@@ -803,9 +844,6 @@ fn test() {
             set.add(3);",
         "let foo;
             foo ??= new Set([1, 2]);
-            bar.add(3);",
-        "let foo, bar;
-            foo = bar = new Set([1, 2]);
             bar.add(3);",
         "const foo = new Foo();
             foo.bar = new Set([1, 2]);
@@ -857,15 +895,32 @@ fn test() {
         r#"let map;
             map ??= new Map([["foo", 1]]);
             map.set("bar", 2);"#,
-        r#"let foo;
-            foo = new Map([["foo", 1]]);
-            bar.set("bar", 2);"#,
-        r#"let foo, bar;
-            foo = bar = new Map([["foo", 1]]);
-            bar.set("bar", 2);"#,
         r#"const foo = new Foo();
             foo.bar = new Map([["foo", 1]]);
             foo.bar.set("bar", 2);"#,
+        "let foo; ; foo = 1;",
+        "let foo; doSomething(); foo = 1;",
+        "let foo; { foo = 1; }",
+        "let foo; foo += 1;",
+        "let foo; other = 1;",
+        "let foo = 1; foo = 2;",
+        "let foo, bar = 1; foo = 2;",
+        "declare let foo: number; foo = 1;",
+        "export let foo; foo = 1;",
+        "var foo; var foo; foo = 1;",
+        "function run(foo) { var foo; foo = 1; }",
+        "let foo; foo = foo ?? 1;",
+        "let foo; foo = () => foo;",
+        "let foo; (foo = 1) as number;",
+        "let foo; [foo, other] = values;",
+        "let foo; [foo, foo] = values;",
+        "let foo; [,] = values;",
+        "let foo; ({foo} = object);",
+        "let foo; [[foo]] = values;",
+        "let foo; [foo = 1] = values;",
+        "let foo; [...foo] = values;",
+        "let foo; [(foo)] = values;",
+        "let foo, bar; [foo, bar] = [bar, foo];",
     ];
 
     let fail = vec![
@@ -1150,6 +1205,41 @@ fn test() {
             cellOutputMappers.set('display_data', translateDisplayDataOutput);",
         "const cellOutputMappers = new Map<OutputType, (output: any) => NotebookCellOutput>;
             cellOutputMappers.set('display_data', translateDisplayDataOutput);",
+        "let foo; foo = 1;",
+        "var foo; foo = getValue();",
+        "let foo: number; foo = 1;",
+        "let foo, bar; foo = bar;",
+        "let foo; foo = ((foo) => foo)(1);",
+        "let r, g, b, other; [r, g, b] = RGB.map(c => c / 255);",
+        "var a, b; [b, , a] = values;",
+        "namespace N { let foo; foo = 1; }",
+        "let foo;
+            foo = [1, 2];
+            bar.push(3, 4);",
+        "let foo, bar;
+            foo = bar = [1, 2];
+            bar.push(3, 4);",
+        "let foo;
+            foo = {foo: 1};
+            bar.bar = 2;",
+        "let foo, bar;
+            foo = bar = {foo: 1};
+            bar.bar = 2;",
+        "let foo;
+            foo = {foo: 1};
+            bar.assign(object, baz);",
+        "let foo, bar;
+            foo = bar = {foo: 1};
+            Object.assign(bar, baz);",
+        "let foo, bar;
+            foo = bar = new Set([1, 2]);
+            bar.add(3);",
+        r#"let foo;
+            foo = new Map([["foo", 1]]);
+            bar.set("bar", 2);"#,
+        r#"let foo, bar;
+            foo = bar = new Map([["foo", 1]]);
+            bar.set("bar", 2);"#,
     ];
 
     Tester::new(NoImmediateMutation::NAME, NoImmediateMutation::PLUGIN, pass, fail)

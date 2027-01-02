@@ -10,6 +10,15 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Move the elements from `push()` into the array initializer.
 
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let array;
+ 2 │             array = [1, 2];
+   ·             ──────────────
+ 3 │             array.push(3, 4);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
   ⚠ unicorn(no-immediate-mutation): Do not call `push()` immediately after initializing an array.
    ╭─[no_immediate_mutation.tsx:3:13]
  2 │             array = [1, 2];
@@ -233,6 +242,15 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Move the elements from `push()` into the array initializer.
 
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let array
+ 2 │             array = [1, 2]
+   ·             ──────────────
+ 3 │             array.push(3, 4)
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
   ⚠ unicorn(no-immediate-mutation): Do not call `push()` immediately after initializing an array.
    ╭─[no_immediate_mutation.tsx:3:13]
  2 │             array = [1, 2]
@@ -249,6 +267,15 @@ source: crates/oxc_linter/src/tester.rs
    ·             ──────────────
    ╰────
   help: Move the property into the object initializer.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let object;
+ 2 │             object = {foo: 1};
+   ·             ─────────────────
+ 3 │             object.bar = 2;
+   ╰────
+  help: Combine the initialization with the preceding declaration.
 
   ⚠ unicorn(no-immediate-mutation): Do not assign a property immediately after initializing an object literal.
    ╭─[no_immediate_mutation.tsx:3:13]
@@ -371,6 +398,15 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Move the property into the object initializer.
 
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let object
+ 2 │             object = {foo: 1}
+   ·             ─────────────────
+ 3 │             object.bar = 2
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
   ⚠ unicorn(no-immediate-mutation): Do not assign a property immediately after initializing an object literal.
    ╭─[no_immediate_mutation.tsx:3:13]
  2 │             object = {foo: 1}
@@ -387,6 +423,15 @@ source: crates/oxc_linter/src/tester.rs
    ·             ──────────────────────────
    ╰────
   help: Move the properties from `Object.assign()` into the object initializer.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let object;
+ 2 │             object = {foo: 1};
+   ·             ─────────────────
+ 3 │             Object.assign(object, bar);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
 
   ⚠ unicorn(no-immediate-mutation): Do not call `Object.assign()` immediately after initializing an object.
    ╭─[no_immediate_mutation.tsx:3:13]
@@ -565,6 +610,15 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Move the properties from `Object.assign()` into the object initializer.
 
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let object
+ 2 │             object = {foo: 1}
+   ·             ─────────────────
+ 3 │             Object.assign(object, bar)
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
   ⚠ unicorn(no-immediate-mutation): Do not call `Object.assign()` immediately after initializing an object.
    ╭─[no_immediate_mutation.tsx:3:13]
  2 │             object = {foo: 1}
@@ -581,6 +635,15 @@ source: crates/oxc_linter/src/tester.rs
    ·             ──────────
    ╰────
   help: Add the element to the Set initializer array.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let set;
+ 2 │             set = new Set([1, 2]);
+   ·             ─────────────────────
+ 3 │             set.add(3);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
 
   ⚠ unicorn(no-immediate-mutation): Do not call `.add()` immediately after initializing a Set.
    ╭─[no_immediate_mutation.tsx:3:13]
@@ -746,6 +809,15 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add the element to the Set initializer array.
 
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let set
+ 2 │             set = new Set([1, 2])
+   ·             ─────────────────────
+ 3 │             set.add(3)
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
   ⚠ unicorn(no-immediate-mutation): Do not call `.add()` immediately after initializing a Set.
    ╭─[no_immediate_mutation.tsx:3:13]
  2 │             set = new Set([1, 2])
@@ -762,6 +834,15 @@ source: crates/oxc_linter/src/tester.rs
    ·             ─────────────────
    ╰────
   help: Add the entry to the Map initializer array.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let map;
+ 2 │             map = new Map([["foo", 1]]);
+   ·             ───────────────────────────
+ 3 │             map.set("bar", 2);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
 
   ⚠ unicorn(no-immediate-mutation): Do not call `.set()` immediately after initializing a Map.
    ╭─[no_immediate_mutation.tsx:3:13]
@@ -936,6 +1017,15 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Add the entry to the Map initializer array.
 
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let map
+ 2 │             map = new Map([["foo", 1]])
+   ·             ───────────────────────────
+ 3 │             map.set("bar", 2)
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
   ⚠ unicorn(no-immediate-mutation): Do not call `.set()` immediately after initializing a Map.
    ╭─[no_immediate_mutation.tsx:3:13]
  2 │             map = new Map([["foo", 1]])
@@ -968,3 +1058,140 @@ source: crates/oxc_linter/src/tester.rs
    ·             ─────────────────────────────────────────────────────────────────
    ╰────
   help: Add the entry to the Map initializer array.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:1:10]
+ 1 │ let foo; foo = 1;
+   ·          ───────
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:1:10]
+ 1 │ var foo; foo = getValue();
+   ·          ────────────────
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:1:18]
+ 1 │ let foo: number; foo = 1;
+   ·                  ───────
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:1:15]
+ 1 │ let foo, bar; foo = bar;
+   ·               ─────────
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:1:10]
+ 1 │ let foo; foo = ((foo) => foo)(1);
+   ·          ───────────────────────
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:1:21]
+ 1 │ let r, g, b, other; [r, g, b] = RGB.map(c => c / 255);
+   ·                     ─────────────────────────────────
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:1:11]
+ 1 │ var a, b; [b, , a] = values;
+   ·           ─────────────────
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:1:24]
+ 1 │ namespace N { let foo; foo = 1; }
+   ·                        ───────
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let foo;
+ 2 │             foo = [1, 2];
+   ·             ────────────
+ 3 │             bar.push(3, 4);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let foo, bar;
+ 2 │             foo = bar = [1, 2];
+   ·             ──────────────────
+ 3 │             bar.push(3, 4);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let foo;
+ 2 │             foo = {foo: 1};
+   ·             ──────────────
+ 3 │             bar.bar = 2;
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let foo, bar;
+ 2 │             foo = bar = {foo: 1};
+   ·             ────────────────────
+ 3 │             bar.bar = 2;
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let foo;
+ 2 │             foo = {foo: 1};
+   ·             ──────────────
+ 3 │             bar.assign(object, baz);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let foo, bar;
+ 2 │             foo = bar = {foo: 1};
+   ·             ────────────────────
+ 3 │             Object.assign(bar, baz);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let foo, bar;
+ 2 │             foo = bar = new Set([1, 2]);
+   ·             ───────────────────────────
+ 3 │             bar.add(3);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let foo;
+ 2 │             foo = new Map([["foo", 1]]);
+   ·             ───────────────────────────
+ 3 │             bar.set("bar", 2);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
+
+  ⚠ unicorn(no-immediate-mutation): Do not assign a value immediately after declaring a variable.
+   ╭─[no_immediate_mutation.tsx:2:13]
+ 1 │ let foo, bar;
+ 2 │             foo = bar = new Map([["foo", 1]]);
+   ·             ─────────────────────────────────
+ 3 │             bar.set("bar", 2);
+   ╰────
+  help: Combine the initialization with the preceding declaration.
