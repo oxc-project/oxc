@@ -100,6 +100,19 @@ const queue = [];
  * @returns {Object} - The return value of `convert`
  */
 export async function parseAsyncRawImpl(filename, sourceText, options, convert) {
+  // Parsing can be queued, and deserialization reads options after Rust has finished.
+  // Read each option now, including inherited and non-enumerable properties.
+  options = {
+    lang: options.lang,
+    sourceType: options.sourceType,
+    astType: options.astType,
+    range: options.range,
+    experimentalTokens: options.experimentalTokens,
+    preserveParens: options.preserveParens,
+    showSemanticErrors: options.showSemanticErrors,
+    experimentalParent: options.experimentalParent,
+  };
+
   // Wait for a free CPU core if all CPUs are currently busy.
   //
   // Note: `availableCores` is NOT decremented if have to wait in the queue first,

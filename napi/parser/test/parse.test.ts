@@ -752,6 +752,17 @@ describe("parse", () => {
   });
 
   describe("ranges", () => {
+    it("uses the ranges requested when async raw parsing starts", async () => {
+      const options: ParserOptions = Object.create({ lang: "ts", rawTransfer: true });
+      Object.defineProperty(options, "range", { value: true, writable: true });
+      const pending = parse("test.js", "/*x*/ const y: T = z", options);
+      options.range = false;
+      const { errors, program, comments } = await pending;
+      expect(errors).toEqual([]);
+      expect(program.body[0].range).toEqual([6, 20]);
+      expect(comments[0].range).toEqual([0, 5]);
+    });
+
     it("should include range when true", () => {
       const ret = parseSync("test.js", "(x)", { range: true });
       expect(ret.program.body[0].start).toBe(0);
