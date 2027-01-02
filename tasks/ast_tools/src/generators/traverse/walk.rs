@@ -152,6 +152,15 @@ fn generate_walk_for_struct(
     let enter_fn_name = format_ident!("enter_{snake_name}");
     let exit_fn_name = format_ident!("exit_{snake_name}");
     let struct_ty = struct_def.ty(schema);
+    let skip_function = (!config.has_state
+        && matches!(struct_def.name(), "Function" | "ArrowFunctionExpression"))
+    .then(|| {
+        quote! {
+            if traverser.skip_function((*node).scope_id(), ctx) {
+                return;
+            }
+        }
+    });
 
     let visited_fields = get_visited_fields(struct_def, schema);
 
@@ -250,6 +259,7 @@ fn generate_walk_for_struct(
             node: *mut #struct_ty,
             ctx: &mut #ctx_ty,
         ) {
+            #skip_function
             traverser.#enter_fn_name(&mut *node, ctx);
             #fields_code
             #exit_scope_after

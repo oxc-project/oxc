@@ -9,6 +9,15 @@ use crate::TraverseCtx;
 #[expect(unused_variables)]
 pub trait Traverse<'a> {
     #[inline]
+    fn skip_function(
+        &mut self,
+        scope: oxc_syntax::scope::ScopeId,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        false
+    }
+
+    #[inline]
     fn enter_program(&mut self, node: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {}
     #[inline]
     fn exit_program(&mut self, node: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {}
