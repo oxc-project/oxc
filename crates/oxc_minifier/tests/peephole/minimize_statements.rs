@@ -58,6 +58,18 @@ fn test_for_break_preserves_block_function_scope_in_module() {
 }
 
 #[test]
+fn preserve_unreachable_lexicals_visible_to_eval() {
+    let source = "function f() { return eval('var x'); let x }";
+    test_options_source_type(source, source, SourceType::script(), &default_options());
+    let nested = "function f() { return (() => eval('var x'))(); let x }";
+    test_options_source_type(nested, nested, SourceType::script(), &default_options());
+    test_same("function f() { return eval('var x'); const { x } = source() }");
+    test_same("function f() { return eval('var x'); class x {} }");
+    test_same("function f() { return eval('var x'); using x = source() }");
+    test("function f() { return 1; let x }", "function f() { return 1 }");
+}
+
+#[test]
 fn test_for_break_preserves_loop_body_bindings() {
     test_same("for (let i = 0; i < 2; i++) { if (saved.push(() => x) > 2) break; let x = i }");
     test_same("for (let i = 0; i < 2; i++) { if (save(class { field = x })) break; let x = i }");
