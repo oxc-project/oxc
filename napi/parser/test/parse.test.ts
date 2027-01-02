@@ -7,6 +7,8 @@ import { parse as parseRaw, parseSync as parseRawSync } from "./parser.ts";
 import type { MockInstance } from "vitest";
 import type {
   ExpressionStatement,
+  JSXAttribute,
+  JSXElement,
   ParserOptions,
   Program,
   TSTypeAliasDeclaration,
@@ -963,6 +965,23 @@ describe("error", () => {
       ],
       message: "Expected a semicolon or an implicit semicolon after a statement, but found none",
       severity: "Error",
+    });
+  });
+
+  it.each([{}, { rawTransfer: true }])("returns JSX names with invalid escapes (%j)", (options) => {
+    const { program, errors } = parseSync("test.jsx", "<\\u{61} b\\u{62}:c />", options);
+    expect(errors.map((error) => error.message)).toEqual([
+      "Unicode escape sequence cannot appear here.",
+      "Unicode escape sequence cannot appear here.",
+    ]);
+
+    const { expression } = program.body[0] as ExpressionStatement;
+    const { name, attributes } = (expression as JSXElement).openingElement;
+    expect(name).toMatchObject({ type: "JSXIdentifier", name: "\\u{61}" });
+    expect((attributes[0] as JSXAttribute).name).toMatchObject({
+      type: "JSXNamespacedName",
+      namespace: { name: "b\\u{62}" },
+      name: { name: "c" },
     });
   });
 
