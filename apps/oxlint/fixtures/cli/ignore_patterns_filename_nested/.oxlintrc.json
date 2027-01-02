@@ -1,0 +1,4 @@
+{
+  // this configuration ignores should ignore both files foo.js and bar/foo.js
+  "ignorePatterns": ["foo.js"]
+}
