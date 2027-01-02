@@ -2423,6 +2423,10 @@ impl GenExpr for ConditionalExpression<'_> {
             ctx &= Context::FORBID_IN.not();
         }
         p.wrap(wrap, |p| {
+            // End the preceding mapping, so a generated conditional is not attributed to it.
+            if self.span.is_empty() {
+                p.add_unmapped_source_mapping();
+            }
             // Keep `as` and `satisfies` expressions grouped as the conditional test. Without
             // parentheses, a regexp consequent such as `(value as Type) ? /x/ : y` fails to
             // reparse.
