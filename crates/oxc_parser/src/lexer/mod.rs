@@ -158,19 +158,10 @@ impl<'a, C: Config> Lexer<'a, C> {
         let source_len = source.len();
         let source = LexerSource::new(source, brand_origin);
 
-        // If collecting tokens, allocate enough space so that the `Vec<Token>` will not have to grow during parsing.
-        // `source.len() + 1` is almost always a large overestimate of number of tokens, but it's impossible to
-        // have more than N + 1 tokens in a file which is N bytes long, so it'll never be an underestimate.
-        //
-        // + 1 is to account for the final `Eof` token. Without adding 1, the capacity could be too small for
-        // minified files which have no space between any tokens. It would also be too small for empty files.
-        //
-        // Our largest benchmark file `binder.ts` is 190 KB, and `Token` is 16 bytes, so the `Vec<Token>`
-        // would be ~3 MB even in the case of this unusually large file. That's not a huge amount of memory.
-        //
-        // However, we should choose a better heuristic based on real-world observation, and bring this usage down.
         let tokens = if config.tokens() {
-            ArenaVec::with_capacity_in(source_len + 1, &allocator)
+            // Reserve one token per four source bytes, plus `Eof`. This usually avoids growth
+            // for unminified code. `push_fast` grows the vector for denser inputs.
+            ArenaVec::with_capacity_in(source_len / 4 + 1, &allocator)
         } else {
             ArenaVec::new_in(&allocator)
         };
@@ -458,8 +449,6 @@ impl<'a, C: Config> Lexer<'a, C> {
     fn record_token_without_comments(&mut self, token: Token) -> Token {
         debug_assert_eq!(self.pending, PendingToken::NONE);
         if self.config.tokens() {
-            // We allocated sufficient capacity in the `Vec` for all tokens at the start.
-            // `push_fast` is optimized for the "doesn't need to grow" case.
             self.tokens.push_fast(token);
         }
         self.trivia_builder.set_previous_token(token);
@@ -507,8 +496,6 @@ impl<'a, C: Config> Lexer<'a, C> {
         if self.config.tokens() {
             match mode {
                 FinishTokenMode::Push => {
-                    // We allocated sufficient capacity in the `Vec` for all tokens at the start.
-                    // `push_fast` is optimized for the "doesn't need to grow" case.
                     self.tokens.push_fast(token);
                 }
                 FinishTokenMode::Replace => {
