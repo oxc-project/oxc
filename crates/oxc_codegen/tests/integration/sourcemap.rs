@@ -523,6 +523,10 @@ fn nested_call_outer_open_paren_resolves_to_source() {
 
     let tokens = sourcemap_tokens("factory() // call\n  ()", SourceType::mjs());
     assert!(has_mapping(&tokens, pos(1, 2), pos(1, 0)));
+
+    let tokens =
+        sourcemap_tokens("factory() // 🔥\u{2028}\u{b}/* ** */\r\n  ()", SourceType::mjs());
+    assert!(has_mapping(&tokens, pos(2, 2), pos(1, 8)));
 }
 
 // Member/getter access on a call result: reported at the `.` after the `)`.

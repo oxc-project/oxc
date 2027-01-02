@@ -180,13 +180,7 @@ impl<'a> SourcemapBuilder<'a> {
             match *rest.as_bytes().first()? {
                 b'(' | b'[' | b'.' | b'`' => break,
                 b'?' if rest.starts_with("?.") => break,
-                b'/' => {
-                    if let Some(comment) = rest.strip_prefix("//") {
-                        rest = &comment[comment.find(is_line_terminator)?..];
-                    } else {
-                        rest = rest.strip_prefix("/*")?.split_once("*/")?.1;
-                    }
-                }
+                b'/' => rest = self.skip_postfix_comment(rest)?,
                 0x0B | 0x80..=0xFF => {
                     let c = rest.chars().next()?;
                     if !is_white_space(c) && !is_line_terminator(c) {
@@ -198,6 +192,21 @@ impl<'a> SourcemapBuilder<'a> {
             }
         }
         u32::try_from(self.original_source.len() - rest.len()).ok()
+    }
+
+    #[inline(never)]
+    fn skip_postfix_comment(&self, rest: &'a str) -> Option<&'a str> {
+        if rest.starts_with("//") {
+            // Reuse the line table, including CRLF and Unicode line terminators.
+            let offset = u32::try_from(self.original_source.len() - rest.len()).ok()?;
+            let line = self.search_original_line(offset);
+            let next = self.line_offset_tables.lines.get(line + 1)?;
+            Some(&self.original_source[next.byte_offset_to_start_of_line as usize..])
+        } else {
+            let comment = rest.strip_prefix("/*")?;
+            let end = comment.as_bytes().windows(2).position(|pair| pair == b"*/")?;
+            Some(&comment[end + 2..])
+        }
     }
 
     pub fn add_source_mapping_for_name(&mut self, output: &[u8], span: Span, name: &str) {
