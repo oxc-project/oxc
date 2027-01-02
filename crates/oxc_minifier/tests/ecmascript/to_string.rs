@@ -1,49 +1,34 @@
 use oxc_allocator::Allocator;
-use oxc_ast::{ast::*, builder::DummyAstBuilder};
+use oxc_ast::{ast::Expression, builder::DummyAstBuilder};
 use oxc_ecmascript::{ToJsString, WithoutGlobalReferenceInformation};
 use oxc_span::SPAN;
 
-use super::GlobalReferenceInformation;
+use super::{Globals, parse_expression};
 
 #[test]
-fn test() {
+fn string_conversion() {
+    let allocator = Allocator::default();
+    for (source, expected) in [
+        ("undefined", Some("undefined")),
+        ("{}", Some("[object Object]")),
+        ("{ toString: 'foo' }", None),
+        ("1_0n", Some("10")),
+    ] {
+        let expression = parse_expression(&allocator, source);
+        assert_eq!(
+            expression.to_js_string(&Globals(&["undefined"])).as_deref(),
+            expected,
+            "{source}"
+        );
+    }
+    let shadowed = parse_expression(&allocator, "undefined");
+    assert_eq!(shadowed.to_js_string(&Globals(&[])), None);
+}
+
+#[test]
+fn numeric_literal_strings() {
     let allocator = Allocator::default();
     let ast = DummyAstBuilder::new(&allocator);
-    let ast = &ast;
-
-    let undefined = Expression::new_identifier(SPAN, "undefined", ast);
-    let shadowed_undefined_string =
-        undefined.to_js_string(&GlobalReferenceInformation { is_undefined_shadowed: true });
-    let global_undefined_string =
-        undefined.to_js_string(&GlobalReferenceInformation { is_undefined_shadowed: false });
-
-    let empty_object = Expression::new_object_expression(SPAN, [], ast);
-    let object_with_to_string = Expression::new_object_expression(
-        SPAN,
-        [ObjectPropertyKind::new_object_property(
-            SPAN,
-            PropertyKey::new_static_identifier(SPAN, "toString", ast),
-            Expression::new_string_literal(SPAN, "foo", None, ast),
-            false,
-            ast,
-        )],
-        ast,
-    );
-    let empty_object_string = empty_object.to_js_string(&WithoutGlobalReferenceInformation {});
-    let object_with_to_string_string =
-        object_with_to_string.to_js_string(&WithoutGlobalReferenceInformation {});
-
-    let bigint_with_separators =
-        Expression::new_big_int_literal(SPAN, "10", Some(Str::from("1_0n")), ast);
-    let bigint_with_separators_string =
-        bigint_with_separators.to_js_string(&WithoutGlobalReferenceInformation {});
-
-    assert_eq!(shadowed_undefined_string, None);
-    assert_eq!(global_undefined_string, Some("undefined".into()));
-    assert_eq!(empty_object_string, Some("[object Object]".into()));
-    assert_eq!(object_with_to_string_string, None);
-    assert_eq!(bigint_with_separators_string, Some("10".into()));
-
     let num_cases = [
         (0.0, "0"),
         (-0.0, "0"),
@@ -55,7 +40,7 @@ fn test() {
         (f64::NEG_INFINITY, "-Infinity"),
     ];
     for (num, expected) in num_cases {
-        let num_lit = Expression::new_numeric_literal(SPAN, num, None, ast);
+        let num_lit = Expression::new_numeric_literal(SPAN, num, None, &ast);
         assert_eq!(
             num_lit.to_js_string(&WithoutGlobalReferenceInformation {}),
             Some(expected.into())
