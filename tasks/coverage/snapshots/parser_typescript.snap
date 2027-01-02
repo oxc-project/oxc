@@ -1,9 +1,9 @@
 commit: 89f33179
 
 parser_typescript Summary:
-AST Parsed     : 10153/10159 (99.94%)
-Positive Passed: 10141/10159 (99.82%)
-Negative Passed: 1759/2833 (62.09%)
+AST Parsed     : 10142/10148 (99.94%)
+Positive Passed: 10130/10148 (99.82%)
+Negative Passed: 1759/2832 (62.11%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -197,8 +197,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constructorOverloads7.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/constructorsWithSpecializedSignatures.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/contentMapperOutputExtensionsRequiresRewrite.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/contextualReturnTypeOfIIFE2.ts
 

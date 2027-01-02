@@ -59,9 +59,13 @@ pub fn ensure_submodules(roots: &[&str]) {
 }
 
 fn has_files(root: &Path) -> bool {
-    WalkDir::new(workspace_root().join(root))
+    let root = workspace_root().join(root);
+    if !root.try_exists().unwrap() {
+        return false;
+    }
+    WalkDir::new(root)
         .into_iter()
-        .filter_map(Result::ok)
+        .map(|entry| entry.unwrap_or_else(|err| panic!("Cannot inspect coverage suite: {err}")))
         .any(|entry| !entry.file_type().is_dir() && entry.file_name() != ".DS_Store")
 }
 
@@ -73,9 +77,13 @@ fn walk_and_read(
     let base = workspace_root();
     let full_root = base.join(root);
 
+    if filter.is_some() && !full_root.try_exists().unwrap() {
+        return Vec::new();
+    }
+
     let paths: Vec<_> = WalkDir::new(&full_root)
         .into_iter()
-        .filter_map(Result::ok)
+        .map(|entry| entry.unwrap_or_else(|err| panic!("Cannot walk fixtures: {err}")))
         .filter(|e| !e.file_type().is_dir())
         .filter(|e| e.file_name() != ".DS_Store")
         .map(|e| e.path().to_owned())
@@ -85,24 +93,25 @@ fn walk_and_read(
 
     paths
         .into_par_iter()
-        .filter_map(|path| {
-            let code = fs::read_to_string(&path).ok().or_else(|| {
-                let file = fs::File::open(&path).ok()?;
-                let mut content = String::new();
-                DecodeReaderBytesBuilder::new()
-                    .encoding(Some(UTF_16LE))
-                    .build(file)
-                    .read_to_string(&mut content)
-                    .ok()?;
-                Some(content)
-            })?;
-            // Remove BOM without reallocating
-            let mut code = code;
+        .map(|path| {
+            let mut code = fs::read_to_string(&path)
+                .or_else(|err| {
+                    if err.kind() != std::io::ErrorKind::InvalidData {
+                        return Err(err);
+                    }
+                    let mut content = String::new();
+                    DecodeReaderBytesBuilder::new()
+                        .encoding(Some(UTF_16LE))
+                        .build(fs::File::open(&path)?)
+                        .read_to_string(&mut content)?;
+                    Ok(content)
+                })
+                .unwrap_or_else(|err| panic!("Cannot read {}: {err}", path.display()));
             if code.starts_with('\u{feff}') {
                 code.drain(..'\u{feff}'.len_utf8());
             }
             let rel_path = path.strip_prefix(&base).unwrap().to_owned();
-            Some((rel_path, code))
+            (rel_path, code)
         })
         .collect()
 }
@@ -226,6 +235,9 @@ fn load_typescript(filter: Option<&str>) -> Vec<TypeScriptFile> {
     };
 
     let files = walk_and_read(Path::new(TYPESCRIPT_PATH), filter, skip_path);
+    if files.is_empty() {
+        return Vec::new();
+    }
     let reference_baselines = typescript::ReferenceBaselines::new();
     files
         .into_par_iter()
@@ -254,7 +266,7 @@ fn load_misc(filter: Option<&str>) -> Vec<MiscFile> {
     let mut files: Vec<_> = walk_and_read(Path::new("misc"), filter, skip_path)
         .into_par_iter()
         .filter_map(|(path, code)| {
-            let should_fail = path.to_string_lossy().contains("fail");
+            let should_fail = path.starts_with("misc/fail");
             let source_type = SourceType::from_path(&path).ok()?;
             Some(MiscFile { path, code, source_type, should_fail })
         })

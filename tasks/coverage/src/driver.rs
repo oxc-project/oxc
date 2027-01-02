@@ -16,7 +16,7 @@ use oxc::{
     parser::{ParseOptions, ParserReturn, Source},
     regular_expression::{ConstructorParser, LiteralParser, Options},
     semantic::SemanticBuilderReturn,
-    span::{ContentEq, SourceType, Span},
+    span::{ContentEq, ModuleKind, SourceType, Span},
     syntax::node::NodeId,
     transformer::{TransformOptions, TransformerReturn},
 };
@@ -38,7 +38,7 @@ pub struct Driver {
     // results
     pub fatal_error: bool,
     pub errors: Diagnostics,
-    pub printed: String,
+    pub printed: Option<String>,
     pub source_type: Option<SourceType>,
 }
 
@@ -121,7 +121,7 @@ impl CompilerInterface for Driver {
     }
 
     fn after_codegen(&mut self, ret: CodegenReturn<'_>) {
-        self.printed = ret.code;
+        self.printed = Some(ret.code);
     }
 }
 
@@ -137,15 +137,32 @@ impl Driver {
         source_type: SourceType,
     ) -> TestResult {
         self.run(source_text, source_type);
-        let printed1 = std::mem::take(&mut self.printed);
-        // Use the resolved source type from the first parse for the second parse
-        let source_type = self.source_type.unwrap_or(source_type);
-        self.run(&printed1, source_type);
-        if printed1 == self.printed {
-            TestResult::Passed
-        } else {
-            TestResult::Mismatch(case, printed1, std::mem::take(&mut self.printed))
+        if self.fatal_error || self.errors.has_errors() {
+            return TestResult::Skipped("Input failed compilation");
         }
+        let Some(first) = self.printed.take() else {
+            return TestResult::Skipped("Compilation stopped before code generation");
+        };
+        let source_type = if self.transform.is_some() {
+            // Transformed output must reparse as JavaScript without JSX or TypeScript syntax.
+            match source_type.module_kind() {
+                ModuleKind::Module => SourceType::mjs(),
+                ModuleKind::Script => SourceType::script(),
+                ModuleKind::Unambiguous => SourceType::unambiguous(),
+                ModuleKind::CommonJS => SourceType::cjs(),
+            }
+        } else {
+            self.source_type.unwrap_or(source_type)
+        };
+        self.errors.clear();
+        self.run(&first, source_type);
+        if let Some(error) = self.errors.errors().next() {
+            return TestResult::GenericError("Second pass", error.to_string());
+        }
+        let Some(second) = self.printed else {
+            return TestResult::GenericError("Second pass", "No output".to_owned());
+        };
+        if first == second { TestResult::Passed } else { TestResult::Mismatch(case, first, second) }
     }
 
     pub fn run(&mut self, source_text: &str, source_type: SourceType) {

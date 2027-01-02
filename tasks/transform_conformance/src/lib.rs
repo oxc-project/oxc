@@ -118,17 +118,18 @@ impl TestRunner {
         for case in PLUGINS {
             let root = root.join(case).join("test/fixtures");
 
+            if !root.try_exists().unwrap() {
+                continue;
+            }
             let mut cases = WalkDir::new(root)
                 .into_iter()
-                .filter_map(Result::ok)
+                .map(Result::unwrap)
+                .filter(|e| e.file_type().is_file())
                 .filter(|e| {
-                    if let Some(filter) = &options.filter
-                        && !e.path().to_string_lossy().contains(filter)
-                    {
-                        false
-                    } else {
-                        true
-                    }
+                    options
+                        .filter
+                        .as_ref()
+                        .is_none_or(|filter| e.path().to_string_lossy().contains(filter))
                 })
                 .filter_map(|e| TestCase::new(cwd, e.path()))
                 .filter(|test_case| !test_case.skip_test_case())
@@ -201,6 +202,7 @@ impl TestRunner {
         }
 
         if self.options.should_update_snapshots() {
+            assert!(total > 0, "No transform fixtures found in {}", root.display());
             let all_passed =
                 all_passed.into_iter().map(|s| format!("* {s}")).collect::<Vec<_>>().join("\n");
             let snapshot = format!(

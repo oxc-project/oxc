@@ -34,7 +34,7 @@ rg --no-ignore --files tasks/coverage/test262/test | rg 'optional-chaining'
 ## Filtered runs
 
 After setup, select fixtures by path substring. A filtered parser run skips
-automatic setup but still reads the TypeScript reference baselines.
+automatic setup and reads TypeScript reference baselines only when TypeScript cases match.
 
 ```bash
 just conformance parser --filter oxc-10159.js
@@ -43,6 +43,13 @@ just conformance parser --filter oxc-10159.js
 Check that `parser_misc` reports one passing [positive](misc/pass/oxc-10159.js)
 and one passing [negative](misc/fail/oxc-10159.js) case. A filter can match zero
 cases without an error. Filtered parser runs leave coverage reports unchanged.
+
+## Reading the reports
+
+Round-trip suites count a case as skipped when the input cannot complete the first pass.
+A valid empty output still goes through the second pass. Errors on that pass count as
+failures. For TypeScript fixtures with multiple source units, a failure in any unit
+takes precedence over a skip. Use `--detail` to see skipped paths and reasons.
 
 ## Development
 

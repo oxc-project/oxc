@@ -1,5 +1,6 @@
 commit: 47844bcd
 
 minifier_babel Summary:
-AST Parsed     : 1880/1880 (100.00%)
-Positive Passed: 1880/1880 (100.00%)
+Skipped        : 7
+AST Parsed     : 1873/1873 (100.00%)
+Positive Passed: 1873/1873 (100.00%)
