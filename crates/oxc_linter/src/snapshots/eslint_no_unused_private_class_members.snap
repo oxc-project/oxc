@@ -688,6 +688,15 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Remove the declaration or use it in the code.
 
+  ⚠ eslint(no-unused-private-class-members): 'm' is defined but never used.
+   ╭─[no_unused_private_class_members.tsx:7:23]
+ 6 │               next?: Other;
+ 7 │               private m(): void {}
+   ·                       ─
+ 8 │ 
+   ╰────
+  help: Remove the declaration or use it in the code.
+
   ⚠ eslint(no-unused-private-class-members): 'foo' is defined but never used.
    ╭─[no_unused_private_class_members.tsx:4:23]
  3 │             class Foo {
