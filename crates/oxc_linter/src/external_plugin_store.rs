@@ -87,10 +87,19 @@ impl ExternalPluginStore {
 
     /// Register plugin.
     ///
+    /// `offset` is the index of the plugin's first rule in the JS-side rule list. The JS-side list
+    /// can be longer than our own rule table, if a plugin was loaded on the JS side, but not
+    /// registered on the Rust side - either because it was rejected after loading (e.g. its name
+    /// is reserved), or because loading it failed on the JS side after some rules were registered.
+    /// In that case, pad our rule table with placeholder rules, so rule IDs on both sides stay
+    /// aligned. Placeholder rules are never looked up, because they're not added to the plugin's
+    /// rule map.
+    ///
     /// # Panics
     /// Panics if:
     /// - Plugin at `plugin_path` is already registered.
-    /// - `offset` does not equal the number of registered rules.
+    /// - `offset` is less than the number of registered rules (impossible unless there's a bug
+    ///   in the JS side's rule table bookkeeping).
     pub fn register_plugin(
         &mut self,
         plugin_path: PathBuf,
@@ -105,6 +114,10 @@ impl ExternalPluginStore {
             .plugins
             .push(ExternalPlugin { name: plugin_name.clone(), rules: FxHashMap::default() });
         self.plugin_names.insert(plugin_name, plugin_id);
+
+        for _ in self.rules.len()..offset {
+            self.rules.push(ExternalRule { name: String::new(), plugin_id });
+        }
 
         assert!(
             offset == self.rules.len(),
@@ -280,4 +293,39 @@ struct ExternalPlugin {
 struct ExternalRule {
     name: String,
     plugin_id: ExternalPluginId,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ExternalPluginStore as Store;
+
+    // <https://github.com/oxc-project/oxc/issues/32259>
+    // A plugin which fails to load part-way through registering its rules leaves the rule table
+    // on the JS side longer than ours. When the next plugin is registered, pad our rule table
+    // with placeholder rules, so rule IDs on both sides stay aligned.
+    #[test]
+    fn register_plugin_pads_rule_table_when_offset_is_greater() {
+        let mut store = Store::default();
+
+        store.register_plugin("/a/plugin.js".into(), "a".into(), 0, vec!["rule-1".into()]);
+
+        // Plugin `b` failed to load on the JS side after registering 1 rule, so plugin `c`'s
+        // offset is 2, while our rule table is only 1 long.
+        store.register_plugin("/c/plugin.js".into(), "c".into(), 2, vec!["rule-2".into()]);
+
+        let rule_id = store.lookup_rule_id("c", "rule-2").unwrap();
+        assert_eq!(rule_id.index(), 2);
+        assert_eq!(
+            store.lookup_rule_id("c", "rule-1").unwrap_err().to_string(),
+            "Rule 'rule-1' not found in plugin 'c'"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "received offset 0, but rule table is currently 1 long")]
+    fn register_plugin_panics_when_offset_is_less() {
+        let mut store = Store::default();
+        store.register_plugin("/a/plugin.js".into(), "a".into(), 0, vec!["rule-1".into()]);
+        store.register_plugin("/c/plugin.js".into(), "c".into(), 0, vec!["rule-2".into()]);
+    }
 }
