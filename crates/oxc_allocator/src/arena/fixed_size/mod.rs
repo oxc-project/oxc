@@ -54,7 +54,7 @@
 
 use std::{
     ptr::NonNull,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicU16, Ordering},
 };
 
 use crate::fixed_size::{BLOCK_ALIGN, BLOCK_SIZE};
@@ -195,7 +195,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 }
 
 impl ChunkFooter {
-    /// Get reference to `is_double_owned` field of the `ChunkFooter` at `footer_ptr`.
+    /// Get reference to `owners_count` field of the `ChunkFooter` at `footer_ptr`.
     ///
     /// Does not create a reference to the whole `ChunkFooter`, so can be used while another thread
     /// is using the `Arena` which owns the chunk (and may be writing to other fields of the `ChunkFooter`).
@@ -209,28 +209,28 @@ impl ChunkFooter {
     // of a `Cell`. So a `&ChunkFooter` held on this thread would not conflict with those writes,
     // as long as this thread does not read those fields.
     // But `ChunkFooter` is `!Sync`, so that would rely on reasoning which the type system does not check.
-    // `AtomicBool` is `Sync`, so sharing a `&AtomicBool` between threads is unambiguously sound.
-    // We err on the side of caution, and only create a reference to the `AtomicBool` field alone.
-    pub unsafe fn is_double_owned_flag<'a>(footer_ptr: NonNull<Self>) -> &'a AtomicBool {
+    // `AtomicU16` is `Sync`, so sharing a `&AtomicU16` between threads is unambiguously sound.
+    // We err on the side of caution, and only create a reference to the `AtomicU16` field alone.
+    pub unsafe fn owners_count<'a>(footer_ptr: NonNull<Self>) -> &'a AtomicU16 {
         // SAFETY: Caller guarantees `footer_ptr` points to a valid `ChunkFooter`, which lives for `'a`.
         // Borrowing the field through the raw pointer creates a reference to only that field,
         // not to the whole `ChunkFooter`.
-        unsafe { &(*footer_ptr.as_ptr()).is_double_owned }
+        unsafe { &(*footer_ptr.as_ptr()).owners_count }
     }
 }
 
 /// Release one owner's ownership of the fixed-size chunk whose footer is pointed to by `footer_ptr`.
 ///
-/// A fixed-size chunk can have 2 owners at once (see [`ChunkFooter::is_double_owned`]).
+/// A fixed-size chunk can have multiple owners at once (see [`ChunkFooter::owners_count`]).
 ///
-/// * If the chunk's [`is_double_owned`] flag is `true`, set it to `false`, and do not deallocate the chunk.
-///   The other owner still holds the chunk, and it will be deallocated when the other owner releases it.
-/// * If the flag is `false`, this is the last owner, so deallocate the chunk.
+/// * Decrements [`owners_count`] by 1.
+/// * If the previous count was `> 1`, at least one other owner still holds the chunk, so do not deallocate it.
+/// * If the previous count was `1`, this was the last owner, so deallocate the chunk.
 ///
 /// `dealloc_chunk` in [`drop`] module calls this function when a fixed-size [`Arena`] is dropped.
 /// [`Allocator::release_fixed_size`] also calls it.
 ///
-/// Only the [`is_double_owned`] flag is accessed before deciding whether to deallocate the chunk,
+/// Only the [`owners_count`] counter is accessed before deciding whether to deallocate the chunk,
 /// so this function can be called while another thread is using an [`Arena`] which owns the chunk.
 ///
 /// # SAFETY
@@ -238,34 +238,33 @@ impl ChunkFooter {
 /// * `footer_ptr` must point to a valid [`ChunkFooter`] of a chunk created via [`Arena::new_fixed_size`].
 /// * Caller must hold one of the chunk's ownerships, and must not use the chunk after calling this function.
 ///
-/// [`is_double_owned`]: ChunkFooter::is_double_owned
+/// [`owners_count`]: ChunkFooter::owners_count
 /// [`drop`]: super::drop
 /// [`Allocator::release_fixed_size`]: crate::Allocator::release_fixed_size
 pub unsafe fn release_fixed_size_chunk(footer_ptr: NonNull<ChunkFooter>) {
-    // Swap `is_double_owned` flag in a block, so the `&AtomicBool` reference is not live
+    // Decrement `owners_count` in a block, so the `&AtomicU16` reference is not live
     // during the deallocation below (the `ChunkFooter` lives in the memory we're about to free)
     {
         // SAFETY: Caller guarantees `footer_ptr` points to a valid `ChunkFooter`.
         // The reference does not outlive this block.
-        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
+        let owners_count = unsafe { ChunkFooter::owners_count(footer_ptr) };
 
-        // * If `is_double_owned` is `true`, set it to `false` and exit.
-        //   The other owner still holds the chunk. It will be deallocated when the other owner releases it.
-        //
-        // * If `is_double_owned` is already `false`, then either the chunk only ever had 1 owner,
-        //   or the other owner has already released it. We can deallocate the chunk.
-        //
         // Maybe a more relaxed `Ordering` would be OK, but I (@overlookmotel) am not sure,
         // so going with `Ordering::SeqCst` to be on safe side.
         // Releasing a chunk is rare, so it shouldn't matter much.
         // TODO: Figure out if can use `Ordering::Relaxed`.
-        if is_double_owned_flag.swap(false, Ordering::SeqCst) {
+        let prev = owners_count.fetch_sub(1, Ordering::SeqCst);
+        debug_assert!(prev >= 1, "Fixed-size chunk released more times than it had owners");
+        if prev == 0 {
+            std::process::abort();
+        }
+        if prev > 1 {
             return;
         }
     }
 
     // SAFETY: Caller guarantees `footer_ptr` points to a valid `ChunkFooter` for a fixed-size chunk.
-    // `is_double_owned` was `false`, so no other owner remains.
+    // `prev` was `1`, so no other owner remains.
     unsafe { dealloc_fixed_size_arena_chunk(footer_ptr) };
 }
 
@@ -384,15 +383,14 @@ mod tests {
         // Add a 2nd owner of the block.
         // SAFETY: `footer_ptr` points to `arena`'s `ChunkFooter`,
         // and the reference is not used after `arena` is dropped.
-        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
-        let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
-        assert!(!was_double_owned);
+        let owners_count = unsafe { ChunkFooter::owners_count(footer_ptr) };
+        assert_eq!(owners_count.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst), Ok(1));
 
         // 2nd owner releases the block. Block is not freed, because `arena` still owns it.
         // SAFETY: `footer_ptr` points to the `ChunkFooter` of `arena`'s chunk, created via `Arena::new_fixed_size`.
         // The 2nd owner holds one of the block's ownerships, and does not use the block after this.
         unsafe { release_fixed_size_chunk(footer_ptr) };
-        assert!(!is_double_owned_flag.load(Ordering::SeqCst));
+        assert_eq!(owners_count.load(Ordering::SeqCst), 1);
 
         // Block is still usable via `arena`
         write_to_arena(&arena);
@@ -422,9 +420,8 @@ mod tests {
         // Add a 2nd owner of the block.
         // SAFETY: `footer_ptr` points to the block's `ChunkFooter`, which is not freed until both owners
         // have released the block, and the reference is not used after that.
-        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
-        let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
-        assert!(!was_double_owned);
+        let owners_count = unsafe { ChunkFooter::owners_count(footer_ptr) };
+        assert_eq!(owners_count.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst), Ok(1));
 
         write_to_arena(&arena);
 
@@ -436,7 +433,7 @@ mod tests {
         // The 2nd owner holds one of the block's ownerships, and transfers it to `owner`.
         // No other `Arena` using the block exists. No references to data in the block exist.
         let owner: Arena = unsafe { Arena::from_fixed_size_block(block_ptr) };
-        assert!(!is_double_owned_flag.load(Ordering::SeqCst));
+        assert_eq!(owners_count.load(Ordering::SeqCst), 1);
         write_to_arena(&owner);
 
         // Dropping `owner` frees the block

@@ -1,5 +1,5 @@
 use std::{
-    sync::{Arc, mpsc::channel},
+    sync::{Arc, Mutex, mpsc::channel},
     time::Duration,
 };
 
@@ -148,6 +148,8 @@ pub enum LintFileReturnValue {
 /// Use an `mpsc::channel` to wait for the result from JS side, and block current thread until `lintFile`
 /// completes execution.
 fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
+    let sent_buffers = Mutex::new(Vec::<usize>::new());
+
     Arc::new(Box::new(
         move |file_path: String,
               rule_ids: Vec<u32>,
@@ -159,38 +161,43 @@ fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
               allocator: &Allocator| {
             let (tx, rx) = channel();
 
-            // SAFETY: This function is only called when an `ExternalLinter` exists.
-            // When that is the case, the `AllocatorPool` used to create `Allocator`s is created with
-            // `AllocatorPool::new_fixed_size`, so all `Allocator`s are created via `FixedSizeAllocator`.
-            // This is somewhat sketchy, as we don't have a type-level guarantee of this invariant,
-            // but it does hold at present.
-            // TODO: Close this soundness hole with type-level guarantees.
-            // `buffer` is only passed to JS as an argument of `lintFile`. It's never converted into an `Allocator`.
-            let (buffer_id, buffer) = unsafe { get_buffer(allocator) };
+            let status = {
+                let mut guard = sent_buffers.lock().unwrap();
+                // SAFETY: This function is only called when an `ExternalLinter` exists.
+                // When that is the case, the `AllocatorPool` used to create `Allocator`s is created with
+                // `AllocatorPool::new_fixed_size`, so all `Allocator`s are created via `FixedSizeAllocator`.
+                // `buffer` is only passed to JS as an argument of `lintFile`, never converted into an `Allocator`.
+                let (buffer_id, buffer) = unsafe { resolve_buffer(&mut guard, allocator) };
+                let sent_new_buffer = buffer.is_some();
 
-            // Send data to JS
-            let status = cb.call_with_return_value(
-                FnArgs::from((
-                    file_path,
-                    buffer_id,
-                    buffer,
-                    rule_ids,
-                    options_ids,
-                    settings_json,
-                    globals_json,
-                    collect_timings,
-                    workspace_uri,
-                )),
-                ThreadsafeFunctionCallMode::NonBlocking,
-                move |result, _env| {
-                    // This call cannot fail, because `rx.recv()` below blocks until it receives a message.
-                    // This closure is a `FnOnce`, so it can't be called more than once, so only 1 message can be sent.
-                    // Therefore, `rx` cannot be dropped before this call.
-                    let res = tx.send(result);
-                    debug_assert!(res.is_ok(), "Failed to send result of `lintFile`");
-                    Ok(())
-                },
-            );
+                // Enqueue while holding `guard` so `buffers[bufferId]` updates arrive on JS side in lockstep order.
+                let status = cb.call_with_return_value(
+                    FnArgs::from((
+                        file_path,
+                        buffer_id,
+                        buffer,
+                        rule_ids,
+                        options_ids,
+                        settings_json,
+                        globals_json,
+                        collect_timings,
+                        workspace_uri,
+                    )),
+                    ThreadsafeFunctionCallMode::NonBlocking,
+                    move |result, _env| {
+                        // This call cannot fail, because `rx.recv()` below blocks until it receives a message.
+                        // This closure is a `FnOnce`, so it can't be called more than once, so only 1 message can be sent.
+                        // Therefore, `rx` cannot be dropped before this call.
+                        let res = tx.send(result);
+                        debug_assert!(res.is_ok(), "Failed to send result of `lintFile`");
+                        Ok(())
+                    },
+                );
+                if sent_new_buffer && status != Status::Ok {
+                    guard[buffer_id as usize] = 0;
+                }
+                status
+            };
 
             if status == Status::Ok {
                 match rx.recv() {
@@ -226,63 +233,47 @@ fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
     ))
 }
 
-/// Get buffer ID of the `Allocator` and, if it hasn't already been sent to JS,
-/// create a [`RawTransferBuffer`] for the `Allocator`'s memory, which is passed to JS as an `ArrayBuffer`.
+/// Track which fixed-size allocator block address is currently bound to `buffers[bufferId]` on the
+/// target JS isolate, and acquire a [`RawTransferBuffer`] only when that slot does not yet point to
+/// this block.
 ///
-/// Each buffer is sent over to JS only once.
-/// JS side stores them in an array (indexed by buffer ID), and holds them until process ends.
-/// This means there's only ever 1 instance of a buffer on Rust side, and 1 on JS side,
-/// which makes it simpler to avoid use-after-free or double-free problems.
-///
-/// So only create an `ArrayBuffer` if it's not already sent to JS.
-///
-/// Whether the buffer has already been sent to JS is tracked by the number of owners of the `Allocator`'s block
-/// (see [`RawTransferBuffer::acquire`]). Once JS holds the buffer, the block has 2 owners - the `Allocator`,
-/// and the JS buffer.
+/// Recording the block start address (rather than a boolean) handles multiple or recreated
+/// `FixedSizeAllocatorPool`s safely: while JS `buffers[bufferId]` holds an `ArrayBuffer` for a
+/// previous block, that block retains an active ownership in `ChunkFooter::owners_count` and cannot
+/// be unmapped or have its virtual address reused by a new `Allocator`.
 ///
 /// # SAFETY
 ///
-/// - `allocator` must have been created via `FixedSizeAllocator`.
+/// - `allocator` must have been created via `FixedSizeAllocator` (`Allocator::new_fixed_size`).
 /// - The returned [`RawTransferBuffer`] must not be converted into an `Allocator`
 ///   (see [`RawTransferBuffer::acquire`]).
-unsafe fn get_buffer(
+unsafe fn resolve_buffer(
+    sent_buffers: &mut Vec<usize>,
     allocator: &Allocator,
 ) -> (
     u32,                       // Buffer ID
-    Option<RawTransferBuffer>, // Buffer, if not already sent to JS
+    Option<RawTransferBuffer>, // Buffer, if not already bound on the target JS isolate
 ) {
-    // SAFETY: Caller guarantees `Allocator` was created by a `FixedSizeAllocator`,
-    // which creates it with `Allocator::new_fixed_size`
+    // SAFETY: Caller guarantees `allocator` was created by `FixedSizeAllocator` (`Allocator::new_fixed_size`).
     let buffer_id = unsafe { allocator.fixed_size_id() };
+    // SAFETY: Caller guarantees `allocator` was created by `FixedSizeAllocator` (`Allocator::new_fixed_size`).
+    let block_addr = unsafe { allocator.fixed_size_block_ptr() }.addr().get();
+    let idx = buffer_id as usize;
+    if sent_buffers.get(idx).copied() == Some(block_addr) {
+        return (buffer_id, None);
+    }
+    if idx >= sent_buffers.len() {
+        sent_buffers.resize(idx + 1, 0);
+    }
+    sent_buffers[idx] = block_addr;
 
-    // Acquire a 2nd ownership of the block, for JS.
-    // If the block already has 2 owners, the buffer has already been sent to JS, and JS still holds it.
-    // In that case, `acquire` returns `None`, and the buffer is not sent again.
-    // The `RawTransferBuffer` transfers its ownership to the `ArrayBuffer` sent to JS.
-    //
-    // SAFETY:
-    // Caller guarantees `Allocator` was created by a `FixedSizeAllocator`, which creates it with
-    // `Allocator::new_fixed_size`.
-    // Caller guarantees the `RawTransferBuffer` is not converted into an `Allocator`.
-    //
-    // We can't prove that no mutable references to data in the buffer exist,
-    // but there shouldn't be any, because linter doesn't mutate the AST.
-    // Anyway, I (@overlookmotel) am not sure if the aliasing rules apply to code in another language.
-    // Probably not, as JS code is outside the domain of the "Rust abstract machine".
-    // As long as we don't mutate data in the buffer on JS side, it should be fine.
-    //
-    // On the other side, while many immutable references to data in the buffer exist (`AstKind`s for every AST node),
-    // JS side does not mutate the data in the buffer, so that shouldn't break the guarantees of `&` references.
-    //
-    // This is all a bit wavy, but such is the way with sharing memory outside of Rust.
-    //
-    // The `ArrayBuffer` shared with JS covers the whole block, including `ChunkFooter`,
-    // which sits at the end of the block. JS only creates views of the first `BUFFER_SIZE` bytes
-    // (everything before `ChunkFooter`, including the allocatable region and `RawTransferMetadata`),
-    // so it cannot overwrite `ChunkFooter`.
+    // Acquire a shared ownership of the block for the target JS isolate's external `ArrayBuffer`.
+    // The `ArrayBuffer` covers the whole block, while JS creates views over only the first
+    // `BUFFER_SIZE` bytes (everything before `ChunkFooter`).
+    // SAFETY: Caller guarantees `allocator` was created via `Allocator::new_fixed_size`,
+    // and that the returned `RawTransferBuffer` is never converted into an `Allocator`.
     let buffer = unsafe { RawTransferBuffer::acquire(allocator) };
-
-    (buffer_id, buffer)
+    (buffer_id, Some(buffer))
 }
 
 /// Wrap `createWorkspace` JS callback as a normal Rust function.
@@ -345,4 +336,42 @@ fn wrap_destroy_workspace(cb: JsDestroyWorkspaceCb) -> ExternalLinterDestroyWork
             Err(format!("Failed to schedule `destroyWorkspace` callback: {status:?}"))
         }
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg_attr(
+        all(miri, not(any(target_os = "linux", target_os = "windows", target_os = "android"))),
+        ignore = "Miri does not support allocations aligned on 2 GiB"
+    )]
+    fn resolve_buffer_caches_by_block_address_and_resends_on_pool_recreation() {
+        let mut sent_buffers = Vec::new();
+        let alloc_a = Allocator::new_fixed_size(0).unwrap();
+
+        // First dispatch for `(buffer_id = 0, alloc_a)` acquires and sends the buffer.
+        // SAFETY: `alloc_a` was created with `Allocator::new_fixed_size`, and the returned
+        // `RawTransferBuffer` is never converted into an `Allocator`.
+        let (id_1, buf_1) = unsafe { resolve_buffer(&mut sent_buffers, &alloc_a) };
+        assert_eq!(id_1, 0);
+        assert!(buf_1.is_some());
+
+        // Subsequent dispatch for the same block returns `None`.
+        // SAFETY: As above.
+        let (id_2, buf_2) = unsafe { resolve_buffer(&mut sent_buffers, &alloc_a) };
+        assert_eq!(id_2, 0);
+        assert!(buf_2.is_none());
+
+        // A second fixed-size allocator with the same `buffer_id = 0` (e.g. a recreated or second
+        // `FixedSizeAllocatorPool` while JS still holds `buf_1`) has a distinct block address and must re-send.
+        let alloc_b = Allocator::new_fixed_size(0).unwrap();
+        // SAFETY: `alloc_b` was created with `Allocator::new_fixed_size`.
+        let (id_3, buf_3) = unsafe { resolve_buffer(&mut sent_buffers, &alloc_b) };
+        assert_eq!(id_3, 0);
+        assert!(buf_3.is_some());
+
+        drop((alloc_a, buf_1, alloc_b, buf_3));
+    }
 }

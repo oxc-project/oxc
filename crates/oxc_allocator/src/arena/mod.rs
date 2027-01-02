@@ -11,7 +11,7 @@ use std::{
     cell::Cell,
     fmt::{self, Debug},
     ptr::NonNull,
-    sync::atomic::AtomicBool,
+    sync::atomic::AtomicU16,
 };
 
 #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
@@ -352,17 +352,18 @@ pub(crate) struct ChunkFooter {
     /// Set to `true` for chunks created via [`Arena::from_raw_parts`], `false` otherwise.
     is_fixed_size: bool,
 
-    /// `true` if this fixed-size chunk currently has 2 owners.
+    /// Number of active owners of this fixed-size chunk.
     ///
-    /// Only used for fixed-size chunks. Always `false` for other chunks.
+    /// Only used for fixed-size chunks. Always `0` for other chunks.
     ///
-    /// - `false` initially. The chunk has 1 owner.
-    /// - Set to `true` when a 2nd ownership is acquired (`Allocator::acquire_fixed_size`).
-    /// - Set back to `false` when one of the 2 owners releases its ownership (`release_fixed_size_chunk`).
-    ///   The chunk is deallocated when its last owner releases its ownership.
+    /// - `1` initially when created by [`Arena::from_raw_parts`].
+    /// - Incremented from `1` to `2` by `Allocator::try_acquire_fixed_size_exclusive`, or by `1`
+    ///   (up to `i16::MAX as u16`) by `Allocator::acquire_fixed_size_shared`.
+    /// - Decremented by `1` in `release_fixed_size_chunk`; the chunk is deallocated when
+    ///   the count drops from `1` to `0`.
     ///
     /// See "Ownership" section of `oxc_allocator::fixed_size` module docs.
-    is_double_owned: AtomicBool,
+    owners_count: AtomicU16,
 
     /// ID of the fixed-size allocator which owns this chunk.
     ///

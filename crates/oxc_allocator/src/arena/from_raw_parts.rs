@@ -1,7 +1,7 @@
 //! Methods only available when `fixed_size` feature is enabled.
 //! These methods are only used by raw transfer.
 
-use std::{alloc::Layout, cell::Cell, ptr::NonNull, sync::atomic::AtomicBool};
+use std::{alloc::Layout, cell::Cell, ptr::NonNull, sync::atomic::AtomicU16};
 
 use super::{
     Arena, CHUNK_ALIGN, CHUNK_FOOTER_SIZE, ChunkFooter, EMPTY_ARENA_DATA_PTR,
@@ -95,7 +95,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             // Start of allocatable region, not cursor (see `ChunkFooter::cursor_ptr`)
             cursor_ptr: Cell::new(start_ptr),
             is_fixed_size: true,
-            is_double_owned: AtomicBool::new(false),
+            owners_count: AtomicU16::new(1),
             id,
         };
         // SAFETY: If caller has upheld safety requirements, `chunk_footer_ptr` is `CHUNK_FOOTER_SIZE` bytes

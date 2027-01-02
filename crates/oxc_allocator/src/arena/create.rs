@@ -5,7 +5,7 @@ use std::{
     cell::Cell,
     cmp::max,
     ptr::NonNull,
-    sync::atomic::AtomicBool,
+    sync::atomic::AtomicU16,
 };
 
 use super::bumpalo_alloc::AllocErr;
@@ -569,7 +569,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
                 // Start of allocatable region, not cursor (see `ChunkFooter::cursor_ptr`)
                 cursor_ptr: Cell::new(start_ptr),
                 is_fixed_size: false,
-                is_double_owned: AtomicBool::new(false),
+                owners_count: AtomicU16::new(0),
                 id: 0,
             });
         }
