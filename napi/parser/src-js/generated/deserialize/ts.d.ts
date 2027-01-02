@@ -11,6 +11,7 @@ type BufferWithArrays = Uint8Array & {
 export declare function deserialize(
   buffer: BufferWithArrays,
   sourceText: string,
+  sourceStartPos: number,
   sourceByteLen: number,
 ): ESTree.Program;
 

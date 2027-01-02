@@ -15,6 +15,7 @@ use oxc::parser::config::NoTokensParserConfig;
 #[cfg(feature = "tokens")]
 use oxc::parser::config::RuntimeParserConfig;
 
+mod comments;
 mod convert;
 mod types;
 pub use types::*;
@@ -215,7 +216,11 @@ fn parse_with_return(
     }
 
     let include_ts_fields = ast_type == AstType::TypeScript;
-    let program_and_fixes = program.to_estree_json_with_fixes(include_ts_fields, ranges);
+    let program_and_fixes = if options.experimental_comments == Some(true) {
+        comments::serialize(&program, &comments, include_ts_fields, ranges)
+    } else {
+        program.to_estree_json_with_fixes(include_ts_fields, ranges)
+    };
 
     let module = EcmaScriptModule::from(&module_record);
 

@@ -31,6 +31,13 @@ pub struct ParserOptions {
     #[napi(ts_type = "boolean")]
     pub range: Option<bool>,
 
+    /// Attach comments to ESTree nodes in the `comment` field, or set it to `null` for
+    /// nodes without comments. The separate `comments` list is unchanged.
+    /// Available with JSON and eager raw transfer.
+    ///
+    /// @default false
+    pub experimental_comments: Option<bool>,
+
     /// Controls whether parser should return tokens.
     ///
     /// This option is not stable yet, and only available with raw transfer.
