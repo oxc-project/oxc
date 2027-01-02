@@ -1,0 +1,129 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ eslint(consistent-this): Unexpected alias `context` for `this`.
+   ╭─[consistent_this.tsx:1:5]
+ 1 │ var context = this
+   ·     ───────
+   ╰────
+  help: Use `that` to capture `this`.
+
+  ⚠ eslint(consistent-this): Unexpected alias `that` for `this`.
+   ╭─[consistent_this.tsx:1:5]
+ 1 │ var that = this
+   ·     ────
+   ╰────
+  help: Use `self` to capture `this`.
+
+  ⚠ eslint(consistent-this): Unexpected alias `self` for `this`.
+   ╭─[consistent_this.tsx:1:15]
+ 1 │ var foo = 42, self = this
+   ·               ────
+   ╰────
+  help: Use `that` to capture `this`.
+
+  ⚠ eslint(consistent-this): Alias `self` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:5]
+ 1 │ var self = 42
+   ·     ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.
+
+  ⚠ eslint(consistent-this): Alias `self` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:5]
+ 1 │ var self
+   ·     ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.
+
+  ⚠ eslint(consistent-this): Alias `self` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:5]
+ 1 │ var self; self = 42
+   ·     ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.
+
+  ⚠ eslint(consistent-this): Alias `self` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:11]
+ 1 │ var self; self = 42
+   ·           ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.
+
+  ⚠ eslint(consistent-this): Unexpected alias `context` for `this`.
+   ╭─[consistent_this.tsx:1:1]
+ 1 │ context = this
+   · ───────
+   ╰────
+  help: Use `that` to capture `this`.
+
+  ⚠ eslint(consistent-this): Unexpected alias `that` for `this`.
+   ╭─[consistent_this.tsx:1:1]
+ 1 │ that = this
+   · ────
+   ╰────
+  help: Use `self` to capture `this`.
+
+  ⚠ eslint(consistent-this): Unexpected alias `self` for `this`.
+   ╭─[consistent_this.tsx:1:1]
+ 1 │ self = this
+   · ────
+   ╰────
+  help: Use `that` to capture `this`.
+
+  ⚠ eslint(consistent-this): Alias `self` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:1]
+ 1 │ self += this
+   · ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.
+
+  ⚠ eslint(consistent-this): Alias `self` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:5]
+ 1 │ var self; (function() { self = this; }())
+   ·     ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.
+
+  ⚠ eslint(consistent-this): Alias `that` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:20]
+ 1 │ function f() { var that; }
+   ·                    ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.
+
+  ⚠ eslint(consistent-this): Alias `that` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:5]
+ 1 │ var that; if (ok) { that = this; }
+   ·     ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.
+
+  ⚠ eslint(consistent-this): Unexpected alias `other` for `this`.
+   ╭─[consistent_this.tsx:1:7]
+ 1 │ const other = (this);
+   ·       ─────
+   ╰────
+  help: Use `that` to capture `this`.
+
+  ⚠ eslint(consistent-this): Alias `that` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:18]
+ 1 │ var that = this; that ||= this;
+   ·                  ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.
+
+  ⚠ eslint(consistent-this): Unexpected alias `other` for `this`.
+   ╭─[consistent_this.tsx:1:7]
+ 1 │ const other = this as object;
+   ·       ─────
+   ╰────
+  help: Use `that` to capture `this`.
+
+  ⚠ eslint(consistent-this): Alias `that` must be assigned to `this`.
+   ╭─[consistent_this.tsx:1:23]
+ 1 │ interface that {} let that;
+   ·                       ────
+   ╰────
+  help: Assign `this` to the alias or choose another variable name.

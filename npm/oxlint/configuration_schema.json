@@ -1778,6 +1778,15 @@
       },
       "additionalProperties": false
     },
+    "ConsistentThis": {
+      "description": "List distinct, nonempty alias names after the severity. An empty list uses `that`.",
+      "type": "array",
+      "additionalItems": {
+        "type": "string",
+        "minLength": 1
+      },
+      "markdownDescription": "List distinct, nonempty alias names after the severity. An empty list uses `that`."
+    },
     "ConsistentTypeAssertionsConfig": {
       "type": "object",
       "properties": {
@@ -2449,6 +2458,28 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            }
+          ]
+        },
+        "consistent-this": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "description": "List distinct, nonempty alias names after the severity. An empty list uses `that`.",
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                }
+              ],
+              "additionalItems": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "markdownDescription": "List distinct, nonempty alias names after the severity. An empty list uses `that`."
             }
           ]
         },
