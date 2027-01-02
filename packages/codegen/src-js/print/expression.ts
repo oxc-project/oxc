@@ -945,6 +945,9 @@ function printArrowFunctionExpression(
   if (node.async) {
     printSpaceBeforeIdentifier(state);
     writeWithMap(state, "async ", CAT_OTHER, node.start, node.end, node);
+  } else if (SOURCEMAPS && node.params[0]?.start !== node.start) {
+    // For `x => ...`, keep the mapping for the shared start position on `x`.
+    markMapStart(state, node.start, node.end, node);
   }
 
   if (TS) printTypeParameters(node.typeParameters, state);

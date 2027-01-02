@@ -2234,6 +2234,14 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                 p.add_source_mapping(self.span);
                 p.print_str("async");
                 p.print_soft_space();
+            } else if self
+                .params
+                .items
+                .first()
+                .is_none_or(|param| param.span.start != self.span.start)
+            {
+                // For `x => ...`, keep the mapping for the shared start position on `x`.
+                p.add_source_mapping(self.span);
             }
             if let Some(type_parameters) = &self.type_parameters {
                 type_parameters.print(p, ctx);

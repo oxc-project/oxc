@@ -286,6 +286,13 @@ fn empty_body_semicolon_mappings() {
 }
 
 #[test]
+fn arrow_function_start_mapping() {
+    let tokens = sourcemap_tokens("const f =\n  () => 1;\nconst g = x => x;", SourceType::mjs());
+    assert!(has_mapping(&tokens, pos(1, 2), pos(0, 10)));
+    assert!(has_mapping(&tokens, pos(2, 10), pos(1, 11)));
+}
+
+#[test]
 fn decorated_rest_parameter_maps_ellipsis_to_parameter_start() {
     let tokens = sourcemap_tokens(
         "class C {\n\tconstructor(@dec ...args: string[]) {}\n}",
