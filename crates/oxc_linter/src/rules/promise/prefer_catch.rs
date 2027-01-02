@@ -31,11 +31,15 @@ declare_oxc_lint!(
     /// handler is present. Another issue with using the second argument in `then` calls is that
     /// the ordering of promise error handling is less obvious.
     ///
-    /// For example on first glance it may appear that `prom.then(fn1, fn2)` is equivalent to
-    /// `prom.then(fn1).catch(fn2)`. However they aren't equivalent. In fact
-    /// `prom.catch(fn2).then(fn1)` is the equivalent. This kind of confusion is a good reason for
-    /// preferring explicit `catch` calls over passing an argument to the second parameter of
-    /// `then` calls.
+    /// For example, the rejection handler passed as the second argument of `then` only handles the
+    /// rejection of the promise that `then` is called on. It does not catch errors thrown inside
+    /// the fulfillment handler. `prom.then(fn1, fn2)` and `prom.then(fn1).catch(fn2)` therefore
+    /// differ when `fn1` throws: only the `catch` call sees that error, while the two-argument
+    /// `then` lets it propagate past `fn2`. For the same reason,
+    /// `prom.catch(fn2).then(fn1)` is *not* equivalent to `prom.then(fn1, fn2)`: once
+    /// `catch(fn2)` handles a rejection, the chained `then(fn1)` runs on `fn2`'s return value.
+    /// This kind of subtlety is a good reason for preferring explicit `catch` calls over passing
+    /// an argument to the second parameter of `then` calls.
     ///
     /// ### Examples
     ///
@@ -48,7 +52,7 @@ declare_oxc_lint!(
     ///
     /// Examples of **correct** code for this rule:
     /// ```js
-    /// prom.catch(fn2).then(fn1)
+    /// prom.then(fn1).catch(fn2)
     ///
     /// prom.catch(fn2)
     /// ```
