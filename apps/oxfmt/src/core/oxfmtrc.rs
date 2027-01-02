@@ -86,6 +86,9 @@ pub struct FormatConfig {
     // ============================================================================================
     /// Indent lines with tabs instead of spaces.
     ///
+    /// In Markdown, indentation for list items, blockquotes, footnotes, and indented code stays spaces
+    /// to preserve CommonMark columns, matching Prettier.
+    ///
     /// - Languages: All
     /// - Default: `false`
     /// - Overrides `.editorconfig.indent_style`
