@@ -4,7 +4,7 @@ use std::{fmt::Display, fs, path::Path};
 
 use itertools::Itertools;
 use lazy_regex::{Lazy, Regex, lazy_regex};
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use oxc::{
     allocator::Allocator,
@@ -23,7 +23,7 @@ static META_OPTIONS: Lazy<Regex> = lazy_regex!(
 // static TEST_BRACES: Lazy<Regex> = lazy_regex!(r"^[[:space:]]*[{|}][[:space:]]*$");
 // Returns a match for a tsc diagnostic error code like `error TS1234: xxx`
 static TS_ERROR_CODES: Lazy<Regex> =
-    lazy_regex!(r"error[[:space:]]+TS(?P<code>\d{4,5}):[[:space:]]+");
+    lazy_regex!(r"error[[:space:]]+TS(?P<code>[0-9]{4,5}):[[:space:]]+");
 // Returns matches for @ts-ignore or @ts-expect-error in comments (// or /* */)
 static TS_IGNORE_PATTERN: Lazy<Regex> = lazy_regex!(r"(?://|/\*).*?(@ts-ignore|@ts-expect-error)");
 
@@ -234,7 +234,12 @@ impl TestCaseContent {
             .collect::<Vec<_>>();
 
         let error_files = Self::get_error_files(path, &settings);
-        let error_codes = Self::extract_error_codes(&error_files);
+        let error_codes: Vec<_> = error_files
+            .iter()
+            .flat_map(|file| diagnostic_codes(file))
+            .unique()
+            .map(str::to_owned)
+            .collect();
         assert!(
             error_files.is_empty() || !error_codes.is_empty(),
             "No error codes found for test case: {}",
@@ -403,23 +408,10 @@ impl TestCaseContent {
         }
         error_files
     }
+}
 
-    fn extract_error_codes(error_files: &[String]) -> Vec<String> {
-        if error_files.is_empty() {
-            return vec![];
-        }
-
-        let mut error_codes = FxHashSet::default();
-        for error_file in error_files {
-            for cap in TS_ERROR_CODES.captures_iter(error_file) {
-                if let Some(code) = cap.name("code") {
-                    error_codes.insert(code.as_str().to_string());
-                }
-            }
-        }
-
-        error_codes.into_iter().collect()
-    }
+pub(super) fn diagnostic_codes(text: &str) -> impl Iterator<Item = &str> {
+    TS_ERROR_CODES.captures_iter(text).map(|captures| captures.name("code").unwrap().as_str())
 }
 
 // ================================
