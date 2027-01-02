@@ -49,11 +49,15 @@ pub type JsLoadPluginCb = ThreadsafeFunction<
         // Workspace URI (e.g. `file:///path/to/workspace`).
         // `None` in CLI mode (single workspace), `Some` in LSP mode.
         Option<String>,
+        // Plugin thread pool session ID (`0` in single-isolate mode).
+        u32,
+        // Target JS worker count (`1` in single-isolate mode).
+        u32,
     )>,
     // Return value
     Promise<String>, // `PluginLoadResult`, serialized to JSON
     // Arguments (repeated)
-    FnArgs<(String, Option<String>, bool, Option<String>)>,
+    FnArgs<(String, Option<String>, bool, Option<String>, u32, u32)>,
     // Error status
     Status,
     // CalleeHandled
@@ -159,6 +163,18 @@ pub type JsLoadJsConfigsCb = ThreadsafeFunction<
     false,
 >;
 
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+struct SessionCleanupGuard(Option<u32>);
+
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+impl Drop for SessionCleanupGuard {
+    fn drop(&mut self) {
+        if let Some(sid) = self.0 {
+            crate::js_plugins::cleanup_plugin_thread_session(sid);
+        }
+    }
+}
+
 /// NAPI entry point.
 ///
 /// JS side passes in:
@@ -228,18 +244,52 @@ async fn lint_impl(
     // Both LSP and CLI use `tracing` for logging
     init_tracing();
 
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    let requested_js_workers = if !command.lsp
+        && !command.list_rules
+        && !command.misc_options.print_config
+        && !command.basic_options.init
+        && !command.type_check_only
+        && command.misc_options.threads != Some(1)
+    {
+        command
+            .misc_options
+            .js_threads
+            .or_else(|| std::env::var("OXLINT_JS_THREADS").ok().and_then(|v| v.parse().ok()))
+            .unwrap_or(1)
+            .clamp(1, 64)
+    } else {
+        1
+    };
+    #[cfg(not(all(target_pointer_width = "64", target_endian = "little")))]
+    let requested_js_workers = 1usize;
+
+    if !command.lsp {
+        command.handle_threads_with_js_workers(requested_js_workers);
+    }
+
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    let mut _session_guard = SessionCleanupGuard(None);
+
     // JS plugins are only supported on 64-bit little-endian platforms at present
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
     let (external_linter, js_config_loader) = {
+        let active_workers = if command.lsp {
+            1
+        } else {
+            requested_js_workers.min(rayon::current_num_threads()).max(1)
+        };
         let js_config_loader = Some(crate::js_config::create_js_config_loader(load_js_configs));
-        let external_linter = Some(crate::js_plugins::create_external_linter(
+        let (external_linter, session_id) = crate::js_plugins::create_external_linter(
             load_plugin,
             setup_rule_configs,
             lint_file,
             create_workspace,
             destroy_workspace,
-        ));
-        (external_linter, js_config_loader)
+            active_workers,
+        );
+        _session_guard.0 = session_id;
+        (Some(external_linter), js_config_loader)
     };
     #[cfg(not(all(target_pointer_width = "64", target_endian = "little")))]
     let (external_linter, js_config_loader) = {
@@ -260,8 +310,6 @@ async fn lint_impl(
         return CliRunResult::LintSucceeded;
     }
 
-    command.handle_threads();
-
     // stdio is blocked by LineWriter, use a BufWriter to reduce syscalls.
     // See `https://github.com/rust-lang/rust/issues/60673`.
     let mut stdout = BufWriter::new(std::io::stdout());
@@ -277,7 +325,10 @@ async fn lint_impl(
 }
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-pub use crate::js_plugins::parse::{commit_buffer, create_buffer, parse_raw_sync};
+pub use crate::js_plugins::{
+    attach_plugin_thread_worker,
+    parse::{commit_buffer, create_buffer, parse_raw_sync},
+};
 
 /// Returns `true` if raw transfer is supported on this platform.
 #[napi]

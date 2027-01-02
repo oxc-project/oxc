@@ -716,9 +716,10 @@ if (!nativeBinding) {
   throw new Error(`Failed to load native binding`)
 }
 
-const { Severity, applyFixes, commitBuffer, createBuffer, lint, parseRawSync, rawTransferSupported } = nativeBinding
+const { Severity, applyFixes, attachPluginThreadWorker, commitBuffer, createBuffer, lint, parseRawSync, rawTransferSupported } = nativeBinding
 export { Severity }
 export { applyFixes }
+export { attachPluginThreadWorker }
 export { commitBuffer }
 export { createBuffer }
 export { lint }
