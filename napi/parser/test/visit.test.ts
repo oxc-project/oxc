@@ -493,7 +493,7 @@ describe("visit", () => {
       let caughtError: unknown;
 
       try {
-        void new Visitor({
+        new Visitor({
           Program: createPayloadHandler(nonLeafCaptured, 0),
           Literal: createPayloadHandler(leafMergedCaptured, 0),
           "Literal:exit": createPayloadHandler(leafMergedCaptured, 1),
