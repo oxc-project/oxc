@@ -318,7 +318,9 @@ export function normalizeStdout(stdout: string, fixtureName: string, isESLint: b
   });
 
   if (lines.length === 0) return "";
-  return lines.join("\n") + "\n";
+  // Long checkout paths can wrap at a directory separator in CLI diagnostics.
+  const output = lines.join("\n") + "\n";
+  return output.replace(/^(  \| .*<fixtures?>\/(?:\S*\/)?)\n  \| (?=\S)/gm, "$1");
 }
 
 /**
