@@ -1,4 +1,4 @@
-mod arguments;
+pub mod arguments;
 
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;

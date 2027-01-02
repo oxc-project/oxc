@@ -1,0 +1,108 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+const g = <IGalleryExtension>Object.create({ name, publisher: "pub", version: "1.0.0", allTargetPlatforms: [targetPlatform], properties: {} });
+const g = <IGalleryExtension>Object.create({
+  name, publisher: "pub", version: "1.0.0", allTargetPlatforms: [targetPlatform], properties: {} });
+const g = <IGalleryExtension>Object.create({
+  name });
+
+==================== Output ====================
+------------------------------------------
+{ objectWrap: "preserve", printWidth: 80 }
+------------------------------------------
+const g = <IGalleryExtension>(
+  Object.create({
+    name,
+    publisher: "pub",
+    version: "1.0.0",
+    allTargetPlatforms: [targetPlatform],
+    properties: {},
+  })
+);
+const g = <IGalleryExtension>(
+  Object.create({
+    name,
+    publisher: "pub",
+    version: "1.0.0",
+    allTargetPlatforms: [targetPlatform],
+    properties: {},
+  })
+);
+const g = <IGalleryExtension>Object.create({
+  name,
+});
+
+-------------------------------------------
+{ objectWrap: "preserve", printWidth: 100 }
+-------------------------------------------
+const g = <IGalleryExtension>(
+  Object.create({
+    name,
+    publisher: "pub",
+    version: "1.0.0",
+    allTargetPlatforms: [targetPlatform],
+    properties: {},
+  })
+);
+const g = <IGalleryExtension>(
+  Object.create({
+    name,
+    publisher: "pub",
+    version: "1.0.0",
+    allTargetPlatforms: [targetPlatform],
+    properties: {},
+  })
+);
+const g = <IGalleryExtension>Object.create({
+  name,
+});
+
+------------------------------------------
+{ objectWrap: "collapse", printWidth: 80 }
+------------------------------------------
+const g = <IGalleryExtension>(
+  Object.create({
+    name,
+    publisher: "pub",
+    version: "1.0.0",
+    allTargetPlatforms: [targetPlatform],
+    properties: {},
+  })
+);
+const g = <IGalleryExtension>(
+  Object.create({
+    name,
+    publisher: "pub",
+    version: "1.0.0",
+    allTargetPlatforms: [targetPlatform],
+    properties: {},
+  })
+);
+const g = <IGalleryExtension>Object.create({ name });
+
+-------------------------------------------
+{ objectWrap: "collapse", printWidth: 100 }
+-------------------------------------------
+const g = <IGalleryExtension>(
+  Object.create({
+    name,
+    publisher: "pub",
+    version: "1.0.0",
+    allTargetPlatforms: [targetPlatform],
+    properties: {},
+  })
+);
+const g = <IGalleryExtension>(
+  Object.create({
+    name,
+    publisher: "pub",
+    version: "1.0.0",
+    allTargetPlatforms: [targetPlatform],
+    properties: {},
+  })
+);
+const g = <IGalleryExtension>Object.create({ name });
+
+===================== End =====================

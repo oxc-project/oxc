@@ -123,6 +123,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ObjectLike<'a, '_> {
             if should_hug {
                 write!(f, inner);
             } else {
+                if should_expand {
+                    f.context_mut().count_preserved_object();
+                }
                 write!(f, [group(&inner).should_expand(should_expand)]);
             }
         }

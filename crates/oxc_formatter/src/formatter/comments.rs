@@ -461,7 +461,7 @@ impl<'a> Comments<'a> {
     /// without permanently advancing the comment cursor. This prevents comment
     /// deletion bugs when using `Formatter::intern` for `will_break` checks.
     ///
-    /// NOTE: with [`Comments::restore`], only used by `speculate_will_break` for `is_complex_type_arguments` (`assignment_like.rs`).
+    /// NOTE: with [`Comments::restore`], used by `speculate_will_break` for `is_complex_type_arguments` (`assignment_like.rs`), and by `format_collapsed`.
     pub fn snapshot(&self) -> CommentSnapshot {
         CommentSnapshot {
             printed_count: self.printed_count,

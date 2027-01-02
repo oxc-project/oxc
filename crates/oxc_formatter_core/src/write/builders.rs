@@ -987,7 +987,7 @@ impl<C> std::fmt::Debug for BlockIndent<'_, '_, C> {
 /// Creates a logical `Group` around the content.
 #[inline]
 pub fn group<'ast, C>(content: &impl Format<'ast, C>) -> Group<'_, 'ast, C> {
-    Group { content: Argument::new(content), group_id: None, should_expand: false }
+    Group { content: Argument::new(content), group_id: None, mode: GroupMode::Flat }
 }
 
 #[derive(Copy, Clone)]
@@ -995,7 +995,7 @@ pub struct Group<'fmt, 'ast, C> {
     content: Argument<'fmt, 'ast, C>,
     #[expect(clippy::struct_field_names)] // Keep the name the same as it is in the original source
     group_id: Option<GroupId>,
-    should_expand: bool,
+    mode: GroupMode,
 }
 
 impl<C> Group<'_, '_, C> {
@@ -1008,17 +1008,23 @@ impl<C> Group<'_, '_, C> {
     /// Changes the [PrintMode] of the group from `Flat` to `Expanded`.
     #[must_use]
     pub fn should_expand(mut self, should_expand: bool) -> Self {
-        self.should_expand = should_expand;
+        self.mode = if should_expand { GroupMode::Expand } else { GroupMode::Flat };
+        self
+    }
+
+    /// Makes this group, as the second of at least three variants of a [`BestFitting`], the probe of the first one:
+    /// it is measured in the place of the first variant, and never printed.
+    #[must_use]
+    pub fn probe(mut self) -> Self {
+        self.mode = GroupMode::Probe;
         self
     }
 }
 
 impl<'ast, C> Format<'ast, C> for Group<'_, 'ast, C> {
     fn fmt(&self, f: &mut Formatter<'_, 'ast, C>) {
-        let mode = if self.should_expand { GroupMode::Expand } else { GroupMode::Flat };
-
         f.write_element(FormatElement::Tag(StartGroup(
-            tag::Group::new().with_id(self.group_id).with_mode(mode),
+            tag::Group::new().with_id(self.group_id).with_mode(self.mode),
         )));
 
         Arguments::from(&self.content).fmt(f);
@@ -1031,7 +1037,7 @@ impl<C> std::fmt::Debug for Group<'_, '_, C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GroupElements")
             .field("group_id", &self.group_id)
-            .field("should_expand", &self.should_expand)
+            .field("mode", &self.mode)
             .field("content", &"{{content}}")
             .finish()
     }

@@ -7,7 +7,7 @@ mod assignment_pattern_property_list;
 mod binary_like_expression;
 mod binding_property_list;
 mod block_statement;
-mod call_like_expression;
+pub mod call_like_expression;
 mod class;
 mod decorators;
 mod embedded;
@@ -2453,23 +2453,32 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSTypeAssertion<'a>> {
 
         if break_after_cast {
             let format_cast = format_cast.memoized();
+            format_cast.inspect(f);
+            let comments = f.comments().snapshot();
+            let preserved_objects = f.context().preserved_objects();
             let format_expression = self.expression().memoized();
+            format_expression.inspect(f);
 
-            write!(
-                f,
-                [best_fitting![
-                    format_args!(format_cast, format_expression),
-                    format_args!(
-                        format_cast,
-                        group(&format_args!(
-                            token("("),
-                            block_indent(&format_expression),
-                            token(")")
-                        ))
-                    ),
-                    format_args!(format_cast, format_expression)
-                ]]
-            );
+            let content = format_with(|f| write!(f, [format_cast, format_expression]));
+            let in_parens = format_with(|f| {
+                let parens = format_with(|f| {
+                    write!(f, ["(", block_indent(&format_expression), ")"]);
+                });
+                write!(f, [format_cast, group(&parens)]);
+            });
+
+            if f.context().preserved_objects() != preserved_objects
+                && let Some(collapsed) = f.format_collapsed(comments, &self.expression())
+            {
+                let collapsed = format_with(|f| {
+                    write!(f, [format_cast]);
+                    f.write_element(collapsed.clone());
+                });
+                let probe = group(&collapsed).probe();
+                write!(f, [expand_parent(), best_fitting!(content, probe, in_parens, content)]);
+            } else {
+                write!(f, [best_fitting!(content, in_parens, content)]);
+            }
         } else {
             write!(f, [format_cast, self.expression()]);
         }
