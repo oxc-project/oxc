@@ -756,3 +756,31 @@ source: crates/oxc_linter/src/tester.rs
    ·   ──
    ╰────
   help: Replace `\@` with `@`.
+
+  ⚠ eslint(no-useless-escape): Unnecessary escape character '$'
+   ╭─[no_useless_escape.tsx:1:12]
+ 1 │ var foo = `\$`;
+   ·            ──
+   ╰────
+  help: Replace `\$` with `$`.
+
+  ⚠ eslint(no-useless-escape): Unnecessary escape character '$'
+   ╭─[no_useless_escape.tsx:1:12]
+ 1 │ var foo = `\$${foo}`;
+   ·            ──
+   ╰────
+  help: Replace `\$` with `$`.
+
+  ⚠ eslint(no-useless-escape): Unnecessary escape character '$'
+   ╭─[no_useless_escape.tsx:1:18]
+ 1 │ var foo = `${foo}\$`;
+   ·                  ──
+   ╰────
+  help: Replace `\$` with `$`.
+
+  ⚠ eslint(no-useless-escape): Unnecessary escape character '$'
+   ╭─[no_useless_escape.tsx:1:18]
+ 1 │ var foo = `${foo}\$${bar}`;
+   ·                  ──
+   ╰────
+  help: Replace `\$` with `$`.
