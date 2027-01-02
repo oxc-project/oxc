@@ -126,7 +126,8 @@
       "threadlessInitialMemory": 128,
       "browser": {
         "fs": false
-      }
+      },
+      "optionalDependency": true
     }
   },
   "engines": {
