@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   CodeActionRequest,
@@ -472,13 +472,8 @@ function snapshotShowMessages(messages: { type: number; message: string }[]): st
 }
 
 function sanitizeSnapshotText(text: string): string {
-  return text.replaceAll(
-    process
-      .cwd()
-      // replace current cwd with forward slashes, the `oxlint` backend output in test-mode uses forward slashes.
-      .replaceAll("\\", "/"),
-    "<cwd>",
-  );
+  const cwd = process.cwd().replaceAll(sep, "/");
+  return text.replaceAll(sep, "/").replaceAll(cwd, "<cwd>");
 }
 
 async function getDiagnosticSnapshot(
