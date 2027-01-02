@@ -16,6 +16,13 @@ pub struct NoUnnecessaryTypeAssertionConfig {
     /// When `true`, these will be reported as unnecessary since the type is already a literal.
     pub check_literal_const_assertions: bool,
 
+    /// Whether to keep assertions that `isolatedDeclarations` needs.
+    /// When `true` and `isolatedDeclarations` is enabled, an assertion is not flagged when it
+    /// gives an exported declaration the explicit type that declaration emit requires, such as
+    /// a tagged template cast with `as string` in an exported object, where removing it
+    /// causes TS9013.
+    pub respect_isolated_declarations: bool,
+
     /// A list of type names to ignore when checking for unnecessary assertions.
     /// Type assertions to these types will not be flagged even if they appear unnecessary.
     /// Example: `["Foo", "Bar"]` to allow `x as Foo` or `x as Bar`.
