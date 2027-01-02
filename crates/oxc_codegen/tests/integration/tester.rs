@@ -10,13 +10,28 @@ pub fn default_options() -> CodegenOptions {
 }
 
 #[track_caller]
-pub fn test_with_parse_options(source_text: &str, expected: &str, parse_options: ParseOptions) {
+fn parse_and_print(
+    source_text: &str,
+    source_type: SourceType,
+    parse_options: ParseOptions,
+    options: CodegenOptions,
+) -> CodegenTestReturn {
     let allocator = Allocator::default();
-    let source = Source::from_str(source_text, SourceType::tsx(), &allocator);
-    let ret = source.parse_with_options(parse_options);
-    assert!(ret.diagnostics.is_empty());
-    let result = Codegen::new().with_options(default_options()).build(&ret.program).code;
-    assert_eq!(result, expected, "\nfor source: {source_text}");
+    let parsed =
+        Source::from_str(source_text, source_type, &allocator).parse_with_options(parse_options);
+    assert!(
+        parsed.diagnostics.is_empty(),
+        "Parse errors for {source_text:?}: {:?}",
+        parsed.diagnostics
+    );
+    let ret = Codegen::new().with_options(options).build(&parsed.program);
+    CodegenTestReturn { code: ret.code, legal_comments: ret.legal_comments }
+}
+
+#[track_caller]
+pub fn test_with_parse_options(source_text: &str, expected: &str, parse_options: ParseOptions) {
+    let result = parse_and_print(source_text, SourceType::tsx(), parse_options, default_options());
+    assert_eq!(result.code, expected, "\nfor source: {source_text}");
 }
 
 #[track_caller]
@@ -65,11 +80,8 @@ pub fn test_options_with_source_type(
     source_type: SourceType,
     options: CodegenOptions,
 ) {
-    let allocator = Allocator::default();
-    let ret = Source::from_str(source_text, source_type, &allocator).parse();
-    assert!(ret.diagnostics.is_empty(), "Parse errors: {:?}", ret.diagnostics);
-    let result = Codegen::new().with_options(options).build(&ret.program).code;
-    assert_eq!(result, expected, "\nfor source: {source_text:?}");
+    let result = parse_and_print(source_text, source_type, ParseOptions::default(), options);
+    assert_eq!(result.code, expected, "\nfor source: {source_text:?}");
 }
 
 /// Test with unambiguous source type (like .js files)
@@ -93,15 +105,9 @@ pub fn test_same_ignore_parse_errors(source_text: &str) {
 
 #[track_caller]
 pub fn test_minify(source_text: &str, expected: &str) {
-    let source_type = SourceType::jsx();
-    let allocator = Allocator::default();
-    let ret = Source::from_str(source_text, source_type, &allocator).parse();
-    assert!(ret.diagnostics.is_empty(), "Parse errors: {:?}", ret.diagnostics);
-    let result = Codegen::new()
-        .with_options(CodegenOptions { minify: true, ..CodegenOptions::default() })
-        .build(&ret.program)
-        .code;
-    assert_eq!(result, expected, "\nfor minify source: {source_text}");
+    let options = CodegenOptions { minify: true, ..CodegenOptions::default() };
+    let result = parse_and_print(source_text, SourceType::jsx(), ParseOptions::default(), options);
+    assert_eq!(result.code, expected, "\nfor minify source: {source_text}");
 }
 
 #[track_caller]
@@ -116,14 +122,8 @@ pub fn codegen(source_text: &str) -> String {
 
 #[track_caller]
 pub fn codegen_options(source_text: &str, options: &CodegenOptions) -> CodegenTestReturn {
-    let allocator = Allocator::default();
-    let source_type = SourceType::ts();
-    let ret = Source::from_str(source_text, source_type, &allocator).parse();
-    assert!(ret.diagnostics.is_empty(), "Parse errors: {:?}", ret.diagnostics);
-    let mut options = options.clone();
-    options.single_quote = true;
-    let ret = Codegen::new().with_options(options).build(&ret.program);
-    CodegenTestReturn { code: ret.code, legal_comments: ret.legal_comments }
+    let options = CodegenOptions { single_quote: true, ..options.clone() };
+    parse_and_print(source_text, SourceType::ts(), ParseOptions::default(), options)
 }
 
 pub struct CodegenTestReturn {
@@ -138,16 +138,10 @@ pub fn test_idempotency(source_text: &str) {
 
 #[track_caller]
 pub fn test_idempotency_options(source_text: &str, options: &CodegenOptions) {
-    let allocator = Allocator::default();
     let source_type = SourceType::tsx();
-    let ret = Source::from_str(source_text, source_type, &allocator).parse();
-    assert!(ret.diagnostics.is_empty(), "Parse errors: {:?}", ret.diagnostics);
-    let first = Codegen::new().with_options(options.clone()).build(&ret.program).code;
-
-    let allocator2 = Allocator::default();
-    let ret2 = Source::from_str(&first, source_type, &allocator2).parse();
-    assert!(ret2.diagnostics.is_empty(), "Parse errors on second pass: {:?}", ret2.diagnostics);
-    let second = Codegen::new().with_options(options.clone()).build(&ret2.program).code;
+    let parse_options = ParseOptions::default();
+    let first = parse_and_print(source_text, source_type, parse_options, options.clone()).code;
+    let second = parse_and_print(&first, source_type, parse_options, options.clone()).code;
 
     assert_eq!(
         first, second,
