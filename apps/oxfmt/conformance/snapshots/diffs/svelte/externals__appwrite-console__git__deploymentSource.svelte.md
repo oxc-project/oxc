@@ -12,7 +12,26 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -89,9 +89,10 @@
+@@ -45,12 +45,14 @@
+       return;
+     }
+ 
+     try {
+-      repository = await sdk.forProject(region, project).vcs.getRepository({
+-        installationId: resource.installationId,
+-        providerRepositoryId: resource.providerRepositoryId,
+-      });
++      repository = await sdk
++        .forProject(region, project)
++        .vcs.getRepository({
++          installationId: resource.installationId,
++          providerRepositoryId: resource.providerRepositoryId,
++        });
+     } catch (err) {
+       console.warn(err);
+     }
+   }
+@@ -89,9 +91,10 @@
                    variant="m-400"
                    color="--fgcolor-neutral-secondary"
                  >
@@ -24,7 +43,7 @@
                      external
                      href={`https://github.com/settings/installations/${repository.providerInstallationId}`}
                    >
-@@ -110,18 +111,24 @@
+@@ -110,18 +113,24 @@
            href={deployment.providerRepositoryUrl}
            external
            leadingIcon={IconGithub}
@@ -105,10 +124,12 @@
     }
 
     try {
-      repository = await sdk.forProject(region, project).vcs.getRepository({
-        installationId: resource.installationId,
-        providerRepositoryId: resource.providerRepositoryId,
-      });
+      repository = await sdk
+        .forProject(region, project)
+        .vcs.getRepository({
+          installationId: resource.installationId,
+          providerRepositoryId: resource.providerRepositoryId,
+        });
     } catch (err) {
       console.warn(err);
     }
@@ -381,7 +402,26 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -58,9 +58,10 @@
+@@ -33,12 +33,14 @@
+       return;
+     }
+ 
+     try {
+-      repository = await sdk.forProject(region, project).vcs.getRepository({
+-        installationId: resource.installationId,
+-        providerRepositoryId: resource.providerRepositoryId,
+-      });
++      repository = await sdk
++        .forProject(region, project)
++        .vcs.getRepository({
++          installationId: resource.installationId,
++          providerRepositoryId: resource.providerRepositoryId,
++        });
+     } catch (err) {
+       console.warn(err);
+     }
+   }
+@@ -58,9 +60,10 @@
                e.preventDefault();
                toggle(e);
              }}>
@@ -393,7 +433,7 @@
            </Link>
            {#if repository?.authorized === false}
              <Popover let:toggle placement="bottom-start">
-@@ -70,14 +71,16 @@
+@@ -70,14 +73,16 @@
                <svelte:fragment slot="tooltip">
                  <Typography.Text variant="m-400" color="--fgcolor-neutral-secondary">
                    Integration not authorized for auto deployments.
@@ -454,10 +494,12 @@
     }
 
     try {
-      repository = await sdk.forProject(region, project).vcs.getRepository({
-        installationId: resource.installationId,
-        providerRepositoryId: resource.providerRepositoryId,
-      });
+      repository = await sdk
+        .forProject(region, project)
+        .vcs.getRepository({
+          installationId: resource.installationId,
+          providerRepositoryId: resource.providerRepositoryId,
+        });
     } catch (err) {
       console.warn(err);
     }

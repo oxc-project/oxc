@@ -457,7 +457,26 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -69,9 +69,11 @@
+@@ -35,12 +35,14 @@
+ 
+   async function request() {
+     if (!show) return;
+     isLoading = true;
+-    results = await sdk.forProject(page.params.region, page.params.project).teams.list({
+-      queries: [Query.limit(5), Query.offset(offset)],
+-      search: search || undefined,
+-    });
++    results = await sdk
++      .forProject(page.params.region, page.params.project)
++      .teams.list({
++        queries: [Query.limit(5), Query.offset(offset)],
++        search: search || undefined,
++      });
+     isLoading = false;
+   }
+ 
+   function onSelection(role: string) {
+@@ -69,9 +71,11 @@
  
  <Modal title="Select teams" bind:show onSubmit={create} on:close={reset}>
    <Typography.Text slot="description">
@@ -470,7 +489,7 @@
    <InputSearch autofocus placeholder="Search by name or ID" bind:value={search} />
    {#if results?.teams?.length}
      <Table.Root columns={[{ id: 'checkbox', width: 20 }, { id: 'team' }]} let:root>
-@@ -118,14 +120,13 @@
+@@ -118,14 +122,13 @@
    {:else}
      <Card.Base padding="none">
        <Empty title="No teams yet. Create a team to see it here." type="secondary">
@@ -533,10 +552,12 @@
   async function request() {
     if (!show) return;
     isLoading = true;
-    results = await sdk.forProject(page.params.region, page.params.project).teams.list({
-      queries: [Query.limit(5), Query.offset(offset)],
-      search: search || undefined,
-    });
+    results = await sdk
+      .forProject(page.params.region, page.params.project)
+      .teams.list({
+        queries: [Query.limit(5), Query.offset(offset)],
+        search: search || undefined,
+      });
     isLoading = false;
   }
 

@@ -1810,7 +1810,30 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -670,11 +670,13 @@
+@@ -80,14 +80,16 @@
+   }
+ 
+   function getPreview(bucketId: string, fileId: string, size: number = 64) {
+     return $impersonatedResourceUrl(
+-      sdk.forProject(page.params.region, page.params.project).storage.getFilePreview({
+-        bucketId,
+-        fileId,
+-        width: size,
+-        height: size,
+-      }),
++      sdk
++        .forProject(page.params.region, page.params.project)
++        .storage.getFilePreview({
++          bucketId,
++          fileId,
++          width: size,
++          height: size,
++        }),
+       { mode: 'admin' },
+     );
+   }
+ 
+@@ -670,11 +672,13 @@
        <Layout.Stack direction="row" justifyContent="flex-end">
          <Button text disabled={uploading} on:click={closeModal}>Cancel</Button>
          <Button
@@ -1915,12 +1938,14 @@
 
   function getPreview(bucketId: string, fileId: string, size: number = 64) {
     return $impersonatedResourceUrl(
-      sdk.forProject(page.params.region, page.params.project).storage.getFilePreview({
-        bucketId,
-        fileId,
-        width: size,
-        height: size,
-      }),
+      sdk
+        .forProject(page.params.region, page.params.project)
+        .storage.getFilePreview({
+          bucketId,
+          fileId,
+          width: size,
+          height: size,
+        }),
       { mode: 'admin' },
     );
   }

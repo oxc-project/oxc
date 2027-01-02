@@ -2748,3 +2748,61 @@ x = a(  1 )
 
 A suppression before a member's `.` does not cover the object before it.
 The rule is FORMATTER_POLICY.md "Comment placement", which #union-suppression-whole follows too.
+
+## preserved-object-break-ignored
+
+- Why: invariant (prettier/prettier#19968, prettier/prettier#20307)
+- Pin: `tests/fixtures/js/member-chains/last-call-object/last-call-object.js`, `tests/fixtures/ts/parameters/return-type-object/return-type-object.ts`, `tests/fixtures/ts/type-assertion-object/type-assertion-object.ts`
+- Conformance:
+  - `externals/prettier/js/function-first-param/function_expression.js`
+  - `externals/prettier/js/method-chain/multiple-members.js`
+  - `externals/webawesome/include/include.test.ts`
+  - `externals/appwrite-console/git/productionBranchFieldset.svelte`
+  - `externals/appwrite-console/git/repositories.svelte`
+  - `externals/appwrite-console/git/selectRootModal.svelte`
+
+```ts
+// input
+const { error } = await client.from("sent_messages").insert({
+  id: sid, account_id: accountId, subject: "x", body: "x", message_id: id });
+async function load(row: Row): Promise<{
+  row: Row; bundle: CredentialBundle; accessToken: string; version: number }> {}
+
+// ours (as Prettier without the breaks behind the `{`)
+const { error } = await client
+  .from("sent_messages")
+  .insert({
+    id: sid,
+    account_id: accountId,
+    subject: "x",
+    body: "x",
+    message_id: id,
+  });
+async function load(
+  row: Row,
+): Promise<{
+  row: Row;
+  bundle: CredentialBundle;
+  accessToken: string;
+  version: number;
+}> {}
+
+// prettier
+const { error } = await client.from("sent_messages").insert({
+  id: sid,
+  account_id: accountId,
+  subject: "x",
+  body: "x",
+  message_id: id,
+});
+async function load(row: Row): Promise<{
+  row: Row;
+  bundle: CredentialBundle;
+  accessToken: string;
+  version: number;
+}> {}
+```
+
+Under `objectWrap: preserve`, Prettier's first pass breaks an object that does not fit, and its next pass reads that break as the author's:
+a member chain whose last call holds the object joins then, a single parameter before a return type holding it hugs, and a type assertion loses its parens.
+The break behind the `{` keeps the object broken in ours too, but the layout around it is the one of the same code without it.
