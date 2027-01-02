@@ -795,9 +795,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // Record where the innermost expression starts, which is what an enclosing check
         // finds: inner parentheses leave no node without `preserve_parens`, and an assignment
         // target drops them in `((a)) = b`.
+        // Directly nested parentheses have already recorded it. Reuse that instead of walking
+        // through all of them again, which would be quadratic in the nesting depth.
+        let recorded = match &expression {
+            Expression::ParenthesizedExpression(_) => self
+                .state
+                .cover_parenthesized
+                .get(parenthesized_base..)
+                .and_then(<[u32]>::last)
+                .copied(),
+            _ => None,
+        };
         self.state.cover_parenthesized.truncate(parenthesized_base);
         if self.state.cover_depth > 0 {
-            self.state.cover_parenthesized.push(expression.without_parentheses().span().start);
+            let start = recorded.unwrap_or_else(|| expression.without_parentheses().span().start);
+            self.state.cover_parenthesized.push(start);
         }
 
         if self.options.preserve_parens {
