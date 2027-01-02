@@ -23,7 +23,10 @@ impl<'a> IsolatedDeclarations<'a> {
         check_binding: bool,
     ) -> Option<ArenaBox<'a, VariableDeclaration<'a>>> {
         if decl.declare {
-            None
+            (!self.is_declare()).then(|| {
+                let declarations = decl.declarations.clone_in_with_semantic_ids(self.allocator());
+                self.transform_variable_declaration_with_new_declarations(decl, declarations)
+            })
         } else {
             let declarations = ArenaVec::from_iter_in(
                 decl.declarations.iter().filter_map(|declarator| {
@@ -142,7 +145,9 @@ impl<'a> IsolatedDeclarations<'a> {
         decl: &ArenaBox<'a, TSNamespaceDeclaration<'a>>,
     ) -> ArenaBox<'a, TSNamespaceDeclaration<'a>> {
         if decl.declare {
-            return decl.clone_in_with_semantic_ids(self.allocator());
+            let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
+            decl.declare = self.is_declare();
+            return decl;
         }
 
         // Follows https://github.com/microsoft/TypeScript/pull/54134
@@ -200,7 +205,9 @@ impl<'a> IsolatedDeclarations<'a> {
             }
             Declaration::TSTypeAliasDeclaration(alias_decl) => {
                 if !check_binding || self.scope.has_reference(alias_decl.id.name) {
-                    let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
+                    let mut alias_decl = alias_decl.clone_in_with_semantic_ids(self.allocator());
+                    alias_decl.declare &= self.is_declare();
+                    let mut decl = Declaration::TSTypeAliasDeclaration(alias_decl);
                     self.visit_declaration(&mut decl);
                     Some(decl)
                 } else {
@@ -209,7 +216,10 @@ impl<'a> IsolatedDeclarations<'a> {
             }
             Declaration::TSInterfaceDeclaration(interface_decl) => {
                 if !check_binding || self.scope.has_reference(interface_decl.id.name) {
-                    let mut decl = decl.clone_in_with_semantic_ids(self.allocator());
+                    let mut interface_decl =
+                        interface_decl.clone_in_with_semantic_ids(self.allocator());
+                    interface_decl.declare &= self.is_declare();
+                    let mut decl = Declaration::TSInterfaceDeclaration(interface_decl);
                     self.visit_declaration(&mut decl);
                     Some(decl)
                 } else {
