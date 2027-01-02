@@ -785,13 +785,20 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
-        let document_version = self.file_system.get_version(&uri);
+        // The text of an open document is the authoritative content. Pass it to the
+        // tools, so a fix all request can lint it on demand, when a change to the
+        // document right before the request cleared the internal cache.
+        let (document_version, document_text) = {
+            let document = self.file_system.get_document(&uri);
+            (document.version, document.text)
+        };
 
         let params = crate::CodeActionParams {
             uri,
             range: params.range,
             context: params.context,
             document_version,
+            document_text,
         };
 
         let code_actions = worker.get_code_actions_or_commands(params).await;
