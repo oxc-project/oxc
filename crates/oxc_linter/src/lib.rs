@@ -22,7 +22,7 @@ use oxc_semantic::{AstNode, Semantic};
 use std::{
     iter,
     ptr::{self, NonNull},
-    string::ToString,
+    sync::Arc,
     time::Duration,
 };
 
@@ -43,9 +43,6 @@ use oxc_estree_tokens::update_tokens_as_js;
 use oxc_parser::{Source, Token};
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_span::{SourceType, Span};
-
-#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use crate::external_linter::GlobalsAndEnvs;
 
 mod ast_util;
 mod config;
@@ -538,7 +535,7 @@ impl Linter {
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
     fn run_external_rules<'a>(
         &self,
-        external_rules: &[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)],
+        external_rules: &Arc<[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)]>,
         path: &Path,
         ctx_host: &mut Rc<ContextHost<'a>>,
         allocator: &'a Allocator,
@@ -648,7 +645,7 @@ impl Linter {
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
     fn clone_into_fixed_size_allocator_and_run_external_rules(
         &self,
-        external_rules: &[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)],
+        external_rules: &Arc<[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)]>,
         path: &Path,
         ctx_host: &ContextHost<'_>,
         original_program: &mut Program<'_>,
@@ -731,7 +728,7 @@ impl Linter {
     #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
     fn convert_and_call_external_linter(
         &self,
-        external_rules: &[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)],
+        external_rules: &Arc<[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)]>,
         path: &Path,
         ctx_host: &ContextHost<'_>,
         program: &mut Program<'_>,
@@ -845,38 +842,41 @@ impl Linter {
         let path_string = path.to_string_lossy();
         let path_string = path_string.as_ref();
 
-        let settings_json = match &ctx_host.settings().json {
-            Some(json) => serde_json::to_string(&json).unwrap_or_else(|e| {
+        let json_cache = LintConfig::external_json_cache(ctx_host.lint_config());
+        let mut config_id = json_cache.id;
+        let settings_str = match &json_cache.settings_json {
+            Ok(s) => s.as_str(),
+            Err(e) => {
+                config_id = 0;
                 let message = format!("Error serializing settings.\nFile path: {path_string}\n{e}");
                 ctx_host.push_diagnostic(Message::new(
                     OxcDiagnostic::error(message),
                     PossibleFixes::None,
                 ));
-                "{}".to_string()
-            }),
-            None => "{}".to_string(),
+                "{}"
+            }
         };
-
-        let globals_and_envs = GlobalsAndEnvs::new(ctx_host);
-        let globals_json = serde_json::to_string(&globals_and_envs).unwrap_or_else(|e| {
-            let message = format!("Error serializing globals.\nFile path: {path_string}\n{e}");
-            ctx_host
-                .push_diagnostic(Message::new(OxcDiagnostic::error(message), PossibleFixes::None));
-            "{}".to_string()
-        });
-
-        // `external_linter` always exists when `external_rules` is not empty
+        let globals_str = match &json_cache.globals_json {
+            Ok(s) => s.as_str(),
+            Err(e) => {
+                config_id = 0;
+                let message = format!("Error serializing globals.\nFile path: {path_string}\n{e}");
+                ctx_host.push_diagnostic(Message::new(
+                    OxcDiagnostic::error(message),
+                    PossibleFixes::None,
+                ));
+                "{}"
+            }
+        };
         let external_linter = self.external_linter.as_ref().unwrap();
-
-        // Pass AST and rule IDs + options IDs to JS
         let result = (external_linter.lint_file)(
             path_string.to_owned(),
-            external_rules.iter().map(|(rule_id, _, _)| rule_id.raw()).collect(),
-            external_rules.iter().map(|(_, options_id, _)| options_id.raw()).collect(),
-            settings_json,
-            globals_json,
+            external_rules,
+            config_id,
+            settings_str,
+            globals_str,
             rule_timing_store.is_some(),
-            self.workspace_uri.as_ref().map(ToString::to_string),
+            self.workspace_uri.as_deref(),
             allocator,
         );
         match result {

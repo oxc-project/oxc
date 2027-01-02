@@ -94,7 +94,7 @@ export type JsCreateWorkspaceCb = ((arg: string) => Promise<undefined>)
 export type JsDestroyWorkspaceCb = ((arg: string) => void)
 
 /** JS callback to lint a file. */
-export type JsLintFileCb = ((arg0: string, arg1: number, arg2: RawTransferBuffer | undefined | null, arg3: Array<number>, arg4: Array<number>, arg5: string, arg6: string, arg7: boolean, arg8?: string | undefined | null) => string | null)
+export type JsLintFileCb = ((arg0: string, arg1: number, arg2: RawTransferBuffer | undefined | null, arg3: number, arg4: Array<number> | undefined | null, arg5: Array<number> | undefined | null, arg6: number, arg7: string | undefined | null, arg8: string | undefined | null, arg9: boolean, arg10?: string | undefined | null) => string | null)
 
 /** JS callback to load JavaScript config files. */
 export type JsLoadJsConfigsCb = ((arg: Array<string>) => Promise<string>)

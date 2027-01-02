@@ -4,13 +4,15 @@ use std::{
 };
 
 use napi::{Status, bindgen_prelude::FnArgs, threadsafe_function::ThreadsafeFunctionCallMode};
+use rustc_hash::FxHashMap;
 use serde::Deserialize;
 
 use oxc_allocator::Allocator;
 use oxc_linter::{
-    ExternalLinter, ExternalLinterCreateWorkspaceCb, ExternalLinterDestroyWorkspaceCb,
-    ExternalLinterLintFileCb, ExternalLinterLoadPluginCb, ExternalLinterSetupRuleConfigsCb,
-    LintFileFailure, LintFileOutput, LoadPluginResult,
+    AllowWarnDeny, ExternalLinter, ExternalLinterCreateWorkspaceCb,
+    ExternalLinterDestroyWorkspaceCb, ExternalLinterLintFileCb, ExternalLinterLoadPluginCb,
+    ExternalLinterSetupRuleConfigsCb, ExternalOptionsId, ExternalRuleId, LintFileFailure,
+    LintFileOutput, LoadPluginResult,
 };
 use oxc_napi::raw_transfer::RawTransferBuffer;
 
@@ -138,6 +140,104 @@ pub enum LintFileReturnValue {
     Failure(LintFileFailure),
 }
 
+type ExternalRuleEntries = Arc<[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)]>;
+
+const MAX_BRIDGE_CACHE_ENTRIES: u32 = 512;
+
+struct LintFileBridgeCache {
+    sent_buffers: Vec<usize>,
+    sent_configs: FxHashMap<u32, u32>,
+    next_js_config_id: u32,
+    rule_lists: FxHashMap<usize, (u32, ExternalRuleEntries)>,
+    next_rule_list_id: u32,
+}
+
+impl LintFileBridgeCache {
+    fn new() -> Self {
+        Self {
+            sent_buffers: Vec::new(),
+            sent_configs: FxHashMap::default(),
+            next_js_config_id: 1,
+            rule_lists: FxHashMap::default(),
+            next_rule_list_id: 1,
+        }
+    }
+
+    /// Track which fixed-size allocator block address is currently bound to `buffers[bufferId]` on
+    /// the target JS isolate, and acquire a [`RawTransferBuffer`] only when that slot does not yet
+    /// point to this block.
+    ///
+    /// # SAFETY
+    ///
+    /// - `allocator` must have been created via `FixedSizeAllocator` (`Allocator::new_fixed_size`).
+    /// - The returned [`RawTransferBuffer`] must not be converted into an `Allocator`.
+    unsafe fn resolve_buffer(&mut self, allocator: &Allocator) -> (u32, Option<RawTransferBuffer>) {
+        // SAFETY: Caller guarantees `allocator` was created via `Allocator::new_fixed_size`.
+        let buffer_id = unsafe { allocator.fixed_size_id() };
+        // SAFETY: Caller guarantees `allocator` was created via `Allocator::new_fixed_size`.
+        let block_addr = unsafe { allocator.fixed_size_block_ptr() }.addr().get();
+        let idx = buffer_id as usize;
+        if self.sent_buffers.get(idx).copied() == Some(block_addr) {
+            return (buffer_id, None);
+        }
+        if idx >= self.sent_buffers.len() {
+            self.sent_buffers.resize(idx + 1, 0);
+        }
+        self.sent_buffers[idx] = block_addr;
+        // SAFETY: Caller guarantees `allocator` was created via `Allocator::new_fixed_size`,
+        // and that the returned `RawTransferBuffer` is never converted into an `Allocator`.
+        let buffer = unsafe { RawTransferBuffer::acquire(allocator) };
+        (buffer_id, Some(buffer))
+    }
+
+    fn resolve_rule_list(
+        &mut self,
+        external_rules: &ExternalRuleEntries,
+    ) -> (u32, Option<Vec<u32>>, Option<Vec<u32>>) {
+        if Arc::strong_count(external_rules) <= 1 {
+            let rule_ids = external_rules.iter().map(|&(r, _, _)| r.raw()).collect();
+            let options_ids = external_rules.iter().map(|&(_, o, _)| o.raw()).collect();
+            return (0, Some(rule_ids), Some(options_ids));
+        }
+        let ptr_key = Arc::as_ptr(external_rules).cast::<()>() as usize;
+        if let Some(&(id, _)) = self.rule_lists.get(&ptr_key) {
+            return (id, None, None);
+        }
+        if self.next_rule_list_id > MAX_BRIDGE_CACHE_ENTRIES {
+            self.rule_lists.clear();
+            self.next_rule_list_id = 1;
+        }
+        let id = self.next_rule_list_id;
+        self.next_rule_list_id += 1;
+        let rule_ids = external_rules.iter().map(|&(r, _, _)| r.raw()).collect();
+        let options_ids = external_rules.iter().map(|&(_, o, _)| o.raw()).collect();
+        self.rule_lists.insert(ptr_key, (id, Arc::clone(external_rules)));
+        (id, Some(rule_ids), Some(options_ids))
+    }
+
+    fn resolve_config(
+        &mut self,
+        rust_config_id: u32,
+        settings_json: &str,
+        globals_json: &str,
+    ) -> (u32, Option<String>, Option<String>) {
+        if rust_config_id == 0 {
+            return (0, Some(settings_json.to_owned()), Some(globals_json.to_owned()));
+        }
+        if let Some(&js_id) = self.sent_configs.get(&rust_config_id) {
+            return (js_id, None, None);
+        }
+        if self.next_js_config_id > MAX_BRIDGE_CACHE_ENTRIES {
+            self.sent_configs.clear();
+            self.next_js_config_id = 1;
+        }
+        let js_id = self.next_js_config_id;
+        self.next_js_config_id += 1;
+        self.sent_configs.insert(rust_config_id, js_id);
+        (js_id, Some(settings_json.to_owned()), Some(globals_json.to_owned()))
+    }
+}
+
 /// Wrap `lintFile` JS callback as a normal Rust function.
 ///
 /// The returned function creates an `ArrayBuffer` referencing the memory of the given `Allocator`,
@@ -148,53 +248,57 @@ pub enum LintFileReturnValue {
 /// Use an `mpsc::channel` to wait for the result from JS side, and block current thread until `lintFile`
 /// completes execution.
 fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
-    let sent_buffers = Mutex::new(Vec::<usize>::new());
+    let bridge_state = Mutex::new(LintFileBridgeCache::new());
 
     Arc::new(Box::new(
         move |file_path: String,
-              rule_ids: Vec<u32>,
-              options_ids: Vec<u32>,
-              settings_json: String,
-              globals_json: String,
+              external_rules: &Arc<[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)]>,
+              rust_config_id: u32,
+              settings_json: &str,
+              globals_json: &str,
               collect_timings: bool,
-              workspace_uri: Option<String>,
+              workspace_uri: Option<&str>,
               allocator: &Allocator| {
             let (tx, rx) = channel();
+            let workspace_uri_owned = workspace_uri.map(str::to_owned);
 
             let status = {
-                let mut guard = sent_buffers.lock().unwrap();
+                let mut guard = bridge_state.lock().unwrap();
                 // SAFETY: This function is only called when an `ExternalLinter` exists.
                 // When that is the case, the `AllocatorPool` used to create `Allocator`s is created with
                 // `AllocatorPool::new_fixed_size`, so all `Allocator`s are created via `FixedSizeAllocator`.
                 // `buffer` is only passed to JS as an argument of `lintFile`, never converted into an `Allocator`.
-                let (buffer_id, buffer) = unsafe { resolve_buffer(&mut guard, allocator) };
+                let (buffer_id, buffer) = unsafe { guard.resolve_buffer(allocator) };
                 let sent_new_buffer = buffer.is_some();
+                let (rule_list_id, rule_ids_opt, options_ids_opt) =
+                    guard.resolve_rule_list(external_rules);
+                let (js_config_id, settings_opt, globals_opt) =
+                    guard.resolve_config(rust_config_id, settings_json, globals_json);
 
-                // Enqueue while holding `guard` so `buffers[bufferId]` updates arrive on JS side in lockstep order.
+                let args = FnArgs::from((
+                    file_path,
+                    buffer_id,
+                    buffer,
+                    rule_list_id,
+                    rule_ids_opt,
+                    options_ids_opt,
+                    js_config_id,
+                    settings_opt,
+                    globals_opt,
+                    collect_timings,
+                    workspace_uri_owned,
+                ));
+                // Enqueue while holding `guard` so buffer bindings and cache IDs arrive on the JS FIFO queue in order.
                 let status = cb.call_with_return_value(
-                    FnArgs::from((
-                        file_path,
-                        buffer_id,
-                        buffer,
-                        rule_ids,
-                        options_ids,
-                        settings_json,
-                        globals_json,
-                        collect_timings,
-                        workspace_uri,
-                    )),
+                    args,
                     ThreadsafeFunctionCallMode::NonBlocking,
                     move |result, _env| {
-                        // This call cannot fail, because `rx.recv()` below blocks until it receives a message.
-                        // This closure is a `FnOnce`, so it can't be called more than once, so only 1 message can be sent.
-                        // Therefore, `rx` cannot be dropped before this call.
-                        let res = tx.send(result);
-                        debug_assert!(res.is_ok(), "Failed to send result of `lintFile`");
+                        let _ = tx.send(result);
                         Ok(())
                     },
                 );
                 if sent_new_buffer && status != Status::Ok {
-                    guard[buffer_id as usize] = 0;
+                    guard.sent_buffers[buffer_id as usize] = 0;
                 }
                 status
             };
@@ -231,49 +335,6 @@ fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
             }
         },
     ))
-}
-
-/// Track which fixed-size allocator block address is currently bound to `buffers[bufferId]` on the
-/// target JS isolate, and acquire a [`RawTransferBuffer`] only when that slot does not yet point to
-/// this block.
-///
-/// Recording the block start address (rather than a boolean) handles multiple or recreated
-/// `FixedSizeAllocatorPool`s safely: while JS `buffers[bufferId]` holds an `ArrayBuffer` for a
-/// previous block, that block retains an active ownership in `ChunkFooter::owners_count` and cannot
-/// be unmapped or have its virtual address reused by a new `Allocator`.
-///
-/// # SAFETY
-///
-/// - `allocator` must have been created via `FixedSizeAllocator` (`Allocator::new_fixed_size`).
-/// - The returned [`RawTransferBuffer`] must not be converted into an `Allocator`
-///   (see [`RawTransferBuffer::acquire`]).
-unsafe fn resolve_buffer(
-    sent_buffers: &mut Vec<usize>,
-    allocator: &Allocator,
-) -> (
-    u32,                       // Buffer ID
-    Option<RawTransferBuffer>, // Buffer, if not already bound on the target JS isolate
-) {
-    // SAFETY: Caller guarantees `allocator` was created by `FixedSizeAllocator` (`Allocator::new_fixed_size`).
-    let buffer_id = unsafe { allocator.fixed_size_id() };
-    // SAFETY: Caller guarantees `allocator` was created by `FixedSizeAllocator` (`Allocator::new_fixed_size`).
-    let block_addr = unsafe { allocator.fixed_size_block_ptr() }.addr().get();
-    let idx = buffer_id as usize;
-    if sent_buffers.get(idx).copied() == Some(block_addr) {
-        return (buffer_id, None);
-    }
-    if idx >= sent_buffers.len() {
-        sent_buffers.resize(idx + 1, 0);
-    }
-    sent_buffers[idx] = block_addr;
-
-    // Acquire a shared ownership of the block for the target JS isolate's external `ArrayBuffer`.
-    // The `ArrayBuffer` covers the whole block, while JS creates views over only the first
-    // `BUFFER_SIZE` bytes (everything before `ChunkFooter`).
-    // SAFETY: Caller guarantees `allocator` was created via `Allocator::new_fixed_size`,
-    // and that the returned `RawTransferBuffer` is never converted into an `Allocator`.
-    let buffer = unsafe { RawTransferBuffer::acquire(allocator) };
-    (buffer_id, Some(buffer))
 }
 
 /// Wrap `createWorkspace` JS callback as a normal Rust function.
@@ -348,19 +409,19 @@ mod tests {
         ignore = "Miri does not support allocations aligned on 2 GiB"
     )]
     fn resolve_buffer_caches_by_block_address_and_resends_on_pool_recreation() {
-        let mut sent_buffers = Vec::new();
+        let mut cache = LintFileBridgeCache::new();
         let alloc_a = Allocator::new_fixed_size(0).unwrap();
 
         // First dispatch for `(buffer_id = 0, alloc_a)` acquires and sends the buffer.
         // SAFETY: `alloc_a` was created with `Allocator::new_fixed_size`, and the returned
         // `RawTransferBuffer` is never converted into an `Allocator`.
-        let (id_1, buf_1) = unsafe { resolve_buffer(&mut sent_buffers, &alloc_a) };
+        let (id_1, buf_1) = unsafe { cache.resolve_buffer(&alloc_a) };
         assert_eq!(id_1, 0);
         assert!(buf_1.is_some());
 
         // Subsequent dispatch for the same block returns `None`.
         // SAFETY: As above.
-        let (id_2, buf_2) = unsafe { resolve_buffer(&mut sent_buffers, &alloc_a) };
+        let (id_2, buf_2) = unsafe { cache.resolve_buffer(&alloc_a) };
         assert_eq!(id_2, 0);
         assert!(buf_2.is_none());
 
@@ -368,7 +429,7 @@ mod tests {
         // `FixedSizeAllocatorPool` while JS still holds `buf_1`) has a distinct block address and must re-send.
         let alloc_b = Allocator::new_fixed_size(0).unwrap();
         // SAFETY: `alloc_b` was created with `Allocator::new_fixed_size`.
-        let (id_3, buf_3) = unsafe { resolve_buffer(&mut sent_buffers, &alloc_b) };
+        let (id_3, buf_3) = unsafe { cache.resolve_buffer(&alloc_b) };
         assert_eq!(id_3, 0);
         assert!(buf_3.is_some());
 

@@ -1,3 +1,8 @@
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicU32, Ordering},
+};
 use std::{path::PathBuf, sync::Arc};
 
 use rustc_hash::FxHashSet;
@@ -29,6 +34,28 @@ pub use oxc_config::GlobSet;
 
 use crate::config::external_plugins::ExternalPluginEntry;
 
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+static NEXT_EXTERNAL_CONFIG_ID: AtomicU32 = AtomicU32::new(1);
+
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+#[derive(Debug)]
+pub struct ExternalConfigJsonCache {
+    pub id: u32,
+    pub settings_json: Result<String, String>,
+    pub globals_json: Result<String, String>,
+}
+
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+#[derive(Debug, Default)]
+pub struct CachedExternalConfigJson(OnceLock<ExternalConfigJsonCache>);
+
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+impl Clone for CachedExternalConfigJson {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ConfigFileMetadata {
     schema: Option<String>,
@@ -51,6 +78,29 @@ pub struct LintConfig {
     pub(crate) options: OxlintOptions,
     /// File-level metadata shared across per-file override results.
     pub(crate) metadata: Arc<ConfigFileMetadata>,
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    pub(crate) external_json_cache: CachedExternalConfigJson,
+}
+
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+impl LintConfig {
+    pub(crate) fn external_json_cache(this: &Arc<Self>) -> &ExternalConfigJsonCache {
+        this.external_json_cache.0.get_or_init(|| {
+            let id = if Arc::strong_count(this) > 1 {
+                NEXT_EXTERNAL_CONFIG_ID.fetch_add(1, Ordering::Relaxed)
+            } else {
+                0
+            };
+            let settings_json = match &this.settings.json {
+                Some(json) => serde_json::to_string(json).map_err(|e| e.to_string()),
+                None => Ok("{}".to_string()),
+            };
+            let globals_and_envs =
+                crate::external_linter::GlobalsAndEnvs::from_parts(&this.globals, &this.env);
+            let globals_json = serde_json::to_string(&globals_and_envs).map_err(|e| e.to_string());
+            ExternalConfigJsonCache { id, settings_json, globals_json }
+        })
+    }
 }
 
 impl From<Oxlintrc> for LintConfig {
@@ -80,6 +130,8 @@ impl From<Oxlintrc> for LintConfig {
             path: Some(path),
             options,
             metadata: Arc::new(ConfigFileMetadata { schema, ignore_patterns }),
+            #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+            external_json_cache: CachedExternalConfigJson::default(),
         }
     }
 }
