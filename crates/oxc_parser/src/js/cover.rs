@@ -326,7 +326,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                             self.lexer.next_token().kind(),
                             Kind::Colon | Kind::Comma | Kind::RParen | Kind::Eq
                         );
-                    self.lexer.rewind(checkpoint);
+                    self.rewind_lexer(checkpoint);
                     if is_optional {
                         let start = self.cur_start();
                         let ident = self.parse_binding_identifier();
@@ -342,7 +342,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 // an error should be about. `as` and `satisfies` are the only identifiers that
                 // may follow another one in an expression.
                 if kind.is_modifier_kind() {
-                    let next = self.lexer.peek_token().kind();
+                    let next = self.peek_token().kind();
                     if next.is_binding_identifier() && !matches!(next, Kind::As | Kind::Satisfies) {
                         return Some(CoverParameter::Start);
                     }
@@ -458,7 +458,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let is_optional = self.lexer.next_token().kind().is_binding_identifier()
             && self.lexer.next_token().kind() == Kind::Question
             && matches!(self.lexer.next_token().kind(), Kind::Colon | Kind::Comma | Kind::RParen);
-        self.lexer.rewind(checkpoint);
+        self.rewind_lexer(checkpoint);
         is_optional
     }
 

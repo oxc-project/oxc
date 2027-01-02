@@ -265,6 +265,17 @@ unsafe impl Unbranded for ParserReturn<'_> {
     type WithLifetime<'a> = ParserReturn<'a>;
 }
 
+/// Automatic rewind allowance per byte of source, on top of
+/// [`ParseOptions::rewind_limit`].
+///
+/// Legitimate reparsing stays far below this. Reparsing an unambiguous source
+/// as a module rewinds over about its whole length, and the most rewinding
+/// seen in the conformance suites is 15 times the source length.
+const REWIND_LIMIT_PER_SOURCE_BYTE: u64 = 64;
+
+/// Default for [`ParseOptions::rewind_limit`].
+pub const DEFAULT_REWIND_LIMIT: u64 = 512 * 1024;
+
 /// Parse options
 ///
 /// You may provide options using [`Source::parse_with_options`].
@@ -325,6 +336,21 @@ pub struct ParseOptions {
     ///
     /// Default: `false`
     pub build_module_record: bool,
+
+    /// Additional number of source bytes the parser may rewind over, on top of an
+    /// automatic allowance of 64 bytes per byte of source.
+    ///
+    /// Parsing TypeScript sometimes requires trying an interpretation, then rewinding
+    /// and trying another. Nested input can multiply those attempts, so the total
+    /// distance of all rewinds is capped: at `64 × source length + rewind_limit`
+    /// bytes, parsing ends with a fatal error. This bounds the time and memory any
+    /// input can cost, including inputs crafted to make speculation explode.
+    ///
+    /// Ordinary code rewinds little: far below this limit. Set to `u64::MAX` to
+    /// disable the limit.
+    ///
+    /// Default: `512 * 1024` (512 KiB)
+    pub rewind_limit: u64,
 }
 
 impl Default for ParseOptions {
@@ -337,6 +363,7 @@ impl Default for ParseOptions {
             allow_v8_intrinsics: false,
             enable_ident_hashes: true,
             build_module_record: false,
+            rewind_limit: DEFAULT_REWIND_LIMIT,
         }
     }
 }
@@ -846,6 +873,10 @@ struct ParserImpl<'a, C: ParserConfig> {
 
     /// Precomputed typescript detection
     is_ts: bool,
+
+    /// Total number of source bytes the parser may rewind over, and the number
+    /// it has rewound over so far is `state.rewound_bytes`.
+    rewind_limit: u64,
 }
 
 impl<'a, C: ParserConfig> ParserImpl<'a, C> {
@@ -886,6 +917,9 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
                 options.build_module_record,
             ),
             is_ts: source_type.is_typescript(),
+            rewind_limit: (source_text.len() as u64)
+                .saturating_mul(REWIND_LIMIT_PER_SOURCE_BYTE)
+                .saturating_add(options.rewind_limit),
         }
     }
 
@@ -935,10 +969,29 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         let mut program = parser.parse_program();
         let mut has_fatal_error = false;
 
+        // Unambiguous-mode module fallback restores the first parse's fatal error. A
+        // rewind-limit failure is sticky and must replace that restored error, while preserving
+        // the restored error's `errors_len` so the prefix diagnostics stay unchanged.
+        if let Some(span) = parser.state.rewind_limit_exceeded {
+            let (errors_len, position) = parser.fatal_error.as_ref().map_or_else(
+                || (parser.errors.len(), parser.lexer.offset()),
+                |fatal_error| (fatal_error.errors_len, fatal_error.position),
+            );
+            parser.fatal_error = Some(FatalError {
+                error: diagnostics::rewind_limit_exceeded(span),
+                errors_len,
+                position,
+            });
+            parser.lexer.advance_to_end();
+        }
+
         if let Some(fatal_error) = parser.fatal_error.take() {
             has_fatal_error = true;
             parser.errors.truncate(fatal_error.errors_len);
-            if !parser.lexer.errors.is_empty() && parser.cur_kind().is_eof() {
+            if !parser.lexer.errors.is_empty()
+                && parser.cur_kind().is_eof()
+                && parser.state.rewind_limit_exceeded.is_none()
+            {
                 // Noop
             } else {
                 parser.error(fatal_error.error);
@@ -1092,6 +1145,9 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         // Initialize by moving onto the first token
         parser.token = parser.lexer.first_token_without_hashbang();
         let expr = parser.parse_expr();
+        if let Some(span) = parser.state.rewind_limit_exceeded {
+            return Err(diagnostics::rewind_limit_exceeded(span).into_diagnostic().into());
+        }
         if !parser.at(Kind::Eof) {
             parser.set_unexpected();
         }
@@ -2318,5 +2374,103 @@ mod test {
 
         assert!(ret.fatal_error);
         assert!(ret.tokens.is_empty());
+    }
+
+    fn nested_type_source() -> String {
+        format!("type Z={}1{}", "([a=0 as ".repeat(20), "]) => 0".repeat(20))
+    }
+
+    #[test]
+    fn rewind_limit_stops_pathological_nested_types() {
+        let allocator = Allocator::default();
+        let source_text = nested_type_source();
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(ret.fatal_error);
+        assert!(
+            ret.diagnostics.iter().any(|d| d.to_string().contains("rewind limit")),
+            "{:?}",
+            ret.diagnostics
+        );
+    }
+
+    #[test]
+    fn rewind_limit_does_not_charge_comparisons_for_fatal_eof_jump() {
+        let allocator = Allocator::default();
+        let source_text = "a < (b);\n".repeat(1000);
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(!ret.fatal_error);
+        assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
+    }
+
+    #[test]
+    fn rewind_limit_charges_lexer_only_rescans() {
+        let allocator = Allocator::default();
+        let source_text = "static\n".repeat(2000);
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(ret.fatal_error);
+        assert!(ret.diagnostics.iter().any(|d| d.to_string().contains("rewind limit")));
+    }
+
+    #[test]
+    fn rewind_limit_diagnostic_survives_lexer_error() {
+        let allocator = Allocator::default();
+        let source_text = format!("'\\u{{zz}}';\n{}", nested_type_source());
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(ret.fatal_error);
+        assert!(
+            ret.diagnostics.iter().any(|d| d.to_string().contains("rewind limit")),
+            "{:?}",
+            ret.diagnostics
+        );
+    }
+
+    #[test]
+    fn rewind_limit_replaces_restored_script_fatal_error() {
+        let allocator = Allocator::default();
+        let source_text = format!("await x;\n{}\n", nested_type_source());
+        let ret = Source::from_str(&source_text, SourceType::ts(), &allocator).parse();
+
+        assert!(ret.fatal_error);
+        assert!(
+            ret.diagnostics.iter().any(|d| d.to_string().contains("rewind limit")),
+            "{:?}",
+            ret.diagnostics
+        );
+        assert_eq!(ret.diagnostics.len(), 1, "{:?}", ret.diagnostics);
+    }
+
+    #[test]
+    fn rewind_limit_applies_to_expression_parser() {
+        let allocator = Allocator::default();
+        let nested = nested_type_source();
+        let rhs = nested.strip_prefix("type Z=").unwrap();
+        let source_text = format!("x as ({rhs})");
+        let errors = Source::from_str(&source_text, SourceType::ts(), &allocator)
+            .parse_expression_with_options(ParseOptions::default())
+            .expect_err("expected rewind limit error");
+
+        assert!(errors.iter().any(|d| d.to_string().contains("rewind limit")), "{errors:?}");
+    }
+
+    #[test]
+    fn rewind_limit_can_be_tightened_or_disabled() {
+        let allocator = Allocator::default();
+        let source_text = "static\n".repeat(1000);
+
+        let default_ret = Source::from_str(&source_text, SourceType::ts(), &allocator)
+            .parse_with_options(ParseOptions::default());
+        assert!(default_ret.fatal_error);
+
+        let zero_ret = Source::from_str(&source_text, SourceType::ts(), &allocator)
+            .parse_with_options(ParseOptions { rewind_limit: 0, ..ParseOptions::default() });
+        assert!(zero_ret.fatal_error);
+
+        let unlimited_ret = Source::from_str(&source_text, SourceType::ts(), &allocator)
+            .parse_with_options(ParseOptions { rewind_limit: u64::MAX, ..ParseOptions::default() });
+        assert!(!unlimited_ret.fatal_error);
     }
 }

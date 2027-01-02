@@ -82,7 +82,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Some(self.parse_plain_binding_identifier())
         } else if cur_kind.is_binding_identifier()
             && !(cur_kind == Kind::Implements
-                && self.lexer.peek_token().kind().is_identifier_or_keyword())
+                && self.peek_token().kind().is_identifier_or_keyword())
         {
             let id = self.parse_known_binding_identifier();
             // A class name may not be a reserved type name, but only in TypeScript
@@ -317,7 +317,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let get_or_set_is_accessor_name = modifiers.contains(ModifierKind::Accessor)
             && !self.is_ts
             && matches!(self.cur_kind(), Kind::Get | Kind::Set)
-            && self.lexer.peek_token().is_on_new_line();
+            && self.peek_token().is_on_new_line();
 
         if !get_or_set_is_accessor_name && self.parse_contextual_modifier(Kind::Get) {
             verify_class_element_modifiers(self, &modifiers);
@@ -621,7 +621,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         if self.at(Kind::Str)
             && self.cur_js_string() == "constructor"
-            && self.lexer.peek_token().kind() == Kind::LParen
+            && self.peek_token().kind() == Kind::LParen
         {
             let string_literal = self.parse_known_literal_string();
             return Some(PropertyKey::StaticStringLiteral(self.alloc(string_literal)));

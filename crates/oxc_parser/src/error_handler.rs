@@ -16,6 +16,8 @@ pub struct FatalError<'a> {
     pub error: ParserDiagnostic<'a>,
     /// Length of `errors` at time fatal error is recorded
     pub errors_len: usize,
+    /// Lexer source offset before `set_fatal_error` jumps to EOF.
+    pub position: u32,
 }
 
 impl<'a, C: Config> ParserImpl<'a, C> {
@@ -83,8 +85,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[cold]
     pub(crate) fn set_fatal_error(&mut self, error: ParserDiagnostic<'a>) {
         if self.fatal_error.is_none() {
+            let position = self.lexer.offset();
             self.lexer.advance_to_end();
-            self.fatal_error = Some(FatalError { error, errors_len: self.errors.len() });
+            self.fatal_error = Some(FatalError { error, errors_len: self.errors.len(), position });
         }
     }
 
@@ -95,7 +98,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     pub(crate) fn has_fatal_error(&self) -> bool {
-        matches!(self.cur_kind(), Kind::Eof | Kind::Undetermined) || self.fatal_error.is_some()
+        matches!(self.cur_kind(), Kind::Eof | Kind::Undetermined)
+            || self.fatal_error.is_some()
+            || self.state.rewind_limit_exceeded.is_some()
     }
 }
 
