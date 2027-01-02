@@ -86,10 +86,10 @@ pub struct FormatConfig {
     // ============================================================================================
     /// Indent lines with tabs instead of spaces.
     ///
-    /// In Markdown, indentation for list items, blockquotes, footnotes, and indented code stays spaces
-    /// to preserve CommonMark columns, matching Prettier.
+    /// In Markdown, Oxfmt always uses spaces for nested lists, footnotes, and indented code blocks.
+    /// `useTabs` still applies when formatting code inside fenced code blocks.
     ///
-    /// - Languages: All
+    /// - Languages: All except Markdown container indentation
     /// - Default: `false`
     /// - Overrides `.editorconfig.indent_style`
     #[serde(skip_serializing_if = "Option::is_none")]
