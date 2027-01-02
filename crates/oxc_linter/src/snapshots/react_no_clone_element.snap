@@ -79,3 +79,19 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: `React.cloneElement` is uncommon and leads to fragile React components.
   note: https://react.dev/reference/react/cloneElement#alternatives
+
+  ⚠ react(no-clone-element): `React.cloneElement` should not be used.
+   ╭─[no_clone_element.tsx:1:82]
+ 1 │ import React from 'react'; const { cloneElement } = React; const clonedElement = cloneElement(<div />);
+   ·                                                                                  ────────────
+   ╰────
+  help: `React.cloneElement` is uncommon and leads to fragile React components.
+  note: https://react.dev/reference/react/cloneElement#alternatives
+
+  ⚠ react(no-clone-element): `React.cloneElement` should not be used.
+   ╭─[no_clone_element.tsx:1:91]
+ 1 │ import React from 'react'; const cloneElement = React.cloneElement; const clonedElement = cloneElement(<div />);
+   ·                                                                                           ────────────
+   ╰────
+  help: `React.cloneElement` is uncommon and leads to fragile React components.
+  note: https://react.dev/reference/react/cloneElement#alternatives
