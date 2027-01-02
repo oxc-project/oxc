@@ -133,6 +133,16 @@ pub trait Tool: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Whether this tool only produces new diagnostics when a document is saved.
+    ///
+    /// Clients using the pull diagnostic model request `textDocument/diagnostic` after every change.
+    /// When this returns `true`, the server answers those requests with an `unchanged` report
+    /// until the document is saved, instead of running [`Tool::run_diagnostic`] on every change.
+    /// The push diagnostic model uses [`Tool::run_diagnostic_on_change`] and [`Tool::run_diagnostic_on_save`] instead.
+    fn diagnostics_only_on_save(&self) -> bool {
+        false
+    }
+
     /// Remove internal cache for the given URI, if any.
     fn remove_uri_cache(&self, _uri: &Uri) {
         // Default implementation does nothing.

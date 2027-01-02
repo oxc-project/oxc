@@ -26,6 +26,7 @@ pub struct FakeToolBuilder {
     cache_uris: Option<Arc<Mutex<Vec<Uri>>>>,
     pub build_client_message: Vec<ClientMessage>,
     delays: FakeToolDelays,
+    diagnostics_only_on_save: bool,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -40,6 +41,7 @@ impl FakeToolBuilder {
             cache_uris: None,
             build_client_message: Vec::new(),
             delays: FakeToolDelays::default(),
+            diagnostics_only_on_save: false,
         }
     }
 
@@ -50,12 +52,20 @@ impl FakeToolBuilder {
     pub fn with_delays(self, delays: FakeToolDelays) -> Self {
         Self { delays, ..self }
     }
+
+    pub fn with_diagnostics_only_on_save(self) -> Self {
+        Self { diagnostics_only_on_save: true, ..self }
+    }
 }
 
 impl ToolBuilder for FakeToolBuilder {
     fn build(&self, _root_uri: &Uri, _options: serde_json::Value) -> ToolBuildResult {
         ToolBuildResult {
-            tool: Box::new(FakeTool { cache_uris: self.cache_uris.clone(), delays: self.delays }),
+            tool: Box::new(FakeTool {
+                cache_uris: self.cache_uris.clone(),
+                delays: self.delays,
+                diagnostics_only_on_save: self.diagnostics_only_on_save,
+            }),
             client_messages: self.build_client_message.clone(),
         }
     }
@@ -80,6 +90,7 @@ impl ToolBuilder for FakeToolBuilder {
 pub struct FakeTool {
     cache_uris: Option<Arc<Mutex<Vec<Uri>>>>,
     delays: FakeToolDelays,
+    diagnostics_only_on_save: bool,
 }
 
 pub const FAKE_COMMAND: &str = "fake.command";
@@ -248,6 +259,10 @@ impl Tool for FakeTool {
     fn run_diagnostic_on_save(&self, document: TextDocument) -> DiagnosticResult {
         // For this fake tool, we use the same logic as run_diagnostic
         self.run_diagnostic(document)
+    }
+
+    fn diagnostics_only_on_save(&self) -> bool {
+        self.diagnostics_only_on_save
     }
 
     fn remove_uri_cache(&self, uri: &Uri) {
@@ -642,10 +657,18 @@ fn test_configuration_request(id: i64) -> Request {
 }
 
 fn diagnostic(id: i64, uri: &str) -> Request {
+    diagnostic_with_previous_result_id(id, uri, None)
+}
+
+fn diagnostic_with_previous_result_id(
+    id: i64,
+    uri: &str,
+    previous_result_id: Option<&str>,
+) -> Request {
     let params = DocumentDiagnosticParams {
         text_document: TextDocumentIdentifier { uri: Uri::from_str(uri).unwrap() },
         identifier: None,
-        previous_result_id: None,
+        previous_result_id: previous_result_id.map(ToString::to_string),
         work_done_progress_params: WorkDoneProgressParams::default(),
         partial_result_params: PartialResultParams::default(),
     };
@@ -688,11 +711,12 @@ mod test_suite {
             FAKE_COMMAND, FakeToolBuilder, InitializeRequestOptions, NESTED_WORKSPACE, TestServer,
             WORKSPACE, WORKSPACE_2, acknowledge_diagnostic_refresh, acknowledge_registrations,
             acknowledge_unregistrations, code_action, create_workspace_manager,
-            create_workspace_manager_with_builder, diagnostic, did_change,
-            did_change_configuration, did_change_watched_files, did_close, did_open, did_save,
-            execute_command_request, initialize_request, initialize_request_workspace_folders,
-            initialized_notification, response_to_configuration, shutdown_request,
-            test_configuration_request, workspace_folders_changed,
+            create_workspace_manager_with_builder, diagnostic, diagnostic_with_previous_result_id,
+            did_change, did_change_configuration, did_change_watched_files, did_close, did_open,
+            did_save, execute_command_request, initialize_request,
+            initialize_request_workspace_folders, initialized_notification,
+            response_to_configuration, shutdown_request, test_configuration_request,
+            workspace_folders_changed,
         },
     };
 
@@ -2189,6 +2213,161 @@ mod test_suite {
         );
 
         server.shutdown(4).await;
+    }
+
+    /// Pulls a diagnostic report and returns it as JSON.
+    async fn pull_diagnostics(
+        server: &mut TestServer,
+        id: i64,
+        uri: &str,
+        previous_result_id: Option<&str>,
+    ) -> Value {
+        server.send_request(diagnostic_with_previous_result_id(id, uri, previous_result_id)).await;
+        let response = server.recv_response().await;
+        assert!(response.is_ok());
+        assert_eq!(response.id(), &Id::Number(id));
+        response.result().unwrap().clone()
+    }
+
+    fn pull_mode_server_only_on_save() -> impl FnOnce(tower_lsp_server::Client) -> Backend {
+        |client| {
+            Backend::new(
+                client,
+                server_info(),
+                create_workspace_manager_with_builder(
+                    FakeToolBuilder::new(DiagnosticMode::Pull).with_diagnostics_only_on_save(),
+                ),
+            )
+        }
+    }
+
+    #[tokio::test]
+    async fn test_diagnostics_pull_mode_without_only_on_save_ignores_previous_result_id() {
+        let init_options = InitializeRequestOptions { pull_mode: true, ..Default::default() };
+
+        let mut server = TestServer::new_initialized(
+            |client| {
+                Backend::new(
+                    client,
+                    server_info(),
+                    create_workspace_manager_with_builder(FakeToolBuilder::new(
+                        DiagnosticMode::Pull,
+                    )),
+                )
+            },
+            initialize_request(init_options),
+        )
+        .await;
+
+        let file = format!("{WORKSPACE}/diagnostics.config");
+        server.send_request(did_open(&file, "old text")).await;
+        let report = pull_diagnostics(&mut server, 3, &file, None).await;
+        assert_eq!(report["kind"], "full");
+        assert!(report.get("resultId").is_none());
+
+        server.send_request(did_change(&file, "new text")).await;
+        let report = pull_diagnostics(&mut server, 4, &file, Some("0:1")).await;
+        assert_eq!(report["kind"], "full");
+        assert_eq!(report["items"][0]["message"], "Fake diagnostic for content: new text");
+
+        server.shutdown(5).await;
+    }
+
+    #[tokio::test]
+    async fn test_diagnostics_pull_mode_only_on_save() {
+        let init_options = InitializeRequestOptions { pull_mode: true, ..Default::default() };
+        let mut server = TestServer::new_initialized(
+            pull_mode_server_only_on_save(),
+            initialize_request(init_options),
+        )
+        .await;
+
+        let file = format!("{WORKSPACE}/diagnostics.config");
+        server.send_request(did_open(&file, "old text")).await;
+
+        // first pull runs the tool and returns a result ID
+        let report = pull_diagnostics(&mut server, 3, &file, None).await;
+        assert_eq!(report["kind"], "full");
+        assert_eq!(report["items"][0]["message"], "Fake diagnostic for content: old text");
+        let first_result_id = report["resultId"].as_str().unwrap().to_string();
+
+        // after a change, the client keeps its report
+        server.send_request(did_change(&file, "new text")).await;
+        let report = pull_diagnostics(&mut server, 4, &file, Some(&first_result_id)).await;
+        assert_eq!(report["kind"], "unchanged");
+        assert_eq!(report["resultId"], first_result_id.as_str());
+
+        // a client without a previous result ID still gets a full report
+        let report = pull_diagnostics(&mut server, 5, &file, None).await;
+        assert_eq!(report["kind"], "full");
+        assert_eq!(report["resultId"], first_result_id.as_str());
+
+        // saving asks the client to pull again, and the next pull runs the tool
+        server.send_request(did_save(&file, "new text")).await;
+        acknowledge_diagnostic_refresh(&mut server).await;
+        let report = pull_diagnostics(&mut server, 6, &file, Some(&first_result_id)).await;
+        assert_eq!(report["kind"], "full");
+        assert_eq!(report["items"][0]["message"], "Fake diagnostic for content: new text");
+        let second_result_id = report["resultId"].as_str().unwrap().to_string();
+        assert_ne!(first_result_id, second_result_id);
+
+        server.shutdown(7).await;
+    }
+
+    #[tokio::test]
+    async fn test_diagnostics_pull_mode_only_on_save_reopen() {
+        let init_options = InitializeRequestOptions { pull_mode: true, ..Default::default() };
+        let mut server = TestServer::new_initialized(
+            pull_mode_server_only_on_save(),
+            initialize_request(init_options),
+        )
+        .await;
+
+        let file = format!("{WORKSPACE}/diagnostics.config");
+        server.send_request(did_open(&file, "old text")).await;
+        let report = pull_diagnostics(&mut server, 3, &file, None).await;
+        let first_result_id = report["resultId"].as_str().unwrap().to_string();
+
+        // the file can change while it is closed, so the old report is outdated after reopening
+        server.send_request(did_close(&file)).await;
+        server.send_request(did_open(&file, "new text")).await;
+        let report = pull_diagnostics(&mut server, 4, &file, Some(&first_result_id)).await;
+        assert_eq!(report["kind"], "full");
+        assert_eq!(report["items"][0]["message"], "Fake diagnostic for content: new text");
+
+        server.shutdown(5).await;
+    }
+
+    #[tokio::test]
+    async fn test_diagnostics_pull_mode_only_on_save_configuration_change() {
+        let init_options = InitializeRequestOptions { pull_mode: true, ..Default::default() };
+        let mut server = TestServer::new_initialized(
+            pull_mode_server_only_on_save(),
+            initialize_request(init_options),
+        )
+        .await;
+
+        let file = format!("{WORKSPACE}/diagnostics.config");
+        server.send_request(did_open(&file, "old text")).await;
+        let report = pull_diagnostics(&mut server, 3, &file, None).await;
+        let first_result_id = report["resultId"].as_str().unwrap().to_string();
+
+        // a configuration change restarts the tool, so every report is outdated
+        server.send_request(did_change(&file, "new text")).await;
+        server
+            .send_request(did_change_configuration(Some(json!([
+                {
+                    "workspaceUri": WORKSPACE,
+                    "options": 3
+                }
+            ]))))
+            .await;
+        acknowledge_diagnostic_refresh(&mut server).await;
+        let report = pull_diagnostics(&mut server, 4, &file, Some(&first_result_id)).await;
+        assert_eq!(report["kind"], "full");
+        assert_eq!(report["items"][0]["message"], "Fake diagnostic for content: new text");
+
+        server.shutdown(5).await;
     }
 
     // ── Single-file mode (no workspace folders / root URI on initialize) ──────

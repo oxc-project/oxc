@@ -11,6 +11,7 @@ use crate::backend::Backend;
 
 mod backend;
 mod capabilities;
+mod diagnostic_result_ids;
 mod file_system;
 mod language_id;
 mod options;

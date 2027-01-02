@@ -114,6 +114,12 @@ impl WorkspaceWorker {
         }
     }
 
+    /// Whether the tool only produces new diagnostics when a document is saved.
+    /// See [`Tool::diagnostics_only_on_save`].
+    pub async fn diagnostics_only_on_save(&self) -> bool {
+        self.tool.read().await.as_ref().is_some_and(|tool| tool.diagnostics_only_on_save())
+    }
+
     /// Common aggregator for tool-provided diagnostics.
     async fn collect_diagnostics_with<F>(
         &self,

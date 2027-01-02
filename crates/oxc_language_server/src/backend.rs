@@ -13,8 +13,9 @@ use tower_lsp_server::{
         DidSaveTextDocumentParams, DocumentDiagnosticParams, DocumentDiagnosticReport,
         DocumentFormattingParams, ExecuteCommandParams, FullDocumentDiagnosticReport,
         InitializeParams, InitializeResult, InitializedParams, MessageType, RelatedDocument,
-        RelatedFullDocumentDiagnosticReport, ServerInfo, TextDocumentContentChangeEvent, TextEdit,
-        Uri, WorkspaceEdit, WorkspaceFolders,
+        RelatedFullDocumentDiagnosticReport, RelatedUnchangedDocumentDiagnosticReport, ServerInfo,
+        TextDocumentContentChangeEvent, TextEdit, UnchangedDocumentDiagnosticReport, Uri,
+        WorkspaceEdit, WorkspaceFolders,
     },
     jsonrpc::{Error, ErrorCode, Result},
 };
@@ -23,6 +24,7 @@ use tracing::{debug, error, info, warn};
 use crate::{
     ClientMessage, ConcurrentHashMap, LanguageId,
     capabilities::{Capabilities, DiagnosticMode, server_capabilities},
+    diagnostic_result_ids::DiagnosticResultIds,
     file_system::LSPFileSystem,
     options::WorkspaceOption,
     worker::WorkspaceWorker,
@@ -72,6 +74,9 @@ pub struct Backend {
     // Messages collected during `initialize` that must be deferred until `initialized`,
     // because the LSP spec forbids server-to-client communication before the initialize response is sent.
     pending_initialization_messages: OnceCell<Vec<ClientMessage>>,
+    // The `resultId`s of pulled diagnostic reports.
+    // Used to answer pulls with an `unchanged` report for tools that only produce new diagnostics on save.
+    diagnostic_result_ids: DiagnosticResultIds,
 }
 
 impl LanguageServer for Backend {
@@ -554,6 +559,8 @@ impl LanguageServer for Backend {
 
         // === Phase 4: Insert new workers (brief write lock, no async I/O) ===
         self.worker_manager.add_workers(new_workers).await;
+        // Open documents may now belong to another worker, so earlier pulled reports are outdated.
+        self.diagnostic_result_ids.invalidate_all();
 
         // === Phase 5: Clear diagnostics and update client watchers (no lock held) ===
         if diagnostic_mode == DiagnosticMode::Push && !cleared_diagnostics.is_empty() {
@@ -587,6 +594,19 @@ impl LanguageServer for Backend {
         let uri = params.text_document.uri;
         if let Some(content) = params.text {
             self.file_system.set(uri.clone(), content);
+        }
+
+        // In pull mode, tools that only produce new diagnostics on save have answered pulls with an `unchanged` report since the last save.
+        // Give the document a new result ID and ask the client to pull again.
+        if self.capabilities().diagnostic_mode == DiagnosticMode::Pull {
+            let Some(worker) = self.worker_manager.get_worker_for_uri(&uri).await else {
+                return;
+            };
+            if worker.diagnostics_only_on_save().await {
+                self.diagnostic_result_ids.invalidate(&uri);
+                self.spawn_client_diagnostic_refresh();
+            }
+            return;
         }
 
         if self.capabilities().diagnostic_mode == DiagnosticMode::Push {
@@ -698,6 +718,8 @@ impl LanguageServer for Backend {
             params.text_document.version,
             content,
         );
+        // The document may have changed while it was closed, so a report pulled before is outdated.
+        self.diagnostic_result_ids.invalidate(&uri);
 
         if self.capabilities().diagnostic_mode == DiagnosticMode::Push {
             let Some(worker) = self.worker_manager.get_worker_for_uri(&uri).await else {
@@ -732,6 +754,7 @@ impl LanguageServer for Backend {
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
         let uri = &params.text_document.uri;
         self.file_system.remove(uri);
+        self.diagnostic_result_ids.remove(uri);
 
         let Some(worker) = self.worker_manager.get_worker_for_uri(uri).await else {
             return;
@@ -886,6 +909,24 @@ impl LanguageServer for Backend {
             ));
         };
 
+        // Tools that only produce new diagnostics on save keep the client's report until the document is saved.
+        let result_id = if worker.diagnostics_only_on_save().await {
+            let result_id = self.diagnostic_result_ids.get(uri);
+            if params.previous_result_id.as_ref() == Some(&result_id) {
+                return Ok(DocumentDiagnosticReport::RelatedUnchangedDocumentDiagnosticReport(
+                    RelatedUnchangedDocumentDiagnosticReport {
+                        related_documents: None,
+                        unchanged_document_diagnostic_report: UnchangedDocumentDiagnosticReport {
+                            result_id,
+                        },
+                    },
+                ));
+            }
+            Some(result_id)
+        } else {
+            None
+        };
+
         let document = self.file_system.get_document(uri);
         let diagnostics = worker.run_diagnostic(document).await;
 
@@ -913,8 +954,8 @@ impl LanguageServer for Backend {
         Ok(DocumentDiagnosticReport::RelatedFullDocumentDiagnosticReport(
             RelatedFullDocumentDiagnosticReport {
                 full_document_diagnostic_report: FullDocumentDiagnosticReport {
+                    result_id,
                     items: uri_diagnostics,
-                    ..Default::default()
                 },
                 related_documents: if related_diagnostics.is_empty() {
                     None
@@ -978,6 +1019,7 @@ impl Backend {
             capabilities: OnceCell::new(),
             file_system: Arc::new(LSPFileSystem::default()),
             pending_initialization_messages: OnceCell::new(),
+            diagnostic_result_ids: DiagnosticResultIds::default(),
         }
     }
 
@@ -1006,7 +1048,17 @@ impl Backend {
     /// replies: a circular wait with no timeout and no recovery. The refresh
     /// is advisory and nothing depends on its result beyond logging, so it is
     /// detached instead.
+    ///
+    /// Every refresh sent this way means the diagnostics of all documents may have changed,
+    /// so the result IDs of earlier pulled reports are invalidated.
     fn spawn_diagnostic_refresh(&self) {
+        self.diagnostic_result_ids.invalidate_all();
+        self.spawn_client_diagnostic_refresh();
+    }
+
+    /// Ask the client to refresh pull diagnostics without invalidating any result IDs.
+    /// See [`Self::spawn_diagnostic_refresh`] for why the request is detached.
+    fn spawn_client_diagnostic_refresh(&self) {
         let client = self.client.clone();
         tokio::spawn(async move {
             if let Err(err) = client.workspace_diagnostic_refresh().await {
