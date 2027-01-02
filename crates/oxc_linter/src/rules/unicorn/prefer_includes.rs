@@ -4,7 +4,7 @@ use oxc_ast::{
     AstKind,
     ast::{
         BindingPattern, CallExpression, ChainElement, Expression, IdentifierReference, NewTarget,
-        Statement, ThisExpression,
+        Statement, ThisExpression, VariableDeclarationKind,
     },
 };
 use oxc_ast_visit::VisitJs;
@@ -15,7 +15,10 @@ use oxc_syntax::operator::{BinaryOperator, UnaryOperator};
 
 use crate::{
     AstNode,
-    ast_util::{call_expr_method_callee_info, is_method_call},
+    ast_util::{
+        call_expr_method_callee_info, get_declaration_of_variable, is_method_call,
+        variable_declaration_kind,
+    },
     context::LintContext,
     rule::Rule,
     utils::is_known_non_indexed_receiver,
@@ -64,6 +67,14 @@ declare_oxc_lint!(
     /// if (str.includes('foo')) { }
     /// array.includes('foo');
     /// ```
+    ///
+    /// ### Notes
+    ///
+    /// In TypeScript, `some()` over an array literal asserted with `as const`
+    /// is only reported when the compared value is syntactically one of the
+    /// literal elements, because `.includes()` on such a tuple only accepts
+    /// those literal types and the linter has no type information to check
+    /// the compared value's type.
     PreferIncludes,
     unicorn,
     style,
@@ -177,7 +188,10 @@ fn check_some<'a>(call: &'a CallExpression<'a>, ctx: &LintContext<'a>) {
     }
     let Some(callback) = argument.as_expression() else { return };
     let Some(value) = search_value(callback.without_parentheses(), ctx) else { return };
-    if is_nan_value(value, ctx) || is_known_non_indexed_receiver(&member.object, ctx) {
+    if is_nan_value(value, ctx)
+        || is_known_non_indexed_receiver(&member.object, ctx)
+        || is_const_tuple_without_matching_literal(&member.object, value, ctx)
+    {
         return;
     }
 
@@ -272,6 +286,72 @@ impl<'a> VisitJs<'a> for FunctionScopeUse {
     }
 }
 
+// `some()` over a `readonly` tuple of literals (`["A1", "A2"] as const`) can
+// only be replaced by `.includes()` when the search value is one of the
+// literals: the tuple's `includes` parameter is the union of those literal
+// types, and any other search value's type may not be assignable. The linter
+// has no type information, so only a syntactic match is safe to report.
+// eslint-plugin-unicorn skips these with type information instead.
+fn is_const_tuple_without_matching_literal<'a>(
+    receiver: &Expression<'a>,
+    search_value: &Expression<'a>,
+    ctx: &LintContext<'a>,
+) -> bool {
+    let mut expression = receiver.without_parentheses();
+    if let Expression::Identifier(identifier) = expression
+        && let Some(declaration) = get_declaration_of_variable(identifier, ctx)
+        && let AstKind::VariableDeclarator(declarator) = declaration.kind()
+        && variable_declaration_kind(declarator, ctx.nodes())
+            .is_some_and(VariableDeclarationKind::is_const)
+        && let Some(initializer) = &declarator.init
+    {
+        expression = initializer.without_parentheses();
+    }
+
+    while let Expression::TSSatisfiesExpression(satisfies) = expression {
+        expression = satisfies.expression.without_parentheses();
+    }
+
+    let Expression::TSAsExpression(assertion) = expression else { return false };
+    if !assertion.type_annotation.is_const_type_reference() {
+        return false;
+    }
+    let Expression::ArrayExpression(array) = assertion.expression.without_parentheses() else {
+        return false;
+    };
+
+    let search_value = search_value.without_parentheses();
+    array.elements.iter().all(|element| {
+        element.as_expression().is_some_and(|element| {
+            is_simple_literal(element) && !is_same_literal(element, search_value)
+        })
+    })
+}
+
+fn is_simple_literal(expression: &Expression) -> bool {
+    matches!(
+        expression,
+        Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::BigIntLiteral(_)
+            | Expression::StringLiteral(_)
+    )
+}
+
+fn is_same_literal(a: &Expression, b: &Expression) -> bool {
+    match (a, b) {
+        (Expression::BooleanLiteral(a), Expression::BooleanLiteral(b)) => a.value == b.value,
+        (Expression::NullLiteral(_), Expression::NullLiteral(_)) => true,
+        (Expression::NumericLiteral(a), Expression::NumericLiteral(b)) => {
+            a.value.total_cmp(&b.value) == std::cmp::Ordering::Equal
+        }
+        (Expression::BigIntLiteral(a), Expression::BigIntLiteral(b)) => a.raw == b.raw,
+        (Expression::StringLiteral(a), Expression::StringLiteral(b)) => a.value == b.value,
+        _ => false,
+    }
+}
+
 fn is_nan_value(value: &Expression, ctx: &LintContext) -> bool {
     let value = value.get_inner_expression();
     match value {
@@ -341,6 +421,13 @@ fn test() {
         r"array.some(function (x) { return x === arguments[0]; })",
         r"new Set().some(x => x === 1)",
         r"const collection = new Custom(); collection.some(x => x === 1)",
+        r"const LEVELS = ['A1', 'A2', 'B1'] as const; function isLevel(value: string) { return LEVELS.some((level) => level === value); }",
+        r"const LEVELS = ['A1', 'A2', 'B1'] as const; LEVELS.some((level) => level === otherLevel);",
+        r"(['A1', 'A2'] as const).some((level) => level === value);",
+        r"const T = [1, 2] as const; T.some((x) => x === n);",
+        r"const T = [1, 2] as const; T.some((x) => x === x);",
+        r"const LEVELS = ['A1', 'A2'] as const satisfies readonly string[]; LEVELS.some((level) => level === value);",
+        r"const LEVELS = ['A1', 'A2', 'B1'] as const; function isLevel(value: string) { return LEVELS.some((level) => value === level); }",
     ];
 
     let fail = vec![
@@ -373,6 +460,8 @@ fn test() {
         r"array.some(x => x === (a, b))",
         r"array.some(x => (x === 1))",
         r"new Uint8Array().some(x => x === 1)",
+        r"const LEVELS = ['A1', 'A2'] as const; LEVELS.some((level) => level === 'A1')",
+        r"(['A1'] as const).some((level) => level === 'A1')",
     ];
 
     let fix = vec![
@@ -402,6 +491,11 @@ fn test() {
         (r"array?.some(x => x === value)", r"array?.includes(value)"),
         (r"array.some(x => x === (a, b))", r"array.includes((a, b))"),
         (r"array.some(x => x === getValue())", r"array.includes(getValue())"),
+        (
+            r"const LEVELS = ['A1', 'A2'] as const; LEVELS.some((level) => level === 'A1')",
+            r"const LEVELS = ['A1', 'A2'] as const; LEVELS.includes('A1')",
+        ),
+        (r"(['A1'] as const).some((level) => level === 'A1')", r"(['A1'] as const).includes('A1')"),
     ];
 
     Tester::new(PreferIncludes::NAME, PreferIncludes::PLUGIN, pass, fail)
