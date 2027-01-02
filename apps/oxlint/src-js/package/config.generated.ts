@@ -110,6 +110,24 @@ export type JestFnType = "hook" | "describe" | "test" | "expect" | "jest" | "unk
 export type SnapshotHintMode = "always" | "multi";
 export type DummyRule = AllowWarnDeny | [AllowWarnDeny, ...unknown[]];
 export type AsteriskPrefixStyle = "always" | "never" | "any";
+/**
+ * An entry of `contexts`: an AST node type such as `ClassDeclaration`, `any`,
+ * or an object with an optional `context` and `comment` selector.
+ */
+export type JSDocContext =
+  | string
+  | {
+      /**
+       * A selector on the JSDoc comment. Not supported: entries with it never match.
+       */
+      comment?: string;
+      /**
+       * The AST node type. Defaults to `any`.
+       */
+      context?: string;
+      [k: string]: unknown | undefined;
+    };
+export type DescriptionStyle = "body" | "tag" | "any";
 export type HyphenTags =
   | {
       [k: string]: AlwaysNever | undefined;
@@ -1064,6 +1082,7 @@ export interface DummyRuleMap {
   "jsdoc/no-defaults"?: RuleNoConfig | [AllowWarnDeny, NoDefaultsConfig];
   "jsdoc/require-asterisk-prefix"?:
     RuleNoConfig | [AllowWarnDeny, AsteriskPrefixStyle] | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions];
+  "jsdoc/require-description"?: RuleNoConfig | [AllowWarnDeny, RequireDescriptionConfig];
   "jsdoc/require-hyphen-before-param-description"?:
     RuleNoConfig | [AllowWarnDeny, AlwaysNever] | [AllowWarnDeny, AlwaysNever, HyphenTagOptions];
   "jsdoc/require-param"?: RuleNoConfig | [AllowWarnDeny, RequireParamConfig];
@@ -1921,6 +1940,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, NoDefaultsConfig]
     | [AllowWarnDeny, AsteriskPrefixStyle]
     | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions]
+    | [AllowWarnDeny, RequireDescriptionConfig]
     | [AllowWarnDeny, AlwaysNever]
     | [AllowWarnDeny, AlwaysNever, HyphenTagOptions]
     | [AllowWarnDeny, RequireParamConfig]
@@ -3031,6 +3051,41 @@ export interface AsteriskPrefixTags {
    * Forbid an asterisk on the lines of these tags.
    */
   never?: string[];
+}
+export interface RequireDescriptionConfig {
+  /**
+   * Whether to check JSDoc blocks of class constructors.
+   */
+  checkConstructors?: boolean;
+  /**
+   * Whether to check JSDoc blocks of getters.
+   */
+  checkGetters?: boolean;
+  /**
+   * Whether to check JSDoc blocks of setters.
+   */
+  checkSetters?: boolean;
+  /**
+   * The node types whose JSDoc blocks are checked, such as `ClassDeclaration`.
+   * Use `any` to check every JSDoc block.
+   * Each entry may also be an object with a `context` property.
+   *
+   * Defaults to `settings.jsdoc.contexts`, then to `ArrowFunctionExpression`,
+   * `FunctionDeclaration`, `FunctionExpression` and `TSDeclareFunction`.
+   *
+   * Only plain node type names are supported. Entries with a `comment` selector
+   * and compound AST selectors never match.
+   */
+  contexts?: JSDocContext[];
+  /**
+   * Whether a block description (`body`), a `@description` tag (`tag`),
+   * or either of them (`any`) satisfies the rule.
+   */
+  descriptionStyle?: DescriptionStyle;
+  /**
+   * Tags whose presence exempts the JSDoc block from the rule.
+   */
+  exemptedBy?: string[];
 }
 export interface HyphenTagOptions {
   /**
@@ -7401,6 +7456,11 @@ export interface JSDocPluginSettings {
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */
   augmentsExtendsReplacesDocs?: boolean;
+  /**
+   * Default `contexts` for rules that accept a `contexts` option and leave it unset.
+   * Only for `require-description` rule
+   */
+  contexts?: JSDocContext[];
   /**
    * Only for `require-param-type` and `require-param-description` rule
    */
