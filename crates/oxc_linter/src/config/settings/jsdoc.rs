@@ -97,6 +97,20 @@ impl Default for JSDocPluginSettings {
 }
 
 impl JSDocPluginSettings {
+    /// Return the message for a blocked tag, matching `eslint-plugin-jsdoc`'s
+    /// default "Unexpected tag `@<name>`" (without a trailing period), as
+    /// reported by rules other than `check-tag-names`.
+    /// Return `Some(message)` if the tag is blocked
+    pub fn blocked_tag_message(&self, tag_name: &str) -> Option<Cow<'_, str>> {
+        match self.tag_name_preference.get(tag_name) {
+            Some(TagNamePreference::FalseOnly(false)) => {
+                Some(Cow::Owned(format!("Unexpected tag `@{tag_name}`")))
+            }
+            Some(TagNamePreference::ObjectWithMessage { message }) => Some(Cow::Borrowed(message)),
+            _ => None,
+        }
+    }
+
     /// Only for `check-tag-names` rule
     /// Return `Some(reason)` if blocked
     pub fn check_blocked_tag_name(&self, tag_name: &str) -> Option<Cow<'_, str>> {
@@ -285,6 +299,29 @@ mod test {
         let mut preferred = settings.list_user_defined_tag_names();
         preferred.sort_unstable();
         assert_eq!(preferred, vec!["bar", "noop", "overridedefault"]);
+    }
+
+    #[test]
+    fn blocked_tag_message() {
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({})).unwrap();
+        assert_eq!(settings.blocked_tag_message("foo"), None);
+
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({
+            "tagNamePreference": {
+                "foo": false,
+                "bar": { "message": "do not use bar" },
+                "baz": { "message": "baz is noop now", "replacement": "noop" },
+                "qux": true
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            settings.blocked_tag_message("foo"),
+            Some(Cow::Borrowed("Unexpected tag `@foo`")),
+        );
+        assert_eq!(settings.blocked_tag_message("bar"), Some(Cow::Borrowed("do not use bar")));
+        assert_eq!(settings.blocked_tag_message("baz"), None);
+        assert_eq!(settings.blocked_tag_message("qux"), None);
     }
 
     #[test]

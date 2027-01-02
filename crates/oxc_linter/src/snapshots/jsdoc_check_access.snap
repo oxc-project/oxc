@@ -2,52 +2,51 @@
 source: crates/oxc_linter/src/tester.rs
 ---
 
-  ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:3:34]
+  ⚠ jsdoc(check-access): Missing valid JSDoc @access level.
+   ╭─[check_access.tsx:3:26]
  2 │                       /**
  3 │                        * @access foo
-   ·                                  ───
+   ·                          ───────
  4 │                        */
    ╰────
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
-  ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:3:34]
+  ⚠ jsdoc(check-access): Missing valid JSDoc @access level.
+   ╭─[check_access.tsx:3:26]
  2 │                       /**
  3 │                        * @access foo
-   ·                                  ───
+   ·                          ───────
  4 │                        */
    ╰────
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
-  ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:3:47]
+  ⚠ jsdoc(check-access): Missing valid JSDoc @accessLevel level.
+   ╭─[check_access.tsx:3:34]
  2 │                               /**
  3 │                                * @accessLevel foo
-   ·                                               ───
+   ·                                  ────────────
  4 │                                */
    ╰────
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
-  ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:3:33]
+  ⚠ jsdoc(check-access): Unexpected tag `@access`
+   ╭─[check_access.tsx:3:26]
  2 │                       /**
  3 │                        * @access
-   ·                                 ▲
+   ·                          ───────
  4 │                        */
    ╰────
-  help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
-  ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:4:31]
+  ⚠ jsdoc(check-access): Missing valid JSDoc @access level.
+   ╭─[check_access.tsx:4:24]
  3 │                     /**
  4 │                      * @access
-   ·                               ▲
+   ·                        ───────
  5 │                      */
    ╰────
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
-  ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
+  ⚠ jsdoc(check-access): The @access tag may not be used with specific access-control tags (@package, @private, @protected, or @public).
    ╭─[check_access.tsx:2:23]
  1 │     
  2 │ ╭─▶                       /**
@@ -56,9 +55,8 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                        */
  6 │                           function quux (foo) {
    ╰────
-  help: There should be only one instance of access tag in a JSDoc comment.
 
-  ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
+  ⚠ jsdoc(check-access): At most one access-control tag may be present on a JSDoc block.
    ╭─[check_access.tsx:2:23]
  1 │     
  2 │ ╭─▶                       /**
@@ -67,9 +65,8 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                        */
  6 │                           function quux (foo) {
    ╰────
-  help: There should be only one instance of access tag in a JSDoc comment.
 
-  ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
+  ⚠ jsdoc(check-access): At most one access-control tag may be present on a JSDoc block.
    ╭─[check_access.tsx:2:23]
  1 │     
  2 │ ╭─▶                       /**
@@ -78,9 +75,8 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                        */
  6 │                           function quux (foo) {
    ╰────
-  help: There should be only one instance of access tag in a JSDoc comment.
 
-  ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
+  ⚠ jsdoc(check-access): At most one access-control tag may be present on a JSDoc block.
    ╭─[check_access.tsx:2:23]
  1 │     
  2 │ ╭─▶                       /**
@@ -89,9 +85,8 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                        */
  6 │                           function quux (foo) {
    ╰────
-  help: There should be only one instance of access tag in a JSDoc comment.
 
-  ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
+  ⚠ jsdoc(check-access): At most one access-control tag may be present on a JSDoc block.
    ╭─[check_access.tsx:2:23]
  1 │     
  2 │ ╭─▶                       /**
@@ -100,9 +95,8 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                        */
  6 │                           function quux (foo) {
    ╰────
-  help: There should be only one instance of access tag in a JSDoc comment.
 
-  ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
+  ⚠ jsdoc(check-access): At most one access-control tag may be present on a JSDoc block.
    ╭─[check_access.tsx:2:23]
  1 │     
  2 │ ╭─▶                       /**
@@ -111,9 +105,8 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                        */
  6 │                           function quux (foo) {
    ╰────
-  help: There should be only one instance of access tag in a JSDoc comment.
 
-  ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
+  ⚠ jsdoc(check-access): The @access tag may not be used with specific access-control tags (@package, @private, @protected, or @public).
    ╭─[check_access.tsx:2:23]
  1 │     
  2 │ ╭─▶                       /**
@@ -123,4 +116,51 @@ source: crates/oxc_linter/src/tester.rs
  6 │ ╰─▶                        */
  7 │                           function quux (foo) {
    ╰────
-  help: There should be only one instance of access tag in a JSDoc comment.
+
+  ⚠ jsdoc(check-access): The @access tag may not be used with specific access-control tags (@package, @private, @protected, or @public).
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @access public
+ 4 │ │                          * @public
+ 5 │ │                          * @private
+ 6 │ ╰─▶                        */
+ 7 │                           function quux (foo) {
+   ╰────
+
+  ⚠ jsdoc(check-access): At most one access-control tag may be present on a JSDoc block.
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @access public
+ 4 │ │                          * @public
+ 5 │ │                          * @private
+ 6 │ ╰─▶                        */
+ 7 │                           function quux (foo) {
+   ╰────
+
+  ⚠ jsdoc(check-access): Unexpected tag `@access`
+   ╭─[check_access.tsx:3:26]
+ 2 │                       /**
+ 3 │                        * @access public
+   ·                          ───────
+ 4 │                        */
+   ╰────
+
+  ⚠ jsdoc(check-access): do not use @access
+   ╭─[check_access.tsx:3:26]
+ 2 │                       /**
+ 3 │                        * @access public
+   ·                          ───────
+ 4 │                        * @access private
+   ╰────
+
+  ⚠ jsdoc(check-access): At most one access-control tag may be present on a JSDoc block.
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @access public
+ 4 │ │                          * @access private
+ 5 │ ╰─▶                        */
+ 6 │                           function quux (foo) {
+   ╰────
