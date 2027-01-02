@@ -26,7 +26,6 @@ fn can_iterate_over_allocated_things() {
             _ => true,
         } {
             let chunk_end = this + mem::size_of::<u64>();
-            println!("new chunk ending @ 0x{:x}", chunk_end);
             assert!(
                 !chunk_ends.contains(&chunk_end),
                 "should not have already allocated this chunk"
@@ -37,13 +36,12 @@ fn can_iterate_over_allocated_things() {
         last = Some(this);
     }
 
-    let mut seen = vec![false; MAX as usize];
+    let mut expected = (0..MAX).rev();
 
     // Safe because we always allocated objects of the same type in this arena,
     // and their size >= their align.
     for ch in arena.iter_allocated_chunks() {
         let chunk_end = ch.as_ptr() as usize + ch.len();
-        println!("iter chunk ending @ {:#x}", chunk_end);
         assert_eq!(
             chunk_ends.pop().unwrap(),
             chunk_end,
@@ -54,12 +52,12 @@ fn can_iterate_over_allocated_things() {
         assert!(before.is_empty());
         assert!(after.is_empty());
         for i in mid {
-            assert!(*i < MAX, "{} < {} (aka {:x} < {:x})", i, MAX, i, MAX);
-            seen[*i as usize] = true;
+            assert_eq!(expected.next(), Some(*i));
         }
     }
 
-    assert!(seen.iter().all(|s| *s));
+    assert_eq!(expected.next(), None);
+    assert_eq!(chunk_ends, []);
 }
 
 // Miri does not panic on OOM, the interpreter halts
@@ -98,23 +96,13 @@ fn oom_instead_of_bump_pointer_underflow() {
 
 #[test]
 fn force_new_chunk_fits_well() {
-    let b = Arena::new();
-
-    // Use the first chunk for something
-    b.alloc_layout(Layout::from_size_align(1, 1).unwrap());
-
-    // Next force allocation of some new chunks.
-    b.alloc_layout(Layout::from_size_align(100_001, 1).unwrap());
-    b.alloc_layout(Layout::from_size_align(100_003, 1).unwrap());
-}
-
-#[test]
-fn alloc_with_strong_alignment() {
-    let b = Arena::new();
-
-    // 64 is probably the strongest alignment we'll see in practice
-    // e.g. AVX-512 types, or cache line padding optimizations
-    b.alloc_layout(Layout::from_size_align(4096, 64).unwrap());
+    let mut arena = Arena::new();
+    for size in [1, 100_001, 100_003] {
+        let before = arena.used_bytes();
+        arena.alloc_layout(Layout::from_size_align(size, 1).unwrap());
+        assert!(arena.used_bytes() >= before + size);
+    }
+    assert!(arena.iter_allocated_chunks().count() > 1);
 }
 
 #[test]
@@ -144,13 +132,6 @@ fn alloc_slice_clone() {
     assert_eq!(src, dst);
 }
 
-#[test]
-fn small_size_and_large_align() {
-    let b = Arena::new();
-    let layout = std::alloc::Layout::from_size_align(1, 0x1000).unwrap();
-    b.alloc_layout(layout);
-}
-
 fn with_capacity_helper<I, T>(iter: I)
 where
     T: Copy + Debug + Eq,
@@ -170,12 +151,9 @@ where
             mid.iter().copied()
         });
 
-        let mut iter = iter.clone().rev();
-        for (expected, actual) in iter.by_ref().zip(pushed_values.by_ref()) {
-            assert_eq!(expected, actual);
+        for expected in iter.clone().rev() {
+            assert_eq!(pushed_values.next(), Some(expected));
         }
-
-        assert!(iter.next().is_none());
         assert!(pushed_values.next().is_none());
     }
 }
@@ -212,13 +190,17 @@ fn test_reset() {
 
 #[test]
 fn test_alignment() {
-    for &alignment in &[2, 4, 8, 16, 32, 64] {
-        let b = Arena::with_capacity(513);
-        let layout = std::alloc::Layout::from_size_align(alignment, alignment).unwrap();
-
+    let check = |arena: &Arena, size, alignment| {
+        let layout = Layout::from_size_align(size, alignment).unwrap();
+        let ptr = arena.alloc_layout(layout);
+        assert_eq!(ptr.addr().get() % alignment, 0, "{layout:?}");
+    };
+    check(&Arena::new(), 4096, 64);
+    check(&Arena::new(), 1, 4096);
+    for alignment in [2, 4, 8, 16, 32, 64] {
+        let arena = Arena::with_capacity(513);
         for _ in 0..1024 {
-            let ptr = b.alloc_layout(layout).as_ptr();
-            assert_eq!(ptr as *const u8 as usize % alignment, 0);
+            check(&arena, alignment, alignment);
         }
     }
 }
